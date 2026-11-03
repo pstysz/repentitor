@@ -6,6 +6,7 @@ Status: migrating from a single-file claude.ai artifact (`app/index.html`, legac
 - `docs/architecture.md` – target architecture, decisions, work plan (source of truth)
 - `docs/legacy-app.md` – features and data model of the current app (port target)
 - `docs/migration.md` – cutover plan
+- `docs/status.md` – current progress; read first, update at the end of every stage
 
 ## Stack (target)
 TypeScript, React + Vite (PWA), Firebase (Firestore, Auth, Hosting, Cloud Functions, FCM), npm workspaces monorepo, Vitest, Testing Library, Playwright, GitHub Actions.
