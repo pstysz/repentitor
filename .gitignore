@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.firebase/
+*.log
+.env*
+.DS_Store
+tools/import/
+*.secret.*
+serviceAccount*.json

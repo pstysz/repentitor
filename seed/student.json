@@ -1,0 +1,31 @@
+{
+ "schemaVersion": 1,
+ "name": "Learner",
+ "tutor": "Tutor",
+ "platform": "the tutoring platform",
+ "nativeLanguage": "pl",
+ "targetLanguage": "en",
+ "source": {
+  "type": "gdoc",
+  "fileId": "<GOOGLE_DOC_ID>",
+  "title": "Lesson notes"
+ },
+ "sync": {
+  "lastSyncAt": "2026-01-14T10:00:00Z",
+  "lastResult": "ok",
+  "mode": "manual",
+  "sections": {
+   "L01": {
+    "hash": "3f9a1c07d2b84e65",
+    "chars": 2140,
+    "imported": true
+   },
+   "H01": {
+    "hash": "a81d5e92c0476b3f",
+    "chars": 1380,
+    "imported": true
+   }
+  },
+  "note": "Imported Lesson 1 and Homework 1."
+ }
+}
