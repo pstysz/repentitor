@@ -54,7 +54,7 @@ This is the only list of technologies in the repo. Each library is installed in 
 - Name branches `<type>/<issue>-<slug>` or `stage-<N>-<slug>`. An issue's PR body has `Closes #N`.
 - A breaking change has `!` in the PR title, because release-please reads only squash titles.
 - Update `docs/status.md` at the end of every session and in every PR.
-- Before `gh pr create`, the title passes commitlint and the body passes `gitleaks stdin`.
+- Before `gh pr create`, run the `code-review` skill on the branch and fix its findings. The title passes commitlint and the body passes `gitleaks stdin`.
 - The PR body follows the template. Dry-run evidence and the review record go into one PR comment.
 - Create a cleanup issue for every one-time artifact. Put it in the milestone whose end triggers the removal.
 - A bug, idea or review finding outside the running stage's spec becomes an issue. It does not change the stage.
