@@ -105,7 +105,7 @@
     "sessionUrl": false
   },
   "extraKnownMarketplaces": {
-    "en-tutor": {
+    "repentitor": {
       "source": {
         "source": "directory",
         "path": ".claude/marketplace"
@@ -113,7 +113,7 @@
     }
   },
   "enabledPlugins": {
-    "impeccable@en-tutor": true
+    "impeccable@repentitor": true
   },
   "hooks": {
     "SessionStart": [

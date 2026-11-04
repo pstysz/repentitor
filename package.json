@@ -1,5 +1,6 @@
 {
-  "name": "en-tutor",
+  "name": "repentitor",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "prepare": "git config core.hooksPath .githooks"

@@ -1,9 +1,9 @@
 {
-  "name": "en-tutor",
+  "name": "repentitor",
   "owner": {
-    "name": "en-tutor"
+    "name": "repentitor"
   },
-  "description": "Pinned third-party plugins for en-tutor",
+  "description": "Pinned third-party plugins for repentitor",
   "plugins": [
     {
       "name": "impeccable",

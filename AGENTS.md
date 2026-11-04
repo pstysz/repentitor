@@ -1,4 +1,4 @@
-# RepENtitor (en-tutor)
+# RepENtitor
 
 ## Project
 English review app for a Polish learner. A tutor keeps lesson notes in a Google Doc.
