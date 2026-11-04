@@ -273,7 +273,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 
 - Goal: the owner prepares every account and check that later stages need.
 - Scope: a Firebase project on Blaze, the database location, budget alerts, the Anthropic key and its spend limit.
-  Identity Platform, App Check, the domain and the Google Cloud budget topic.
+  Identity Platform, App Check, the domain, the Google Cloud budget topic and an EU log bucket.
   The Docs API, the runtime service account and Workload Identity Federation.
 - Open checks: each one has a recorded outcome before the stage ends.
 
@@ -427,7 +427,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   The operator has accepted the Google and Anthropic data processing terms.
   A test model call shows the same cost in the admin panel and in the Anthropic console.
 - Dependencies: the "Platform", "Cutover" and "Delivery" stages.
-- Deferred: the domain, and the privacy policy and terms reviewed by the operator.
+- Deferred: the domain, the privacy policy and terms reviewed by the operator, and the accepted data processing terms.
   Open registration and cost monitoring.
 
 ### Stage 11: Publish the repository

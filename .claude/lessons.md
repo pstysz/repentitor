@@ -20,3 +20,5 @@ Corrections from the owner, one pattern per entry. Read at session start.
   confirmed by the owner. Check it before it goes into a new document.
 - A design for a running service covers operations before the owner asks: logs, telemetry,
   alerts, health views and who gets told when something breaks.
+- A GitHub PR keeps every branch commit forever, even after a squash merge. Scrub private data
+  from the branch history before the PR opens, not only from the final tree.

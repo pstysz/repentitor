@@ -26,7 +26,8 @@ model.
 - The app works in a browser and as an installed app on Android and iOS.
 - The lesson source is replaceable without changes to the pipeline or the app.
 - Lesson content, progress, profile and settings are stored in the EU. Account data lives in the US.
-- Text sent to the model is processed in the US. Personal data never reaches the repo or GitHub issues.
+- Anthropic stores text sent to the model in the US. Inference may run in any geography.
+- Personal data never reaches the repo or GitHub issues.
 
 ## Non-goals
 
