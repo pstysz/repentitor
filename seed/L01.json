@@ -1,0 +1,121 @@
+{
+ "schemaVersion": 1,
+ "id": "L01",
+ "kind": "lesson",
+ "number": 1,
+ "title": "Lesson 1",
+ "topic": "Czas Present Simple i codzienne czynności",
+ "date": "2026-01-12",
+ "dateApprox": true,
+ "order": 1,
+ "items": [
+  {
+   "id": "L01-v01",
+   "kind": "vocab",
+   "pl": "budzić się",
+   "en": "wake up",
+   "accept": [
+    "wake up"
+   ],
+   "alt": [],
+   "context": "I wake up at seven every day.",
+   "note": "Czasownik frazowy: wake up.",
+   "tags": [
+    "vocab"
+   ],
+   "source": "tutor"
+  },
+  {
+   "id": "L01-c01",
+   "kind": "correction",
+   "pl": "Ona pracuje w biurze.",
+   "cloze": "She ___ in an office.",
+   "answer": "works",
+   "full": "She WORKS in an office.",
+   "accept": [
+    "works"
+   ],
+   "alt": [],
+   "context": "She WORKS in an office.",
+   "note": "W 3. osobie liczby pojedynczej dodajemy -s.",
+   "tags": [
+    "grammar"
+   ],
+   "source": "tutor"
+  }
+ ],
+ "grammar": [
+  {
+   "id": "L01-g01",
+   "title": "Present Simple, 3. osoba",
+   "rule": "W 3. osobie liczby pojedynczej czasownik dostaje końcówkę -s lub -es.",
+   "examples": [
+    {
+     "en": "He plays tennis.",
+     "ok": true
+    },
+    {
+     "en": "He play tennis.",
+     "ok": false
+    }
+   ],
+   "source": "tutor"
+  }
+ ],
+ "exercises": [
+  {
+   "id": "L01-e01",
+   "type": "gap",
+   "prompt": "Uzupełnij zdanie.",
+   "sentence": "He ___ coffee every morning.",
+   "answer": "drinks",
+   "accept": [
+    "drinks"
+   ],
+   "alt": [],
+   "explain": "Po he/she/it dodajemy -s.",
+   "itemId": "L01-c01"
+  },
+  {
+   "id": "L01-e02",
+   "type": "choice",
+   "prompt": "Wybierz poprawną opcję.",
+   "sentence": "My sister ___ near the station.",
+   "options": [
+    "live",
+    "lives"
+   ],
+   "answer": "lives",
+   "accept": [
+    "lives"
+   ],
+   "alt": [],
+   "explain": "Podmiot w 3. osobie wymaga -s."
+  },
+  {
+   "id": "L01-e03",
+   "type": "fix",
+   "prompt": "Popraw błąd w zdaniu.",
+   "sentence": "She go to work by bus.",
+   "answer": "She goes to work by bus.",
+   "accept": [
+    "She goes to work by bus."
+   ],
+   "alt": [],
+   "explain": "Po she czasownik go przyjmuje końcówkę -es."
+  },
+  {
+   "id": "L01-e04",
+   "type": "translate",
+   "prompt": "Przetłumacz na angielski.",
+   "pl": "Budzę się o siódmej.",
+   "answer": "I wake up at seven.",
+   "accept": [
+    "I wake up at seven."
+   ],
+   "alt": [],
+   "explain": "Wake up to czasownik frazowy.",
+   "itemId": "L01-v01"
+  }
+ ]
+}

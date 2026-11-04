@@ -2,6 +2,10 @@
 
 Source: `app/index.html` (single file, inline JS). Database: artifact DB (document API). Content comes from the tutor's Google Doc (`<GOOGLE_DOC_ID>`), sections `# Lesson N:` / `# HOMEWORK N:`, no dates.
 
+## Notes
+- `app/index.html` and `sync/*.md` are sanitized references. Production runs its own copies, so they differ.
+- Learner runbook: iOS push works only for an app added to the Home Screen.
+
 ## Scheduled Claude jobs (current)
 - Sync – on a schedule set in the job; prompt `sync/PROMPT.md`.
 - Reports – daily 21:00 + triggered by the page after a report is sent; prompt `sync/REPORTS_PROMPT.md`. Fixes lesson content and page code.
