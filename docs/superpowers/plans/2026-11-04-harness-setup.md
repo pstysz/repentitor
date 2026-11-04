@@ -8,7 +8,7 @@
 
 **Tech Stack:** git, git-filter-repo, gitleaks, commitlint (Node 22, npm), Claude Code 2.1.281 or newer, GitHub REST API through `gh`.
 
-**Spec:** `docs/superpowers/specs/2026-11-03-harness-design.md` (approved 2026-11-04). Read it with this plan. Section names below refer to it.
+**Spec:** `docs/superpowers/specs/2026-11-03-harness-design.md` (approved 2026-11-04). Read it with this plan. Section names below refer to it. The product model in `docs/superpowers/specs/2026-11-04-product-model-design.md` (approved 2026-11-04) overrides it where they differ. Tasks 9 to 16 were rewritten on 2026-11-04 for that model.
 
 ## Global Constraints
 
@@ -26,6 +26,9 @@
 - Commit email `3833002+pstysz@users.noreply.github.com`.
 - Implementer briefs carry the spec text they need verbatim: the permission lists for Task 5, the "Main session" bullets for Task 6, the exercise types for Task 8.
 - Outputs that may show private terms (Task 1 Step 5, Task 2 Step 6) are recorded in the PR comment as "pass" only.
+- The product is RepENtitor and the repo is `pstysz/repentitor`. The legacy product name appears nowhere. It is a private gitleaks term.
+- Every document follows the product model: a public service, self sign-up, an admin, UI in `en` and `pl`, the operator's model key with guards.
+- The domain is the placeholder `<APP_DOMAIN>` in every tracked file.
 
 ## Review Focus
 
@@ -34,6 +37,8 @@
 3. Every push form that targets `main` (`HEAD:main`, `refs/heads/main`, `+main`) must be refused, because `pre-push` reads refs from stdin. Test in Task 4.
 4. A clone without `private/` (another machine, CI) must still commit with `.gitleaks.toml` alone, and a machine without gitleaks must fail closed with a clear message. Test in Task 4.
 5. 16-character hex hashes as in `seed/student.json`, and long base64 strings, must not trip the Google Doc ID rule. The rule matches IDs only inside Docs or Drive URLs or after a `fileId` key. Test in Task 4.
+6. A finished document that still describes one learner, an allowlist, a Polish-only UI or the old stage list. Greps in Task 10 Step 5 and Task 11 Step 5.
+7. A cost number written outside its ADR, which then drifts from it. Grep in Task 12 Step 2.
 
 ---
 
@@ -97,7 +102,7 @@ Every path in this task is absolute or uses `git -C <main checkout>`, because th
 **Interfaces:**
 - Produces: `package.json` with `"private": true`, devDependencies `@commitlint/cli` and `@commitlint/config-conventional`, script `"prepare": "git config core.hooksPath .githooks"`.
 - Produces: `commitlint.config.js` extending `@commitlint/config-conventional`, `header-max-length` 72, local rule `body-max-lines` with limit 5.
-- Produces hook contract, used by Task 13: `pre-commit` exits 1 on branch `main`, on staged paths under `private/`, `.env*` or files containing `"type": "service_account"`, on a gitleaks finding, on a failing `npm run --if-present check`, and when `gitleaks` is not on `PATH`. It uses `"$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"` when present, else `.gitleaks.toml`. `commit-msg` exits 1 on a commitlint failure, on a case-insensitive match of `co-authored-by:.*(claude|anthropic)`, `claude-session`, `generated with`, and on a gitleaks finding in the message. `pre-push` exits 1 when any remote ref on stdin is `refs/heads/main`.
+- Produces hook contract, used by Task 16: `pre-commit` exits 1 on branch `main`, on staged paths under `private/`, `.env*` or files holding a service account key (a JSON `type` field with the value `service_account`), on a gitleaks finding, on a failing `npm run --if-present check`, and when `gitleaks` is not on `PATH`. It uses `"$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"` when present, else `.gitleaks.toml`. `commit-msg` exits 1 on a commitlint failure, on a case-insensitive match of `co-authored-by:.*(claude|anthropic)`, `claude-session`, `generated with`, and on a gitleaks finding in the message. `pre-push` exits 1 when any remote ref on stdin is `refs/heads/main`.
 
 - [ ] **Step 1: Write failing checks.** In a scratch clone of the branch, stage a file with a fake Doc URL and run `git commit`. Expected today: the commit succeeds, which proves no guard exists.
 - [ ] **Step 2: Write the files** above with the contract. Hook files are POSIX `sh`, executable on disk (`chmod +x`) and mode 100755 in git (`git update-index --chmod=+x` after staging).
@@ -164,61 +169,111 @@ Split by who may read the source. Step 1 is native, because the source is in `pr
 - [ ] **Step 3: Write `docs/status.md`, `README.md`, and in `docs/legacy-app.md` the sanitized-reference note and the iOS note: push works only for an app added to the Home Screen.**
 - [ ] **Step 4: Show and commit.** Message `docs: refresh status, readme, legacy reference and test seed`.
 
-### Task 9: ADRs (commit 7)
+### Task 9: Project rename (commit 7)
 
-The main session writes a neutral brief per ADR from `a private review report` and the spec, and re-checks each cited source. Implementers get only the brief.
+The product is RepENtitor and the GitHub repo is `pstysz/repentitor`. Local paths under `<main checkout>` stay until Task 16, because the worktree lives there.
 
 **Files:**
-- Create: `docs/adr/0002-firestore-location.md`, `0003-firebase-hosting-and-functions-on-blaze.md`, `0004-react-vite-pwa.md`, `0005-lesson-pipeline-code-and-claude-api.md`, `0006-lesson-sources-behind-a-port.md`, `0007-auth-google-studentid-claim.md`, `0008-progress-per-lesson.md`, `0009-repo-tests-ci.md`, `0010-delivery-and-release.md`, `0011-migration-dual-run-rollback.md`, `0012-claude-api-cost-guards.md`, `0013-agent-driven-workflow.md`
+- Modify: `package.json` (`"name": "repentitor"`, add `"license": "MIT"`), `package-lock.json` (regenerated), `.claude/marketplace/.claude-plugin/marketplace.json` (`name`, `owner.name` and `description` say `repentitor`), `.claude/settings.json` (marketplace key `repentitor`, plugin key `impeccable@repentitor`), `.gitleaks.toml` (`title = "repentitor"`), `AGENTS.md` (line 1 `# RepENtitor`)
+
+**Interfaces:**
+- Produces: marketplace name `repentitor`, plugin id `impeccable@repentitor`. The SHA pin inside `marketplace.json` stays unchanged.
+
+- [ ] **Step 1: Edit the files.** Edits of `.claude/settings.json`, `.claude/marketplace/**` and `AGENTS.md` show the owner prompt. Then `npm install --package-lock-only`.
+- [ ] **Step 2: Check.** `git grep -n -i 'en-tutor' -- . ':!docs/superpowers'`. Expected: no output. Both JSON files parse with `node -e`. `git diff package-lock.json` changes only the two `name` fields.
+- [ ] **Step 3: Show and commit.** Message `chore: rename project to repentitor`.
+
+### Task 10: Harness spec follows the product model (commit 8)
+
+**Files:**
+- Modify: `docs/superpowers/specs/2026-11-03-harness-design.md`
+- Add: `docs/superpowers/specs/2026-11-04-product-model-design.md` (approved, unchanged), this plan with Tasks 9 to 16 rewritten, `.claude/lessons.md` (pending owner lessons)
+
+**Interfaces:**
+- Consumes: the product design's "Stages: build", "Stages: platform and launch", "New or changed ADRs" and "Cost guards" sections.
+- Produces: a "Stages" table of 12 rows, N 0 to 11: Setup, Core logic, Data, App MVP, App complete, Claude integration, Automation, Platform, Delivery, Cutover, Public launch, Publish the repository. Tasks 13 to 15 rely on these names and numbers.
+
+- [ ] **Step 1: Header and decisions.** Revision 5, 2026-11-04, revised by the product design. Decision rows: "Claude API cost guards" and "Google Doc access" point to the product design sections. New rows: the product model (public service, self sign-up, admin) and the name RepENtitor with repo `pstysz/repentitor`. Also UI languages `en` and `pl`, and the MIT license.
+- [ ] **Step 2: Stages table.** The 12 rows above. Scope lines merge the old scope with the product design's change column. Reminders move from "Delivery" to "App complete".
+- [ ] **Step 3: Part C.** The ADR list equals the file list of Task 12. The line "Auth with Google and one `studentId` custom claim" goes. The estimate becomes 23 to 28 days.
+- [ ] **Step 4: Other sections.** "Agent instructions": the catalog sentence names `en` and `pl`, and the stack list adds Identity Platform, App Check, Performance Monitoring, Cloud Logging, Error Reporting, Cloud Monitoring and Secret Manager. "Deferred to stages" gets "Platform" and "Public launch" rows from the product design. "Commit order" lists the 12 commits of this plan. "Verification" uses `repos/pstysz/repentitor` and 12 milestones. Drop every "owner decided" aside and split the marketplace sentence over 20 words.
+- [ ] **Step 5: Check.** `grep -n -E 'studentId. custom claim|repos/pstysz/en-tutor|14 to 18|owner decided' docs/superpowers/specs/2026-11-03-harness-design.md`. Expected: no output. `awk '/^## Stages/,/^Cutover runs/' docs/superpowers/specs/2026-11-03-harness-design.md | grep -c '^| [0-9]'` prints `12`.
+- [ ] **Step 6: Show and commit.** Message `docs: revise harness spec for the public product model`.
+
+### Task 11: Agent rules and docs follow the product model (commit 9)
+
+**Files:**
+- Modify: `AGENTS.md`, `.claude/rules/data.md`, `README.md`, `docs/status.md`
+- Create: `seed/profile.json`
+
+**Interfaces:**
+- Consumes: the product design's "Learner profile", "Languages" and "Data model changes" sections, stage names from Task 10.
+- Produces: `seed/profile.json` in the `users/{uid}` profile shape with keys `displayName`, `origin`, `nativeLanguage`, `level`, `timezone`, `interests`, `uiLanguage`, `reminders` (`time`, `days`). Stage specs use it as a fixture.
+
+- [ ] **Step 1: `AGENTS.md`.** Project: a public service with self sign-up and an admin. Stack: the additions of Task 10 Step 4. Rules: UI text in `en` and `pl` catalogs, explanations in the profile's native language, content written only by functions, profile and progress written by their owner, ADRs in `docs/adr/`, no AI attribution anywhere, `docs/status.md` updated every session and every PR. At most 60 lines.
+- [ ] **Step 2: `.claude/rules/data.md`.** Keep the `paths` globs. Bullets: content under `students/{studentId}` written by functions only. Profile, settings and progress under `users/{uid}` written by their owner. The `studentId` field written by functions only. Reports created by the learner, updated by functions. Admin actions only through functions that check the `admin` claim. Emulator tests for every rule.
+- [ ] **Step 3: `README.md` and `docs/status.md`.** README: what the service is, status, Markdown links to `AGENTS.md`, `docs/architecture.md`, `docs/adr/` and the product design. Status: stage names from Task 10. Every sentence at most 20 words.
+- [ ] **Step 4: `seed/profile.json`.** Synthetic values: `displayName` `Learner`, `origin` `Poland`, `nativeLanguage` `pl`, `level` `B1`, `timezone` `UTC`, `interests` `["cooking", "music"]`, `uiLanguage` `en`, `reminders` `{ "time": "19:00", "days": [1, 3, 5] }`.
+- [ ] **Step 5: Check.** `wc -l AGENTS.md` prints 60 or fewer. `grep -rn -i -E 'polish learner|only locale|studentId. claim|allowlist' AGENTS.md .claude/rules README.md docs/status.md` prints nothing. `node -e` parses `seed/profile.json`.
+- [ ] **Step 6: Show and commit.** Message `docs: align agent rules and docs with the public product model`.
+
+### Task 12: ADRs (commit 10)
+
+The main session writes a neutral brief per ADR from `a private review report`, the harness spec and the product design. It re-checks each cited source. Implementers get only the brief. Where the review argued from one learner on a private instance, the product design wins.
+
+**Files:**
+- Create: `docs/adr/0002-firestore-location.md`, `0003-firebase-hosting-and-functions-on-blaze.md`, `0004-react-vite-pwa.md`, `0005-lesson-pipeline-code-and-claude-api.md`, `0006-lesson-sources-and-splitting.md`, `0007-auth-open-signup-and-admin.md`, `0008-progress-per-lesson.md`, `0009-repo-tests-ci.md`, `0010-delivery-and-release.md`, `0011-migration-dual-run-rollback.md`, `0012-claude-api-cost-guards.md`, `0013-agent-driven-workflow.md`, `0014-learner-profile.md`, `0015-google-doc-access.md`, `0016-error-reports-and-issues.md`, `0017-ui-languages.md`, `0018-observability.md`, `0019-privacy-and-data-rights.md`
 
 **Interfaces:**
 - Consumes: ADR template from Task 7.
-- Produces: the file names above, linked from `docs/architecture.md` in Task 10.
+- Produces: the file names above, linked from `docs/architecture.md` in Task 13.
 
-- [ ] **Step 1: Write the ADRs.** Each has at least two options with trade-offs. 0005 lists the six open checks. 0009 records Biome and the floating-promise gap check. 0012 holds every cost number. 0013 records why the workflow has approval gates, guards and review seats, and the Impeccable pin, without restating the rules that live in `AGENTS.md`.
-- [ ] **Step 2: Check one source of truth.** `grep -rn -E '200 requests|50 USD|europe-central2' docs/ --exclude-dir=adr --exclude-dir=superpowers`. Expected: no output.
+- [ ] **Step 1: Write the ADRs.** Each has at least two options with trade-offs. 0005 lists the open checks, the import cap and the model split fallback. 0006 holds the port, the splitting strategies and one source per learner. 0007 holds sign-up with email and Google, verified email, the blocking function and the `admin` claim. 0009 records Biome and the floating-promise gap check. 0012 holds every cost number, including the new-account pool, the sign-up cap and the Google Cloud budget with its two thresholds. 0013 records why the workflow has approval gates, guards and review seats, and the Impeccable pin, without restating the rules in `AGENTS.md`. 0014 holds the CEFR level list and the model suggestion. 0015 to 0019 carry the rejected options named in the product design.
+- [ ] **Step 2: Check one source of truth.** `grep -rn -E '200 requests|50 USD|20 USD|3 USD|5 USD|europe-central2' docs/ --exclude-dir=adr --exclude-dir=superpowers`. Expected: no output.
 - [ ] **Step 3: Show and commit.** Message `docs: record architecture decisions as ADRs`.
 
-### Task 10: Architecture overview (commit 8)
+### Task 13: Architecture overview (commit 11)
 
 **Files:**
 - Modify: `docs/architecture.md` (full rewrite)
 
 **Interfaces:**
-- Consumes: ADR file names from Task 9, the spec's "Stages" and "Deferred to stages" tables.
-- Produces: stage headings `### Stage <N>: <name>` for every row of the "Stages" table, including `### Stage 9: Publish the repository`. GitHub anchors follow, for example `#stage-1-core-logic`. Task 11 links to them.
+- Consumes: ADR file names from Task 12, the stage table of Task 10, the spec's "Deferred to stages" table.
+- Produces: stage headings `### Stage <N>: <name>` for the 12 stages, from `### Stage 0: Setup` to `### Stage 11: Publish the repository`. GitHub anchors follow, for example `#stage-7-platform`. Task 14 links to them.
 
-- [ ] **Step 1: Write the overview.** Sections: context, NFRs, C4 context and container diagrams in Mermaid, data flow, data model sketch with a read budget, offline, backup and export, observability, privacy, decisions index (one line and link per ADR), work plan with the estimate of 14 to 18 days. Each stage section has goal, scope, exit criteria, dependencies and its deferred items.
-- [ ] **Step 2: Check.** Every ADR file is linked once. No rationale paragraphs outside ADRs. Mermaid rendering is checked in Task 11 after the push.
+- [ ] **Step 1: Write the overview.** Sections: context, roles, NFRs, C4 context and container diagrams in Mermaid, data flow, data model sketch with a read budget for many learners, offline, backup and export, cost guards, observability with alerts, privacy, decisions index (one line and link per ADR), work plan with the estimate of 23 to 28 days. Each stage section has goal, scope, exit criteria, dependencies and its deferred items.
+- [ ] **Step 2: Check.** Every ADR file is linked once. No rationale paragraphs outside ADRs. Mermaid rendering is checked in Task 14 after the push.
 - [ ] **Step 3: Show and commit.** Message `docs: rewrite architecture overview around ADRs and stages`.
 
-### Task 11: GitHub setup (native, main session, between commits 8 and 9)
+### Task 14: GitHub setup (native, main session, between commits 11 and 12)
 
 **Interfaces:**
-- Consumes: stage anchors from Task 10.
-- Produces: 10 milestones titled `Stage <N>: <name>`, from `Stage 0: Setup` to `Stage 9: Publish the repository`, labels, issues. Each mutating call shows the owner prompt.
+- Consumes: stage anchors from Task 13.
+- Produces: 12 milestones titled `Stage <N>: <name>`, from `Stage 0: Setup` to `Stage 11: Publish the repository`, labels, issues. Each mutating call shows the owner prompt.
 
 - [ ] **Step 1: Push the branch.** Owner approves the push. Check that the Mermaid diagrams of `docs/architecture.md` render on the branch page.
-- [ ] **Step 2: Repo settings.** `gh api -X PATCH repos/pstysz/en-tutor -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK -F delete_branch_on_merge=true`.
+- [ ] **Step 2: Repo settings.** `gh api -X PATCH repos/pstysz/repentitor -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK -F delete_branch_on_merge=true`.
 - [ ] **Step 3: Labels.** Delete the defaults other than `bug`, `enhancement`, `documentation`, URL-encoding names with spaces (`good%20first%20issue`, `help%20wanted`). Create `chore`.
-- [ ] **Step 4: Milestones.** One per row of the "Stages" table, in order, so 10 in total with `Stage 9: Publish the repository` last. Description: one sentence plus the anchor link on `main`, valid after merge.
-- [ ] **Step 5: Issues.** Five in `Stage 9: Publish the repository`, two in `Stage 8: Cutover`, neutral titles, label `chore`.
-- [ ] **Step 6: Check.** `gh api repos/pstysz/en-tutor/milestones --jq '.[].title'`. Expected: the 10 titles in table order. `gh api repos/pstysz/en-tutor/labels --jq '.[].name' | sort` prints `bug`, `chore`, `documentation`, `enhancement`.
+- [ ] **Step 4: Milestones.** One per row of the "Stages" table, in order, so 12 in total with `Stage 11: Publish the repository` last. Description: one sentence plus the anchor link on `main`, valid after merge.
+- [ ] **Step 5: Issues.** Five in `Stage 11: Publish the repository`, two in `Stage 9: Cutover`, neutral titles, label `chore`.
+- [ ] **Step 6: Check.** `gh api repos/pstysz/repentitor/milestones --jq '.[].title'`. Expected: the 12 titles in table order. `gh api repos/pstysz/repentitor/labels --jq '.[].name' | sort` prints `bug`, `chore`, `documentation`, `enhancement`.
 
-### Task 12: Migration doc and close-out (commit 9)
+### Task 15: Migration doc and close-out (commit 12)
 
 **Files:**
 - Modify: `docs/migration.md`, `docs/status.md`, `docs/superpowers/specs/2026-11-03-harness-design.md` (status line only)
 
-- [ ] **Step 1: Rewrite `docs/migration.md`:** trial migration from `private/seed/`, content API step removed, two-week dual run, success criterion, rollback, link to ADR 0011.
+- [ ] **Step 1: Rewrite `docs/migration.md`:** trial migration from `private/seed/`, content API step removed, the legacy data becomes the operator's account, the import accepts the live legacy export by `schemaVersion` and shape and not by its format id, two-week dual run, success criterion, rollback, link to ADR 0011.
 - [ ] **Step 2: `docs/status.md`:** "Now" points at the "Core logic" milestone, log entry links the milestones.
 - [ ] **Step 3: Spec status** becomes "implemented on `chore/harness-setup`, effective on merge". Its commit-order list names the plan file in commit 1, as it landed.
 - [ ] **Step 4: Show and commit.** Message `docs: update migration plan and close harness setup`.
 
-### Task 13: Verification, PR and merge (native, main session)
+### Task 16: Verification, PR and merge (native, main session)
 
 - [ ] **Step 1: Run every item of the spec's "Verification" section** that Tasks 4 to 6 did not already cover: `GH_TOKEN` in a subagent's Bash, hooks mode 100755 after a fresh clone, a subagent's `git commit` shows the owner prompt. Owner action: run `/code-review` on a scratch change that breaks one `AGENTS.md` rule and one `.claude/rules/` rule, and report whether both are cited.
-- [ ] **Step 2: Whole-branch review** with `superpowers:requesting-code-review` in a fresh context.
+- [ ] **Step 2: Whole-branch review** with `superpowers:requesting-code-review` in a fresh context. It triages the deferred minors in the ledger.
 - [ ] **Step 3: Owner approves the push. Open the PR** with `gh pr create --body-file` from the template. Title `chore: add development harness and revise architecture`. The title passes `npx commitlint` and the body passes `gitleaks stdin` first.
-- [ ] **Step 4: PR seats.** `/code-review`. Post one comment with the dry-run evidence of Tasks 4 to 6 and 13 and the review record. Fixes go through approved commits.
+- [ ] **Step 4: PR seats.** `/code-review`. Post one comment with the dry-run evidence of Tasks 4 to 6 and 16 and the review record. Fixes go through approved commits.
 - [ ] **Step 5: Owner approves the squash merge.** Then the session leaves the worktree directory. From the main checkout: `git -C <main checkout> pull`, `git -C <main checkout> worktree remove .claude/worktrees/harness-setup`, `git -C <main checkout> branch -D chore/harness-setup`, and remove the two `.git/info/exclude` lines. The owner deletes the review reports whose trigger is "the harness PR is merged" with `! rm`, per `private/README.md`, because the deny rule blocks the agent.
+- [ ] **Step 6: Post-merge checks in the main checkout.** Owner runs `/plugin marketplace list`. Expected: `repentitor` and `impeccable@repentitor`.
+- [ ] **Step 7: Folder rename (owner, outside any session).** `mv <main checkout> <renamed main checkout>` and `mv the Claude project memory directory the renamed Claude project memory directory`. A new session in `<renamed main checkout>` updates the absolute paths in the Claude memory files and in `private/README.md`.

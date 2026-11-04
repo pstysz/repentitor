@@ -11,3 +11,12 @@ Corrections from the owner, one pattern per entry. Read at session start.
   without its surroundings does not let anyone decide.
 - While the owner has an open action (a command to run, a file to read, a decision), end every
   reply with it in full and copy-pasteable. Never point back with "see above".
+- Before proposing who creates, owns or edits data, confirm the product model with the owner.
+  Ask who the users are, who runs the instance and who pays. A spec default is not the owner's
+  intent.
+- A change of product model reaches every artifact, finished ones too: spec, plan, `AGENTS.md`,
+  rules, ADRs and docs. Never limit it to the tasks still ahead.
+- The product is named RepENtitor. A name, term or fact carried over from legacy material is not
+  confirmed by the owner. Check it before it goes into a new document.
+- A design for a running service covers operations before the owner asks: logs, telemetry,
+  alerts, health views and who gets told when something breaks.

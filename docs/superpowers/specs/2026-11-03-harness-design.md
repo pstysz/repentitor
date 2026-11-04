@@ -1,7 +1,8 @@
 # Development harness design
 
-Started 2026-11-03. Revision 4, 2026-11-04. Status: approved by the owner on 2026-11-04. Five
-independent reviews shaped it.
+Started 2026-11-03. Revision 5, 2026-11-04. Status: approved by the owner on 2026-11-04. Five
+independent reviews shaped it. The product model design, `2026-11-04-product-model-design.md`,
+revises Part C and the stages.
 
 ## Intent
 
@@ -34,7 +35,7 @@ enforce the rules. Project-specific rules are short prose in `AGENTS.md` and `.c
 
 - Custom code where an established tool or a setting does the job.
 - Rules that live only in prose when a setting or a git hook could enforce them.
-- AI attribution in commits or PRs. The owner decided commits carry no assistant credit.
+- AI attribution in commits or PRs. Commits carry no assistant credit.
 - The same rule or fact written in two places.
 
 ## Stages
@@ -44,16 +45,18 @@ by its name, never by a number alone. Each stage is one GitHub milestone `Stage 
 
 | N | Name | Scope in one line |
 |---|---|---|
-| 0 | Setup | owner tasks: Firebase project on Blaze, Firestore location, budget alerts, Anthropic key and spend limit, Docs API, dedicated runtime service account, Doc sharing and format check, Workload Identity Federation |
-| 1 | Core logic | `packages/core` (answer checking, SRS, mix, stats, Doc flatten, split, hash, zod lesson schema), Vitest, basic CI |
-| 2 | Data | Firestore model with per-lesson progress, rules with emulator tests, trial import from `private/seed/`, JSON export, `studentId` claim script |
-| 3 | App MVP | sign-in, lessons, training, review, progress writes, PWA shell, offline cache, design step first |
-| 4 | App complete | my words, hard items, progress charts, export, settings, report form |
-| 5 | Claude integration | lesson pipeline as library and CLI with structured outputs and golden tests, Claude proxy with cost guards |
-| 6 | Automation | scheduled sync function, reports trigger, GitHub issue creation, error alert |
-| 7 | Delivery | production deploy from CI, PR previews, Playwright smoke paths, release-please, reminders with FCM |
-| 8 | Cutover | two-week dual run, final export and import, rollback plan, legacy jobs disabled |
-| 9 | Publish the repository | the checklist that makes the repo public |
+| 0 | Setup | owner tasks: Firebase project on Blaze, Firestore location, budget alerts, Anthropic key and spend limit, Identity Platform, App Check, domain, Google Cloud budget topic, Docs API, runtime service account, learner-shared Doc read test, Workload Identity Federation |
+| 1 | Core logic | `packages/core` (answer checking, SRS, mix, stats, Doc flatten, split, hash, zod lesson schema, `crossword` builder), repetition algorithm ADR, Vitest, basic CI |
+| 2 | Data | Firestore model with per-lesson progress, rules for many learners and the `admin` claim with emulator tests, trial import from `private/seed/`, JSON export, onboarding creates `studentId` |
+| 3 | App MVP | sign-up, onboarding, profile, `en` and `pl` UI, lessons, training, progress, PWA shell, offline cache, client error handler, Performance Monitoring, telemetry counters, design step first, seeded content with a sync stub |
+| 4 | App complete | my words, hard items, progress charts, export, settings, report form, reminders with FCM in the learner's timezone |
+| 5 | Claude integration | lesson pipeline as library and CLI with structured outputs and golden tests, profile-aware prompts, model split fallback, import cap, per-user and global cost guards, model call logs |
+| 6 | Automation | scheduled sync per learner, reports trigger, sanitized GitHub issues, structured logs, email alerts |
+| 7 | Platform | admin panel with Health and Telemetry, audit log, account deletion, registration switch, full App Check, uptime check, maintenance mode, billing kill switch |
+| 8 | Delivery | production deploy from CI, PR previews, Playwright smoke paths, release-please |
+| 9 | Cutover | two-week dual run, final export and import as the operator's account, rollback plan, legacy jobs disabled |
+| 10 | Public launch | domain, privacy policy, terms, open registration, cost monitoring |
+| 11 | Publish the repository | the checklist that makes the repo public |
 
 Cutover runs only after the "Automation" stage, so sync is automatic from day one.
 
@@ -82,11 +85,14 @@ Cutover runs only after the "Automation" stage, so sync is automatic from day on
 | Private project context | the owner's Claude auto memory: the essence in the always-loaded `the memory index` index line, details in `a private notes file`. A test on 2026-11-04 showed that a `general-purpose` subagent sees no auto memory |
 | History | rewritten now with `git-filter-repo`, while the repo has 0 PRs |
 | Architecture revision | in the same PR as the harness, Part C |
-| Claude API cost guards | 200 requests per user per day, Anthropic spend limit 50 USD per month, budget alerts at 25 and 50 USD |
+| Product model | a public service with self sign-up, learner and admin roles, the operator's model key behind guards. See the product design |
+| Name and license | RepENtitor, repo `pstysz/repentitor`, MIT license |
+| UI languages | `en` and `pl` from a message catalog |
+| Claude API cost guards | per-user, global and Google Cloud limits. See the product design, Cost guards |
 | Legacy app source | fresh export of the live artifact, sanitized, replaces `app/index.html` |
 | Firestore location | `europe-central2` (Warsaw), immutable. Functions in the same region |
 | Lesson sources | behind a port, Google Docs adapter only for now |
-| Google Doc access | the owner shares the doc once with a dedicated runtime service account, read access |
+| Google Doc access | the learner shares the doc with a dedicated runtime service account, read access. See the product design, Lesson sources |
 | Docs split | `docs/architecture.md` describes the current shape and links to ADRs. ADRs hold rationale and numbers |
 | Real lesson data | out of git, kept in `private/seed/` |
 
@@ -184,8 +190,8 @@ the repository" milestone covers the purge.
   entries only, `firebase emulators:*`. A bare `npm run` allow would let an agent-added script
   run without a prompt.
 - `extraKnownMarketplaces` with a local `directory` marketplace in `.claude/marketplace`, whose
-  Impeccable entry pins the commit SHA behind the tag `skill-v4.8.0` (owner decided 2026-11-04,
-  because a tag can be moved upstream). `enabledPlugins` for it. Updates are a reviewed change of
+  Impeccable entry pins the commit SHA behind the tag `skill-v4.8.0`, because a tag can be
+  moved upstream. `enabledPlugins` for it. Updates are a reviewed change of
   the SHA. The relative path resolves against the main checkout, not a worktree. A worktree reads
   the marketplace file from `main`, so it loads only after merge.
 - `hooks`: one inline command on SessionStart and CwdChanged. It reads the owner from the
@@ -225,15 +231,16 @@ hard rules: privacy, English, no attribution, ADR per decision, verification bef
 comments describe the system factually with no promotional or author-referential language.
 
 The stack list, the only list of technologies in the repo. Runtime: TypeScript, React with Vite
-and `vite-plugin-pwa`, Firebase (Firestore, Auth, Hosting, Cloud Functions, FCM), the Claude API
+and `vite-plugin-pwa`, Firebase (Firestore, Auth with Identity Platform, App Check, Hosting, Cloud Functions, FCM,
+Performance Monitoring), Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, the Claude API
 through `@anthropic-ai/sdk`, `@googleapis/docs`, zod. Tooling: npm workspaces, TypeScript strict
 with a shared `tsconfig.base.json`, Biome, knip, Vitest with `@vitest/coverage-v8`, Testing
 Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, Firebase
 emulators, GitHub Actions, gitleaks, commitlint, Dependabot, release-please. Agent tooling:
 superpowers, code-review, security-guidance, Impeccable. Each library is installed in the stage
 that first uses it. Not added: state library, date library, Turborepo, chart library, MSW.
-UI text lives in a message catalog from the first view, with Polish as the only locale for now,
-so adding a language is a new catalog file and no component changes (owner decided 2026-11-04).
+UI text lives in a message catalog from the first view, with `en` and `pl` catalogs, so adding
+a language is a new catalog file and no component changes.
 Generated explanations for the learner follow the `nativeLanguage` field of the learner profile.
 `docs/architecture.md` names technologies only on the container diagram.
 
@@ -258,7 +265,8 @@ A short section of `AGENTS.md` for the main session:
 `.claude/rules/`, each file with a `paths` frontmatter, loaded only for matching files:
 - `core.md` for `packages/core/**`: no Firebase imports, pure functions, tests first.
 - `data.md` for `firestore.rules`, `functions/**`, `tools/**`: content under `students/{studentId}`,
-  progress under `users/{uid}`, client writes to content denied, emulator tests for rules.
+  progress and profile under `users/{uid}` written by their owner, the `admin` claim, report
+  creation by the learner, other client writes to content denied, emulator tests for rules.
 - `docs.md` for `docs/**`: rationale and numbers live only in their ADR. An ADR's body is never
   edited after acceptance. A superseding ADR may change only the old ADR's status line.
 - `ui.md` for `app/**`: created in the "App MVP" stage with `DESIGN.md`.
@@ -291,7 +299,7 @@ branch changes those files. The reviewer of such a PR reads the branch copy.
 - `seed/`: one synthetic lesson and one synthetic homework in schemaVersion 1, plus a neutral
   `student.json`. They serve as test fixtures.
 
-### GitHub setup (through `gh api`, between commits 8 and 9)
+### GitHub setup (through `gh api`, between commits 11 and 12)
 
 - Repo settings: squash merge only, `squash_merge_commit_title` `PR_TITLE`,
   `squash_merge_commit_message` `BLANK`, branch deletion on merge.
@@ -306,13 +314,13 @@ branch changes those files. The reviewer of such a PR reads the branch copy.
     at `AGENTS.md`,
   - in "Cutover": remove `app/index.html` and `sync/*.md` after the dual run, disable the legacy
     scheduled jobs and the legacy artifact per the rollback plan.
-- The `docs/status.md` log entry of commit 9 links the milestones.
+- The `docs/status.md` log entry of commit 12 links the milestones.
 
 ## Part C: architecture revision (same PR)
 
-Source: an independent review of `docs/architecture.md`, kept in `the private review reports `. Firebase
-stays. The document is a decision log without NFRs, data model, offline, backup, rollback,
-observability, privacy or diagrams, and its estimate is too low.
+Source: an independent review of `docs/architecture.md`, kept in `the private review reports `, and the
+product model design. Firebase stays. The document is a decision log without NFRs, data model,
+offline, backup, rollback, observability, privacy or diagrams, and its estimate is too low.
 
 - Split of content, one source of truth per fact:
   - `docs/architecture.md` describes the current shape: context, NFRs, C4 context and container
@@ -323,33 +331,30 @@ observability, privacy or diagrams, and its estimate is too low.
   - ADRs hold context, options, choice, consequences and every number (limits, regions, budgets).
   - This spec is a point-in-time design. After merge its status becomes "implemented" and the
     ADRs are the source of truth.
-- ADRs in `docs/adr/`, one per decision:
-  - Firestore in `europe-central2`.
-  - Firebase Hosting and Functions on Blaze.
-  - React and Vite PWA, honest about a views rewrite and a 1:1 port of `packages/core` only.
-  - Lesson pipeline as code plus Claude API, superseding old decision 4. A Cloud Function fetches
-    the source. Section split, hashing and change detection live in `packages/core` with tests.
-    Each changed section gets one Messages API call with structured outputs: a small versioned
-    prompt, the learner profile from Firestore, the section text and the previous JSON to keep
-    item ids. Output is schema-validated before the write. Error reports use a Firestore trigger
-    and return a schema-validated patch. Code defects become GitHub issues. Sync runs
-    automatically on a schedule. Google Doc access through the dedicated service account. Rejected:
-    user OAuth, because refresh tokens of an app in testing mode expire after 7 days. Open checks:
-    Doc sharing settings, real Doc format, silent failure alert.
-  - Lesson sources behind a port: a source adapter turns any input into a common `SourceDocument`
-    (text plus metadata), in pull mode (scheduled fetch) or push mode (file received by the app).
-    Section splitting is a pluggable strategy in the learner's source profile, with today's
-    `# Lesson N` regex as the first one. Only the Google Docs adapter is built now.
-  - Auth with Google and one `studentId` custom claim. No roles, invitations or admin UI.
-  - Repo, tests and CI: npm workspaces, unequal test layers, Workload Identity Federation instead
-    of a JSON key.
-  - Delivery: squash merge with Conventional titles, release-please with one version, gitleaks
-    and commitlint locally and in CI, Dependabot grouped weekly.
-  - Migration with a two-week dual run, a success criterion and a rollback.
-  - Claude API cost guards as decided above.
-  - Progress data model with one document per lesson instead of one per item.
-- Work plan in the order of the "Stages" table, estimate 14 to 18 days.
-- `docs/migration.md`: content API step removed, dual run, rollback, success criterion.
+- ADRs in `docs/adr/`, one per decision, numbered from 0002:
+  - 0002 Firestore location.
+  - 0003 Firebase Hosting and Functions on Blaze.
+  - 0004 React and Vite PWA, with a views rewrite and a 1:1 port of `packages/core` only.
+  - 0005 Lesson pipeline as code plus Claude API, superseding old decision 4. It lists the open
+    checks, the import cap and the model split fallback. Rejected: user OAuth.
+  - 0006 Lesson sources behind a port, splitting strategies, one source per learner.
+  - 0007 Open sign-up with email and Google, verified email, the `admin` claim, a blocking
+    function for the registration switch.
+  - 0008 Progress data model with one document per lesson.
+  - 0009 Repo, tests and CI: npm workspaces, unequal test layers, Workload Identity Federation.
+  - 0010 Delivery: squash merge, release-please, gitleaks and commitlint, Dependabot.
+  - 0011 Migration with a two-week dual run, a success criterion and a rollback.
+  - 0012 Claude API cost guards and the Google Cloud cost cap.
+  - 0013 The agent-driven workflow, its approval gates, guards and review seats.
+  - 0014 Learner profile with a suggested CEFR level.
+  - 0015 Google Doc access by sharing with the runtime service account.
+  - 0016 Error reports and GitHub issues from them.
+  - 0017 UI languages and explanations in the native language.
+  - 0018 Observability: logs, errors, alerts, own telemetry counters.
+  - 0019 Privacy and data rights.
+- Work plan in the order of the "Stages" table, estimate 23 to 28 days.
+- `docs/migration.md`: content API step removed, the legacy data becomes the operator's account,
+  dual run, rollback, success criterion.
 - `docs/legacy-app.md`: points at the refreshed `app/index.html`. iOS push works only for an app
   added to the Home Screen, noted as a learner runbook item.
 - `app/index.html`: replaced by the sanitized v6 export from `private/legacy/index.html`.
@@ -365,25 +370,30 @@ These items go into the matching stage section of `docs/architecture.md` in Part
 | App MVP | Design step before any view code: mockups for owner review, then `DESIGN.md` with palette, type scale, spacing and named anti-patterns, and `.claude/rules/ui.md`. Decisions after the mockups: styling approach, a small router or a hash router, an accessible primitives library, the message catalog library. `ui.md` adds the rule that no UI string is hard-coded in a component. `/impeccable audit` once at the end of the stage. README screenshots and CI badge |
 | Claude integration | Prompts as versioned files, a zod schema per Claude output, golden tests on recorded responses |
 | Automation | Structured logs and an alert on function errors. Reports that need a code fix become issues from `bug.md` |
+| Platform | Admin panel with Health and Telemetry tabs, audit log, account deletion, registration switch. App Check enforced for Firestore and every function. Uptime check. Maintenance mode and billing kill switch, tested on a scratch project first |
 | Delivery | release-please in manifest mode with one root package and one changelog. Its PRs need a GitHub App token, because PRs created with `GITHUB_TOKEN` do not trigger CI. axe checks in Playwright e2e. Lighthouse CI with a PWA assertion. `SECURITY.md` |
+| Public launch | Domain, privacy policy and terms reviewed by the operator, open registration, cost monitoring |
 
 ## Commit order inside the PR
 
-One PR, nine commits, each reviewed on its own:
-1. This spec and `.claude/lessons.md`, so the design is on the branch before anything else.
+One PR, twelve commits, each reviewed on its own:
+1. This spec, the implementation plan and `.claude/lessons.md`, so the design is on the branch first.
 2. `.gitignore`, `package.json`, commitlint config, `.gitleaks.toml`, `.githooks/`.
 3. `.claude/settings.json`.
 4. `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`.
 5. PR and issue templates, ADR template and ADR 0001.
 6. `docs/status.md`, `README.md`, synthetic `seed/`, sanitized `app/index.html`,
    `docs/legacy-app.md`.
-7. ADRs for the architecture decisions.
-8. Rewritten `docs/architecture.md`.
-9. `docs/migration.md`, `docs/status.md` pointing at the "Core logic" milestone, this spec marked
-   implemented.
+7. The project rename to RepENtitor.
+8. This spec follows the product model design, which lands in the same commit.
+9. Agent rules and docs follow the product model.
+10. ADRs for the architecture decisions.
+11. Rewritten `docs/architecture.md`.
+12. `docs/migration.md`, `docs/status.md` pointing at the "Core logic" milestone, this spec marked
+    implemented.
 
 Before commit 2: gitleaks installed. After commit 2: `npm install`, which installs the hooks.
-After commit 3: restart the session so the `gh` hook takes effect. Between commits 8 and 9: the
+After commit 3: restart the session so the `gh` hook takes effect. Between commits 11 and 12: the
 GitHub setup.
 
 ## Verification
@@ -407,10 +417,10 @@ One dry run per mechanism. The evidence goes into one PR comment:
   `docs/` does not.
 - `AGENTS.md` is at most 60 lines.
 - History checks from Part A step 4 pass.
-- `gh api repos/pstysz/en-tutor/milestones` lists one milestone per row of the "Stages" table, each
+- `gh api repos/pstysz/repentitor/milestones` lists one milestone per row of the "Stages" table, each
   description linking to an existing section of `docs/architecture.md`. The publish and cleanup
   issues exist in their milestones. Labels match the list.
-- `gh api repos/pstysz/en-tutor` shows squash merge only, PR title as squash title, blank squash
+- `gh api repos/pstysz/repentitor` shows squash merge only, PR title as squash title, blank squash
   body, branch deletion on merge.
 
 ## Left to the builder
