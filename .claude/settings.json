@@ -63,6 +63,7 @@
       "Edit(/commitlint.config.*)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/rules/**)",
+      "Edit(/.claude/marketplace/**)",
       "Edit(/AGENTS.md)",
       "Edit(/CLAUDE.md)"
     ],
