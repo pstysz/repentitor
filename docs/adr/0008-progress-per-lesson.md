@@ -22,7 +22,7 @@ That is hundreds of reads per load.
 - Loss: a write touches a larger document.
 
 ## Decision
-Use one document per lesson under `users/{uid}/progress/{lessonId}`.
+Use one document per lesson under `students/{uid}/progress/{lessonId}`.
 
 ## Consequences
 - Positive: a load reads tens of documents instead of hundreds.

@@ -280,9 +280,10 @@ A short section of `AGENTS.md` for the main session:
 
 `.claude/rules/`, each file with a `paths` frontmatter, loaded only for matching files:
 - `core.md` for `packages/core/**`: no Firebase imports, pure functions, tests first.
-- `data.md` for `firestore.rules`, `functions/**`, `tools/**`: content under `students/{uid}`,
-  progress and profile under `users/{uid}` written by their owner, the `admin` claim, report
-  creation by the learner, other client writes to content denied, emulator tests for rules.
+- `data.md` for `firestore.rules`, `functions/**`, `tools/**`: account settings under
+  `users/{uid}`, learning data under `students/{uid}` (owner writes profile, progress and legacy
+  collections, functions write sources and lessons), the `admin` claim, report creation by the
+  learner, emulator tests for rules.
 - `docs.md` for `docs/**`: rationale and numbers live only in their ADR. An ADR's body is never
   edited after acceptance. A superseding ADR may change only the old ADR's status line.
 - `ui.md` for `app/**`: created in the "App MVP" stage with `DESIGN.md`.

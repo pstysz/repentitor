@@ -43,7 +43,7 @@ This is the only list of technologies in the repo. Each library is installed in 
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 - Firestore rules changes need emulator tests.
 - Functions write content, except error reports, which the learner creates. Otherwise a learner writes only their own profile, settings and progress.
-- Content lives under `students/{uid}`. Profile, settings and progress live under `users/{uid}`.
+- Learning data lives under `students/{uid}`. Account settings live under `users/{uid}`.
 
 ## Main session
 - At session start, read `docs/status.md` and `.claude/lessons.md`.

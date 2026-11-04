@@ -161,19 +161,20 @@ sequenceDiagram
 
 | Path | Holds | Written by |
 |---|---|---|
-| `users/{uid}` | profile and settings | the owner of the account |
-| `users/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
-| `users/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
-| `students/{uid}` | source, sync state | functions |
-| `students/{uid}/lessons/{id}` | lesson content | functions |
+| `users/{uid}` | account settings: UI language, timezone, reminder time and days, push tokens | the owner of the account |
+| `students/{uid}` | learner profile: display name, origin, native language, CEFR level, interests | the owner of the account |
+| `students/{uid}/sources/{sourceId}` | lesson source link and sync state | functions |
+| `students/{uid}/lessons/{lessonId}` | lesson content | functions |
+| `students/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
+| `students/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
 | `students/{uid}/reports/{id}` | error reports | learner creates, functions update |
 | `usage/{uid}/...` | model requests and cost counters | functions |
 | `platform/config` | registration switch, model switch, limits, model per task class, model prices | admin through a function |
 | `platform/stats/...` | aggregated counters | functions |
 | `auditLog/{id}` | admin actions | functions |
 
-Onboarding creates `students/{uid}` for the new account, see ADR 0007.
-A load reads the profile, the lesson list and the per-lesson progress documents.
+Onboarding creates `users/{uid}` and `students/{uid}` for the new account, see ADR 0007.
+A load reads the settings, the profile, the lesson list and the per-lesson progress documents.
 That is tens of reads, not hundreds, see ADR 0008.
 One answered card writes one progress document and one daily log document.
 The free read quota is per project, see ADR 0008.

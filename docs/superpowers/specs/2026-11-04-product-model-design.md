@@ -85,8 +85,9 @@ The learner fills and edits the profile in a Profile tab. The model reads it to 
 | UI language | `en` or `pl` |
 | reminder time and days | push reminders |
 
-The profile lives under `users/{uid}` and only its owner writes it. Functions read it with the
-Admin SDK.
+Learner fields (display name, origin, native language, level, interests) live in `students/{uid}`.
+Timezone, UI language and reminders live in `users/{uid}`.
+Only the owner writes either, and functions read both with the Admin SDK.
 
 ## Learner profile: level
 
@@ -321,18 +322,19 @@ Anthropic, Google Docs and FCM calls.
 
 | Path | Holds | Written by |
 |---|---|---|
-| `users/{uid}` | profile and settings | the owner of the account |
-| `users/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
-| `users/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
-| `students/{uid}` | source, sync state | functions |
-| `students/{uid}/lessons/{id}` | lesson content | functions |
+| `users/{uid}` | account settings: UI language, timezone, reminder time and days, push tokens | the owner of the account |
+| `students/{uid}` | learner profile: display name, origin, native language, CEFR level, interests | the owner of the account |
+| `students/{uid}/sources/{sourceId}` | lesson source link and sync state | functions |
+| `students/{uid}/lessons/{lessonId}` | lesson content | functions |
+| `students/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
+| `students/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
 | `students/{uid}/reports/{id}` | error reports | learner creates, functions update |
 | `usage/{uid}/...` | model requests and cost counters | functions |
 | `platform/config` | registration switch, model switch, limits, model per task class, model prices | admin through a function |
 | `platform/stats/...` | aggregated counters | functions |
 | `auditLog/{id}` | admin actions | functions |
 
-Onboarding creates `students/{uid}` for the new account. Rules need no lookup.
+Onboarding creates `users/{uid}` and `students/{uid}` for the new account, see ADR 0007. Rules need no lookup.
 A second learner per account would add a mapping later without moving data.
 
 ## Stages: build
@@ -371,7 +373,7 @@ Every document must agree with this design, finished ones included.
 | `docs/architecture.md` | rewritten in Task 10 from this design |
 | `docs/migration.md` | the legacy data becomes the operator's account. The import accepts the live legacy export by `schemaVersion` and shape, not by its format id |
 | `README.md`, `docs/status.md` | public service description, new stage names |
-| `seed/profile.json` | new synthetic profile fixture in the `users/{uid}` shape |
+| `seed/profile.json` | a synthetic fixture with `settings` (the `users/{uid}` shape) and `student` (the `students/{uid}` shape) |
 | `package.json` | name `repentitor`, `"license": "MIT"` |
 
 ## New or changed ADRs

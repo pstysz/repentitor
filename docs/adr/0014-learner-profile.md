@@ -27,9 +27,11 @@ The repository is public, so those facts must not live in code.
 - Loss: self-reported data can be wrong.
 
 ## Decision
-The learner owns and edits the profile under `users/{uid}`.
-Functions read it with the Admin SDK.
-Fields are display name, origin, native language, CEFR level, timezone, interests, UI language, reminder time and days.
+The learner owns and edits the profile under `students/{uid}`.
+Timezone, UI language and reminder time and days are account settings under `users/{uid}`.
+Functions read both with the Admin SDK.
+Profile fields are display name, origin, native language, CEFR level and interests.
+Settings fields are timezone, UI language, reminder time and days.
 The CEFR level is picked from the list `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 The model suggests a level from imported lessons and homework.
 It never overwrites the learner's choice.

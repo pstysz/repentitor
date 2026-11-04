@@ -9,7 +9,7 @@ The decision, the success criterion and the rollback live in [ADR 0011](adr/0011
 3. Write an import script in `tools/` that uses the Admin SDK.
 4. Make the import idempotent and give it a dry-run mode.
 5. The import accepts the live legacy export by `schemaVersion` and shape, not by its format id.
-6. The legacy data becomes the operator's account. Its content moves to `students/{uid}` of that account.
+6. The legacy data becomes the operator's account. Its content and progress move to `students/{uid}` of that account.
 
 ## Cutover
 1. Take a final export of the legacy data and import it into production.

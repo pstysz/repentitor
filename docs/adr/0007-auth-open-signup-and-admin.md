@@ -32,7 +32,7 @@ Use open sign-up with email and password or Google.
 Email accounts verify the address before model features unlock.
 A blocking `beforeUserCreated` function rejects sign-ups when registration is closed.
 The `admin` claim is set once by a script in `tools/`.
-An account's content lives under `students/{uid}`, keyed by the same uid as `users/{uid}`.
+An account's learning data lives under `students/{uid}` and its settings under `users/{uid}`, keyed by the same uid.
 Rules compare the path id with `request.auth.uid`, so they need no lookup read.
 A separate content id with a link field is rejected, because every rule check would read the link.
 
