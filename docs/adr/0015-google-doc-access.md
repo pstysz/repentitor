@@ -29,7 +29,7 @@ The service needs a way to link a Doc to an account.
 ### Option 4: User OAuth for the Docs API
 - Cost: an OAuth flow and token storage.
 - Gain: access to any Doc the learner can open.
-- Loss: scheduled sync needs stored user refresh tokens, and tokens of an app in testing mode expire after 7 days.
+- Loss: scheduled sync needs stored user refresh tokens, and tokens of an app in testing mode expire after 7 days. It is rejected.
 
 ## Decision
 The learner shares the Doc with the runtime service account.

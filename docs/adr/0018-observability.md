@@ -28,6 +28,7 @@ Learner privacy limits what may be logged and which vendors may see data.
 
 ## Decision
 Use structured JSON logs in Cloud Logging with ids only.
+Logs go to an EU log bucket (see ADR 0019).
 Use Google Error Reporting for server and client.
 Send client errors to an endpoint behind App Check and a rate limit.
 Write one log line per model call with model, tokens, duration, cost and schema result.
@@ -39,4 +40,4 @@ Show a Health tab and keep own telemetry counters without cookies.
 - Positive: no second processor and no cookie banner.
 - Positive: each model call is traceable to a cost.
 - Negative: fewer analysis features than a dedicated vendor.
-- Negative: whether Performance Monitoring needs a consent banner is not yet settled.
+- Negative: Performance Monitoring may need a consent banner, and this is still open.

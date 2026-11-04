@@ -35,7 +35,7 @@ Use option 2 with structured outputs (`output_config.format` with a JSON schema)
 The input is a versioned prompt, the learner profile, the section text and the previous JSON.
 The previous JSON keeps item ids stable.
 Output is schema-validated before any write.
-The first import takes the 20 most recent sections.
+The first import is limited by the import cap in ADR 0012.
 A model split marks boundaries when headings are missing and is stored for reuse.
 Profile changes do not regenerate existing lessons.
 The model for each task class is set in ADR 0012.

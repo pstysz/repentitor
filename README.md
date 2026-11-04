@@ -6,7 +6,7 @@ The interface ships in English and Polish.
 
 ## Status
 The app is moving from a single-file claude.ai artifact to a standalone PWA on Firebase.
-The project is in the Setup stage. This README stays minimal until the App MVP stage.
+The next stage is Core logic. This README stays minimal until the App MVP stage.
 
 ## Docs
 - [AGENTS.md](AGENTS.md): project rules and development process.

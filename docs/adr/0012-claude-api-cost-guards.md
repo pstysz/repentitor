@@ -9,7 +9,7 @@ Date: 2026-11-04
 The operator pays for every model call and for the Google Cloud bill.
 Sign-up is open, so abuse must not reach unbounded cost.
 This ADR holds every project limit and budget number.
-Platform prices sit with the ADR that relies on them.
+Google platform prices sit with the ADR that relies on them.
 Prices per million input and output tokens are Haiku 5.5 at 0.10 and 0.50 USD up to 100K-token prompts.
 Sonnet 5.5 costs 2 and 10 USD, and Opus 5.5 costs 4 and 20 USD.
 A lesson section costs about 0.003 USD on Haiku, 0.05 on Sonnet and 0.10 on Opus.
@@ -50,10 +50,12 @@ Alerts fire at 25 and 50 USD.
 ### Registration and imports
 Registration closes at 80% of the global monthly budget and reopens next month unless the admin closed it.
 At most 20 new accounts a day are allowed.
+The first import takes the 20 most recent sections.
 First imports run through a queue with a shared pool of 5 USD a day.
 The first import counts toward monthly cost and not toward daily requests.
 A drained pool defers imports to the next day with a message.
-The pool, the sign-up cap and the first-week limit cap multi-account abuse at about 5 USD a day.
+Multi-account abuse stays bounded by these guards.
+Imports are capped at 5 USD a day, and each new account at 1 USD in its first week.
 
 ### Over a limit and Google Cloud
 Over a limit, model features turn off, training continues and `translate` exercises leave the mix.

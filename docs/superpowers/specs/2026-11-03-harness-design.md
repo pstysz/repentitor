@@ -82,7 +82,6 @@ Cutover runs only after the "Automation" stage, so sync is automatic from day on
 | Lint and format | Biome, from the "Core logic" stage |
 | UI design | Impeccable plugin, project-scoped and pinned. The "App MVP" stage starts with mockups and `DESIGN.md` |
 | Private files | all in `private/` of the main checkout, excluded from git. `private/README.md` is their single index |
-| Private project context | the owner's Claude auto memory: the essence in the always-loaded `the memory index` index line, details in `a private notes file`. A test on 2026-11-04 showed that a `general-purpose` subagent sees no auto memory |
 | History | rewritten now with `git-filter-repo`, while the repo has 0 PRs |
 | Architecture revision | in the same PR as the harness, Part C |
 | Product model | a public service with self sign-up, learner and admin roles, the operator's model key behind guards. See the product design |
@@ -126,10 +125,10 @@ scratchpad.
 
 `private/README.md` lists every private and local item with its purpose and removal trigger. It
 is the only place for those triggers. Items this spec relies on:
-- `a private notes file`, `legacy/index.html`, `reviews/` and `drafts/`: exist already.
+- `legacy/index.html` and `drafts/`: exist already.
 - `gitleaks.toml`: `[extend]` the repo's `.gitleaks.toml` and add one rule with the private terms:
-  tutor name, platform, the learner's profession, schedule, timezone, hobbies and city, and the
-  wording `a private notes file` forbids. The owner's own name is not a term.
+  tutor name, platform, the learner's profession, schedule, timezone, hobbies and city, and
+  forbidden wording. The owner's own name is not a term.
 - `replacements.txt`: the same terms with neutral replacements, in `git-filter-repo
   --replace-text` format.
 - `seed/`: real lessons, from Part A step 1.
@@ -170,25 +169,40 @@ the repository" milestone covers the purge.
 
 ### `.claude/settings.json`
 
-- `permissions.ask`: `Bash(git commit *)`, `Bash(git * commit *)`, `Bash(git push *)`,
-  `Bash(gh pr merge *)`, `Bash(firebase deploy *)`, `Bash(firebase functions:secrets:set *)`, the
-  mutating `gh api` forms (`-X`, `--method`, `-f`, `-F`, `--field`, `--raw-field`, `--input`),
-  inline or written git config (`git -c`, `git config`, which are case-insensitive and so bypass
-  the `core.hooksPath` deny rule), and `Edit` on `.githooks/**`, `.gitleaks.toml`, `commitlint.config.*`, `.claude/settings.json`,
-  `.claude/rules/**`, `AGENTS.md`, `CLAUDE.md`. `Edit` rules also cover writes. In auto mode,
-  writes to `.claude/` go to the classifier, not to the owner, so these rules are needed.
-- `permissions.deny`: `Bash(* --no-verify*)`, `Bash(git commit -n*)`, `Bash(git commit * -n*)`, `Bash(* core.hooksPath*)`,
-  force push forms, `Bash(gh repo edit --visibility*)`, `Bash(gh repo delete*)`, `git clean` with
-  `-x` or `-X` in any flag combination, and `rm` on paths containing `private/`, because
-  `private/` is gitignored and holds the only copy of some files. Any other `git clean` is in
-  `ask`. Deny rules apply
-  in every permission mode and inside compound commands. They are not a security boundary. The
-  git hooks are.
+- `permissions.ask`, `Bash` patterns:
+  - git config: `git -c *`, `git * -c *`, `git config *`, `git * config *`. Git config keys are
+    case-insensitive, so these forms could bypass the `core.hooksPath` deny rule.
+  - `git commit *`, `git * commit *`, `git push *`, `git * push *`, `git clean *`,
+    `git * clean *`, `gh pr merge *`, `gh * pr merge *`.
+  - `firebase deploy *`, `firebase functions:secrets:set *`.
+  - mutating `gh api` calls: for each flag F of `-X`, `--method`, `-f`, `-F`, `--field`,
+    `--raw-field` and `--input`, the four forms `gh api F*`, `gh api * F*`, `gh * api F*` and
+    `gh * api * F*`.
+- `permissions.ask`, `Edit` patterns: `/.githooks/**`, `/.gitleaks.toml`, `/.gitleaksignore`,
+  `/commitlint.config.*`, `/package.json`, `/.claude/settings.json`,
+  `/.claude/settings.local.json`, `/.claude/rules/**`, `/.claude/marketplace/**`, `/AGENTS.md`,
+  `/CLAUDE.md`. `Edit` rules also cover writes. In auto mode, writes to `.claude/` go to the
+  classifier, not to the owner, so these rules are needed. A `prepare` script edit runs on the
+  next `npm install`.
+- `permissions.deny`, `Bash` patterns:
+  - `* --no-verify*`, `* core.hooksPath*`, `git commit -n*`, `git * commit -n*`,
+    `git commit * -n*`, `git * commit * -n*`.
+  - force push: `git push --force*`, `git push * --force*`, `git * push --force*`,
+    `git * push * --force*`, the same four forms with `-f`, `git push * +*`, `git * push * +*`.
+  - `gh repo edit --visibility*`, `gh repo edit * --visibility*`, `gh * repo edit * --visibility*`,
+    `gh repo delete*`, `gh * repo delete*`.
+  - `git clean -*x*`, `git clean -*X*`, `git * clean -*x*`, `git * clean -*X*`.
+  - `git * --output*`, `git * --ext-diff*`, `git * --textconv*`.
+  - `rm *private/*`, `rm *private`, because `private/` is gitignored and holds the only copy of
+    some files.
+- Deny rules apply in every permission mode and inside compound commands. Hooks and deny rules
+  are defense in depth. The owner prompt on every commit and push is the primary control until
+  CI and rulesets arrive.
 - `permissions.disableBypassPermissionsMode`: `"disable"`.
 - `attribution`: `{ "commit": "", "pr": "", "sessionUrl": false }`. Needs Claude Code 2.1.281 or
   newer.
-- `permissions.allow`: read-only git, `gh pr view|list|diff|checks`, named `npm run <script>`
-  entries only. A bare `npm run` allow would let an agent-added script run without a prompt.
+- `permissions.allow`: read-only git and `gh pr view|list|diff|checks` only. Named `npm run <script>`
+  entries arrive with the scripts. A bare `npm run` allow would let an agent-added script run.
   `firebase emulators:*` is not allowed, because an emulator start runs functions code an agent
   can edit. Emulator starts go through normal permission handling.
 - `extraKnownMarketplaces` with a local `directory` marketplace in `.claude/marketplace`, whose
@@ -211,7 +225,7 @@ because the deny rule blocks any command containing `core.hooksPath`.
 
 | Hook | What it does |
 |---|---|
-| `pre-commit` | refuses a commit on `main`. Refuses staged `private/`, `.env*` or service account files. Runs `gitleaks git --staged --pre-commit` with `private/gitleaks.toml` of the main checkout (found via `git rev-parse --git-common-dir`), or `.gitleaks.toml` when the private file is absent. Fails closed when gitleaks is missing. Runs `npm run --if-present check` |
+| `pre-commit` | refuses a commit on `main`. Refuses staged `private/`, `.env*` or service account files. Runs `gitleaks git --staged --pre-commit` with `private/gitleaks.toml` of the main checkout (found via `git rev-parse --git-common-dir`), or `.gitleaks.toml` when the private file is absent. Fails closed when gitleaks is missing. Ignores inline `gitleaks:allow` and refuses a `.gitleaksignore`. Runs `npm run --if-present check` |
 | `commit-msg` | runs commitlint. Refuses attribution lines. Runs `gitleaks stdin` on the message with the same config |
 | `pre-push` | refuses any push to `main` |
 
@@ -320,8 +334,7 @@ branch changes those files. The reviewer of such a PR reads the branch copy.
 
 ## Part C: architecture revision (same PR)
 
-Source: an independent review of `docs/architecture.md`, kept in `the private review reports `, and the
-product model design. Firebase stays. The document is a decision log without NFRs, data model,
+Source: a private review report on `docs/architecture.md`, and the product model design. Firebase stays. The document is a decision log without NFRs, data model,
 offline, backup, rollback, observability, privacy or diagrams, and its estimate is too low.
 
 - Split of content, one source of truth per fact:
@@ -338,7 +351,7 @@ offline, backup, rollback, observability, privacy or diagrams, and its estimate 
   - 0003 Firebase Hosting and Functions on Blaze.
   - 0004 React and Vite PWA, with a views rewrite and a 1:1 port of `packages/core` only.
   - 0005 Lesson pipeline as code plus Claude API, superseding old decision 4. It lists the open
-    checks, the import cap and the model split fallback. Rejected: user OAuth.
+    checks and the model split fallback. It refers to the import cap in ADR 0012.
   - 0006 Lesson sources behind a port, splitting strategies, one source per learner.
   - 0007 Open sign-up with email and Google, verified email, the `admin` claim, a blocking
     function for the registration switch.
@@ -346,10 +359,10 @@ offline, backup, rollback, observability, privacy or diagrams, and its estimate 
   - 0009 Repo, tests and CI: npm workspaces, unequal test layers, Workload Identity Federation.
   - 0010 Delivery: squash merge, release-please, gitleaks and commitlint, Dependabot.
   - 0011 Migration with a two-week dual run, a success criterion and a rollback.
-  - 0012 Claude API cost guards and the Google Cloud cost cap.
+  - 0012 Claude API cost guards, the import cap and the Google Cloud cost cap.
   - 0013 The agent-driven workflow, its approval gates, guards and review seats.
   - 0014 Learner profile with a suggested CEFR level.
-  - 0015 Google Doc access by sharing with the runtime service account.
+  - 0015 Google Doc access by sharing with the runtime service account. Rejected: user OAuth.
   - 0016 Error reports and GitHub issues from them.
   - 0017 UI languages and explanations in the native language.
   - 0018 Observability: logs, errors, alerts, own telemetry counters.

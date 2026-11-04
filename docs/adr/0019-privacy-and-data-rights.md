@@ -28,7 +28,7 @@ Users are in the EU, so GDPR duties apply.
 
 ## Decision
 The operator is the data controller.
-Lesson content, progress, profile and settings are stored in Firestore in `europe-central2`.
+Lesson content, progress, profile and settings are stored in Firestore in the EU region of ADR 0002.
 Account data (email and sign-in identifiers) lives in Firebase Authentication, which runs in the US.
 Text sent to the model is processed and stored by Anthropic in the US.
 That text is the lesson section text and the profile fields the task needs.

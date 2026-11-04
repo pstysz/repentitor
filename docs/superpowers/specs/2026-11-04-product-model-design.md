@@ -1,6 +1,6 @@
 # Product model design
 
-Started 2026-11-04. Status: approved by the owner on 2026-11-04. It revises the product assumptions of
+Started 2026-11-04. Status: approved by the owner on 2026-11-04. ADRs are the source of truth for decisions and numbers. It revises the product assumptions of
 `2026-11-03-harness-design.md` Part C and of every document that rests on them.
 
 ## Intent
@@ -90,7 +90,7 @@ Admin SDK.
 ## Learner profile: level
 
 The level is chosen from the fixed CEFR list, never typed. One model call suggests it with a
-one-line reason after the first import. My call: a "Suggest my level" button in the Profile tab
+one-line reason after the first import. A "Suggest my level" button in the Profile tab
 repeats the estimate on recent sections, within the learner's limits. The suggestion never
 overwrites the level without the learner's choice.
 
@@ -121,7 +121,7 @@ overwrites the level without the learner's choice.
 
 ## Lesson pipeline
 
-- Sync runs on a schedule and from a "Refresh" button. My call: a check every 6 hours.
+- Sync runs on a schedule and from a "Refresh" button. A check runs every 6 hours.
 - `packages/core` splits the source into sections and hashes each one. Only new or changed
   sections go to the model.
 - Each changed section is one Messages API call with structured outputs. Input: a versioned
@@ -135,7 +135,7 @@ overwrites the level without the learner's choice.
 
 - Sync failures show in the app and in the admin panel.
 - The first import takes the 20 most recent sections. The learner loads older ones on demand.
-- My call: a profile change does not regenerate existing lessons. New sections and on-demand
+- A profile change does not regenerate existing lessons. New sections and on-demand
   generation use the new profile. The section hash covers only the source text.
 - Learner-facing fields that the legacy schema calls `pl` become fields in the learner's native
   language.
@@ -144,7 +144,7 @@ overwrites the level without the learner's choice.
 
 - Exercise types in the first version: `gap`, `choice`, `fix`, `translate` (write a sentence)
   and `crossword`.
-- My call: crosswords are built by code in `packages/core` from a lesson's vocabulary and clues.
+- Crosswords are built by code in `packages/core` from a lesson's vocabulary and clues.
   The model is not called for them.
 - Quizzes and other forms are later candidates, behind the same exercise schema.
 - Training modes: quick sessions of 5, 10 or 15 minutes, and a session from one lesson or one
@@ -204,7 +204,7 @@ Statistics come from counters that functions maintain. The panel never scans all
 | Admin account | no per-user limits, 10 USD of the global budget reserved |
 | Global | 50 USD a month, the hard limit in the Anthropic console |
 | Alerts | at 25 and 50 USD |
-| Registration | closes itself at 80% of the global monthly budget. My call: it reopens at the start of the next month, unless the admin closed it |
+| Registration | closes itself at 80% of the global monthly budget. It reopens at the start of the next month, unless the admin closed it |
 | Over a limit | model features turn off, training on existing exercises continues. `translate` exercises leave the mix |
 | Abuse | Firebase App Check, verified email before model use, request size caps, a model allowlist |
 
@@ -332,7 +332,7 @@ Anthropic, Google Docs and FCM calls.
 | `platform/stats/...` | aggregated counters | functions |
 | `auditLog/{id}` | admin actions | functions |
 
-My call: onboarding creates one `students/{studentId}` per learner and stores its id on
+Onboarding creates one `students/{studentId}` per learner and stores its id on
 `users/{uid}`. The split keeps the model ready for a second learner per account later.
 
 ## Stages: build
@@ -342,7 +342,7 @@ My call: onboarding creates one `students/{studentId}` per learner and stores it
 | Setup | adds Identity Platform, App Check, the domain, the Google Cloud budget topic, a learner-shared Doc read test |
 | Core logic | adds the `crossword` type and builder, and the repetition algorithm ADR |
 | Data | rules for many learners and the admin claim. Onboarding replaces the `studentId` script |
-| App MVP | sign-up, onboarding, profile, EN and PL UI, lessons, training, progress, the client error handler, Performance Monitoring, telemetry counters. My call: it exits on seeded content with a sync stub, because the pipeline arrives in "Claude integration" |
+| App MVP | sign-up, onboarding, profile, EN and PL UI, lessons, training, progress, the client error handler, Performance Monitoring, telemetry counters. It exits on seeded content with a sync stub, because the pipeline arrives in "Claude integration" |
 | App complete | my words, hard items, progress, export, reports, reminders in the learner's timezone |
 | Claude integration | profile-aware prompts, the model split fallback, the import cap, per-user and global cost guards, model call logs |
 | Automation | scheduled sync per learner, reports trigger, sanitized GitHub issues, structured logs, email alerts |

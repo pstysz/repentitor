@@ -6,7 +6,7 @@ The app turns the lesson notes into vocabulary, corrections, grammar and exercis
 An admin manages accounts, costs and reports. The first lesson source is a Google Doc kept by a tutor.
 The app is migrating from a single-file claude.ai artifact (`app/index.html`) to a standalone app.
 Read before working:
-- `docs/status.md`: current progress. Read it first. Update it at the end of every session and in every PR.
+- `docs/status.md`: current progress. Read it first.
 - `docs/architecture.md`: target architecture, decisions and work plan. It is the source of truth.
 - `docs/legacy-app.md`: features and data model of the current app. It is the port target.
 - `docs/migration.md`: cutover plan.
@@ -21,7 +21,7 @@ This is the only list of technologies in the repo. Each library is installed in 
 ## Layout
 - `packages/core`: pure logic and types (answer checking, SRS, stats)
 - `app`: PWA
-- `functions`: Cloud Functions (Claude API proxy, content API, reminders, admin actions)
+- `functions`: Cloud Functions (Claude API proxy, reminders, admin actions)
 - `firestore.rules`, `firestore.indexes.json`, `firebase.json`
 - `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
 - `app/index.html`: legacy artifact. It is reference only. Do not extend it.
@@ -42,7 +42,7 @@ This is the only list of technologies in the repo. Each library is installed in 
 - Work in stages from `docs/architecture.md`. Use one branch and one PR per stage. Plan first, then code.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 - Firestore rules changes need emulator tests.
-- Content is written only by functions. A learner writes only their own profile, settings and progress.
+- Functions write content, except error reports, which the learner creates. Otherwise a learner writes only their own profile, settings and progress.
 - Keep the data model multi-student ready. Content lives under `students/{studentId}`. Progress lives under `users/{uid}`.
 
 ## Main session

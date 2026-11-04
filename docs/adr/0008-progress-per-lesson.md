@@ -28,7 +28,7 @@ Use one document per lesson under `users/{uid}/progress/{lessonId}`.
 - Positive: a load reads tens of documents instead of hundreds.
 - Positive: the 1 MiB document limit is not a constraint at about 200 bytes per item.
 - Negative: concurrent writes to one lesson need care.
-- Negative: the free read quota is 50,000 a day for the project.
+- Negative: the daily free read quota of ADR 0003 is shared by the whole project.
 - Negative: reads per load decide how many learners fit.
 
 Sources: https://firebase.google.com/docs/firestore/quotas

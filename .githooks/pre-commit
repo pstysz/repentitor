@@ -17,9 +17,13 @@ sa=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -n 1 sh -c \
   'git show ":$0" 2>/dev/null | grep -Eq "\"type\"[[:space:]]*:[[:space:]]*\"service_account\"" && printf "%s\n" "$0"' | head -n 1)
 [ -n "$sa" ] && fail "service account key in $sa"
 
+[ -e .gitleaksignore ] && fail ".gitleaksignore is not allowed, it would hide gitleaks findings"
+bad=$(names | grep -E '(^|/)\.gitleaksignore$' | head -n 1)
+[ -n "$bad" ] && fail "staged .gitleaksignore is not allowed: $bad"
+
 cfg=".gitleaks.toml"
 priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
 [ -f "$priv" ] && cfg="$priv"
-gitleaks git --staged --pre-commit --redact --no-banner --config "$cfg" || fail "gitleaks found a secret"
+gitleaks git --staged --pre-commit --redact --no-banner --ignore-gitleaks-allow --config "$cfg" || fail "gitleaks found a secret"
 
 npm run --if-present check || fail "npm run check failed"

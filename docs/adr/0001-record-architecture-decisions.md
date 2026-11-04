@@ -31,7 +31,9 @@ Pull request threads and commits scatter this information.
 Record each architecture decision as a short Markdown ADR in `docs/adr/`.
 Name files `NNNN-kebab-title.md` and use the sections of `0000-template.md`.
 The body is immutable after acceptance.
-A new ADR supersedes an old one, and the old ADR changes only its status line.
+The status values are `Proposed`, `Accepted` and `Superseded by NNNN`.
+A new ADR supersedes an old one and changes only the old status line.
+The old `Date:` line stays.
 `docs/architecture.md` links to ADRs and does not repeat their rationale.
 
 ## Consequences
