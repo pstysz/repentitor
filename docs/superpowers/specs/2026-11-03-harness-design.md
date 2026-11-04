@@ -183,8 +183,11 @@ the repository" milestone covers the purge.
 - `permissions.allow`: read-only git, `gh pr view|list|diff|checks`, named `npm run <script>`
   entries only, `firebase emulators:*`. A bare `npm run` allow would let an agent-added script
   run without a prompt.
-- `extraKnownMarketplaces` with `pbakaus/impeccable` pinned to the ref `skill-v4.8.0`, and
-  `enabledPlugins` for it. Updates are a reviewed change of the ref.
+- `extraKnownMarketplaces` with a local `directory` marketplace in `.claude/marketplace`, whose
+  Impeccable entry pins the commit SHA behind the tag `skill-v4.8.0` (owner decided 2026-11-04,
+  because a tag can be moved upstream). `enabledPlugins` for it. Updates are a reviewed change of
+  the SHA. The relative path resolves against the main checkout, not a worktree. A worktree reads
+  the marketplace file from `main`, so it loads only after merge.
 - `hooks`: one inline command on SessionStart and CwdChanged. It reads the owner from the
   `origin` URL and appends `export GH_TOKEN=...` from `gh auth token -u <owner>` to
   `CLAUDE_ENV_FILE`. It does nothing when that account is not logged in. CwdChanged is needed
@@ -228,7 +231,10 @@ with a shared `tsconfig.base.json`, Biome, knip, Vitest with `@vitest/coverage-v
 Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, Firebase
 emulators, GitHub Actions, gitleaks, commitlint, Dependabot, release-please. Agent tooling:
 superpowers, code-review, security-guidance, Impeccable. Each library is installed in the stage
-that first uses it. Not added: state library, date library, i18n, Turborepo, chart library, MSW.
+that first uses it. Not added: state library, date library, Turborepo, chart library, MSW.
+UI text lives in a message catalog from the first view, with Polish as the only locale for now,
+so adding a language is a new catalog file and no component changes (owner decided 2026-11-04).
+Generated explanations for the learner follow the `nativeLanguage` field of the learner profile.
 `docs/architecture.md` names technologies only on the container diagram.
 
 A short section of `AGENTS.md` for the main session:
@@ -356,7 +362,7 @@ These items go into the matching stage section of `docs/architecture.md` in Part
 |---|---|
 | Core logic | `npm run check` (Biome, typecheck, unit tests), run identically by `pre-commit` and CI. CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks in CI over full history. Dependabot, grouped weekly. Biome a11y and React hooks rules, plus its floating-promise rule if the current version has one, otherwise the gap goes into the ADR. knip, zod, coverage. `.editorconfig`, `engines`, `.nvmrc`. Revisit a dedicated architecture review seat after this stage's PR |
 | Data | CI job on the Firestore emulator with Java and the emulator cache. JSON export script |
-| App MVP | Design step before any view code: mockups for owner review, then `DESIGN.md` with palette, type scale, spacing and named anti-patterns, and `.claude/rules/ui.md`. Decisions after the mockups: styling approach, a small router or a hash router, an accessible primitives library. `/impeccable audit` once at the end of the stage. README screenshots and CI badge |
+| App MVP | Design step before any view code: mockups for owner review, then `DESIGN.md` with palette, type scale, spacing and named anti-patterns, and `.claude/rules/ui.md`. Decisions after the mockups: styling approach, a small router or a hash router, an accessible primitives library, the message catalog library. `ui.md` adds the rule that no UI string is hard-coded in a component. `/impeccable audit` once at the end of the stage. README screenshots and CI badge |
 | Claude integration | Prompts as versioned files, a zod schema per Claude output, golden tests on recorded responses |
 | Automation | Structured logs and an alert on function errors. Reports that need a code fix become issues from `bug.md` |
 | Delivery | release-please in manifest mode with one root package and one changelog. Its PRs need a GitHub App token, because PRs created with `GITHUB_TOKEN` do not trigger CI. axe checks in Playwright e2e. Lighthouse CI with a PWA assertion. `SECURITY.md` |
