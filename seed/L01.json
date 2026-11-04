@@ -4,7 +4,7 @@
  "kind": "lesson",
  "number": 1,
  "title": "Lesson 1",
- "topic": "Czas Present Simple i codzienne czynności",
+ "topic": "Present Simple tense and daily routines",
  "date": "2026-01-12",
  "dateApprox": true,
  "order": 1,
@@ -12,14 +12,14 @@
   {
    "id": "L01-v01",
    "kind": "vocab",
-   "pl": "budzić się",
+   "pl": "NATIVE: to wake up",
    "en": "wake up",
    "accept": [
     "wake up"
    ],
    "alt": [],
    "context": "I wake up at seven every day.",
-   "note": "Czasownik frazowy: wake up.",
+   "note": "Phrasal verb: wake up.",
    "tags": [
     "vocab"
    ],
@@ -28,7 +28,7 @@
   {
    "id": "L01-c01",
    "kind": "correction",
-   "pl": "Ona pracuje w biurze.",
+   "pl": "NATIVE: She works in an office.",
    "cloze": "She ___ in an office.",
    "answer": "works",
    "full": "She WORKS in an office.",
@@ -37,7 +37,7 @@
    ],
    "alt": [],
    "context": "She WORKS in an office.",
-   "note": "W 3. osobie liczby pojedynczej dodajemy -s.",
+   "note": "In the 3rd person singular we add -s.",
    "tags": [
     "grammar"
    ],
@@ -47,8 +47,8 @@
  "grammar": [
   {
    "id": "L01-g01",
-   "title": "Present Simple, 3. osoba",
-   "rule": "W 3. osobie liczby pojedynczej czasownik dostaje końcówkę -s lub -es.",
+   "title": "Present Simple, 3rd person",
+   "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
    "examples": [
     {
      "en": "He plays tennis.",
@@ -66,20 +66,20 @@
   {
    "id": "L01-e01",
    "type": "gap",
-   "prompt": "Uzupełnij zdanie.",
+   "prompt": "Fill in the sentence.",
    "sentence": "He ___ coffee every morning.",
    "answer": "drinks",
    "accept": [
     "drinks"
    ],
    "alt": [],
-   "explain": "Po he/she/it dodajemy -s.",
+   "explain": "After he/she/it we add -s.",
    "itemId": "L01-c01"
   },
   {
    "id": "L01-e02",
    "type": "choice",
-   "prompt": "Wybierz poprawną opcję.",
+   "prompt": "Choose the correct option.",
    "sentence": "My sister ___ near the station.",
    "options": [
     "live",
@@ -90,31 +90,31 @@
     "lives"
    ],
    "alt": [],
-   "explain": "Podmiot w 3. osobie wymaga -s."
+   "explain": "A third-person singular subject requires -s."
   },
   {
    "id": "L01-e03",
    "type": "fix",
-   "prompt": "Popraw błąd w zdaniu.",
+   "prompt": "Correct the mistake in the sentence.",
    "sentence": "She go to work by bus.",
    "answer": "She goes to work by bus.",
    "accept": [
     "She goes to work by bus."
    ],
    "alt": [],
-   "explain": "Po she czasownik go przyjmuje końcówkę -es."
+   "explain": "After she, the verb go takes the ending -es."
   },
   {
    "id": "L01-e04",
    "type": "translate",
-   "prompt": "Przetłumacz na angielski.",
-   "pl": "Budzę się o siódmej.",
+   "prompt": "Translate into English.",
+   "pl": "NATIVE: I wake up at seven.",
    "answer": "I wake up at seven.",
    "accept": [
     "I wake up at seven."
    ],
    "alt": [],
-   "explain": "Wake up to czasownik frazowy.",
+   "explain": "Wake up is a phrasal verb.",
    "itemId": "L01-v01"
   }
  ]

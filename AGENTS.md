@@ -24,13 +24,13 @@ This is the only list of technologies in the repo. Each library is installed in 
 - `functions`: Cloud Functions (Claude API proxy, reminders, admin actions)
 - `firestore.rules`, `firestore.indexes.json`, `firebase.json`
 - `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
-- `app/index.html`: legacy artifact. It is reference only. Do not extend it.
+- `app/index.html`: legacy artifact. It is reference only, keeps its Polish UI and goes in "Cutover". Do not extend it.
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched.
 
 ## Rules
 - Never commit secrets or private links. This covers Google Doc IDs (`<GOOGLE_DOC_ID>`), artifact URLs (`<ARTIFACT_URL>`), API keys, service accounts and `.env*`.
 - Check `git diff --cached` before every commit.
-- Write code, comments, docs, commits and PRs in English.
+- Write code, comments, docs, tests, fixtures, commits and PRs in English. Only UI locale catalogs hold other languages.
 - Add a code comment only where the code cannot say it, such as a hack or workaround.
 - UI text lives in message catalogs from the first view. The catalogs are `en` and `pl`.
 - A new UI language is a new catalog file. Components never hard-code a UI string.

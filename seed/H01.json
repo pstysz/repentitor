@@ -4,7 +4,7 @@
  "kind": "homework",
  "number": 1,
  "title": "Homework 1",
- "topic": "Przyimki czasu: in, on, at",
+ "topic": "Time prepositions: in, on, at",
  "date": "2026-01-13",
  "dateApprox": true,
  "order": 1.5,
@@ -12,14 +12,14 @@
   {
    "id": "H01-v01",
    "kind": "vocab",
-   "pl": "termin",
+   "pl": "NATIVE: deadline",
    "en": "deadline",
    "accept": [
     "deadline"
    ],
    "alt": [],
    "context": "The deadline is on Friday.",
-   "note": "Deadline to ostateczny termin.",
+   "note": "Deadline means the final due date.",
    "tags": [
     "vocab"
    ],
@@ -28,7 +28,7 @@
   {
    "id": "H01-c01",
    "kind": "correction",
-   "pl": "Spotkanie jest o trzeciej.",
+   "pl": "NATIVE: The meeting is at three o'clock.",
    "cloze": "The meeting is ___ three o'clock.",
    "answer": "at",
    "full": "The meeting is AT three o'clock.",
@@ -37,7 +37,7 @@
    ],
    "alt": [],
    "context": "The meeting is AT three o'clock.",
-   "note": "Twoja odpowiedź: on. Przy godzinach używamy at.",
+   "note": "Your answer was on. We use at with clock times.",
    "tags": [
     "grammar"
    ],
@@ -47,8 +47,8 @@
  "grammar": [
   {
    "id": "H01-g01",
-   "title": "Przyimki czasu",
-   "rule": "At stosujemy do godzin, on do dni, in do miesięcy i lat.",
+   "title": "Time prepositions",
+   "rule": "We use at for clock times, on for days, and in for months and years.",
    "examples": [
     {
      "en": "We meet on Monday.",
@@ -66,20 +66,20 @@
   {
    "id": "H01-e01",
    "type": "gap",
-   "prompt": "Uzupełnij zdanie.",
+   "prompt": "Fill in the sentence.",
    "sentence": "The class starts ___ nine.",
    "answer": "at",
    "accept": [
     "at"
    ],
    "alt": [],
-   "explain": "Przy godzinach używamy at.",
+   "explain": "We use at with clock times.",
    "itemId": "H01-c01"
   },
   {
    "id": "H01-e02",
    "type": "choice",
-   "prompt": "Wybierz poprawną opcję.",
+   "prompt": "Choose the correct option.",
    "sentence": "I was born ___ May.",
    "options": [
     "on",
@@ -91,31 +91,31 @@
     "in"
    ],
    "alt": [],
-   "explain": "Przy miesiącach używamy in."
+   "explain": "We use in with months."
   },
   {
    "id": "H01-e03",
    "type": "fix",
-   "prompt": "Popraw błąd w zdaniu.",
+   "prompt": "Correct the mistake in the sentence.",
    "sentence": "See you in Friday.",
    "answer": "See you on Friday.",
    "accept": [
     "See you on Friday."
    ],
    "alt": [],
-   "explain": "Przy dniach tygodnia używamy on."
+   "explain": "We use on with days of the week."
   },
   {
    "id": "H01-e04",
    "type": "translate",
-   "prompt": "Przetłumacz na angielski.",
-   "pl": "Termin jest w piątek.",
+   "prompt": "Translate into English.",
+   "pl": "NATIVE: The deadline is on Friday.",
    "answer": "The deadline is on Friday.",
    "accept": [
     "The deadline is on Friday."
    ],
    "alt": [],
-   "explain": "Dni tygodnia łączą się z on.",
+   "explain": "Days of the week go with on.",
    "itemId": "H01-v01"
   }
  ]
