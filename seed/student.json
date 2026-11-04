@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "name": "Paweł",
+ "name": "Learner",
  "tutor": "Tutor",
  "platform": "the tutoring platform",
  "nativeLanguage": "pl",
@@ -11,106 +11,21 @@
   "title": "Lesson notes"
  },
  "sync": {
-  "lastSyncAt": "2026-10-30T10:06:19Z",
+  "lastSyncAt": "2026-01-14T10:00:00Z",
   "lastResult": "ok",
   "mode": "manual",
   "sections": {
-   "H01": {
-    "hash": "c613b2dc09e91bd1",
-    "chars": 5654,
-    "imported": true
-   },
-   "H02": {
-    "hash": "4a60ab36e4776764",
-    "chars": 5365,
-    "imported": true
-   },
-   "H03": {
-    "hash": "378620f5255903a2",
-    "chars": 11154,
-    "imported": true
-   },
-   "H04": {
-    "hash": "9518ec4a80324aef",
-    "chars": 4234,
-    "imported": true
-   },
-   "H05": {
-    "hash": "f09af00299a8ea8b",
-    "chars": 4459,
-    "imported": true
-   },
-   "H06": {
-    "hash": "57906bafb96f5136",
-    "chars": 4481,
-    "imported": true
-   },
-   "H07": {
-    "hash": "a436551b94a1de24",
-    "chars": 8067,
-    "imported": true
-   },
-   "H08": {
-    "hash": "71255487f3a10c2e",
-    "chars": 3528,
-    "imported": true
-   },
-   "H09": {
-    "hash": "2d81d3d3a0536cd0",
-    "chars": 13,
-    "imported": false
-   },
    "L01": {
-    "hash": "f61a8a8b80a061de",
-    "chars": 9340,
+    "hash": "3f9a1c07d2b84e65",
+    "chars": 2140,
     "imported": true
    },
-   "L02": {
-    "hash": "e7fece5ab40eef8e",
-    "chars": 11388,
-    "imported": true
-   },
-   "L03": {
-    "hash": "8f8ae1c860b66325",
-    "chars": 11456,
-    "imported": true
-   },
-   "L04": {
-    "hash": "742fc0ef5bffd733",
-    "chars": 4435,
-    "imported": true
-   },
-   "L05": {
-    "hash": "82455b146852d495",
-    "chars": 11077,
-    "imported": true
-   },
-   "L06": {
-    "hash": "d606f976e5dea3cc",
-    "chars": 12791,
-    "imported": true
-   },
-   "L07": {
-    "hash": "d8de6ea9795c67d2",
-    "chars": 10105,
-    "imported": true
-   },
-   "L08": {
-    "hash": "7567c5c34d635a94",
-    "chars": 6356,
-    "imported": true
-   },
-   "L09": {
-    "hash": "b41359f83edf3d53",
-    "chars": 8145,
-    "imported": true
-   },
-   "L10": {
-    "hash": "ce1d6ecefc620dd0",
-    "chars": 6280,
+   "H01": {
+    "hash": "a81d5e92c0476b3f",
+    "chars": 1380,
     "imported": true
    }
   },
-  "note": "Zaimportowano Lesson 1–10 i Homework 1–8. Homework 9 jest pusty – zostanie dodany, gdy Tutor go uzupełni."
+  "note": "Imported Lesson 1 and Homework 1."
  }
 }

@@ -228,6 +228,31 @@ textarea.answer { min-height: 84px; resize: vertical; }
 .reasons label { display: flex; gap: 8px; align-items: center; }
 .rep { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .out { width: 100%; min-height: 160px; font-family: var(--font-mono); font-size: .8rem; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.hintbox { background: var(--accent-soft); border-radius: 8px; padding: 8px 12px; font-size: .92rem; overflow-wrap: anywhere; }
+.hintbox.pat { font-family: var(--font-mono); letter-spacing: .12em; }
+.star { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: .8rem; padding: 2px 0; }
+.star:hover, .star.on { color: var(--warn); }
+.suggest { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .88rem; border-top: 1px dashed var(--line); padding-top: 10px; }
+.explain { border-top: 1px dashed var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
+.explain ul { margin: 0; padding-left: 18px; }
+.hard-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.viz { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --q0: #cde2fb; --q1: #9ec5f4; --q2: #6da7ec; --q3: #3987e5; --q4: #256abf; --q5: #184f95; --q6: #0d366b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --q0: #0d366b; --q1: #104281; --q2: #184f95; --q3: #256abf; --q4: #3987e5; --q5: #6da7ec; --q6: #9ec5f4; } }
+:root[data-theme="dark"] .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --q0: #0d366b; --q1: #104281; --q2: #184f95; --q3: #256abf; --q4: #3987e5; --q5: #6da7ec; --q6: #9ec5f4; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.kpi b { display: block; font-family: var(--font-display); font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; position: relative; display: flex; flex-direction: column; gap: 10px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart svg text { fill: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+.chart .gl { stroke: var(--line); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .82rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: .8rem; padding: 6px 9px; border-radius: 6px; white-space: pre; z-index: 5; transform: translate(-50%, calc(-100% - 10px)); }
+.weak { display: grid; grid-template-columns: minmax(0, 1fr) 90px 44px auto; gap: 6px 12px; align-items: center; font-size: .9rem; }
+.weak .bar { margin: 0; max-width: none; }
+.weak .bar i { background: var(--bad); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-left: 6px; vertical-align: 1px; }
 @media (prefers-reduced-motion: no-preference) {
   .card { animation: rise .18s ease-out; }
   @keyframes rise { from { transform: translateY(4px); opacity: .6; } to { transform: none; opacity: 1; } }
@@ -240,6 +265,8 @@ textarea.answer { min-height: 84px; resize: vertical; }
     <a class="nav train" href="#train" data-r="train">Szybki trening</a>
     <a class="nav" href="#review" data-r="review">Powtórka <span class="count" id="dueCount" hidden></span></a>
     <a class="nav" href="#words" data-r="words">Moje słówka <span class="small muted mono" id="wordCount"></span></a>
+    <a class="nav" href="#hard" data-r="hard">Trudne <span class="small muted mono" id="hardCount"></span></a>
+    <a class="nav" href="#stats" data-r="stats">Postępy</a>
     <a class="nav" href="#export" data-r="export">Eksport</a>
     <div class="sep"></div>
     <input class="lsearch" id="lsearch" type="search" placeholder="Szukaj lekcji…" aria-label="Szukaj lekcji">
@@ -258,7 +285,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
 (() => {
   "use strict";
 
-  const STUDENT_ID = "pawel";
+  const STUDENT_ID = "<STUDENT_ID>";
   const BOX_DAYS = [0, 1, 3, 7, 16, 35, 90];
   const DAY = 86400000;
   const SOURCE_LABEL = { tutor: "Tutor", claude: "dodane przez Claude", homework: "Twoje homework", own: "moje", story: "z tekstu" };
@@ -365,12 +392,18 @@ textarea.answer { min-height: 84px; resize: vertical; }
     watchReports(cb, onErr) { this.db.collection(`students/${STUDENT_ID}/reports`).onSnapshot((q) => cb(q.docs.map((d) => ({ ...d.data(), id: d.id }))), onErr); }
     addReport(r) { const { id, ...rest } = r; return this.db.collection(`students/${STUDENT_ID}/reports`).doc(id).set(rest); }
     watchUser(cb, onErr) {
-      const p = this.profile(); if (!p) { cb({ srs: {}, words: [] }); return; }
-      let srs = {}, words = [];
-      const emit = () => cb({ srs, words });
-      p.collection("srs").onSnapshot((q) => { srs = {}; q.docs.forEach((d) => { srs[d.id] = d.data(); }); emit(); }, onErr);
+      const p = this.profile(); if (!p) { cb({ srs: {}, words: [], hard: {}, days: {} }); return; }
+      let srs = {}, words = [], hard = {}, days = {};
+      const emit = () => cb({ srs, words, hard, days });
+      const byId = (q) => { const o = {}; q.docs.forEach((d) => { o[d.id] = d.data(); }); return o; };
+      p.collection("srs").onSnapshot((q) => { srs = byId(q); emit(); }, onErr);
       p.collection("words").onSnapshot((q) => { words = q.docs.map((d) => ({ ...d.data(), id: d.id })); emit(); }, onErr);
+      p.collection("hard").onSnapshot((q) => { hard = byId(q); emit(); }, onErr);
+      p.collection("days").onSnapshot((q) => { days = byId(q); emit(); }, onErr);
     }
+    saveHard(key, v) { return this.profile().collection("hard").doc(key).set(v); }
+    saveDay(id, v) { return this.profile().collection("days").doc(id).set(v); }
+    saveStatus(v) { return this.profile().collection("meta").doc("status").set(v); }
     saveSrs(key, entry) { return this.profile().collection("srs").doc(key).set(entry); }
     saveWord(w) { const { id, ...rest } = w; return this.profile().collection("words").doc(id).set(rest); }
     deleteWord(id) { return this.profile().collection("words").doc(id).delete(); }
@@ -379,6 +412,8 @@ textarea.answer { min-height: 84px; resize: vertical; }
       let n = 0;
       for (const w of b.words || []) { await this.saveWord(w); n++; }
       for (const [k, v] of Object.entries(b.srs || {})) { await this.saveSrs(k, v); n++; }
+      for (const [k, v] of Object.entries(b.hard || {})) { await this.saveHard(k, v); n++; }
+      for (const [k, v] of Object.entries(b.days || {})) { await this.saveDay(k, v); n++; }
       if (includeLessons) {
         if (b.student) { await this.studentRef().set(b.student); n++; }
         for (const l of b.lessons || []) { const { id, ...rest } = l; await this.lessonsCol().doc(id).set(rest); n++; }
@@ -389,11 +424,14 @@ textarea.answer { min-height: 84px; resize: vertical; }
 
   class LocalRepo {
     constructor() { this.mode = "local"; this.key = "repentitor:v1"; this.subs = { content: [], user: [] }; this.state = this.load(); }
-    load() { try { return JSON.parse(localStorage.getItem(this.key)) || { student: null, lessons: [], srs: {}, words: [] }; } catch { return { student: null, lessons: [], srs: {}, words: [] }; } }
+    load() { const empty = { student: null, lessons: [], srs: {}, words: [], hard: {}, days: {} }; try { return { ...empty, ...(JSON.parse(localStorage.getItem(this.key)) || {}) }; } catch { return empty; } }
     persist() { try { localStorage.setItem(this.key, JSON.stringify(this.state)); } catch {} }
-    emit() { const s = this.state; this.subs.content.forEach((f) => f({ student: s.student, lessons: s.lessons })); this.subs.user.forEach((f) => f({ srs: s.srs, words: s.words })); }
+    emit() { const s = this.state; this.subs.content.forEach((f) => f({ student: s.student, lessons: s.lessons })); this.subs.user.forEach((f) => f({ srs: s.srs, words: s.words, hard: s.hard, days: s.days })); }
     watchContent(cb) { this.subs.content.push(cb); cb({ student: this.state.student, lessons: this.state.lessons }); }
-    watchUser(cb) { this.subs.user.push(cb); cb({ srs: this.state.srs, words: this.state.words }); }
+    watchUser(cb) { this.subs.user.push(cb); cb({ srs: this.state.srs, words: this.state.words, hard: this.state.hard, days: this.state.days }); }
+    async saveHard(k, v) { this.state.hard = { ...this.state.hard, [k]: v }; this.persist(); this.emit(); }
+    async saveDay(k, v) { this.state.days = { ...this.state.days, [k]: v }; this.persist(); }
+    async saveStatus() {}
     async saveSrs(k, v) { this.state.srs = { ...this.state.srs, [k]: v }; this.persist(); this.emit(); }
     async saveWord(w) { this.state.words = [...this.state.words.filter((x) => x.id !== w.id), w]; this.persist(); this.emit(); }
     async deleteWord(id) { this.state.words = this.state.words.filter((x) => x.id !== id); this.persist(); this.emit(); }
@@ -403,6 +441,8 @@ textarea.answer { min-height: 84px; resize: vertical; }
     async importBackup(b, { includeLessons }) {
       if (includeLessons) { this.state.student = b.student || this.state.student; this.state.lessons = b.lessons || this.state.lessons; }
       this.state.srs = { ...this.state.srs, ...(b.srs || {}) };
+      this.state.hard = { ...this.state.hard, ...(b.hard || {}) };
+      this.state.days = { ...this.state.days, ...(b.days || {}) };
       const ids = new Set((b.words || []).map((w) => w.id));
       this.state.words = [...this.state.words.filter((w) => !ids.has(w.id)), ...(b.words || [])];
       this.persist(); this.emit();
@@ -411,7 +451,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
   }
 
   // ---------- app state ----------
-  const S = { reports: [], repo: null, sample: null, downloads: null, mcp: null, sched: null, syncReq: null, student: null, lessons: [], srs: {}, words: [], session: null, loaded: false, error: null, flash: null };
+  const S = { reports: [], repo: null, sample: null, downloads: null, mcp: null, sched: null, syncReq: null, student: null, lessons: [], srs: {}, words: [], hard: {}, days: {}, today: null, remind: null, hintCache: {}, session: null, loaded: false, error: null, flash: null };
 
   function lessonsSorted() { return S.lessons.slice().sort((a, b) => (b.order ?? 0) - (a.order ?? 0)); }
   function ownAsItems() {
@@ -470,9 +510,9 @@ textarea.answer { min-height: 84px; resize: vertical; }
   function buildMix(minutes) {
     const now = Date.now();
     const budget = minutes * 60;
-    const items = allItems().map((x) => ({ card: cardFromItem(x), w: (S.srs[x.key] ? (S.srs[x.key].due <= now ? 2 : 0) : 1.5) + (6 - (S.srs[x.key]?.box || 0)) * 0.3 + Math.random() }));
+    const items = allItems().map((x) => ({ card: cardFromItem(x), w: (S.srs[x.key] ? (S.srs[x.key].due <= now ? 2 : 0) : 1.5) + (6 - (S.srs[x.key]?.box || 0)) * 0.3 + (isHard(x.key) ? 3 : 0) + Math.random() }));
     const exs = allExercises();
-    const grammar = exs.filter((c) => c.type !== "translate").map((c) => ({ card: c, w: staleness(c.key, now) }));
+    const grammar = exs.filter((c) => c.type !== "translate").map((c) => ({ card: c, w: staleness(c.key, now) + (isHard(c.key) ? 3 : 0) }));
     const trans = S.sample ? exs.filter((c) => c.type === "translate").map((c) => ({ card: c, w: staleness(c.key, now) })) : [];
     const byW = (a) => a.sort((x, y) => y.w - x.w).map((x) => x.card);
     const pools = { item: byW(items), gram: byW(grammar), trans: byW(trans) };
@@ -515,7 +555,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
         ${items.length ? `<div class="durations">
           ${[5, 10, 15].map((m) => `<button class="dur" data-act="train" data-min="${m}"><b>${m} min</b><span>≈ ${est(m)}</span></button>`).join("")}
         </div>` : `<div class="empty">Trening pojawi się po pierwszej synchronizacji lekcji.</div>`}
-        <div class="mix"><span>do powtórki <b>${due.length}</b></span><span>utrwalone <b>${learned}</b> / ${items.length}</span><span>ćwiczeń <b>${allExercises().length}</b></span><span>moich słówek <b>${S.words.length}</b></span></div>
+        <div class="mix"><span>do powtórki <b>${due.length}</b></span><span>utrwalone <b>${learned}</b> / ${items.length}</span><span>ćwiczeń <b>${allExercises().length}</b></span><span>moich słówek <b>${S.words.length}</b></span>${hardKeys().length ? `<span>trudne <b>${hardKeys().length}</b></span>` : ""}</div>
         ${S.sample ? "" : `<p class="small muted">Tłumaczenia oceniane przez Claude'a są w tym widoku niedostępne, więc trening ich nie zawiera.</p>`}
         ${latest ? `<section class="block">
           <h2>Ostatnia lekcja</h2>
@@ -554,12 +594,12 @@ textarea.answer { min-height: 84px; resize: vertical; }
           ${c.wrong ? `<div class="s mono muted" style="text-decoration:line-through">${esc(c.wrong)}</div>` : ""}
           <div class="s">${markCaps(c.full)}</div>
           <div class="n">${esc(c.note)}</div>
-          <div class="row">${chip(c.source)}<button class="flag" data-act="report" data-key="${esc(l.id + ":" + c.id)}">⚑ Zgłoś błąd</button></div>
+          <div class="row">${chip(c.source)}${starBtn(l.id + ":" + c.id)}<button class="flag" data-act="report" data-key="${esc(l.id + ":" + c.id)}">⚑ Zgłoś błąd</button></div>
         </div>`).join("")}</div>`;
     else if (S.tab === "vocab") body = `
       <div class="row"><button class="btn primary" data-act="s-vocab" data-id="${esc(l.id)}">Ćwicz słówka PL→EN <span class="n">${vocab.length}</span></button></div>
       <div class="tablewrap"><table class="vocab"><tbody>${vocab.map((v) => `
-        <tr><td class="en">${esc(v.en)}</td><td class="pl">${esc(v.pl)}<details><summary>szczegóły</summary><p class="mono">${esc(v.context || "")}</p><p>${esc(v.note || "")}</p><p class="row">${chip(v.source)}<button class="flag" data-act="report" data-key="${esc(l.id + ":" + v.id)}">⚑ Zgłoś błąd</button></p></details></td></tr>`).join("")}
+        <tr><td class="en">${esc(v.en)}${isHard(l.id + ":" + v.id) ? ' <span class="star on">★</span>' : ""}</td><td class="pl">${esc(v.pl)}<details><summary>szczegóły</summary><p class="mono">${esc(v.context || "")}</p><p>${esc(v.note || "")}</p><p class="row">${chip(v.source)}${starBtn(l.id + ":" + v.id)}<button class="flag" data-act="report" data-key="${esc(l.id + ":" + v.id)}">⚑ Zgłoś błąd</button></p></details></td></tr>`).join("")}
       </tbody></table></div>`;
     else if (S.tab === "grammar") body = `<div class="grid2">${grammar.map((g) => `
       <div class="panel rule">
@@ -572,7 +612,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
       body = `
       <div class="row"><button class="btn primary" data-act="s-ex" data-id="${esc(l.id)}">Zacznij ćwiczenia <span class="n">${ex.length}</span></button><button class="btn ghost" data-act="s-all" data-id="${esc(l.id)}">Cała lekcja naraz</button></div>
       <div class="tablewrap"><table class="vocab"><tbody>${ex.map((e) => { const s = S.srs[`${l.id}:ex:${e.id}`]; const last = s?.history?.[s.history.length - 1]?.o;
-        return `<tr><td class="en" style="font-weight:400">${esc(e.sentence || e.pl)}</td><td class="pl small"><span class="chip">${esc(TYPE[e.type] || e.type)}</span> ${last ? (last === "wrong" ? '<span class="chip homework">ostatnio źle</span>' : '<span class="chip own">zrobione</span>') : ""} <button class="flag" data-act="report" data-key="${esc(l.id + ":ex:" + e.id)}">⚑</button></td></tr>`; }).join("")}
+        return `<tr><td class="en" style="font-weight:400">${esc(e.sentence || e.pl)}</td><td class="pl small"><span class="chip">${esc(TYPE[e.type] || e.type)}</span> ${last ? (last === "wrong" ? '<span class="chip homework">ostatnio źle</span>' : '<span class="chip own">zrobione</span>') : ""} ${starBtn(l.id + ":ex:" + e.id)} <button class="flag" data-act="report" data-key="${esc(l.id + ":ex:" + e.id)}">⚑</button></td></tr>`; }).join("")}
       </tbody></table></div>`;
     }
     return `
@@ -680,7 +720,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
     const s = S.session;
     if (s.i >= s.queue.length) return viewSummary();
     const c = s.queue[s.i];
-    const st = s.state || (s.state = { answered: false, res: null, picked: null, input: "", claude: null });
+    const st = s.state || (s.state = { answered: false, res: null, picked: null, input: "", claude: null, hint: 0, shownAt: Date.now() });
     const pct = Math.round((s.i / s.queue.length) * 100);
     let q = "";
     if (c.type === "vocab") q = `<div class="label">Jak to powiedzieć po angielsku?</div><div class="q pl">${esc(c.pl)}</div>`;
@@ -705,7 +745,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
     }
 
     const actions = !st.answered
-      ? `<div class="row between"><button class="btn ghost" data-act="skip">Nie wiem</button>${c.type === "choice" ? "" : `<button class="btn primary" data-act="check">Sprawdź</button>`}</div><div class="kbd">Enter = sprawdź${c.type === "fix" || c.type === "translate" ? " (Shift+Enter = nowa linia)" : ""}</div>`
+      ? `<div class="row between"><button class="btn ghost" data-act="skip">Nie wiem</button><span class="row">${hintBtn(c, st)}${c.type === "choice" ? "" : `<button class="btn primary" data-act="check">Sprawdź</button>`}</span></div><div class="kbd">Enter = sprawdź${c.type === "fix" || c.type === "translate" ? " (Shift+Enter = nowa linia)" : ""}</div>`
       : `<div class="row between"><button class="btn ghost" data-act="end">Zakończ</button><button class="btn primary" data-act="next" id="nextBtn">Dalej →</button></div>`;
 
     return `
@@ -714,11 +754,12 @@ textarea.answer { min-height: 84px; resize: vertical; }
         <div class="progress"><span>${s.i + 1}/${s.queue.length}</span><span class="bar"><i style="width:${pct}%"></i></span></div>
         <div class="card">
           ${q}
+          ${hintsHTML(c, st)}
           ${input}
           ${st.answered ? verdictHTML(c, st) : ""}
           ${actions}
         </div>
-        <div><button class="flag" data-act="report" data-key="${esc(c.key)}" data-session="1">⚑ Zgłoś błąd w tym zadaniu</button></div>
+        <div class="row between">${c.generated ? `<span class="small muted">zdanie ułożone przez Claude'a</span>` : `<button class="flag" data-act="report" data-key="${esc(c.key)}" data-session="1">⚑ Zgłoś błąd w tym zadaniu</button>`}${starBtn(hardKeyOf(c), true)}</div>
       </div>`;
   }
 
@@ -731,7 +772,11 @@ textarea.answer { min-height: 84px; resize: vertical; }
       wrong: ["bad", "Niepoprawnie"], skip: ["bad", "Poprawna odpowiedź"], pending: ["warn", "Claude sprawdza…"],
       acceptable: ["warn", "Poprawne, choć mniej naturalne"]
     };
-    const [cls, head] = map[v] || map.wrong;
+    const [cls, head0] = map[v] || map.wrong;
+    const head = v === "correct" && st.hint ? "Dobrze – z podpowiedzią" : head0;
+    const hk = hardKeyOf(c);
+    const extra = isHard(hk) ? explainHTML(hk)
+      : shouldSuggestHard(hk) ? `<div class="suggest"><span>To zadanie często Ci nie wychodzi.</span><button class="btn small" data-act="hard-on" data-key="${esc(hk)}">★ Oznacz jako trudne</button><button class="btn ghost small" data-act="hard-off" data-key="${esc(hk)}">Nie teraz</button></div>` : "";
     const showAns = v !== "correct" || c.type === "translate";
     const full = c.full ? `<div class="ctx">${markCaps(c.full)}</div>` : c.context ? `<div class="ctx">${esc(c.context)}</div>` : "";
     let claude = "";
@@ -750,7 +795,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
       ${showAns ? `<div class="corr-ans">${esc(c.answer)}</div>` : ""}
       ${c.explain ? `<div class="why">${esc(c.explain)}</div>` : ""}
       ${full}
-      ${claude}${askBtn}
+      ${claude}${askBtn}${extra}
     </div>`;
   }
 
@@ -760,7 +805,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
     return `<div class="session"><div class="card summary">
       <div class="label">${esc(s.title)} – koniec</div>
       <div class="big">${t.correct + t.typo + t.alt}/${total}</div>
-      <div class="stats small"><span>dobrze <b>${t.correct}</b></span><span>literówki <b>${t.typo}</b></span><span>inne poprawne <b>${t.alt}</b></span><span>błędy <b>${t.wrong}</b></span></div>
+      <div class="stats small"><span>dobrze <b>${t.correct}</b></span><span>literówki <b>${t.typo}</b></span><span>inne poprawne <b>${t.alt}</b></span><span>błędy <b>${t.wrong}</b></span>${t.hint ? `<span>z podpowiedzią <b>${t.hint}</b></span>` : ""}</div>
       <div class="row"><button class="btn primary" data-act="end">Wróć</button>${t.wrong ? `<button class="btn" data-act="redo-wrong">Powtórz błędne</button>` : ""}</div>
     </div></div>`;
   }
@@ -787,20 +832,24 @@ textarea.answer { min-height: 84px; resize: vertical; }
 
   function record(c, verdict) {
     const s = S.session;
-    const outcome = verdict === "correct" || verdict === "alt" ? "correct" : verdict === "typo" ? "typo" : "wrong";
+    let outcome = verdict === "correct" || verdict === "alt" ? "correct" : verdict === "typo" ? "typo" : "wrong";
+    if (outcome === "correct" && s.state.hint) outcome = "typo";
     if (verdict === "skip") s.stats.wrong++; else s.stats[verdict === "acceptable" ? "alt" : verdict]++;
+    if (s.state.hint) s.stats.hint = (s.stats.hint || 0) + 1;
     if (outcome === "wrong" && !s.relearn.has(c.key)) { s.relearn.add(c.key); s.queue.push(c); }
     if (c.srsKey && S.repo.canWrite()) {
       s.state.prevSrs = S.srs[c.srsKey] || null;
-      const entry = nextSrs(S.srs[c.srsKey], outcome);
+      const entry = capHard(c.srsKey, nextSrs(S.srs[c.srsKey], outcome));
       S.srs = { ...S.srs, [c.srsKey]: entry };
       S.repo.saveSrs(c.srsKey, entry).catch((e) => console.warn("srs save", e));
     }
-    if (c.key.includes(":ex:") && S.repo.canWrite()) {
-      const entry = nextSrs(S.srs[c.key], outcome);
+    if (c.key.includes(":ex:") && !c.generated && S.repo.canWrite()) {
+      const entry = capHard(c.key, nextSrs(S.srs[c.key], outcome));
       S.srs = { ...S.srs, [c.key]: entry };
       S.repo.saveSrs(c.key, entry).catch((e) => console.warn("ex save", e));
     }
+    if (S.repo.canWrite()) s.state.logged = { cat: logAnswer(c, outcome, Date.now() - (s.state.shownAt || Date.now()), !!s.state.hint), outcome };
+    if (outcome === "correct") autoUnhard(hardKeyOf(c));
   }
 
   function override() {
@@ -808,8 +857,9 @@ textarea.answer { min-height: 84px; resize: vertical; }
     s.stats.wrong--; s.stats.alt++;
     const idx = s.queue.lastIndexOf(c); if (idx > s.i) s.queue.splice(idx, 1); s.relearn.delete(c.key);
     st.res = { verdict: "acceptable" };
+    if (st.logged?.outcome === "wrong" && S.today) { const t = S.today; t.wrong--; t.ok++; if (t.cat[st.logged.cat]) t.cat[st.logged.cat].ok++; st.logged.outcome = "correct"; scheduleFlush(); }
     if (c.srsKey && S.repo.canWrite()) {
-      const entry = nextSrs(st.prevSrs || undefined, "correct");
+      const entry = capHard(c.srsKey, nextSrs(st.prevSrs || undefined, "correct"));
       S.srs = { ...S.srs, [c.srsKey]: entry };
       S.repo.saveSrs(c.srsKey, entry).catch(() => {});
     }
@@ -820,11 +870,7 @@ textarea.answer { min-height: 84px; resize: vertical; }
     const c = currentCard(); const st = S.session.state;
     if (!S.sample || st.claude) return;
     st.claude = { status: "loading" }; render();
-    const task = c.type === "vocab" ? `Translate the Polish phrase into English: "${c.pl}"`
-      : c.type === "cloze" ? `Fill the gap: "${c.cloze}" (meaning: ${c.hint})`
-      : c.type === "fix" ? `Correct this sentence: "${c.wrong || c.sentence}"`
-      : c.type === "gap" ? `Fill the gap: "${c.sentence}"`
-      : `Translate into English: "${c.pl}"`;
+    const task = taskOf(c);
     const prompt = `You check answers in an English practice app for a Polish learner of English (level in the learner profile).
 Be strict about grammar, articles, prepositions, tense and word choice, but accept any correct, natural English that keeps the meaning.
 Exercise: ${task}
@@ -845,7 +891,451 @@ Reply with only JSON: {"verdict":"correct"|"acceptable"|"wrong","explanation_pl"
   }
 
   function nextCard() { const s = S.session; s.i++; s.state = null; render(); setTimeout(() => $("#ans")?.focus(), 0); }
-  function endSession() { const back = S.session?.back || "train"; S.session = null; if (location.hash.slice(1) !== back) location.hash = back; else render(); }
+  function endSession() { if (flushTimer) { clearTimeout(flushTimer); flushDay(); } const back = S.session?.back || "train"; S.session = null; if (location.hash.slice(1) !== back) location.hash = back; else render(); }
+
+  // ---------- hints ----------
+  function taskOf(c) {
+    return c.type === "vocab" ? `Translate the Polish phrase into English: "${c.pl}"`
+      : c.type === "cloze" ? `Fill the gap: "${c.cloze}" (meaning: ${c.hint})`
+      : c.type === "fix" ? `Correct this sentence: "${c.wrong || c.sentence}"`
+      : c.type === "gap" ? `Fill the gap: "${c.sentence}"`
+      : c.type === "choice" ? `Choose the right option for the gap: "${c.sentence}" (options: ${(c.options || []).join(", ")})`
+      : `Translate into English: "${c.pl}"`;
+  }
+  const pattern = (s) => String(s || "").replace(/[A-Za-z]+/g, (w) => w[0] + "_".repeat(w.length - 1));
+  const wordsOf = (s) => String(s || "").toLowerCase().replace(/[’‘`]/g, "'").match(/[a-z']+/g) || [];
+  function questionText(c) { return [c.pl, c.cloze, c.wrong, c.sentence, c.hint].filter(Boolean).join(" "); }
+  function hintPattern(c) {
+    if (c.type === "fix") {
+      const have = new Set(wordsOf(c.wrong || c.sentence));
+      const add = (String(c.answer).match(/[A-Za-z’']+/g) || []).filter((w) => !have.has(w.toLowerCase().replace(/’/g, "'")));
+      return add.length ? `zmień / dopisz: ${add.map(pattern).join("  ")}` : "nic nie dopisujesz – coś usuń albo popraw interpunkcję";
+    }
+    return pattern(c.type === "vocab" ? String(c.answer).replace(/^(to|a|an) /i, "") : c.answer);
+  }
+  function hintBtn(c, st) {
+    if (c.type === "choice" || st.answered) return "";
+    if (!st.hint) return `<button class="btn" data-act="hint">💡 Podpowiedź</button>`;
+    if (st.hint === 1 && S.sample) return `<button class="btn" data-act="hint">💡 Opis</button>`;
+    return "";
+  }
+  function hintsHTML(c, st) {
+    if (!st.hint) return "";
+    let h = `<div class="hintbox pat">${esc(hintPattern(c))}</div>`;
+    if (st.hint >= 2) { const d = st.hintDesc; h += `<div class="hintbox">${d && d.status !== "loading" ? esc(d.text) : "Claude szuka opisu…"}</div>`; }
+    return h;
+  }
+  async function hintDesc(c, st) {
+    if (S.hintCache[c.key]) { st.hintDesc = { status: "done", text: S.hintCache[c.key] }; render(); return; }
+    st.hintDesc = { status: "loading" }; render();
+    const prompt = `You help a Polish learner of English recall an answer without giving it away.
+Exercise: ${taskOf(c)}
+Target answer: "${c.answer}"
+Write ONE hint in simple English, at most 25 words: describe the meaning, the situation where it is used, or the grammar point to fix. Never write the target answer or any of its words.
+Reply with only JSON: {"hint":"..."}`;
+    try {
+      const r = await S.sample.json(prompt, { modelTier: "quick" });
+      let text = String(r?.hint || "").trim();
+      const known = new Set(wordsOf(questionText(c)));
+      for (const w of new Set(wordsOf(c.answer).filter((w) => w.length >= 4 && !known.has(w)))) text = text.replace(new RegExp(`\\b${w.replace(/'/g, "['’]")}\\w*`, "gi"), "…");
+      S.hintCache[c.key] = text;
+      if (S.session?.state === st) { st.hintDesc = { status: "done", text }; render(); }
+    } catch (e) {
+      if (S.session?.state === st) { st.hintDesc = { status: "error", text: e?.code === "not_granted" ? "Claude jest wyłączony dla tej strony." : "Nie udało się pobrać opisu." }; render(); }
+    }
+  }
+  function keepInput() { const st = S.session?.state; if (st && !st.answered && $("#ans")) st.input = $("#ans").value; }
+
+  // ---------- hard items ----------
+  const HARD_MAX_BOX = 3;
+  const explainReq = {};
+  const isHard = (k) => S.hard[k]?.state === "hard";
+  const hardKeyOf = (c) => c.origKey || c.key;
+  function hardKeys() { return Object.keys(S.hard).filter((k) => isHard(k) && cardByKey(k)); }
+  function cardByKey(k) {
+    const f = findByKey(k);
+    if (!f.obj) return null;
+    if (f.kind === "word") { const it = ownAsItems().find((i) => i.id === f.obj.id); return it?.en ? cardFromItem({ lesson: { id: "own", title: "Moje słówka" }, item: it, key: k }) : null; }
+    const l = S.lessons.find((x) => x.id === f.lessonId);
+    return f.kind === "exercise" ? cardFromExercise(l, f.obj) : cardFromItem({ lesson: l, item: f.obj, key: k });
+  }
+  function capHard(k, e) {
+    if (!isHard(k) || e.box <= HARD_MAX_BOX) return e;
+    return { ...e, box: HARD_MAX_BOX, due: e.updatedAt + BOX_DAYS[HARD_MAX_BOX] * DAY - 3600000 };
+  }
+  function shouldSuggestHard(k) {
+    if (isHard(k)) return false;
+    const since = S.hard[k]?.at || 0;
+    return (S.srs[k]?.history || []).filter((x) => x.o === "wrong" && x.t > since).length >= 3;
+  }
+  async function setHard(k, on, extra = {}) {
+    keepInput();
+    const v = { ...(S.hard[k] || {}), state: on ? "hard" : "off", at: Date.now(), ...extra };
+    S.hard = { ...S.hard, [k]: v };
+    render();
+    try { await S.repo.saveHard(k, v); } catch { toast("Nie udało się zapisać oznaczenia."); }
+  }
+  function autoUnhard(k) {
+    if (!isHard(k)) return;
+    const h = (S.srs[k]?.history || []).slice(-3);
+    if (h.length < 3 || h.some((x) => x.o !== "correct") || h[0].t < (S.hard[k].at || 0)) return;
+    for (let i = 1; i < 3; i++) if (h[i].t - h[i - 1].t < 3 * DAY - 3 * 3600000) return;
+    setHard(k, false, { auto: true });
+    toast("Zdjęte z trudnych: 3 dobre odpowiedzi w odstępach co najmniej 3 dni.");
+  }
+  function starBtn(k, long) {
+    const on = isHard(k);
+    return `<button class="star ${on ? "on" : ""}" data-act="hard" data-key="${esc(k)}" aria-pressed="${on}">★${long ? (on ? " trudne" : " oznacz jako trudne") : on ? " trudne" : ""}</button>`;
+  }
+  function explainHTML(k) {
+    const e = S.hard[k]?.explain; const r = explainReq[k];
+    if (r === "loading") return `<div class="explain small muted">Claude szuka innego wyjaśnienia…</div>`;
+    if (e) return `<div class="explain"><div class="label">Inaczej</div>
+      ${e.memo ? `<div>💡 ${esc(e.memo)}</div>` : ""}${e.compare ? `<div>↔ ${esc(e.compare)}</div>` : ""}
+      ${e.examples?.length ? `<ul class="mono small">${e.examples.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${S.sample ? `<div><button class="btn ghost small" data-act="explain" data-key="${esc(k)}">Wyjaśnij jeszcze inaczej</button></div>` : ""}</div>`;
+    if (!S.sample) return "";
+    return `<div class="explain">${r ? `<div class="small" style="color:var(--bad)">${esc(r)}</div>` : ""}<div><button class="btn small" data-act="explain" data-key="${esc(k)}">Wyjaśnij inaczej (Claude)</button></div></div>`;
+  }
+  async function explainHard(k) {
+    const c = cardByKey(k);
+    if (!c || !S.sample) return;
+    keepInput(); explainReq[k] = "loading"; render();
+    const prev = S.hard[k]?.explain;
+    const prompt = `You help a Polish learner of English (level in the learner profile) finally remember something he keeps getting wrong.
+Item: ${taskOf(c)}
+Correct answer: "${c.answer}"
+Lesson note (Polish): ${c.explain || "-"}
+${prev ? `He already got this explanation and it did not help, so use a different angle: ${prev.memo}\n` : ""}Explain it differently than a textbook would. Reply with only JSON:
+{"memo_pl":"a memorable association or mnemonic, in Polish, 1-2 sentences","compare_pl":"how it differs from the Polish way of saying it or from the typical mistake, in Polish, 1-2 sentences","examples":["three short natural English sentences using it in different everyday or work contexts"]}`;
+    try {
+      const r = await S.sample.json(prompt, { modelTier: "default" });
+      const explain = { memo: String(r?.memo_pl || ""), compare: String(r?.compare_pl || ""), examples: (Array.isArray(r?.examples) ? r.examples : []).slice(0, 3).map(String), at: Date.now() };
+      delete explainReq[k];
+      await setHard(k, true, { explain, at: S.hard[k]?.at || Date.now() });
+    } catch (e) {
+      explainReq[k] = e?.code === "not_granted" ? "Claude jest wyłączony dla tej strony." : "Nie udało się – spróbuj ponownie.";
+      render();
+    }
+  }
+  async function genHardSession(btn) {
+    const src = shuffle(hardKeys()).slice(0, 8).map((k) => ({ k, c: cardByKey(k) })).filter((x) => x.c);
+    if (!src.length || !S.sample) return;
+    btn.disabled = true; btn.textContent = "Claude układa zdania…";
+    const list = src.map((x, i) => `${i + 1}. ${taskOf(x.c)} | target: "${x.c.answer}" | note: ${String(x.c.explain || "-").slice(0, 200)}`).join("\n");
+    const prompt = `Create fresh practice for a Polish learner of English (level in the learner profile). For each numbered item, write ONE new gap-fill sentence that practises exactly the same word, phrase or grammar point in a different, natural context (see the learner profile).
+${list}
+Rules: the gap is "___" and replaces only the practised part (1-5 words); the context must make the answer unambiguous; "pl" is a short Polish hint of what goes into the gap; "accept" lists other equally correct fillers.
+Reply with only JSON: {"items":[{"n":1,"sentence":"...","answer":"...","accept":["..."],"pl":"...","explain_pl":"one short Polish sentence why"}]}`;
+    try {
+      const r = await S.sample.json(prompt, { modelTier: "default" });
+      const cards = (Array.isArray(r?.items) ? r.items : []).map((g) => {
+        const x = src[Number(g?.n) - 1];
+        const sentence = String(g?.sentence || ""), ans = String(g?.answer || "").trim();
+        if (!x || !/_{3,}/.test(sentence) || !ans) return null;
+        return { key: `gen-${x.k}-${uid().slice(0, 6)}`, origKey: x.k, srsKey: x.k, generated: true, lessonId: x.c.lessonId, lessonTitle: x.c.lessonTitle, type: "gap",
+          label: `Nowe zdanie${g.pl ? " · " + String(g.pl) : ""}`, sentence, answer: ans, accept: [ans, ...(Array.isArray(g.accept) ? g.accept.map(String) : [])], alt: [],
+          explain: String(g.explain_pl || x.c.explain || ""), source: "claude" };
+      }).filter(Boolean);
+      startSession("Trudne · nowe zdania", cards, "hard");
+    } catch (e) {
+      flash(e?.code === "not_granted" ? "Claude jest wyłączony dla tej strony." : "Nie udało się ułożyć zdań – spróbuj ponownie.");
+    }
+  }
+  function hardRow(k, suggested) {
+    const c = cardByKey(k); const h = S.srs[k]?.history || [];
+    const q = c.type === "vocab" ? `<b>${esc(c.answer)}</b> <span class="muted">· ${esc(c.pl)}</span>`
+      : c.full ? markCaps(c.full)
+      : `${esc(c.sentence || c.pl || "")} <span class="mono small muted">→ ${esc(c.answer)}</span>`;
+    return `<div class="hard-row"><div>${q}</div>
+      <div class="row small muted"><span class="chip">${esc(c.lessonId)}</span>${h.length ? `<span class="mono">błędy ${h.filter((x) => x.o === "wrong").length}/${h.length}</span>` : ""}
+        ${suggested ? `<button class="btn small" data-act="hard-on" data-key="${esc(k)}">★ Oznacz jako trudne</button>` : `<button class="star on" data-act="hard" data-key="${esc(k)}">★ zdejmij</button>`}</div>
+      ${suggested ? "" : explainHTML(k)}</div>`;
+  }
+  function viewHard() {
+    const keys = hardKeys().sort((a, b) => (S.hard[b].at || 0) - (S.hard[a].at || 0));
+    const sugg = Object.keys(S.srs).filter((k) => shouldSuggestHard(k) && cardByKey(k)).slice(0, 12);
+    return `
+      <div class="stack">
+        <h1>Trudne</h1>
+        <p class="muted" style="max-width:65ch">Oznaczone ★ wracają częściej (najdalej co 7 dni) i mają pierwszeństwo w szybkim treningu. Claude może je wyjaśnić inaczej i ułożyć z nimi nowe zdania. Oznaczenie zdejmiesz ręcznie albo zniknie samo po 3 dobrych odpowiedziach w odstępach co najmniej 3 dni.</p>
+        ${S.flash ? `<div class="notice">${esc(S.flash)}</div>` : ""}
+        ${keys.length ? `<div class="row"><button class="btn primary" data-act="s-hard">Ćwicz trudne <span class="n">${keys.length}</span></button>${S.sample ? `<button class="btn" data-act="gen-hard">Nowe zdania z trudnymi (Claude)</button>` : ""}</div>
+          <div>${keys.map((k) => hardRow(k, false)).join("")}</div>`
+          : `<div class="empty">Nic nie jest oznaczone. W zadaniu kliknij „★ oznacz jako trudne”, a aplikacja sama zaproponuje to po trzech błędach.</div>`}
+        ${sugg.length ? `<section class="block"><h2>Często mylone</h2><p class="small muted">Co najmniej 3 błędy w ostatnich próbach.</p><div>${sugg.map((k) => hardRow(k, true)).join("")}</div></section>` : ""}
+      </div>`;
+  }
+
+  // ---------- daily log & stats ----------
+  const dayId = (t = Date.now()) => new Date(t).toLocaleDateString("sv-SE");
+  const idToDate = (id) => { const [y, m, d] = id.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+  const shiftId = (id, n) => { const d = idToDate(id); d.setDate(d.getDate() + n); return dayId(d.getTime()); };
+  const weekStart = (id) => shiftId(id, -((idToDate(id).getDay() + 6) % 7));
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
+  const fmtDay = (id) => idToDate(id).toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" });
+  const fmtShort = (id) => idToDate(id).toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
+  const catMemo = {};
+  function catOfKey(k) {
+    if (catMemo[k]) return catMemo[k];
+    const c = k.includes(":ex:") ? "gram" : k.startsWith("own:") ? "vocab" : findByKey(k).obj?.kind === "correction" ? "corr" : "vocab";
+    return (catMemo[k] = c);
+  }
+  const CATS = [["vocab", "słówka", "--s1"], ["corr", "poprawki", "--s2"], ["gram", "gramatyka", "--s3"]];
+  const emptyDay = () => ({ n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {} });
+  function todayDoc() {
+    const id = dayId();
+    if (!S.today || S.today.id !== id) S.today = { id, ...emptyDay(), ...(S.days[id] ? JSON.parse(JSON.stringify(S.days[id])) : {}) };
+    return S.today;
+  }
+  function logAnswer(c, outcome, ms, hinted) {
+    const t = todayDoc(); const cat = catOfKey(hardKeyOf(c));
+    t.n++; t[outcome === "correct" ? "ok" : outcome]++;
+    if (hinted) t.hint++;
+    t.ms += Math.min(Math.max(ms, 0), 120000);
+    const x = t.cat[cat] || (t.cat[cat] = { n: 0, ok: 0 });
+    x.n++; if (outcome === "correct") x.ok++;
+    scheduleFlush();
+    return cat;
+  }
+  let flushTimer = null;
+  function scheduleFlush() { clearTimeout(flushTimer); flushTimer = setTimeout(flushDay, 1500); }
+  function flushDay() {
+    flushTimer = null;
+    if (!S.today || !S.repo.canWrite()) return;
+    const { id, ...rest } = S.today;
+    const boxes = BOX_DAYS.map(() => 0);
+    allItems().forEach((x) => { boxes[S.srs[x.key]?.box || 0]++; });
+    const doc = { ...rest, boxes, updatedAt: Date.now() };
+    S.days = { ...S.days, [id]: doc };
+    S.repo.saveDay(id, doc).catch((e) => console.warn("day save", e));
+    S.repo.saveStatus({ lastDay: id, lastAt: new Date().toISOString(), streak: streak(), due: dueItems().length, hard: hardKeys().length }).catch(() => {});
+  }
+  // Days before the daily log existed are rebuilt from the last 8 answers kept per item, so they are approximate.
+  function statDays() {
+    const out = {};
+    const exTimes = new Set();
+    for (const [k, s] of Object.entries(S.srs)) if (k.includes(":ex:")) for (const h of s.history || []) exTimes.add(Math.round(h.t / 1000));
+    for (const [k, s] of Object.entries(S.srs)) {
+      const isEx = k.includes(":ex:");
+      for (const h of s.history || []) {
+        if (!isEx && (exTimes.has(Math.round(h.t / 1000)) || exTimes.has(Math.round(h.t / 1000) - 1))) continue;
+        const id = dayId(h.t);
+        const d = out[id] || (out[id] = { ...emptyDay(), approx: true });
+        const cat = catOfKey(k);
+        d.n++; d[h.o === "correct" ? "ok" : h.o === "typo" ? "typo" : "wrong"]++;
+        const x = d.cat[cat] || (d.cat[cat] = { n: 0, ok: 0 }); x.n++; if (h.o === "correct") x.ok++;
+      }
+    }
+    for (const [id, d] of Object.entries(S.days)) out[id] = d;
+    if (S.today) { const { id, ...r } = S.today; out[id] = r; }
+    return out;
+  }
+  function streak(days = statDays()) {
+    let id = dayId(), n = 0;
+    if (!(days[id]?.n > 0)) id = shiftId(id, -1);
+    while (days[id]?.n > 0) { n++; id = shiftId(id, -1); }
+    return n;
+  }
+  function tagsOfKey(k) {
+    const f = findByKey(k); if (!f.obj) return [];
+    if (f.kind === "exercise") return f.obj.itemId ? ((S.lessons.find((l) => l.id === f.lessonId)?.items || []).find((i) => i.id === f.obj.itemId)?.tags || []) : [];
+    return (f.obj.tags || []).filter((t) => t !== "own");
+  }
+  function weakAreas() {
+    const lessons = {}, tags = {};
+    const add = (m, name, n, ok) => { const a = m[name] || (m[name] = { n: 0, ok: 0 }); a.n += n; a.ok += ok; };
+    for (const [k, s] of Object.entries(S.srs)) {
+      const h = s.history || []; if (!h.length || !findByKey(k).obj) continue;
+      const ok = h.filter((x) => x.o !== "wrong").length;
+      add(lessons, k.split(":")[0], h.length, ok);
+      tagsOfKey(k).forEach((t) => add(tags, t, h.length, ok));
+    }
+    const rank = (m) => Object.entries(m).filter(([, a]) => a.n >= 6).map(([name, a]) => ({ name, n: a.n, p: a.ok / a.n })).sort((a, b) => a.p - b.p).slice(0, 6);
+    return { lessons: rank(lessons), tags: rank(tags) };
+  }
+  function weakCards(kind, name) {
+    const now = Date.now();
+    const keys = [...allItems().map((x) => x.key), ...allExercises().filter((c) => S.sample || c.type !== "translate").map((c) => c.key)]
+      .filter((k) => (kind === "lesson" ? k.split(":")[0] === name : tagsOfKey(k).includes(name)));
+    return keys.map((k) => ({ k, w: staleness(k, now) + (isHard(k) ? 2 : 0) })).sort((a, b) => b.w - a.w).slice(0, 15).map((x) => cardByKey(x.k)).filter(Boolean);
+  }
+
+  // charts: plain SVG, hover via data-tip
+  function heatmapSVG(days) {
+    const W = 18, cell = 13, gap = 3, step = cell + gap, left = 22, top = 14;
+    const today = dayId(); const start = shiftId(weekStart(today), -7 * (W - 1));
+    const max = Math.max(1, ...Object.values(days).map((d) => d.n || 0));
+    let out = "", lastMonth = -1;
+    for (let w = 0; w < W; w++) {
+      const mon = shiftId(start, w * 7); const m = idToDate(mon).getMonth();
+      if (m !== lastMonth) { out += `<text x="${left + w * step}" y="9">${idToDate(mon).toLocaleDateString("pl-PL", { month: "short" })}</text>`; lastMonth = m; }
+      for (let r = 0; r < 7; r++) {
+        const id = shiftId(start, w * 7 + r); if (id > today) continue;
+        const d = days[id]; const n = d?.n || 0;
+        const lvl = n ? Math.min(4, Math.ceil((n / max) * 4)) : 0;
+        const fill = lvl ? `var(--q${[1, 3, 4, 6][lvl - 1]})` : "var(--sunken)";
+        const tip = `${fmtDay(id)}: ${n ? `${n} odp. · ${pct(d.ok, n)}% dobrze${d.approx ? " (przybliżone)" : ""}` : "bez nauki"}`;
+        out += `<rect x="${left + w * step}" y="${top + r * step}" width="${cell}" height="${cell}" rx="3" style="fill:${fill}" data-tip="${esc(tip)}"/>`;
+      }
+    }
+    ["pn", "", "śr", "", "pt", "", ""].forEach((l, r) => { if (l) out += `<text x="0" y="${top + r * step + 10}">${l}</text>`; });
+    return `<svg viewBox="0 0 ${left + W * step} ${top + 7 * step}" role="img" aria-label="Kalendarz aktywności, ostatnie ${W} tygodni" style="max-width:520px">${out}</svg>`;
+  }
+  function niceMax(v) { if (v <= 5) return 5; const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p) * p; }
+  function lineSVG(labels, series, tips, W = 640) {
+    const H = 200, L = 36, R = 12, T = 10, B = 24, iw = W - L - R, ih = H - T - B;
+    const n = labels.length, colW = iw / Math.max(n - 1, 1), every = Math.ceil(n / Math.max(2, Math.floor(iw / 56)));
+    const x = (i) => L + (n === 1 ? iw / 2 : i * colW), y = (v) => T + ih - (v / 100) * ih;
+    let g = "";
+    for (const v of [0, 25, 50, 75, 100]) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}%</text>`;
+    labels.forEach((l, i) => { if ((n - 1 - i) % every === 0) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`; });
+    for (const s of series) {
+      let d = "", pen = false;
+      s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = true; });
+      if (d) g += `<path d="${d}" fill="none" style="stroke:var(${s.color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s.vals.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" style="fill:var(${s.color});stroke:var(--surface)" stroke-width="2"/>`; });
+    }
+    labels.forEach((_, i) => { g += `<rect x="${x(i) - colW / 2}" y="${T}" width="${colW}" height="${ih}" fill="transparent" data-tip="${esc(tips[i])}"/>`; });
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trafność tydzień po tygodniu">${g}</svg>`;
+  }
+  function barsSVG(labels, stacks, colors, tips, aria, W = 640) {
+    const H = 170, L = 36, R = 12, T = 10, B = 24, iw = W - L - R, ih = H - T - B;
+    const n = labels.length, colW = iw / n, bw = Math.min(36, colW * 0.62), every = Math.ceil(n / Math.max(2, Math.floor(iw / 48)));
+    const max = niceMax(Math.max(1, ...stacks.map((s) => s.reduce((a, b) => a + b, 0))));
+    const y = (v) => T + ih - (v / max) * ih;
+    let g = "";
+    for (const v of [0, max / 2, max]) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${Math.round(v)}</text>`;
+    stacks.forEach((s, i) => {
+      const cx = L + colW * i + colW / 2; let acc = 0;
+      s.forEach((v, j) => {
+        if (!v) return;
+        const h = (v / max) * ih; const top = y(acc + v);
+        g += `<rect x="${cx - bw / 2}" y="${top + (acc ? 0 : 0)}" width="${bw}" height="${Math.max(h - (acc ? 2 : 0), 1)}" rx="3" style="fill:var(${colors[j]})"/>`;
+        acc += v;
+      });
+      if ((n - 1 - i) % every === 0) g += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${esc(labels[i])}</text>`;
+      g += `<rect x="${cx - colW / 2}" y="${T}" width="${colW}" height="${ih}" fill="transparent" data-tip="${esc(tips[i])}"/>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${g}</svg>`;
+  }
+  const LEVELS = ["nowe / do nauki", "1 dzień", "3 dni", "7 dni", "16 dni", "35 dni", "90 dni"];
+  const legend = (pairs) => `<div class="legend">${pairs.map(([label, color]) => `<span><i style="background:var(${color})"></i>${esc(label)}</span>`).join("")}</div>`;
+
+  function viewStats() {
+    const days = statDays();
+    const today = dayId();
+    const last = (n) => Array.from({ length: n }, (_, i) => shiftId(today, i - n + 1));
+    const sum = (ids, f) => ids.reduce((a, id) => a + (days[id] ? f(days[id]) : 0), 0);
+    const d7 = last(7);
+    const acc7 = pct(sum(d7, (d) => d.ok), sum(d7, (d) => d.n));
+    const wk = weekStart(today);
+    const minWeek = Math.round(sum(last(7).filter((id) => id >= wk), (d) => d.ms || 0) / 60000);
+    const items = allItems(); const learned = items.filter((x) => (S.srs[x.key]?.box || 0) >= 3).length;
+    const anyApprox = Object.values(days).some((d) => d.approx);
+
+    const weeks = Array.from({ length: 12 }, (_, i) => shiftId(wk, (i - 11) * 7));
+    const wAgg = weeks.map((w) => { const a = { n: 0, ok: 0, ms: 0, cat: {} }; for (let i = 0; i < 7; i++) { const d = days[shiftId(w, i)]; if (!d) continue; a.n += d.n || 0; a.ok += d.ok || 0; a.ms += d.ms || 0; for (const [c, v] of Object.entries(d.cat || {})) { const x = a.cat[c] || (a.cat[c] = { n: 0, ok: 0 }); x.n += v.n; x.ok += v.ok; } } return a; });
+    const wl = weeks.map(fmtShort);
+    const accSeries = CATS.map(([k, , color]) => ({ color, vals: wAgg.map((a) => (a.cat[k]?.n >= 5 ? pct(a.cat[k].ok, a.cat[k].n) : null)) }));
+    const accTips = wAgg.map((a, i) => [`tydzień od ${wl[i]}`, ...CATS.map(([k, label]) => `${label}: ${a.cat[k]?.n ? `${pct(a.cat[k].ok, a.cat[k].n)}% (${a.cat[k].n})` : "—"}`)].join("\n"));
+    const hasAcc = accSeries.some((s) => s.vals.some((v) => v != null));
+    const minsTips = wAgg.map((a, i) => `tydzień od ${wl[i]}: ${Math.round(a.ms / 60000)} min, ${a.n} odp.`);
+    const hasMins = wAgg.some((a) => a.ms > 0);
+
+    const appW = Math.min(860, $("#app").clientWidth || 640);
+    const fullW = Math.max(280, appW - 34), halfW = appW >= 600 ? Math.max(260, (appW - 12) / 2 - 34) : fullW;
+    const now = Date.now();
+    const fc = Array.from({ length: 7 }, () => 0); let fresh = 0;
+    for (const x of items) { const s = S.srs[x.key]; if (!s) { fresh++; continue; } const idx = s.due <= now ? 0 : Math.round((idToDate(dayId(s.due)) - idToDate(today)) / DAY); if (idx >= 0 && idx < 7) fc[idx]++; }
+    const fcIds = last(1).concat(Array.from({ length: 6 }, (_, i) => shiftId(today, i + 1)));
+
+    const boxes = BOX_DAYS.map(() => 0); items.forEach((x) => { boxes[S.srs[x.key]?.box || 0]++; });
+    const snaps = Object.entries(days).filter(([, d]) => Array.isArray(d.boxes)).sort(([a], [b]) => a.localeCompare(b)).slice(-30);
+    if (!snaps.length || snaps[snaps.length - 1][0] !== today) snaps.push([today, { boxes }]);
+    const lvlColors = ["--q0", "--q1", "--q2", "--q3", "--q4", "--q5", "--q6"];
+    const weak = weakAreas();
+    const weakList = (arr, kind) => arr.length ? `<div class="weak">${arr.map((a) => `<span>${esc(kind === "lesson" ? (a.name === "own" ? "moje słówka" : a.name) : a.name)}</span><span class="bar"><i style="width:${Math.round((1 - a.p) * 100)}%"></i></span><span class="mono small">${Math.round(a.p * 100)}%</span><button class="btn small" data-act="weak" data-kind="${kind}" data-name="${esc(a.name)}">ćwicz</button>`).join("")}</div>` : `<p class="small muted">Za mało odpowiedzi – pojawi się po kilku treningach.</p>`;
+
+    return `
+      <div class="stack viz">
+        <div class="stack" style="gap:6px"><h1>Postępy</h1>
+          <p class="muted" style="max-width:65ch">Każda odpowiedź trafia do dziennego podsumowania.${anyApprox ? " Dni sprzed 2 listopada są odtworzone z ostatnich odpowiedzi, więc są przybliżone." : ""}</p></div>
+        <div class="kpis">
+          <div class="kpi"><span class="label">Seria</span><b>${streak(days)}</b><span class="small muted">dni z rzędu</span></div>
+          <div class="kpi"><span class="label">Dziś</span><b>${days[today]?.n || 0}</b><span class="small muted">odpowiedzi</span></div>
+          <div class="kpi"><span class="label">Trafność 7 dni</span><b>${acc7 == null ? "—" : acc7 + "%"}</b><span class="small muted">${sum(d7, (d) => d.n)} odp.</span></div>
+          <div class="kpi"><span class="label">Ten tydzień</span><b>${minWeek}</b><span class="small muted">minut nauki</span></div>
+          <div class="kpi"><span class="label">Utrwalone</span><b>${learned}</b><span class="small muted">z ${items.length} (odstęp ≥ 7 dni)</span></div>
+          <div class="kpi"><span class="label">Trudne</span><b>${hardKeys().length}</b><span class="small muted"><a href="#hard">zobacz</a></span></div>
+        </div>
+        <div class="chart"><h3>Aktywność</h3>${heatmapSVG(days)}
+          <div class="legend"><span>mniej</span>${["--sunken", "--q1", "--q3", "--q4", "--q6"].map((c) => `<span><i style="background:var(${c});margin:0"></i></span>`).join("")}<span>więcej</span></div></div>
+        <div class="chart"><h3>Trafność tydzień po tygodniu</h3>
+          ${hasAcc ? lineSVG(wl, accSeries, accTips, fullW) + legend(CATS.map(([, label, color]) => [label, color])) + `<p class="small muted">Punkt pojawia się, gdy w tygodniu było co najmniej 5 odpowiedzi w danej kategorii.</p>` : `<p class="small muted">Wykres pojawi się po pierwszym tygodniu ćwiczeń.</p>`}</div>
+        <div class="grid2">
+          <div class="chart"><h3>Powtórki na 7 dni</h3>${barsSVG(fcIds.map((id, i) => (i ? idToDate(id).toLocaleDateString("pl-PL", { weekday: "short" }) : "dziś")), fc.map((v) => [v]), ["--s1"], fc.map((v, i) => `${i ? fmtDay(fcIds[i]) : "dziś (z zaległymi)"}: ${v}`), "Prognoza powtórek", halfW)}
+            <p class="small muted">Plus ${fresh} jeszcze nie ćwiczonych elementów.</p></div>
+          <div class="chart"><h3>Minuty na tydzień</h3>${hasMins ? barsSVG(wl, wAgg.map((a) => [Math.round(a.ms / 60000)]), ["--s1"], minsTips, "Minuty nauki tygodniowo", halfW) : `<p class="small muted">Czas liczę od 2 listopada – wykres zapełni się z kolejnymi treningami.</p>`}</div>
+        </div>
+        <div class="chart"><h3>Utrwalenie</h3>
+          ${barsSVG(snaps.map(([id]) => fmtShort(id)), snaps.map(([, d]) => d.boxes), lvlColors, snaps.map(([id, d]) => [fmtDay(id), ...d.boxes.map((v, i) => `${LEVELS[i]}: ${v}`).reverse()].join("\n")), "Elementy według odstępu powtórek", fullW)}
+          ${legend(LEVELS.map((l, i) => [l, lvlColors[i]]))}
+          ${snaps.length < 3 ? `<p class="small muted">Stan zapisuję codziennie od 2 listopada – z czasem zobaczysz, jak elementy przesuwają się w stronę dłuższych odstępów.</p>` : ""}</div>
+        <div class="grid2">
+          <div class="chart"><h3>Najsłabsze lekcje</h3>${weakList(weak.lessons, "lesson")}</div>
+          <div class="chart"><h3>Najsłabsze tematy</h3>${weakList(weak.tags, "tag")}</div>
+        </div>
+        <p class="small muted">Przypomnienia o nauce ustawisz w <a href="#sync">ustawieniach</a>.</p>
+      </div>`;
+  }
+  function showTip(e) {
+    const el = e.target.closest?.("[data-tip]"); const chart = e.target.closest?.(".chart");
+    let tip = $("#tip");
+    if (!el || !chart) { tip?.remove(); return; }
+    if (!tip || tip.parentNode !== chart) { tip?.remove(); tip = document.createElement("div"); tip.id = "tip"; tip.className = "tip"; chart.appendChild(tip); }
+    tip.textContent = el.dataset.tip;
+    const r = chart.getBoundingClientRect();
+    tip.style.left = `${Math.max(80, Math.min(r.width - 80, e.clientX - r.left))}px`;
+    tip.style.top = `${e.clientY - r.top}px`;
+  }
+
+  // ---------- reminders (scheduled task, push to phone) ----------
+  async function saveRemind() {
+    const id = S.student?.reminders?.triggerId; if (!S.mcp || !id) return;
+    const days = [...document.querySelectorAll("#remDays input:checked")].map((i) => i.value);
+    const [hh, mm] = ($("#remTime").value || "19:00").split(":").map(Number);
+    const on = $("#remOn").checked; const st = $("#remStatus");
+    if (on && !days.length) { st.textContent = "Wybierz co najmniej jeden dzień."; return; }
+    const cron = `CRON_TZ=<TIMEZONE> ${mm} ${hh} * * ${days.length === 7 || !days.length ? "*" : days.sort().join(",")}`;
+    st.textContent = "Zapisuję…";
+    try {
+      await S.mcp.callTool(CCR, "update_trigger", { trigger_id: id, cron_expression: cron, enabled: on }, { cache: false });
+      st.textContent = "Zapisane."; S.sched = null; loadSchedule();
+    } catch (e) { st.textContent = mcpError(e); }
+  }
+  function remindHTML() {
+    const rid = S.student?.reminders?.triggerId;
+    if (!rid) return "";
+    const rm = S.remind; const pc = parseCron(rm?.cron || S.student.reminders.schedule);
+    const hhmm = pc ? `${String(pc.hour).padStart(2, "0")}:${String(pc.min).padStart(2, "0")}` : "19:00";
+    const on = rm ? rm.enabled !== false : true;
+    return `<section class="block"><h2>Przypomnienia</h2><div class="panel stack">
+      <p class="small">Powiadomienie na telefon o wybranej godzinie, tylko w dni, w które jeszcze nie ćwiczyłeś. Zawiera liczbę powtórek i Twoją serię.</p>
+      ${rm?.missing ? `<div class="notice bad">Nie znalazłem zadania przypomnień. Poproś Claude'a o jego odtworzenie.</div>` : ""}
+      ${rm && !rm.missing && on && rm.next ? `<p class="small">Następne sprawdzenie: <span class="mono">${fmtDateTime(rm.next)}</span></p>` : ""}
+      <label class="small" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="remOn" ${on ? "checked" : ""}> przypominaj</label>
+      <div class="checks" id="remDays">${DAYS.map(([v, l]) => `<label><input type="checkbox" value="${v}" ${!pc || pc.days.includes(v) ? "checked" : ""}> ${l}</label>`).join("")}</div>
+      <div class="row"><label class="label" for="remTime">Godzina (czas polski)</label><input type="time" id="remTime" value="${hhmm}" class="lsearch" style="margin:0;width:auto">
+        <button class="btn" data-act="rem-save" ${S.mcp ? "" : "disabled"}>Zapisz</button><span class="small muted" id="remStatus"></span></div>
+    </div></section>`;
+  }
+
+  // ---------- new report answers ----------
+  const SEEN_KEY = "repentitor:repSeen";
+  function seenReports() { try { const v = localStorage.getItem(SEEN_KEY); if (v == null) { localStorage.setItem(SEEN_KEY, String(Date.now())); return Date.now(); } return Number(v) || 0; } catch { return Infinity; } }
+  function markReportsSeen() { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch {} }
+  function newAnswers() { const seen = seenReports(); return S.reports.filter((r) => r.resolution?.at && Date.parse(r.resolution.at) > seen).length; }
 
   // ---------- own words ----------
   async function suggestWord() {
@@ -898,7 +1388,7 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
     return lines.join("\n") + "\n";
   }
   function backupObj() {
-    return { format: "repentitor-backup", schemaVersion: 1, exportedAt: new Date().toISOString(), studentId: STUDENT_ID, student: S.student, lessons: S.lessons, words: S.words, srs: S.srs };
+    return { format: "repentitor-backup", schemaVersion: 1, exportedAt: new Date().toISOString(), studentId: STUDENT_ID, student: S.student, lessons: S.lessons, words: S.words, srs: S.srs, hard: S.hard, days: S.days };
   }
   async function offer(filename, text) {
     const out = $("#exOut");
@@ -946,6 +1436,8 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
       const list = payloadOf(r)?.data || payloadOf(r)?.triggers || [];
       const t = list.find((x) => x.id === id);
       S.sched = t ? { status: "ok", cron: t.cron_expression, next: t.next_run_at, enabled: t.enabled, last: t.last_run } : { status: "missing" };
+      const rid = S.student?.reminders?.triggerId; const t2 = rid && list.find((x) => x.id === rid);
+      S.remind = t2 ? { cron: t2.cron_expression, enabled: t2.enabled, next: t2.next_run_at } : rid ? { missing: true } : null;
     } catch (e) { S.sched = { status: "error", msg: mcpError(e) }; }
     if (route() === "sync" && !S.session) render();
   }
@@ -1014,6 +1506,7 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
             ${S.mcp ? "" : `<p class="small muted">Zmiana harmonogramu i ręczne uruchomienie działają w opublikowanej stronie na claude.ai.</p>`}
           </div>
         </section>
+        ${remindHTML()}
         <section class="block"><h2>Zgłoszenia</h2>${reportsHTML()}</section>
         ${secs.length ? `<section class="block"><h2>Sekcje w notatkach</h2><div class="checks">${secs.map(([k, v]) => `<span class="chip ${v.imported ? "own" : ""}">${esc(k)}${v.imported ? "" : " · puste"}</span>`).join("")}</div></section>` : ""}
       </div>`;
@@ -1071,7 +1564,7 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
     try { await S.repo.addReport(r); }
     catch (e) { btn.disabled = false; status.textContent = e?.code === "local" ? "Zgłoszenia działają tylko w opublikowanej stronie." : "Nie udało się zapisać zgłoszenia. Spróbuj ponownie."; return; }
     const tid = S.student?.reports?.triggerId;
-    let note = "Zapisane. Napisz Claude'owi „przejrzyj zgłoszenia”, a je przeanalizuje i poprawi.";
+    let note = "Zapisane. Claude przejrzy je najpóźniej dziś o 21:00.";
     if (S.mcp && tid) {
       try { await S.mcp.callTool(CCR, "fire_trigger", { trigger_id: tid, text: `Nowe zgłoszenie: ${r.id}` }, { cache: false }); note = "Zapisane. Claude już je analizuje – wynik zobaczysz w Synchronizacja → Zgłoszenia."; }
       catch {}
@@ -1105,9 +1598,12 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
     document.querySelectorAll("#side .nav").forEach((a) => { if (a.dataset.r === r) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     updateBadge();
     const wc = $("#wordCount"); wc.textContent = S.words.length ? String(S.words.length) : "";
+    const hc = $("#hardCount"); const nh = hardKeys().length; hc.textContent = nh ? String(nh) : "";
+    const na = route() === "sync" ? 0 : newAnswers();
+    $("#menuBtn").innerHTML = `☰ Menu${na ? '<span class="dot" aria-label="nowe odpowiedzi na zgłoszenia"></span>' : ""}`;
     $("#lessonList").innerHTML = sidebarHTML();
     const st = S.student;
-    $("#syncFoot").textContent = st?.sync?.lastSyncAt ? `${st.sync.lastResult === "error" ? "⚠ " : ""}sync: ${fmtDateTime(st.sync.lastSyncAt)}${S.reports.some((r) => r.status === "open" || r.status === "in-progress") ? ` · zgłoszenia: ${S.reports.filter((r) => r.status === "open" || r.status === "in-progress").length}` : ""} · ustawienia` : "synchronizacja";
+    $("#syncFoot").textContent = st?.sync?.lastSyncAt ? `${st.sync.lastResult === "error" ? "⚠ " : ""}sync: ${fmtDateTime(st.sync.lastSyncAt)}${S.reports.some((r) => r.status === "open" || r.status === "in-progress") ? ` · zgłoszenia: ${S.reports.filter((r) => r.status === "open" || r.status === "in-progress").length}` : ""}${na ? ` · ● nowe odpowiedzi: ${na}` : ""} · ustawienia` : "synchronizacja";
   }
   function render() {
     const app = $("#app");
@@ -1120,7 +1616,9 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
     else if (r === "review") app.innerHTML = viewReview();
     else if (r === "words") app.innerHTML = viewWords();
     else if (r === "export") app.innerHTML = viewExport();
-    else if (r === "sync") { app.innerHTML = viewSync(); if (!S.sched) loadSchedule(); }
+    else if (r === "hard") app.innerHTML = viewHard();
+    else if (r === "stats") app.innerHTML = viewStats();
+    else if (r === "sync") { app.innerHTML = viewSync(); if (!S.sched) loadSchedule(); if (S.reports.length) markReportsSeen(); }
     else app.innerHTML = viewTrain();
   }
   function setDrawer(open) {
@@ -1155,6 +1653,15 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
       case "report": openReport(t.dataset.key, !!t.dataset.session); break;
       case "report-cancel": $("#reportDlg")?.remove(); break;
       case "sched-save": saveSchedule(); break;
+      case "rem-save": saveRemind(); break;
+      case "hint": { const st = S.session?.state; if (!st || st.answered) break; keepInput(); st.hint = (st.hint || 0) + 1; if (st.hint === 2 && S.sample) hintDesc(currentCard(), st); else render(); break; }
+      case "hard": { const k = t.dataset.key; setHard(k, !isHard(k)); break; }
+      case "hard-on": setHard(t.dataset.key, true); break;
+      case "hard-off": setHard(t.dataset.key, false); break;
+      case "explain": explainHard(t.dataset.key); break;
+      case "s-hard": startSession("Trudne", shuffle(hardKeys()).map(cardByKey).filter((c) => c && (S.sample || c.type !== "translate")), "hard"); break;
+      case "gen-hard": genHardSession(t); break;
+      case "weak": startSession(`Ćwicz: ${t.dataset.name}`, weakCards(t.dataset.kind, t.dataset.name), "stats"); break;
       case "s-own": startSession("Moje słówka", shuffle(allItems().filter((x) => x.lesson.id === "own")).map(cardFromItem), "words"); break;
       case "review-due": startSession("Powtórka", shuffle(dueItems()).slice(0, 25).map(cardFromItem), route()); break;
       case "review-random": startSession("Losowe 20", shuffle(allItems()).slice(0, 20).map(cardFromItem), route()); break;
@@ -1192,6 +1699,9 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
     else if (st.answered && e.target.tagName !== "BUTTON") { e.preventDefault(); nextCard(); }
   });
   document.addEventListener("submit", (e) => { if (e.target.id === "wordForm") saveWord(e); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && flushTimer) { clearTimeout(flushTimer); flushDay(); } });
+  document.addEventListener("pointermove", showTip);
+  document.addEventListener("pointerdown", showTip);
   document.addEventListener("click", (e) => { if (e.target.id === "w-suggest") suggestWord(); });
   document.addEventListener("change", (e) => { if (e.target.id === "imp" && e.target.files[0]) importFile(e.target.files[0]); });
   window.addEventListener("hashchange", () => { S.session = null; S.tab = null; setDrawer(false); render(); window.scrollTo(0, 0); });
@@ -1217,9 +1727,11 @@ Reply with only JSON: {"en":"main English phrase","accept":["other equally good 
     const settle = () => { if (contentReady && userReady && !S.loaded) { S.loaded = true; } if (!S.session && !typing()) render(); else renderSide(); };
     S.repo.watchReports((list) => { S.reports = list; if (!S.session && route() === "sync" && !typing()) render(); else renderSide(); }, onErr);
     S.repo.watchContent(({ student, lessons }) => { S.student = student; S.lessons = lessons; contentReady = true; settle(); }, onErr);
-    S.repo.watchUser(({ srs, words }) => { S.srs = { ...srs }; S.words = words; userReady = true; settle(); }, onErr);
+    S.repo.watchUser(({ srs, words, hard, days }) => { S.srs = { ...srs }; S.words = words; S.hard = { ...(hard || {}) }; S.days = { ...(days || {}) }; userReady = true; settle(); }, onErr);
   }
   function updateBadge() { const due = dueItems().length; const dc = $("#dueCount"); dc.hidden = !due; dc.textContent = due; }
   boot().catch((e) => { console.error(e); S.error = "Nie udało się uruchomić strony."; render(); });
 })();
 </script>
+
+</body></html>
