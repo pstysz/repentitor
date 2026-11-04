@@ -52,7 +52,7 @@ by its name, never by a number alone. Each stage is one GitHub milestone `Stage 
 | 4 | App complete | my words, hard items, progress charts, export, settings, report form, reminders with FCM in the learner's timezone |
 | 5 | Claude integration | lesson pipeline as library and CLI with structured outputs and golden tests, profile-aware prompts, model split fallback, import cap, per-user and global cost guards, model call logs |
 | 6 | Automation | scheduled sync per learner, reports trigger, sanitized GitHub issues, structured logs, email alerts |
-| 7 | Platform | admin panel with Health and Telemetry, audit log, account deletion, registration switch, full App Check, uptime check, maintenance mode, billing kill switch |
+| 7 | Platform | admin panel with Health and Telemetry, audit log, account deletion, registration switch, full App Check, uptime check, maintenance mode, budget hard stop |
 | 8 | Delivery | production deploy from CI, PR previews, Playwright smoke paths, release-please |
 | 9 | Cutover | two-week dual run, final export and import as the operator's account, rollback plan, legacy jobs disabled |
 | 10 | Public launch | domain, privacy policy, terms, open registration, cost monitoring |
@@ -370,7 +370,7 @@ These items go into the matching stage section of `docs/architecture.md` in Part
 | App MVP | Design step before any view code: mockups for owner review, then `DESIGN.md` with palette, type scale, spacing and named anti-patterns, and `.claude/rules/ui.md`. Decisions after the mockups: styling approach, a small router or a hash router, an accessible primitives library, the message catalog library. `ui.md` adds the rule that no UI string is hard-coded in a component. `/impeccable audit` once at the end of the stage. README screenshots and CI badge |
 | Claude integration | Prompts as versioned files, a zod schema per Claude output, golden tests on recorded responses |
 | Automation | Structured logs and an alert on function errors. Reports that need a code fix become issues from `bug.md` |
-| Platform | Admin panel with Health and Telemetry tabs, audit log, account deletion, registration switch. App Check enforced for Firestore and every function. Uptime check. Maintenance mode and billing kill switch, tested on a scratch project first |
+| Platform | Admin panel with Health and Telemetry tabs, audit log, account deletion, registration switch. App Check enforced for Firestore and every function. Uptime check. Maintenance mode and budget hard stop, tested on a scratch project first |
 | Delivery | release-please in manifest mode with one root package and one changelog. Its PRs need a GitHub App token, because PRs created with `GITHUB_TOKEN` do not trigger CI. axe checks in Playwright e2e. Lighthouse CI with a PWA assertion. `SECURITY.md` |
 | Public launch | Domain, privacy policy and terms reviewed by the operator, open registration, cost monitoring |
 

@@ -187,6 +187,7 @@ A separate view, visible only with the `admin` claim.
 | Delete user | deletes the Auth account and all the user's data |
 | Registration switch | opens or closes sign-up |
 | Costs and limits | cost per user, a per-user limit override, a global switch for model features |
+| Models | the model per task class, chosen from the allowlist |
 | Reports and sync | all reports with outcomes, the issue approval queue, users whose sync fails |
 | Audit log | who, when, what and to whom, for every admin action |
 | Health | recent errors, failed syncs, model failures, status of external services |
@@ -223,10 +224,12 @@ The Anthropic guards do not cap the Firebase bill on Blaze. Budget alerts alone 
 |---|---|
 | Budget | 20 USD a month for the Google Cloud project, separate from Anthropic |
 | At 80% | a budget message on Pub/Sub turns on maintenance mode. Functions reject new requests, sync and reminders pause, and the app shows a banner |
-| At 100% | a function detaches the billing account from the project. Paid services stop until the operator restores billing |
+| At 100% | a hard stop: Firestore rules switch to deny-all, schedules pause and functions reject every call. Billing stays attached, so no data is lost. One switch restores service |
 | App Check | enforced for Firestore and every function, not only for model calls |
 
-Billing data lags by hours, so the cap is approximate. The operator restores service by hand.
+Billing data lags by hours, so the cap is approximate. Hosting keeps serving the static app.
+Rejected: detaching billing. Google warns that it can delete resources irretrievably, including
+Firestore data.
 
 ## Cost guards: enforcement
 
@@ -236,6 +239,23 @@ alerts notify but do not stop spending.
 
 Per-account limits do not stop one person with many accounts. The new-account pool, the sign-up
 cap and the lower limit of the first week cap that risk at about 5 USD a day.
+
+## Model selection
+
+The function picks the model. The client never sends a model id. A model outside the allowlist
+is rejected.
+
+| Task class | Calls | Default model |
+|---|---|---|
+| Lesson pipeline | section analysis, exercise generation, model split, level suggestion | Claude Sonnet 5.5 |
+| Interactive | hints, "ask Claude", sentence grading, explanations, word suggestions | Claude Haiku 5.5 |
+
+- The allowlist holds Claude Haiku 5.5, Claude Sonnet 5.5 and Claude Opus 5.5.
+- The admin changes the model per task class in the admin panel. Every change goes to the audit log.
+- `platform/config` holds the model per task class and the price per model, which the cost
+  counters use.
+- The golden tests of the "Claude integration" stage run per allowlisted model, so a switch has
+  evidence behind it.
 
 ## Platforms and delivery
 
@@ -303,7 +323,7 @@ Anthropic, Google Docs and FCM calls.
 | `students/{studentId}/lessons/{id}` | lesson content | functions |
 | `students/{studentId}/reports/{id}` | error reports | learner creates, functions update |
 | `usage/{uid}/...` | model requests and cost counters | functions |
-| `platform/config` | registration switch, model switch, limits | admin through a function |
+| `platform/config` | registration switch, model switch, limits, model per task class, model prices | admin through a function |
 | `platform/stats/...` | aggregated counters | functions |
 | `auditLog/{id}` | admin actions | functions |
 
@@ -327,7 +347,7 @@ My call: onboarding creates one `students/{studentId}` per learner and stores it
 | Name | Change from the harness spec |
 |---|---|
 | Platform | new: admin panel with Health and Telemetry, audit log, account deletion, registration switch, full App Check, uptime check |
-| Platform, cost | maintenance mode and the billing kill switch |
+| Platform, cost | maintenance mode and the budget hard stop |
 | Delivery | unchanged |
 | Cutover | the operator's legacy data becomes the first account |
 | Public launch | new: domain, privacy policy, terms, open registration, cost monitoring |
@@ -354,10 +374,8 @@ Every document must agree with this design, finished ones included.
 - Open sign-up with email and Google, an `admin` claim, a blocking function for the registration
   switch. Replaces "Google with one `studentId` claim".
 - Learner profile owned by the learner, with a suggested CEFR level.
-- Cost guards per user and global, with automatic registration close. A new-account import queue
-  and pool, and a daily sign-up cap. Rejected: admin approval of each account, because sign-up
-  must be self-service.
-- Google Cloud cost cap with maintenance mode and billing detach.
+- Cost guards: per user, global, new accounts, Google Cloud hard stop, model per task class.
+  Rejected: admin approval of each account, and billing detach.
 - Google Doc access: the learner shares the Doc with the runtime service account. One Doc, one
   account. Rejected: a verification code in the Doc and an email match, because the owner accepts
   the link as a secret. Rejected for now: Google Picker with the `drive.file` scope, because
@@ -386,7 +404,7 @@ Every document must agree with this design, finished ones included.
 - The runtime service account can read a Doc that a learner shares with it.
 - Blocking Auth functions need Identity Platform. Confirm the free tier covers the expected users.
 - Auth emails can be sent from `<APP_DOMAIN>`.
-- Test the billing kill switch on a scratch project. Confirm Firestore data and Hosting survive a
-  billing detach and a restore.
+- Test the hard stop on a scratch project: budget message, deny-all rules, paused schedules,
+  restore.
 - Check whether Performance Monitoring needs a consent banner. If it does, the own client handler
   measures load time instead.
