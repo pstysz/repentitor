@@ -30,7 +30,7 @@ The operator also trains as a learner on the same account.
 - Accessibility basics: keyboard use, labels and contrast. The "Delivery" stage checks them with axe.
 - Availability is best effort. There is no on-call.
 - Data loss tolerance is at most one day of progress.
-- Personal data is stored in the EU, see ADR 0002 and ADR 0019.
+- Where each kind of data is stored and processed is set out in ADR 0019.
 
 ## System context
 
@@ -227,7 +227,7 @@ See ADR 0018.
 
 The operator is the data controller.
 The app publishes a privacy policy and terms.
-Data stays in the EU region of ADR 0002.
+ADR 0019 sets out where each kind of data is stored and processed.
 Lesson notes and profile fields go to the model provider, which the privacy policy names as a processor.
 A learner can export all own data and delete the account.
 Deletion removes the account's documents in every collection.
@@ -257,7 +257,7 @@ The minimum age and the remaining data rights are in ADR 0019.
 | [0016. Error reports and GitHub issues](adr/0016-error-reports-and-issues.md) | model patches for content errors, issues with ids only after admin approval |
 | [0017. UI languages](adr/0017-ui-languages.md) | message catalogs with `en` and `pl`, explanations in the native language |
 | [0018. Observability](adr/0018-observability.md) | structured logs, error grouping, email alerts, own telemetry counters |
-| [0019. Privacy and data rights](adr/0019-privacy-and-data-rights.md) | EU storage, export, deletion and named processors |
+| [0019. Privacy and data rights](adr/0019-privacy-and-data-rights.md) | data locations, export, deletion and named processors |
 
 ## Work plan
 
@@ -421,9 +421,10 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 ### Stage 10: Public launch
 
 - Goal: anyone can sign up at `<APP_DOMAIN>` and train.
-- Scope: the domain, the privacy policy, the terms, open registration and cost monitoring.
+- Scope: the domain, the privacy policy, the terms, acceptance of the Google and Anthropic data processing terms, open registration and cost monitoring.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.
   The operator has reviewed the privacy policy and the terms.
+  The operator has accepted the Google and Anthropic data processing terms.
   A test model call shows the same cost in the admin panel and in the Anthropic console.
 - Dependencies: the "Platform", "Cutover" and "Delivery" stages.
 - Deferred: the domain, and the privacy policy and terms reviewed by the operator.

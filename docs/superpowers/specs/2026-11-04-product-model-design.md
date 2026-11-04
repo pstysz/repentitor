@@ -25,7 +25,8 @@ model.
 - The operator controls cost, abuse and accounts from an admin panel.
 - The app works in a browser and as an installed app on Android and iOS.
 - The lesson source is replaceable without changes to the pipeline or the app.
-- Personal data stays in the EU database. It never reaches the repo, logs or GitHub issues.
+- Lesson content, progress, profile and settings are stored in the EU. Account data lives in the US.
+- Text sent to the model is processed in the US. Personal data never reaches the repo or GitHub issues.
 
 ## Non-goals
 
@@ -304,8 +305,12 @@ Anthropic, Google Docs and FCM calls.
 
 - The operator is the data controller. The app publishes a privacy policy and terms.
 - Firestore and Functions run in `europe-central2`.
-- Lesson notes and profile fields go to the Anthropic API. The privacy policy names Anthropic as a
-  processor.
+- Account data (email, sign-in identifiers) lives in Firebase Authentication in the US.
+- Lesson section text and the needed profile fields go to the Anthropic API, which stores them in the US.
+- Prompts never carry the email or the uid.
+- Logs go to a Cloud Logging bucket in an EU region.
+- The privacy policy names Google and Anthropic as processors, the US transfers and the data processing terms.
+- Accepting both data processing agreements is a Public launch item.
 - A learner can export all data and delete the account. Deletion removes all collections.
 - Logs carry uids and ids, never names, emails or lesson text.
 - The repo holds synthetic fixtures only.
@@ -350,7 +355,7 @@ My call: onboarding creates one `students/{studentId}` per learner and stores it
 | Platform, cost | maintenance mode and the budget hard stop |
 | Delivery | unchanged |
 | Cutover | the operator's legacy data becomes the first account |
-| Public launch | new: domain, privacy policy, terms, open registration, cost monitoring |
+| Public launch | new: domain, privacy policy, terms, open registration, cost monitoring, acceptance of the Google and Anthropic data processing terms |
 | Publish the repository | unchanged |
 
 ## Documents to update in the harness PR
