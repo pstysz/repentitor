@@ -29,7 +29,7 @@ keywords = ["@"]
 
 [rules.allowlist]
 regexes = [
-  '''@users\.noreply\.github\.com''',
+  '''@users\.noreply\.github\.com$''',
   '''^noreply@github\.com$''',
-  '''@example\.(?:com|org|net)''',
+  '''@example\.(?:com|org|net)$''',
 ]

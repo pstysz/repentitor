@@ -173,10 +173,11 @@ the repository" milestone covers the purge.
 - `permissions.ask`: `Bash(git commit *)`, `Bash(git * commit *)`, `Bash(git push *)`,
   `Bash(gh pr merge *)`, `Bash(firebase deploy *)`, `Bash(firebase functions:secrets:set *)`, the
   mutating `gh api` forms (`-X`, `--method`, `-f`, `-F`, `--field`, `--raw-field`, `--input`),
-  and `Edit` on `.githooks/**`, `.gitleaks.toml`, `commitlint.config.*`, `.claude/settings.json`,
+  inline or written git config (`git -c`, `git config`, which are case-insensitive and so bypass
+  the `core.hooksPath` deny rule), and `Edit` on `.githooks/**`, `.gitleaks.toml`, `commitlint.config.*`, `.claude/settings.json`,
   `.claude/rules/**`, `AGENTS.md`, `CLAUDE.md`. `Edit` rules also cover writes. In auto mode,
   writes to `.claude/` go to the classifier, not to the owner, so these rules are needed.
-- `permissions.deny`: `Bash(* --no-verify*)`, `Bash(git commit -n*)`, `Bash(* core.hooksPath*)`,
+- `permissions.deny`: `Bash(* --no-verify*)`, `Bash(git commit -n*)`, `Bash(git commit * -n*)`, `Bash(* core.hooksPath*)`,
   force push forms, `Bash(gh repo edit --visibility*)`, `Bash(gh repo delete*)`, `git clean` with
   `-x` or `-X` in any flag combination, and `rm` on paths containing `private/`, because
   `private/` is gitignored and holds the only copy of some files. Any other `git clean` is in
@@ -187,8 +188,9 @@ the repository" milestone covers the purge.
 - `attribution`: `{ "commit": "", "pr": "", "sessionUrl": false }`. Needs Claude Code 2.1.281 or
   newer.
 - `permissions.allow`: read-only git, `gh pr view|list|diff|checks`, named `npm run <script>`
-  entries only, `firebase emulators:*`. A bare `npm run` allow would let an agent-added script
-  run without a prompt.
+  entries only. A bare `npm run` allow would let an agent-added script run without a prompt.
+  `firebase emulators:*` is not allowed, because an emulator start runs functions code an agent
+  can edit. Emulator starts go through normal permission handling.
 - `extraKnownMarketplaces` with a local `directory` marketplace in `.claude/marketplace`, whose
   Impeccable entry pins the commit SHA behind the tag `skill-v4.8.0`, because a tag can be
   moved upstream. `enabledPlugins` for it. Updates are a reviewed change of
