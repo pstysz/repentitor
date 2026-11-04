@@ -1,18 +1,19 @@
 # RepENtitor
 
 ## Project
-English review app for a Polish learner. A tutor keeps lesson notes in a Google Doc.
-The app turns them into vocabulary, corrections, grammar and exercises with spaced repetition.
+RepENtitor is a public English practice service. Anyone signs up, fills a profile and links a lesson source.
+The app turns the lesson notes into vocabulary, corrections, grammar and exercises with spaced repetition.
+An admin manages accounts, costs and reports. The first lesson source is a Google Doc kept by a tutor.
 The app is migrating from a single-file claude.ai artifact (`app/index.html`) to a standalone app.
 Read before working:
-- `docs/status.md`: current progress. Read it first. Update it at the end of every stage.
+- `docs/status.md`: current progress. Read it first. Update it at the end of every session and in every PR.
 - `docs/architecture.md`: target architecture, decisions and work plan. It is the source of truth.
 - `docs/legacy-app.md`: features and data model of the current app. It is the port target.
 - `docs/migration.md`: cutover plan.
 
 ## Stack
 This is the only list of technologies in the repo. Each library is installed in the stage that first uses it.
-- Runtime: TypeScript, React with Vite and `vite-plugin-pwa`, Firebase (Firestore, Auth, Hosting, Cloud Functions, FCM), the Claude API through `@anthropic-ai/sdk`, `@googleapis/docs`, zod.
+- Runtime: TypeScript, React with Vite and `vite-plugin-pwa`, Firebase (Firestore, Auth with Identity Platform, App Check, Hosting, Cloud Functions, FCM, Performance Monitoring), Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, the Claude API through `@anthropic-ai/sdk`, `@googleapis/docs`, zod.
 - Tooling: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip, Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, Firebase emulators, GitHub Actions, gitleaks, commitlint, Dependabot, release-please.
 - Agent tooling: superpowers, code-review, security-guidance, Impeccable.
 - Not added: state library, date library, Turborepo, chart library, MSW.
@@ -20,9 +21,9 @@ This is the only list of technologies in the repo. Each library is installed in 
 ## Layout
 - `packages/core`: pure logic and types (answer checking, SRS, stats)
 - `app`: PWA
-- `functions`: Cloud Functions (Claude API proxy, content API, reminders)
+- `functions`: Cloud Functions (Claude API proxy, content API, reminders, admin actions)
 - `firestore.rules`, `firestore.indexes.json`, `firebase.json`
-- `seed/`: lesson JSON (schemaVersion 1). `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
+- `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
 - `app/index.html`: legacy artifact. It is reference only. Do not extend it.
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched.
 
@@ -31,14 +32,17 @@ This is the only list of technologies in the repo. Each library is installed in 
 - Check `git diff --cached` before every commit.
 - Write code, comments, docs, commits and PRs in English.
 - Add a code comment only where the code cannot say it, such as a hack or workaround.
-- UI text lives in a message catalog from the first view. Polish is the only locale for now.
+- UI text lives in message catalogs from the first view. The catalogs are `en` and `pl`.
+- A new UI language is a new catalog file. Components never hard-code a UI string.
 - Generated explanations for the learner follow the `nativeLanguage` field of the learner profile.
 - Docs and comments describe the system factually. Use no promotional or author-referential language.
-- Never add AI attribution to commits or PRs.
-- Record every decision as an ADR in `docs/`. Keep this file short.
+- Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
+- Record every decision as an ADR in `docs/adr/`.
+- Keep this file short.
 - Work in stages from `docs/architecture.md`. Use one branch and one PR per stage. Plan first, then code.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 - Firestore rules changes need emulator tests.
+- Content is written only by functions. A learner writes only their own profile, settings and progress.
 - Keep the data model multi-student ready. Content lives under `students/{studentId}`. Progress lives under `users/{uid}`.
 
 ## Main session

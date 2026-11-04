@@ -5,7 +5,9 @@ paths:
   - "tools/**"
 ---
 
-- Store content under `students/{studentId}`.
-- Store progress under `users/{uid}`.
-- Deny client writes to content.
+- Content under `students/{studentId}` is written by functions only.
+- Profile, settings and progress under `users/{uid}` are written by their owner.
+- The `studentId` field of `users/{uid}` is written by functions only.
+- Reports are created by the learner and updated by functions.
+- Admin actions go only through functions that check the `admin` claim.
 - Cover every rules change with emulator tests.

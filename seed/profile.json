@@ -1,0 +1,13 @@
+{
+  "displayName": "Learner",
+  "origin": "Poland",
+  "nativeLanguage": "pl",
+  "level": "B1",
+  "timezone": "UTC",
+  "interests": ["cooking", "music"],
+  "uiLanguage": "en",
+  "reminders": {
+    "time": "19:00",
+    "days": [1, 3, 5]
+  }
+}
