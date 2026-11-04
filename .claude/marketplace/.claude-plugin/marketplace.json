@@ -1,0 +1,21 @@
+{
+  "name": "repentitor",
+  "owner": {
+    "name": "repentitor"
+  },
+  "description": "Pinned third-party plugins for repentitor",
+  "plugins": [
+    {
+      "name": "impeccable",
+      "description": "Design fluency for frontend development, pinned to skill-v4.8.0.",
+      "version": "4.8.0",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/pbakaus/impeccable.git",
+        "path": "plugin",
+        "ref": "skill-v4.8.0",
+        "sha": "414603bf14c7a344edb466bb1f85690c77ce8b7d"
+      }
+    }
+  ]
+}

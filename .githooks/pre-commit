@@ -1,0 +1,29 @@
+#!/bin/sh
+fail() { echo "pre-commit: $*" >&2; exit 1; }
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+[ "$(git symbolic-ref --short -q HEAD)" = "main" ] && fail "commit on main is blocked, use a branch"
+
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
+
+names() { git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n'; }
+bad=$(names | grep -E '(^|/)private/' | head -n 1)
+[ -n "$bad" ] && fail "staged private path: $bad"
+bad=$(names | grep -E '(^|/)\.env' | head -n 1)
+[ -n "$bad" ] && fail "staged env file: $bad"
+
+sa=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -n 1 sh -c \
+  'git show ":$0" 2>/dev/null | grep -Eq "\"type\"[[:space:]]*:[[:space:]]*\"service_account\"" && printf "%s\n" "$0"' | head -n 1)
+[ -n "$sa" ] && fail "service account key in $sa"
+
+[ -e .gitleaksignore ] && fail ".gitleaksignore is not allowed, it would hide gitleaks findings"
+bad=$(names | grep -E '(^|/)\.gitleaksignore$' | head -n 1)
+[ -n "$bad" ] && fail "staged .gitleaksignore is not allowed: $bad"
+
+cfg=".gitleaks.toml"
+priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
+[ -f "$priv" ] && cfg="$priv"
+gitleaks git --staged --pre-commit --redact --no-banner --ignore-gitleaks-allow --config "$cfg" || fail "gitleaks found a secret"
+
+npm run --if-present check || fail "npm run check failed"
