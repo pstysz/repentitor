@@ -50,9 +50,9 @@ by its name, never by a number alone. Each stage is one GitHub milestone `Stage 
 | 2 | Data | Firestore model with per-lesson progress, rules for many learners and the `admin` claim with emulator tests, trial import from `private/seed/`, JSON export, onboarding creates `studentId` |
 | 3 | App MVP | sign-up, onboarding, profile, `en` and `pl` UI, lessons, training, progress, PWA shell, offline cache, client error handler, Performance Monitoring, telemetry counters, design step first, seeded content with a sync stub |
 | 4 | App complete | my words, hard items, progress charts, export, settings, report form, reminders with FCM in the learner's timezone |
-| 5 | Claude integration | lesson pipeline as library and CLI with structured outputs and golden tests, profile-aware prompts, model split fallback, import cap, per-user and global cost guards, model call logs |
-| 6 | Automation | scheduled sync per learner, reports trigger, sanitized GitHub issues, structured logs, email alerts |
-| 7 | Platform | admin panel with Health and Telemetry, audit log, account deletion, registration switch, full App Check, uptime check, maintenance mode, budget hard stop |
+| 5 | Claude integration | lesson pipeline as library and CLI with structured outputs and golden tests, profile-aware prompts, model split fallback, import cap, interactive model features (level 2 hints, "ask Claude", sentence grading, word suggestions), level suggestion, per-user and global cost guards, model call logs |
+| 6 | Automation | scheduled sync per learner, reports trigger, sanitized GitHub issues, daily backup function, structured logs, email alerts |
+| 7 | Platform | admin panel with Health and Telemetry, audit log, block user, account deletion, registration switch, per-user limit override, model per task class, full App Check, uptime check, maintenance mode, budget hard stop |
 | 8 | Delivery | production deploy from CI, PR previews, Playwright smoke paths, release-please |
 | 9 | Cutover | two-week dual run, final export and import as the operator's account, rollback plan, legacy jobs disabled |
 | 10 | Public launch | domain, privacy policy, terms, open registration, cost monitoring |
