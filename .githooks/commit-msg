@@ -1,0 +1,15 @@
+#!/bin/sh
+fail() { echo "commit-msg: $*" >&2; exit 1; }
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+npx --no -- commitlint --edit "$1" || fail "commitlint failed"
+
+grep -Eiq 'co-authored-by:.*(claude|anthropic)|claude-session|generated with' "$1" \
+  && fail "AI attribution lines are not allowed"
+
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
+cfg=".gitleaks.toml"
+priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
+[ -f "$priv" ] && cfg="$priv"
+gitleaks stdin --redact --no-banner --config "$cfg" < "$1" || fail "gitleaks found a secret in the message"

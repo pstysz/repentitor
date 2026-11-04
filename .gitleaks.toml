@@ -1,0 +1,35 @@
+title = "en-tutor"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "google-doc-url"
+description = "Google Docs or Drive URL"
+regex = '''https?://(?:docs|drive)\.google\.com/[^\s"'<>)\]]+'''
+keywords = ["docs.google.com", "drive.google.com"]
+
+[[rules]]
+id = "google-doc-file-id"
+description = "Google file id after a fileId key"
+regex = '''(?i)["']?file_?id["']?\s*[:=]\s*["']?([A-Za-z0-9_-]{25,})'''
+keywords = ["fileid", "file_id"]
+
+[[rules]]
+id = "claude-ai-url"
+description = "claude.ai URL with a path"
+regex = '''claude\.ai/[A-Za-z0-9]'''
+keywords = ["claude.ai/"]
+
+[[rules]]
+id = "personal-email"
+description = "Email address other than a GitHub noreply or example address"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+
+[rules.allowlist]
+regexes = [
+  '''@users\.noreply\.github\.com''',
+  '''^noreply@github\.com$''',
+  '''@example\.(?:com|org|net)''',
+]

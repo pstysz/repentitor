@@ -1,0 +1,8 @@
+#!/bin/sh
+while read -r _lref _lsha rref _rsha; do
+  if [ "$rref" = "refs/heads/main" ]; then
+    echo "pre-push: push to main is blocked, open a pull request" >&2
+    exit 1
+  fi
+done
+exit 0

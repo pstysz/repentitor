@@ -1,0 +1,26 @@
+#!/bin/sh
+fail() { echo "pre-commit: $*" >&2; exit 1; }
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+[ "$(git symbolic-ref --short -q HEAD)" = "main" ] && fail "commit on main is blocked, use a branch"
+
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+for f in $staged; do
+  case "$f" in
+    private/*|*/private/*) fail "staged private path: $f" ;;
+    .env*|*/.env*) fail "staged env file: $f" ;;
+  esac
+  if git show ":$f" 2>/dev/null | grep -Eq '"type"[[:space:]]*:[[:space:]]*"service_account"'; then
+    fail "service account key in $f"
+  fi
+done
+
+cfg=".gitleaks.toml"
+priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
+[ -f "$priv" ] && cfg="$priv"
+gitleaks git --staged --pre-commit --redact --no-banner --config "$cfg" || fail "gitleaks found a secret"
+
+npm run --if-present check || fail "npm run check failed"
