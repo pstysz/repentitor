@@ -17,7 +17,7 @@ Learner privacy limits what may be logged and which vendors may see data.
 - Loss: fewer features than a dedicated vendor.
 
 ### Option 2: Sentry
-- Cost: a subscription tier and an integration.
+- Cost: an integration.
 - Gain: rich error tooling.
 - Loss: a second data processor.
 
@@ -39,4 +39,4 @@ Show a Health tab and keep own telemetry counters without cookies.
 - Positive: no second processor and no cookie banner.
 - Positive: each model call is traceable to a cost.
 - Negative: fewer analysis features than a dedicated vendor.
-- Open: whether Performance Monitoring needs a consent banner is not yet settled.
+- Negative: whether Performance Monitoring needs a consent banner is not yet settled.

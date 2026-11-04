@@ -26,7 +26,7 @@ The operator is the data controller.
 Data is stored in `europe-central2`.
 Lesson notes and profile fields go to the Anthropic API, which the privacy policy names as a processor.
 Learners can export all their own data as JSON.
-Account deletion by the learner or the admin removes all collections.
+Account deletion by the learner or the admin removes every document of the account in every collection.
 Logs carry no names, emails or lesson text.
 The minimum age is 16.
 The repository holds synthetic fixtures only.

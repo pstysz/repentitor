@@ -7,8 +7,7 @@ Date: 2026-11-04
 
 ## Context
 AI agents write the code under the control of one owner.
-The repository is public, so process quality is visible.
-The rules themselves live in `AGENTS.md` and are not repeated here.
+The rules themselves live in [AGENTS.md](../../AGENTS.md) and are not repeated here.
 
 ## Options
 

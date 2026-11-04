@@ -29,7 +29,7 @@ The GitHub repository is public, so reports must not leak personal data or attra
 ## Decision
 A report is a document under the learner's content.
 A Firestore trigger processes it.
-The model returns a schema-validated patch.
+The model returns a schema-validated patch, which is applied to the learner's content.
 A report that needs code goes to an approval queue.
 The admin creates the issue from `bug.md` or rejects it.
 The issue carries only ids, category and exercise type.

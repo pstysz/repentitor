@@ -37,6 +37,6 @@ The `admin` claim is set once by a script in `tools/`.
 - Positive: learners join without the operator.
 - Positive: a closed switch stops sign-ups during abuse or budget pressure.
 - Negative: blocking functions need Firebase Authentication with Identity Platform.
-- Neutral: Identity Platform tier 1 providers, email and social, are free up to 50,000 monthly active users.
+- Positive: Identity Platform tier 1 providers, email and social, are free up to 50,000 monthly active users.
 
 Sources: https://cloud.google.com/identity-platform/pricing

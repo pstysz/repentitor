@@ -23,7 +23,7 @@ The service targets best-effort availability.
 - Loss: the extra availability is not needed for best-effort service.
 
 ### Option 3: a US region
-- Cost: comparable to a single EU region.
+- Cost: not assessed.
 - Gain: none that matters for EU users.
 - Loss: data leaves the EU, which conflicts with the privacy policy.
 

@@ -21,22 +21,27 @@ CI must deploy to Firebase without storing long-lived secrets.
 - Gain: faster installs and stricter dependencies.
 - Loss: the gain is small here.
 
-### Option 3: Equal test layers
+### Option 3: ESLint plus Prettier
+- Cost: two tools and more configuration.
+- Gain: mature plugins, including type-aware floating-promise checks.
+- Loss: slower runs and more dependencies than Biome.
+
+### Option 4: Equal test layers
 - Cost: slow suites.
 - Gain: broad coverage.
 - Loss: brittle end-to-end tests.
 
-### Option 4: Unequal test layers
+### Option 5: Unequal test layers
 - Cost: discipline about where logic lives.
 - Gain: fast, stable feedback.
 - Loss: thin coverage of the UI.
 
-### Option 5: A service account JSON key for CI
+### Option 6: A service account JSON key for CI
 - Cost: key storage and rotation.
 - Gain: simple setup.
 - Loss: a long-lived secret.
 
-### Option 6: Workload Identity Federation for CI
+### Option 7: Workload Identity Federation for CI
 - Cost: a one-time setup.
 - Gain: short-lived credentials, no key.
 - Loss: more setup steps.
@@ -48,7 +53,7 @@ Add one rules test file on the emulator, a few component tests and two or three 
 Use Workload Identity Federation and no JSON key.
 Biome lints and formats.
 Its floating-promise rule is used if the installed version has one.
-Otherwise the gap is recorded here when the "Core logic" stage starts.
+If it has none, a new ADR records the gap and its mitigation.
 
 ## Consequences
 - Positive: fast tests and no long-lived CI secret.

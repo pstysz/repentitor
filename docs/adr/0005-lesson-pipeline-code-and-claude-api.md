@@ -7,7 +7,11 @@ Date: 2026-11-04
 
 ## Context
 The legacy sync is a scheduled Claude job that edits data directly.
+This ADR supersedes the earlier decision to sync lessons with a scheduled Claude agent job.
 A public service needs processing that is testable, versioned and reproducible.
+A section with previous JSON is about 5k input and 4k output tokens.
+Four checks stay open for the Setup stage.
+They are the Doc sharing settings, the real Doc export format, the silent-failure alert and the learner-shared Doc read test.
 
 ## Options
 
@@ -34,11 +38,9 @@ Output is schema-validated before any write.
 The first import takes the 20 most recent sections.
 A model split marks boundaries when headings are missing and is stored for reuse.
 Profile changes do not regenerate existing lessons.
-If one model cannot do both jobs, split the model by task class as ADR 0012 allows.
+The model for each task class is set in ADR 0012.
 
 ## Consequences
 - Positive: each step is testable and the prompt is versioned.
 - Positive: unchanged sections cost no model call.
-- Negative: a section with previous JSON is about 5k input and 4k output tokens.
-- Negative: four checks stay open for the Setup stage.
-- Open: the Doc sharing settings, the real Doc export format, the silent-failure alert and the learner-shared Doc read test.
+- Negative: the open checks may force a change to the import design.

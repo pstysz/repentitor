@@ -16,15 +16,20 @@ The service needs a way to link a Doc to an account.
 - Gain: no user tokens to store and sync runs unattended.
 - Loss: the Doc link acts as a secret.
 
-### Option 2: A verification code in the Doc or an email match
+### Option 2: A verification code in the Doc and an email match
 - Cost: an extra step and a check.
 - Gain: proof that the learner owns the Doc.
-- Loss: more friction. The owner accepts the link as a secret, so this is rejected.
+- Loss: more friction. The operator accepts the link as a secret, so this is rejected.
 
 ### Option 3: Google Picker with the `drive.file` scope
 - Cost: an OAuth flow and token storage.
 - Gain: access chosen through a Google dialog.
-- Loss: scheduled sync would need stored user refresh tokens.
+- Loss: scheduled sync would need stored user refresh tokens. It is rejected for now.
+
+### Option 4: User OAuth for the Docs API
+- Cost: an OAuth flow and token storage.
+- Gain: access to any Doc the learner can open.
+- Loss: scheduled sync needs stored user refresh tokens, and tokens of an app in testing mode expire after 7 days.
 
 ## Decision
 The learner shares the Doc with the runtime service account.

@@ -24,7 +24,7 @@ The repository is public, so secrets and history quality matter.
 ### Option 3: Per-package versions
 - Cost: tooling and release coordination.
 - Gain: independent versioning.
-- Loss: there are no separate packages to version.
+- Loss: no package is published separately.
 
 ## Decision
 Squash merge with Conventional Commit titles.

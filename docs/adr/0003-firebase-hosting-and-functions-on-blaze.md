@@ -31,7 +31,7 @@ The cost guards of ADR 0012 cap the spend that the billing account allows.
 - Negative: an attached billing account can incur cost without guards.
 - Negative: Cloud Scheduler gives 3 free jobs per billing account, then 0.10 USD per job a month.
 - Negative: paused jobs count toward that total.
-- Neutral: the Firestore free quota is 1 GiB stored, 50,000 reads, 20,000 writes and 20,000 deletes a day.
-- Neutral: the same quota allows 10 GiB of egress a month.
+- Positive: the Firestore free quota is 1 GiB stored, 50,000 reads, 20,000 writes and 20,000 deletes a day.
+- Positive: the same quota allows 10 GiB of egress a month.
 
 Sources: https://cloud.google.com/scheduler/pricing and https://firebase.google.com/docs/firestore/quotas
