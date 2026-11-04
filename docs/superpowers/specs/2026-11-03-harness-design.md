@@ -1,6 +1,6 @@
 # Development harness design
 
-Started 2026-11-03. Revision 5, 2026-11-04. Status: approved by the owner on 2026-11-04. Five
+Started 2026-11-03. Revision 5, 2026-11-04. Status: implemented on `chore/harness-setup`, effective on merge. Five
 independent reviews shaped it. The product model design, `2026-11-04-product-model-design.md`,
 revises Part C and the stages.
 
@@ -379,7 +379,7 @@ These items go into the matching stage section of `docs/architecture.md` in Part
 ## Commit order inside the PR
 
 One PR, twelve commits, each reviewed on its own:
-1. This spec, the implementation plan and `.claude/lessons.md`, so the design is on the branch first.
+1. This spec, the implementation plan `docs/superpowers/plans/2026-11-04-harness-setup.md` and `.claude/lessons.md`, so the design is on the branch first.
 2. `.gitignore`, `package.json`, commitlint config, `.gitleaks.toml`, `.githooks/`.
 3. `.claude/settings.json`.
 4. `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`.

@@ -1,13 +1,11 @@
 # Status
 
 ## Now
-- Current stage: Setup.
-- Milestone: Stage 0: Setup.
-- Current plan: `docs/superpowers/plans/2026-11-04-harness-setup.md`.
-- Next step: merge the harness PR, then create the GitHub milestones and plan the Core logic stage.
-- Waits on the owner: Firebase project on Blaze, budget alerts, Anthropic key with spend limit.
-- Also waits on the owner: Identity Platform, App Check, domain, Docs API, runtime service account, Doc read test.
+- Current stage: Core logic.
+- Milestone: https://github.com/pstysz/repentitor/milestone/2
+- Next step: write the Core logic spec and plan.
+- Waits on the owner: the merge of the harness PR.
 
 ## Log
-- 2026-11-04: harness PR adds agent rules, templates, ADR 0001, sanitized legacy app, synthetic seed, README.
-  Legacy app and its scheduled jobs keep running in production.
+- 2026-11-04: the harness PR adds agent rules, templates, ADRs, a sanitized legacy app and a synthetic seed.
+  Stages are tracked as GitHub milestones: https://github.com/pstysz/repentitor/milestones

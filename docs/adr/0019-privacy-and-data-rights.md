@@ -34,7 +34,7 @@ The repository holds synthetic fixtures only.
 Code is under the MIT license.
 
 ## Consequences
-- Positive: data stays in the EU and learners control their data.
+- Positive: data is stored in the EU and learners control their data.
 - Positive: the public repository holds no real learner data.
 - Negative: export and deletion need complete coverage of every collection.
 - Negative: sending notes to the Anthropic API is a processor relationship to maintain.
