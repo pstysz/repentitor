@@ -1,0 +1,116 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git blame *)",
+      "Bash(git rev-parse *)",
+      "Bash(git ls-files *)",
+      "Bash(git remote -v)",
+      "Bash(git remote get-url *)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch --list *)",
+      "Bash(git worktree list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(firebase emulators:*)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git * commit *)",
+      "Bash(git push *)",
+      "Bash(git * push *)",
+      "Bash(gh pr merge *)",
+      "Bash(firebase deploy *)",
+      "Bash(firebase functions:secrets:set *)",
+      "Bash(gh api -X*)",
+      "Bash(gh api * -X*)",
+      "Bash(gh api --method*)",
+      "Bash(gh api * --method*)",
+      "Bash(gh api -f*)",
+      "Bash(gh api * -f*)",
+      "Bash(gh api -F*)",
+      "Bash(gh api * -F*)",
+      "Bash(gh api --field*)",
+      "Bash(gh api * --field*)",
+      "Bash(gh api --raw-field*)",
+      "Bash(gh api * --raw-field*)",
+      "Bash(gh api --input*)",
+      "Bash(gh api * --input*)",
+      "Bash(git clean *)",
+      "Edit(/.githooks/**)",
+      "Edit(/.gitleaks.toml)",
+      "Edit(/commitlint.config.*)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/rules/**)",
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)"
+    ],
+    "deny": [
+      "Bash(* --no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(git * commit -n*)",
+      "Bash(* core.hooksPath*)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git * push --force*)",
+      "Bash(git * push * --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git * push -f*)",
+      "Bash(git * push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git * push * +*)",
+      "Bash(gh repo edit --visibility*)",
+      "Bash(gh repo delete*)",
+      "Bash(git clean -*x*)",
+      "Bash(git clean -*X*)",
+      "Bash(rm *private/*)",
+      "Bash(rm *private)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "extraKnownMarketplaces": {
+    "impeccable": {
+      "source": {
+        "source": "github",
+        "repo": "pbakaus/impeccable",
+        "ref": "skill-v4.8.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "impeccable@impeccable": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "url=$(git remote get-url origin 2>/dev/null); owner=$(printf '%s' \"$url\" | sed -nE 's#.*[:/]([^/:]+)/[^/]+$#\\1#p'); if [ -n \"$owner\" ] && [ -n \"$CLAUDE_ENV_FILE\" ]; then t=$(gh auth token -u \"$owner\" 2>/dev/null); [ -n \"$t\" ] && echo \"export GH_TOKEN=$t\" >> \"$CLAUDE_ENV_FILE\"; fi; exit 0"
+          }
+        ]
+      }
+    ],
+    "CwdChanged": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "url=$(git remote get-url origin 2>/dev/null); owner=$(printf '%s' \"$url\" | sed -nE 's#.*[:/]([^/:]+)/[^/]+$#\\1#p'); if [ -n \"$owner\" ] && [ -n \"$CLAUDE_ENV_FILE\" ]; then t=$(gh auth token -u \"$owner\" 2>/dev/null); [ -n \"$t\" ] && echo \"export GH_TOKEN=$t\" >> \"$CLAUDE_ENV_FILE\"; fi; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}
