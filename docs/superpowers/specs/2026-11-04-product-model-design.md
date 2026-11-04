@@ -322,19 +322,18 @@ Anthropic, Google Docs and FCM calls.
 | Path | Holds | Written by |
 |---|---|---|
 | `users/{uid}` | profile and settings | the owner of the account |
-| `users/{uid}` field `studentId` | link to the content | functions only. Rules reject a client write of this field |
 | `users/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
 | `users/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
-| `students/{studentId}` | source, sync state | functions |
-| `students/{studentId}/lessons/{id}` | lesson content | functions |
-| `students/{studentId}/reports/{id}` | error reports | learner creates, functions update |
+| `students/{uid}` | source, sync state | functions |
+| `students/{uid}/lessons/{id}` | lesson content | functions |
+| `students/{uid}/reports/{id}` | error reports | learner creates, functions update |
 | `usage/{uid}/...` | model requests and cost counters | functions |
 | `platform/config` | registration switch, model switch, limits, model per task class, model prices | admin through a function |
 | `platform/stats/...` | aggregated counters | functions |
 | `auditLog/{id}` | admin actions | functions |
 
-Onboarding creates one `students/{studentId}` per learner and stores its id on
-`users/{uid}`. The split keeps the model ready for a second learner per account later.
+Onboarding creates `students/{uid}` for the new account. Rules need no lookup.
+A second learner per account would add a mapping later without moving data.
 
 ## Stages: build
 

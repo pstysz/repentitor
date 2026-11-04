@@ -162,18 +162,17 @@ sequenceDiagram
 | Path | Holds | Written by |
 |---|---|---|
 | `users/{uid}` | profile and settings | the owner of the account |
-| `users/{uid}` field `studentId` | link to the content | functions only. Rules reject a client write of this field |
 | `users/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
 | `users/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
-| `students/{studentId}` | source, sync state | functions |
-| `students/{studentId}/lessons/{id}` | lesson content | functions |
-| `students/{studentId}/reports/{id}` | error reports | learner creates, functions update |
+| `students/{uid}` | source, sync state | functions |
+| `students/{uid}/lessons/{id}` | lesson content | functions |
+| `students/{uid}/reports/{id}` | error reports | learner creates, functions update |
 | `usage/{uid}/...` | model requests and cost counters | functions |
 | `platform/config` | registration switch, model switch, limits, model per task class, model prices | admin through a function |
 | `platform/stats/...` | aggregated counters | functions |
 | `auditLog/{id}` | admin actions | functions |
 
-Onboarding creates one `students/{studentId}` per learner and stores its id on `users/{uid}`.
+Onboarding creates `students/{uid}` for the new account, see ADR 0007.
 A load reads the profile, the lesson list and the per-lesson progress documents.
 That is tens of reads, not hundreds, see ADR 0008.
 One answered card writes one progress document and one daily log document.
@@ -306,6 +305,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks scans full history in CI.
   Dependabot grouped weekly. Biome a11y and React hooks rules, and the floating-promise rule per ADR 0009.
   Also knip, zod, coverage, `.editorconfig`, `engines` and `.nvmrc`.
+  Pin a TypeScript version that ships `tsserver`, so the TypeScript language server plugin works.
   Revisit a dedicated architecture review seat after this stage's PR.
 
 ### Stage 2: Data
@@ -314,8 +314,8 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Scope: the data model with per-lesson progress.
   Rules for many learners and the `admin` claim, with emulator tests.
   A trial import of real lessons into the emulator, see [migration.md](migration.md).
-  A JSON export script. Onboarding creates the `studentId` link.
-- Exit criteria: emulator rule tests pass for owner writes, function-only content, the `studentId` field and the `admin` claim.
+  A JSON export script. Onboarding creates the content space keyed by the uid.
+- Exit criteria: emulator rule tests pass for owner writes, function-only content, uid-keyed content reads and the `admin` claim.
   The trial import runs twice with the same result. The import accepts the export script's output.
 - Dependencies: the "Core logic" stage.
 - Deferred: a CI job on the Firestore emulator with Java and the emulator cache. The JSON export script.
