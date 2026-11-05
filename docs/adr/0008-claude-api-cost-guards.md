@@ -94,7 +94,8 @@ That equals the whole week-one cap, so a capped import would leave no interactiv
 The first import stays bounded by its 20 sections and by the daily pool.
 It counts toward the learner's 3 USD month and the global month, not toward daily requests.
 The pool covers about 5 full first imports a day.
-So at 20 sign-ups a day the pool binds, and imports wait up to 4 days.
+A one-day burst of 20 sign-ups takes 4 days of pool, if no other sign-up follows.
+Its last imports then run on the fourth day.
 
 The week-one cap covers interactive calls only.
 On Haiku, 7 days of 200 requests cost about 0.56 USD, so the cap binds only on a costlier model.
@@ -145,7 +146,6 @@ A model call cannot run inside a Firestore transaction, so the guard reserves an
 
 The guard reads the day count, the month cost, the minute bucket and open reservations.
 They sit in the `current` block of `usage/{uid}`.
-A limit check counts open reservations as spent.
 The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
 The actual cost is the token usage of the response times the same prices.
 Each transaction reads and writes `usage/{uid}` and `platform/usage`.
@@ -155,18 +155,22 @@ The next guard check of that learner or the daily sum releases it.
 A released reservation records no cost. The console spend limit covers that gap.
 
 A sync run records each section's reservation and cost in `usage/{uid}` only.
-It reads `platform/usage` for the global check.
-It adds its total to `platform/usage` once, at its end.
-So the section loop never writes the global document.
-A run checks the limits before each section. A run that stops early still writes its total.
-Until that add, `usage/{uid}` holds the run's cost as `unposted` with the run id and start time.
-The add moves it to `platform/usage` in one transaction and clears it.
+It reads `platform/usage` for the global check and checks the limits before each section.
+It adds its total to `platform/usage` once, at its end. A run that stops early still adds its total.
+Until that add, `usage/{uid}` marks the run's cost as `unposted`.
 A run killed at the function timeout may not add its total.
-The daily sum function recomputes `platform/usage` for the month from the month's `usage/{uid}` documents.
-It counts settled costs and the reservations that are not stale.
-It leaves out the `unposted` cost of a run younger than the function timeout, which the run still adds.
-It counts the `unposted` cost of an older run and clears it, which corrects any missed add.
-The global overshoot of one run is at most its remaining sections, about 1 USD.
+The daily sum function rebuilds `platform/usage` for the month from the month's `usage/{uid}` documents.
+The rebuild also includes `deletedCost`, which holds the cost of accounts deleted this month.
+The deletion function in ADR 0011 adds an account's current-month cost to `deletedCost`.
+It does so in the transaction that deletes `usage/{uid}`, so a retry cannot add it twice.
+
+Invariants and bounds:
+- A limit check counts open reservations as spent.
+- The section loop of a sync run never writes `platform/usage`.
+- A missed end-of-run add is corrected by the next daily rebuild.
+- An account deletion never lowers the global month cost.
+- The global overshoot of one run is at most its remaining sections, about 1 USD.
+- The console spend limit bounds any error of this accounting.
 
 ### Service state
 `platform/config.serviceState` is `normal`, `maintenance` or `hardStop`, in that order.
@@ -220,11 +224,20 @@ The admin changes the model per task class, and the change is logged in the audi
 - Negative: billing data lags by hours, so the caps are approximate.
 - Negative: honest learners may hit a limit.
 - Negative: a call whose settlement fails records no cost, so the console spend limit stays the backstop.
-- Negative: at 20 sign-ups a day, first imports wait up to 4 days.
+- Negative: after a one-day burst of 20 sign-ups, the last first imports run on the fourth day.
 - Negative: the model budget carries about 75 typical learners, or 13 at the per-user cap.
 - Follow-up: the "Data" stage adds `openReports` and `reportSeq` to the rules and the emulator tests.
 - Follow-up: an emulator test sets `serviceState` to `hardStop`. Model calls are refused and queued progress writes land.
   Setup issue #14 records it before the "Platform" stage.
+
+### Open until the Platform stage spec
+The "Platform" stage spec designs these items and tests them on the emulator.
+- The global counter lags behind runs in flight.
+  The lag is at most the number of concurrent runs times the maximum run cost.
+- The daily rebuild must not count a run's cost twice, once as settled and once as `unposted`.
+- The daily import pool must hold under concurrent imports.
+- Registration closes on spent cost and ignores queued imports.
+- Sign-ups above the pool, about 5 a day, grow the import backlog.
 
 ## Sources
 - https://platform.claude.com/docs/en/about-claude/pricing (model prices, Haiku prompt-length pricing)

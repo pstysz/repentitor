@@ -53,16 +53,14 @@ This is the only list of technologies in the repo. Each library is installed in 
 
 ## Main session
 - At session start, read `docs/status.md` and `.claude/lessons.md`.
-- The main session commits each task after showing the diff. Subagents never commit.
-- When dispatching an implementer, drop the "Commit your work" step of the superpowers template. Ask for a list of changed files instead.
-- Never give implementation work to a fork subagent, because a fork inherits the whole conversation.
-- `finishing-a-development-branch` always takes the PR option. After the merge, remove the worktree and the local branch.
-- Name branches `<type>/<issue>-<slug>` or `stage-<N>-<slug>`. An issue's PR body has `Closes #N`.
-- A breaking change has `!` in the PR title, because release-please reads only squash titles.
-- Update `docs/status.md` in every PR. Between stages, a docs-only PR carries the update and any new lesson.
-- Before `gh pr create`, run the `code-review` skill on the branch and fix its findings. The title passes commitlint and the body passes `gitleaks stdin`.
-- The PR body follows the template. Dry-run evidence and the review record go into one PR comment.
-- Create a cleanup issue for every one-time artifact. Put it in the milestone whose end triggers the removal.
-- Create a milestone when its stage starts or when an issue first needs it.
-- A bug, idea or review finding outside the running stage's spec does not change the stage.
-  It becomes an issue only when it is actionable and no document already covers it.
+- Subagents never commit. An implementer brief drops the "Commit your work" step and asks for the changed files.
+  The main session commits after showing the diff.
+- Never give implementation work to a fork subagent.
+- Branches: `<type>/<issue>-<slug>` or `stage-<N>-<slug>`.
+  `finishing-a-development-branch` takes the PR option, then removes the worktree and the local branch.
+- Before `gh pr create`: the `code-review` skill with its findings fixed, a commitlint title, a body that passes `gitleaks stdin`.
+  A breaking change has `!` in the title, because release-please reads only squash titles.
+- The PR body follows the template and has `Closes #N`. Verification evidence and the review record go into one PR comment.
+- Every PR updates `docs/status.md`. Between stages a docs-only PR carries it and any new lesson.
+- A milestone starts with its stage or its first issue. A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
+- A finding outside the stage's spec does not change the stage. It becomes an issue only when it is actionable and no document covers it.

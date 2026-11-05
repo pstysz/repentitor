@@ -57,7 +57,8 @@ Vendor facts that shape the options:
 
 ### Option 7: A one-time Picker check plus service account sync
 - Cost: two steps for the learner, a Picker integration and one callable function.
-- Gain: the claim rests on a named permission, not on link access alone, and no user token is stored.
+- Gain: link access alone does not pass. A claim needs a named permission for the claimant's email.
+  The tutor sees that permission in the sharing settings. No user token is stored.
 - Loss: two steps at link time instead of one.
 
 ## Decision
@@ -70,6 +71,8 @@ The function calls `permissions.list` with that token and then discards it.
 It accepts the link only if a permission of type `user` holds the email of the signed-in Google account.
 That permission must have the role `writer` or `owner`. Link access of type `anyone` does not count.
 The function also confirms that the service account can read the Doc.
+If the tutor sets `writersCanShare` to `false`, the learner cannot share the Doc with the service account.
+The link then fails with a message that asks the tutor to share the Doc with the service account.
 In one transaction it writes `docLinks/{sha256(docId)}` and the source document.
 An existing source document without a Doc link takes the link and keeps its section hashes.
 The cutover in [migration.md](../migration.md) relies on this.
@@ -85,6 +88,9 @@ The function then writes a pending link, and the admin approves or rejects it.
 - Positive: `drive.file` grants access to the picked Doc only.
 - Negative: the learner shares with the service account and also picks the Doc in the Picker.
 - Negative: the link fails if the Google account email differs from the email the tutor added.
+- Negative: a link holder who adds their own email as an editor passes the check.
+  This is accepted, because the notes do not justify more friction.
+  The check assumes the Doc lets editors share.
 - Follow-up: Setup issue #14 verifies two items before the "Claude integration" stage.
   1. A `drive.file` token lets the function read the permissions and tell a named editor from link access.
   2. The Google account email matches the email the tutor added.

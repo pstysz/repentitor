@@ -201,7 +201,7 @@ The app uses the `(default)` Firestore database.
 | `students/{uid}/sources/{sourceId}` | Doc link, section hashes, sync state and lease | functions |
 | `students/{uid}/lessons/{lessonId}` | lesson content, explanations of hard items, tombstone of a removed lesson | functions |
 | `students/{uid}/progress/{lessonId}` | review state of the items and exercises of one lesson | the owner, field paths only |
-| `students/{uid}/words/{pageId}` | a capped page of own words of one month, with their review state | the owner, field paths only |
+| `students/{uid}/words/{pageId}` | a capped page of own words of one month, with their review state and explanations | the owner, field paths only. Functions write explanations |
 | `students/{uid}/stats/{YYYY-MM}` | day counters of one month | the owner, increments |
 | `students/{uid}/stats/summary` | cache of streak, last day, due and hard counts, recomputed at each start | the owner, last write wins |
 | `students/{uid}/reports/r{reportSeq}` | error reports | learner creates, functions update |
@@ -209,7 +209,7 @@ The app uses the `(default)` Firestore database.
 | `usage/{uid}` | limit override, requests and cost of the current month and day | functions |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | functions |
 | `platform/config` | `serviceState`, switches, limits, model per task class, model prices, policy and terms versions | functions. The budget handler raises `serviceState`. Other changes go only through admin functions |
-| `platform/usage` | global cost, import pool and sign-ups of the current month | functions |
+| `platform/usage` | global cost, cost of deleted accounts, import pool and sign-ups of the current month | functions |
 | `platform/usage/months/{YYYY-MM}` | closed months | functions |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | a scheduled function |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports that are not final, with the `uid` | functions |
@@ -231,7 +231,7 @@ The admin panel reads `platform/*` mirrors and never scans learner collections.
 The database client uses a persistent local cache with the multi-tab manager, see ADR 0007.
 Lessons, training and progress writes work offline.
 Writes queue and sync on reconnect.
-These features need a connection: level 2 hints, "ask Claude", sentence grading, sync and level suggestion.
+These features need a connection: level 2 hints, "ask Claude", sentence grading, sync, level suggestion and own-word explanations.
 The UI says when a feature is unavailable offline.
 
 ## Backup and export
@@ -295,7 +295,8 @@ A failed uptime check of `<APP_DOMAIN>` and the budget thresholds alert too.
 The admin panel has a Health tab with own aggregated telemetry counters.
 There are no per-person event logs and no third-party analytics.
 Performance Monitoring measures load time and network calls, and loads only after the learner opts in.
-The only cookie is the strictly necessary reCAPTCHA cookie of App Check, see ADR 0010.
+The only cookie is the reCAPTCHA cookie of App Check.
+ADR 0010 treats it as strictly necessary, pending issue #14.
 Logs stay in an EU bucket, with the retention of ADR 0011.
 
 ## Privacy
@@ -322,6 +323,7 @@ CI deploys through Workload Identity Federation with no JSON key, so no long-liv
 Pull requests squash-merge with Conventional Commit titles, which commitlint checks.
 release-please writes the changelog and tags one version for the whole repository.
 gitleaks and commitlint run locally and in CI. Dependabot groups updates weekly.
+The Impeccable plugin is pinned by commit SHA, because a tag can be moved upstream.
 The development workflow and its rules live in [AGENTS.md](../AGENTS.md).
 Code is under the MIT license.
 
@@ -338,7 +340,7 @@ Code is under the MIT license.
 | [0007. Data model](adr/0007-data-model.md) | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
 | [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | every model limit and budget, service state, budget handler, model per task class |
 | [0009. Google Doc access](adr/0009-google-doc-access.md) | sync through the runtime service account, a one-time Picker check of a named permission, one Doc per account |
-| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie, Performance Monitoring after opt-in |
+| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending issue #14, Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | data locations, retention, export, one deletion function, named processors |
 
 ## Work plan
@@ -503,7 +505,10 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   Block user, account deletion, per-user limit override, model per task class.
   The admin recovery script. Lesson regeneration after a prompt change.
   Full App Check, uptime check, maintenance mode, budget hard stop.
+  The stage spec designs the items "Open until the Platform stage spec" of ADR 0008.
+  It covers in-flight cost, the daily rebuild, the import pool, registration close and the import backlog.
 - Exit criteria: every admin action writes an audit entry.
+  Emulator tests cover each open cost accounting item of ADR 0008.
   A blocked user loses sessions but keeps data.
   After the second pass, a deleted account leaves no document with its uid.
   A limit override and a model change apply. A closed switch rejects a sign-up.
@@ -522,7 +527,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   The operator's Doc link, with section hashes seeded from the imported lessons.
   A rollback only within the first day, from the final export.
 - Exit criteria: the due counts of both apps match on the final export.
-  The first sync after cutover generates no lesson.
+  The first sync after cutover generates only the sections the tutor changed after the export.
   The legacy jobs and the legacy artifact are disabled.
   The milestone's cleanup issues are closed.
 - Cleanup issues: remove `app/index.html` and `sync/*.md` after the first day, when rollback ends.

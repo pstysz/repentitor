@@ -102,6 +102,16 @@ So the function enqueues a second pass as a task one hour later. It is not a Clo
 The second pass repeats the Firestore deletion for the uid. By then every ID token of the account has expired.
 A failed second pass logs an error that alerts the admin.
 
+Every server-side producer reads `students/{uid}` first and exits if it is absent.
+The producers are the deferred first-import task, the daily retry of `limited` reports, sync and the report trigger.
+So no function recreates account data after the first pass.
+The second pass stays, because a queued client write can still recreate a document.
+
+Before it deletes `usage/{uid}`, the function adds the account's current-month cost to `deletedCost` in `platform/usage`.
+One transaction does both, so a retry cannot add the cost twice.
+The daily rebuild of `platform/usage` includes `deletedCost`, per ADR 0008.
+So a deleted account's spend stays in the global month cost.
+
 Locations of account data:
 - `users/{uid}`: settings, push tokens and consents.
 - `students/{uid}` and every subcollection: sources, lessons, progress, words, stats and reports.
@@ -121,6 +131,7 @@ It holds no uid of the deleted account.
 
 A restore copies documents of named live accounts only, so it never brings back a deleted account.
 Platform aggregates such as `platform/usage` and `platform/stats/days/*` hold no uid and stay.
+`deletedCost` is a sum without a uid.
 A sync run that is in progress stops when its source document is gone.
 Other signed-in devices fail their next token refresh and clear the local cache.
 

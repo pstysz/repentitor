@@ -28,7 +28,7 @@ Issue #13. One branch, one PR. Docs and GitHub metadata only, no application cod
 | Milestones | Keep Stage 0, Stage 1, Cutover and Publish. The last two lose the stage number. Delete the eight empty ones. A milestone is created when its stage starts. |
 | Report cap | A monotonic `reportSeq` on `students/{uid}`. A report create needs `reportSeq` +1 and `openReports` +1 in one batch, and the id `r{new reportSeq}`. One report fits per batch. Functions lower `openReports` and never touch `reportSeq`. ADR 0008. |
 | Deletion of Doc links | Deletion queries `docLinks` by `uid` and deletes those entries before the sources, so a retry completes a partial run. ADR 0011. |
-| Cutover Doc link | The import seeds a source document with the section hashes of the imported lessons and keeps item ids. The operator links the Doc through the ADR 0009 flow into that source. The first sync generates no lesson. `docs/migration.md`. |
+| Cutover Doc link | The import seeds a source document with the section hashes of the imported lessons and keeps item ids. The operator links the Doc through the ADR 0009 flow into that source. The first sync generates only the sections the tutor changed after the export. `docs/migration.md`. |
 | Missed sync total | The end-of-run add to `platform/usage` stays. The daily sum recomputes `platform/usage` for the month from `usage/{uid}`. ADR 0008. |
 | Sign-in | Google accounts only. The Doc link needs a Google account whose email the tutor added. No passwords, reset or email verification, so no `email_verified` check and no Auth emails. ADR 0006. |
 | Schema version | A write never lowers `schemaVersion`. Rules require the new value to be at least the stored one. ADR 0007. |

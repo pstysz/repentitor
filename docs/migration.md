@@ -12,8 +12,12 @@ The legacy app runs on its own database. Its data becomes the operator's account
 6. The legacy data becomes the operator's account. Its content and progress move to `students/{uid}` of that account.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
 8. The import splits the operator's Doc with the core splitter and hashes each section.
-   Each hash maps to its imported lesson by the heading number.
-   It writes a source document with those hashes and no Doc link.
+   Each section maps to its imported lesson by its heading text, not by its number.
+   `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
+   The import seeds a hash only for a section whose current Doc text matches the imported lesson's source text.
+   Any other section is new to the first sync, which regenerates it at admin cost.
+   This is a one-time operator event.
+   The import writes a source document with the seeded hashes and no Doc link.
 
 ## Cutover
 All steps run on one day.
@@ -23,9 +27,9 @@ All steps run on one day.
 4. Verify a few spaced repetition records.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document and keeps its hashes.
-   So the first sync sees no new section.
-6. Run the first sync and check that it generates no lesson.
-7. If the due counts match and the sync generated no lesson, cut over the same day.
+   So the first sync skips every seeded section.
+6. Run the first sync. Check that it generates only the sections the tutor changed after the export.
+7. If the due counts match and the sync generated only those sections, cut over the same day.
    Disable the legacy scheduled jobs and the legacy artifact.
 
 The single comparison on one snapshot replaces a dual run.

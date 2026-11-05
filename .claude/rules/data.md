@@ -8,7 +8,9 @@ paths:
 - ADR 0007 holds the layout. Use only its paths.
 - Content and user data share one key, the account uid. Rules compare the path id with `request.auth.uid`.
 - The owner creates `users/{uid}` and `students/{uid}` at onboarding. `openReports` and `reportSeq` start at 0. The create holds no `levelSuggestion` and no `consents`.
-- Each owner-written document accepts only its owner fields in ADR 0007. Rules reject any other field.
+- The consent callable runs after the onboarding batch is committed, never before it.
+- Owner writes touch only the owner fields of ADR 0007. A create checks `request.resource.data.keys()` against them.
+- An owner update checks `request.resource.data.diff(resource.data).affectedKeys()` against them. Function-written fields such as `consents` and `levelSuggestion` stay valid.
 - `users/{uid}` holds settings and push tokens, written by its owner. Only a function writes `consents`.
 - The owner writes the profile in `students/{uid}`. Only a function writes `levelSuggestion`.
 - A report create needs `reportSeq` +1 and `openReports` +1 on `students/{uid}` in the same batch.
@@ -17,7 +19,8 @@ paths:
 - `reportSeq` only grows. Functions lower `openReports` and never touch `reportSeq`.
 - The owner writes `progress/{lessonId}` and `words/{pageId}` under `students/{uid}` with field-path writes, never whole-document overwrites.
 - Progress writes may change only `items`, `exercises`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
-- Word page writes may change only `words`, `items`, `explanations`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
+- Word page writes may change only `words`, `items`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
+- Only a function writes `explanations` in word pages. The owner may only remove an entry, together with its word.
 - A write never lowers `schemaVersion`. The new value is at least the stored one.
 - The owner writes `stats/{YYYY-MM}` with increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
 - No legacy `srs`, `hard`, `days` or `meta` collections. Hard flags live in entry states, day counters in `stats` months.

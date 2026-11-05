@@ -134,7 +134,7 @@ The app uses the `(default)` database of ADR 0002.
 | `students/{uid}/sources/{sourceId}` | Doc link, section hashes, sync state, lease `{runId, at}` | functions |
 | `students/{uid}/lessons/{lessonId}` | content, `promptVersion`, `explanations.{itemId}`, `updatedAt`, `deletedAt` | functions |
 | `students/{uid}/progress/{lessonId}` | `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | owner, field paths only |
-| `students/{uid}/words/{pageId}` | own words of one month: `words.{id}`, `items.{id}`, `explanations.{id}`, `updatedAt` | owner, field paths only |
+| `students/{uid}/words/{pageId}` | own words of one month: `words.{id}`, `items.{id}`, `explanations.{id}`, `updatedAt` | owner, field paths only. Functions write `explanations` |
 | `students/{uid}/stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | owner, increments |
 | `students/{uid}/stats/summary` | cache: `at`, streak, last day, due and hard counts | owner, last write wins |
 | `students/{uid}/reports/r{reportSeq}` | error reports | owner creates, functions update |
@@ -142,7 +142,7 @@ The app uses the `(default)` database of ADR 0002.
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | functions |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | functions |
 | `platform/config` | `serviceState`, switches, limits, models, prices, policy and terms versions | functions. The budget handler raises `serviceState`. Other changes go only through admin functions |
-| `platform/usage` | global `current` block: cost, open reservations, import pool, sign-ups | functions |
+| `platform/usage` | global `current` block: cost, `deletedCost`, open reservations, import pool, sign-ups | functions |
 | `platform/usage/months/{YYYY-MM}` | closed months | functions |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | scheduled function |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports that are not final, with the `uid` | functions |
@@ -159,7 +159,9 @@ The hash gives a fixed key, not secrecy. The raw id stays in the source document
 A word page holds at most 200 words of one month. A full month opens page `{YYYY-MM}-2`.
 At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
 The legacy import fills pages by creation date with the same cap.
-Content, review state and explanations share the page, because the owner writes all three.
+Words, review state and explanations share the page, so one read loads all three.
+The owner writes the words and their review state.
+A function writes the model-generated `explanations.{id}`, because it is content.
 The hard flag is the field `hard: {state, at, auto}` of an entry state.
 A function writes the explanation of a hard lesson item into the lesson, because it is content.
 
@@ -184,15 +186,21 @@ The app creates `users/{uid}` and `students/{uid}` at onboarding, in one batch o
 Rules accept a create only when the path id equals `request.auth.uid`.
 The create of `students/{uid}` sets `openReports` and `reportSeq` to 0 and leaves out `levelSuggestion`.
 The create of `users/{uid}` leaves out `consents`.
-Each owner-written document accepts only the fields below. Rules reject any other field.
+The consent callable runs after the onboarding batch is committed, never before it.
+So the owner create never meets a function-written field.
+
+Owner writes may touch only the owner fields below.
+A create checks `request.resource.data.keys()` against them.
+An update checks `request.resource.data.diff(resource.data).affectedKeys()` against them.
+So function-written fields in the same document, such as `consents` and `levelSuggestion`, stay valid.
 The paths from `progress` down sit under `students/{uid}`.
 
 | Document | Owner fields | Extra rule |
 |---|---|---|
-| `users/{uid}` | UI language, timezone, reminder time and days, push tokens | no `consents` |
+| `users/{uid}` | UI language, timezone, reminder time and days, push tokens | `consents` never in the touched keys |
 | `students/{uid}` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | both only +1 together, in the batch that creates report `r{new reportSeq}` |
 | `progress/{lessonId}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
-| `words/{pageId}` | `words`, `items`, `explanations`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
+| `words/{pageId}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. The owner may only remove an `explanations` entry, with its word |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | `schemaVersion`, `at`, streak, last day, due and hard counts | last write wins. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | the report fields | create only, with status `open` and the id `r{new reportSeq}` |
@@ -219,10 +227,12 @@ Counters stay correct, because they are `increment()` writes on `days.{DD}.{coun
 The app flushes day counters every 20 answers, at session end and when the page is hidden.
 A crash can lose up to 19 answers of counters, never review state.
 `stats/summary` is a cache, written at session end and on hide. The last write wins.
-Each start recomputes it from the stats months, so a stale write from an offline device lasts until the next start.
+Each start recomputes it from the stats months.
+So a stale write from an offline device lasts until the next start.
 The app never awaits a write in the answer path, because the promise waits for the server.
 
 Deleting an own word removes its `words`, `items` and `explanations` entries with `deleteField()`.
+Rules let the owner remove an `explanations` entry, never add or change one.
 A queued review from another device can recreate a state without its word.
 The loader ignores such a state, and the next write to the page removes it.
 
@@ -271,11 +281,16 @@ The daily recompute of `platform/usage` in ADR 0008 takes 1.
 The legacy layout reads 5,281 documents per start for the one-year learner.
 Month documents, the entry field `hard` and per-lesson progress replace its day, hard and entry documents.
 
-An active learner causes about 151 document writes a day.
-They are 100 progress writes, 40 cost guard writes, 4 per model call, and 11 stats and summary writes.
-The 20,000 free writes cover about 132 active learners, so writes bind first.
-At 1,000 active one-year learners Firestore costs about 10.07 USD a month.
-Writes take 4.01, backups 4.10, PITR 0.66, and reads, egress and storage 1.30.
+An active learner causes about 159 document writes a day:
+- 100 progress writes.
+- 40 cost guard writes, 4 per model call.
+- 11 stats and summary writes.
+- 8 sync lease writes, 2 per run at 4 runs a day.
+
+A linked learner who does not train still causes the 8 lease writes.
+The 20,000 free writes cover about 125 active learners, so writes bind first.
+At 1,000 active one-year learners Firestore costs about 10.31 USD a month.
+Writes take 4.25, backups 4.10, PITR 0.66, and reads, egress and storage 1.30.
 Full starts would add about 22 USD of egress and 4 USD of reads a month.
 Storage is an estimate of about 4 MiB per one-year learner, so the free 1 GiB holds about 250.
 
