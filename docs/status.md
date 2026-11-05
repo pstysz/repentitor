@@ -4,7 +4,7 @@
 - Current stage: "Stage 0: Setup" is done, including the Google Cloud email budget alert.
 - Milestone: https://github.com/pstysz/repentitor/milestone/2 ("Stage 1: Core logic")
 - Google Cloud: Firebase project on Blaze, `(default)` Firestore database in `europe-west4`, Standard edition, free tier confirmed.
-- Next step: issue #18, then the "Core logic" stage.
+- Next step: the "Core logic" stage, after the issue #18 PR merges.
 - ADR 0010 stays `Proposed` until the cookie inventory in stage "App MVP".
 - Setup outcomes: see [Stage 0: Setup](architecture.md#stage-0-setup).
 
@@ -23,3 +23,4 @@
   In a fresh worktree the hook runs commitlint from the main checkout.
   `.gitleaks.toml` holds every banned string. Its attribution rules match only tool-emitted trailers and credit lines.
   `pre-push` blocks only pushes to `main`. The `commit-changes` skill checks the `docs/status.md` change before a PR.
+- 2026-11-05: ADR 0007 keeps the decision, invariants and bounds. Its mechanisms moved to the [draft Data spec](superpowers/specs/2026-11-05-data-stage-draft.md).

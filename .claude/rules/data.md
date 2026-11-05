@@ -5,30 +5,27 @@ paths:
   - "tools/**"
 ---
 
-- ADR 0007 holds the layout. Use only its paths.
+- ADR 0007 holds the layout and who writes each path. Use only its paths.
+- `docs/superpowers/specs/2026-11-05-data-stage-draft.md` holds the fields per document and the write mechanisms.
 - Content and user data share one key, the account uid. Rules compare the path id with `request.auth.uid`.
-- The learner creates `users/{uid}` and `students/{uid}` at onboarding. `openReports` and `reportSeq` start at 0. The create holds no `levelSuggestion` and no `consents`.
+- Learner writes touch only the learner fields of the draft spec. Function-written fields such as `consents` and `levelSuggestion` stay valid.
+- The learner may remove an `explanations` entry of a word page only together with its word.
+- The onboarding create sets `openReports` and `reportSeq` to 0 and holds no `consents` and no `levelSuggestion`.
 - The consent callable runs after the onboarding batch is committed, never before it.
-- Learner writes touch only the fields ADR 0007 lists as learner fields. A create checks `request.resource.data.keys()` against them.
-- A learner update checks `request.resource.data.diff(resource.data).affectedKeys()` against them. Function-written fields such as `consents` and `levelSuggestion` stay valid.
-- `users/{uid}` holds settings and push tokens, written by the learner. Only a function writes `consents`.
-- The learner writes the profile in `students/{uid}`. Only a function writes `levelSuggestion`.
-- A report create needs `reportSeq` +1 and `openReports` +1 on `students/{uid}` in the same batch.
-- The report id must equal `r{new reportSeq}`, and the new `openReports` must be at most the cap of ADR 0008.
-- The learner changes `openReports` and `reportSeq` only together, and only when the report `r{new reportSeq}` is new in that batch.
-- `reportSeq` only grows. Functions lower `openReports` and never touch `reportSeq`.
-- The learner writes `progress/{lessonId}` and `words/{pageId}` under `students/{uid}` with field-path writes, never whole-document overwrites.
-- Progress writes may change only `items`, `exercises`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
-- Word page writes may change only `words`, `items`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
-- Only a function writes `explanations` in word pages. The learner may only remove an entry, together with its word.
-- A write never lowers `schemaVersion`. The new value is at least the stored one.
-- The learner writes `stats/{YYYY-MM}` with increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
+- Only functions write content: `sources`, `lessons` and `explanations` in word pages. A removed lesson stays as a tombstone.
+- Progress and word page writes are field-path updates, never whole-document overwrites. `updatedAt` equals `request.time`.
+- Stats months take increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
+- A write never lowers `schemaVersion`.
+- The learner creates a report with status `open`. Only functions update it.
+- A report create needs `reportSeq` +1 and `openReports` +1 on `students/{uid}` in the same batch, per ADR 0008.
+- The report id must equal `r{new reportSeq}`.
+- The learner changes the two counters only together, and only when report `r{new reportSeq}` is new in that batch.
+- The new `openReports` stays within the cap of ADR 0008.
+- One batch creates at most one report. `reportSeq` only grows. Functions lower `openReports` and never touch `reportSeq`.
 - No legacy `srs`, `hard`, `days` or `meta` collections. Hard flags live in entry states, day counters in `stats` months.
-- `sources` and `lessons` under `students/{uid}` are written by functions only. A removed lesson stays as a tombstone.
-- Reports under `students/{uid}/reports` are created by the learner with status `open` and updated only by functions. One batch creates at most one report.
 - `usage/{uid}`, `docLinks`, `platform/*` and `auditLog` are written by functions only. A learner never writes `platform/*`.
 - The budget handler raises `platform/config.serviceState`. Every other `platform/config` change goes through an admin function.
-- `docLinks/{hash}` is a global uniqueness index: one Google Doc, one account. Only a function writes it, inside a transaction.
-- The admin panel reads `platform/admin/*` mirrors and single documents. No collection-group query over learners.
+- `docLinks/{hash}` is a global uniqueness index: one Google Doc, one account, written inside a transaction.
+- The admin panel reads `platform/*`, `auditLog` and single documents by path. No collection-group query over learners.
 - Admin actions go only through functions that check the `admin` claim.
 - Cover every rules change with emulator tests.
