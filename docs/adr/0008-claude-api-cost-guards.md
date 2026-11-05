@@ -231,17 +231,22 @@ The admin changes the model per task class, and the change is logged in the audi
   The "Platform" stage records it.
 
 ### Open until the Platform stage spec
-The "Platform" stage spec designs these items and tests them on the emulator.
+The "Platform" stage spec designs these items.
+It tests the counter items on the emulator and the spend cap on a scratch project.
 - The global counter lags behind runs in flight.
   The lag is at most the number of concurrent runs times the maximum run cost.
 - The daily rebuild must not count a run's cost twice, once as settled and once as `unposted`.
 - The daily import pool must hold under concurrent imports.
 - Registration closes on spent cost and ignores queued imports.
 - Sign-ups above the pool, about 5 a day, grow the import backlog.
+- An evaluation of Google Cloud spend cap enforcement, in Preview, as a backstop for Cloud Functions.
+  It caps one service in one project and pauses only usage-based APIs, not storage.
+  Lifting a cap is a manual step.
 
 ## Sources
 - https://platform.claude.com/docs/en/about-claude/pricing (model prices, Haiku prompt-length pricing)
 - https://platform.claude.com/docs/en/api/rate-limits (spend limits set in the console, organization rate limits)
 - https://cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications (cadence, at-least-once delivery, order, payload)
 - https://cloud.google.com/billing/docs/how-to/disable-billing-with-notifications (risk of detaching billing)
+- https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps (spend cap enforcement, Preview, scope and manual lift)
 - https://cloud.google.com/recaptcha/pricing (10,000 free assessments, 8 USD flat to 100,000)
