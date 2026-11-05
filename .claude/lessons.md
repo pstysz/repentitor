@@ -1,6 +1,6 @@
 # Lessons
 
-Corrections from the owner, one pattern per entry. Read at session start.
+Corrections from the owner, one pattern per entry.
 
 - Point the owner at a file with its full absolute path, including inside questions. A worktree
   file is not visible in the main checkout.
@@ -21,8 +21,6 @@ Corrections from the owner, one pattern per entry. Read at session start.
   confirmed by the owner. Check it before it goes into a new document.
 - A design for a running service covers operations before the owner asks. That means logs,
   telemetry, alerts, health views and who gets told when something breaks.
-- Everything outside chat replies is English: code, comments, docs, tests, fixtures, commits and PR
-  text. Only UI locale catalogs hold other languages, plus the legacy `app/index.html` until Cutover.
 - A GitHub PR keeps every branch commit forever, even after a squash merge. Scrub private data
   from the branch history before the PR opens, not only from the final tree.
 - A missing file is not a done removal. Before acting on a removal, check the item's trigger in
@@ -33,5 +31,3 @@ Corrections from the owner, one pattern per entry. Read at session start.
   a latency budget are such choices.
 - When vendor documents conflict, check the live account before acting. The Firestore free tier
   goes to the first database in a project, which only the `freeTier` field showed.
-- An ADR records a decision, its invariants and its bounds. Mechanism detail goes into the stage
-  spec, where tests can prove it.

@@ -129,7 +129,7 @@ The report id must equal `r` followed by the new `reportSeq`.
 The new `openReports` must be at most 5.
 Rules read the new `reportSeq` with `getAfter()`, so every create in one batch would need the same id.
 So only one report fits in a batch, and one +1 can never cover several reports.
-The owner may change the two counters only together, and only when report `r{new reportSeq}` is new in that batch.
+The learner may change the two counters only together, and only when report `r{new reportSeq}` is new in that batch.
 Only the report trigger lowers `openReports`, by 1 at a final status. No function touches `reportSeq`.
 Offline batches apply in order, so a sixth queued report fails alone.
 Two offline devices that pick the same `reportSeq` keep only the report that arrives first.

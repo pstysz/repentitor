@@ -3,15 +3,28 @@ fail() { echo "pre-commit: $*" >&2; exit 1; }
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-[ "$(git symbolic-ref --short -q HEAD)" = "main" ] && fail "commit on main is blocked, use a branch"
+branch=$(git symbolic-ref --short -q HEAD)
+[ "$branch" = "main" ] && fail "commit on main is blocked, use a branch"
+[ -n "$branch" ] \
+  && [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] \
+  && fail "commit on $branch in the main checkout is blocked, the main checkout stays on main, work in a worktree"
 
 command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
+
+for var in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  email=$(git var "$var" | sed -n 's/.*<\(.*\)>.*/\1/p')
+  case "$email" in
+    *@users.noreply.github.com) ;;
+    *) fail "$var email \"$email\" is not a users.noreply.github.com address" ;;
+  esac
+done
 
 names() { git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n'; }
 bad=$(names | grep -E '(^|/)private/' | head -n 1)
 [ -n "$bad" ] && fail "staged private path: $bad"
 bad=$(names | grep -E '(^|/)\.env' | head -n 1)
 [ -n "$bad" ] && fail "staged env file: $bad"
+names | grep -qx 'app/index.html' && fail "app/index.html is the legacy app, do not extend it, Cutover removes it"
 
 sa=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -n 1 sh -c \
   'git show ":$0" 2>/dev/null | grep -Eq "\"type\"[[:space:]]*:[[:space:]]*\"service_account\"" && printf "%s\n" "$0"' | head -n 1)
@@ -26,4 +39,12 @@ priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitlea
 [ -f "$priv" ] && cfg="$priv"
 gitleaks git --staged --pre-commit --redact --no-banner --ignore-gitleaks-allow --config "$cfg" || fail "gitleaks found a secret"
 
-npm run --if-present check || fail "npm run check failed"
+code=$(git diff --cached --name-only --diff-filter=ACMDR -z | tr '\0' '\n' | grep -E \
+  '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|rules)$|(^|/)(tsconfig[^/]*|biome\.jsonc?|\.npmrc)$|^(packages|app|functions|tools|test)/' \
+  | head -n 1)
+if [ -n "$code" ]; then
+  echo "pre-commit: code, config or test paths staged, running npm run check"
+  npm run --if-present check || fail "npm run check failed"
+else
+  echo "pre-commit: no code, config or test paths staged, npm run check skipped"
+fi

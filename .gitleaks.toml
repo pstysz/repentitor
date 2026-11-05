@@ -22,6 +22,12 @@ regex = '''claude\.ai/[A-Za-z0-9]'''
 keywords = ["claude.ai/"]
 
 [[rules]]
+id = "ai-attribution"
+description = "AI attribution trailer or credit line that names an AI tool"
+regex = '''(?im)^[\t #]*(?:\x{1F916}[\t ]*)?(?:(?:co-authored|generated|assisted|written|signed-off|helped|reviewed)-by[\t ]*:|(?:generated|created|written|authored|drafted|coded)[\t ]+(?:with|by|using)[\t ]).*\b(?:claude|anthropic|copilot|chatgpt|gpt|openai|gemini|cursor|codex|aider|windsurf|codeium|tabnine|assistant)'''
+keywords = ["claude", "anthropic", "copilot", "chatgpt", "gpt", "openai", "gemini", "cursor", "codex", "aider", "windsurf", "codeium", "tabnine", "assistant"]
+
+[[rules]]
 id = "personal-email"
 description = "Email address other than a GitHub noreply or example address"
 regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
