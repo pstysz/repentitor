@@ -19,4 +19,4 @@
 - 2026-11-05: the harness PR adds git and agent hooks, the `commit-changes` skill and the [glossary](glossary.md).
   `AGENTS.md` drops the rules that the skill, the hooks and the path-scoped rules hold.
   Project permissions prompt only for outward, destructive and guardrail actions. The "Core logic" scope gains the repository tooling practices.
-- 2026-11-05: the `commit-msg` hook cuts a message only at Git's own scissors notice, so a typed scissors line cannot hide text from gitleaks.
+- 2026-11-05: the `commit-msg` hook scans the whole message file. A scissors line no longer hides text.
