@@ -145,7 +145,7 @@ A callable function records consent in `users/{uid}.consents.{policyVersion}_{te
 The key names the privacy policy version and the terms version.
 The entry holds `acceptedAt`, the server time of acceptance.
 The function checks both versions against `platform/config` before it writes.
-Rules deny owner writes to `consents`, so entries stay append-only.
+Rules deny learner writes to `consents`, so entries stay append-only.
 Deletion of `users/{uid}` removes the record with the account.
 
 ### People named in the notes

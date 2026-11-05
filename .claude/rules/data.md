@@ -7,22 +7,22 @@ paths:
 
 - ADR 0007 holds the layout. Use only its paths.
 - Content and user data share one key, the account uid. Rules compare the path id with `request.auth.uid`.
-- The owner creates `users/{uid}` and `students/{uid}` at onboarding. `openReports` and `reportSeq` start at 0. The create holds no `levelSuggestion` and no `consents`.
+- The learner creates `users/{uid}` and `students/{uid}` at onboarding. `openReports` and `reportSeq` start at 0. The create holds no `levelSuggestion` and no `consents`.
 - The consent callable runs after the onboarding batch is committed, never before it.
-- Owner writes touch only the owner fields of ADR 0007. A create checks `request.resource.data.keys()` against them.
-- An owner update checks `request.resource.data.diff(resource.data).affectedKeys()` against them. Function-written fields such as `consents` and `levelSuggestion` stay valid.
-- `users/{uid}` holds settings and push tokens, written by its owner. Only a function writes `consents`.
-- The owner writes the profile in `students/{uid}`. Only a function writes `levelSuggestion`.
+- Learner writes touch only the fields ADR 0007 lists as learner fields. A create checks `request.resource.data.keys()` against them.
+- A learner update checks `request.resource.data.diff(resource.data).affectedKeys()` against them. Function-written fields such as `consents` and `levelSuggestion` stay valid.
+- `users/{uid}` holds settings and push tokens, written by the learner. Only a function writes `consents`.
+- The learner writes the profile in `students/{uid}`. Only a function writes `levelSuggestion`.
 - A report create needs `reportSeq` +1 and `openReports` +1 on `students/{uid}` in the same batch.
 - The report id must equal `r{new reportSeq}`, and the new `openReports` must be at most the cap of ADR 0008.
-- The owner changes `openReports` and `reportSeq` only together, and only when the report `r{new reportSeq}` is new in that batch.
+- The learner changes `openReports` and `reportSeq` only together, and only when the report `r{new reportSeq}` is new in that batch.
 - `reportSeq` only grows. Functions lower `openReports` and never touch `reportSeq`.
-- The owner writes `progress/{lessonId}` and `words/{pageId}` under `students/{uid}` with field-path writes, never whole-document overwrites.
+- The learner writes `progress/{lessonId}` and `words/{pageId}` under `students/{uid}` with field-path writes, never whole-document overwrites.
 - Progress writes may change only `items`, `exercises`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
 - Word page writes may change only `words`, `items`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
-- Only a function writes `explanations` in word pages. The owner may only remove an entry, together with its word.
+- Only a function writes `explanations` in word pages. The learner may only remove an entry, together with its word.
 - A write never lowers `schemaVersion`. The new value is at least the stored one.
-- The owner writes `stats/{YYYY-MM}` with increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
+- The learner writes `stats/{YYYY-MM}` with increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
 - No legacy `srs`, `hard`, `days` or `meta` collections. Hard flags live in entry states, day counters in `stats` months.
 - `sources` and `lessons` under `students/{uid}` are written by functions only. A removed lesson stays as a tombstone.
 - Reports under `students/{uid}/reports` are created by the learner with status `open` and updated only by functions. One batch creates at most one report.
