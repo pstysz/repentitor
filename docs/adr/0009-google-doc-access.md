@@ -21,10 +21,12 @@ Vendor facts that shape the options:
 - The `permissions` field of a file is returned only if the caller can share the file.
 - In My Drive a `writer` can share a file unless the file has `writersCanShare` set to `false`.
 - `sharingUser` names the user who shared the file with the caller.
+- A service account with no project roles reads a Doc shared with it as a viewer.
+  A token with only the default `cloud-platform` scope gets HTTP 403. The `documents.readonly` scope works.
 
 ## Options
 
-### Option 1: Share with the runtime service account, link as a secret
+### Option 1: Share with the `doc-sync` service account, link as a secret
 - Cost: the learner shares the Doc once.
 - Gain: no user token and unattended sync.
 - Loss: the link is not a secret, so anyone with it can claim the Doc first.
@@ -63,16 +65,20 @@ Vendor facts that shape the options:
 
 ## Decision
 Use Option 7.
-Sync reads the Doc through the runtime service account. The learner shares the Doc with it.
+Sync reads the Doc as the `doc-sync` service account. The learner shares the Doc with it.
+The sync functions and the link function run as `doc-sync`.
+Other functions run as a separate runtime service account and get no Doc access.
 Sync relies on this explicit share, not on link access. It keeps working if the tutor turns link access off.
+The minimum share is a named viewer share. General access can stay "Restricted".
+Sync requests the `documents.readonly` scope explicitly.
 At link time the learner picks the Doc once in the Google Picker with the `drive.file` scope.
 The client sends the Doc id and the short-lived Picker access token to a callable function.
 The function calls `permissions.list` with that token and then discards it.
 It accepts the link only if a permission of type `user` holds the email of the signed-in Google account.
 That permission must have the role `writer` or `owner`. Link access of type `anyone` does not count.
-The function also confirms that the service account can read the Doc.
-If the tutor sets `writersCanShare` to `false`, the learner cannot share the Doc with the service account.
-The link then fails with a message that asks the tutor to share the Doc with the service account.
+The function also confirms that `doc-sync` can read the Doc.
+If the tutor sets `writersCanShare` to `false`, the learner cannot share the Doc with `doc-sync`.
+The link then fails with a message that asks the tutor to share the Doc with `doc-sync`.
 In one transaction it writes `docLinks/{sha256(docId)}` and the source document.
 An existing source document without a Doc link takes the link and keeps its section hashes.
 The cutover in [migration.md](../migration.md) relies on this.
@@ -80,8 +86,11 @@ An existing `docLinks` entry for another account rejects the link. One Doc links
 No user token is stored.
 The admin can unlink a Doc. This deletes the `docLinks` entry and the source, and writes an audit entry.
 
-Fallback: if Setup issue #14 shows the check cannot work, a link waits for admin approval.
-The function then writes a pending link, and the admin approves or rejects it.
+Fallback: the Doc link proof of stage "Claude integration" may show that the check cannot work.
+A link then waits for admin approval.
+The function writes a pending link, and the admin approves or rejects it.
+Until the admin panel exists in stage "Platform", the admin uses a `tools/` script for this.
+The script authenticates with `gcloud auth application-default login`.
 
 ## Consequences
 - Positive: no stored user token, and sync runs unattended.
@@ -91,7 +100,7 @@ The function then writes a pending link, and the admin approves or rejects it.
 - Negative: a link holder who adds their own email as an editor passes the check.
   This is accepted, because the notes do not justify more friction.
   The check assumes the Doc lets editors share.
-- Follow-up: Setup issue #14 verifies two items before the "Claude integration" stage.
+- Follow-up: the Doc link proof of stage "Claude integration" verifies two items.
   1. A `drive.file` token lets the function read the permissions and tell a named editor from link access.
   2. The Google account email matches the email the tutor added.
 
