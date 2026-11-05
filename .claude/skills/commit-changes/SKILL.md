@@ -22,6 +22,7 @@ description: Use before writing a commit message, committing, opening or editing
 - The description follows `.github/pull_request_template.md`, has `Closes #N` and has at most 15 lines.
 - The description passes `gitleaks stdin` before the PR opens.
 - Every PR updates `docs/status.md`. Between stages a docs-only PR carries it and any new lesson.
+- Before `gh pr create`, check that `git diff --name-only origin/main...HEAD` lists `docs/status.md`.
 - Before `gh pr create`, run the `code-review` skill and fix its findings.
 - Verification evidence and the review record go into one PR comment, not into the description.
 

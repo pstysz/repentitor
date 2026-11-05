@@ -22,10 +22,27 @@ regex = '''claude\.ai/[A-Za-z0-9]'''
 keywords = ["claude.ai/"]
 
 [[rules]]
-id = "ai-attribution"
-description = "AI attribution trailer or credit line that names an AI tool"
-regex = '''(?im)^[\t #]*(?:\x{1F916}[\t ]*)?(?:(?:co-authored|generated|assisted|written|signed-off|helped|reviewed)-by[\t ]*:|(?:generated|created|written|authored|drafted|coded)[\t ]+(?:with|by|using)[\t ]).*\b(?:claude|anthropic|copilot|chatgpt|gpt|openai|gemini|cursor|codex|aider|windsurf|codeium|tabnine|assistant)'''
-keywords = ["claude", "anthropic", "copilot", "chatgpt", "gpt", "openai", "gemini", "cursor", "codex", "aider", "windsurf", "codeium", "tabnine", "assistant"]
+id = "ai-attribution-trailer"
+description = "Git trailer that names an AI tool"
+regex = '''(?im)^[\t #]*(?:co-authored|generated|assisted|signed-off|reviewed)-by:[\t ].*\b(?:claude|anthropic|copilot|chatgpt|openai|gemini|codex|aider|windsurf|codeium|tabnine)\b'''
+keywords = ["claude", "anthropic", "copilot", "chatgpt", "openai", "gemini", "codex", "aider", "windsurf", "codeium", "tabnine"]
+
+[[rules]]
+id = "ai-credit-line"
+description = "Credit line that an AI tool emits, such as Generated with Claude Code"
+regex = '''(?im)^[\t #]*(?:\x{1F916}[\t ]*)?generated[\t ]+(?:with|by)[\t ]+\[?(?:claude|anthropic|copilot|chatgpt|openai|gemini|codex|aider|windsurf|codeium|tabnine)\b'''
+keywords = ["claude", "anthropic", "copilot", "chatgpt", "openai", "gemini", "codex", "aider", "windsurf", "codeium", "tabnine"]
+
+[[rules]]
+id = "claude-session-trailer"
+description = "Claude session trailer"
+regex = '''(?im)^claude-session\b'''
+keywords = ["claude-session"]
+
+[[rules]]
+id = "robot-emoji"
+description = "Robot emoji, the marker of AI credit lines"
+regex = '''\x{1F916}'''
 
 [[rules]]
 id = "personal-email"

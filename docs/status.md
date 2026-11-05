@@ -20,3 +20,6 @@
   `AGENTS.md` drops the rules that the skill, the hooks and the path-scoped rules hold.
   Project permissions prompt only for outward, destructive and guardrail actions. The "Core logic" scope gains the repository tooling practices.
 - 2026-11-05: the `commit-msg` hook scans the whole message file. A scissors line no longer hides text.
+  In a fresh worktree the hook runs commitlint from the main checkout.
+  `.gitleaks.toml` holds every banned string. Its attribution rules match only tool-emitted trailers and credit lines.
+  `pre-push` blocks only pushes to `main`. The `commit-changes` skill checks the `docs/status.md` change before a PR.

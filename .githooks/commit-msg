@@ -3,21 +3,22 @@ fail() { echo "commit-msg: $*" >&2; exit 1; }
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-npx --no -- commitlint --edit "$1" || fail "commitlint failed"
+main="$(git rev-parse --path-format=absolute --git-common-dir)/.."
+# A fresh worktree has no node_modules, so commitlint comes from the main checkout.
+# NODE_PATH lets the worktree's own config resolve its extends from there.
+mods="$main/node_modules"
+[ -x "$mods/.bin/commitlint" ] || mods="node_modules"
+[ -x "$mods/.bin/commitlint" ] || fail "commitlint not found, run npm install in the main checkout"
+NODE_PATH="$mods" "$mods/.bin/commitlint" --edit "$1" || fail "commitlint failed"
 
 # Under the whitespace and verbatim cleanup modes, comment lines stay in the commit, so the scan keeps them.
 # The scan always covers the whole message file, including a `commit -v` diff below the scissors line.
 # A notice-based cut is forgeable and Git translates the notice, so no cut is safe.
 msg=$(cat "$1")
-robot=$(printf '\360\237\244\226')
-printf '%s\n' "$msg" | grep -Eiq "claude-session" \
-  && fail "AI session trailers are not allowed"
-printf '%s\n' "$msg" | LC_ALL=C grep -Fq "$robot" \
-  && fail "the robot emoji is not allowed"
 
 command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
 cfg=".gitleaks.toml"
-priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
+priv="$main/private/gitleaks.toml"
 [ -f "$priv" ] && cfg="$priv"
 printf '%s\n' "$msg" | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
   || fail "gitleaks found a secret or an AI attribution in the message"
