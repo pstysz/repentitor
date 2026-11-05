@@ -11,11 +11,13 @@ branch=$(git symbolic-ref --short -q HEAD)
 
 command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
 
-email=$(git config user.email)
-case "$email" in
-  *@users.noreply.github.com) ;;
-  *) fail "git user.email \"$email\" is not a users.noreply.github.com address" ;;
-esac
+for var in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  email=$(git var "$var" | sed -n 's/.*<\(.*\)>.*/\1/p')
+  case "$email" in
+    *@users.noreply.github.com) ;;
+    *) fail "$var email \"$email\" is not a users.noreply.github.com address" ;;
+  esac
+done
 
 names() { git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n'; }
 bad=$(names | grep -E '(^|/)private/' | head -n 1)

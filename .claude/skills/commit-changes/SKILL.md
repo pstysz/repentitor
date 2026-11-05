@@ -11,6 +11,8 @@ description: Use before writing a commit message, committing, opening or editing
 - The subject is imperative and lower case. commitlint checks the lengths.
 - The subject says what changes. The body says why.
 - Subagents never commit. An implementer brief drops the "Commit your work" step and asks for the changed files.
+- The main session commits after showing the diff.
+- Check `git diff --cached` before every commit.
 
 ## Pull requests
 

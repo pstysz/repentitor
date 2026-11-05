@@ -41,7 +41,8 @@ This is the only list of technologies in the repo. Each library is installed in 
 - Docs and comments describe the system factually. Use no promotional or author-referential language.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
 - ADRs follow [ADR 0001](docs/adr/0001-record-architecture-decisions.md) and `.claude/rules/docs.md`.
-- Work in stages from `docs/architecture.md`.
+- Work in stages from `docs/architecture.md`. One branch and one PR per stage. Plan first, then code.
+- Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 - A docs-only PR between stages is allowed. It needs its own issue.
 
 ## Main session

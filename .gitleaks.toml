@@ -23,9 +23,9 @@ keywords = ["claude.ai/"]
 
 [[rules]]
 id = "ai-attribution"
-description = "AI attribution trailer"
-regex = '''(?im)^[\t ]*(?:co-authored|generated|assisted)-by:.*(?:claude|anthropic|copilot|gpt)'''
-keywords = ["co-authored-by", "generated-by", "assisted-by"]
+description = "AI attribution trailer or credit line that names an AI tool"
+regex = '''(?im)^[\t #]*(?:\x{1F916}[\t ]*)?(?:(?:co-authored|generated|assisted|written|signed-off|helped|reviewed)-by[\t ]*:|(?:generated|created|written|authored|drafted|coded)[\t ]+(?:with|by|using)[\t ]).*\b(?:claude|anthropic|copilot|chatgpt|gpt|openai|gemini|cursor|codex|aider|windsurf|codeium|tabnine|assistant)'''
+keywords = ["claude", "anthropic", "copilot", "chatgpt", "gpt", "openai", "gemini", "cursor", "codex", "aider", "windsurf", "codeium", "tabnine", "assistant"]
 
 [[rules]]
 id = "personal-email"
