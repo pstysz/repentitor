@@ -296,7 +296,7 @@ The admin panel has a Health tab with own aggregated telemetry counters.
 There are no per-person event logs and no third-party analytics.
 Performance Monitoring measures load time and network calls, and loads only after the learner opts in.
 The only cookie is the reCAPTCHA cookie of App Check.
-ADR 0010 treats it as strictly necessary, pending issue #14.
+ADR 0010 treats it as strictly necessary, pending the cookie inventory in stage "App MVP".
 Logs stay in an EU bucket, with the retention of ADR 0011.
 
 ## Privacy
@@ -340,7 +340,7 @@ Code is under the MIT license.
 | [0007. Data model](adr/0007-data-model.md) | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
 | [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | every model limit and budget, service state, budget handler, model per task class |
 | [0009. Google Doc access](adr/0009-google-doc-access.md) | sync through the runtime service account, a one-time Picker check of a named permission, one Doc per account |
-| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending issue #14, Performance Monitoring after opt-in |
+| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | data locations, retention, export, one deletion function, named processors |
 
 ## Work plan
@@ -359,21 +359,15 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Goal: the owner prepares every account and check that later stages need.
 - Done: the Firebase project exists on Blaze.
   The `(default)` database is in `europe-west4`, Standard edition, and its free tier is confirmed.
+  The Docs API is enabled, and the runtime service account `doc-sync` exists.
+  Doc access: a service account with no project roles reads a Doc shared with it as a viewer.
+  It needs a token with the `documents.readonly` scope. The default `cloud-platform` scope gets HTTP 403.
+  Sharing settings: a named viewer share for the service account is enough. General access can stay "Restricted".
+  Free tier: Google sign-in is a Tier 1 Identity Platform provider, free up to 49,999 monthly active users.
 - Scope: budget alerts, the Anthropic key and its spend limit.
   Identity Platform, App Check, the domain, the Google Cloud budget topic and an EU log bucket.
   The Docs API, the runtime service account and Workload Identity Federation.
-- Open checks: [issue #14](https://github.com/pstysz/repentitor/issues/14) lists them and records each outcome.
-  Each check unblocks the following:
-  - Doc access and sharing settings: sync through the service account in the "Claude integration" stage.
-  - Silent failure: the sync alerts of the "Automation" stage.
-  - Free tier: sign-up in the "App MVP" stage.
-  - Maintenance flag: the hard stop of the "Platform" stage, per ADR 0008.
-  - Offline reconnect: progress queued offline lands while `serviceState` is set. It unblocks the hard stop of the "Platform" stage, per ADR 0008.
-  - Consent: the acceptance of ADR 0010, then App Check and Performance Monitoring in the "App MVP" stage.
-  - Doc link proof: the acceptance of ADR 0009, then the Doc link flow in the "Claude integration" stage.
 - Exit criteria: every account exists.
-  Each check in #14 has a recorded outcome before the stage it unblocks starts.
-  A failed check becomes an issue or an ADR revision.
 - Dependencies: none.
 - Deferred: none.
 
@@ -435,7 +429,9 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   PWA shell, offline cache, client error handler, performance monitoring and telemetry counters.
   Seeded content with a sync stub until the "Claude integration" stage.
   README screenshots and CI badge.
+  A cookie and storage inventory of a fresh browser profile with App Check and Performance Monitoring.
 - Exit criteria: the owner approved the mockups, and `DESIGN.md` exists.
+  The cookie inventory is recorded. It gates the acceptance of ADR 0010 and issue #15.
   A Playwright path takes a fresh account to a first exercise at phone width.
   Offline training queues writes that sync on reconnect.
   A component test shows a card reacting in under 100 ms. `/impeccable audit` ran once at the end.
@@ -473,9 +469,11 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   Profile-aware prompts as versioned files, the model split fallback and the import cap.
   A zod schema per model output. Golden tests on recorded responses.
   The Doc link flow of ADR 0009.
+  A Doc link proof with the Google Picker, including a Doc whose editors cannot share.
   Interactive features: level 2 hints, "ask Claude", sentence grading and word suggestions.
   The level suggestion. Per-user and global cost guards, the burst limit and model call logs.
 - Exit criteria: golden tests pass for each allowlisted model.
+  The Doc link proof passes. It gates the acceptance of the Picker check of ADR 0009.
   The CLI imports a synthetic source end to end. Only changed sections reach the model.
   Each interactive feature returns a schema-valid answer in an emulator test.
   The level suggestion never overwrites the learner's level.
@@ -490,7 +488,9 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Scope: scheduled sync per learner with the lease and the dead-letter path.
   The reports trigger. Reports that need a code fix become sanitized issues from `bug.md`.
   The Firestore backup schedule. Structured logs and email alerts.
+  A silent failure alert: a sync that reads nothing raises an alert.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
+  A sync that reads nothing raises an alert.
   A source that fails 3 runs in a row appears in the dead-letter list and leaves the schedule.
   A report gets a content patch, or a code-fix report lands in the approval queue.
   A restore test rebuilds progress from one scheduled backup.
@@ -507,6 +507,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   Full App Check, uptime check, maintenance mode, budget hard stop.
   The stage spec designs the items "Open until the Platform stage spec" of ADR 0008.
   It covers in-flight cost, the daily rebuild, the import pool, registration close and the import backlog.
+  A maintenance flag check on a scratch project, and offline progress landing while `serviceState` is set.
 - Exit criteria: every admin action writes an audit entry.
   Emulator tests cover each open cost accounting item of ADR 0008.
   A blocked user loses sessions but keeps data.

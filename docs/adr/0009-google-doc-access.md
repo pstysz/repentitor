@@ -21,6 +21,8 @@ Vendor facts that shape the options:
 - The `permissions` field of a file is returned only if the caller can share the file.
 - In My Drive a `writer` can share a file unless the file has `writersCanShare` set to `false`.
 - `sharingUser` names the user who shared the file with the caller.
+- A service account with no project roles reads a Doc shared with it as a viewer.
+  A token with only the default `cloud-platform` scope gets HTTP 403. The `documents.readonly` scope works.
 
 ## Options
 
@@ -65,6 +67,8 @@ Vendor facts that shape the options:
 Use Option 7.
 Sync reads the Doc through the runtime service account. The learner shares the Doc with it.
 Sync relies on this explicit share, not on link access. It keeps working if the tutor turns link access off.
+The minimum share is a named viewer share. General access can stay "Restricted".
+Sync requests the `documents.readonly` scope explicitly.
 At link time the learner picks the Doc once in the Google Picker with the `drive.file` scope.
 The client sends the Doc id and the short-lived Picker access token to a callable function.
 The function calls `permissions.list` with that token and then discards it.
@@ -80,8 +84,9 @@ An existing `docLinks` entry for another account rejects the link. One Doc links
 No user token is stored.
 The admin can unlink a Doc. This deletes the `docLinks` entry and the source, and writes an audit entry.
 
-Fallback: if Setup issue #14 shows the check cannot work, a link waits for admin approval.
-The function then writes a pending link, and the admin approves or rejects it.
+Fallback: the Doc link proof of stage "Claude integration" may show that the check cannot work.
+A link then waits for admin approval.
+The function writes a pending link, and the admin approves or rejects it.
 
 ## Consequences
 - Positive: no stored user token, and sync runs unattended.
@@ -91,7 +96,7 @@ The function then writes a pending link, and the admin approves or rejects it.
 - Negative: a link holder who adds their own email as an editor passes the check.
   This is accepted, because the notes do not justify more friction.
   The check assumes the Doc lets editors share.
-- Follow-up: Setup issue #14 verifies two items before the "Claude integration" stage.
+- Follow-up: the Doc link proof of stage "Claude integration" verifies two items.
   1. A `drive.file` token lets the function read the permissions and tell a named editor from link access.
   2. The Google account email matches the email the tutor added.
 

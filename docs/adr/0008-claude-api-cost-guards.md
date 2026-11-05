@@ -228,7 +228,7 @@ The admin changes the model per task class, and the change is logged in the audi
 - Negative: the model budget carries about 75 typical learners, or 13 at the per-user cap.
 - Follow-up: the "Data" stage adds `openReports` and `reportSeq` to the rules and the emulator tests.
 - Follow-up: an emulator test sets `serviceState` to `hardStop`. Model calls are refused and queued progress writes land.
-  Setup issue #14 records it before the "Platform" stage.
+  The "Platform" stage records it.
 
 ### Open until the Platform stage spec
 The "Platform" stage spec designs these items and tests them on the emulator.
