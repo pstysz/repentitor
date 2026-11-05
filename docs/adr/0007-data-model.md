@@ -145,12 +145,16 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 
 ### Invariants
 - Rules accept a learner create only when the path id equals `request.auth.uid`.
-- A learner touches only the learner fields of the draft spec.
+- A learner writes only learner fields: settings, push tokens, the profile, the report counters and own learning data.
+- Own learning data is review state, own words, stats, `schemaVersion` and `updatedAt`.
+- A learner never writes `consents` or `levelSuggestion`. It may only remove an `explanations` entry, with its word.
 - Learners read their own `users/{uid}`, `students/{uid}` tree and `usage/{uid}`, and `platform/config`.
 - Only the `admin` claim reads the rest of `platform/*` and `auditLog`. No client reads `docLinks`.
 - The admin panel reads `platform/*`, `auditLog` and single documents by path, never learner collections.
 - Consent entries are append-only. `levelSuggestion` never overwrites the learner's own level.
 - Progress and word page writes are field-path updates, never whole-document overwrites.
+- Rules cannot tell a field-path update from an overwrite of the same keys.
+- So the client write layer enforces it, and its unit test covers it.
 - One answer writes one progress document. Day counters are `increment()` writes. `activeDays` grows with `arrayUnion()`.
 - Lessons, progress documents and word pages carry a server `updatedAt`. A removed lesson stays as a tombstone with `deletedAt`.
 - Progress documents, word pages, stats months and the summary carry `schemaVersion`, as lessons do.
@@ -166,7 +170,10 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 ### Bounds
 Reference learners:
 - An active learner starts the app twice a day, answers 100 cards and makes 10 model calls.
-- A one-year learner has 100 lessons, 200 own words and 250 training days.
+- A new learner has the first import of 20 lessons and one month of training.
+- A one-year learner has 100 lessons, 200 own words in 12 pages and 250 training days.
+- A lesson is about 20 KB, and its progress document about 13.5 KB for 45 entries.
+- A session touches about 15 progress documents, which the next start reads again.
 
 - A delta start reads about 24 documents and 0.23 MB, whatever the history size.
 - An active learner causes about 96 reads a day, functions included. The free reads cover about 520 such learners.
@@ -183,15 +190,19 @@ Reference learners:
 - The per-learner JSON export stays only for data rights, see ADR 0011.
 
 ## Consequences
+- Positive: a start reads about 24 documents, whatever the history size.
 - Positive: two devices that answer different entries never overwrite each other.
 - Positive: offline training writes only own documents and needs no function.
+- Positive: `platform/*` stays function-only, and the admin panel runs no scan.
+- Positive: backups cost no reads, and PITR restores single documents to the minute.
 - Positive: no personal data in the repository, and the learner controls the level.
 - Negative: two answers to the same entry keep only the later arrival. The accepted loss is one review.
 - Negative: two offline devices that create report `r{n}` at once keep only the first to arrive.
 - Negative: an old build's merge write into a newer document is rejected, and that write is lost.
 - Negative: rules cannot tell an increment from a plain write, so a learner can inflate own stats.
-- Negative: answers synced after 7 days stay out of the platform totals.
+- Negative: platform totals lag by up to a day. Answers synced after 7 days stay out of them.
 - Negative: `platform/usage` takes two writes per interactive call and needs shards above one write per second.
+- Negative: restoring one learner needs a new database, a copy and a delete.
 - Negative: a wrong self-chosen level can weaken generated content.
 - Follow-up: the "Data" stage writes the rules, the index exemptions and the tests of the draft spec.
 

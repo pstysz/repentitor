@@ -378,7 +378,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   The test uses a synthetic legacy review-state fixture in `seed/`, in the shape of [legacy-app.md](legacy-app.md).
   Then answer checking, SRS, session mix and stats.
   The session mix follows the model-graded exercise rule of [Cost guards](#cost-guards).
-  `mergeProgress` and its test `packages/core/src/progress/merge.test.ts`, per ADR 0007.
+  `mergeProgress` per ADR 0007, and its test `packages/core/src/progress/merge.test.ts` with the cases in the [draft Data spec](superpowers/specs/2026-11-05-data-stage-draft.md#tests).
   Split, hash, the zod lesson schema and the `crossword` builder.
   Vitest and basic CI. `npm run check` runs Biome, typecheck and unit tests, identically in `pre-commit` and CI.
   CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks scans full history in CI.

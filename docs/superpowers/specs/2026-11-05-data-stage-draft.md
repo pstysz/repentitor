@@ -9,7 +9,8 @@ Vendor facts without a source here come from the sources of ADR 0007.
 ## Paths
 
 - Platform collections hang under fixed documents, because a document path has an even number of segments.
-- The paths from `progress` down sit under `students/{uid}`.
+- In the field table, the rows from `sources` to `reports` are subcollections of `students/{uid}`.
+- Every other row of the field table is a full path from the database root.
 - The limit check reads one `usage/{uid}` document. A closed month moves to `months/{YYYY-MM}`.
 - The `docLinks` key is a hash of the Doc id, so a transaction finds the entry by Doc id.
 - The hash gives a fixed key, not secrecy. The raw id stays in the source document.
@@ -137,22 +138,18 @@ The totals are the bounds of ADR 0007. This section holds their inputs.
 
 The prices are in the [Context of ADR 0007](../../adr/0007-data-model.md#context).
 
-Reference learner details:
-- A new learner has the first import of 20 lessons and one month of training.
-- The own words of a one-year learner fill 12 pages.
-- A lesson is about 20 KB, and its progress document about 13.5 KB for 45 entries.
-- A session touches about 15 progress documents, which the next start reads again.
+The reference learners are in the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds).
 
 Full starts, for comparison with the delta start bounds of ADR 0007:
 
 | Per active learner | Full start, new | Full start, one year |
 |---|---|---|
 | Documents per start | 48 | 219 |
-| Bytes per start | 0.7 MB | [option 4](../../adr/0007-data-model.md#option-4-a-full-read-of-every-collection-at-each-start) |
+| Bytes per start | 0.7 MB | 3.5 MB |
 | Reads a day, functions included | 144 | 486 |
 | Learners within the free reads a day | 347 | 102 |
 | Egress a month | 40 MiB | 200 MiB |
-| Learners within the free egress a month | 256 | [option 4](../../adr/0007-data-model.md#option-4-a-full-read-of-every-collection-at-each-start) |
+| Learners within the free egress a month | 256 | 51 |
 
 Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
@@ -216,6 +213,7 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 ## Tests
 
 - The unit test `packages/core/src/progress/merge.test.ts` covers the same-entry conflict and disjoint entries.
+- A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
 - The stage writes the rules, the index exemptions and these tests.

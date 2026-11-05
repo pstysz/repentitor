@@ -9,13 +9,17 @@ paths:
 - `docs/superpowers/specs/2026-11-05-data-stage-draft.md` holds the fields per document and the write mechanisms.
 - Content and user data share one key, the account uid. Rules compare the path id with `request.auth.uid`.
 - Learner writes touch only the learner fields of the draft spec. Function-written fields such as `consents` and `levelSuggestion` stay valid.
-- The onboarding create holds no `consents` and no `levelSuggestion`. The consent callable runs after that batch is committed.
+- The learner may remove an `explanations` entry of a word page only together with its word.
+- The onboarding create sets `openReports` and `reportSeq` to 0 and holds no `consents` and no `levelSuggestion`.
+- The consent callable runs after the onboarding batch is committed, never before it.
 - Only functions write content: `sources`, `lessons` and `explanations` in word pages. A removed lesson stays as a tombstone.
 - Progress and word page writes are field-path updates, never whole-document overwrites. `updatedAt` equals `request.time`.
 - Stats months take increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
 - A write never lowers `schemaVersion`.
 - The learner creates a report with status `open`. Only functions update it.
-- Report counters follow ADR 0008: `reportSeq` and `openReports` rise by 1 together, with the new report `r{new reportSeq}`.
+- A report create needs `reportSeq` +1 and `openReports` +1 on `students/{uid}` in the same batch, per ADR 0008.
+- The report id must equal `r{new reportSeq}`.
+- The learner changes the two counters only together, and only when report `r{new reportSeq}` is new in that batch.
 - The new `openReports` stays within the cap of ADR 0008.
 - One batch creates at most one report. `reportSeq` only grows. Functions lower `openReports` and never touch `reportSeq`.
 - No legacy `srs`, `hard`, `days` or `meta` collections. Hard flags live in entry states, day counters in `stats` months.
