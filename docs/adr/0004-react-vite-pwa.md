@@ -3,7 +3,7 @@
 ## Status
 Accepted
 
-Date: 2026-11-04
+Date: 2026-11-05
 
 ## Context
 One codebase must serve the browser, Android and iOS.
@@ -35,7 +35,6 @@ The legacy views are string templates that do not map to components.
 Use React with Vite and `vite-plugin-pwa`.
 Use no state library, no chart library and no component kit.
 Draw charts as own SVG, as the legacy app does.
-Use the Firestore persistent local cache with the multi-tab manager.
 
 ## Consequences
 - Positive: one PWA covers all three platforms.

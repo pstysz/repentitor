@@ -1,5 +1,7 @@
 # Development harness design
 
+Historical design record. Current decisions live in `docs/architecture.md` and `docs/adr/`. ADR numbers here predate the 2026-11-05 renumbering.
+
 Started 2026-11-03. Revision 5, 2026-11-04. Status: implemented on `chore/harness-setup`, effective on merge. Five
 independent reviews shaped it. The product model design, `2026-11-04-product-model-design.md`,
 revises Part C and the stages.

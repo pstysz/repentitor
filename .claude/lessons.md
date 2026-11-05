@@ -24,3 +24,11 @@ Corrections from the owner, one pattern per entry. Read at session start.
   text. Only UI locale catalogs hold other languages, plus the legacy `app/index.html` until Cutover.
 - A GitHub PR keeps every branch commit forever, even after a squash merge. Scrub private data
   from the branch history before the PR opens, not only from the final tree.
+- A missing file is not a done removal. Before acting on a removal, check the item's trigger in
+  its index and look for the file.
+- Match security effort to the sensitivity of the data. Ask before adding friction or mechanism
+  for a threat the owner may not consider worth it.
+- Confirm who the users are and where they live before any choice that depends on it, such as a
+  region or latency budget.
+- When vendor documents conflict, check the live account before acting. The Firestore free tier
+  goes to the first database in a project, which only the `freeTier` field showed.

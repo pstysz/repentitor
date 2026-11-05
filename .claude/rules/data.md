@@ -5,11 +5,27 @@ paths:
   - "tools/**"
 ---
 
-- `users/{uid}` holds account settings only, written by its owner.
-- Learning data lives under `students/{uid}`. The profile, progress, `words`, `hard`, `days` and `meta` are written by the owner.
-- `sources` and `lessons` under `students/{uid}` are written by functions only.
-- Reports under `students/{uid}/reports` are created by the learner and updated by functions.
+- ADR 0007 holds the layout. Use only its paths.
 - Content and user data share one key, the account uid. Rules compare the path id with `request.auth.uid`.
-- `usage`, `platform` and `auditLog` are written by functions only.
+- The owner creates `users/{uid}` and `students/{uid}` at onboarding. `openReports` and `reportSeq` start at 0. The create holds no `levelSuggestion` and no `consents`.
+- Each owner-written document accepts only its owner fields in ADR 0007. Rules reject any other field.
+- `users/{uid}` holds settings and push tokens, written by its owner. Only a function writes `consents`.
+- The owner writes the profile in `students/{uid}`. Only a function writes `levelSuggestion`.
+- A report create needs `reportSeq` +1 and `openReports` +1 on `students/{uid}` in the same batch.
+- The report id must equal `r{new reportSeq}`, and the new `openReports` must be at most the cap of ADR 0008.
+- The owner changes `openReports` and `reportSeq` only together, and only when the report `r{new reportSeq}` is new in that batch.
+- `reportSeq` only grows. Functions lower `openReports` and never touch `reportSeq`.
+- The owner writes `progress/{lessonId}` and `words/{pageId}` under `students/{uid}` with field-path writes, never whole-document overwrites.
+- Progress writes may change only `items`, `exercises`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
+- Word page writes may change only `words`, `items`, `explanations`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
+- A write never lowers `schemaVersion`. The new value is at least the stored one.
+- The owner writes `stats/{YYYY-MM}` with increments and `arrayUnion()`. `stats/summary` is a cache, and the last write wins.
+- No legacy `srs`, `hard`, `days` or `meta` collections. Hard flags live in entry states, day counters in `stats` months.
+- `sources` and `lessons` under `students/{uid}` are written by functions only. A removed lesson stays as a tombstone.
+- Reports under `students/{uid}/reports` are created by the learner with status `open` and updated only by functions. One batch creates at most one report.
+- `usage/{uid}`, `docLinks`, `platform/*` and `auditLog` are written by functions only. A learner never writes `platform/*`.
+- The budget handler raises `platform/config.serviceState`. Every other `platform/config` change goes through an admin function.
+- `docLinks/{hash}` is a global uniqueness index: one Google Doc, one account. Only a function writes it, inside a transaction.
+- The admin panel reads `platform/admin/*` mirrors and single documents. No collection-group query over learners.
 - Admin actions go only through functions that check the `admin` claim.
 - Cover every rules change with emulator tests.
