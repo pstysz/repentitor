@@ -9,7 +9,7 @@ Date: 2026-11-05
 The legacy sync is a scheduled Claude job that edits data directly.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
-The Setup checks of issue #14, listed in [Stage 0: Setup](../architecture.md#stage-0-setup), bear on this design.
+The Setup checks recorded in [Stage 0: Setup](../architecture.md#stage-0-setup) bear on this design.
 
 ## Options
 
