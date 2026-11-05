@@ -192,7 +192,8 @@ sequenceDiagram
 ## Data model
 
 The app uses the `(default)` Firestore database.
-[ADR 0007](adr/0007-data-model.md) holds the rationale, the write rules, the read budget and the backup numbers.
+[ADR 0007](adr/0007-data-model.md) holds the rationale, the invariants, the budgets and the backup numbers.
+The [draft Data spec](superpowers/specs/2026-11-05-data-stage-draft.md) holds the field rules and the mechanisms.
 
 | Path | Holds | Written by |
 |---|---|---|
@@ -216,7 +217,7 @@ The app uses the `(default)` Firestore database.
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | functions |
 | `auditLog/{id}` | admin actions, with the `subjectUid` of the account acted on | functions |
 
-Onboarding creates `users/{uid}` and `students/{uid}` for the new account, see ADR 0007.
+Onboarding creates `users/{uid}` and `students/{uid}` for the new account, see the [draft Data spec](superpowers/specs/2026-11-05-data-stage-draft.md#onboarding-and-consent).
 A start renders from the local cache.
 It then reads only the lessons, progress documents and word pages changed since the last sync.
 The app keeps no listener on lessons or progress.
@@ -228,7 +229,7 @@ The admin panel reads `platform/*` mirrors and never scans learner collections.
 
 ## Offline
 
-The database client uses a persistent local cache with the multi-tab manager, see ADR 0007.
+The database client uses a persistent local cache with the multi-tab manager, see the [draft Data spec](superpowers/specs/2026-11-05-data-stage-draft.md#offline-cache).
 Lessons, training and progress writes work offline.
 Writes queue and sync on reconnect.
 These features need a connection: level 2 hints, "ask Claude", sentence grading, sync, level suggestion and own-word explanations.
@@ -419,7 +420,8 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 ### Stage 3: Data
 
 - Goal: the database model and rules for many learners, proven on the emulator.
-- Scope: the data model with per-lesson progress.
+- Scope: the data model with per-lesson progress, per [ADR 0007](adr/0007-data-model.md).
+  The stage spec starts from the [draft Data spec](superpowers/specs/2026-11-05-data-stage-draft.md).
   Rules for many learners and the `admin` claim, with emulator tests.
   A trial import of real lessons into the emulator, see [migration.md](migration.md).
   A JSON export script. Onboarding creates the content space keyed by the uid.

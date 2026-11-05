@@ -149,7 +149,7 @@ They sit in the `current` block of `usage/{uid}`.
 The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
 The actual cost is the token usage of the response times the same prices.
 Each transaction reads and writes `usage/{uid}` and `platform/usage`.
-So an interactive call costs 4 reads and 4 writes, as ADR 0007 counts.
+So an interactive call costs 4 reads and 4 writes, as the [draft Data spec](../superpowers/specs/2026-11-05-data-stage-draft.md#budget-arithmetic) counts.
 A reservation not settled within the call timeout counts as stale.
 The next guard check of that learner or the daily sum releases it.
 A released reservation records no cost. The console spend limit covers that gap.
