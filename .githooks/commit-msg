@@ -6,8 +6,14 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 npx --no -- commitlint --edit "$1" || fail "commitlint failed"
 
 # Under the whitespace and verbatim cleanup modes, comment lines stay in the commit, so the scan keeps them.
-# Git always drops the diff below the scissors line of `commit -v`, so the scan stops there.
-msg=$(sed '/^# -\{24\} >8 -\{24\}$/,$d' "$1")
+# Git drops the diff below the scissors line of `commit -v`. The cut applies only when Git's own
+# notice follows that line, so a scissors line typed into a message cannot hide text from the scan.
+scissors='^# -\{24\} >8 -\{24\}$'
+if sed -n "/$scissors/{n;p;q;}" "$1" | grep -q '^# Do not modify or remove the line above\.$'; then
+  msg=$(sed "/$scissors/,\$d" "$1")
+else
+  msg=$(cat "$1")
+fi
 robot=$(printf '\360\237\244\226')
 printf '%s\n' "$msg" | grep -Eiq "claude-session" \
   && fail "AI session trailers are not allowed"
