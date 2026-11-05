@@ -3,15 +3,13 @@
 ## Status
 Accepted
 
-Date: 2026-11-04
+Date: 2026-11-05
 
 ## Context
 The legacy sync is a scheduled Claude job that edits data directly.
-This ADR supersedes the earlier decision to sync lessons with a scheduled Claude agent job.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
-Four checks stay open for the Setup stage.
-They are the Doc sharing settings, the real Doc export format, the silent-failure alert and the learner-shared Doc read test.
+The Setup checks of issue #14, listed in [Stage 0: Setup](../architecture.md#stage-0-setup), bear on this design.
 
 ## Options
 
@@ -32,13 +30,14 @@ They are the Doc sharing settings, the real Doc export format, the silent-failur
 
 ## Decision
 Use option 2 with structured outputs (`output_config.format` with a JSON schema).
+A scheduled check runs every 6 hours. The "Refresh" button starts a sync on demand.
 The input is a versioned prompt, the learner profile, the section text and the previous JSON.
 The previous JSON keeps item ids stable.
 Output is schema-validated before any write.
-The first import is limited by the import cap in ADR 0012.
+The first import is limited by the import cap in ADR 0008.
 A model split marks boundaries when headings are missing and is stored for reuse.
 Profile changes do not regenerate existing lessons.
-The model for each task class is set in ADR 0012.
+The model for each task class is set in ADR 0008.
 
 ## Consequences
 - Positive: each step is testable and the prompt is versioned.
