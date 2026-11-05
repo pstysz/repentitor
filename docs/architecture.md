@@ -8,17 +8,20 @@ One operator runs the platform and pays for the model.
 The app is a PWA on a managed backend.
 Only server functions call the model.
 This file describes the current shape and the work plan.
-ADRs in `docs/adr/` hold the rationale and every limit and budget.
+ADRs in `docs/adr/` hold the decisions that are hard to reverse, with their rationale and numbers.
+This file holds the other decisions, each with its reason.
 The legacy app keeps running until the "Cutover" stage, see [legacy-app.md](legacy-app.md) and [migration.md](migration.md).
 
 ## Roles
 
 | Role | Who | How the role is granted |
 |---|---|---|
-| Learner | anyone who signs up | self sign-up, see ADR 0007 |
-| Admin | the operator | an `admin` custom claim set once by a script in `tools/`, see ADR 0007 |
+| Learner | anyone who signs up | self sign-up, see ADR 0006 |
+| Admin | the operator | an `admin` custom claim set once by a script in `tools/`, see ADR 0006 |
 
 The operator also trains as a learner on the same account.
+Admin access has a recovery path: a second admin account, or a script in `tools/` that sets the claim.
+The script never uses a key file.
 
 ## Non-functional requirements
 
@@ -30,7 +33,7 @@ The operator also trains as a learner on the same account.
 - Accessibility basics: keyboard use, labels and contrast. The "Delivery" stage checks them with axe.
 - Availability is best effort. There is no on-call.
 - Data loss tolerance is at most one day of progress.
-- Where each kind of data is stored and processed is set out in ADR 0019.
+- Where each kind of data is stored and processed is set out in ADR 0011.
 
 ## System context
 
@@ -66,12 +69,13 @@ C4Container
     System_Ext(fcm, "Firebase Cloud Messaging")
     System_Boundary(rep, "RepENtitor") {
         Container(pwa, "PWA", "React, Vite, vite-plugin-pwa, packages/core, on Firebase Hosting", "Training, profile, progress and admin views. Performance Monitoring")
-        Container(auth, "Firebase Auth", "Identity Platform", "Email and Google sign-in, admin claim")
+        Container(auth, "Firebase Auth", "Identity Platform", "Google sign-in, admin claim")
         Container(appcheck, "App Check", "Firebase", "Attests requests from the app")
-        ContainerDb(db, "Firestore", "Document database", "Profiles, progress, content, usage, platform config, counters")
+        ContainerDb(db, "Firestore", "Document database", "Profiles, progress, content, usage, platform config, counters. Daily backups and PITR")
         Container(fn, "Cloud Functions", "TypeScript, packages/core", "Callable, scheduled, trigger and blocking functions")
-        ContainerDb(backup, "Cloud Storage", "Bucket in the database region", "Daily JSON export")
         Container(budget, "Budget Pub/Sub topic", "Google Cloud Billing", "Budget threshold messages")
+        Container(sched, "Cloud Scheduler", "Google Cloud", "Jobs of the scheduled functions")
+        Container(tasks, "Cloud Tasks", "Google Cloud", "Delayed second pass of an account deletion")
         Container(secrets, "Secret Manager", "Google Cloud", "Model API key")
         Container(ops, "Cloud Logging, Error Reporting, Cloud Monitoring", "Google Cloud", "Logs, error groups, alerts, uptime check")
     }
@@ -79,31 +83,57 @@ C4Container
     Rel(admin, pwa, "Uses the admin views", "HTTPS")
     Rel(pwa, auth, "Signs in")
     Rel(pwa, appcheck, "Gets tokens")
-    Rel(pwa, db, "Reads content, writes own profile and progress, creates reports", "SDK with local cache")
+    Rel(pwa, db, "Reads content, writes own settings, profile, progress and stats, creates reports", "SDK with local cache")
     Rel(pwa, fn, "Model features, admin actions, client errors", "Callable")
     Rel(auth, fn, "beforeUserCreated", "Blocking function")
     Rel(fn, auth, "Blocks and deletes users, sets claims", "Admin SDK")
     Rel(budget, fn, "Triggers maintenance mode and the hard stop", "Pub/Sub")
-    Rel(fn, db, "Writes content, usage, counters, audit log", "Admin SDK")
+    Rel(sched, fn, "Runs sync, reminders, the daily sum and report retries")
+    Rel(fn, sched, "Pauses and resumes jobs")
+    Rel(fn, tasks, "Enqueues the second deletion pass")
+    Rel(tasks, fn, "Runs the second deletion pass")
+    Rel(fn, db, "Writes content, usage, platform aggregates, admin mirrors, audit log", "Admin SDK")
     Rel(fn, secrets, "Reads the key")
     Rel(fn, anthropic, "Messages API with structured outputs")
     Rel(fn, docs, "Fetches shared Docs", "Docs API")
     Rel(fn, fcm, "Sends reminders")
-    Rel(fn, backup, "Writes the export")
     Rel(fn, github, "Creates approved issues")
     Rel(fn, ops, "Structured logs and errors")
 ```
 
 ## Data flow
 
-- Sync: a schedule or the "Refresh" button starts it per learner. See ADR 0005 and ADR 0006.
+- Sync: a schedule or the "Refresh" button starts it per learner, see ADR 0005.
 - Core code splits the source into sections and hashes each one.
 - Only new or changed sections go to the model. Output passes a schema check before any write.
 - Training: the client checks answers with core code and writes its own progress.
-- Reports: the learner creates a report document. A trigger applies a model patch to the content.
-- A report that needs code waits for admin approval before it becomes an issue, see ADR 0016.
+- Reports: the learner creates a report document. A trigger applies a model patch to the content, see [Error reports](#error-reports).
 - Reminders: a scheduled function sends push at the learner's time and days.
 - Admin actions run through functions and write the audit log.
+
+### Lesson sources
+A source port turns every input into a common `SourceDocument`.
+Pull adapters fetch on a schedule. Push adapters receive a file or text.
+Only the Google Docs adapter ships in the first version.
+Word upload and pasted text become new adapters with no pipeline change.
+Splitting is a strategy per source. The first one uses the headings `# Lesson N` and `# HOMEWORK N`.
+Without those headings, one model call marks the boundaries. The split is stored and reused by later syncs.
+A learner has one source in the first version. The data model allows more.
+
+### Sync runs
+A run takes a lease `{runId, at}` on the source document in a transaction.
+A second run exits while the lease is held, so two runs never write the same lessons.
+A lease older than the function timeout counts as free, so a crashed run does not block sync.
+A failed run records the error in the source and in `platform/admin/syncFailures/{uid}`.
+After 3 failed runs in a row, the source leaves the schedule.
+That mirror is the dead-letter list. The admin panel shows it.
+The learner's "Refresh" or an admin retry returns the source to the schedule.
+The next successful run removes the mirror entry.
+
+### Prompt versions
+Prompts are versioned files. Each lesson records the prompt version that produced it.
+A prompt change applies to new and changed sections only.
+Existing lessons are regenerated only when the admin triggers it, within the cost guards.
 
 ### Sync of a changed section
 
@@ -117,6 +147,7 @@ sequenceDiagram
     participant A as Anthropic API
     participant DB as Firestore
     S->>F: Run sync for one learner
+    F->>DB: Take the lease on the source
     F->>DB: Read source, stored hashes and profile
     F->>D: Fetch the document
     D-->>F: Document
@@ -136,6 +167,7 @@ sequenceDiagram
             F->>DB: Record a sync failure
         end
     end
+    F->>DB: Release the lease
 ```
 
 ### One answered card
@@ -150,8 +182,8 @@ sequenceDiagram
     U->>P: Submit an answer
     P->>C: Check the answer and update the review state
     C-->>P: Verdict and next due date
-    P->>L: Write the lesson progress and the daily log
-    L-->>P: Listener update with the local write
+    P->>L: Write the entry state and queue the day counters
+    L-->>P: Local write accepted
     P-->>U: Show the verdict
     Note over L,DB: Writes queue while offline
     L->>DB: Sync the writes
@@ -159,186 +191,271 @@ sequenceDiagram
 
 ## Data model
 
+The app uses the `(default)` Firestore database.
+[ADR 0007](adr/0007-data-model.md) holds the rationale, the write rules, the read budget and the backup numbers.
+
 | Path | Holds | Written by |
 |---|---|---|
-| `users/{uid}` | account settings: UI language, timezone, reminder time and days, push tokens | the owner of the account |
-| `students/{uid}` | learner profile: display name, origin, native language, CEFR level, interests | the owner of the account |
-| `students/{uid}/sources/{sourceId}` | lesson source link and sync state | functions |
-| `students/{uid}/lessons/{lessonId}` | lesson content | functions |
-| `students/{uid}/progress/{lessonId}` | review state of one lesson | the owner of the account |
-| `students/{uid}/words`, `hard`, `days`, `meta` | as in the legacy app | the owner of the account |
-| `students/{uid}/reports/{id}` | error reports | learner creates, functions update |
-| `usage/{uid}/...` | model requests and cost counters | functions |
-| `platform/config` | registration switch, model switch, limits, model per task class, model prices | admin through a function |
-| `platform/stats/...` | aggregated counters | functions |
-| `auditLog/{id}` | admin actions | functions |
+| `users/{uid}` | account settings: UI language, timezone, reminder time and days. Push tokens and consent entries | the owner. Functions write consent entries and remove rejected push tokens |
+| `students/{uid}` | learner profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | the owner. Functions write `levelSuggestion`. The owner raises `openReports` and `reportSeq` only by +1, in the batch that creates one report |
+| `students/{uid}/sources/{sourceId}` | Doc link, section hashes, sync state and lease | functions |
+| `students/{uid}/lessons/{lessonId}` | lesson content, explanations of hard items, tombstone of a removed lesson | functions |
+| `students/{uid}/progress/{lessonId}` | review state of the items and exercises of one lesson | the owner, field paths only |
+| `students/{uid}/words/{pageId}` | a capped page of own words of one month, with their review state and explanations | the owner, field paths only. Functions write explanations |
+| `students/{uid}/stats/{YYYY-MM}` | day counters of one month | the owner, increments |
+| `students/{uid}/stats/summary` | cache of streak, last day, due and hard counts, recomputed at each start | the owner, last write wins |
+| `students/{uid}/reports/r{reportSeq}` | error reports | learner creates, functions update |
+| `docLinks/{sha256(docId)}` | one Doc, one account | functions, in a transaction |
+| `usage/{uid}` | limit override, requests and cost of the current month and day | functions |
+| `usage/{uid}/months/{YYYY-MM}` | closed months | functions |
+| `platform/config` | `serviceState`, switches, limits, model per task class, model prices, policy and terms versions | functions. The budget handler raises `serviceState`. Other changes go only through admin functions |
+| `platform/usage` | global cost, cost of deleted accounts, import pool and sign-ups of the current month | functions |
+| `platform/usage/months/{YYYY-MM}` | closed months | functions |
+| `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | a scheduled function |
+| `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports that are not final, with the `uid` | functions |
+| `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | functions |
+| `auditLog/{id}` | admin actions, with the `subjectUid` of the account acted on | functions |
 
 Onboarding creates `users/{uid}` and `students/{uid}` for the new account, see ADR 0007.
-A load reads the settings, the profile, the lesson list and the per-lesson progress documents.
-That is tens of reads, not hundreds, see ADR 0008.
-One answered card writes one progress document and one daily log document.
-The free read quota is per project, see ADR 0008.
-The read budget is `reads per load × loads per day × learners < daily free read quota`.
-Functions keep aggregated counters for stats and telemetry.
-The admin panel never scans user documents.
+A start renders from the local cache.
+It then reads only the lessons, progress documents and word pages changed since the last sync.
+The app keeps no listener on lessons or progress.
+One answered card writes one progress document with field-path writes.
+Day counters are increments that the app flushes in batches.
+The app increments activity counters only in the learner's own `stats` documents.
+A scheduled function sums them daily into `platform/stats`. A learner never writes `platform/*`.
+The admin panel reads `platform/*` mirrors and never scans learner collections.
 
 ## Offline
 
-The database client uses a persistent local cache with the multi-tab manager, see ADR 0004.
+The database client uses a persistent local cache with the multi-tab manager, see ADR 0007.
 Lessons, training and progress writes work offline.
 Writes queue and sync on reconnect.
-These features need a connection: level 2 hints, "ask Claude", sentence grading, sync and level suggestion.
+These features need a connection: level 2 hints, "ask Claude", sentence grading, sync, level suggestion and own-word explanations.
 The UI says when a feature is unavailable offline.
 
 ## Backup and export
 
-Lesson content can be rebuilt from the source document.
-Progress cannot, so backups protect progress.
-A daily scheduled function writes one JSON export to a storage bucket in the same region.
-The in-app export gives each learner all own data as JSON, see ADR 0019.
+Lesson content can be rebuilt from the source document only at model cost.
+Progress cannot be rebuilt.
+Scheduled backups and point-in-time recovery protect the whole database, see ADR 0007.
+The in-app export gives each learner all own data as JSON for data rights, see ADR 0011.
 
 ## Cost guards
 
 The operator's model key is the only key. It lives in a secret store.
 Every model call goes through a function that checks the limits first and records the cost after.
-Guards act per user, globally, on new accounts and on the cloud bill.
-Over a limit, model features turn off and training on existing exercises continues.
-A cloud budget message turns on maintenance mode and later a hard stop.
-Billing stays attached, and one switch restores service.
+Guards act per user and per minute, globally, on new accounts and on the cloud bill.
+Over a limit, or while `serviceState` is not `normal`, model features turn off.
+Exercises whose grading needs the model, such as `translate`, then leave the session mix.
+Training on the other exercises continues.
+A cloud budget message raises `platform/config.serviceState`, see ADR 0008.
 The function picks the model per task class from an allowlist.
 The client never sends a model id.
-Every limit, budget, threshold and default model is in ADR 0012.
+Every limit, budget, threshold and default model is in ADR 0008.
+
+## Error reports
+
+A learner reports a wrong exercise or a bug as a document in `students/{uid}/reports`.
+A Firestore trigger processes it.
+The model returns a schema-validated patch, and the trigger applies it to the learner's content.
+The patch runs the cost guard like any model call, see ADR 0008.
+The number of open reports per learner is capped, counted in `openReports`. The cap is in ADR 0008.
+A report that needs code goes to an admin approval queue.
+The admin creates a GitHub issue from `bug.md` or rejects the report.
+The issue carries only lesson and item ids, the category and the exercise type.
+It never carries a uid or any personal data.
+Reason: the repository is public, so automatic issues would invite spam and expose learners.
+
+## UI languages
+
+Every user-visible text lives in one catalog file per language in the repository.
+The first catalogs are `en` and `pl`.
+They cover labels, buttons, tooltips, accessibility labels, error messages and push texts.
+Components reference keys only.
+The build discovers the catalogs, so a new language is one catalog file in a pull request.
+Messages use ICU MessageFormat, which handles plural forms such as the four Polish categories.
+A missing key falls back to the `en` text.
+CI fails when a catalog lacks a key of `en` or a message does not parse.
+Dates and numbers use the browser's `Intl` formatting.
+The UI language follows the browser, and the account settings override it.
+Catalogs are not uploaded at runtime, because translations must pass review and CI.
+Explanations use the profile's native language, which can be any language the model supports.
+The target language is English only.
 
 ## Observability
 
 Functions write structured JSON logs with ids only.
-Error grouping covers functions and the client.
-A global client handler sends errors to a function behind app attestation and a rate limit.
-Every model call logs the model, tokens, duration, cost and schema result.
-Client performance monitoring measures load time and network calls.
-Email alerts fire on the function error rate and on sync failures for many learners.
-They also fire on schema validation failures, model API errors and rate limits.
+Error Reporting groups the errors of functions and of the client.
+A global client handler sends errors to a function behind App Check and a rate limit.
+Every model call writes one log line with the model, tokens, duration, cost and schema result.
+Cloud Monitoring sends email alerts on the function error rate and on sync failures for many learners.
+Alerts also fire on schema validation failures, model API errors and rate limits.
 A failed uptime check of `<APP_DOMAIN>` and the budget thresholds alert too.
-The admin panel has a Health tab and shows aggregated telemetry counters.
-There are no per-person event logs, no cookies and no third-party analytics.
-See ADR 0018.
+The admin panel has a Health tab with own aggregated telemetry counters.
+There are no per-person event logs and no third-party analytics.
+Performance Monitoring measures load time and network calls, and loads only after the learner opts in.
+The only cookie is the reCAPTCHA cookie of App Check.
+ADR 0010 treats it as strictly necessary, pending issue #14.
+Logs stay in an EU bucket, with the retention of ADR 0011.
 
 ## Privacy
 
 The operator is the data controller.
 The app publishes a privacy policy and terms.
-ADR 0019 sets out where each kind of data is stored and processed.
+ADR 0011 sets out where each kind of data is stored and processed.
 Lesson notes and profile fields go to the model provider, which the privacy policy names as a processor.
 A learner can export all own data and delete the account.
-Deletion removes the account's documents in every collection.
+One callable function deletes an account, for the learner and for the admin, see ADR 0011.
+Deletion removes the account's documents in every collection. Audit entries stay without the account's uid.
 Logs, issues and commits never carry names, emails, profile values or lesson text.
 The repository holds synthetic fixtures only.
-The minimum age and the remaining data rights are in ADR 0019.
+The minimum age and the remaining data rights are in ADR 0011.
+
+## Repository and delivery
+
+npm workspaces hold `packages/core`, `app` and `functions`, because npm needs no extra tool.
+Most tests live in `packages/core`, because pure logic gives fast and stable feedback.
+One rules test file runs on the emulator. A few component tests and two or three Playwright smoke paths cover the UI.
+UI coverage is thin by design.
+Biome lints and formats.
+CI deploys through Workload Identity Federation with no JSON key, so no long-lived secret exists.
+Pull requests squash-merge with Conventional Commit titles, which commitlint checks.
+release-please writes the changelog and tags one version for the whole repository.
+gitleaks and commitlint run locally and in CI. Dependabot groups updates weekly.
+The Impeccable plugin is pinned by commit SHA, because a tag can be moved upstream.
+The development workflow and its rules live in [AGENTS.md](../AGENTS.md).
+Code is under the MIT license.
 
 ## Decisions
 
 | ADR | Decision |
 |---|---|
-| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | one immutable ADR per decision, replaced only by a superseding ADR |
-| [0002. Firestore location](adr/0002-firestore-location.md) | one EU region for the database, functions in the same region |
+| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | an ADR only for a decision that is hard to reverse, revisable until the first code, then superseded only |
+| [0002. Database and functions location](adr/0002-firestore-location.md) | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
 | [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | hosting, database, auth and functions on the pay-as-you-go plan |
 | [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | one PWA for browser, Android and iOS, views rewritten, core logic ported |
-| [0005. Lesson pipeline as code plus the Claude API](adr/0005-lesson-pipeline-code-and-claude-api.md) | split and hash in code, one structured model call per changed section |
-| [0006. Lesson sources and splitting](adr/0006-lesson-sources-and-splitting.md) | a source port with adapters, heading split first, stored model split as fallback |
-| [0007. Auth: open sign-up and an admin claim](adr/0007-auth-open-signup-and-admin.md) | email or Google sign-up, verified email, an `admin` claim, a blocking registration switch |
-| [0008. Progress per lesson](adr/0008-progress-per-lesson.md) | one progress document per lesson |
-| [0009. Repo, tests and CI](adr/0009-repo-tests-ci.md) | npm workspaces, most tests in core, keyless CI deploys |
-| [0010. Delivery and release](adr/0010-delivery-and-release.md) | squash merge with Conventional titles, release-please, secret and message checks |
-| [0011. Migration: dual run and rollback](adr/0011-migration-dual-run-rollback.md) | a dual run with a success criterion, a rollback and an idempotent import |
-| [0012. Claude API and cost guards](adr/0012-claude-api-cost-guards.md) | every limit and budget, maintenance mode, hard stop, model per task class |
-| [0013. Agent-driven workflow](adr/0013-agent-driven-workflow.md) | spec, plan, worktree, TDD, review and PR with owner approval gates |
-| [0014. Learner profile](adr/0014-learner-profile.md) | a learner-owned profile with a suggested CEFR level |
-| [0015. Google Doc access](adr/0015-google-doc-access.md) | the learner shares the Doc with the runtime service account, one Doc per account |
-| [0016. Error reports and GitHub issues](adr/0016-error-reports-and-issues.md) | model patches for content errors, issues with ids only after admin approval |
-| [0017. UI languages](adr/0017-ui-languages.md) | message catalogs with `en` and `pl`, explanations in the native language |
-| [0018. Observability](adr/0018-observability.md) | structured logs, error grouping, email alerts, own telemetry counters |
-| [0019. Privacy and data rights](adr/0019-privacy-and-data-rights.md) | data locations, export, deletion and named processors |
+| [0005. Lesson pipeline as code plus the Claude API](adr/0005-lesson-pipeline-code-and-claude-api.md) | split and hash in code, one structured model call per changed section, a check every 6 hours |
+| [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
+| [0007. Data model](adr/0007-data-model.md) | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
+| [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | every model limit and budget, service state, budget handler, model per task class |
+| [0009. Google Doc access](adr/0009-google-doc-access.md) | sync through the runtime service account, a one-time Picker check of a named permission, one Doc per account |
+| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending issue #14, Performance Monitoring after opt-in |
+| [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | data locations, retention, export, one deletion function, named processors |
 
 ## Work plan
 
-The work runs in twelve stages, in the order below.
-Each stage is one GitHub milestone, one branch and one PR.
+The work runs in thirteen stages, in the order below.
+Each stage gets one GitHub milestone when it starts, one branch and one PR.
 Each stage gets its own spec and plan before any code.
 Scope and exit criteria live only in this section.
-The estimate is 23 to 28 days in total.
-It is a planning number, not a project limit.
+"Deferred" lists work that is out of the stage and picked up by a later stage.
+The "Pipeline spike" stage tests the prompts on real notes before the lesson schema gets built upon.
+The "Delivery" stage follows the "App MVP" stage, so every later stage ships through CI.
 The "Cutover" stage follows the "Automation" stage, so sync runs automatically from its first day.
 
 ### Stage 0: Setup
 
 - Goal: the owner prepares every account and check that later stages need.
-- Scope: a Firebase project on Blaze, the database location, budget alerts, the Anthropic key and its spend limit.
+- Done: the Firebase project exists on Blaze.
+  The `(default)` database is in `europe-west4`, Standard edition, and its free tier is confirmed.
+- Scope: budget alerts, the Anthropic key and its spend limit.
   Identity Platform, App Check, the domain, the Google Cloud budget topic and an EU log bucket.
   The Docs API, the runtime service account and Workload Identity Federation.
-- Open checks: each one has a recorded outcome before the stage ends.
-
-| Check | Verifies |
-|---|---|
-| Doc access | the runtime service account reads a Doc that a test learner shares with it |
-| Sharing settings | the minimal Doc sharing setting that sync needs is known |
-| Export format | a real Doc flattens as the splitter expects |
-| Silent failure | a sync that reads nothing raises an alert |
-| Free tier | Identity Platform costs nothing for the expected users |
-| Auth email | Auth emails arrive from `<APP_DOMAIN>` |
-| Hard stop | on a scratch project, a budget message applies the hard stop and one switch restores service |
-| Consent | whether Performance Monitoring needs a consent banner is settled |
-
-- Exit criteria: every account exists and every open check has a recorded outcome.
-  A failed check becomes an issue or a new ADR before the "Core logic" stage.
+- Open checks: [issue #14](https://github.com/pstysz/repentitor/issues/14) lists them and records each outcome.
+  Each check unblocks the following:
+  - Doc access and sharing settings: sync through the service account in the "Claude integration" stage.
+  - Silent failure: the sync alerts of the "Automation" stage.
+  - Free tier: sign-up in the "App MVP" stage.
+  - Maintenance flag: the hard stop of the "Platform" stage, per ADR 0008.
+  - Offline reconnect: progress queued offline lands while `serviceState` is set. It unblocks the hard stop of the "Platform" stage, per ADR 0008.
+  - Consent: the acceptance of ADR 0010, then App Check and Performance Monitoring in the "App MVP" stage.
+  - Doc link proof: the acceptance of ADR 0009, then the Doc link flow in the "Claude integration" stage.
+- Exit criteria: every account exists.
+  Each check in #14 has a recorded outcome before the stage it unblocks starts.
+  A failed check becomes an issue or an ADR revision.
 - Dependencies: none.
 - Deferred: none.
 
 ### Stage 1: Core logic
 
 - Goal: pure, tested logic in `packages/core` and the repository tooling.
-- Scope: answer checking, SRS, session mix and stats.
-  Doc flatten, split, hash, the zod lesson schema and the `crossword` builder.
-  The repetition algorithm ADR, FSRS or the legacy Leitner boxes. Vitest and basic CI.
+- Scope: the first task is the repetition algorithm ADR, FSRS or the legacy Leitner boxes.
+  It includes the mapping of legacy review states to the new entry state, and a test of that mapping.
+  The test uses a synthetic legacy review-state fixture in `seed/`, in the shape of [legacy-app.md](legacy-app.md).
+  Then answer checking, SRS, session mix and stats.
+  The session mix follows the model-graded exercise rule of [Cost guards](#cost-guards).
+  `mergeProgress` and its test `packages/core/src/progress/merge.test.ts`, per ADR 0007.
+  Split, hash, the zod lesson schema and the `crossword` builder.
+  Vitest and basic CI. `npm run check` runs Biome, typecheck and unit tests, identically in `pre-commit` and CI.
+  CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks scans full history in CI.
+  Dependabot grouped weekly. Biome a11y and React hooks rules, and its floating-promise rule if the installed version has one.
+  Also knip, coverage, `.editorconfig`, `engines` and `.nvmrc`.
+  Pin a TypeScript version that ships `tsserver`, so the TypeScript language server plugin works.
 - Exit criteria: `npm run check` passes locally and in CI.
   Core results match the legacy app on the synthetic fixtures. The repetition algorithm ADR is accepted.
 - Dependencies: none.
-- Deferred: `npm run check` runs Biome, typecheck and unit tests, identically in `pre-commit` and CI.
-  CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks scans full history in CI.
-  Dependabot grouped weekly. Biome a11y and React hooks rules, and the floating-promise rule per ADR 0009.
-  Also knip, zod, coverage, `.editorconfig`, `engines` and `.nvmrc`.
-  Pin a TypeScript version that ships `tsserver`, so the TypeScript language server plugin works.
-  Revisit a dedicated architecture review seat after this stage's PR.
+- Deferred: none.
 
-### Stage 2: Data
+### Stage 2: Pipeline spike
+
+- Goal: the prompts and the lesson schema are proven on real notes before other stages depend on them.
+- Scope: a CLI that runs real notes through the prompts and reports the output and the cost.
+  The Doc flatten, built and tested against one real Doc export.
+  Private fixtures live in the gitignored `private/` folder and never enter git.
+- Exit criteria: the CLI processes the real export end to end.
+  Each section's output passes the zod lesson schema, or the failure is recorded.
+  The report gives tokens and cost per section and per model, compared with the estimate of ADR 0005.
+  Findings that change the lesson schema or a prompt are recorded before the "Data" stage.
+- Dependencies: the "Setup" and "Core logic" stages.
+- Deferred: none.
+
+### Stage 3: Data
 
 - Goal: the database model and rules for many learners, proven on the emulator.
 - Scope: the data model with per-lesson progress.
   Rules for many learners and the `admin` claim, with emulator tests.
   A trial import of real lessons into the emulator, see [migration.md](migration.md).
   A JSON export script. Onboarding creates the content space keyed by the uid.
+  A CI job on the Firestore emulator with Java and the emulator cache.
 - Exit criteria: emulator rule tests pass for owner writes, function-only content, uid-keyed content reads and the `admin` claim.
   The trial import runs twice with the same result. The import accepts the export script's output.
-- Dependencies: the "Core logic" stage.
-- Deferred: a CI job on the Firestore emulator with Java and the emulator cache. The JSON export script.
+- Dependencies: the "Core logic" and "Pipeline spike" stages.
+- Deferred: none.
 
-### Stage 3: App MVP
+### Stage 4: App MVP
 
 - Goal: a learner signs up, onboards and trains on seeded content in the PWA.
 - Scope: sign-up, onboarding, profile, `en` and `pl` UI, lessons, training and progress.
+  Onboarding asks the learner to confirm the minimum age of ADR 0011.
+  First a design step with mockups for owner review, before any view code.
+  `DESIGN.md` with palette, type scale, spacing and named anti-patterns.
+  `.claude/rules/ui.md`, which forbids hard-coded UI strings.
+  After the mockups, pick styling, router, accessible primitives and message catalog libraries.
   PWA shell, offline cache, client error handler, performance monitoring and telemetry counters.
   Seeded content with a sync stub until the "Claude integration" stage.
+  README screenshots and CI badge.
 - Exit criteria: the owner approved the mockups, and `DESIGN.md` exists.
   A Playwright path takes a fresh account to a first exercise at phone width.
   Offline training queues writes that sync on reconnect.
   A component test shows a card reacting in under 100 ms. `/impeccable audit` ran once at the end.
 - Dependencies: the "Data" stage.
-- Deferred: a design step with mockups for owner review before any view code.
-  `DESIGN.md` with palette, type scale, spacing and named anti-patterns, and `.claude/rules/ui.md`.
-  After the mockups, pick styling, router, accessible primitives and message catalog libraries.
-  `ui.md` forbids hard-coded UI strings.
-  README screenshots and CI badge.
+- Deferred: none.
 
-### Stage 4: App complete
+### Stage 5: Delivery
+
+- Goal: every release reaches production through CI, with a preview per PR.
+- Scope: production deploy from CI, PR previews, Playwright smoke paths and release-please.
+  release-please runs in manifest mode with one root package and one changelog.
+  Its PRs use a GitHub App token, because PRs created with `GITHUB_TOKEN` do not trigger CI.
+  axe checks in the Playwright paths. Lighthouse CI with a PWA assertion. `SECURITY.md`.
+- Exit criteria: a PR gets a preview deploy. Smoke paths and axe checks pass in CI.
+  Lighthouse CI asserts the PWA criteria and a returning load under 2 s on a 4G profile.
+  Merging the release PR tags a version, writes the changelog and deploys production.
+- Dependencies: the "Setup" and "App MVP" stages.
+- Deferred: none.
+
+### Stage 6: App complete
 
 - Goal: the remaining learner tools of the legacy app.
 - Scope: my words, hard items, progress charts, export, settings and the report form.
@@ -346,92 +463,91 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Exit criteria: component tests check each tool against its behaviour in [legacy-app.md](legacy-app.md).
   The export holds every collection of the account.
   A reminder arrives at the set time on Android and on an iOS Home Screen app.
-- Dependencies: the "App MVP" stage.
+- Dependencies: the "App MVP" and "Delivery" stages.
 - Deferred: none.
 
-### Stage 5: Claude integration
+### Stage 7: Claude integration
 
 - Goal: the lesson pipeline and the interactive model features run within the cost guards.
-- Scope: the pipeline as a library and a CLI with structured outputs and golden tests.
-  Profile-aware prompts, the model split fallback and the import cap.
+- Scope: the pipeline library and CLI, built from the spike, with structured outputs.
+  Profile-aware prompts as versioned files, the model split fallback and the import cap.
+  A zod schema per model output. Golden tests on recorded responses.
+  The Doc link flow of ADR 0009.
   Interactive features: level 2 hints, "ask Claude", sentence grading and word suggestions.
-  The level suggestion. Per-user and global cost guards, and model call logs.
+  The level suggestion. Per-user and global cost guards, the burst limit and model call logs.
 - Exit criteria: golden tests pass for each allowlisted model.
   The CLI imports a synthetic source end to end. Only changed sections reach the model.
   Each interactive feature returns a schema-valid answer in an emulator test.
   The level suggestion never overwrites the learner's level.
   A request over a limit is rejected and logged.
-- Dependencies: the "Setup", "Core logic" and "Data" stages.
-- Deferred: prompts as versioned files and a zod schema per model output.
-  Golden tests on recorded responses.
+  A golden test shows that the pipeline prompt leaves out private stories, gossip and offensive content, per ADR 0011.
+- Dependencies: the "Setup", "Pipeline spike", "Data" and "App MVP" stages.
+- Deferred: none.
 
-### Stage 6: Automation
+### Stage 8: Automation
 
 - Goal: sync, reports and backups run without the operator.
-- Scope: scheduled sync per learner, the reports trigger and sanitized GitHub issues.
-  The daily backup function. Structured logs and email alerts.
+- Scope: scheduled sync per learner with the lease and the dead-letter path.
+  The reports trigger. Reports that need a code fix become sanitized issues from `bug.md`.
+  The Firestore backup schedule. Structured logs and email alerts.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
+  A source that fails 3 runs in a row appears in the dead-letter list and leaves the schedule.
   A report gets a content patch, or a code-fix report lands in the approval queue.
-  A restore test rebuilds progress from one backup export.
+  A restore test rebuilds progress from one scheduled backup.
   An injected function error sends an alert email. Logs hold no names, emails or lesson text.
 - Dependencies: the "Claude integration" and "App complete" stages.
-- Deferred: structured logs and an alert on function errors.
-  Reports that need a code fix become issues from `bug.md`.
+- Deferred: none.
 
-### Stage 7: Platform
+### Stage 9: Platform
 
 - Goal: the operator controls accounts, costs and health from the admin panel.
 - Scope: admin panel with Health and Telemetry, audit log, registration switch.
   Block user, account deletion, per-user limit override, model per task class.
+  The admin recovery script. Lesson regeneration after a prompt change.
   Full App Check, uptime check, maintenance mode, budget hard stop.
+  The stage spec designs the items "Open until the Platform stage spec" of ADR 0008.
+  It covers in-flight cost, the daily rebuild, the import pool, registration close and the import backlog.
 - Exit criteria: every admin action writes an audit entry.
-  A blocked user loses sessions but keeps data. A deleted account leaves no document.
+  Emulator tests cover each open cost accounting item of ADR 0008.
+  A blocked user loses sessions but keeps data.
+  After the second pass, a deleted account leaves no document with its uid.
   A limit override and a model change apply. A closed switch rejects a sign-up.
   App Check rejects unattested calls to Firestore and every function.
   The admin creates a sanitized issue from the queue.
   On a scratch project, a budget message triggers maintenance mode, the hard stop and a restore.
+  An emulator test with `serviceState` set to `hardStop` refuses a model call and accepts a queued progress write.
 - Dependencies: the "Automation" and "App complete" stages.
-- Deferred: Health and Telemetry tabs, audit log, deletion, registration switch.
-  App Check for Firestore and every function. Uptime check.
-  Maintenance mode and hard stop, scratch project first.
+- Deferred: none.
 
-### Stage 8: Delivery
-
-- Goal: every release reaches production through CI, with a preview per PR.
-- Scope: production deploy from CI, PR previews, Playwright smoke paths and release-please.
-- Exit criteria: a PR gets a preview deploy. Smoke paths and axe checks pass in CI.
-  Lighthouse CI asserts the PWA criteria and a returning load under 2 s on a 4G profile.
-  Merging the release PR tags a version, writes the changelog and deploys production.
-- Dependencies: the "Setup" and "App MVP" stages.
-- Deferred: release-please in manifest mode with one root package and one changelog.
-  Its PRs use a GitHub App token. PRs created with `GITHUB_TOKEN` do not trigger CI.
-  Checks with axe in Playwright e2e. Lighthouse CI with a PWA assertion. `SECURITY.md`.
-
-### Stage 9: Cutover
+### Stage 10: Cutover
 
 - Goal: the operator's legacy data becomes the first account, and the legacy app retires.
-- Scope: a dual run, the final export and import as the operator's account and the rollback plan.
-  The legacy jobs are disabled. See ADR 0011 and [migration.md](migration.md).
-- Exit criteria: the success criterion of ADR 0011 holds. The legacy jobs are disabled.
+- Scope: the one-day cutover of [migration.md](migration.md).
+  A final legacy export, its import as the operator's account and one due-count comparison on that export.
+  The operator's Doc link, with section hashes seeded from the imported lessons.
+  A rollback only within the first day, from the final export.
+- Exit criteria: the due counts of both apps match on the final export.
+  The first sync after cutover generates only the sections the tutor changed after the export.
+  The legacy jobs and the legacy artifact are disabled.
   The milestone's cleanup issues are closed.
-- Cleanup issues: remove `app/index.html` and `sync/*.md` after the dual run.
-  Disable the legacy scheduled jobs and the legacy artifact per the rollback plan.
+- Cleanup issues: remove `app/index.html` and `sync/*.md` after the first day, when rollback ends.
+  Disable the legacy scheduled jobs and the legacy artifact on cutover day.
 - Dependencies: the "Automation" and "Delivery" stages.
 - Deferred: none.
 
-### Stage 10: Public launch
+### Stage 11: Public launch
 
 - Goal: anyone can sign up at `<APP_DOMAIN>` and train.
-- Scope: the domain, the privacy policy, the terms, acceptance of the Google and Anthropic data processing terms, open registration and cost monitoring.
+- Scope: the domain, the privacy policy and the terms.
+  Acceptance of the Google and Anthropic data processing terms. Open registration and cost monitoring.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.
   The operator has reviewed the privacy policy and the terms.
   The operator has accepted the Google and Anthropic data processing terms.
   A test model call shows the same cost in the admin panel and in the Anthropic console.
 - Dependencies: the "Platform", "Cutover" and "Delivery" stages.
-- Deferred: the domain, the privacy policy and terms reviewed by the operator, and the accepted data processing terms.
-  Open registration and cost monitoring.
+- Deferred: none.
 
-### Stage 11: Publish the repository
+### Stage 12: Publish the repository
 
 - Goal: the repository becomes public with its protections switched on.
 - Scope: the checklist that makes the repository public.

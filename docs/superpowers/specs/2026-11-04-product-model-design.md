@@ -1,5 +1,7 @@
 # Product model design
 
+Historical design record. Current decisions live in `docs/architecture.md` and `docs/adr/`. ADR numbers here predate the 2026-11-05 renumbering.
+
 Started 2026-11-04. Status: approved by the owner on 2026-11-04. ADRs are the source of truth for decisions and numbers. It revises the product assumptions of
 `2026-11-03-harness-design.md` Part C and of every document that rests on them.
 

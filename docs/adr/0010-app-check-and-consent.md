@@ -1,0 +1,115 @@
+# 0010. App Check provider and consent
+
+## Status
+Proposed
+
+Date: 2026-11-05
+
+## Context
+App Check guards Firestore and every function against calls from clients other than the app.
+On the web it attests through reCAPTCHA Enterprise, reCAPTCHA v3 or a custom provider.
+Firebase recommends reCAPTCHA Enterprise for new integrations.
+
+The EU ePrivacy rule covers any storing or reading of information on a device.
+That includes cookies, IndexedDB and local storage.
+It needs consent unless the storage is strictly necessary for a service the user requested.
+The PWA keeps lessons and progress in browser storage for offline training.
+Firebase Auth keeps the session in browser storage. Both serve the requested service.
+
+reCAPTCHA sets a cookie named `_GRECAPTCHA` when it runs. Google calls it necessary, for its risk analysis.
+That statement is in the reCAPTCHA FAQ, which covers the classic reCAPTCHA.
+Whether the Enterprise provider sets it on the first load of this app is unverified.
+If the badge is hidden, the user flow must show the reCAPTCHA branding text.
+
+Performance Monitoring uses Firebase installation IDs and IP addresses.
+It keeps IP-associated events for 30 days and installation-associated data for 60 days.
+Firebase documents how to let users opt in or out.
+It measures the app for the operator, not a service the learner requested.
+
+reCAPTCHA pricing per month:
+- Up to 10,000 assessments are free. The free amount is per organization, across all accounts and sites.
+- From 10,001 to 100,000 assessments the price is a flat 8 USD.
+- Above 100,000 each 1,000 assessments cost 1 USD.
+
+Each App Check token refresh with reCAPTCHA Enterprise creates one assessment.
+The token TTL can be set from 30 minutes to 7 days. The default is 1 hour.
+With the default, the SDK refreshes the token twice an hour while the app runs.
+The estimate assumes about two assessments per learner a day.
+At 100 learners that is about 6,100 a month, which is free.
+At 1,000 learners it is about 61,000 a month, which costs the flat 8 USD.
+The flat fee starts at about 160 learners.
+
+A longer TTL means fewer billed assessments and a longer window for a leaked token.
+A shorter TTL means more attestation latency and more assessments.
+
+## Options
+
+### Provider 1: reCAPTCHA Enterprise
+- Cost: free at 100 learners, 8 USD a month at 1,000 learners.
+- Gain: the provider Firebase recommends, with more fraud signals than v3.
+- Loss: a Google script and its `_GRECAPTCHA` cookie on every page.
+
+### Provider 2: reCAPTCHA v3
+- Cost: free within a quota of 1,000,000 calls a month per domain, per the reCAPTCHA FAQ.
+- Gain: a simpler key setup.
+- Loss: fewer signals, and Firebase advises v3 users to upgrade. The same cookie question applies.
+
+### Provider 3: A custom provider
+- Cost: an own attestation service to build and run.
+- Gain: no third-party script.
+- Loss: a web client cannot prove its integrity without a platform signal, so the attestation is weak.
+
+### Provider 4: No App Check on the web
+- Cost: none.
+- Gain: no script and no cookie.
+- Loss: any client with a valid ID token can call the Claude API proxy. Only per-user limits guard the budget.
+
+### Consent 1: No banner, Performance Monitoring after opt-in
+- Cost: a settings toggle and a dynamic load of the Performance Monitoring SDK.
+- Gain: sign-up has no consent step. The `_GRECAPTCHA` cookie counts as strictly necessary security storage.
+- Loss: performance data covers only learners who opt in.
+
+### Consent 2: A consent banner for all non-essential storage
+- Cost: a banner, a consent record per device and a way to withdraw.
+- Gain: Performance Monitoring can ask every learner on first load.
+- Loss: friction on first load. App Check still runs without consent, so the banner covers only Performance Monitoring.
+
+### Consent 3: No Performance Monitoring
+- Cost: none.
+- Gain: no consent question beyond App Check.
+- Loss: no field data from real devices. Lighthouse CI measures only a lab profile.
+
+## Decision
+Use reCAPTCHA Enterprise as the App Check provider on the web, with a score-based key and no checkbox.
+Keep the default token TTL of 1 hour.
+At the expected load the TTL does not change the price band, so the shorter leak window wins.
+Review the TTL if monthly assessments approach 100,000.
+
+Treat the `_GRECAPTCHA` cookie as strictly necessary security storage.
+The privacy policy names the cookie and reCAPTCHA. The UI shows the reCAPTCHA branding text.
+Load the Performance Monitoring SDK only after the learner opts in from the settings view. The default is off.
+Show no consent banner.
+Use no third-party analytics and no error vendor outside Google Cloud. Log storage follows ADR 0011.
+
+## Consequences
+- Positive: sign-up and the first lesson have no consent step.
+- Positive: App Check costs nothing at 100 learners and 8 USD a month at 1,000.
+- Negative: a leaked App Check token stays valid for up to 1 hour.
+- Negative: the free assessments are shared with every other project of the same organization.
+- Negative: performance data covers only learners who opt in.
+- Negative: the position rests on treating `_GRECAPTCHA` as strictly necessary.
+  Whether EU regulators accept that for reCAPTCHA is a legal question. Issue #15 settles it with the privacy policy before the public launch.
+- Follow-up: Setup issue #14 records every cookie and storage key, with its domain, in a fresh browser profile.
+  It covers the first load, sign-in and one training session. It runs before the "App MVP" stage.
+  This record becomes Accepted after that inventory.
+  Storage that is not strictly necessary changes this record before it is accepted.
+
+## Sources
+- App Check overview and quotas: https://firebase.google.com/docs/app-check
+- reCAPTCHA Enterprise provider and TTL: https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider
+- reCAPTCHA v3 provider: https://firebase.google.com/docs/app-check/web/recaptcha-provider
+- reCAPTCHA pricing: https://cloud.google.com/recaptcha/pricing
+- reCAPTCHA cookie and badge: https://developers.google.com/recaptcha/docs/faq
+- Data that Firebase services process: https://firebase.google.com/support/privacy
+- Performance Monitoring opt-in: https://firebase.google.com/docs/perf-mon/disable-sdk
+- ePrivacy Directive, Article 5(3): https://eur-lex.europa.eu/eli/dir/2002/58/oj
