@@ -1,10 +1,10 @@
 # Status
 
 ## Now
-- Current stage: "Stage 0: Setup" until the Google Cloud budget alert exists, then "Core logic".
-- Milestone: https://github.com/pstysz/repentitor/milestone/1
+- Current stage: "Stage 0: Setup" is done, including the Google Cloud email budget alert.
+- Milestone: https://github.com/pstysz/repentitor/milestone/2 ("Stage 1: Core logic")
 - Google Cloud: Firebase project on Blaze, `(default)` Firestore database in `europe-west4`, Standard edition, free tier confirmed.
-- Next step: the owner creates the email budget alert, the last Stage 0 step. Then the "Core logic" stage starts.
+- Next step: issue #18, then the "Core logic" stage.
 - ADR 0010 stays `Proposed` until the cookie inventory in stage "App MVP".
 - Setup outcomes: see [Stage 0: Setup](architecture.md#stage-0-setup).
 
@@ -15,3 +15,7 @@
   It adds a pipeline spike, moves Delivery after App MVP and replaces the dual run with a one-day cutover.
 - 2026-11-05: the Setup checks for Doc access, sharing and the free tier passed.
   Stage 0 keeps only the budget alert. The other Setup items moved to the stages that first use them.
+- 2026-11-05: the Google Cloud email budget alert exists. Stage 0 is done.
+- 2026-11-05: the harness PR adds git and agent hooks, the `commit-changes` skill and the [glossary](glossary.md).
+  `AGENTS.md` drops the rules that the skill, the hooks and the path-scoped rules hold.
+  Project permissions prompt only for outward, destructive and guardrail actions. The "Core logic" scope gains the repository tooling practices.

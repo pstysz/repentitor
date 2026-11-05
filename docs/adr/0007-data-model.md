@@ -129,15 +129,15 @@ The app uses the `(default)` database of ADR 0002.
 
 | Path | Holds | Written by |
 |---|---|---|
-| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | owner. Functions write `consents` and remove rejected push tokens |
-| `students/{uid}` | learner profile, `levelSuggestion`, `openReports`, `reportSeq` | owner. Functions write `levelSuggestion`. The owner raises `openReports` and `reportSeq` only by +1, in the batch that creates one report. Only functions lower `openReports` |
+| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | learner. Functions write `consents` and remove rejected push tokens |
+| `students/{uid}` | learner profile, `levelSuggestion`, `openReports`, `reportSeq` | learner. Functions write `levelSuggestion`. The learner raises `openReports` and `reportSeq` only by +1, in the batch that creates one report. Only functions lower `openReports` |
 | `students/{uid}/sources/{sourceId}` | Doc link, section hashes, sync state, lease `{runId, at}` | functions |
 | `students/{uid}/lessons/{lessonId}` | content, `promptVersion`, `explanations.{itemId}`, `updatedAt`, `deletedAt` | functions |
-| `students/{uid}/progress/{lessonId}` | `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | owner, field paths only |
-| `students/{uid}/words/{pageId}` | own words of one month: `words.{id}`, `items.{id}`, `explanations.{id}`, `updatedAt` | owner, field paths only. Functions write `explanations` |
-| `students/{uid}/stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | owner, increments |
-| `students/{uid}/stats/summary` | cache: `at`, streak, last day, due and hard counts | owner, last write wins |
-| `students/{uid}/reports/r{reportSeq}` | error reports | owner creates, functions update |
+| `students/{uid}/progress/{lessonId}` | `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | learner, field paths only |
+| `students/{uid}/words/{pageId}` | own words of one month: `words.{id}`, `items.{id}`, `explanations.{id}`, `updatedAt` | learner, field paths only. Functions write `explanations` |
+| `students/{uid}/stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | learner, increments |
+| `students/{uid}/stats/summary` | cache: `at`, streak, last day, due and hard counts | learner, last write wins |
+| `students/{uid}/reports/r{reportSeq}` | error reports | learner creates, functions update |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | functions, in a transaction |
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | functions |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | functions |
@@ -160,14 +160,14 @@ A word page holds at most 200 words of one month. A full month opens page `{YYYY
 At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
 The legacy import fills pages by creation date with the same cap.
 Words, review state and explanations share the page, so one read loads all three.
-The owner writes the words and their review state.
+The learner writes the words and their review state.
 A function writes the model-generated `explanations.{id}`, because it is content.
 The hard flag is the field `hard: {state, at, auto}` of an entry state.
 A function writes the explanation of a hard lesson item into the lesson, because it is content.
 
 A callable function records consent in `users/{uid}.consents.{policyVersion}_{termsVersion}`.
 It checks the versions against `platform/config` and sets `acceptedAt` to the server time.
-Rules deny owner writes to `consents`, so they need no lookup read and the entries stay append-only.
+Rules deny learner writes to `consents`, so they need no lookup read and the entries stay append-only.
 
 The report trigger mirrors every report that is not final and removes the mirror at a final status.
 Sync writes `platform/admin/syncFailures/{uid}` on failure and removes it after the next success.
@@ -181,26 +181,26 @@ It also exempts `words`, `items` and `explanations` in word pages, `days` in `st
 The content arrays and `explanations` in `lessons` are exempt too. `updatedAt` stays indexed.
 The daily sum needs a collection-group index on `activeDays` in `stats`.
 
-### Creation and owner fields
-The app creates `users/{uid}` and `students/{uid}` at onboarding, in one batch of owner writes.
+### Creation and learner fields
+The app creates `users/{uid}` and `students/{uid}` at onboarding, in one batch of learner writes.
 Rules accept a create only when the path id equals `request.auth.uid`.
 The create of `students/{uid}` sets `openReports` and `reportSeq` to 0 and leaves out `levelSuggestion`.
 The create of `users/{uid}` leaves out `consents`.
 The consent callable runs after the onboarding batch is committed, never before it.
-So the owner create never meets a function-written field.
+So the learner create never meets a function-written field.
 
-Owner writes may touch only the owner fields below.
+Learner writes may touch only the learner fields below.
 A create checks `request.resource.data.keys()` against them.
 An update checks `request.resource.data.diff(resource.data).affectedKeys()` against them.
 So function-written fields in the same document, such as `consents` and `levelSuggestion`, stay valid.
 The paths from `progress` down sit under `students/{uid}`.
 
-| Document | Owner fields | Extra rule |
+| Document | Learner fields | Extra rule |
 |---|---|---|
 | `users/{uid}` | UI language, timezone, reminder time and days, push tokens | `consents` never in the touched keys |
 | `students/{uid}` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | both only +1 together, in the batch that creates report `r{new reportSeq}` |
 | `progress/{lessonId}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
-| `words/{pageId}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. The owner may only remove an `explanations` entry, with its word |
+| `words/{pageId}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. The learner may only remove an `explanations` entry, with its word |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | `schemaVersion`, `at`, streak, last day, due and hard counts | last write wins. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | the report fields | create only, with status `open` and the id `r{new reportSeq}` |
@@ -216,7 +216,7 @@ Later writes are field-path updates of `items.{itemId}` and `exercises.{exercise
 The client updates only a document that exists in its cache, and merges otherwise.
 No process deletes a progress document while the account exists, so a queued update always finds it.
 An entry state has a fixed shape with every field present, so a merge keeps no stale field.
-Rules let the owner change only `items`, `exercises`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
+Rules let the learner change only `items`, `exercises`, `schemaVersion` and `updatedAt`, which must equal `request.time`.
 
 One answer writes one document, including the linked item of an exercise.
 Answers from two devices to different entries both survive.
@@ -232,7 +232,7 @@ So a stale write from an offline device lasts until the next start.
 The app never awaits a write in the answer path, because the promise waits for the server.
 
 Deleting an own word removes its `words`, `items` and `explanations` entries with `deleteField()`.
-Rules let the owner remove an `explanations` entry, never add or change one.
+Rules let the learner remove an `explanations` entry, never add or change one.
 A queued review from another device can recreate a state without its word.
 The loader ignores such a state, and the next write to the page removes it.
 

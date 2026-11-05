@@ -7,7 +7,6 @@
 ## Decisions
 - [ ] ADR added or updated
 
-## Verification
-<!-- Commands run and their results. -->
+<!-- Verification evidence and the review record go into one PR comment, not here. -->
 
 Closes #

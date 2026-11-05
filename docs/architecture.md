@@ -196,14 +196,14 @@ The app uses the `(default)` Firestore database.
 
 | Path | Holds | Written by |
 |---|---|---|
-| `users/{uid}` | account settings: UI language, timezone, reminder time and days. Push tokens and consent entries | the owner. Functions write consent entries and remove rejected push tokens |
-| `students/{uid}` | learner profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | the owner. Functions write `levelSuggestion`. The owner raises `openReports` and `reportSeq` only by +1, in the batch that creates one report |
+| `users/{uid}` | account settings: UI language, timezone, reminder time and days. Push tokens and consent entries | the learner. Functions write consent entries and remove rejected push tokens |
+| `students/{uid}` | learner profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | the learner. Functions write `levelSuggestion`. The learner raises `openReports` and `reportSeq` only by +1, in the batch that creates one report |
 | `students/{uid}/sources/{sourceId}` | Doc link, section hashes, sync state and lease | functions |
 | `students/{uid}/lessons/{lessonId}` | lesson content, explanations of hard items, tombstone of a removed lesson | functions |
-| `students/{uid}/progress/{lessonId}` | review state of the items and exercises of one lesson | the owner, field paths only |
-| `students/{uid}/words/{pageId}` | a capped page of own words of one month, with their review state and explanations | the owner, field paths only. Functions write explanations |
-| `students/{uid}/stats/{YYYY-MM}` | day counters of one month | the owner, increments |
-| `students/{uid}/stats/summary` | cache of streak, last day, due and hard counts, recomputed at each start | the owner, last write wins |
+| `students/{uid}/progress/{lessonId}` | review state of the items and exercises of one lesson | the learner, field paths only |
+| `students/{uid}/words/{pageId}` | a capped page of own words of one month, with their review state and explanations | the learner, field paths only. Functions write explanations |
+| `students/{uid}/stats/{YYYY-MM}` | day counters of one month | the learner, increments |
+| `students/{uid}/stats/summary` | cache of streak, last day, due and hard counts, recomputed at each start | the learner, last write wins |
 | `students/{uid}/reports/r{reportSeq}` | error reports | learner creates, functions update |
 | `docLinks/{sha256(docId)}` | one Doc, one account | functions, in a transaction |
 | `usage/{uid}` | limit override, requests and cost of the current month and day | functions |
@@ -322,9 +322,9 @@ Biome lints and formats.
 CI deploys through Workload Identity Federation with no JSON key, so no long-lived secret exists.
 Pull requests squash-merge with Conventional Commit titles, which commitlint checks.
 release-please writes the changelog and tags one version for the whole repository.
-gitleaks and commitlint run locally and in CI. Dependabot groups updates weekly.
+gitleaks and commitlint run locally and in CI. Dependabot groups updates monthly, one group per ecosystem.
 The Impeccable plugin is pinned by commit SHA, because a tag can be moved upstream.
-The development workflow and its rules live in [AGENTS.md](../AGENTS.md).
+The development workflow and its rules live in [AGENTS.md](../AGENTS.md) and the `commit-changes` skill in `.claude/skills/`.
 Code is under the MIT license.
 
 ## Decisions
@@ -381,8 +381,20 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   Split, hash, the zod lesson schema and the `crossword` builder.
   Vitest and basic CI. `npm run check` runs Biome, typecheck and unit tests, identically in `pre-commit` and CI.
   CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks scans full history in CI.
-  Dependabot grouped weekly. Biome a11y and React hooks rules, and its floating-promise rule if the installed version has one.
-  Also knip, coverage, `.editorconfig`, `engines` and `.nvmrc`.
+  Dependabot runs monthly, grouped per ecosystem, with the commit prefixes `build:` for npm and `ci:` for GitHub Actions.
+  A weekly `npm audit` workflow opens an issue on failure, or updates the open one.
+  CI workflows set `permissions: contents: read`, a `concurrency` group that cancels older runs, and `timeout-minutes`.
+  Biome a11y and React hooks rules, and its floating-promise rule if the installed version has one.
+  A Biome `noRestrictedImports` rule keeps Firebase and Node imports out of `packages/core`.
+  `tsconfig.base.json` adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride` and `noImplicitReturns`.
+  Also knip with `includeEntryExports`, coverage, `.editorconfig`, `engines` and `.nvmrc`.
+  `npm run check` includes a docs link check. It resolves every relative link and every backticked repository path.
+  Vitest tests run the `commit-msg`, `pre-commit` and `pre-push` hooks as subprocesses.
+  A PostToolUse hook runs `biome check --write` on each file an agent edits.
+  The branch review gives a verdict per acceptance criterion: `met` with `file:line` or a test, `not met` or `not verifiable`.
+  It extends the reviewer report contract of the `commit-changes` skill.
+  A defect found after the first review gets a test, a lint rule or a hook in the same PR.
+  dependency-cruiser is a later option, once a third workspace lands.
   Pin a TypeScript version that ships `tsserver`, so the TypeScript language server plugin works.
 - Exit criteria: `npm run check` passes locally and in CI.
   Core results match the legacy app on the synthetic fixtures. The repetition algorithm ADR is accepted.
@@ -411,7 +423,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   A trial import of real lessons into the emulator, see [migration.md](migration.md).
   A JSON export script. Onboarding creates the content space keyed by the uid.
   A CI job on the Firestore emulator with Java and the emulator cache.
-- Exit criteria: emulator rule tests pass for owner writes, function-only content, uid-keyed content reads and the `admin` claim.
+- Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
   The trial import runs twice with the same result. The import accepts the export script's output.
 - Dependencies: the "Core logic" and "Pipeline spike" stages.
 - Deferred: none.
