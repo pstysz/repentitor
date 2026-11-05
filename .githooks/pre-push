@@ -1,19 +1,7 @@
 #!/bin/sh
-zero=0000000000000000000000000000000000000000
-while read -r _lref lsha rref _rsha; do
-  case "$rref" in
-    refs/heads/main)
-      echo "pre-push: push to main is blocked, open a pull request" >&2
-      exit 1
-      ;;
-    refs/heads/*) ;;
-    *) continue ;;
-  esac
-  [ "$lsha" = "$zero" ] && continue
-  git rev-parse -q --verify origin/main >/dev/null || continue
-  git merge-base origin/main "$lsha" >/dev/null 2>&1 || continue
-  if ! git diff --name-only "origin/main...$lsha" | grep -qx 'docs/status.md'; then
-    echo "pre-push: ${rref#refs/heads/} does not update docs/status.md, every PR updates it" >&2
+while read -r _lref _lsha rref _rsha; do
+  if [ "$rref" = "refs/heads/main" ]; then
+    echo "pre-push: push to main is blocked, open a pull request" >&2
     exit 1
   fi
 done

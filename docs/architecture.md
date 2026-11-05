@@ -381,6 +381,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   Split, hash, the zod lesson schema and the `crossword` builder.
   Vitest and basic CI. `npm run check` runs Biome, typecheck and unit tests, identically in `pre-commit` and CI.
   CI checks the PR title with commitlint and the PR body with gitleaks. gitleaks scans full history in CI.
+  CI checks on every PR that the branch changes `docs/status.md` against `origin/main`.
   Dependabot runs monthly, grouped per ecosystem, with the commit prefixes `build:` for npm and `ci:` for GitHub Actions.
   A weekly `npm audit` workflow opens an issue on failure, or updates the open one.
   CI workflows set `permissions: contents: read`, a `concurrency` group that cancels older runs, and `timeout-minutes`.
