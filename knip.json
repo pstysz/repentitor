@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "includeEntryExports": true,
+  "ignoreDependencies": ["@commitlint/cli"],
+  "ignoreBinaries": ["gitleaks"],
+  "workspaces": {
+    ".": {
+      "entry": [".claude/hooks/*.mjs"]
+    },
+    "packages/core": {}
+  }
+}

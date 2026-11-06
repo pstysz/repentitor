@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**/*.{ts,mjs,cjs,js,json}", "!app/index.html", "!seed", "!package-lock.json", "!.superpowers"]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 150 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "a11y": { "preset": "all" },
+      "correctness": {
+        "useExhaustiveDependencies": "error",
+        "useHookAtTopLevel": "error"
+      },
+      "nursery": { "noFloatingPromises": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "firebase": "Core stays free of Firebase.",
+                  "firebase-admin": "Core stays free of Firebase.",
+                  "firebase-functions": "Core stays free of Firebase."
+                },
+                "patterns": [
+                  { "group": ["firebase/*"], "message": "Core stays free of Firebase." },
+                  { "group": ["node:*"], "message": "Core stays free of Node built-ins." }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
