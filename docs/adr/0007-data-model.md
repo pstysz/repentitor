@@ -6,9 +6,9 @@ Accepted
 Date: 2026-11-05
 
 ## Context
-Learners train offline on several devices and sync later.
+Learners train on several devices. Offline training and the loss tolerance follow the [non-functional requirements](../architecture.md#non-functional-requirements).
 Functions write content. A learner writes only own settings, profile, progress, words, stats and reports.
-The admin panel must work without scans over learner collections, and at most one day of progress may be lost.
+The admin panel must work without scans over learner collections.
 Prompts need learner facts such as level and native language, which the public repository must not hold.
 The legacy app keeps one document per reviewed entry, own word, hard item and day, and reads all at boot.
 
@@ -46,7 +46,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 #### Option 4: A full read of every collection at each start
 - Cost: none beyond the queries.
 - Gain: the simplest client.
-- Loss: a one-year learner moves 3.5 MB per start. The free egress then covers about 51 such learners.
+- Loss: a one-year learner moves megabytes per start. The [budget arithmetic](../superpowers/specs/stage-3-data.md#budget-arithmetic) counts the bytes and the learners the free egress covers.
 
 #### Option 5: Listeners on every collection
 - Cost: open listeners while the app runs.
@@ -118,14 +118,14 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 Use option 3 for review state, option 6 for loading and option 9 for platform counters.
 Use option 12 with PITR for backups, and option 16 for the profile.
 The app uses the `(default)` database of ADR 0002.
-The [draft Data spec](../superpowers/specs/2026-11-05-data-stage-draft.md) holds the mechanisms, field rules and tests.
+The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms, field rules and tests.
 
 ### Layout
 
 | Path | Written by |
 |---|---|
 | `users/{uid}` | learner. Functions write `consents` and remove rejected push tokens |
-| `students/{uid}` | learner. Functions write `levelSuggestion` and lower `openReports`. The learner raises `openReports` and `reportSeq` only by +1, in the batch that creates one report |
+| `students/{uid}` | learner. Functions write `levelSuggestion`. The writers of the report counters are in [Report cap](0008-claude-api-cost-guards.md#report-cap) of ADR 0008 |
 | `students/{uid}/sources/{sourceId}` | functions |
 | `students/{uid}/lessons/{lessonId}` | functions |
 | `students/{uid}/progress/{lessonId}` | learner, field paths only |
@@ -144,14 +144,14 @@ The [draft Data spec](../superpowers/specs/2026-11-05-data-stage-draft.md) holds
 Month documents, the entry field `hard` and per-lesson progress replace the legacy day, hard and entry documents.
 
 ### Invariants
-- Rules accept a learner create only when the path id equals `request.auth.uid`.
+- The uid keys and their rule check are in [ADR 0006](0006-auth-open-signup-and-admin.md#decision).
 - A learner writes only learner fields: settings, push tokens, the profile, the report counters and own learning data.
 - Own learning data is review state, own words, stats, `schemaVersion` and `updatedAt`.
 - A learner never writes `consents` or `levelSuggestion`. It may only remove an `explanations` entry, with its word.
 - Learners read their own `users/{uid}`, `students/{uid}` tree and `usage/{uid}`, and `platform/config`.
 - Only the `admin` claim reads the rest of `platform/*` and `auditLog`. No client reads `docLinks`.
 - The admin panel reads `platform/*`, `auditLog` and single documents by path, never learner collections.
-- Consent entries are append-only. `levelSuggestion` never overwrites the learner's own level.
+- `levelSuggestion` never overwrites the learner's own level. Consent entries follow the [consent record](0011-privacy-and-data-rights.md#consent-record) of ADR 0011.
 - Progress and word page writes are field-path updates, never whole-document overwrites.
 - Rules cannot tell a field-path update from an overwrite of the same keys.
 - So the client write layer enforces it, and its unit test covers it.
@@ -164,13 +164,12 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 - Usage keys use UTC, so a timezone change cannot reset a daily limit.
 - A restore merges a recovered copy into live data with `mergeProgress` in `packages/core`.
 - Per entry it keeps the later review. For counters it keeps the larger value.
-- `usage/{uid}`, the `docLinks` entry, mirror entries and `auditLog` entries are account data outside the uid trees.
-  Export and deletion in ADR 0011 cover them.
+- Account data outside the uid trees is listed in [Locations of account data](0011-privacy-and-data-rights.md#locations-of-account-data) of ADR 0011.
 
 ### Bounds
 Reference learners:
 - An active learner starts the app twice a day, answers 100 cards and makes 10 model calls.
-- A new learner has the first import of 20 lessons and one month of training.
+- A new learner has the first import of the [import cap](0008-claude-api-cost-guards.md#registration-and-imports) and one month of training.
 - A one-year learner has 100 lessons, 200 own words in 12 pages and 250 training days.
 - A lesson is about 20 KB, and its progress document about 13.5 KB for 45 entries.
 - A session touches about 15 progress documents, which the next start reads again.
@@ -178,15 +177,15 @@ Reference learners:
 - A delta start reads about 24 documents and 0.23 MB, whatever the history size.
 - An active learner causes about 96 reads a day, functions included. The free reads cover about 520 such learners.
 - An active learner moves about 13 MiB a month. The free egress covers about 779 such learners.
-- An active learner causes about 159 document writes a day.
+- An active learner causes about 160 document writes a day.
 - The 20,000 free writes cover about 125 active learners, so writes bind first.
-- At 1,000 active one-year learners Firestore costs about 10.31 USD a month.
+- At 1,000 active one-year learners Firestore costs about 10.34 USD a month.
 - Storage is an estimate of about 4 MiB per one-year learner, so the free 1 GiB holds about 250.
 - A word page holds at most 200 words of one month.
 - At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
-- A daily backup schedule on `(default)` keeps each backup for 30 days.
+- A daily backup schedule on `(default)` keeps each backup for the period in the [retention table](0011-privacy-and-data-rights.md#retention) of ADR 0011.
 - PITR is turned on when the first real learner data arrives.
-- The recovery point is one minute within 7 days and one day within 30 days.
+- The recovery point is one minute within the PITR window and one day within the backup retention.
 - The per-learner JSON export stays only for data rights, see ADR 0011.
 
 ## Consequences
@@ -201,10 +200,10 @@ Reference learners:
 - Negative: an old build's merge write into a newer document is rejected, and that write is lost.
 - Negative: rules cannot tell an increment from a plain write, so a learner can inflate own stats.
 - Negative: platform totals lag by up to a day. Answers synced after 7 days stay out of them.
-- Negative: `platform/usage` takes two writes per interactive call and needs shards above one write per second.
+- Negative: `platform/usage` takes two writes per interactive call or sync section and needs shards above one write per second.
 - Negative: restoring one learner needs a new database, a copy and a delete.
 - Negative: a wrong self-chosen level can weaken generated content.
-- Follow-up: the "Data" stage writes the rules, the index exemptions and the tests of the draft spec.
+- Follow-up: [Stage 3: Data](../roadmap.md#stage-3-data) builds this model.
 
 ## Sources
 - https://firebase.google.com/docs/firestore/quotas (free quota, one free database, document size, index entries)

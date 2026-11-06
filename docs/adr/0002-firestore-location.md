@@ -12,11 +12,12 @@ A database location is set at creation and cannot change.
 The service targets best-effort availability.
 Prices below are list prices in USD, fetched 2026-11-05.
 
+### Latency
 Latency comes from WonderNetwork city-to-city pings, a third-party source.
 Each value is the median of 336 hourly averages over 14 days.
 Each region is represented by its nearest WonderNetwork city, which adds an estimated 1 to 3 ms.
-Eleven user cities were measured: Lisbon, Madrid, Paris, London, Amsterdam, Berlin, Milan, Stockholm, Warsaw, Bucharest and Athens.
-The weighted mean gives Warsaw 30% of users and each other city 7%.
+Eleven learner cities were measured: Lisbon, Madrid, Paris, London, Amsterdam, Berlin, Milan, Stockholm, Warsaw, Bucharest and Athens.
+The weighted mean gives Warsaw 30% of learners and each other city 7%.
 For `eur3`, reads use the nearer read-write region and writes add an estimated 5 ms.
 
 | Candidate | Median ms | Weighted mean ms | Worst ms (city) |
@@ -29,14 +30,16 @@ For `eur3`, reads use the nearer read-write region and writes add an estimated 5
 | `eur3` reads (estimate) | 22.3 | 23.4 | 46.1 (Athens) |
 | `eur3` writes (estimate) | 27.3 | 28.4 | 51.1 (Athens) |
 
+### Function prices
 Cloud Functions 2nd gen bill at Cloud Run prices.
 Tier 1 costs 0.000024 USD per vCPU-second and 0.0000025 USD per GiB-second.
 Tier 2 costs 0.0000336 USD and 0.0000035 USD, which is 40% more.
 The free tier is a monthly credit at Tier 1 prices. In Tier 2 it buys about 29% fewer seconds.
 
-At 100 learners every candidate stays inside the free quotas.
+At the [pricing reference point](0008-claude-api-cost-guards.md#capacity) of ADR 0008, every candidate stays inside the free quotas.
 At larger scale, function compute is the largest price difference between the regions.
 
+### Firestore free quota and SLA
 Firestore Standard edition has a free quota, listed in ADR 0007.
 Only one database per project gets it.
 The first database created in a project gets the quota, whatever its id.
@@ -88,7 +91,7 @@ The `(default)` database exists in `europe-west4`, Standard edition, and its `fr
 
 ## Consequences
 - Positive: functions and database share a region, so triggers and calls cross no region boundary.
-- Positive: the free quota covers the expected load of 100 learners.
+- Positive: the free quota covers the [pricing reference point](0008-claude-api-cost-guards.md#capacity) of ADR 0008, which also holds the design capacity.
 - Negative: a regional outage takes the service down.
 - Negative: learners in Poland see about 20 ms more per round trip than with Warsaw.
 - Negative: moving later means a new database and a data migration.

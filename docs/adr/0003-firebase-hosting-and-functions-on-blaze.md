@@ -31,7 +31,8 @@ The cost guards of ADR 0008 cap the spend that the billing account allows.
 - Negative: an attached billing account can incur cost without guards.
 - Negative: Cloud Scheduler gives 3 free jobs per billing account, then 0.10 USD per job per 31 days.
 - Negative: paused jobs count toward that total. So do the jobs of a scratch project on the same billing account.
-- Negative: each scheduled function is one job. The plan needs four: sync every 6 hours, reminders, the daily platform sum and the daily retry of `limited` reports.
+- Negative: each scheduled function is one job. The plan needs four: sync, reminders, the daily platform sum and the daily retry of `limited` reports.
+  The sync schedule is in [ADR 0005](0005-lesson-pipeline-code-and-claude-api.md#decision).
   The fourth job costs about 0.10 USD a month.
 
 Sources: https://cloud.google.com/scheduler/pricing

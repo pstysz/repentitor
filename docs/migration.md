@@ -26,7 +26,7 @@ All steps run on one day.
 3. Right after the import, compare the due counts of both apps on that same export.
 4. Verify a few spaced repetition records.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
-   The link fills the seeded source document and keeps its hashes.
+   The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
    So the first sync skips every seeded section.
 6. Run the first sync. Check that it generates only the sections the tutor changed after the export.
 7. If the due counts match and the sync generated only those sections, cut over the same day.

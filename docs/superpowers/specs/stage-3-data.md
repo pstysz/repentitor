@@ -1,6 +1,6 @@
-# Data stage draft
+# Stage spec: Data
 
-Status: draft. The spec of stage "Data" in `docs/architecture.md` starts from this file.
+Status: Draft. It holds the mechanisms of stage "Data" in [roadmap.md](../../roadmap.md#stage-3-data).
 
 [ADR 0007](../../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
@@ -21,23 +21,24 @@ Learner writes may touch only the learner fields below.
 A create checks `request.resource.data.keys()` against them.
 An update checks `request.resource.data.diff(resource.data).affectedKeys()` against them.
 So function-written fields in the same document, such as `consents` and `levelSuggestion`, stay valid.
+Neither check needs a lookup read.
 
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
-| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | `consents` never in the touched keys |
-| `students/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | both counters only +1 together, in the batch that creates report `r{new reportSeq}` |
+| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | |
+| `students/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
 | `sources/{sourceId}` | Doc link, section hashes in `sections`, sync state, lease `{runId, at}` | none | |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.{itemId}` of hard items, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
-| `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. The learner may only remove an `explanations` entry, with its word |
+| `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | cache: `schemaVersion`, `at`, streak, last day, due and hard counts | all | last write wins. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | the report fields | the report fields | create only, with status `open` and the id `r{new reportSeq}` |
-| `docLinks/{sha256(docId)}` | one Doc, one account: `uid`, `sourceId`, `createdAt` | none | |
+| `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, models, prices, policy and terms versions | none | |
-| `platform/usage` | a global `current` block: cost, `deletedCost`, open reservations, import pool, sign-ups | none | |
+| `platform/usage` | a global `current` block: cost, open reservations, import pool, sign-ups | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports that are not final, with the `uid` | none | |
@@ -46,7 +47,6 @@ So function-written fields in the same document, such as `consents` and `levelSu
 
 The learner profile is the five profile fields of `students/{uid}`.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
-
 ## Onboarding and consent
 
 - The app creates `users/{uid}` and `students/{uid}` at onboarding, in one batch of learner writes.
@@ -56,8 +56,21 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 - So the learner create never meets a function-written field.
 - The callable records consent in `users/{uid}.consents.{policyVersion}_{termsVersion}`.
 - It checks the versions against `platform/config` and sets `acceptedAt` to the server time.
-- Rules deny learner writes to `consents`, so they need no lookup read.
-- The rules for `openReports`, `reportSeq` and the report id are set in ADR 0008, with the report cap.
+- The rules for `openReports`, `reportSeq` and the report id are in [Report counters](#report-counters).
+
+## Report counters
+
+The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
+
+- Rules cannot count documents, so a counter `openReports` in `students/{uid}` holds the number of open reports.
+- A second counter `reportSeq` in the same document only grows. Onboarding sets both to 0.
+- The learner raises `reportSeq` and `openReports` by 1 together, only in the batch that creates report `r{new reportSeq}`.
+- The report id must equal `r` followed by the new `reportSeq`.
+- The new `openReports` must be at most the cap of ADR 0008.
+- Rules read the new `reportSeq` with `getAfter()`, so every create in one batch would need the same id.
+- That `getAfter()` read enforces the batch rule of [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
+- The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
+- Offline batches apply in order, so a queued report over the [cap of ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
 
 ## Word pages, hard flags and level
 
@@ -94,7 +107,7 @@ Maps that no query filters are exempt from indexing.
 - No process deletes a progress document while the account exists, so a queued update always finds it.
 - An entry state has a fixed shape with every field present, so a merge keeps no stale field.
 - The one document of an answer includes the linked item of an exercise.
-- Counters stay correct across devices, because they are `increment()` writes on `days.{DD}.{counter}`.
+- The `increment()` writes of ADR 0007 target `days.{DD}.{counter}`, so counters stay correct across devices.
 - Map keys go into field paths as `FieldPath` segments.
 - The app never awaits a write in the answer path, because the promise waits for the server.
 
@@ -154,8 +167,9 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
 - Functions add 48 reads per learner a day. The cost guard takes 40 of them, 4 per model call.
-- The daily recompute of `platform/usage` in ADR 0008 takes 1.
-- The cost guard and the recording of sync cost are set in ADR 0008. Their reads and writes count here.
+- Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
+- The cost guard and the recording of sync cost are in the [Claude integration stage spec](stage-7-claude-integration.md#cost-guard).
+- Their reads and writes count here.
 
 Daily writes of an active learner:
 
@@ -163,8 +177,9 @@ Daily writes of an active learner:
 |---|---|
 | progress | 100 |
 | cost guard, 4 per model call | 40 |
+| sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
-| sync lease, 2 per run at 4 runs a day | 8 |
+| sync lease, 2 per run at 4 runs a day, from the 6-hour check of [ADR 0005](../../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
 
 A linked learner who does not train still causes the 8 lease writes.
 
@@ -172,7 +187,7 @@ Split of the monthly Firestore cost total in the [bounds of ADR 0007](../../adr/
 
 | Item | USD a month |
 |---|---|
-| writes | 4.25 |
+| writes | 4.28 |
 | backups | 4.10 |
 | PITR | 0.66 |
 | reads, egress and storage | 1.30 |
@@ -184,7 +199,7 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 
 - Firestore picks the time of day of the daily backup.
 - Daily and weekly backup schedules each keep backups up to 14 weeks.
-- So the daily schedule covers the retention in the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds), and no weekly schedule is needed.
+- So the daily schedule covers the backup retention of [ADR 0011](../../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
 - A restore goes to a new database, and its reads are billed.
 - For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
 
@@ -216,7 +231,6 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 - A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
-- The stage writes the rules, the index exemptions and these tests.
 
 ## Sources
 
