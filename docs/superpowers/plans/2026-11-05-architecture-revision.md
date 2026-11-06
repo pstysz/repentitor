@@ -45,8 +45,8 @@ Issue #13. One branch, one PR. Docs and GitHub metadata only, no application cod
 - [x] Open the issue #14 "Run the Setup checks" in Stage 0.
 - [x] Move #8, #10, #12 to Stage 0. Rewrite #4 (add the `gh` token), #10 (verify the stale-token case), #12 (drop the `Signed-off-by` case). Comment on #9: only `pagehide` lacks a flush.
 - [x] Milestones: rename Cutover and Publish, delete the eight empty ones.
-- [ ] After the merge: point the milestone descriptions at the new `docs/architecture.md` anchors.
-- [ ] After the merge: in #15, change "ADR 0018" to "ADR 0010".
+- [x] After the merge: point the milestone descriptions at the new `docs/architecture.md` anchors.
+- [x] After the merge: in #15, change "ADR 0018" to "ADR 0010".
 - [x] #14: Region done, export format moved to the Pipeline spike, sign-in email check added.
 - [x] #15 and milestone "Public launch": legal check of the reCAPTCHA cookie.
 

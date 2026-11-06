@@ -9,7 +9,7 @@ Date: 2026-11-05
 The legacy sync is a scheduled Claude job that edits data directly.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
-The Setup checks recorded in [Stage 0: Setup](../architecture.md#stage-0-setup) bear on this design.
+The Setup checks recorded in [Stage 0: Setup](../roadmap.md#stage-0-setup) bear on this design.
 
 ## Options
 
@@ -42,4 +42,4 @@ The model for each task class is set in ADR 0008.
 ## Consequences
 - Positive: each step is testable and the prompt is versioned.
 - Positive: unchanged sections cost no model call.
-- Negative: the open checks may force a change to the import design.
+- Negative: the "Pipeline spike" stage may force a change to the import design.

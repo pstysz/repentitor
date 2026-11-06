@@ -1,0 +1,61 @@
+# Claude integration stage draft
+
+Status: draft. The spec of stage "Claude integration" in [docs/roadmap.md](../../roadmap.md#stage-7-claude-integration) starts from this file.
+
+[ADR 0008](../../adr/0008-claude-api-cost-guards.md) and [ADR 0009](../../adr/0009-google-doc-access.md) hold the decisions, the invariants and the bounds.
+This file holds the mechanisms behind them.
+Vendor facts without a source here come from the sources of those ADRs.
+
+## Cost guard
+
+The reserve-and-settle rule and its bounds are in [Cost recording](../../adr/0008-claude-api-cost-guards.md#cost-recording) in ADR 0008.
+
+1. A first transaction on `usage/{uid}` and `platform/usage` checks every limit.
+   It counts one request and reserves the call's maximum cost.
+2. The model call runs.
+3. A second transaction replaces the reservation with the actual cost.
+
+- The guard reads the day count, the month cost, the minute bucket and open reservations.
+- They sit in the `current` block of `usage/{uid}`.
+- The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
+- The actual cost is the token usage of the response times the same prices.
+- Each transaction reads and writes `usage/{uid}` and `platform/usage`.
+- These two transactions make up the per-call read and write count of ADR 0008.
+- A reservation not settled within the call timeout counts as stale.
+- The next guard check of that learner releases it.
+- The daily sum releases it in `platform/usage`, per the [draft Platform spec](2026-11-06-platform-stage-draft.md#stale-reservations).
+
+## Burst limit
+
+- Over the burst limit, the function returns `resource-exhausted` with a retry time.
+- The app waits until that time.
+
+## Sync cost
+
+- Sync recording per section follows [Cost recording](../../adr/0008-claude-api-cost-guards.md#cost-recording) in ADR 0008.
+- Each section uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
+- The reservation checks the limits before each section.
+- A run killed at the function timeout leaves at most one open reservation, which goes stale.
+
+## Doc link
+
+The Picker step is in [Link check](../../adr/0009-google-doc-access.md#link-check) in ADR 0009.
+The rules every link passes are in [Link invariants](../../adr/0009-google-doc-access.md#link-invariants).
+
+1. After the Picker step, the client sends the Doc id and the short-lived Picker access token to a callable function.
+2. The function calls `permissions.list` with that token.
+3. It applies the permission rules of the link invariants to the result.
+4. It runs the `doc-sync` read check of the link invariants.
+5. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
+
+- An existing `docLinks` entry for another account rejects the link.
+- The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
+- An admin unlink deletes the `docLinks` entry and the source.
+
+## Doc link fallback
+
+The fallback of ADR 0009 applies when the Doc link proof shows that the check cannot work.
+
+- The function writes a pending link, and the admin approves or rejects it.
+- Until the admin panel exists in stage "Platform", the admin uses a `tools/` script for this.
+- The script authenticates with `gcloud auth application-default login`.

@@ -178,9 +178,9 @@ Reference learners:
 - A delta start reads about 24 documents and 0.23 MB, whatever the history size.
 - An active learner causes about 96 reads a day, functions included. The free reads cover about 520 such learners.
 - An active learner moves about 13 MiB a month. The free egress covers about 779 such learners.
-- An active learner causes about 159 document writes a day.
+- An active learner causes about 160 document writes a day.
 - The 20,000 free writes cover about 125 active learners, so writes bind first.
-- At 1,000 active one-year learners Firestore costs about 10.31 USD a month.
+- At 1,000 active one-year learners Firestore costs about 10.34 USD a month.
 - Storage is an estimate of about 4 MiB per one-year learner, so the free 1 GiB holds about 250.
 - A word page holds at most 200 words of one month.
 - At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
@@ -201,7 +201,7 @@ Reference learners:
 - Negative: an old build's merge write into a newer document is rejected, and that write is lost.
 - Negative: rules cannot tell an increment from a plain write, so a learner can inflate own stats.
 - Negative: platform totals lag by up to a day. Answers synced after 7 days stay out of them.
-- Negative: `platform/usage` takes two writes per interactive call and needs shards above one write per second.
+- Negative: `platform/usage` takes two writes per interactive call or sync section and needs shards above one write per second.
 - Negative: restoring one learner needs a new database, a copy and a delete.
 - Negative: a wrong self-chosen level can weaken generated content.
 - Follow-up: the "Data" stage writes the rules, the index exemptions and the tests of the draft spec.

@@ -10,27 +10,34 @@ App Check guards Firestore and every function against calls from clients other t
 On the web it attests through reCAPTCHA Enterprise, reCAPTCHA v3 or a custom provider.
 Firebase recommends reCAPTCHA Enterprise for new integrations.
 
+### Device storage and consent
 The EU ePrivacy rule covers any storing or reading of information on a device.
 That includes cookies, IndexedDB and local storage.
-It needs consent unless the storage is strictly necessary for a service the user requested.
+It needs consent unless the storage is strictly necessary for a service the learner requested.
 The PWA keeps lessons and progress in browser storage for offline training.
 Firebase Auth keeps the session in browser storage. Both serve the requested service.
 
+### The reCAPTCHA cookie
 reCAPTCHA sets a cookie named `_GRECAPTCHA` when it runs. Google calls it necessary, for its risk analysis.
 That statement is in the reCAPTCHA FAQ, which covers the classic reCAPTCHA.
 Whether the Enterprise provider sets it on the first load of this app is unverified.
-If the badge is hidden, the user flow must show the reCAPTCHA branding text.
+If the badge is hidden, the app must show the reCAPTCHA branding text.
 
+### Performance Monitoring
 Performance Monitoring uses Firebase installation IDs and IP addresses.
 It keeps IP-associated events for 30 days and installation-associated data for 60 days.
-Firebase documents how to let users opt in or out.
+Firebase documents how to let learners opt in or out.
 It measures the app for the operator, not a service the learner requested.
 
+### reCAPTCHA pricing
 reCAPTCHA pricing per month:
 - Up to 10,000 assessments are free. The free amount is per organization, across all accounts and sites.
 - From 10,001 to 100,000 assessments the price is a flat 8 USD.
 - Above 100,000 each 1,000 assessments cost 1 USD.
 
+These prices are the Premium tier of the [reCAPTCHA pricing page](https://cloud.google.com/recaptcha/pricing).
+
+### Assessment volume and token TTL
 Each App Check token refresh with reCAPTCHA Enterprise creates one assessment.
 The token TTL can be set from 30 minutes to 7 days. The default is 1 hour.
 With the default, the SDK refreshes the token twice an hour while the app runs.
@@ -62,7 +69,7 @@ A shorter TTL means more attestation latency and more assessments.
 ### Provider 4: No App Check on the web
 - Cost: none.
 - Gain: no script and no cookie.
-- Loss: any client with a valid ID token can call the Claude API proxy. Only per-user limits guard the budget.
+- Loss: any client with a valid ID token can call the Claude API proxy. Only per-learner limits guard the budget.
 
 ### Consent 1: No banner, Performance Monitoring after opt-in
 - Cost: a settings toggle and a dynamic load of the Performance Monitoring SDK.
@@ -86,6 +93,7 @@ At the expected load the TTL does not change the price band, so the shorter leak
 Review the TTL if monthly assessments approach 100,000.
 
 Treat the `_GRECAPTCHA` cookie as strictly necessary security storage.
+The app's only cookie is the `_GRECAPTCHA` cookie of App Check.
 The privacy policy names the cookie and reCAPTCHA. The UI shows the reCAPTCHA branding text.
 Load the Performance Monitoring SDK only after the learner opts in from the settings view. The default is off.
 Show no consent banner.

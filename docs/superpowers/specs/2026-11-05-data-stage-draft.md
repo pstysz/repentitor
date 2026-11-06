@@ -1,6 +1,6 @@
 # Data stage draft
 
-Status: draft. The spec of stage "Data" in `docs/architecture.md` starts from this file.
+Status: draft. The spec of stage "Data" in [docs/roadmap.md](../../roadmap.md#stage-3-data) starts from this file.
 
 [ADR 0007](../../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
@@ -37,7 +37,7 @@ So function-written fields in the same document, such as `consents` and `levelSu
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, models, prices, policy and terms versions | none | |
-| `platform/usage` | a global `current` block: cost, `deletedCost`, open reservations, import pool, sign-ups | none | |
+| `platform/usage` | a global `current` block: cost, open reservations, import pool, sign-ups | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports that are not final, with the `uid` | none | |
@@ -57,7 +57,22 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 - The callable records consent in `users/{uid}.consents.{policyVersion}_{termsVersion}`.
 - It checks the versions against `platform/config` and sets `acceptedAt` to the server time.
 - Rules deny learner writes to `consents`, so they need no lookup read.
-- The rules for `openReports`, `reportSeq` and the report id are set in ADR 0008, with the report cap.
+- The rules for `openReports`, `reportSeq` and the report id are in [Report counters](#report-counters).
+
+## Report counters
+
+The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
+
+- Rules cannot count documents, so a counter `openReports` in `students/{uid}` holds the number of open reports.
+- A second counter `reportSeq` in the same document only grows. Onboarding sets both to 0.
+- The learner creates a report in one batch with `reportSeq` +1 and `openReports` +1.
+- The report id must equal `r` followed by the new `reportSeq`.
+- The new `openReports` must be at most the cap of ADR 0008.
+- Rules read the new `reportSeq` with `getAfter()`, so every create in one batch would need the same id.
+- That `getAfter()` read enforces the batch rule of [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
+- The learner may change the two counters only together, and only when report `r{new reportSeq}` is new in that batch.
+- The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
+- Offline batches apply in order, so a queued report over the [cap of ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
 
 ## Word pages, hard flags and level
 
@@ -94,7 +109,7 @@ Maps that no query filters are exempt from indexing.
 - No process deletes a progress document while the account exists, so a queued update always finds it.
 - An entry state has a fixed shape with every field present, so a merge keeps no stale field.
 - The one document of an answer includes the linked item of an exercise.
-- Counters stay correct across devices, because they are `increment()` writes on `days.{DD}.{counter}`.
+- The `increment()` writes of ADR 0007 target `days.{DD}.{counter}`, so counters stay correct across devices.
 - Map keys go into field paths as `FieldPath` segments.
 - The app never awaits a write in the answer path, because the promise waits for the server.
 
@@ -154,8 +169,9 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
 - Functions add 48 reads per learner a day. The cost guard takes 40 of them, 4 per model call.
-- The daily recompute of `platform/usage` in ADR 0008 takes 1.
-- The cost guard and the recording of sync cost are set in ADR 0008. Their reads and writes count here.
+- Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
+- The cost guard and the recording of sync cost are in the [draft Claude integration spec](2026-11-06-claude-integration-stage-draft.md#cost-guard).
+- Their reads and writes count here.
 
 Daily writes of an active learner:
 
@@ -163,6 +179,7 @@ Daily writes of an active learner:
 |---|---|
 | progress | 100 |
 | cost guard, 4 per model call | 40 |
+| sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
 | sync lease, 2 per run at 4 runs a day | 8 |
 
@@ -172,7 +189,7 @@ Split of the monthly Firestore cost total in the [bounds of ADR 0007](../../adr/
 
 | Item | USD a month |
 |---|---|
-| writes | 4.25 |
+| writes | 4.28 |
 | backups | 4.10 |
 | PITR | 0.66 |
 | reads, egress and storage | 1.30 |
@@ -216,7 +233,6 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 - A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
-- The stage writes the rules, the index exemptions and these tests.
 
 ## Sources
 

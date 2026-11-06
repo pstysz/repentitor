@@ -1,4 +1,4 @@
-// SessionStart: prints the branch, the "## Now" section of docs/status.md and .claude/lessons.md.
+// SessionStart: prints the branch, the current stage milestone with its open issues and .claude/lessons.md.
 // Warns when the git hooks are not active, when the git author email is not a GitHub noreply
 // address and when gitleaks is missing. Always exits 0, so a failed check never blocks a session.
 import { execFileSync } from 'node:child_process';
@@ -12,6 +12,39 @@ function git(...args) {
     return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';
+  }
+}
+
+// The hooks of one event run in parallel, so GH_TOKEN from gh-token.sh is not set yet.
+// The token comes from the account that owns the origin remote.
+function gh(env, ...args) {
+  return execFileSync('gh', args, { cwd, env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+}
+
+function currentStage() {
+  const repo = git('remote', 'get-url', 'origin').match(/[:/]([^/:]+\/[^/]+?)(\.git)?$/)?.[1];
+  if (!repo) return 'Current stage: unknown, no origin remote.';
+  const env = { ...process.env };
+  try {
+    env.GH_TOKEN = gh(env, 'auth', 'token', '-u', repo.split('/')[0]);
+  } catch {
+    // Fall back to the active gh account.
+  }
+  try {
+    const milestones = JSON.parse(gh(env, 'api', `repos/${repo}/milestones?state=open&per_page=100`));
+    const stages = milestones
+      .map((m) => ({ ...m, n: Number(m.title.match(/^Stage (\d+):/)?.[1]) }))
+      .filter((m) => Number.isInteger(m.n))
+      .sort((a, b) => a.n - b.n);
+    if (!stages.length) return 'Current stage: no open stage milestone.';
+    const stage = stages[0];
+    const issues = JSON.parse(
+      gh(env, 'issue', 'list', '-R', repo, '--milestone', stage.title, '--state', 'open', '--limit', '100', '--json', 'number,title'),
+    );
+    const list = issues.map((i) => `- #${i.number} ${i.title}`).join('\n') || '- no open issues';
+    return `Current stage: ${stage.title} ${stage.html_url}\nOpen issues:\n${list}`;
+  } catch {
+    return 'Current stage: GitHub could not be read. Run `gh issue list` for the open work.';
   }
 }
 
@@ -41,13 +74,7 @@ try {
     lines.push('Warning: gitleaks is not on PATH, so the commit hooks fail. Install gitleaks.');
   }
 
-  try {
-    const status = readFileSync(join(root, 'docs/status.md'), 'utf8');
-    const now = status.match(/^## Now\n[\s\S]*?(?=^## |(?![\s\S]))/m);
-    lines.push(now ? `docs/status.md:\n${now[0].trimEnd()}` : 'docs/status.md has no "## Now" section.');
-  } catch {
-    lines.push('docs/status.md could not be read.');
-  }
+  lines.push(currentStage());
 
   try {
     const lessons = readFileSync(join(root, '.claude/lessons.md'), 'utf8');
