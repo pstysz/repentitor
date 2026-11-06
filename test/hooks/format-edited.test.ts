@@ -143,6 +143,29 @@ describe('format-edited hook', { timeout: 20_000 }, () => {
     expect(await readFile(file, 'utf8')).toBe(formatted);
   });
 
+  it('skips formatting when the worktree has another Biome version', async () => {
+    const dir = join(repo.dir, 'node_modules/@biomejs/biome');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'package.json'), '{"name":"@biomejs/biome","version":"0.0.1"}');
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('formats when the worktree has the same Biome version', async () => {
+    const version = JSON.parse(await readFile(join(root, 'node_modules/@biomejs/biome/package.json'), 'utf8')).version;
+    const dir = join(repo.dir, 'node_modules/@biomejs/biome');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@biomejs/biome', version }));
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
   it('does nothing without CLAUDE_PROJECT_DIR', async () => {
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);

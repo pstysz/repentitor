@@ -1,6 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkLinks } from './check-docs-links.mjs';
 
@@ -117,5 +119,48 @@ describe('checkLinks', () => {
   it('ignores links inside code fences', async () => {
     write('a.md', '```md\n[x](missing.md)\n```\n');
     expect(await checkLinks(root)).toEqual([]);
+  });
+
+  it('reports an undecodable link without throwing', async () => {
+    write('x.md', 'intro\n[x](a#50%-rule)\n');
+    const messages = await checkLinks(root);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('x.md:2');
+    expect(messages[0]).toContain('a#50%-rule');
+  });
+
+  it('reports an undecodable anchor of an existing file and an undecodable path', async () => {
+    write('a.md', '# 50 rule\n');
+    write('x.md', '[x](a.md#50%-rule)\n[y](50%.md)\n');
+    const messages = await checkLinks(root);
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain('x.md:1');
+    expect(messages[1]).toContain('x.md:2');
+  });
+
+  it('decodes a root-absolute link', async () => {
+    write('x.md', '[x](/docs/my%20file.md)\n');
+    write('docs/my file.md', '# My\n');
+    expect(await checkLinks(root)).toEqual([]);
+  });
+
+  it('decodes a relative link and its anchor', async () => {
+    write('x.md', '[x](docs/my%20file.md#caf%C3%A9)\n');
+    write('docs/my file.md', '# Café\n');
+    expect(await checkLinks(root)).toEqual([]);
+  });
+});
+
+describe('command line', () => {
+  it('runs the check when started through a symlink', () => {
+    mkdirSync(join(root, 'repo/tools'), { recursive: true });
+    copyFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'check-docs-links.mjs'), join(root, 'repo/tools/check-docs-links.mjs'));
+    write('repo/a.md', '[x](missing.md)\n');
+    mkdirSync(join(root, 'bin'));
+    const link = join(root, 'bin/check.mjs');
+    symlinkSync(join(root, 'repo/tools/check-docs-links.mjs'), link);
+    const result = spawnSync(process.execPath, [link], { encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('a.md:1: broken link target missing.md');
   });
 });

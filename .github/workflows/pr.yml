@@ -2,7 +2,7 @@ name: Pull request
 
 on:
   pull_request:
-    types: [opened, edited, synchronize]
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
@@ -28,20 +28,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Install gitleaks
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/gitleaks"
-          mkdir -p "$dir"
-          cd "$dir"
-          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          checksums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
-          curl -fsSL -O "$base/$archive"
-          curl -fsSL -O "$base/$checksums"
-          grep -F -- "  $archive" "$checksums" | sha256sum --check -
-          tar -xzf "$archive" gitleaks
-          echo "$dir" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/install-gitleaks
+        with:
+          version: ${{ env.GITLEAKS_VERSION }}
       - name: Check the title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}

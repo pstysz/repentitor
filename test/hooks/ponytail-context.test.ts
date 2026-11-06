@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,13 +22,13 @@ function cleanEnv(): NodeJS.ProcessEnv {
   );
 }
 
-function runHook(input: unknown, { project, config, temp }: Setup, cwd: string): Promise<HookResult> {
+function runHook(input: unknown, { project, config, temp }: Setup, cwd: string, args: string[] = []): Promise<HookResult> {
   const env = cleanEnv();
   env.CLAUDE_CONFIG_DIR = config;
   env.TMPDIR = temp;
   if (project) env.CLAUDE_PROJECT_DIR = project;
   return new Promise((done) => {
-    const child = spawn('node', [hook], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn('node', [hook, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
     let stdout = '';
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
@@ -39,6 +40,14 @@ function runHook(input: unknown, { project, config, temp }: Setup, cwd: string):
 
 function edit(file: string, extra: Record<string, string> = {}) {
   return { hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Edit', tool_input: { file_path: file }, ...extra };
+}
+
+function sha(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+async function markers(temp: string): Promise<string[]> {
+  return (await readdir(join(temp, 'repentitor-ponytail'))).sort();
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -114,6 +123,58 @@ describe('ponytail-context hook', { timeout: 20_000 }, () => {
     expect((await run(edit(path, { agent_id: 'a1', session_id: 's2' }))).stdout).not.toBe('');
     expect((await run(edit(path))).stdout).not.toBe('');
     expect(await run(edit(path))).toEqual({ code: 0, stdout: '' });
+  });
+
+  it('names a marker after the hashes of the session and the agent', async () => {
+    await run(edit(file('packages/core/src/x.ts')));
+    await run(edit(file('packages/core/src/x.ts'), { agent_id: 'a1' }));
+    expect(await markers(setup.temp)).toEqual([`${sha('s1')}-${sha('a1')}`, `${sha('s1')}-${sha('main')}`].sort());
+  });
+
+  describe('--reset', () => {
+    const reset = (session: unknown, override: Partial<Setup> = {}) =>
+      runHook({ hook_event_name: 'SessionStart', source: 'compact', session_id: session }, { ...setup, ...override }, repo.dir, ['--reset']);
+
+    it('injects the rules again after a reset of the session', async () => {
+      const path = file('packages/core/src/x.ts');
+      expect((await run(edit(path))).stdout).not.toBe('');
+      expect(await run(edit(path))).toEqual({ code: 0, stdout: '' });
+      expect(await reset('s1')).toEqual({ code: 0, stdout: '' });
+      expect((await run(edit(path))).stdout).not.toBe('');
+    });
+
+    it('deletes the markers of every agent of the session and keeps the other sessions', async () => {
+      const path = file('packages/core/src/x.ts');
+      await run(edit(path));
+      await run(edit(path, { agent_id: 'a1' }));
+      await run(edit(path, { session_id: 's2' }));
+      await reset('s1');
+      expect(await markers(setup.temp)).toEqual([`${sha('s2')}-${sha('main')}`]);
+    });
+
+    it.each([
+      ['a missing marker directory', 's1'],
+      ['no session id', undefined],
+      ['a session id that is not text', 42],
+    ])('exits 0 and prints nothing for %s', async (_name, session) => {
+      expect(await reset(session)).toEqual({ code: 0, stdout: '' });
+    });
+
+    it('keeps every marker without a session id', async () => {
+      await run(edit(file('packages/core/src/x.ts')));
+      await reset(undefined);
+      expect(await markers(setup.temp)).toHaveLength(1);
+    });
+
+    it.each(['', 'not json', '{}'])('exits 0 on the input %j', async (input) => {
+      expect(await runHook(input, setup, repo.dir, ['--reset'])).toEqual({ code: 0, stdout: '' });
+    });
+
+    it('works without CLAUDE_PROJECT_DIR', async () => {
+      await run(edit(file('packages/core/src/x.ts')));
+      await reset('s1', { project: undefined });
+      expect(await markers(setup.temp)).toEqual([]);
+    });
   });
 
   it('keeps the marker directory private', async () => {

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,21 +67,32 @@ function toPosix(root, file) {
   return relative(root, file).split(sep).join('/');
 }
 
+/** Percent-decodes a link part, or returns null when it holds an invalid escape such as a stray `%`. */
+function decode(text) {
+  try {
+    return decodeURI(text);
+  } catch {
+    return null;
+  }
+}
+
 function resolveTarget(path, file, root) {
   if (path === '') return file;
-  return path.startsWith('/') ? join(root, path) : resolve(dirname(file), decodeURI(path));
+  return path.startsWith('/') ? join(root, path) : resolve(dirname(file), path);
 }
 
 function hasBrokenAnchor(resolved, anchor, anchorsFor) {
   if (!anchor || !resolved.endsWith('.md') || !statSync(resolved).isFile()) return false;
-  return !anchorsFor(resolved).has(decodeURI(anchor).toLowerCase());
+  const decoded = decode(anchor);
+  return decoded === null || !anchorsFor(resolved).has(decoded.toLowerCase());
 }
 
 function linkProblem(target, file, root, anchorsFor) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
   const hash = target.indexOf('#');
-  const path = hash === -1 ? target : target.slice(0, hash);
+  const path = decode(hash === -1 ? target : target.slice(0, hash));
   const anchor = hash === -1 ? '' : target.slice(hash + 1);
+  if (path === null) return `broken link target ${target}`;
   const resolved = resolveTarget(path, file, root);
   if (!existsSync(resolved)) return `broken link target ${target}`;
   return hasBrokenAnchor(resolved, anchor, anchorsFor) ? `broken anchor ${target}` : null;
@@ -132,7 +143,15 @@ export async function checkLinks(rootDir) {
   return findMarkdown(root).flatMap((file) => fileMessages(file, root, anchorsFor));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   const messages = await checkLinks(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
   for (const message of messages) console.error(message);
   process.exit(messages.length > 0 ? 1 : 0);

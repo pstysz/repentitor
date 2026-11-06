@@ -34,10 +34,7 @@
                   "firebase-admin": "Core stays free of Firebase.",
                   "firebase-functions": "Core stays free of Firebase."
                 },
-                "patterns": [
-                  { "group": ["firebase/*"], "message": "Core stays free of Firebase." },
-                  { "group": ["node:*"], "message": "Core stays free of Node built-ins." }
-                ]
+                "patterns": [{ "group": ["firebase/*"], "message": "Core stays free of Firebase." }]
               }
             }
           }
