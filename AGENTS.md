@@ -27,7 +27,7 @@ Read a file when the task touches its subject.
 - Never commit secrets or private links. This covers Google Doc IDs (`<GOOGLE_DOC_ID>`), artifact URLs (`<ARTIFACT_URL>`), the app domain (`<APP_DOMAIN>`), API keys, service accounts and `.env*`.
 - Write code, comments, docs, tests, fixtures, commits and PRs in English. Only UI locale catalogs hold other languages.
 - Docs and comments describe the system factually. Use no promotional or author-referential language.
-- Docs, commits and PRs: one idea per sentence, at most 20 words, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
+- Docs, commits and PRs: short sentences with one idea each, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
 - Work in stages from `docs/roadmap.md`. Each PR has its own branch and closes at least one issue. Plan first, then code.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
