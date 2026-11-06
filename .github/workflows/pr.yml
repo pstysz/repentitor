@@ -49,4 +49,4 @@ jobs:
       - name: Scan the body
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: printf '%s' "$PR_BODY" | gitleaks stdin --redact --no-banner --config .gitleaks.toml
+        run: printf '%s' "$PR_BODY" | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml

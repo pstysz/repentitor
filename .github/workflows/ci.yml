@@ -68,4 +68,4 @@ jobs:
           tar -xzf "$archive" gitleaks
           echo "$dir" >> "$GITHUB_PATH"
       - name: Scan the full history
-        run: gitleaks git --redact --no-banner --config .gitleaks.toml .
+        run: gitleaks git --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml .

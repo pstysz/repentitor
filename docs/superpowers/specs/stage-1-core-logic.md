@@ -12,7 +12,7 @@ Each PR closes its own issue in the "Stage 1: Core logic" milestone.
 | Order | PR | Issues |
 |---|---|---|
 | 1 | ADR 0012 and this spec | #30 |
-| 2 | Workspace, Biome, Vitest, `npm run check`, CI, Dependabot, `npm audit`, hook tests, agent tooling | #31 and a new tooling issue |
+| 2 | Workspace, Biome, Vitest, `npm run check`, CI, Dependabot, `npm audit`, hook tests, agent tooling | #34, #31 |
 | 3 | Harness fixes | #8, #10, #12 |
 | 4 | Legacy review-state fixture, scheduler, legacy mapping, answer checking | a new issue |
 | 5 | Stats, session mix, `mergeProgress` | #9 and a new issue |
