@@ -1,0 +1,180 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { makeRepo, removeRepos, type TestRepo } from './helpers.ts';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const hook = join(root, '.claude/hooks/format-edited.mjs');
+const messy = 'const  a = {b:1,\n      c: "x"}\n';
+const formatted = "const a = { b: 1, c: 'x' };\n";
+
+type HookResult = { code: number | null; stdout: string };
+
+function cleanEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') && key !== 'CLAUDE_PROJECT_DIR'));
+}
+
+function runHook(input: unknown, { cwd, project }: { cwd: string; project?: string }): Promise<HookResult> {
+  const env = cleanEnv();
+  if (project) env.CLAUDE_PROJECT_DIR = project;
+  return new Promise((done) => {
+    const child = spawn('node', [hook], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    let stdout = '';
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.on('close', (code) => done({ code, stdout }));
+    child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
+  });
+}
+
+async function plantBiome(dir: string, marker: string): Promise<void> {
+  const bin = join(dir, 'node_modules/.bin/biome');
+  await mkdir(dirname(bin), { recursive: true });
+  await writeFile(bin, `#!/bin/sh\ntouch "${marker}"\n`);
+  await chmod(bin, 0o755);
+}
+
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+function edited(file: string) {
+  return { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: file } };
+}
+
+describe('format-edited hook', { timeout: 20_000 }, () => {
+  let repo: TestRepo;
+  const outside: string[] = [];
+  beforeEach(async () => {
+    repo = await makeRepo();
+    await writeFile(join(repo.dir, 'biome.json'), await readFile(join(root, 'biome.json'), 'utf8'));
+  });
+  afterAll(async () => {
+    await removeRepos();
+    await Promise.all(outside.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+
+  it('formats an edited .ts file with the Biome of the main checkout', async () => {
+    const file = join(repo.dir, 'src/a.ts');
+    await mkdir(dirname(file));
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('formats a .json file', async () => {
+    const file = join(repo.dir, 'a.json');
+    await writeFile(file, '{"a":1,\n   "b":[1,2]}');
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result.code).toBe(0);
+    expect(await readFile(file, 'utf8')).toBe('{ "a": 1, "b": [1, 2] }\n');
+  });
+
+  it('formats from the checkout of the file, not the working directory', async () => {
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.mainDir, project: repo.dir });
+    expect(result.code).toBe(0);
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('leaves a file that biome.json ignores unchanged', async () => {
+    const file = join(repo.dir, 'seed/a.json');
+    await mkdir(dirname(file));
+    await writeFile(file, '{"a":1}');
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe('{"a":1}');
+  });
+
+  it('ignores a .md file', async () => {
+    const file = join(repo.dir, 'a.md');
+    await writeFile(file, '#  title\n');
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe('#  title\n');
+  });
+
+  it('ignores a deleted file', async () => {
+    const result = await runHook(edited(join(repo.dir, 'gone.ts')), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it('ignores a file outside the repository', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'repentitor-outside-')));
+    outside.push(dir);
+    const file = join(dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('ignores a file in an unrelated repository', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'repentitor-unrelated-')));
+    outside.push(dir);
+    const marker = join(dir, 'marker');
+    spawnSync('git', ['init', '-q'], { cwd: dir, env: cleanEnv() });
+    await plantBiome(dir, marker);
+    const file = join(dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await exists(marker)).toBe(false);
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('ignores a biome binary planted in a worktree', async () => {
+    const marker = join(repo.dir, 'marker');
+    await plantBiome(repo.dir, marker);
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await exists(marker)).toBe(false);
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('skips formatting when the worktree has another Biome version', async () => {
+    const dir = join(repo.dir, 'node_modules/@biomejs/biome');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'package.json'), '{"name":"@biomejs/biome","version":"0.0.1"}');
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('formats when the worktree has the same Biome version', async () => {
+    const version = JSON.parse(await readFile(join(root, 'node_modules/@biomejs/biome/package.json'), 'utf8')).version;
+    const dir = join(repo.dir, 'node_modules/@biomejs/biome');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@biomejs/biome', version }));
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('does nothing without CLAUDE_PROJECT_DIR', async () => {
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it.each(['', 'not json', '{}', '{"tool_input":{"file_path":42}}'])('exits 0 on the input %j', async (input) => {
+    expect(await runHook(input, { cwd: repo.dir, project: repo.dir })).toEqual({ code: 0, stdout: '' });
+  });
+});

@@ -1,0 +1,70 @@
+name: Audit
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Audit dependencies
+        id: audit
+        run: |
+          if npm audit --audit-level=high > "$RUNNER_TEMP/audit.txt" 2>&1; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/audit.txt"
+      - name: Report in an issue
+        if: steps.audit.outputs.failed == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          AUDIT_FILE: ${{ runner.temp }}/audit.txt
+        with:
+          script: |
+            const fs = require("node:fs");
+            const title = "npm audit failed";
+            const limit = 60000;
+            const { owner, repo } = context.repo;
+            const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const head = `Run: ${run}\n\n~~~~\n`;
+            const tail = "\n~~~~\n";
+            const room = limit - head.length - tail.length;
+            const summary = fs.readFileSync(process.env.AUDIT_FILE, "utf8").slice(0, room);
+            const body = head + summary + tail;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: "open",
+              per_page: 100,
+            });
+            const existing = issues.find((i) => !i.pull_request && i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({ owner, repo, title, body });
+            }
+      - name: Fail the run
+        if: steps.audit.outputs.failed == 'true'
+        run: exit 1

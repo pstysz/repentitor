@@ -65,9 +65,7 @@ try {
 
   const email = git('config', '--get', 'user.email');
   if (!email.endsWith('@users.noreply.github.com')) {
-    lines.push(
-      `Warning: git user.email is "${email || 'unset'}", not a users.noreply.github.com address. Set the GitHub noreply address.`,
-    );
+    lines.push(`Warning: git user.email is "${email || 'unset'}", not a users.noreply.github.com address. Set the GitHub noreply address.`);
   }
 
   try {

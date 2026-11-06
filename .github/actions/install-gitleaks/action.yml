@@ -1,0 +1,28 @@
+name: Install gitleaks
+description: Downloads a gitleaks release, verifies its checksum and adds it to PATH.
+
+inputs:
+  version:
+    description: The gitleaks version without the leading v.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install gitleaks
+      shell: bash
+      env:
+        GITLEAKS_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/gitleaks"
+        mkdir -p "$dir"
+        cd "$dir"
+        archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        checksums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+        base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+        curl -fsSL -O "$base/$archive"
+        curl -fsSL -O "$base/$checksums"
+        grep -F -- "  $archive" "$checksums" | sha256sum --check -
+        tar -xzf "$archive" gitleaks
+        echo "$dir" >> "$GITHUB_PATH"
