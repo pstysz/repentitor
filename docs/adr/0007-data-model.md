@@ -118,7 +118,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 Use option 3 for review state, option 6 for loading and option 9 for platform counters.
 Use option 12 with PITR for backups, and option 16 for the profile.
 The app uses the `(default)` database of ADR 0002.
-The [draft Data spec](../superpowers/specs/2026-11-05-data-stage-draft.md) holds the mechanisms, field rules and tests.
+The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms, field rules and tests.
 
 ### Layout
 
@@ -204,7 +204,7 @@ Reference learners:
 - Negative: `platform/usage` takes two writes per interactive call or sync section and needs shards above one write per second.
 - Negative: restoring one learner needs a new database, a copy and a delete.
 - Negative: a wrong self-chosen level can weaken generated content.
-- Follow-up: the "Data" stage writes the rules, the index exemptions and the tests of the draft spec.
+- Follow-up: the "Data" stage writes the rules, the index exemptions and the tests of its [stage spec](../superpowers/specs/stage-3-data.md#tests).
 
 ## Sources
 - https://firebase.google.com/docs/firestore/quotas (free quota, one free database, document size, index entries)

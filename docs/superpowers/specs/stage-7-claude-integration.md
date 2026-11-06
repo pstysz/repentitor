@@ -1,6 +1,7 @@
-# Claude integration stage draft
+# Stage spec: Claude integration
 
-Status: draft. The spec of stage "Claude integration" in [docs/roadmap.md](../../roadmap.md#stage-7-claude-integration) starts from this file.
+Status: Draft. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../../roadmap.md#stage-7-claude-integration).
+The stage completes this file and sets its status to Approved before any code.
 
 [ADR 0008](../../adr/0008-claude-api-cost-guards.md) and [ADR 0009](../../adr/0009-google-doc-access.md) hold the decisions, the invariants and the bounds.
 This file holds the mechanisms behind them.
@@ -23,7 +24,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../../adr/000
 - These two transactions make up the per-call read and write count of ADR 0008.
 - A reservation not settled within the call timeout counts as stale.
 - The next guard check of that learner releases it.
-- The daily sum releases it in `platform/usage`, per the [draft Platform spec](2026-11-06-platform-stage-draft.md#stale-reservations).
+- The daily sum releases it in `platform/usage`, per the [Platform stage spec](stage-9-platform.md#stale-reservations).
 
 ## Burst limit
 

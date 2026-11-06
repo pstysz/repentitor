@@ -1,6 +1,7 @@
-# Platform stage draft
+# Stage spec: Platform
 
-Status: draft. The spec of stage "Platform" in [docs/roadmap.md](../../roadmap.md#stage-9-platform) starts from this file.
+Status: Draft. It holds the mechanisms of stage "Platform" in [roadmap.md](../../roadmap.md#stage-9-platform).
+The stage completes this file and sets its status to Approved before any code.
 
 [ADR 0008](../../adr/0008-claude-api-cost-guards.md) and [ADR 0011](../../adr/0011-privacy-and-data-rights.md) hold the decisions, the invariants and the bounds.
 This file holds the mechanisms behind them.
@@ -18,7 +19,7 @@ The thresholds, the raise-only rule and the admin clearing are in [ADR 0008](../
 
 ## Stale reservations
 
-- The daily sum function releases stale reservations of the [cost guard](2026-11-06-claude-integration-stage-draft.md#cost-guard) in `platform/usage`.
+- The daily sum function releases stale reservations of the [cost guard](stage-7-claude-integration.md#cost-guard) in `platform/usage`.
 - The [cost recording bounds](../../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008 rule out a rebuild of the month cost.
 
 ## Account deletion

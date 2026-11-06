@@ -80,7 +80,7 @@ Learner calls stop when learner spend reaches the remaining 40 USD.
 The burst limit keeps one script from draining a day's requests in seconds.
 It also protects the shared organization rate limit.
 10 a minute covers a learner who asks for a hint or a grade on every card.
-Over the burst limit, the app waits, as the [draft Claude integration spec](../superpowers/specs/2026-11-06-claude-integration-stage-draft.md#burst-limit) sets out.
+Over the burst limit, the app waits, as the [Claude integration stage spec](../superpowers/specs/stage-7-claude-integration.md#burst-limit) sets out.
 
 ### Registration and imports
 Registration closes at 80% of the 40 USD learner share, which is 32 USD.
@@ -131,7 +131,7 @@ A learner has at most 5 open reports. Open means not yet in a final status.
 Rules enforce the cap through the counters `openReports` and `reportSeq` in `students/{uid}`.
 One batch creates at most one report, so one +1 can never cover several reports.
 Only the report trigger lowers `openReports`. No function touches `reportSeq`.
-The [draft Data spec](../superpowers/specs/2026-11-05-data-stage-draft.md#report-counters) holds the counter rules.
+The [Data stage spec](../superpowers/specs/stage-3-data.md#report-counters) holds the counter rules.
 Content reports reach a final status within minutes, so honest use stays below the cap.
 The cap bounds a learner's entries in the admin queue to 5.
 It also bounds the cost a learner can queue to about 0.10 USD.
@@ -139,14 +139,14 @@ It also bounds the cost a learner can queue to about 0.10 USD.
 ### Cost recording
 A model call cannot run inside a Firestore transaction.
 So the guard reserves the call's maximum cost before the call and settles the actual cost after it.
-An interactive call costs 4 reads and 4 writes, as the [draft Data spec](../superpowers/specs/2026-11-05-data-stage-draft.md#budget-arithmetic) counts.
+An interactive call costs 4 reads and 4 writes, as the [Data stage spec](../superpowers/specs/stage-3-data.md#budget-arithmetic) counts.
 A stale reservation is released and records no cost.
 A sync run reserves and settles each section like an interactive call, in `usage/{uid}` and `platform/usage`.
 A section takes tens of seconds, so its writes load `platform/usage` less than one active learner's interactive calls.
 ADR 0007 counts two writes per interactive call on that document.
 A rebuild of `platform/usage` from the `usage/{uid}` documents is not worth its machinery at this scale.
-The [draft Claude integration spec](../superpowers/specs/2026-11-06-claude-integration-stage-draft.md#cost-guard) holds the guard and the sync recording.
-The [draft Platform spec](../superpowers/specs/2026-11-06-platform-stage-draft.md#stale-reservations) holds the daily release of stale reservations.
+The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integration.md#cost-guard) holds the guard and the sync recording.
+The [Platform stage spec](../superpowers/specs/stage-9-platform.md#stale-reservations) holds the daily release of stale reservations.
 
 #### Cost recording invariants and bounds
 - A limit check counts open reservations as spent.
@@ -182,7 +182,7 @@ The handler never moves the state down. A new budget period does not clear it ei
 Only the admin clears the state, through an admin function that also resumes the schedules.
 The admin function writes an entry in `auditLog`.
 Within the same month, the next notification sets the state again unless the admin raises the budget.
-The [draft Platform spec](../superpowers/specs/2026-11-06-platform-stage-draft.md#budget-handler) holds the handler steps.
+The [Platform stage spec](../superpowers/specs/stage-9-platform.md#budget-handler) holds the handler steps.
 
 ### Google Cloud bill at scale
 The Firestore cost is in ADR 0007 and the reCAPTCHA cost in ADR 0010.

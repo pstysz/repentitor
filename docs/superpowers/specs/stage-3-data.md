@@ -1,6 +1,7 @@
-# Data stage draft
+# Stage spec: Data
 
-Status: draft. The spec of stage "Data" in [docs/roadmap.md](../../roadmap.md#stage-3-data) starts from this file.
+Status: Draft. It holds the mechanisms of stage "Data" in [roadmap.md](../../roadmap.md#stage-3-data).
+The stage completes this file and sets its status to Approved before any code.
 
 [ADR 0007](../../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
@@ -170,7 +171,7 @@ Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
 - Functions add 48 reads per learner a day. The cost guard takes 40 of them, 4 per model call.
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
-- The cost guard and the recording of sync cost are in the [draft Claude integration spec](2026-11-06-claude-integration-stage-draft.md#cost-guard).
+- The cost guard and the recording of sync cost are in the [Claude integration stage spec](stage-7-claude-integration.md#cost-guard).
 - Their reads and writes count here.
 
 Daily writes of an active learner:
