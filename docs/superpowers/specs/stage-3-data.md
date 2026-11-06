@@ -33,6 +33,7 @@ Neither check needs a lookup read.
 | `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | cache: `schemaVersion`, `at`, streak, last day, due and hard counts | all | last write wins. `schemaVersion` never drops |
+| `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | the report fields | the report fields | create only, with status `open` and the id `r{new reportSeq}` |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
@@ -93,7 +94,7 @@ The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-g
 Maps that no query filters are exempt from indexing.
 
 - `firestore.indexes.json` exempts `items` and `exercises` in `progress`.
-- It also exempts `words`, `items` and `explanations` in word pages, `days` in `stats` and `sections` in `sources`.
+- It also exempts `words`, `items` and `explanations` in word pages, `days` in `stats`, `r` in `reviewLog` and `sections` in `sources`.
 - The content arrays and `explanations` in `lessons` are exempt too. `updatedAt` stays indexed.
 - The daily sum needs a collection-group index on `activeDays` in `stats`.
 
@@ -107,6 +108,9 @@ Maps that no query filters are exempt from indexing.
 - No process deletes a progress document while the account exists, so a queued update always finds it.
 - An entry state has a fixed shape with every field present, so a merge keeps no stale field.
 - The one document of an answer includes the linked item of an exercise.
+- An answer also writes its review log records as field-path updates of `r.{reviewId}`, in one write.
+- The first write to a day of the review log is a merge write, as for progress documents.
+- A client-generated `reviewId` keeps records from two devices apart.
 - The `increment()` writes of ADR 0007 target `days.{DD}.{counter}`, so counters stay correct across devices.
 - Map keys go into field paths as `FieldPath` segments.
 - The app never awaits a write in the answer path, because the promise waits for the server.
@@ -114,6 +118,7 @@ Maps that no query filters are exempt from indexing.
 ### Day counters and summary
 
 - The app flushes day counters every 20 answers, at session end and when the page is hidden.
+- Each flush also sets `days.{DD}.buckets`, the interval histogram. It is a snapshot, so the last write wins.
 - A crash can lose up to 19 answers of counters, never review state.
 - The app writes `stats/summary` at session end and on hide.
 - Each start recomputes it from the stats months.
@@ -176,6 +181,7 @@ Daily writes of an active learner:
 | Source | Writes a day |
 |---|---|
 | progress | 100 |
+| review log, 1 per answer | 100 |
 | cost guard, 4 per model call | 40 |
 | sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
@@ -187,13 +193,23 @@ Split of the monthly Firestore cost total in the [bounds of ADR 0007](../../adr/
 
 | Item | USD a month |
 |---|---|
-| writes | 4.28 |
-| backups | 4.10 |
-| PITR | 0.66 |
-| reads, egress and storage | 1.30 |
+| writes | 7.34 |
+| backups | 7.38 |
+| PITR | 1.20 |
+| reads, egress and storage | 1.84 |
 
 Full starts would add about 22 USD of egress and 4 USD of reads a month.
-PITR costs 0.07 USD a month at 100 one-year learners.
+PITR costs 0.12 USD a month at 100 one-year learners.
+
+Review log inputs:
+- A record holds the entry key, the answer time, the rating, the outcome and the answer duration.
+- With its map key, a record stores about 90 bytes.
+- An exercise answer with a linked item writes 2 records.
+- The bound counts half the answers as such answers, so 150 records a day.
+- A one-year learner answers on 250 days, so the log holds about 3.2 MiB.
+- The legacy import adds up to 8 records per entry, about 3.2 MiB for the operator's account once.
+- Backups and PITR grow with the stored data, so the log raises them as well.
+- An override adds one progress write and one log write. Overrides are rare and stay outside the bounds.
 
 ## Backup and restore
 
@@ -207,7 +223,7 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 
 - Each entry state also carries a shape version `v`, since an older build can write into a newer document.
 - Rules check only `schemaVersion`. Code validates `v` on read.
-- The repetition algorithm ADR of the "Core logic" stage defines the entry fields.
+- [ADR 0012](../../adr/0012-repetition-algorithm.md) and the [Core logic stage spec](stage-1-core-logic.md#entry-state) define the entry fields.
 - Code reads every known version and writes only the current one.
 - A field-path update leaves `schemaVersion` as stored, so it passes the no-drop check.
 - A function migrates documents on the previous version before the next change.
@@ -228,6 +244,8 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 ## Tests
 
 - The unit test `packages/core/src/progress/merge.test.ts` covers the same-entry conflict and disjoint entries.
+- The same test covers the union of review log records from two copies.
+- An emulator test rejects a write that changes or removes an existing review log record.
 - A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.

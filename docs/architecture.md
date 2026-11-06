@@ -112,6 +112,7 @@ This is the only list of technologies in the repo. Add nothing outside it.
 Each library is installed in the stage that first uses it.
 
 - App: TypeScript, React with Vite and `vite-plugin-pwa`, ICU MessageFormat, zod.
+- Core: `ts-fsrs` 6 for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). Node 24, which `ts-fsrs` 6 requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise, Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
@@ -318,6 +319,7 @@ UI coverage is thin by design.
 | [0009. Google Doc access](adr/0009-google-doc-access.md) | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
 | [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | data locations, retention, export, one deletion function, named processors |
+| [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 
 ## Work plan
 

@@ -23,7 +23,14 @@ Source: `app/index.html` (single file, inline JS). Database: artifact DB (docume
 - #sync: sync status, schedule, reminders, list of reports.
 
 ## Answer checking
-Lowercase, unify quotes/dashes, expand contractions (didn't → did not, also without apostrophe), strip punctuation unless `strictPunct`, ignore leading "to " / "a " / "an ". Exact match in `accept` → correct; in `alt` → correct but not the target; one word differing by 1–2 letters (word ≥5 letters) → typo; else wrong.
+- Normalising: lowercase, unify quotes and dashes, and expand contractions, also without the apostrophe.
+- Punctuation is stripped unless `strictPunct` is set. A leading "to ", "a " or "an " is ignored.
+- An exact match in `accept` is correct. An exact match in `alt` is correct but not the target.
+- One word may differ from an `accept` variant by 1 letter in a target word of 5 or more letters.
+- In a target word of 9 or more letters it may differ by 2 letters. That verdict is typo.
+- `strictPunct` and `strictSpelling` turn the typo verdict off.
+- Blank input is not an answer. Any other answer is wrong, and so is "skip".
+- For review state, `alt` counts as correct, a correct answer after a hint as typo, and "skip" as wrong.
 
 ## Data model (artifact DB)
 - `students/{studentId}` – meta: tutor, source, sync {lastSyncAt, lastResult, sections{id: {hash, chars, imported}}, note}, reports {schedule}, reminders {schedule}
