@@ -39,7 +39,7 @@ description: Use before writing a commit message, committing, opening or editing
 
 ## Plans
 
-Stage plans written from #19 on tag every fact they rest on, one line each.
+Stage plans tag every fact they rest on, one line each.
 
 - `documented:` path and line, then the fact.
 - `measured:` the command and what it printed, then the fact.
@@ -50,4 +50,4 @@ Measure it, ask it as a question, or end it with `(not load-bearing: <reason>)`.
 
 ## Lessons
 
-- From #19 on, each new entry in `.claude/lessons.md` names the PR number or the date that taught it, such as `(#19)` or `(2026-11-05)`.
+- Each new entry in `.claude/lessons.md` names the PR number or the date that taught it, such as `(#19)` or `(2026-11-05)`.
