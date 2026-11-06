@@ -36,7 +36,7 @@ Tier 1 costs 0.000024 USD per vCPU-second and 0.0000025 USD per GiB-second.
 Tier 2 costs 0.0000336 USD and 0.0000035 USD, which is 40% more.
 The free tier is a monthly credit at Tier 1 prices. In Tier 2 it buys about 29% fewer seconds.
 
-At 100 learners every candidate stays inside the free quotas.
+At the pricing reference point of 100 learners, every candidate stays inside the free quotas.
 At larger scale, function compute is the largest price difference between the regions.
 
 ### Firestore free quota and SLA
@@ -91,7 +91,7 @@ The `(default)` database exists in `europe-west4`, Standard edition, and its `fr
 
 ## Consequences
 - Positive: functions and database share a region, so triggers and calls cross no region boundary.
-- Positive: the free quota covers the expected load of 100 learners.
+- Positive: the free quota covers 100 learners, the pricing reference point. The design capacity is in [ADR 0008](0008-claude-api-cost-guards.md#capacity).
 - Negative: a regional outage takes the service down.
 - Negative: learners in Poland see about 20 ms more per round trip than with Warsaw.
 - Negative: moving later means a new database and a data migration.

@@ -1,7 +1,6 @@
 # Stage spec: Claude integration
 
 Status: Draft. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../../roadmap.md#stage-7-claude-integration).
-The stage completes this file and sets its status to Approved before any code.
 
 [ADR 0008](../../adr/0008-claude-api-cost-guards.md) and [ADR 0009](../../adr/0009-google-doc-access.md) hold the decisions, the invariants and the bounds.
 This file holds the mechanisms behind them.
@@ -21,7 +20,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../../adr/000
 - The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
 - The actual cost is the token usage of the response times the same prices.
 - Each transaction reads and writes `usage/{uid}` and `platform/usage`.
-- These two transactions make up the per-call read and write count of ADR 0008.
+- The [Data stage spec](stage-3-data.md#budget-arithmetic) counts their reads and writes.
 - A reservation not settled within the call timeout counts as stale.
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](stage-9-platform.md#stale-reservations).
@@ -35,7 +34,6 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../../adr/000
 
 - Sync recording per section follows [Cost recording](../../adr/0008-claude-api-cost-guards.md#cost-recording) in ADR 0008.
 - Each section uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
-- The reservation checks the limits before each section.
 - A run killed at the function timeout leaves at most one open reservation, which goes stale.
 
 ## Doc link

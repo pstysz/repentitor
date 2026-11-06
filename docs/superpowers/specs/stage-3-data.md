@@ -1,7 +1,6 @@
 # Stage spec: Data
 
 Status: Draft. It holds the mechanisms of stage "Data" in [roadmap.md](../../roadmap.md#stage-3-data).
-The stage completes this file and sets its status to Approved before any code.
 
 [ADR 0007](../../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
@@ -22,19 +21,20 @@ Learner writes may touch only the learner fields below.
 A create checks `request.resource.data.keys()` against them.
 An update checks `request.resource.data.diff(resource.data).affectedKeys()` against them.
 So function-written fields in the same document, such as `consents` and `levelSuggestion`, stay valid.
+Neither check needs a lookup read.
 
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
-| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | `consents` never in the touched keys |
-| `students/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | both counters only +1 together, in the batch that creates report `r{new reportSeq}` |
+| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | |
+| `students/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
 | `sources/{sourceId}` | Doc link, section hashes in `sections`, sync state, lease `{runId, at}` | none | |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.{itemId}` of hard items, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
-| `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. The learner may only remove an `explanations` entry, with its word |
+| `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | cache: `schemaVersion`, `at`, streak, last day, due and hard counts | all | last write wins. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | the report fields | the report fields | create only, with status `open` and the id `r{new reportSeq}` |
-| `docLinks/{sha256(docId)}` | one Doc, one account: `uid`, `sourceId`, `createdAt` | none | |
+| `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, models, prices, policy and terms versions | none | |
@@ -57,7 +57,6 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 - So the learner create never meets a function-written field.
 - The callable records consent in `users/{uid}.consents.{policyVersion}_{termsVersion}`.
 - It checks the versions against `platform/config` and sets `acceptedAt` to the server time.
-- Rules deny learner writes to `consents`, so they need no lookup read.
 - The rules for `openReports`, `reportSeq` and the report id are in [Report counters](#report-counters).
 
 ## Report counters
@@ -66,12 +65,11 @@ The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-g
 
 - Rules cannot count documents, so a counter `openReports` in `students/{uid}` holds the number of open reports.
 - A second counter `reportSeq` in the same document only grows. Onboarding sets both to 0.
-- The learner creates a report in one batch with `reportSeq` +1 and `openReports` +1.
+- The learner raises `reportSeq` and `openReports` by 1 together, only in the batch that creates report `r{new reportSeq}`.
 - The report id must equal `r` followed by the new `reportSeq`.
 - The new `openReports` must be at most the cap of ADR 0008.
 - Rules read the new `reportSeq` with `getAfter()`, so every create in one batch would need the same id.
 - That `getAfter()` read enforces the batch rule of [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
-- The learner may change the two counters only together, and only when report `r{new reportSeq}` is new in that batch.
 - The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
 - Offline batches apply in order, so a queued report over the [cap of ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
 
@@ -202,7 +200,7 @@ PITR costs 0.07 USD a month at 100 one-year learners.
 
 - Firestore picks the time of day of the daily backup.
 - Daily and weekly backup schedules each keep backups up to 14 weeks.
-- So the daily schedule covers the retention in the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds), and no weekly schedule is needed.
+- So the daily schedule covers the backup retention of [ADR 0011](../../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
 - A restore goes to a new database, and its reads are billed.
 - For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
 

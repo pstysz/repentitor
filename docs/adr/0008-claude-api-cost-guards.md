@@ -17,7 +17,7 @@ Prices per million input and output tokens:
 - Claude Sonnet 5.5: 2 and 10 USD.
 - Claude Opus 5.5: 4 and 20 USD.
 
-A lesson section takes about 5k input and 4k output tokens, per ADR 0005.
+A lesson section takes the tokens that [ADR 0005](0005-lesson-pipeline-code-and-claude-api.md#context) estimates.
 It costs about 0.003 USD on Haiku, 0.05 on Sonnet and 0.10 on Opus.
 An interactive call costs about 0.0004 USD on Haiku.
 The Anthropic console accepts a monthly spend limit below the tier cap. Requests stop at that limit.
@@ -70,6 +70,7 @@ Use option 2, with hard stop B.
 
 ### Per-learner and global limits
 Per learner, the limit is 200 model requests a day and 3 USD a month.
+Over a per-learner limit, model features turn off for that learner.
 A burst limit allows 10 model requests per learner per minute.
 For the first 7 days, interactive calls are capped at 1 USD.
 The global limit is 50 USD a month, set as the spend limit in the Anthropic console.
@@ -109,9 +110,9 @@ Later syncs count toward the daily requests and the 3 USD month.
 ### Capacity
 The learner share is 40 USD a month.
 In the worst case every learner reaches 3 USD, so the budget carries 13 learners.
-A typical active learner makes 10 Haiku calls a day, per ADR 0007. That is about 0.12 USD a month.
+A typical active learner makes the daily model calls of the [reference learner](0007-data-model.md#bounds) of ADR 0007 on Haiku. That is about 0.12 USD a month.
 Estimate 8 new or changed sections a month on Sonnet, about 0.40 USD.
-A typical learner then costs about 0.52 USD a month. The budget carries about 75 such learners.
+A typical learner then costs about 0.52 USD a month. The design capacity is about 75 such learners.
 Each first import uses the month's budget of about two typical learners.
 200 Haiku calls a day for 30 days cost about 2.4 USD. So the 3 USD cap binds only with sync cost.
 
@@ -139,7 +140,7 @@ It also bounds the cost a learner can queue to about 0.10 USD.
 ### Cost recording
 A model call cannot run inside a Firestore transaction.
 So the guard reserves the call's maximum cost before the call and settles the actual cost after it.
-An interactive call costs 4 reads and 4 writes, as the [Data stage spec](../superpowers/specs/stage-3-data.md#budget-arithmetic) counts.
+The [Data stage spec](../superpowers/specs/stage-3-data.md#budget-arithmetic) counts the reads and writes of an interactive call.
 A stale reservation is released and records no cost.
 A sync run reserves and settles each section like an interactive call, in `usage/{uid}` and `platform/usage`.
 A section takes tens of seconds, so its writes load `platform/usage` less than one active learner's interactive calls.
@@ -209,9 +210,9 @@ The admin changes the model per task class, and the change is logged in the audi
 - Negative: a call whose settlement fails records no cost, so the console spend limit stays the backstop.
 - Negative: after a one-day burst of 20 sign-ups, the last first imports run on the fourth day.
 - Negative: the model budget carries about 75 typical learners, or 13 at the per-learner cap.
-- Follow-up: the "Data" stage adds `openReports` and `reportSeq` to the rules and the emulator tests.
+- Follow-up: `openReports` and `reportSeq` enter the rules and emulator tests in [Stage 3: Data](../roadmap.md#stage-3-data).
 - Follow-up: an emulator test sets `serviceState` to `hardStop`. Model calls are refused and queued progress writes land.
-  The "Platform" stage records it.
+  [Stage 9: Platform](../roadmap.md#stage-9-platform) records it.
 
 ### Open until the Platform stage spec
 The "Platform" stage spec designs these items.
@@ -230,4 +231,4 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - https://cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications (cadence, at-least-once delivery, order, payload)
 - https://cloud.google.com/billing/docs/how-to/disable-billing-with-notifications (risk of detaching billing)
 - https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps (spend cap enforcement, Preview, scope and manual lift)
-- https://cloud.google.com/recaptcha/pricing (10,000 free assessments, 8 USD flat to 100,000)
+- https://cloud.google.com/recaptcha/pricing

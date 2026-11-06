@@ -1,7 +1,6 @@
 # Stage spec: Platform
 
 Status: Draft. It holds the mechanisms of stage "Platform" in [roadmap.md](../../roadmap.md#stage-9-platform).
-The stage completes this file and sets its status to Approved before any code.
 
 [ADR 0008](../../adr/0008-claude-api-cost-guards.md) and [ADR 0011](../../adr/0011-privacy-and-data-rights.md) hold the decisions, the invariants and the bounds.
 This file holds the mechanisms behind them.
@@ -38,7 +37,7 @@ First pass:
 - Each report mirror in `platform/admin/reports/*` carries the `uid`, so the function finds the account's mirrors.
 - Each `auditLog` entry carries its subject in a `subjectUid` field.
 - Deletion removes `subjectUid` from the entries about the account.
-- The function deletes `usage/{uid}` and leaves `platform/usage` unchanged.
+- The function deletes `usage/{uid}`. It leaves `platform/usage` unchanged, per the [cost recording bounds](../../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
 - An open reservation of the account goes stale, and the daily sum releases it, as in [Stale reservations](#stale-reservations).
 
 ### Second pass
@@ -52,7 +51,7 @@ First pass:
 ### Producers and devices
 
 - The producer rule is in [Deletion](../../adr/0011-privacy-and-data-rights.md#deletion) in ADR 0011.
-- Every server-side producer reads `students/{uid}` before its first write.
+- A producer applies that rule before its first write.
 - The producers are the deferred first-import task, the daily retry of `limited` reports, sync and the report trigger.
 - The second pass stays, because a queued client write can still recreate a document.
 - A sync run that is in progress stops when its source document is gone.

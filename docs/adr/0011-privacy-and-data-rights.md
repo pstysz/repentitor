@@ -65,7 +65,7 @@ Prompts never carry the email or the uid.
 
 #### Processor agreements
 The privacy policy names Google and Anthropic as processors and lists the transfers outside the EU.
-Accepting both data processing agreements is a task of the "Public launch" stage.
+Accepting both data processing agreements is a task of [Stage 11: Public launch](../roadmap.md#stage-11-public-launch).
 The transfers rely on those agreements.
 
 ### Retention
@@ -73,13 +73,13 @@ The transfers rely on those agreements.
 | Data | Retention | Source |
 |---|---|---|
 | Firestore live data | until account deletion | this ADR |
-| Firestore scheduled backups | 30 days | ADR 0007 |
-| Firestore PITR versions | 7 days | ADR 0007 |
+| Firestore scheduled backups | 30 days | this ADR |
+| Firestore PITR versions | 7 days | Firestore PITR page |
 | Anthropic API inputs and outputs | deleted within 30 days | Anthropic privacy center |
 | Firebase Authentication account data | until deletion, then out of live and backup systems within 180 days | Firebase privacy page |
 | Firebase Authentication logged IP addresses | a few weeks | Firebase privacy page |
 | Cloud Logging EU bucket | 30 days, the default of a user-defined bucket | Cloud Logging quotas page |
-| Performance Monitoring | 30 days for IP-linked events, 60 days for installation data | ADR 0010 |
+| Performance Monitoring | 30 days for IP-linked events, 60 days for installation data | Firebase privacy page |
 
 Anthropic keeps inputs and outputs longer when a Usage Policy check or the law requires it.
 A user-defined log bucket accepts 1 to 3,650 days. The project keeps the 30-day default.
@@ -102,7 +102,7 @@ A failed run alerts the admin, who calls the same function with the uid.
 An ID token issued before the disable stays valid for up to 1 hour.
 So a second pass one hour later repeats the Firestore deletion.
 Every server-side producer exits when `students/{uid}` is absent, so no function recreates account data.
-The deletion never lowers the global month cost, per ADR 0008.
+Its effect on the global month cost is in the [cost recording bounds](0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
 The [Platform stage spec](../superpowers/specs/stage-9-platform.md#account-deletion) holds the steps of both passes.
 
 ### Locations of account data
@@ -148,7 +148,8 @@ Generated content names nobody outside a language point, except the learner's ow
 Logs never quote a name.
 
 ### Other rules
-Logs carry no names, emails or lesson text.
+Logs, issues and commits carry no names, emails, profile values or lesson text.
+Function logs carry ids only.
 The minimum age is 16.
 The repository holds synthetic fixtures only.
 
@@ -164,10 +165,11 @@ The repository holds synthetic fixtures only.
 - Negative: a `context` sentence copied from the notes can still carry a name.
 - Negative: the learner's first name reaches the model provider.
 - Negative: a deleted account's queued writes can stay in Firestore for up to one hour, until the second pass.
-- Follow-up: emulator tests check that a deleted account leaves no document in any listed path.
+- Follow-up: emulator tests in [Stage 9: Platform](../roadmap.md#stage-9-platform) check that a deleted account leaves no document in any listed path.
 
 ## Sources
-- https://firebase.google.com/support/privacy (Authentication is US-only, its retention after deletion, Firestore honours a chosen location)
+- https://firebase.google.com/support/privacy (Authentication is US-only, its retention after deletion, Performance Monitoring retention, Firestore honours a chosen location)
+- https://firebase.google.com/docs/firestore/pitr (7-day PITR window)
 - https://platform.claude.com/docs/en/build-with-claude/data-residency (the workspace geo for storage is `us`, with no EU option)
 - https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data (API inputs and outputs deleted within 30 days)
 - https://cloud.google.com/logging/quotas (bucket retention defaults and limits)

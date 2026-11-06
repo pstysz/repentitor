@@ -2,15 +2,13 @@
 
 ## Context
 
-RepENtitor turns a learner's lesson notes into English practice with spaced repetition.
-Anyone can sign up, link a lesson source and train.
+What RepENtitor does is in the [README](../README.md).
 One operator runs the platform and pays for the model.
 The app is a PWA on a managed backend.
 Only server functions call the model.
 This file describes the current shape. The work plan is in [roadmap.md](roadmap.md).
-ADRs in `docs/adr/` hold the decisions that are hard to reverse, with their rationale and numbers.
-This file holds the other decisions, each with its reason.
-The legacy app keeps running until the "Cutover" stage, see [legacy-app.md](legacy-app.md) and [migration.md](migration.md).
+[ADR 0001](adr/0001-record-architecture-decisions.md#decision) sets which decisions get an ADR in `docs/adr/` and which stay in this file.
+The legacy app is described in [legacy-app.md](legacy-app.md), and its retirement in [migration.md](migration.md).
 
 ## Roles
 
@@ -20,7 +18,7 @@ The legacy app keeps running until the "Cutover" stage, see [legacy-app.md](lega
 | Admin | the operator | the `admin` custom claim of ADR 0006 |
 
 The operator also trains as a learner on the same account.
-Admin access has a recovery path: a second admin account, or a script in `tools/` that sets the claim.
+Admin access has a recovery path: a second admin account, or the claim script of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision).
 The script never uses a key file.
 
 ## Non-functional requirements
@@ -30,7 +28,7 @@ The script never uses a key file.
 - A training card reacts in under 100 ms.
 - Training works offline. Progress writes queue and sync on reconnect.
 - Model features need a connection.
-- Accessibility basics: keyboard use, labels and contrast. The "Delivery" stage checks them with axe.
+- Accessibility basics: keyboard use, labels and contrast.
 - Availability is best effort. There is no on-call.
 - Data loss tolerance is at most one day of progress.
 - Where each kind of data is stored and processed is set out in ADR 0011.
@@ -115,7 +113,7 @@ Each library is installed in the stage that first uses it.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
 - Agent tooling: superpowers, code-review, context-mode, Impeccable.
-- Not added: state library, date library, Turborepo, chart library, MSW.
+- Not added: date library, Turborepo, MSW. [ADR 0004](adr/0004-react-vite-pwa.md#decision) leaves out the state and chart libraries.
 
 ## Data flow
 
@@ -124,7 +122,7 @@ Each library is installed in the stage that first uses it.
 - Training: the client checks answers with core code and writes its own progress.
 - Reports: the learner creates a report document. A trigger applies a model patch to the content, see [Error reports](#error-reports).
 - Reminders: a scheduled function sends push at the learner's time and days.
-- Admin actions run through functions and write the audit log.
+- Admin actions take the path of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) and write the audit log.
 
 ### Lesson sources
 A source port turns every input into a common `SourceDocument`.
@@ -205,9 +203,7 @@ sequenceDiagram
 
 ## Data model
 
-Functions write content. A learner writes only own documents.
-The admin panel never scans learner collections.
-[ADR 0007](adr/0007-data-model.md) holds the rationale, the layout and its writers, the invariants, the budgets and the backup numbers.
+[ADR 0007](adr/0007-data-model.md) holds the rationale, the layout and its writers, the invariants, the budgets and the backup schedule.
 The [Data stage spec](superpowers/specs/stage-3-data.md) holds the fields per document and the mechanisms.
 Among them are [onboarding](superpowers/specs/stage-3-data.md#onboarding-and-consent), [delta loading](superpowers/specs/stage-3-data.md#delta-loading) and the [day counters](superpowers/specs/stage-3-data.md#day-counters-and-summary).
 
@@ -222,16 +218,14 @@ The UI says when a feature is unavailable offline.
 
 Lesson content can be rebuilt from the source document only at model cost.
 Progress cannot be rebuilt.
-Scheduled backups and point-in-time recovery protect the whole database, see ADR 0007.
-The in-app export gives each learner all own data as JSON for data rights, see ADR 0011.
+Backups are in [ADR 0007](adr/0007-data-model.md#bounds).
+The JSON export is in [Backups and export](adr/0011-privacy-and-data-rights.md#backups-and-export) of ADR 0011.
 
 ## Cost guards
 
 The operator's model key is the only key. It lives in a secret store.
-Every model call goes through a function that checks the limits first and records the cost after.
-Over a limit, or while `serviceState` is not `normal`, model features turn off.
-Exercises whose grading needs the model, such as `translate`, then leave the session mix.
-Training on the other exercises continues.
+Every model call passes the cost guard of [Cost recording](adr/0008-claude-api-cost-guards.md#cost-recording).
+While model features are off, exercises whose grading needs the model, such as `translate`, leave the session mix.
 Every limit, budget, threshold, service state and model rule is in [ADR 0008](adr/0008-claude-api-cost-guards.md).
 
 ## Error reports
@@ -242,7 +236,7 @@ The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-a
 A report that needs code goes to an admin approval queue.
 The admin creates a GitHub issue from `bug.md` or rejects the report.
 The issue carries only lesson and item ids, the category and the exercise type.
-It never carries a uid or any personal data.
+Its content also follows the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 Reason: the repository is public, so automatic issues would invite spam and expose learners.
 
 ## UI languages
@@ -263,7 +257,7 @@ The target language is English only.
 
 ## Observability
 
-Functions write structured JSON logs with ids only.
+Functions write structured JSON logs.
 Error Reporting groups the errors of functions and of the client.
 A global client handler sends errors to a function behind App Check and a rate limit.
 Every model call writes one log line with the model, tokens, duration, cost and schema result.
@@ -274,14 +268,13 @@ The admin panel has a Health tab with own aggregated telemetry counters.
 There are no per-person event logs.
 Performance Monitoring measures load time and network calls.
 Its opt-in, the cookies and the analytics rule are in [ADR 0010](adr/0010-app-check-and-consent.md).
-Log location and retention are in [ADR 0011](adr/0011-privacy-and-data-rights.md).
+Log content, location and retention are in [ADR 0011](adr/0011-privacy-and-data-rights.md).
 
 ## Privacy
 
 [ADR 0011](adr/0011-privacy-and-data-rights.md) holds the controller, the data locations, the processors and the retention.
-It also holds export, deletion, the minimum age and the other data rights.
+It also holds export, deletion, the minimum age, the logging rule and the other data rights.
 The deletion steps are in the [Platform stage spec](superpowers/specs/stage-9-platform.md#account-deletion).
-Logs, issues and commits never carry names, emails, profile values or lesson text.
 
 ## Repository and delivery
 

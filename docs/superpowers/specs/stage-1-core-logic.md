@@ -1,7 +1,6 @@
 # Stage spec: Core logic
 
 Status: Draft. It holds the mechanisms of stage "Core logic" in [roadmap.md](../../roadmap.md#stage-1-core-logic).
-The stage completes this file and sets its status to Approved before any code.
 
 The roadmap holds the deliverables and the exit criteria of the stage.
 This file holds the tool settings and the checks behind them.

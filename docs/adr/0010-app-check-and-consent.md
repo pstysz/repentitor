@@ -25,7 +25,7 @@ If the badge is hidden, the app must show the reCAPTCHA branding text.
 
 ### Performance Monitoring
 Performance Monitoring uses Firebase installation IDs and IP addresses.
-It keeps IP-associated events for 30 days and installation-associated data for 60 days.
+Its retention is in the [retention table](0011-privacy-and-data-rights.md#retention) of ADR 0011.
 Firebase documents how to let learners opt in or out.
 It measures the app for the operator, not a service the learner requested.
 
@@ -42,7 +42,7 @@ Each App Check token refresh with reCAPTCHA Enterprise creates one assessment.
 The token TTL can be set from 30 minutes to 7 days. The default is 1 hour.
 With the default, the SDK refreshes the token twice an hour while the app runs.
 The estimate assumes about two assessments per learner a day.
-At 100 learners that is about 6,100 a month, which is free.
+At the pricing reference point of 100 learners, that is about 6,100 a month, which is free.
 At 1,000 learners it is about 61,000 a month, which costs the flat 8 USD.
 The flat fee starts at about 160 learners.
 
@@ -89,7 +89,8 @@ A shorter TTL means more attestation latency and more assessments.
 ## Decision
 Use reCAPTCHA Enterprise as the App Check provider on the web, with a score-based key and no checkbox.
 Keep the default token TTL of 1 hour.
-At the expected load the TTL does not change the price band, so the shorter leak window wins.
+Within the [design capacity](0008-claude-api-cost-guards.md#capacity) of ADR 0008, the TTL does not change the price band.
+So the shorter leak window wins.
 Review the TTL if monthly assessments approach 100,000.
 
 Treat the `_GRECAPTCHA` cookie as strictly necessary security storage.
@@ -107,7 +108,7 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - Negative: performance data covers only learners who opt in.
 - Negative: the position rests on treating `_GRECAPTCHA` as strictly necessary.
   Whether EU regulators accept that for reCAPTCHA is a legal question. Issue #15 settles it with the privacy policy before the public launch.
-- Follow-up: the cookie inventory of stage "App MVP" uses a fresh browser profile.
+- Follow-up: the cookie inventory of [Stage 4: App MVP](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
   It records every cookie and storage key, with its domain.
   It covers the first load, sign-in and one training session.
   This record becomes Accepted after that inventory.

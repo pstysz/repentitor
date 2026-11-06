@@ -9,8 +9,7 @@
 - "Deferred" lists work that is out of the stage and picked up by a later stage.
 - Each stage has one spec, `docs/superpowers/specs/stage-N-<slug>.md`, approved before any code. It stays as the design record of the stage.
 - A task plan in `docs/superpowers/plans/` is removed in the PR that finishes the task.
-- Each stage gets one GitHub milestone `Stage N: <name>`. Its work ships in as many PRs as it needs, one branch each.
-- A milestone may exist before its stage starts to hold the issues parked for that stage.
+- Each stage has one GitHub milestone `Stage N: <name>` from the start of the plan. Its work ships in as many PRs as it needs.
 - Progress lives in the GitHub milestones, not here. This file changes only when the plan changes.
 - A closed stage shrinks to its outcome and links to where its results are recorded.
 - A check that fails becomes an issue or a superseding ADR before its stage continues.
@@ -40,7 +39,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - Split, hash, the zod lesson schema and the `crossword` builder.
   - Vitest, coverage, basic CI and `npm run check`.
   - CI checks of the PR title and the PR body.
-  - Dependabot and a weekly `npm audit` workflow.
+  - Dependabot and an `npm audit` workflow.
   - Biome rules, strict `tsconfig.base.json` flags, knip, and the editor and Node version files.
   - A docs link check.
   - Hook tests and an agent format hook.
@@ -79,7 +78,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - A JSON export script.
   - The onboarding batch of the [Data stage spec](superpowers/specs/stage-3-data.md#onboarding-and-consent).
   - A CI job on the Firestore emulator with Java and the emulator cache.
-  - `.claude/rules/data.md` for `firestore.rules`, `functions/**` and `tools/**`. It links to the stage spec and copies nothing.
+  - `.claude/rules/data.md` for `firestore.rules`, `functions/**` and `tools/**`. It links to the stage spec.
 - Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
   The trial import runs twice with the same result. The import accepts the export script's output.
 - Dependencies: the "Core logic" and "Pipeline spike" stages.
@@ -103,7 +102,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - The cookie and storage inventory of [ADR 0010](adr/0010-app-check-and-consent.md#consequences), with App Check and Performance Monitoring loaded.
 - Exit criteria: the owner approved the mockups, and `DESIGN.md` exists.
   The cookie inventory is recorded, and it feeds issue #15.
-  It decides the acceptance of ADR 0010, before App Check and Performance Monitoring ship.
+  It settles the [ADR 0010 follow-up](adr/0010-app-check-and-consent.md#consequences) before App Check and Performance Monitoring ship.
   A Playwright path takes a fresh account to a first exercise at phone width.
   Offline training queues writes that sync on reconnect.
   A component test shows a card meeting the reaction time of [Non-functional requirements](architecture.md#non-functional-requirements).
@@ -117,7 +116,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Scope:
   - Production deploy from CI, PR previews, Playwright smoke paths and release-please.
   - The CI deploy through Workload Identity Federation, see [Repository and delivery](architecture.md#repository-and-delivery).
-  - release-please in manifest mode with one root package and one changelog.
+  - release-please in manifest mode with one root package.
   - release-please PRs with a GitHub App token, because PRs created with `GITHUB_TOKEN` do not trigger CI.
   - axe checks in the Playwright paths.
   - Lighthouse CI with a PWA assertion.
@@ -150,12 +149,12 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - Profile-aware prompts as versioned files, the model split fallback and the import cap.
   - A zod schema per model output. Golden tests on recorded responses.
   - The Doc link flow of ADR 0009, with the steps in the [Claude integration stage spec](superpowers/specs/stage-7-claude-integration.md#doc-link).
-  - A Doc link proof with the Google Picker, including a Doc whose editors cannot share.
+  - The Doc link proof of the [ADR 0009 follow-up](adr/0009-google-doc-access.md#consequences), also on a Doc whose editors cannot share.
   - Interactive features: level 2 hints, "ask Claude", sentence grading and word suggestions.
   - The level suggestion.
   - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](superpowers/specs/stage-7-claude-integration.md#cost-guard).
 - Exit criteria: golden tests pass for each allowlisted model.
-  The Doc link proof passes. If it fails, a superseding ADR records the fallback of ADR 0009.
+  The Doc link proof passes. If it fails, the [fallback of ADR 0009](adr/0009-google-doc-access.md#fallback) applies.
   The CLI imports a synthetic source end to end. Only changed sections reach the model.
   Each interactive feature returns a schema-valid answer in an emulator test.
   The level suggestion never overwrites the learner's level.
@@ -180,7 +179,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   A source that reaches the failure limit of [Sync runs](architecture.md#sync-runs) appears in the dead-letter list and leaves the schedule.
   A report gets a content patch, or a code-fix report lands in the approval queue.
   A restore test rebuilds progress from one scheduled backup.
-  An injected function error sends an alert email. Logs hold no names, emails or lesson text.
+  An injected function error sends an alert email. Logs follow the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 - Dependencies: the "Claude integration" and "App complete" stages.
 - Deferred: none.
 
@@ -212,8 +211,8 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 
 - Goal: the operator's legacy data becomes the first account, and the legacy app retires.
 - Scope:
-  - Every step of [Cutover](migration.md#cutover) in [migration.md](migration.md), on one day.
-  - The [Rollback](migration.md#rollback) path of the first day.
+  - Every step of [Cutover](migration.md#cutover) in [migration.md](migration.md).
+  - The [Rollback](migration.md#rollback) path.
 - Exit criteria: every step of [Cutover](migration.md#cutover) is done, and the condition of its step 7 held.
   The milestone's cleanup issues are closed.
 - Cleanup issues: one for step 7 of [Cutover](migration.md#cutover).
@@ -226,6 +225,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Goal: anyone can sign up at `<APP_DOMAIN>` and train.
 - Scope:
   - The domain, the privacy policy and the terms.
+  - The legal check of the reCAPTCHA cookie, issue #15.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration and cost monitoring.
   - The Google OAuth consent screen moves to production status. The same consent screen serves Google sign-in and the Picker.

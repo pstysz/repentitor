@@ -1,10 +1,7 @@
 # RepENtitor
 
 ## Project
-RepENtitor is a public English practice service. Anyone signs up, fills a profile and links a lesson source.
-The app turns the lesson notes into vocabulary, corrections, grammar and exercises with spaced repetition.
-An admin manages accounts, costs and reports. The first lesson source is a Google Doc kept by a tutor.
-The app is migrating from a single-file claude.ai artifact (`app/index.html`) to a standalone app.
+What the project is and its status: [README.md](README.md).
 
 ## Docs
 Read a file when the task touches its subject.
@@ -22,7 +19,7 @@ Read a file when the task touches its subject.
 - `functions`: Cloud Functions (Claude API proxy, reminders, admin actions)
 - `firestore.rules`, `firestore.indexes.json`, `firebase.json`
 - `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
-- `app/index.html`: legacy artifact. It is reference only, keeps its Polish UI and goes in "Cutover". Do not extend it.
+- `app/index.html`: legacy artifact and reference only. Do not extend it. Its UI language is in [legacy-app.md](docs/legacy-app.md#notes). Its removal is in [Stage 10: Cutover](docs/roadmap.md#stage-10-cutover).
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched. A rule links to the doc that holds the fact and never copies it.
 
 ## Rules
