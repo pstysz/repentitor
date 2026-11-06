@@ -16,7 +16,7 @@
     "test": "vitest run --coverage",
     "knip": "knip",
     "docs:links": "node tools/check-docs-links.mjs",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run knip"
+    "check": "npm run lint && npm run typecheck && npm run test && npm run knip && npm run docs:links"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
