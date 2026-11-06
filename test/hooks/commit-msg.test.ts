@@ -1,0 +1,33 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeEach, describe, expect } from 'vitest';
+import { itGitleaks, makeRepo, removeRepos, type TestRepo } from './helpers.ts';
+
+describe('commit-msg hook', { timeout: 20_000 }, () => {
+  let repo: TestRepo;
+  beforeEach(async () => {
+    repo = await makeRepo();
+    await repo.stage('docs/a.md');
+  });
+  afterAll(removeRepos);
+
+  itGitleaks('runs from a worktree without node_modules and accepts a valid message', async () => {
+    expect(existsSync(join(repo.dir, 'node_modules'))).toBe(false);
+    const result = await repo.git('commit', '-m', 'feat: add x');
+    expect(result.stderr).not.toContain('commit-msg:');
+    expect(result.code).toBe(0);
+  });
+
+  itGitleaks('rejects a message that is not a conventional commit', async () => {
+    const result = await repo.git('commit', '-m', 'bad');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('commit-msg: commitlint failed');
+  });
+
+  itGitleaks('rejects a Co-Authored-By trailer that names Claude', async () => {
+    const trailer = `${['Co-Authored', 'By'].join('-') + ['', 'Claude'].join(': ')} <bot@example.com>`;
+    const result = await repo.git('commit', '-m', 'feat: add x', '-m', trailer);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('AI attribution');
+  });
+});

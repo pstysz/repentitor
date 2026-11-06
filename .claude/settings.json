@@ -98,7 +98,12 @@
     }
   },
   "enabledPlugins": {
-    "impeccable@repentitor": true
+    "impeccable@repentitor": true,
+    "ponytail@repentitor": true,
+    "typescript-native-lsp@repentitor": true
+  },
+  "env": {
+    "PONYTAIL_DEFAULT_MODE": "off"
   },
   "hooks": {
     "SessionStart": [
@@ -111,6 +116,37 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.mjs\"; exit 0"
+          }
+        ]
+      },
+      {
+        "matcher": "compact|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/ponytail-context.mjs\" --reset; exit 0"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/ponytail-context.mjs\"; exit 0"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-edited.mjs\"; exit 0"
           }
         ]
       }

@@ -24,6 +24,7 @@ description: Use before writing a commit message, committing, opening or editing
 - The description passes `gitleaks stdin` before the PR opens.
 - Before `gh pr create`, run the `code-review` skill and fix its findings.
 - A PR that changes `firestore.rules`, `functions/` or sign-in also runs `/security-review`. A PR that changes the UI also runs `/impeccable critique`.
+- A PR that changes code also runs the `ponytail-review` skill.
 - Verification evidence and the review record go into one PR comment, not into the description.
 
 ## Reviewer briefs
@@ -35,6 +36,8 @@ description: Use before writing a commit message, committing, opening or editing
 - Findings cover correctness and rule breaks only. Style, naming and preference are not findings.
 - Each finding is one line: `file:line`, what goes wrong and the evidence.
 - The report starts with `none` when there is no finding.
+- A branch review of a stage gives one verdict per acceptance criterion of the spec.
+- A verdict is `met` with `file:line` or a test, `not met`, or `not verifiable`.
 - The last line starts with `Unverified:` and names what could not be checked, or reads `Unverified: nothing`.
 
 ## Plans
