@@ -7,9 +7,7 @@
       "Bash(gh pr checks *)",
       "Bash(gh issue view *)",
       "Bash(gh issue list *)",
-      "Bash(git fetch *)",
-      "Bash(npm run check)",
-      "Bash(npm test)"
+      "Bash(git fetch *)"
     ],
     "ask": [
       "Bash(git push *)",
