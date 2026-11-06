@@ -107,7 +107,7 @@ The [Platform stage spec](../superpowers/specs/stage-9-platform.md#account-delet
 
 ### Locations of account data
 - `users/{uid}`: settings, push tokens and consents.
-- `students/{uid}` and every subcollection: sources, lessons, progress, words, stats and reports.
+- `students/{uid}` and every subcollection: sources, lessons, progress, review log, words, stats and reports.
 - `usage/{uid}` and `usage/{uid}/months/*`.
 - `docLinks/{sha256(docId)}` entries of the account.
 - `platform/admin/reports/*` entries of the account's reports.

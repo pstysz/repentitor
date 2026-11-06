@@ -7,7 +7,7 @@ Date: 2026-11-05
 
 ## Context
 Learners train on several devices. Offline training and the loss tolerance follow the [non-functional requirements](../architecture.md#non-functional-requirements).
-Functions write content. A learner writes only own settings, profile, progress, words, stats and reports.
+Functions write content. A learner writes only own settings, profile, progress, review log, words, stats and reports.
 The admin panel must work without scans over learner collections.
 Prompts need learner facts such as level and native language, which the public repository must not hold.
 The legacy app keeps one document per reviewed entry, own word, hard item and day, and reads all at boot.
@@ -132,6 +132,7 @@ The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms
 | `students/{uid}/words/{pageId}` | learner, field paths only. Functions write `explanations`, which are content |
 | `students/{uid}/stats/{YYYY-MM}` | learner, increments |
 | `students/{uid}/stats/summary` | learner, last write wins |
+| `students/{uid}/reviewLog/{YYYY-MM-DD}` | learner, field paths only. The [review log of ADR 0012](0012-repetition-algorithm.md#review-log) |
 | `students/{uid}/reports/r{reportSeq}` | learner creates, functions update |
 | `docLinks/{sha256(docId)}` | functions, in a transaction |
 | `usage/{uid}` and `usage/{uid}/months/{YYYY-MM}` | functions |
@@ -146,7 +147,7 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 ### Invariants
 - The uid keys and their rule check are in [ADR 0006](0006-auth-open-signup-and-admin.md#decision).
 - A learner writes only learner fields: settings, push tokens, the profile, the report counters and own learning data.
-- Own learning data is review state, own words, stats, `schemaVersion` and `updatedAt`.
+- Own learning data is review state, the review log, own words, stats, `schemaVersion` and `updatedAt`.
 - A learner never writes `consents` or `levelSuggestion`. It may only remove an `explanations` entry, with its word.
 - Learners read their own `users/{uid}`, `students/{uid}` tree and `usage/{uid}`, and `platform/config`.
 - Only the `admin` claim reads the rest of `platform/*` and `auditLog`. No client reads `docLinks`.
@@ -155,15 +156,16 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 - Progress and word page writes are field-path updates, never whole-document overwrites.
 - Rules cannot tell a field-path update from an overwrite of the same keys.
 - So the client write layer enforces it, and its unit test covers it.
-- One answer writes one progress document. Day counters are `increment()` writes. `activeDays` grows with `arrayUnion()`.
+- One answer writes one progress document and one review log document. No start reads the review log.
+- Day counters are `increment()` writes. `activeDays` grows with `arrayUnion()`.
 - Lessons, progress documents and word pages carry a server `updatedAt`. A removed lesson stays as a tombstone with `deletedAt`.
-- Progress documents, word pages, stats months and the summary carry `schemaVersion`, as lessons do.
+- Progress documents, word pages, stats months, review log days and the summary carry `schemaVersion`, as lessons do.
 - A write must not lower `schemaVersion`. Rules require the new value to be at least the stored value.
 - Rules accept the current and the previous `schemaVersion`, so an offline client on an old build still syncs.
 - Day keys `YYYY-MM-DD` use the account timezone `users/{uid}.timezone`.
 - Usage keys use UTC, so a timezone change cannot reset a daily limit.
 - A restore merges a recovered copy into live data with `mergeProgress` in `packages/core`.
-- Per entry it keeps the later review. For counters it keeps the larger value.
+- Per entry it keeps the later review. For counters it keeps the larger value. Review log records merge as a union.
 - Account data outside the uid trees is listed in [Locations of account data](0011-privacy-and-data-rights.md#locations-of-account-data) of ADR 0011.
 
 ### Bounds
@@ -177,10 +179,10 @@ Reference learners:
 - A delta start reads about 24 documents and 0.23 MB, whatever the history size.
 - An active learner causes about 96 reads a day, functions included. The free reads cover about 520 such learners.
 - An active learner moves about 13 MiB a month. The free egress covers about 779 such learners.
-- An active learner causes about 160 document writes a day.
-- The 20,000 free writes cover about 125 active learners, so writes bind first.
-- At 1,000 active one-year learners Firestore costs about 10.34 USD a month.
-- Storage is an estimate of about 4 MiB per one-year learner, so the free 1 GiB holds about 250.
+- An active learner causes about 260 document writes a day, 100 of them review log records.
+- The 20,000 free writes cover about 77 active learners, so writes bind first.
+- At 1,000 active one-year learners Firestore costs about 17.76 USD a month.
+- Storage is an estimate of about 7.2 MiB per one-year learner, 3.2 MiB of it review log. The free 1 GiB holds about 142.
 - A word page holds at most 200 words of one month.
 - At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
 - A daily backup schedule on `(default)` keeps each backup for the period in the [retention table](0011-privacy-and-data-rights.md#retention) of ADR 0011.
