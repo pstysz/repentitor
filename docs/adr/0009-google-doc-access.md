@@ -23,6 +23,7 @@ Vendor facts that shape the options:
 - `sharingUser` names the user who shared the file with the caller.
 - A service account with no project roles reads a Doc shared with it as a viewer.
   A token with only the default `cloud-platform` scope gets HTTP 403. The `documents.readonly` scope works.
+- An OAuth consent screen in testing status allows at most 100 test users.
 
 ## Options
 
@@ -115,3 +116,4 @@ The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integrat
 - File resource, `permissions`, `sharingUser` and `writersCanShare`: https://developers.google.com/workspace/drive/api/reference/rest/v3/files
 - Sharing roles and `writersCanShare`: https://developers.google.com/workspace/drive/api/guides/manage-sharing
 - Refresh token expiry in testing mode: https://developers.google.com/identity/protocols/oauth2#expiration
+- Test user cap in testing status: https://support.google.com/cloud/answer/15549945

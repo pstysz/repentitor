@@ -90,13 +90,15 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Scope:
   - Sign-up, onboarding, profile, `en` and `pl` UI, lessons, training and progress.
   - Identity Platform with Google sign-in.
-  - App Check with reCAPTCHA Enterprise in monitor mode, so the cookie inventory sees it.
+  - App Check with reCAPTCHA Enterprise in monitor mode, per the [ADR 0010 follow-up](adr/0010-app-check-and-consent.md#consequences).
     Enforcement follows in the "Platform" stage as "Full App Check".
   - The minimum age confirmation of [ADR 0011](adr/0011-privacy-and-data-rights.md#other-rules) at onboarding.
   - A design step with mockups for owner review, before any view code.
   - `DESIGN.md` with palette, type scale, spacing and named anti-patterns.
-  - Styling, router, accessible primitives and message catalog libraries, picked after the mockups.
-  - PWA shell, offline cache, client error handler, performance monitoring and telemetry counters.
+  - Styling, router, accessible primitives and message catalog libraries, see [Stack](architecture.md#stack).
+  - PWA shell, offline cache, client error handler and performance monitoring.
+  - Telemetry counters: the onboarding funnel, sessions by training mode, answers by exercise type and outcome.
+    They also count hint use, "ask Claude" use and reports.
   - Seeded content with a sync stub until the "Claude integration" stage.
   - README screenshots and CI badge.
   - The cookie and storage inventory of [ADR 0010](adr/0010-app-check-and-consent.md#consequences), with App Check and Performance Monitoring loaded.
@@ -117,7 +119,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - Production deploy from CI, PR previews, Playwright smoke paths and release-please.
   - The CI deploy through Workload Identity Federation, see [Repository and delivery](architecture.md#repository-and-delivery).
   - release-please in manifest mode with one root package.
-  - release-please PRs with a GitHub App token, because PRs created with `GITHUB_TOKEN` do not trigger CI.
+  - release-please PRs with a GitHub App token, see [Repository and delivery](architecture.md#repository-and-delivery).
   - axe checks in the Playwright paths.
   - Lighthouse CI with a PWA assertion.
   - `SECURITY.md`.
@@ -189,7 +191,10 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Scope:
   - Admin panel with Health and Telemetry, audit log, registration switch.
     The [stage spec](superpowers/specs/stage-9-platform.md) holds its mechanisms.
-  - Block an account, account deletion, per-learner limit override, model per task class.
+  - A Statistics tab: daily and weekly active learners, new accounts, model requests, and cost in total and per learner.
+  - Health shows recent errors, failed syncs, model failures and the status of Anthropic, Docs API and FCM calls.
+  - A list of all reports with their outcome.
+  - Block an account, account deletion, per-learner limit override, a global switch for model features, model per task class.
   - The admin recovery script of [Roles](architecture.md#roles).
   - Lesson regeneration after a prompt change, per [Prompt versions](architecture.md#prompt-versions).
   - Full App Check, uptime check, maintenance mode, budget hard stop.
@@ -228,8 +233,8 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - The legal check of the reCAPTCHA cookie, issue #15.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration and cost monitoring.
-  - The Google OAuth consent screen moves to production status. The same consent screen serves Google sign-in and the Picker.
-    Testing status caps the app at 100 test users, see [Google Cloud help](https://support.google.com/cloud/answer/15549945).
+  - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
+    The same consent screen serves Google sign-in and the Picker.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.
   The Google OAuth consent screen is in production status.
   The operator has reviewed the privacy policy and the terms.

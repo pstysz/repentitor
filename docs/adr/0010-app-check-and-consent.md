@@ -42,7 +42,7 @@ Each App Check token refresh with reCAPTCHA Enterprise creates one assessment.
 The token TTL can be set from 30 minutes to 7 days. The default is 1 hour.
 With the default, the SDK refreshes the token twice an hour while the app runs.
 The estimate assumes about two assessments per learner a day.
-At the pricing reference point of 100 learners, that is about 6,100 a month, which is free.
+At the [pricing reference point](0008-claude-api-cost-guards.md#capacity) of ADR 0008, that is about 6,100 a month, which is free.
 At 1,000 learners it is about 61,000 a month, which costs the flat 8 USD.
 The flat fee starts at about 160 learners.
 
@@ -109,6 +109,7 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - Negative: the position rests on treating `_GRECAPTCHA` as strictly necessary.
   Whether EU regulators accept that for reCAPTCHA is a legal question. Issue #15 settles it with the privacy policy before the public launch.
 - Follow-up: the cookie inventory of [Stage 4: App MVP](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
+  App Check runs in monitor mode in that stage, so the inventory records its cookie before enforcement.
   It records every cookie and storage key, with its domain.
   It covers the first load, sign-in and one training session.
   This record becomes Accepted after that inventory.

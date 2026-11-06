@@ -21,6 +21,12 @@ The operator also trains as a learner on the same account.
 Admin access has a recovery path: a second admin account, or the claim script of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision).
 The script never uses a key file.
 
+## Non-goals
+
+- Tutor accounts, tutor views and shared classes.
+- Payments, plans and subscriptions.
+- The legacy app's look. Its behaviour is the reference, and the visual design is new.
+
 ## Non-functional requirements
 
 - Phone first: layouts work from 375 px wide.
@@ -113,6 +119,9 @@ Each library is installed in the stage that first uses it.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
 - Agent tooling: superpowers, code-review, context-mode, Impeccable.
+- Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
+  Claude Code 2.1.281 or newer, because `.claude/settings.json` uses the `attribution` key.
+- Picked in stage "App MVP" after the mockups: the styling, router, accessible primitives and message catalog libraries.
 - Not added: date library, Turborepo, MSW. [ADR 0004](adr/0004-react-vite-pwa.md#decision) leaves out the state and chart libraries.
 
 ## Data flow
@@ -279,17 +288,20 @@ The deletion steps are in the [Platform stage spec](superpowers/specs/stage-9-pl
 ## Repository and delivery
 
 npm workspaces hold `packages/core`, `app` and `functions`, because npm needs no extra tool.
-Most tests live in `packages/core`, because pure logic gives fast and stable feedback.
-Rules tests run on the emulator. A few component tests and two or three Playwright smoke paths cover the UI.
-UI coverage is thin by design.
 Biome lints and formats.
 CI deploys through Workload Identity Federation with no JSON key, so no long-lived secret exists.
 Pull requests squash-merge with Conventional Commit titles, which commitlint checks.
 release-please writes the changelog and tags one version for the whole repository.
+release-please opens its PRs with a GitHub App token, because PRs created with `GITHUB_TOKEN` trigger no CI run.
 gitleaks and commitlint run locally and in CI. Dependabot groups updates monthly, one group per ecosystem.
 The Impeccable plugin is pinned by commit SHA, because a tag can be moved upstream.
 The development workflow and its rules live in [AGENTS.md](../AGENTS.md) and the `commit-changes` skill in `.claude/skills/`.
 Code is under the MIT license.
+
+### Tests
+Most tests live in `packages/core`, because pure logic gives fast and stable feedback.
+Rules tests run on the emulator. A few component tests and two or three Playwright smoke paths cover the UI.
+UI coverage is thin by design.
 
 ## Decisions
 
@@ -303,7 +315,7 @@ Code is under the MIT license.
 | [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
 | [0007. Data model](adr/0007-data-model.md) | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
 | [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | every model limit and budget, service state, budget handler, model per task class |
-| [0009. Google Doc access](adr/0009-google-doc-access.md) | sync through the runtime service account, a one-time Picker check of a named permission, one Doc per account |
+| [0009. Google Doc access](adr/0009-google-doc-access.md) | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
 | [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | data locations, retention, export, one deletion function, named processors |
 

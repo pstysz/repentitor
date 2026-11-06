@@ -23,6 +23,7 @@ description: Use before writing a commit message, committing, opening or editing
 - The description follows `.github/pull_request_template.md`, has `Closes #N` and has at most 15 lines.
 - The description passes `gitleaks stdin` before the PR opens.
 - Before `gh pr create`, run the `code-review` skill and fix its findings.
+- A PR that changes `firestore.rules`, `functions/` or sign-in also runs `/security-review`. A PR that changes the UI also runs `/impeccable critique`.
 - Verification evidence and the review record go into one PR comment, not into the description.
 
 ## Reviewer briefs

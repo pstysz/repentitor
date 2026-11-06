@@ -36,8 +36,14 @@ The previous JSON keeps item ids stable.
 Output is schema-validated before any write.
 The first import is limited by the import cap in ADR 0008.
 A model split marks boundaries when headings are missing and is stored for reuse.
-Profile changes do not regenerate existing lessons.
+Profile changes do not regenerate existing lessons. The section hash covers only the source text.
 The model for each task class is set in ADR 0008.
+
+### Prompt rules
+The model gives extra weight to phrases in capitals and to phrases with a written explanation.
+It infers what the lesson practised and adds exercises for it.
+Homework yields new exercises in the style of the homework or on the same language problem.
+The learner's interests set the topics of generated sentences.
 
 ## Consequences
 - Positive: each step is testable and the prompt is versioned.

@@ -18,7 +18,7 @@ function git(...args) {
 // The hooks of one event run in parallel, so GH_TOKEN from gh-token.sh is not set yet.
 // The token comes from the account that owns the origin remote.
 function gh(env, ...args) {
-  return execFileSync('gh', args, { cwd, env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  return execFileSync('gh', args, { cwd, env, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
 function currentStage() {

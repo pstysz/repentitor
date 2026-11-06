@@ -11,4 +11,5 @@ Corrections from the owner, one pattern per entry.
 - A missing file is not a done removal. Check the item's trigger in its index first.
 - Match security effort to the sensitivity of the data. Ask before adding friction for a minor threat.
 - When vendor documents conflict, check the live account before acting.
+- A review finding that touches a decision the owner took is a question for the owner, never a fix (2026-11-06).
 - A question about options is not an instruction. Answer it with options, and never turn it into a constraint (2026-11-06).

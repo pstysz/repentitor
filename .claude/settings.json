@@ -38,6 +38,7 @@
       "Bash(gh api *archived*)",
       "Bash(gh api *default_branch*)",
       "Bash(gh api *--input*)",
+      "Bash(gh api *repos/pstysz/repentitor -*)",
       "Bash(firebase deploy *)",
       "Bash(firebase functions:secrets:set *)",
       "Bash(firebase firestore:delete *)",
@@ -50,7 +51,9 @@
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
       "Edit(/.claude/hooks/**)",
-      "Edit(/.claude/marketplace/**)"
+      "Edit(/.claude/marketplace/**)",
+      "Edit(/package.json)",
+      "Edit(/commitlint.config.*)"
     ],
     "deny": [
       "Bash(* --no-verify*)",

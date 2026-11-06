@@ -78,6 +78,7 @@ Alerts fire at 25 and 50 USD.
 10 USD of the global budget is reserved for the admin account, which has no per-learner limits.
 Learner calls stop when learner spend reaches the remaining 40 USD.
 
+#### Burst limit
 The burst limit keeps one script from draining a day's requests in seconds.
 It also protects the shared organization rate limit.
 10 a minute covers a learner who asks for a hint or a grade on every card.
@@ -115,7 +116,9 @@ Estimate 8 new or changed sections a month on Sonnet, about 0.40 USD.
 A typical learner then costs about 0.52 USD a month. The design capacity is about 75 such learners.
 Each first import uses the month's budget of about two typical learners.
 200 Haiku calls a day for 30 days cost about 2.4 USD. So the 3 USD cap binds only with sync cost.
+The pricing reference point is 100 [learners](0007-data-model.md#bounds), the count at which other ADRs quote Google Cloud prices.
 
+#### Budget edge
 At the edge, registration closes first at 32 USD.
 At 40 USD, model features turn off for all learners until the month ends. Training continues.
 The 50 USD console limit is the backstop for admin spend and for guard error.

@@ -47,7 +47,6 @@ Neither check needs a lookup read.
 
 The learner profile is the five profile fields of `students/{uid}`.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
-
 ## Onboarding and consent
 
 - The app creates `users/{uid}` and `students/{uid}` at onboarding, in one batch of learner writes.
@@ -180,7 +179,7 @@ Daily writes of an active learner:
 | cost guard, 4 per model call | 40 |
 | sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
-| sync lease, 2 per run at 4 runs a day | 8 |
+| sync lease, 2 per run at 4 runs a day, from the 6-hour check of [ADR 0005](../../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
 
 A linked learner who does not train still causes the 8 lease writes.
 
