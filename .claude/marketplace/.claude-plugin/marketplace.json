@@ -16,6 +16,23 @@
         "ref": "skill-v4.8.0",
         "sha": "414603bf14c7a344edb466bb1f85690c77ce8b7d"
       }
+    },
+    {
+      "name": "ponytail",
+      "description": "Coding rules for lean code, pinned to v5.3.3.",
+      "version": "5.3.3",
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail",
+        "ref": "v5.3.3",
+        "sha": "7801d061243d7b753bad0e0b3c057cd250b11755"
+      }
+    },
+    {
+      "name": "typescript-native-lsp",
+      "description": "TypeScript language server from tsc of TypeScript 7.",
+      "version": "1.0.0",
+      "source": "./plugins/typescript-native-lsp"
     }
   ]
 }

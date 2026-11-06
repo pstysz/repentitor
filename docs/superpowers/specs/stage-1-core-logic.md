@@ -127,7 +127,7 @@ A reader of the log drops every record that a later record names in `fix`.
 - knip runs with `includeEntryExports`.
 - The repository adds coverage, `.editorconfig`, `engines` and `.nvmrc`. `engines` and `.nvmrc` name Node 24.
 - `commitlint.config.js` becomes `commitlint.config.cjs`, because the tooling PR sets `"type": "module"` in the root `package.json`.
-- The TypeScript version is pinned to one that ships `tsserver`, so the TypeScript language server plugin works.
+- The language server for agents is `tsc --lsp` of TypeScript 7, through a project plugin.
 - dependency-cruiser is a later option, once a third workspace lands.
 
 ## Hooks

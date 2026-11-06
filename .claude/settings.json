@@ -98,7 +98,9 @@
     }
   },
   "enabledPlugins": {
-    "impeccable@repentitor": true
+    "impeccable@repentitor": true,
+    "ponytail@repentitor": true,
+    "typescript-native-lsp@repentitor": true
   },
   "env": {
     "PONYTAIL_DEFAULT_MODE": "off"
