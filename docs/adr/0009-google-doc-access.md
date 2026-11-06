@@ -23,27 +23,28 @@ Vendor facts that shape the options:
 - `sharingUser` names the user who shared the file with the caller.
 - A service account with no project roles reads a Doc shared with it as a viewer.
   A token with only the default `cloud-platform` scope gets HTTP 403. The `documents.readonly` scope works.
+- An OAuth consent screen in testing status allows at most 100 test users.
 
 ## Options
 
 ### Option 1: Share with the `doc-sync` service account, link as a secret
 - Cost: the learner shares the Doc once.
-- Gain: no user token and unattended sync.
+- Gain: no learner token and unattended sync.
 - Loss: the link is not a secret, so anyone with it can claim the Doc first.
 
 ### Option 2: A verification code typed into the Doc
 - Cost: an extra step for the learner.
-- Gain: no Drive call and no user OAuth flow.
+- Gain: no Drive call and no OAuth flow for the learner.
 - Loss: anyone with the link can edit the Doc and type the code.
 
 ### Option 3: `sharingUser` read by the service account
 - Cost: one Drive call at link time.
-- Gain: no user OAuth flow.
+- Gain: no OAuth flow for the learner.
 - Loss: anyone with the link can share the Doc with the service account first, so the field may name them.
 
 ### Option 4: The permission list read by the service account
 - Cost: one Drive call at link time.
-- Gain: no user OAuth flow.
+- Gain: no OAuth flow for the learner.
 - Loss: the list likely needs share rights, which a read-only service account lacks. Unverified. Granting share rights widens its access.
 
 ### Option 5: Admin approval for every link
@@ -51,7 +52,7 @@ Vendor facts that shape the options:
 - Gain: a human checks each link.
 - Loss: the first lesson waits for the operator, and the work grows with sign-ups.
 
-### Option 6: Stored user OAuth tokens for the Docs API
+### Option 6: Stored learner OAuth tokens for the Docs API
 - Cost: an OAuth flow and storage of refresh tokens.
 - Gain: access to any Doc the learner can open, with no service account sharing.
 - Loss: a stored refresh token is a long-lived credential to protect.
@@ -60,47 +61,50 @@ Vendor facts that shape the options:
 ### Option 7: A one-time Picker check plus service account sync
 - Cost: two steps for the learner, a Picker integration and one callable function.
 - Gain: link access alone does not pass. A claim needs a named permission for the claimant's email.
-  The tutor sees that permission in the sharing settings. No user token is stored.
+  The tutor sees that permission in the sharing settings. No learner token is stored.
 - Loss: two steps at link time instead of one.
 
 ## Decision
 Use Option 7.
+
+### Sync access
 Sync reads the Doc as the `doc-sync` service account. The learner shares the Doc with it.
 The sync functions and the link function run as `doc-sync`.
 Other functions run as a separate runtime service account and get no Doc access.
 Sync relies on this explicit share, not on link access. It keeps working if the tutor turns link access off.
 The minimum share is a named viewer share. General access can stay "Restricted".
 Sync requests the `documents.readonly` scope explicitly.
-At link time the learner picks the Doc once in the Google Picker with the `drive.file` scope.
-The client sends the Doc id and the short-lived Picker access token to a callable function.
-The function calls `permissions.list` with that token and then discards it.
-It accepts the link only if a permission of type `user` holds the email of the signed-in Google account.
-That permission must have the role `writer` or `owner`. Link access of type `anyone` does not count.
-The function also confirms that `doc-sync` can read the Doc.
-If the tutor sets `writersCanShare` to `false`, the learner cannot share the Doc with `doc-sync`.
-The link then fails with a message that asks the tutor to share the Doc with `doc-sync`.
-In one transaction it writes `docLinks/{sha256(docId)}` and the source document.
-An existing source document without a Doc link takes the link and keeps its section hashes.
-The cutover in [migration.md](../migration.md) relies on this.
-An existing `docLinks` entry for another account rejects the link. One Doc links to one account.
-No user token is stored.
-The admin can unlink a Doc. This deletes the `docLinks` entry and the source, and writes an audit entry.
 
-Fallback: the Doc link proof of stage "Claude integration" may show that the check cannot work.
+### Link check
+At link time the learner picks the Doc once in the Google Picker with the `drive.file` scope.
+A callable function checks the permissions of the Doc with the short-lived Picker access token.
+The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integration.md#doc-link) holds the steps.
+
+### Link invariants
+- A link passes only with a permission of type `user` for the email of the signed-in Google account.
+- That permission has the role `writer` or `owner`. Link access of type `anyone` never counts.
+- A link passes only when `doc-sync` can read the Doc.
+- The function discards the Picker token after the check. No learner token is stored.
+- One Doc links to one account. A transaction writes the `docLinks` entry and the source document together.
+- An existing source document without a Doc link keeps its section hashes when it takes the link.
+  The cutover in [migration.md](../migration.md) relies on this.
+- The admin can unlink a Doc, and the unlink writes an audit entry.
+
+### Fallback
+The Doc link proof of stage "Claude integration" may show that the check cannot work.
 A link then waits for admin approval.
-The function writes a pending link, and the admin approves or rejects it.
-Until the admin panel exists in stage "Platform", the admin uses a `tools/` script for this.
-The script authenticates with `gcloud auth application-default login`.
+The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integration.md#doc-link-fallback) holds the approval steps.
 
 ## Consequences
-- Positive: no stored user token, and sync runs unattended.
+- Positive: no stored learner token, and sync runs unattended.
 - Positive: `drive.file` grants access to the picked Doc only.
 - Negative: the learner shares with the service account and also picks the Doc in the Picker.
 - Negative: the link fails if the Google account email differs from the email the tutor added.
 - Negative: a link holder who adds their own email as an editor passes the check.
   This is accepted, because the notes do not justify more friction.
   The check assumes the Doc lets editors share.
-- Follow-up: the Doc link proof of stage "Claude integration" verifies two items.
+- Negative: with `writersCanShare` set to `false`, the link fails until the tutor shares the Doc with `doc-sync`.
+- Follow-up: the Doc link proof of [Stage 7: Claude integration](../roadmap.md#stage-7-claude-integration) verifies two items.
   1. A `drive.file` token lets the function read the permissions and tell a named editor from link access.
   2. The Google account email matches the email the tutor added.
 
@@ -112,3 +116,4 @@ The script authenticates with `gcloud auth application-default login`.
 - File resource, `permissions`, `sharingUser` and `writersCanShare`: https://developers.google.com/workspace/drive/api/reference/rest/v3/files
 - Sharing roles and `writersCanShare`: https://developers.google.com/workspace/drive/api/guides/manage-sharing
 - Refresh token expiry in testing mode: https://developers.google.com/identity/protocols/oauth2#expiration
+- Test user cap in testing status: https://support.google.com/cloud/answer/15549945

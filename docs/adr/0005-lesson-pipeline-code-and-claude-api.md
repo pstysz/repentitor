@@ -9,7 +9,7 @@ Date: 2026-11-05
 The legacy sync is a scheduled Claude job that edits data directly.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
-The Setup checks recorded in [Stage 0: Setup](../architecture.md#stage-0-setup) bear on this design.
+The Setup checks recorded in [Stage 0: Setup](../roadmap.md#stage-0-setup) bear on this design.
 
 ## Options
 
@@ -36,10 +36,16 @@ The previous JSON keeps item ids stable.
 Output is schema-validated before any write.
 The first import is limited by the import cap in ADR 0008.
 A model split marks boundaries when headings are missing and is stored for reuse.
-Profile changes do not regenerate existing lessons.
+Profile changes do not regenerate existing lessons. The section hash covers only the source text.
 The model for each task class is set in ADR 0008.
+
+### Prompt rules
+The model gives extra weight to phrases in capitals and to phrases with a written explanation.
+It infers what the lesson practised and adds exercises for it.
+Homework yields new exercises in the style of the homework or on the same language problem.
+The learner's interests set the topics of generated sentences.
 
 ## Consequences
 - Positive: each step is testable and the prompt is versioned.
 - Positive: unchanged sections cost no model call.
-- Negative: the open checks may force a change to the import design.
+- Negative: the "Pipeline spike" stage may force a change to the import design.

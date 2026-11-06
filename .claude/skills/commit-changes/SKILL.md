@@ -10,6 +10,7 @@ description: Use before writing a commit message, committing, opening or editing
 - The message follows Conventional Commits: `<type>[(<scope>)][!]: <description>`. commitlint checks it.
 - The subject is imperative and lower case. commitlint checks the lengths.
 - The subject says what changes. The body says why.
+- The commitlint body cap applies to branch commits. The squash commit on `main` takes the PR description as its body.
 - Subagents never commit. An implementer brief drops the "Commit your work" step and asks for the changed files.
 - The main session commits after showing the diff.
 - Check `git diff --cached` before every commit.
@@ -21,9 +22,8 @@ description: Use before writing a commit message, committing, opening or editing
 - The PR description becomes the commit body on `main`.
 - The description follows `.github/pull_request_template.md`, has `Closes #N` and has at most 15 lines.
 - The description passes `gitleaks stdin` before the PR opens.
-- Every PR updates `docs/status.md`. Between stages a docs-only PR carries it and any new lesson.
-- Before `gh pr create`, check that `git diff --name-only origin/main...HEAD` lists `docs/status.md`.
 - Before `gh pr create`, run the `code-review` skill and fix its findings.
+- A PR that changes `firestore.rules`, `functions/` or sign-in also runs `/security-review`. A PR that changes the UI also runs `/impeccable critique`.
 - Verification evidence and the review record go into one PR comment, not into the description.
 
 ## Reviewer briefs
