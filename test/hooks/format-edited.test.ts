@@ -1,0 +1,105 @@
+import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { makeRepo, removeRepos, type TestRepo } from './helpers.ts';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const hook = join(root, '.claude/hooks/format-edited.mjs');
+const messy = 'const  a = {b:1,\n      c: "x"}\n';
+const formatted = "const a = { b: 1, c: 'x' };\n";
+
+type HookResult = { code: number | null; stdout: string };
+
+function runHook(input: unknown, cwd: string): Promise<HookResult> {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  return new Promise((done) => {
+    const child = spawn('node', [hook], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    let stdout = '';
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.on('close', (code) => done({ code, stdout }));
+    child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
+  });
+}
+
+function edited(file: string) {
+  return { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: file } };
+}
+
+describe('format-edited hook', { timeout: 20_000 }, () => {
+  let repo: TestRepo;
+  const outside: string[] = [];
+  beforeEach(async () => {
+    repo = await makeRepo();
+    await writeFile(join(repo.dir, 'biome.json'), await readFile(join(root, 'biome.json'), 'utf8'));
+  });
+  afterAll(async () => {
+    await removeRepos();
+    await Promise.all(outside.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+
+  it('formats an edited .ts file with the Biome of the main checkout', async () => {
+    const file = join(repo.dir, 'src/a.ts');
+    await mkdir(dirname(file));
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), repo.dir);
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('formats a .json file', async () => {
+    const file = join(repo.dir, 'a.json');
+    await writeFile(file, '{"a":1,\n   "b":[1,2]}');
+    const result = await runHook(edited(file), repo.dir);
+    expect(result.code).toBe(0);
+    expect(await readFile(file, 'utf8')).toBe('{ "a": 1, "b": [1, 2] }\n');
+  });
+
+  it('formats from the checkout of the file, not the working directory', async () => {
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), repo.mainDir);
+    expect(result.code).toBe(0);
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('leaves a file that biome.json ignores unchanged', async () => {
+    const file = join(repo.dir, 'seed/a.json');
+    await mkdir(dirname(file));
+    await writeFile(file, '{"a":1}');
+    const result = await runHook(edited(file), repo.dir);
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe('{"a":1}');
+  });
+
+  it('ignores a .md file', async () => {
+    const file = join(repo.dir, 'a.md');
+    await writeFile(file, '#  title\n');
+    const result = await runHook(edited(file), repo.dir);
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe('#  title\n');
+  });
+
+  it('ignores a deleted file', async () => {
+    const result = await runHook(edited(join(repo.dir, 'gone.ts')), repo.dir);
+    expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it('ignores a file outside the repository', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'repentitor-outside-')));
+    outside.push(dir);
+    const file = join(dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), dir);
+    expect(result).toEqual({ code: 0, stdout: '' });
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it.each(['', 'not json', '{}', '{"tool_input":{"file_path":42}}'])('exits 0 on the input %j', async (input) => {
+    expect(await runHook(input, repo.dir)).toEqual({ code: 0, stdout: '' });
+  });
+});
