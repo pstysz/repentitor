@@ -63,6 +63,60 @@ function isBacktickedPath(token) {
   return token.includes('/') && !/[*{<\s]/.test(token) && !token.includes('://') && !token.startsWith('/');
 }
 
+function toPosix(root, file) {
+  return relative(root, file).split(sep).join('/');
+}
+
+function resolveTarget(path, file, root) {
+  if (path === '') return file;
+  return path.startsWith('/') ? join(root, path) : resolve(dirname(file), decodeURI(path));
+}
+
+function hasBrokenAnchor(resolved, anchor, anchorsFor) {
+  if (!anchor || !resolved.endsWith('.md') || !statSync(resolved).isFile()) return false;
+  return !anchorsFor(resolved).has(decodeURI(anchor).toLowerCase());
+}
+
+function linkProblem(target, file, root, anchorsFor) {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+  const hash = target.indexOf('#');
+  const path = hash === -1 ? target : target.slice(0, hash);
+  const anchor = hash === -1 ? '' : target.slice(hash + 1);
+  const resolved = resolveTarget(path, file, root);
+  if (!existsSync(resolved)) return `broken link target ${target}`;
+  return hasBrokenAnchor(resolved, anchor, anchorsFor) ? `broken anchor ${target}` : null;
+}
+
+function linkProblems(line, file, root, anchorsFor) {
+  const withoutCode = line.replace(/`[^`]*`/g, '');
+  const targets = [...withoutCode.matchAll(/\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map((match) => match[1]);
+  return targets.map((target) => linkProblem(target, file, root, anchorsFor)).filter(Boolean);
+}
+
+function isMissingRepositoryPath(token, root) {
+  if (!isBacktickedPath(token)) return false;
+  const first = token.split('/')[0];
+  if (first === '' || !existsSync(join(root, first))) return false;
+  return !existsSync(join(root, token));
+}
+
+function pathProblems(line, root) {
+  const tokens = [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1].replace(/#.*$/, ''));
+  return tokens.filter((token) => isMissingRepositoryPath(token, root)).map((token) => `missing repository path ${token}`);
+}
+
+function fileMessages(file, root, anchorsFor) {
+  const rel = toPosix(root, file);
+  const checkBackticks = !rel.startsWith(BACKTICK_EXEMPT_PREFIX) && !BACKTICK_EXEMPT_FILES.has(rel);
+  const messages = [];
+  for (const { line, number } of proseLines(readFileSync(file, 'utf8'))) {
+    const problems = linkProblems(line, file, root, anchorsFor);
+    if (checkBackticks) problems.push(...pathProblems(line, root));
+    for (const problem of problems) messages.push(`${rel}:${number}: ${problem}`);
+  }
+  return messages;
+}
+
 /**
  * Checks relative links, anchors and backticked repository paths in the Markdown files under rootDir.
  * @param {string} rootDir
@@ -70,45 +124,12 @@ function isBacktickedPath(token) {
  */
 export async function checkLinks(rootDir) {
   const root = resolve(rootDir);
-  const messages = [];
   const anchorCache = new Map();
   const anchorsFor = (file) => {
     if (!anchorCache.has(file)) anchorCache.set(file, anchorsOf(readFileSync(file, 'utf8')));
     return anchorCache.get(file);
   };
-
-  for (const file of findMarkdown(root)) {
-    const rel = relative(root, file).split(sep).join('/');
-    const checkBackticks = !rel.startsWith(BACKTICK_EXEMPT_PREFIX) && !BACKTICK_EXEMPT_FILES.has(rel);
-    const report = (number, text) => messages.push(`${rel}:${number}: ${text}`);
-
-    for (const { line, number } of proseLines(readFileSync(file, 'utf8'))) {
-      const withoutCode = line.replace(/`[^`]*`/g, '');
-      for (const match of withoutCode.matchAll(/\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
-        const target = match[1];
-        if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-        const hash = target.indexOf('#');
-        const path = hash === -1 ? target : target.slice(0, hash);
-        const anchor = hash === -1 ? '' : target.slice(hash + 1);
-        const resolved = path === '' ? file : path.startsWith('/') ? join(root, path) : resolve(dirname(file), decodeURI(path));
-        if (!existsSync(resolved)) {
-          report(number, `broken link target ${target}`);
-        } else if (anchor && resolved.endsWith('.md') && statSync(resolved).isFile() && !anchorsFor(resolved).has(decodeURI(anchor).toLowerCase())) {
-          report(number, `broken anchor ${target}`);
-        }
-      }
-
-      if (!checkBackticks) continue;
-      for (const match of line.matchAll(/`([^`]+)`/g)) {
-        const token = match[1].replace(/#.*$/, '');
-        if (!isBacktickedPath(token)) continue;
-        const first = token.split('/')[0];
-        if (first === '' || !existsSync(join(root, first))) continue;
-        if (!existsSync(join(root, token))) report(number, `missing repository path ${token}`);
-      }
-    }
-  }
-  return messages;
+  return findMarkdown(root).flatMap((file) => fileMessages(file, root, anchorsFor));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

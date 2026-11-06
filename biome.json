@@ -15,6 +15,7 @@
         "useExhaustiveDependencies": "error",
         "useHookAtTopLevel": "error"
       },
+      "complexity": { "noExcessiveCognitiveComplexity": "error" },
       "nursery": { "noFloatingPromises": "error" }
     }
   },
