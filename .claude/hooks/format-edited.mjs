@@ -1,25 +1,37 @@
 // PostToolUse: runs `biome check --write` on the file an agent just edited, from the checkout that holds the file.
-// A file outside a git repository, a missing file, an unsupported extension or a file that biome.json ignores stays unchanged.
+// Only this repository and its worktrees qualify, judged by the git common dir of CLAUDE_PROJECT_DIR.
+// Biome comes only from the main checkout's node_modules, because an agent can plant a binary in any other place.
+// A file outside this repository, a missing file, an unsupported extension or a file that biome.json ignores stays unchanged.
 // Prints nothing and always exits 0, so a failed format never breaks an edit.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, extname, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, extname, resolve, sep } from 'node:path';
 
 const extensions = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.jsonc']);
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 
 function git(cwd, ...args) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  return execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+}
+
+function commonDir(cwd) {
+  return realpathSync(git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
 }
 
 try {
+  const project = process.env.CLAUDE_PROJECT_DIR;
   const file = JSON.parse(readFileSync(0, 'utf8'))?.tool_input?.file_path;
-  if (typeof file === 'string' && extensions.has(extname(file)) && existsSync(file)) {
-    const root = git(dirname(file), 'rev-parse', '--show-toplevel');
-    // A fresh worktree has no node_modules, so Biome comes from the main checkout.
-    const main = resolve(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'), '..');
-    const biome = [root, main].map((dir) => resolve(dir, 'node_modules/.bin/biome')).find((bin) => existsSync(bin));
-    if (biome) {
-      execFileSync(biome, ['check', '--write', '--no-errors-on-unmatched', file], { cwd: root, stdio: 'ignore', timeout: 20_000 });
+  if (project && typeof file === 'string' && extensions.has(extname(file)) && existsSync(file)) {
+    const common = commonDir(dirname(file));
+    if (common === commonDir(project)) {
+      const root = git(dirname(file), 'rev-parse', '--show-toplevel');
+      const modules = realpathSync(resolve(common, '..', 'node_modules'));
+      const biome = realpathSync(resolve(modules, '.bin/biome'));
+      if (biome.startsWith(modules + sep)) {
+        // Biome gets no token or other secret from the environment.
+        const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+        execFileSync(biome, ['check', '--write', '--no-errors-on-unmatched', '--', file], { cwd: root, env, stdio: 'ignore', timeout: 20_000 });
+      }
     }
   }
 } catch {
