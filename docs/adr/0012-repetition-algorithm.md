@@ -1,0 +1,103 @@
+# 0012. Repetition algorithm
+
+## Status
+Accepted
+
+Date: 2026-11-06
+
+## Context
+The repetition algorithm decides when each item, exercise and own word comes back.
+It fixes the shape of the entry state of ADR 0007, the legacy mapping and the box-based stats.
+
+Facts of the legacy app, from [legacy-app.md](../legacy-app.md):
+- Leitner boxes 0 to 6 with intervals of 0, 1, 3, 7, 16, 35 and 90 days.
+- A correct answer moves up one box. A wrong answer goes to box 0. A typo or a hinted answer keeps the box.
+- A hard entry stays at box 3 or lower, so its interval is at most 7 days.
+- Each entry keeps its last 8 answers. No full answer log exists.
+- Stats store a box histogram per day. "Mastered" counts entries with an interval of at least 7 days.
+
+The learner types each answer, so answer checking gives the outcome. The learner never rates own recall.
+
+Facts of `ts-fsrs` 6.0.0, released on 2026-10-28:
+- It implements FSRS-3 to FSRS-7 and defaults to FSRS-7.
+- It schedules for a desired retention and caps intervals with a maximum interval.
+- It ships default weights per model version. Weight training needs a separate package and full review logs.
+- It requires Node 24 or newer. Cloud Run functions run Node 24 as GA until 2028-04-30.
+- Firebase CLI 15.35.0 deploys `nodejs24` as GA. The Firebase guide still lists Node 22 as the newest.
+
+## Options
+
+### Option 1: Port the Leitner boxes
+- Cost: low. The legacy code ports one to one.
+- Gain: stats, mapping and the cutover check stay as they are.
+- Loss: fixed intervals ignore how well each entry is remembered, and no setting targets a retention.
+
+### Option 2: FSRS with default weights and no answer log
+- Cost: a lossy legacy mapping and new interval-based stats.
+- Gain: per-entry stability and difficulty, and a retention target.
+- Loss: weights can never be trained, because no answer history exists.
+
+### Option 3: FSRS with default weights and a review log from the first answer
+- Cost: option 2 plus one more write per answer and the log storage.
+- Gain: option 2, and a log that later weight training can read.
+- Loss: more writes, storage and backup volume, see the bounds below.
+
+## Decision
+Use option 3.
+FSRS adapts each interval to the entry, and the log keeps per-learner training possible without a later data model change.
+The [Core logic stage spec](../superpowers/specs/stage-1-core-logic.md#scheduler) holds the mechanisms and tests.
+
+### Scheduler
+- `ts-fsrs` 6 with the FSRS-7 model, its default weights and a desired retention of 0.9.
+- Fuzz is on, so entries answered together do not fall due together.
+- An entry marked hard has an interval of at most 7 days, as in the legacy app.
+- Only `packages/core` imports `ts-fsrs`. The app and functions call `packages/core`.
+- The repository and the functions runtime use Node 24.
+
+### Rating
+| Answer outcome | Rating |
+|---|---|
+| wrong, or skipped | Again |
+| typo, or correct after a hint | Hard |
+| correct, including an accepted alternative | Good |
+
+Easy is not used, because a typed answer gives no signal for it.
+
+### Legacy mapping
+- Each mapped entry keeps its legacy due date.
+- Stability starts at the interval of the legacy box. Box 0 maps to the new or relearning state.
+- A legacy hard entry keeps its due date. The 7-day cap applies from its next answer, as in the legacy app.
+- Difficulty comes from the legacy error rate, with the default for entries with few answers.
+- The last 8 legacy answers of each entry enter the review log with the ratings above.
+- The entry state keeps its last 8 answers, because the hard-entry rules read them and no start reads the log.
+
+### Review log
+- Each answer appends one record per entry it reviews to the learner's review log.
+- Records never change. A correction appends a record that names the corrected one.
+- The app never reads the log at start. Export, deletion and restore cover it.
+- The layout and the write rules are in [ADR 0007](0007-data-model.md#layout).
+
+### Stats
+- "Mastered" counts entries with a scheduled interval of at least 7 days.
+- The box histogram becomes an interval histogram with the legacy box limits as bucket edges.
+
+## Consequences
+- Positive: intervals follow each entry's memory state, and retention is one setting.
+- Positive: the cutover due-count check of [migration.md](../migration.md#cutover) still holds, because due dates survive the mapping.
+- Positive: the log allows weight training later without a data model change.
+- Positive: one package owns the scheduler, so a model change touches only `packages/core`.
+- Negative: the review log adds 100 writes a day per active learner and about 3.2 MiB per one-year learner. The totals are in the [bounds of ADR 0007](0007-data-model.md#bounds).
+- Negative: at the [design capacity](0008-claude-api-cost-guards.md#capacity) of about 75 learners, writes reach 19,500 a day, near the free 20,000.
+- Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again.
+- Negative: stats keep the legacy counters but not the box histogram.
+- Negative: `ts-fsrs` 6 is a recent major version and needs Node 24.
+- Follow-up: weight training is a later decision. It needs the binding package, which is outside the [stack](../architecture.md#stack).
+- Follow-up: a change of model version or weights needs a new ADR.
+
+## Sources
+- https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/README.md (model versions, `DefaultScheduler`, desired retention, maximum interval, fuzz, review log)
+- https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/binding/README.md (weight training from review logs)
+- https://www.npmjs.com/package/ts-fsrs (version 6.0.0, release date, MIT license, Node 24 engine)
+- https://cloud.google.com/functions/docs/runtime-support (Node 24 runtime and its deprecation date)
+- https://github.com/firebase/firebase-tools/blob/master/src/deploy/functions/runtimes/supported/types.ts (`nodejs24` GA in the Firebase CLI)
+- https://firebase.google.com/docs/functions/manage-functions (the Firebase guide's Node version list)

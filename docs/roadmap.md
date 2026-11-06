@@ -31,9 +31,9 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 
 - Goal: pure, tested logic in `packages/core` and the repository tooling.
 - Scope:
-  - The repetition algorithm ADR, FSRS or the legacy Leitner boxes, as the first task.
+  - The repetition algorithm ADR, [ADR 0012](adr/0012-repetition-algorithm.md), as the first task.
   - The mapping of legacy review states to the new entry state, with its test.
-  - Answer checking, SRS, session mix and stats.
+  - Answer checking, the FSRS scheduler, the review log record, session mix and stats.
     The session mix follows the model-graded exercise rule of [Cost guards](architecture.md#cost-guards).
   - `mergeProgress` per ADR 0007, with the test of the [Data stage spec](superpowers/specs/stage-3-data.md#tests).
   - Split, hash, the zod lesson schema and the `crossword` builder.
@@ -46,9 +46,10 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - A branch review with a verdict per acceptance criterion.
   - The tool settings are in the [Core logic stage spec](superpowers/specs/stage-1-core-logic.md).
 - Exit criteria: `npm run check` passes locally and in CI.
-  Answer checking and stats match the legacy app on the synthetic fixtures.
+  Answer checking and the stats counters match the legacy app on the synthetic fixtures.
   The legacy review-state mapping test passes on the synthetic legacy review-state fixture.
-  The repetition algorithm ADR is accepted. It states whether the mapping keeps each entry's due date.
+  The same test shows that every mapped entry keeps its legacy due date.
+  ADR 0012 is accepted.
 - Dependencies: none.
 - Deferred: none.
 
