@@ -45,6 +45,8 @@ Facts this plan rests on:
 - `measured:` `biome explain noFloatingPromises` reports `lint/nursery/noFloatingPromises` in 2.6.6.
 - `measured:` vitest 5.1.0 peers `vite ^6.4 || ^7 || ^8` and `@types/node ^22 || >=24`.
 - `measured:` ponytail v5.3.3 registers `SessionStart`, `SubagentStart` and `UserPromptSubmit` hooks. `SubagentStart` injects its rules into every subagent.
+- `measured:` ponytail v5.3.3 reads `PONYTAIL_DEFAULT_MODE` (`off`, `lite`, `full`, `ultra`) and exports `getPonytailInstructions(mode)` from `hooks/ponytail-instructions.js`.
+- `documented:` https://code.claude.com/docs/en/hooks: tool hooks in a subagent receive `agent_id` and `agent_type`. PreToolUse may return `additionalContext`.
 - `documented:` https://code.claude.com/docs/en/plugins-reference: a plugin declares LSP servers in `lspServers` of `plugin.json` or in `.lsp.json`.
   `command` and `extensionToLanguage` are required. `command` supports `${CLAUDE_PROJECT_DIR}`. Unknown keys fail validation.
 - `documented:` https://code.claude.com/docs/en/settings-reference#enabledplugins: `enabledPlugins` takes `plugin@marketplace`. A plugin source pins `sha`, which wins over `ref`.
@@ -177,10 +179,27 @@ Facts this plan rests on:
 **Files:**
 - Modify: `.claude/marketplace/.claude-plugin/marketplace.json`, `.claude/settings.json`
 - Create: `.claude/marketplace/plugins/typescript-native-lsp/.claude-plugin/plugin.json`
+- Create: `.claude/hooks/ponytail-context.mjs`, `test/hooks/ponytail-context.test.ts`
+- Modify: `biome.json`
 - Modify: `.claude/skills/commit-changes/SKILL.md`
 - Modify: `docs/architecture.md` Stack, `docs/superpowers/specs/stage-1-core-logic.md` Lint and types
 
 - [ ] **Step 1: ponytail.** Add it to the local marketplace with `source: github`, `repo: DietrichGebert/ponytail`, the tag and SHA above. Enable `ponytail@repentitor`.
+  Set `env.PONYTAIL_DEFAULT_MODE` to `off` in `.claude/settings.json`, so no session or subagent gets it by default.
+- [ ] **Step 1a: Failing tests for `.claude/hooks/ponytail-context.mjs`**, in `test/hooks/ponytail-context.test.ts`, the hook run as a subprocess with PreToolUse JSON on stdin.
+  - `injects on the first code edit`: `Edit` of `packages/core/src/x.ts` prints `hookSpecificOutput.additionalContext` holding the ponytail rules.
+  - `injects once per agent`: a second code edit with the same `session_id` and `agent_id` prints nothing.
+  - `injects again for another agent`: a new `agent_id` in the same session gets the rules. A missing `agent_id` counts as the main session.
+  - `ignores non-code paths`: `docs/x.md` prints nothing.
+  - `never blocks`: every case exits 0 and never sets `permissionDecision`.
+  - `falls back without the plugin`: with no ponytail install found, the context asks to invoke the `ponytail` skill before editing.
+- [ ] **Step 1b: Implement the hook.** Code paths: `packages/`, `app/` except `app/index.html`, `functions/`, `tools/`, `test/`, and root `*.ts`, `*.mjs`, `*.cjs` files.
+  The rules come from `getPonytailInstructions('full')` in `hooks/ponytail-instructions.js` of the installed plugin.
+  The install path comes from `installed_plugins.json` in the Claude config dir, entry `ponytail@repentitor`.
+  The once-per-agent marker lives in the OS temp dir, keyed by `session_id` and `agent_id`.
+  Register it under `PreToolUse` with matcher `Edit|Write|MultiEdit`.
+- [ ] **Step 1c: Gates.** Biome `complexity.noExcessiveCognitiveComplexity` as error at its default maximum.
+  The `commit-changes` skill adds `ponytail-review` to the review step of a PR that changes code.
 - [ ] **Step 2: TypeScript language server plugin.** `plugin.json` with this `lspServers` entry, then list it in the marketplace with a relative path source and enable it.
   ```json
   { "typescript": { "command": "${CLAUDE_PROJECT_DIR}/node_modules/.bin/tsc", "args": ["--lsp", "-stdio"],
@@ -191,7 +210,8 @@ Facts this plan rests on:
 - [ ] **Step 5: Docs.** Stack: TypeScript 7 under Build, ponytail and the TypeScript language server under Agent tooling.
   Replace the spec line on `tsserver` with the `tsc --lsp` server.
 - [ ] **Step 6: Verify after merge.** Claude Code reads `.claude/` from the main checkout, so this runs on `main`.
-  In a new session, an agent edit of a `.ts` file shows LSP diagnostics. A subagent start shows the ponytail rules.
+  In a new session, an agent edit of a `.ts` file shows LSP diagnostics and, on the first edit, the ponytail rules.
+  A docs-only subagent shows no ponytail rules.
 
 ### Task 8: Finish
 
