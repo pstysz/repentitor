@@ -15,3 +15,6 @@ Corrections from the owner, one pattern per entry.
 - A question about options is not an instruction. Answer it with options, and never turn it into a constraint (2026-11-06).
 - Update the branch from `origin/main` before the branch review and before opening the PR (2026-11-06).
 - Name a PR by its issue number, never by its row in a spec table (2026-11-06).
+- A required skill the session did not load still runs. Read its `SKILL.md` from the plugin cache and follow it (2026-11-16).
+- Report figures at the expected scale of the owner, at most 100 learners. A 1,000-learner figure is only a labelled sensitivity check (2026-11-16).
+- Name work by its GitHub issue and PR numbers only, never by internal step or task numbers (2026-11-16).
