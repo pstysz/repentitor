@@ -64,7 +64,7 @@ function ownDecision(views, segments) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: 'Changing the git hooks path is blocked.' };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: 'Skipping git hooks is blocked.' };
   if (segments.some(commitSkippingHooks)) return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (views.some((view) => /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks\/|marketplace\/)|commitlint\.config/.test(view)))
+  if (views.some((view) => /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/.test(view)))
     return { decision: 'ask', reason: 'The command names a protected harness file.' };
   return null;
 }

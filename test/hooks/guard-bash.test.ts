@@ -48,10 +48,13 @@ const asked = [
   'cat .githooks/pre-commit',
   "sed -i '' s/a/b/ .claude/settings.json",
   'cat .claude/hooks/guard-bash.mjs',
+  'rm -rf .claude/hooks',
+  'mv .claude/marketplace /tmp/x',
 ];
 
 const allowed = [
   'cat package.json',
+  'cat test/hooks/guard-bash.test.ts',
   'npx vitest run test/hooks/guard-bash.test.ts',
   'git commit -m "add -n flag"',
   'git commit -mn',
