@@ -53,7 +53,8 @@
       "Edit(/**/.claude/hooks/**)",
       "Edit(/**/.claude/marketplace/**)",
       "Edit(/**/package.json)",
-      "Edit(/**/commitlint.config.*)"
+      "Edit(/**/commitlint.config.*)",
+      "Edit(/**/.git/**)"
     ],
     "deny": [
       "Bash(* --no-verify*)",

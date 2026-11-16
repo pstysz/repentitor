@@ -1,5 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const maxDepth = 8;
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
@@ -28,9 +27,7 @@ function tokenize(command) {
   return segments;
 }
 
-function commitArgs(segment) {
-  const gitAt = segment.findIndex((token) => token === 'git' || token.endsWith('/git'));
-  if (gitAt === -1) return null;
+function commitArgs(segment, gitAt) {
   let i = gitAt + 1;
   while (segment[i]?.startsWith('-')) i += globalOptionsWithValue.has(segment[i]) ? 2 : 1;
   return segment[i] === 'commit' ? segment.slice(i + 1) : null;
@@ -56,16 +53,19 @@ function hasShortN(args) {
 }
 
 function commitSkippingHooks(segment) {
-  const args = commitArgs(segment);
-  return args !== null && hasShortN(args);
+  return segment.some((token, at) => {
+    if (token !== 'git' && !token.endsWith('/git')) return false;
+    const args = commitArgs(segment, at);
+    return args !== null && hasShortN(args);
+  });
 }
 
 function ownDecision(views, segments) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: 'Changing the git hooks path is blocked.' };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: 'Skipping git hooks is blocked.' };
   if (segments.some(commitSkippingHooks)) return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (views.some((view) => /\.githooks|\.gitleaks\.toml/.test(view)))
-    return { decision: 'ask', reason: 'The command names .githooks or .gitleaks.toml.' };
+  if (views.some((view) => /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks\/|marketplace\/)|commitlint\.config/.test(view)))
+    return { decision: 'ask', reason: 'The command names a protected harness file.' };
   return null;
 }
 
@@ -88,16 +88,14 @@ function texts(input) {
 }
 
 try {
-  if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-    const input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
-    const decisions = texts(input)
-      .map((text) => decide(text))
-      .filter(Boolean);
-    const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
-    if (chosen) {
-      const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
-      process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
-    }
+  const input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
+  const decisions = texts(input)
+    .map((text) => decide(text))
+    .filter(Boolean);
+  const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
+  if (chosen) {
+    const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
   }
 } catch (error) {
   console.error(`guard-bash: ${error.message}`);
