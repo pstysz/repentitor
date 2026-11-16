@@ -6,8 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkLinks } from './check-docs-links.mjs';
 
+/** @type {string} */
 let root;
 
+/**
+ * @param {string} path
+ * @param {string} content
+ */
 function write(path, content) {
   const full = join(root, path);
   mkdirSync(dirname(full), { recursive: true });

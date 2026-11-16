@@ -7,6 +7,12 @@ const SKIPPED_PATHS = new Set(['.claude/worktrees']);
 const BACKTICK_EXEMPT_PREFIX = 'docs/superpowers/';
 const BACKTICK_EXEMPT_FILES = new Set(['docs/roadmap.md']);
 
+/**
+ * @param {string} rootDir
+ * @param {string} [dir]
+ * @param {string[]} [found]
+ * @returns {string[]}
+ */
 function findMarkdown(rootDir, dir = rootDir, found = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
@@ -20,23 +26,32 @@ function findMarkdown(rootDir, dir = rootDir, found = []) {
   return found;
 }
 
-/** Yields the lines of a Markdown text outside code fences, with 1-based numbers. */
+/**
+ * Yields the lines of a Markdown text outside code fences, with 1-based numbers.
+ * @param {string} text
+ * @returns {Generator<{ line: string, number: number }>}
+ */
 function* proseLines(text) {
+  /** @type {string | null} */
   let fence = null;
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line);
+    const line = /** @type {string} */ (lines[i]);
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null;
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
     } else if (marker) {
-      fence = marker[1];
+      fence = marker;
     } else {
       yield { line, number: i + 1 };
     }
   }
 }
 
+/**
+ * @param {string} heading
+ * @returns {string}
+ */
 function slugify(heading) {
   return heading
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -45,13 +60,19 @@ function slugify(heading) {
     .replace(/ /g, '-');
 }
 
+/**
+ * @param {string} text
+ * @returns {Set<string>}
+ */
 function anchorsOf(text) {
+  /** @type {Set<string>} */
   const anchors = new Set();
+  /** @type {Map<string, number>} */
   const seen = new Map();
   for (const { line } of proseLines(text)) {
     const match = /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
     if (!match) continue;
-    const slug = slugify(match[1]);
+    const slug = slugify(/** @type {string} */ (match[1]));
     const count = seen.get(slug) ?? 0;
     seen.set(slug, count + 1);
     anchors.add(count === 0 ? slug : `${slug}-${count}`);
@@ -59,15 +80,28 @@ function anchorsOf(text) {
   return anchors;
 }
 
+/**
+ * @param {string} token
+ * @returns {boolean}
+ */
 function isBacktickedPath(token) {
   return token.includes('/') && !/[*{<\s]/.test(token) && !token.includes('://') && !token.startsWith('/');
 }
 
+/**
+ * @param {string} root
+ * @param {string} file
+ * @returns {string}
+ */
 function toPosix(root, file) {
   return relative(root, file).split(sep).join('/');
 }
 
-/** Percent-decodes a link part, or returns null when it holds an invalid escape such as a stray `%`. */
+/**
+ * Percent-decodes a link part, or returns null when it holds an invalid escape such as a stray `%`.
+ * @param {string} text
+ * @returns {string | null}
+ */
 function decode(text) {
   try {
     return decodeURI(text);
@@ -76,17 +110,38 @@ function decode(text) {
   }
 }
 
+/**
+ * @param {string} path
+ * @param {string} file
+ * @param {string} root
+ * @returns {string}
+ */
 function resolveTarget(path, file, root) {
   if (path === '') return file;
   return path.startsWith('/') ? join(root, path) : resolve(dirname(file), path);
 }
 
+/** @typedef {(file: string) => Set<string>} AnchorsFor */
+
+/**
+ * @param {string} resolved
+ * @param {string} anchor
+ * @param {AnchorsFor} anchorsFor
+ * @returns {boolean}
+ */
 function hasBrokenAnchor(resolved, anchor, anchorsFor) {
   if (!anchor || !resolved.endsWith('.md') || !statSync(resolved).isFile()) return false;
   const decoded = decode(anchor);
   return decoded === null || !anchorsFor(resolved).has(decoded.toLowerCase());
 }
 
+/**
+ * @param {string} target
+ * @param {string} file
+ * @param {string} root
+ * @param {AnchorsFor} anchorsFor
+ * @returns {string | null}
+ */
 function linkProblem(target, file, root, anchorsFor) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
   const hash = target.indexOf('#');
@@ -98,24 +153,47 @@ function linkProblem(target, file, root, anchorsFor) {
   return hasBrokenAnchor(resolved, anchor, anchorsFor) ? `broken anchor ${target}` : null;
 }
 
+/**
+ * @param {string} line
+ * @param {string} file
+ * @param {string} root
+ * @param {AnchorsFor} anchorsFor
+ * @returns {string[]}
+ */
 function linkProblems(line, file, root, anchorsFor) {
   const withoutCode = line.replace(/`[^`]*`/g, '');
-  const targets = [...withoutCode.matchAll(/\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map((match) => match[1]);
-  return targets.map((target) => linkProblem(target, file, root, anchorsFor)).filter(Boolean);
+  const targets = [...withoutCode.matchAll(/\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map((match) => /** @type {string} */ (match[1]));
+  return targets.map((target) => linkProblem(target, file, root, anchorsFor)).filter((problem) => problem !== null);
 }
 
+/**
+ * @param {string} token
+ * @param {string} root
+ * @returns {boolean}
+ */
 function isMissingRepositoryPath(token, root) {
   if (!isBacktickedPath(token)) return false;
-  const first = token.split('/')[0];
+  const first = /** @type {string} */ (token.split('/')[0]);
   if (first === '' || !existsSync(join(root, first))) return false;
   return !existsSync(join(root, token));
 }
 
+/**
+ * @param {string} line
+ * @param {string} root
+ * @returns {string[]}
+ */
 function pathProblems(line, root) {
-  const tokens = [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1].replace(/#.*$/, ''));
+  const tokens = [...line.matchAll(/`([^`]+)`/g)].map((match) => /** @type {string} */ (match[1]).replace(/#.*$/, ''));
   return tokens.filter((token) => isMissingRepositoryPath(token, root)).map((token) => `missing repository path ${token}`);
 }
 
+/**
+ * @param {string} file
+ * @param {string} root
+ * @param {AnchorsFor} anchorsFor
+ * @returns {string[]}
+ */
 function fileMessages(file, root, anchorsFor) {
   const rel = toPosix(root, file);
   const checkBackticks = !rel.startsWith(BACKTICK_EXEMPT_PREFIX) && !BACKTICK_EXEMPT_FILES.has(rel);
@@ -135,17 +213,24 @@ function fileMessages(file, root, anchorsFor) {
  */
 export async function checkLinks(rootDir) {
   const root = resolve(rootDir);
+  /** @type {Map<string, Set<string>>} */
   const anchorCache = new Map();
+  /** @type {AnchorsFor} */
   const anchorsFor = (file) => {
-    if (!anchorCache.has(file)) anchorCache.set(file, anchorsOf(readFileSync(file, 'utf8')));
-    return anchorCache.get(file);
+    let anchors = anchorCache.get(file);
+    if (anchors === undefined) {
+      anchors = anchorsOf(readFileSync(file, 'utf8'));
+      anchorCache.set(file, anchors);
+    }
+    return anchors;
   };
   return findMarkdown(root).flatMap((file) => fileMessages(file, root, anchorsFor));
 }
 
+/** @returns {boolean} */
 function isMainModule() {
   try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
   } catch {
     return false;
   }
