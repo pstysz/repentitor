@@ -130,10 +130,17 @@ function candidatePaths(segments, cwd) {
   return paths;
 }
 
+function globsClaudeName(path) {
+  return path.split('/').some((part) => {
+    const prefix = part.split(/[*?[{]/, 1)[0];
+    return prefix !== part && prefix.startsWith('.') && '.claude'.startsWith(prefix.toLowerCase());
+  });
+}
+
 function namesClaudeDirectory(segments, cwd) {
   return candidatePaths(segments, cwd).some((token) => {
     const path = posix.normalize(token);
-    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[{]/i.test(path) || protectedFile.test(path);
+    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[{]/i.test(path) || protectedFile.test(path) || globsClaudeName(path);
   });
 }
 
