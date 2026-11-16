@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createScheduler, type EntryState } from '../index.ts';
-import { reviewAnswer } from './answer.ts';
+import { liveRecords } from '../log/record.ts';
+import { overrideAnswer, reviewAnswer } from './answer.ts';
 
 const NOW = Date.parse('2026-11-16T10:00:00Z');
 const DAY = 86_400_000;
@@ -88,5 +89,72 @@ describe('reviewAnswer', () => {
     });
     expect(states['L01:ex:L01-e01']?.hard).toEqual({ state: 'off', at: NOW, auto: true });
     expect(states['L01:L01-c01']?.hard?.state).toBe('hard');
+  });
+});
+
+describe('overrideAnswer', () => {
+  const keys = ['L01:ex:L01-e01', 'L01:L01-c01'] as const;
+  const before = keys.map((key) => reviewState(key));
+  const wrong = (scheduler: Awaited<ReturnType<typeof createScheduler>>) =>
+    reviewAnswer(scheduler, {
+      targets: [
+        { key: keys[0], state: before[0] ?? null, reviewId: 'r1' },
+        { key: keys[1], state: before[1] ?? null, reviewId: 'r2' },
+      ],
+      outcome: 'wrong',
+      now: NOW,
+      ms: 3000,
+    });
+  const override = (scheduler: Awaited<ReturnType<typeof createScheduler>>) =>
+    overrideAnswer(scheduler, {
+      targets: [
+        { key: keys[0], before: before[0] ?? null, corrects: 'r1', reviewId: 'r3' },
+        { key: keys[1], before: before[1] ?? null, corrects: 'r2', reviewId: 'r4' },
+      ],
+      answeredAt: NOW,
+      ms: 5000,
+    });
+
+  test('recomputes every touched entry from its state before the answer', async () => {
+    const scheduler = await createScheduler();
+    const expected = reviewAnswer(scheduler, {
+      targets: [
+        { key: keys[0], state: before[0] ?? null, reviewId: 'r3' },
+        { key: keys[1], state: before[1] ?? null, reviewId: 'r4' },
+      ],
+      outcome: 'alt',
+      now: NOW,
+      ms: 5000,
+    });
+    expect(override(scheduler).states).toEqual(expected.states);
+  });
+
+  test('appends records that name the corrected ones', async () => {
+    const scheduler = await createScheduler();
+    const { records } = override(scheduler);
+    expect(records.r3).toMatchObject({ k: keys[0], t: NOW, g: 3, o: 'alt', ms: 5000, fix: 'r1' });
+    expect(records.r4).toMatchObject({ k: keys[1], t: NOW, g: 3, o: 'alt', ms: 5000, fix: 'r2' });
+  });
+
+  test('the log reader keeps only the corrections', async () => {
+    const scheduler = await createScheduler();
+    const log = { ...wrong(scheduler).records, ...override(scheduler).records };
+    expect(Object.keys(liveRecords(log))).toEqual(['r3', 'r4']);
+  });
+
+  test('recomputes the exercise entry too', async () => {
+    const scheduler = await createScheduler();
+    const { states } = override(scheduler);
+    expect(states[keys[0]]?.recent.at(-1)).toEqual({ t: NOW, o: 'alt' });
+  });
+
+  test('runs auto-removal on the first target', async () => {
+    const scheduler = await createScheduler();
+    const { states } = overrideAnswer(scheduler, {
+      targets: [{ key: keys[0], before: removable(keys[0]), corrects: 'r1', reviewId: 'r3' }],
+      answeredAt: NOW,
+      ms: 5000,
+    });
+    expect(states[keys[0]]?.hard).toEqual({ state: 'off', at: NOW, auto: true });
   });
 });
