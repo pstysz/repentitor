@@ -45,6 +45,7 @@ const denied = [
   'x$(git commit -an)',
   '(cd r && git commit -an)',
   "git commit -m $(printf '%s' ')') -n",
+  'echo `echo \\`git commit -n\\``',
 ];
 
 const asked = [

@@ -35,7 +35,8 @@ function substitutionEnd(text, from, opener) {
 function readSubstitution(command, opener, substitutions) {
   const from = pieces.lastIndex;
   const end = substitutionEnd(command, from, opener);
-  substitutions.push(command.slice(from, end));
+  const inner = command.slice(from, end);
+  substitutions.push(opener === '`' ? inner.replace(/\\([\\`$])/g, '$1') : inner);
   pieces.lastIndex = end + 1;
   return '$()';
 }
