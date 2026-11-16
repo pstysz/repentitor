@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect } from 'vitest';
 import { itGitleaks, makeRepo, plumbCommit, removeRepos, type TestRepo } from './helpers.ts';
 
@@ -47,5 +48,23 @@ describe('pre-push hook', { timeout: 20_000 }, () => {
     expect((await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x')).code).toBe(0);
     const result = await repo.git('push', 'origin', ':refs/heads/feat/x');
     expect(result.code).toBe(0);
+  });
+
+  itGitleaks('blocks a push of a flagged commit to an existing branch', async () => {
+    expect((await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x')).code).toBe(0);
+    await plumbCommit(repo, 'refs/heads/leak', 'leak.txt', `${repo.leak}\n`);
+    expect((await repo.git('cherry-pick', 'leak')).code).toBe(0);
+    const result = await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('pushed commits');
+  });
+
+  itGitleaks('blocks a flagged push to a remote whose path holds a space', async () => {
+    const spaced = join(repo.mainDir, '..', 'remote two.git');
+    expect((await repo.mainGit('init', '-q', '--bare', spaced)).code).toBe(0);
+    await plumbCommit(repo, 'refs/heads/leak', 'leak.txt', `${repo.leak}\n`);
+    expect((await repo.git('cherry-pick', 'leak')).code).toBe(0);
+    const result = await repo.git('push', spaced, 'feat/x:refs/heads/feat/x');
+    expect(result.code).not.toBe(0);
   });
 });

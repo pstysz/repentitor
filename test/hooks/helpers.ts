@@ -20,7 +20,6 @@ export type TestRepo = {
   mainGit: GitRunner;
   /** Writes a file under the worktree and stages it. */
   stage(path: string, content?: string): Promise<void>;
-  /** A synthetic token that the private config of the test repository flags. */
   leak: string;
 };
 
@@ -61,7 +60,6 @@ async function ok(result: Promise<GitResult>): Promise<void> {
   }
 }
 
-/** Builds a commit on top of `main` that adds one file, with plumbing so that no hook runs. Returns its sha. */
 export async function plumbCommit(repo: TestRepo, ref: string, path: string, content: string): Promise<string> {
   const blobFile = join(dirname(repo.mainDir), 'blob.tmp');
   await writeFile(blobFile, content);
