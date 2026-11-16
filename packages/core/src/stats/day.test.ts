@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'vitest';
+import { addCounters, answerCounters, categoryOf, emptyCounters, overrideCounters } from '../index.ts';
+import type { Outcome } from '../srs/outcome.ts';
+import type { Category, DayCounters } from './day.ts';
+
+const answer = (category: Category, outcome: Outcome, hinted: boolean, ms: number) => answerCounters({ outcome, hinted, ms, category });
+
+describe('answerCounters', () => {
+  test('the legacy answer table sums to the legacy day', () => {
+    const counters = [
+      answer('gram', 'correct', false, 5000),
+      answer('corr', 'alt', false, 130000),
+      answer('vocab', 'hint', true, 4000),
+      answer('vocab', 'wrong', true, 3000),
+      answer('gram', 'skip', false, -5),
+    ].reduce(addCounters, emptyCounters());
+    const expected: DayCounters = {
+      n: 5,
+      ok: 2,
+      typo: 1,
+      wrong: 2,
+      hint: 2,
+      ms: 132000,
+      cat: { gram: { n: 2, ok: 1 }, corr: { n: 1, ok: 1 }, vocab: { n: 2, ok: 0 } },
+    };
+    expect(counters).toEqual(expected);
+  });
+
+  test.each([
+    ['correct', 1, 0, 0],
+    ['alt', 1, 0, 0],
+    ['typo', 0, 1, 0],
+    ['hint', 0, 1, 0],
+    ['wrong', 0, 0, 1],
+    ['skip', 0, 0, 1],
+  ] as const)('%s counts n 1, ok %i, typo %i, wrong %i', (outcome, ok, typo, wrong) => {
+    const counters = answer('vocab', outcome, false, 1000);
+    expect([counters.n, counters.ok, counters.typo, counters.wrong]).toEqual([1, ok, typo, wrong]);
+  });
+
+  test('a hinted wrong answer counts a hint', () => {
+    expect(answer('vocab', 'wrong', true, 1000).hint).toBe(1);
+  });
+
+  test('clamps the duration to 0 and 120000 ms', () => {
+    expect(answer('vocab', 'correct', false, -5).ms).toBe(0);
+    expect(answer('vocab', 'correct', false, 130000).ms).toBe(120000);
+  });
+});
+
+describe('overrideCounters', () => {
+  test('an override moves one answer from wrong to ok', () => {
+    const counters = addCounters(answer('gram', 'wrong', false, 1000), overrideCounters('gram'));
+    expect(counters).toMatchObject({ n: 1, ok: 1, wrong: 0, cat: { gram: { n: 1, ok: 1 } } });
+  });
+});
+
+describe('categoryOf', () => {
+  test.each([
+    ['L01:ex:L01-e01', undefined, 'gram'],
+    ['own:w1', undefined, 'vocab'],
+    ['L01:L01-c01', 'correction', 'corr'],
+    ['L01:L01-v01', 'vocab', 'vocab'],
+    ['L99:L99-c01', undefined, 'vocab'],
+  ] as const)('%s with kind %s is %s', (key, kind, category) => {
+    expect(categoryOf(key, kind)).toBe(category);
+  });
+});
