@@ -107,6 +107,7 @@ A reader of the log drops every record that a later record names in `fix`.
 - The shares and the hard-entry weight are in [Features](../../legacy-app.md#features-version-6-2026-11-02) of legacy-app.md.
 - Legacy weights an entry by `(6 - box) * 0.3`. The port uses the histogram bucket of the entry instead of `box`.
 - A mapped entry keeps its legacy bucket, so the mix matches legacy on the fixture.
+- The port gives +3 to every hard entry. Legacy skipped `translate` exercises.
 
 ## Checks
 
