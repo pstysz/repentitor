@@ -14,7 +14,7 @@ Source: `app/index.html` (single file, inline JS). Database: artifact DB (docume
 
 ## Features (version 6, 2026-11-02)
 - Layout: side panel (Quick training, Review, My words, Hard, Progress, Export, search + lesson list, footer → #sync); lesson view in tabs.
-- Quick training 5/10/15 min: ~50% SRS items, ~33% grammar, ~17% translations (Claude); hard items +3 weight.
+- Quick training 5/10/15 min: ~50% SRS items, ~33% grammar, ~17% translations (Claude). Hard items and hard grammar exercises +3 weight, hard translations none.
 - Hints: level 1 letter pattern (`l____ e___`; for `fix` only the words to change/add); level 2 English description (sampled, answer words masked). Correct answer after a hint = outcome `typo` (box not promoted).
 - Hard items: `hard/{key}` `{state: hard|off, at, auto?, explain?}`. Max interval box 3 (7 days). Suggested after ≥3 mistakes since the last change; auto-removed after 3 correct in a row at intervals of at least 3 days minus 3 hours. "Explain differently" (memo / comparison / 3 examples, saved in `explain`). "New sentences with hard items" – Claude generates gaps, result counts toward the original item's SRS.
 - Progress (#stats): daily log `days/{YYYY-MM-DD}` `{n, ok, typo, wrong, hint, ms, cat{vocab|corr|gram:{n,ok}}, boxes[7]}`; days before 2026-11-02 reconstructed from SRS history (approximate). KPIs (streak, today, 7-day accuracy, weekly minutes, mastered, hard), activity calendar, weekly accuracy (3 series), 7-day forecast, minutes/week, retention (box distribution over time), weakest lessons and tags with "practice".

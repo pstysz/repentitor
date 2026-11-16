@@ -218,6 +218,7 @@ Review log inputs:
 - So the daily schedule covers the backup retention of [ADR 0011](../../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
 - A restore goes to a new database, and its reads are billed.
 - For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
+- The merge rules are in [ADR 0007](../../adr/0007-data-model.md#decision).
 
 ## Schema versions
 
