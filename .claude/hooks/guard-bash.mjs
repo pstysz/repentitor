@@ -7,18 +7,31 @@
 // Any error exits 2, which blocks the call.
 import { readFileSync } from 'node:fs';
 
+/** @typedef {{ decision: 'deny' | 'ask', reason: string }} Decision */
+
 const maxDepth = 8;
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\n|[;&|()`])|([^\S\n]+)|([^\s'"\\;&|()`]+)/g;
 
+/**
+ * @param {{ single: string | undefined, double: string | undefined, escaped: string | undefined, plain: string | undefined }} piece
+ * @returns {string | undefined}
+ */
 function pieceText({ single, double, escaped, plain }) {
   if (single !== undefined) return single;
   if (double !== undefined) return double.replace(/\\\n|\\([\s\S])/g, '$1');
   return escaped ?? plain;
 }
 
+/**
+ * @param {string} command
+ * @returns {string[][]}
+ */
 function tokenize(command) {
-  const segments = [[]];
+  /** @type {string[]} */
+  let current = [];
+  const segments = [current];
+  /** @type {string | null} */
   let token = null;
   for (const [, single, double, escaped, separator, space, plain] of command.matchAll(pieces)) {
     if (escaped === '\n') continue;
@@ -26,39 +39,65 @@ function tokenize(command) {
       token = (token ?? '') + pieceText({ single, double, escaped, plain });
       continue;
     }
-    if (token !== null) segments.at(-1).push(token);
+    if (token !== null) current.push(token);
     token = null;
-    if (separator !== undefined && segments.at(-1).length > 0) segments.push([]);
+    if (separator !== undefined && current.length > 0) {
+      current = [];
+      segments.push(current);
+    }
   }
-  if (token !== null) segments.at(-1).push(token);
+  if (token !== null) current.push(token);
   return segments;
 }
 
+/**
+ * @param {string[]} segment
+ * @param {number} gitAt
+ * @returns {string[] | null}
+ */
 function commitArgs(segment, gitAt) {
   let i = gitAt + 1;
-  while (segment[i]?.startsWith('-')) i += globalOptionsWithValue.has(segment[i]) ? 2 : 1;
-  return segment[i] === 'commit' ? segment.slice(i + 1) : null;
+  let arg = segment[i];
+  while (arg?.startsWith('-')) {
+    i += globalOptionsWithValue.has(arg) ? 2 : 1;
+    arg = segment[i];
+  }
+  return arg === 'commit' ? segment.slice(i + 1) : null;
 }
 
+/**
+ * @param {string} cluster
+ * @returns {'n' | 'value' | 'none'}
+ */
 function scanCluster(cluster) {
   for (let k = 0; k < cluster.length; k++) {
-    if (cluster[k] === 'n') return 'n';
-    if ('mFCct'.includes(cluster[k])) return k === cluster.length - 1 ? 'value' : 'none';
-    if ('Su'.includes(cluster[k])) return 'none';
+    const flag = cluster.charAt(k);
+    if (flag === 'n') return 'n';
+    if ('mFCct'.includes(flag)) return k === cluster.length - 1 ? 'value' : 'none';
+    if ('Su'.includes(flag)) return 'none';
   }
   return 'none';
 }
 
+/**
+ * @param {string[]} args
+ * @returns {boolean}
+ */
 function hasShortN(args) {
   for (let j = 0; j < args.length && args[j] !== '--'; j++) {
-    if (!/^-[^-]/.test(args[j])) continue;
-    const found = scanCluster(args[j].slice(1));
+    const arg = args[j];
+    if (arg === undefined || !/^-[^-]/.test(arg)) continue;
+    const found = scanCluster(arg.slice(1));
     if (found === 'n') return true;
     if (found === 'value') j++;
   }
   return false;
 }
 
+/**
+ * @param {string[]} segment
+ * @returns {boolean}
+ */
 function commitSkippingHooks(segment) {
   return segment.some((token, at) => {
     if (token !== 'git' && !token.endsWith('/git')) return false;
@@ -67,6 +106,11 @@ function commitSkippingHooks(segment) {
   });
 }
 
+/**
+ * @param {string[]} views
+ * @param {string[][]} segments
+ * @returns {Decision | null}
+ */
 function ownDecision(views, segments) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: 'Changing the git hooks path is blocked.' };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: 'Skipping git hooks is blocked.' };
@@ -76,6 +120,11 @@ function ownDecision(views, segments) {
   return null;
 }
 
+/**
+ * @param {string} command
+ * @param {number} [depth]
+ * @returns {Decision | null}
+ */
 function decide(command, depth = 0) {
   if (depth > maxDepth) return { decision: 'deny', reason: 'The command nests quoted shell code too deeply to inspect.' };
   const segments = tokenize(command);
@@ -84,10 +133,14 @@ function decide(command, depth = 0) {
     .flat()
     .filter((token) => /\s/.test(token))
     .map((token) => decide(token, depth + 1));
-  const found = [ownDecision(views, segments), ...nested].filter(Boolean);
+  const found = [ownDecision(views, segments), ...nested].filter((decision) => decision !== null);
   return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
 }
 
+/**
+ * @param {{ command?: unknown, code?: unknown, path?: unknown, file?: unknown, commands?: unknown } | null | undefined} input
+ * @returns {string[]}
+ */
 function texts(input) {
   const { command, code, path, file, commands } = input ?? {};
   const entries = Array.isArray(commands) ? commands.map((entry) => entry?.command ?? entry) : [];
@@ -98,13 +151,13 @@ try {
   const input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
   const decisions = texts(input)
     .map((text) => decide(text))
-    .filter(Boolean);
+    .filter((decision) => decision !== null);
   const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
   if (chosen) {
     const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
   }
 } catch (error) {
-  console.error(`guard-bash: ${error.message}`);
+  console.error(`guard-bash: ${/** @type {Error} */ (error).message}`);
   process.exit(2);
 }
