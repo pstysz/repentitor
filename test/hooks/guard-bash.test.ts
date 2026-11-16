@@ -64,6 +64,12 @@ const asked = [
   'rm -rf /tmp/r/.claude',
   'rm -rf .claude/*',
   'rm -rf .claude/{hooks,x}',
+  'rm -rf .CLAUDE/HOOKS',
+  'rm -rf .Claude',
+  'cat .GITHOOKS/pre-commit',
+  'cd .claude/worktrees/x && rm -rf ../../hooks',
+  'git commit $(echo -n)',
+  'f=-n; git commit $f',
   'cat .claude/worktrees/x/../../hooks/guard-bash.mjs',
 ];
 
@@ -100,6 +106,10 @@ function run(input: string | object): Promise<{ code: number | null; stdout: str
   });
 }
 
+function runIn(command: string, cwd: string): Promise<{ code: number | null; stdout: string }> {
+  return run({ tool_name: 'Bash', tool_input: { command }, cwd });
+}
+
 function permission(stdout: string): string {
   return JSON.parse(stdout).hookSpecificOutput.permissionDecision;
 }
@@ -120,6 +130,23 @@ describe('guard-bash decisions', () => {
   it.each(allowed)('allows %s', async (command) => {
     const result = await run({ tool_name: 'Bash', tool_input: { command } });
     expect(result).toEqual({ code: 0, stdout: '' });
+  });
+});
+
+const worktree = '/r/.claude/worktrees/x';
+
+describe('guard-bash working directory', () => {
+  it.each(['rm -rf ../../hooks', 'ls ../..'])('asks for %s from a worktree', async (command) => {
+    const result = await runIn(command, worktree);
+    expect(permission(result.stdout)).toBe('ask');
+  });
+
+  it.each(['cat docs/x.md', 'git status', 'npx vitest run test/hooks'])('allows %s from a worktree', async (command) => {
+    expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
+  });
+
+  it('allows rm -rf hooks from the repository root', async () => {
+    expect(await runIn('rm -rf hooks', '/r')).toEqual({ code: 0, stdout: '' });
   });
 });
 

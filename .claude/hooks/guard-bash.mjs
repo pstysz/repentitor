@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 
 const maxDepth = 8;
-const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/;
+const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/i;
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;&|()])|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\())+)/g;
@@ -94,36 +94,67 @@ function hasShortN(args) {
   return false;
 }
 
-function commitSkippingHooks(segment) {
+function hasExpandedArgument(args) {
+  for (let j = 0; j < args.length && args[j] !== '--'; j++) {
+    if (!args[j].startsWith('-')) {
+      if (args[j].includes('$')) return true;
+    } else if (/^-[^-]/.test(args[j]) && scanCluster(args[j].slice(1)) === 'value') j++;
+  }
+  return false;
+}
+
+function commitWith(segment, test) {
   return segment.some((token, at) => {
     if (token !== 'git' && !token.endsWith('/git')) return false;
     const args = commitArgs(segment, at);
-    return args !== null && hasShortN(args);
+    return args !== null && test(args);
   });
 }
 
-function namesClaudeDirectory(segments) {
-  return segments.flat().some((token) => {
+function movedDirectory(dir, segment) {
+  const target = segment[0] === 'cd' ? segment.slice(1).find((token) => !token.startsWith('-')) : undefined;
+  if (target === undefined) return dir;
+  return dir === undefined || posix.isAbsolute(target) ? target : posix.join(dir, target);
+}
+
+function candidatePaths(segments, cwd) {
+  const paths = [];
+  let dir = cwd;
+  for (const segment of segments) {
+    for (const token of segment) {
+      paths.push(token);
+      if (dir !== undefined && !token.startsWith('-') && !posix.isAbsolute(token)) paths.push(posix.join(dir, token));
+    }
+    dir = movedDirectory(dir, segment);
+  }
+  return paths;
+}
+
+function namesClaudeDirectory(segments, cwd) {
+  return candidatePaths(segments, cwd).some((token) => {
     const path = posix.normalize(token);
-    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[{]/.test(path) || protectedFile.test(path);
+    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[{]/i.test(path) || protectedFile.test(path);
   });
 }
 
-function ownDecision(views, segments) {
+function ownDecision(views, segments, cwd) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: `Changing the git hooks path is blocked. ${messageHint}` };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
-  if (segments.some(commitSkippingHooks)) return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(segments))
+  if (segments.some((segment) => commitWith(segment, hasShortN)))
+    return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
+  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(segments, cwd))
     return { decision: 'ask', reason: 'The command names a protected harness file.' };
+  if (segments.some((segment) => commitWith(segment, hasExpandedArgument)))
+    return { decision: 'ask', reason: 'A git commit argument comes from an expansion the guard cannot read.' };
   return null;
 }
 
-function decide(command, depth = 0) {
+function decide(command, cwd, depth = 0) {
   if (depth > maxDepth) return { decision: 'deny', reason: 'The command nests quoted shell code too deeply to inspect.' };
   const { segments, substitutions } = tokenize(command);
   const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
-  const nested = [...segments.flat().filter((token) => /\s/.test(token)), ...substitutions].map((text) => decide(text, depth + 1));
-  const found = [ownDecision(views, segments), ...nested].filter(Boolean);
+  const nested = [...segments.flat().filter((token) => /\s/.test(token)), ...substitutions].map((text) => decide(text, cwd, depth + 1));
+  const found = [ownDecision(views, segments, cwd), ...nested].filter(Boolean);
   return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
 }
 
@@ -134,9 +165,10 @@ function texts(input) {
 }
 
 try {
-  const input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
-  const decisions = texts(input)
-    .map((text) => decide(text))
+  const event = JSON.parse(readFileSync(0, 'utf8'));
+  const cwd = typeof event?.cwd === 'string' ? event.cwd : undefined;
+  const decisions = texts(event?.tool_input)
+    .map((text) => decide(text, cwd))
     .filter(Boolean);
   const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
   if (chosen) {
