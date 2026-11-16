@@ -84,6 +84,24 @@ const asked = [
   'command cd .claude/worktrees && cd .. && rm -r hooks',
   'cd .claude/worktrees/x/.. && bash -c "rm -r hooks"',
   'cat .claude/worktrees/x/../../hooks/guard-bash.mjs',
+  'cd .claude/worktrees/x && bash -c "rm -rf ../../hooks"',
+  'cd .claude/worktrees/x && bash -c "cd ../.. && rm -r hooks"',
+  'cd .claude/worktrees/x && echo $(rm -rf ../../hooks)',
+  'rm -rf {.claude,x}/hooks',
+  'rm -rf {x,.claude}/hooks',
+  'rm -rf {.,}claude',
+  'rm -rf {.cl,x}aude',
+  'rm -rf {".claude",x}/hooks',
+  'rm -rf {x,y}/{.claude,z}',
+  "rm -rf .cl*''",
+  'rm -rf .cl*$x',
+  'rm -rf .cl*$(true)',
+  'f=-n; git commit -m -m $f',
+  'f=-n; git commit -F -m $f',
+  'f=-n; git commit -t -m $f',
+  `git -c ${hooksPath.slice(0, -4)}$p=/dev/null commit -m x`,
+  'git -c $k commit -m x',
+  'git --config-env=$k commit -m x',
 ];
 
 const allowed = [
@@ -115,6 +133,14 @@ const allowed = [
   'cat ~/.claude/projects/x/memory/MEMORY.md',
   'git worktree add -b fix/1-x .claude/worktrees/1-x origin/main',
   `git commit -m $(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)`,
+  "sed 's/.*//' f",
+  "sed -n 's/.*: //p' f",
+  'grep -n ".*foo" f',
+  'find . -name ".*"',
+  "grep -rnE '^\\s*\\.c' f",
+  "awk -F. '{print $1}' f",
+  'find . -name x -exec rm {} \\;',
+  'git show HEAD@{1}',
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
@@ -159,7 +185,15 @@ describe('guard-bash decisions', () => {
 const worktree = '/r/.claude/worktrees/x';
 
 describe('guard-bash working directory', () => {
-  it.each(['rm -rf ../../hooks', 'ls ../..'])('asks for %s from a worktree', async (command) => {
+  it.each([
+    'rm -rf ../../hooks',
+    'ls ../..',
+    'cd sub && bash -c "rm -rf ../../../hooks"',
+    '(cd /tmp); rm -rf ../../hooks',
+    '(cd /tmp); bash -c "rm -rf ../../hooks"',
+    'cd /nonexistent; rm -rf ../../hooks',
+    'cd /tmp || rm -rf ../../hooks',
+  ])('asks for %s from a worktree', async (command) => {
     const result = await runIn(command, worktree);
     expect(permission(result.stdout)).toBe('ask');
   });
@@ -205,6 +239,13 @@ describe('guard-bash hook', () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: `gh pr create --body "drop ${noVerify}"` } });
     expect(permission(result.stdout)).toBe('deny');
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
+  });
+
+  it('names any git argument in the expansion reason', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'git push origin $branch' } });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toBe(
+      'A git argument comes from an expansion the guard cannot read.',
+    );
   });
 
   it('prints nothing for git status', async () => {

@@ -13,6 +13,7 @@ const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|mar
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
 const longOptionsWithValue = new Set(['--message', '--file', '--git-dir', '--work-tree']);
+const braceGroup = /\{([^{}]*,[^{}]*)\}/;
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;&|()])|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\())+)/g;
 
 const parenScan = /'[^']*'?|"(?:\\[\s\S]|[^"\\])*"?|\\[\s\S]?|[()]|[^'"\\()]+/g;
@@ -36,38 +37,39 @@ function substitutionEnd(text, from, opener) {
   return text.length;
 }
 
-function readSubstitution(command, opener, substitutions) {
+function readSubstitution(command, opener, substitutions, at) {
   const from = pieces.lastIndex;
   const end = substitutionEnd(command, from, opener);
   const inner = command.slice(from, end);
-  substitutions.push(opener === '`' ? inner.replace(/\\([\\`$])/g, '$1') : inner);
+  substitutions.push({ at, text: opener === '`' ? inner.replace(/\\([\\`$])/g, '$1') : inner });
   pieces.lastIndex = end + 1;
   return '$()';
 }
 
-function closeWord(segments, token, separator) {
-  if (token !== null) segments.at(-1).push(token);
-  if (separator !== undefined && segments.at(-1).length > 0) segments.push([]);
+function closeWord(words, word, separator) {
+  if (word.token !== null) words.segments.at(-1).push(word.token);
+  if (word.glob) words.globbing.add(word.token);
+  if (separator !== undefined && words.segments.at(-1).length > 0) words.segments.push([]);
 }
 
 function tokenize(command) {
-  const segments = [[]];
-  const substitutions = [];
-  let token = null;
+  const words = { segments: [[]], substitutions: [], globbing: new Set() };
+  let word = { token: null, glob: false };
   pieces.lastIndex = 0;
   for (let match = pieces.exec(command); match; match = pieces.exec(command)) {
     const [, single, double, escaped, opener, separator, space, plain] = match;
     if (escaped === '\n') continue;
     if (separator === undefined && space === undefined) {
-      const text = opener === undefined ? pieceText({ single, double, escaped, plain }) : readSubstitution(command, opener, substitutions);
-      token = `${token ?? ''}${text}`;
+      const at = words.segments.length - 1;
+      const text = opener === undefined ? pieceText({ single, double, escaped, plain }) : readSubstitution(command, opener, words.substitutions, at);
+      word = { token: `${word.token ?? ''}${text}`, glob: word.glob || /[*?[{]/.test(plain ?? '') };
       continue;
     }
-    closeWord(segments, token, separator);
-    token = null;
+    closeWord(words, word, separator);
+    word = { token: null, glob: false };
   }
-  if (token !== null) segments.at(-1).push(token);
-  return { segments, substitutions };
+  closeWord(words, word);
+  return words;
 }
 
 function commitArgs(segment, gitAt) {
@@ -99,20 +101,34 @@ function isGit(token) {
   return token === 'git' || token.endsWith('/git');
 }
 
-function takesValue(token) {
-  return longOptionsWithValue.has(token) || (/^-[^-]/.test(token) && scanCluster(token.slice(1)) === 'value');
+function valueLetter(token) {
+  return /^-[^-]/.test(token) ? token.search(/[mFCctSu]/) : -1;
 }
 
-function hasAttachedValue(token) {
+function nextValue(token) {
+  if (longOptionsWithValue.has(token)) return 'exempt';
+  const at = valueLetter(token);
+  if (at !== token.length - 1 || 'Su'.includes(token[at])) return null;
+  return 'mFC'.includes(token[at]) ? 'exempt' : 'checked';
+}
+
+function hasExemptValue(token) {
   const dollar = token.indexOf('$');
-  if (token.startsWith('--')) return token.indexOf('=') !== -1 && token.indexOf('=') < dollar;
-  const letter = token.slice(1).search(/[mFCct]/);
-  return token.startsWith('-') && letter !== -1 && letter + 1 < dollar;
+  const equals = token.indexOf('=');
+  if (token.startsWith('--')) return equals !== -1 && equals < dollar && longOptionsWithValue.has(token.slice(0, equals));
+  const at = valueLetter(token);
+  return at !== -1 && at < dollar && 'mFC'.includes(token[at]);
 }
 
 function expandsGitArgument(segment) {
   const gitAt = segment.findIndex(isGit);
-  return segment.some((token, at) => at > gitAt && gitAt !== -1 && token.includes('$') && !takesValue(segment[at - 1]) && !hasAttachedValue(token));
+  for (let at = gitAt + 1; gitAt !== -1 && at < segment.length; at++) {
+    const value = nextValue(segment[at]);
+    if (segment[at].includes('$') && !hasExemptValue(segment[at])) return true;
+    if (value !== null) at++;
+    if (value === 'checked' && segment[at]?.includes('$')) return true;
+  }
+  return false;
 }
 
 function commitWith(segment, test) {
@@ -130,10 +146,9 @@ function directoryTarget(segment) {
   return undefined;
 }
 
-function movedDirectory(dir, segment) {
+function movedDirectories(dirs, segment) {
   const target = directoryTarget(segment);
-  if (target === undefined) return dir;
-  return dir === undefined || posix.isAbsolute(target) ? target : posix.join(dir, target);
+  return target === undefined ? dirs : [...dirs, posix.isAbsolute(target) ? target : posix.join(dirs.at(-1), target)];
 }
 
 function insideHarness(dir) {
@@ -144,60 +159,75 @@ function insideHarness(dir) {
     .some((part) => part.toLowerCase() === '.claude');
 }
 
-function entersHarness(segments, cwd, hasNested) {
-  let dir = cwd;
-  return segments.some((segment, at) => {
-    dir = movedDirectory(dir, segment);
-    if (directoryTarget(segment) === undefined || !insideHarness(dir)) return false;
-    return hasNested || segments.slice(at + 1).some((later) => directoryTarget(later) !== undefined);
+function walk({ segments, substitutions }, start) {
+  const steps = { nested: [], paths: [], moves: [] };
+  let dirs = start;
+  segments.forEach((segment, at) => {
+    const texts = [...segment.filter((token) => /\s/.test(token)), ...substitutions.filter((sub) => sub.at === at).map((sub) => sub.text)];
+    steps.nested.push(...texts.map((text) => ({ text, dirs })));
+    steps.paths.push(...segment.map((token) => ({ token, dirs })));
+    const next = movedDirectories(dirs, segment);
+    if (next !== dirs) steps.moves.push(next.at(-1));
+    dirs = next;
   });
+  return steps;
 }
 
-function candidatePaths(segments, cwd) {
-  const paths = [];
-  let dir = cwd;
-  for (const segment of segments) {
-    for (const token of segment) {
-      paths.push(token);
-      if (dir !== undefined && !token.startsWith('-') && !posix.isAbsolute(token)) paths.push(posix.join(dir, token));
-    }
-    dir = movedDirectory(dir, segment);
-  }
-  return paths;
+function entersHarness({ nested, moves }) {
+  return moves.some((dir, at) => insideHarness(dir) && (nested.length > 0 || at < moves.length - 1));
+}
+
+function braceWords(token) {
+  const group = braceGroup.exec(token);
+  if (!group) return [token];
+  return group[1].split(',').map((choice) => `${token.slice(0, group.index)}${choice}${token.slice(group.index + group[0].length)}`);
 }
 
 function globsClaudeName(path) {
   return path.split('/').some((part) => {
     const prefix = part.split(/[*?[{]/, 1)[0];
-    return prefix !== part && prefix.startsWith('.') && '.claude'.startsWith(prefix.toLowerCase());
+    const suffix = part
+      .split(/[*?[\]{}]/)
+      .at(-1)
+      .split('$', 1)[0];
+    return prefix !== part && prefix.startsWith('.') && '.claude'.startsWith(prefix.toLowerCase()) && '.claude'.endsWith(suffix.toLowerCase());
   });
 }
 
-function namesClaudeDirectory(segments, cwd) {
-  return candidatePaths(segments, cwd).some((token) => {
-    const path = posix.normalize(token);
-    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[{]/i.test(path) || protectedFile.test(path) || globsClaudeName(path);
+function namesClaudePath(token, glob) {
+  const path = posix.normalize(token);
+  if (/(^|\/)\.claude\/?$/i.test(path) || protectedFile.test(path)) return true;
+  return glob && (/(^|\/)\.claude\/[^/]*[*?[{]/i.test(path) || globsClaudeName(path) || braceGroup.test(path));
+}
+
+function namesClaudeDirectory(paths, globbing) {
+  return paths.some(({ token, dirs }) => {
+    const glob = globbing.has(token);
+    return (glob ? braceWords(token) : [token]).some((word) => {
+      const joined = word.startsWith('-') || posix.isAbsolute(word) ? [] : dirs.map((dir) => posix.join(dir, word));
+      return [word, ...joined].some((path) => namesClaudePath(path, glob));
+    });
   });
 }
 
-function ownDecision(views, segments, cwd, hasNested) {
+function ownDecision(views, { segments, globbing }, steps) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: `Changing the git hooks path is blocked. ${messageHint}` };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
   if (segments.some((segment) => commitWith(segment, hasShortN)))
     return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(segments, cwd) || entersHarness(segments, cwd, hasNested))
+  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(steps.paths, globbing) || entersHarness(steps))
     return { decision: 'ask', reason: 'The command names a protected harness file.' };
-  if (segments.some(expandsGitArgument)) return { decision: 'ask', reason: 'A git commit argument comes from an expansion the guard cannot read.' };
+  if (segments.some(expandsGitArgument)) return { decision: 'ask', reason: 'A git argument comes from an expansion the guard cannot read.' };
   return null;
 }
 
-function decide(command, cwd, depth = 0) {
+function decide(command, dirs, depth = 0) {
   if (depth > maxDepth) return { decision: 'deny', reason: 'The command nests quoted shell code too deeply to inspect.' };
-  const { segments, substitutions } = tokenize(command);
-  const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
-  const nestedTexts = [...segments.flat().filter((token) => /\s/.test(token)), ...substitutions];
-  const nested = nestedTexts.map((text) => decide(text, cwd, depth + 1));
-  const found = [ownDecision(views, segments, cwd, nestedTexts.length > 0), ...nested].filter(Boolean);
+  const words = tokenize(command);
+  const views = [command, words.segments.map((segment) => segment.join(' ')).join('\n')];
+  const steps = walk(words, dirs);
+  const nested = steps.nested.map(({ text, dirs: inner }) => decide(text, inner, depth + 1));
+  const found = [ownDecision(views, words, steps), ...nested].filter(Boolean);
   return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
 }
 
@@ -209,9 +239,9 @@ function texts(input) {
 
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
-  const cwd = typeof event?.cwd === 'string' ? event.cwd : undefined;
+  const cwd = typeof event?.cwd === 'string' ? event.cwd : '.';
   const decisions = texts(event?.tool_input)
-    .map((text) => decide(text, cwd))
+    .map((text) => decide(text, [cwd]))
     .filter(Boolean);
   const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
   if (chosen) {
