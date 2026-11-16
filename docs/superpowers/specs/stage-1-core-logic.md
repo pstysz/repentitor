@@ -14,9 +14,9 @@ Each PR closes its own issue in the "Stage 1: Core logic" milestone.
 | 1 | ADR 0012 and this spec | #30 |
 | 2 | Workspace, Biome, Vitest, `npm run check`, CI, Dependabot, `npm audit`, hook tests, agent tooling | #34, #31 |
 | 3 | Harness fixes | #8, #10, #12 |
-| 4 | Legacy review-state fixture, scheduler, legacy mapping, answer checking | a new issue |
-| 5 | Stats, session mix, `mergeProgress` | #9 and a new issue |
-| 6 | Split, hash, the zod lesson schema, the `crossword` builder | a new issue |
+| 4 | Legacy review-state fixture, scheduler, legacy mapping, answer checking | #42 |
+| 5 | Stats, session mix, `mergeProgress` | #9, #44 |
+| 6 | Split, hash, the zod lesson schema, the `crossword` builder | #45 |
 
 ## Scheduler
 
@@ -26,12 +26,13 @@ The decision and its bounds are in [ADR 0012](../../adr/0012-repetition-algorith
 - The scheduler uses `DefaultScheduler()` with FSRS-7, `desiredRetention` 0.9 and `enableFuzz` on.
 - Default weights, learning steps and the maximum interval come from the library.
 - `DefaultScheduler()` is async, so core creates the scheduler once at start and passes it in.
-- `review(scheduler, state, outcome, now)` returns the next entry state and its review log record.
+- `review(scheduler, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
 - It maps the outcome to a rating per the [rating table](../../adr/0012-repetition-algorithm.md#rating).
 - An exercise answer reviews the exercise entry and its linked item, as in legacy. Both records go into one write.
-- A generated card reviews only the item it came from, as in legacy.
+- A generated card reviews only the entry it came from, as in legacy. That entry can be an item, an exercise or an own word.
 - The override is offered only while the answer's result is shown, as in legacy. So no later review exists.
 - The override of a wrong verdict recomputes every entry the answer touched from its state before the answer.
+- The recompute runs the answer path, auto-removal included.
 - The override uses the outcome `alt` and appends records whose `fix` names the corrected `reviewId`.
 - Legacy recomputed only the linked item on an override. The port also recomputes the exercise entry.
 - A hard entry's due date is capped at its last review plus 7 days.
@@ -43,6 +44,7 @@ The decision and its bounds are in [ADR 0012](../../adr/0012-repetition-algorith
 - `recent` holds the last 8 answers as `{t, o}`, time and outcome, as the legacy `history` did.
 - Every field is present in every state, per the [Data stage spec](stage-3-data.md#writes-across-devices).
 - The hard-entry suggestion and auto-removal port the legacy rules and read `recent`.
+- The auto-removal gap is 3 days minus 3 hours, as in the legacy code.
 - Those rules count `alt` as correct, `hint` as typo and `skip` as wrong, as the legacy outcome did.
 - ADR 0007 sizes a progress entry at about 420 bytes. The scheduler PR measures a full entry on the fixture.
 - A larger entry re-estimates the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds) in the same PR.
@@ -56,15 +58,16 @@ The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../.
 | `due` | `due`, unchanged |
 | `box` 1 to 6 | review state, stability equal to the box interval in days |
 | `box` 0, `seen` 0 | new |
-| `box` 0, `seen` above 0 | relearning, stability from the library's first Again rating |
-| `seen`, `right` | difficulty from the error rate `(seen - right) / seen` |
+| `box` 0, `seen` above 0 | state Relearning, with the stability and fast stability of the library's first Again rating |
+| `seen`, `right` | difficulty from the error rate `(seen - right) / seen`, `reps` equal to `seen`, `lapses` equal to `seen - right` |
 | `history` | `recent`, and one review log record per answer |
 | `hard/{key}` `state`, `at`, `auto` | `hard: {state, at, auto}`, due date unchanged |
 | `hard/{key}` `explain` | the `explanations` entry of the lesson or word page |
 
 - Difficulty maps the error rate linearly onto the library range.
 - Below 3 answers difficulty is the library's initial difficulty for a first Good rating.
-- The last review is the legacy `updatedAt`, which `nextSrs` sets at each answer.
+- Box 1 to 6 sets the fast stability to 0.8 times the stability, the library's ratio on a first rating.
+- `lastReviewAt` is the legacy `updatedAt`, which `nextSrs` sets at each answer.
 - Imported records get a `reviewId` derived from the entry key and the time, so a repeated import adds nothing.
 - The fixture `seed/legacy-review-state.json` covers each box, a hard entry, an entry without history and one with 8 answers.
 
