@@ -54,7 +54,7 @@ describe('splitSections', () => {
 
   test('strips like Python str.strip', () => {
     expect(splitSections('# Lesson 1\nA\u001c\u0085').sections[0]?.text).toBe('# Lesson 1\nA');
-    expect(splitSections('# Lesson 1\nA﻿').sections[0]?.text).toBe('# Lesson 1\nA﻿');
+    expect(splitSections('# Lesson 1\nA\ufeff').sections[0]?.text).toBe('# Lesson 1\nA\ufeff');
   });
 
   test('reports repeated ids with no sections', () => {

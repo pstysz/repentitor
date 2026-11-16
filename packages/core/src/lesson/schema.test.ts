@@ -1,0 +1,128 @@
+import { describe, expect, test } from 'vitest';
+import homework from '../../../../seed/H01.json' with { type: 'json' };
+import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
+import { checkAnswer } from '../answer/check.ts';
+import { type Lesson, lessonSchema, lessonShape } from '../index.ts';
+
+type Path = (string | number)[];
+type Change = [Path, unknown];
+type Node = Record<string | number, unknown>;
+
+const edited = (...changes: Change[]): unknown => {
+  const doc = structuredClone(lessonSeed);
+  for (const [path, value] of changes) {
+    let node: unknown = doc;
+    for (const key of path.slice(0, -1)) node = (node as Node)[key];
+    const last = path.at(-1) as string | number;
+    if (value === undefined) delete (node as Node)[last];
+    else (node as Node)[last] = value;
+  }
+  return doc;
+};
+
+const failedPaths = (input: unknown): string[] => {
+  const result = lessonSchema.safeParse(input);
+  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+};
+
+const secondGrammar = { ...lessonSeed.grammar[0], title: 'Another rule' };
+
+describe('lessonSchema', () => {
+  test('parses the seed lessons', () => {
+    expect(lessonSchema.safeParse(lessonSeed).success).toBe(true);
+    expect(lessonSchema.safeParse(homework).success).toBe(true);
+  });
+
+  const failing: [string, Change[], string][] = [
+    ['an unknown key on the lesson', [[['extra'], 1]], ''],
+    ['an unknown key on an item', [[['items', 0, 'extra'], 1]], 'items.0'],
+    ['an unknown key on an exercise', [[['exercises', 0, 'extra'], 1]], 'exercises.0'],
+    ['schemaVersion 2', [[['schemaVersion'], 2]], 'schemaVersion'],
+    ['an id with an unknown letter', [[['id'], 'X01']], 'id'],
+    ['an id with one digit', [[['id'], 'L1']], 'id'],
+    ['an H id on kind lesson', [[['id'], 'H01']], 'id'],
+    ['an id that differs from number', [[['id'], 'L02']], 'id'],
+    ['a date that does not exist', [[['date'], '2026-02-30']], 'date'],
+    ['a date without zero padding', [[['date'], '2026-1-12']], 'date'],
+    ['order 0', [[['order'], 0]], 'order'],
+    ['a source outside the enum', [[['items', 0, 'source'], 'teacher']], 'items.0.source'],
+    ['an empty pl', [[['items', 0, 'pl'], '']], 'items.0.pl'],
+    ['an empty accept entry', [[['items', 0, 'accept', 0], '']], 'items.0.accept.0'],
+    ['an empty accept', [[['items', 0, 'accept'], []]], 'items.0.accept'],
+    ['a correction with cloze and wrong', [[['items', 1, 'wrong'], 'She work in an office.']], 'items.1'],
+    ['a correction with neither cloze nor wrong', [[['items', 1, 'cloze'], undefined]], 'items.1'],
+    ['a vocab item without context', [[['items', 0, 'context'], undefined]], 'items.0.context'],
+    ['a choice exercise with 1 option', [[['exercises', 1, 'options'], ['lives']]], 'exercises.1.options'],
+    ['a choice answer that is no option', [[['exercises', 1, 'answer'], 'lived']], 'exercises.1.answer'],
+    ['a gap sentence without a blank', [[['exercises', 0, 'sentence'], 'He drinks coffee.']], 'exercises.0.sentence'],
+    ['an itemId that names no item', [[['exercises', 0, 'itemId'], 'L01-x99']], 'exercises.0.itemId'],
+    ['a repeated item id', [[['items', 1, 'id'], 'L01-v01']], 'items.1.id'],
+    ['a repeated grammar id', [[['grammar', 1], { ...secondGrammar }]], 'grammar.1.id'],
+    ['a repeated exercise id', [[['exercises', 1, 'id'], 'L01-e01']], 'exercises.1.id'],
+    ['grammar without examples', [[['grammar', 0, 'examples'], []]], 'grammar.0.examples'],
+    ['a lesson of 100,000 bytes', [[['topic'], 'x'.repeat(100_000)]], ''],
+  ];
+
+  test.each(failing)('rejects %s', (_name, changes, path) => {
+    expect(failedPaths(edited(...changes))).toContain(path);
+  });
+
+  const passing: [string, Change[]][] = [
+    ['an empty item note', [[['items', 0, 'note'], '']]],
+    [
+      'a correction with wrong and no cloze or context',
+      [
+        [['items', 1, 'cloze'], undefined],
+        [['items', 1, 'context'], undefined],
+        [['items', 1, 'wrong'], 'She work in an office.'],
+      ],
+    ],
+    [
+      'a choice exercise without accept and alt, and a sentence without a blank',
+      [
+        [['exercises', 1, 'accept'], undefined],
+        [['exercises', 1, 'alt'], undefined],
+        [['exercises', 1, 'sentence'], 'My sister lives near the station.'],
+      ],
+    ],
+    ['a translate exercise without alt', [[['exercises', 3, 'alt'], undefined]]],
+    ['the same id in items and grammar', [[['grammar', 0, 'id'], 'L01-v01']]],
+    [
+      'id L100 with number 100',
+      [
+        [['id'], 'L100'],
+        [['number'], 100],
+      ],
+    ],
+  ];
+
+  test.each(passing)('accepts %s', (_name, changes) => {
+    expect(failedPaths(edited(...changes))).toEqual([]);
+  });
+});
+
+describe('lessonShape', () => {
+  test('accepts what only the value rules reject', () => {
+    const zeroOrder = edited([['order'], 0]);
+    const noAccept = edited([['items', 0, 'accept'], []]);
+    for (const input of [zeroOrder, noAccept]) {
+      expect(lessonShape.safeParse(input).success).toBe(true);
+      expect(lessonSchema.safeParse(input).success).toBe(false);
+    }
+  });
+});
+
+describe('Lesson', () => {
+  test('feeds a parsed item to checkAnswer', () => {
+    const lesson: Lesson = lessonSchema.parse(lessonSeed);
+    const item = lesson.items.find((candidate) => candidate.kind === 'vocab');
+    if (item === undefined) throw new Error('missing vocab item');
+    const verdict = checkAnswer('wake up', {
+      accept: item.accept,
+      alt: item.alt,
+      strictPunct: item.strictPunct ?? false,
+      strictSpelling: item.strictSpelling ?? false,
+    });
+    expect(verdict).toBe('correct');
+  });
+});
