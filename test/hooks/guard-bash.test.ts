@@ -63,6 +63,7 @@ const asked = [
   'rm -rf ./.claude/',
   'rm -rf /tmp/r/.claude',
   'rm -rf .claude/*',
+  'rm -rf .claude/{hooks,x}',
   'cat .claude/worktrees/x/../../hooks/guard-bash.mjs',
 ];
 

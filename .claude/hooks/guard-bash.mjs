@@ -105,7 +105,7 @@ function commitSkippingHooks(segment) {
 function namesClaudeDirectory(segments) {
   return segments.flat().some((token) => {
     const path = posix.normalize(token);
-    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[]/.test(path) || protectedFile.test(path);
+    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[{]/.test(path) || protectedFile.test(path);
   });
 }
 
