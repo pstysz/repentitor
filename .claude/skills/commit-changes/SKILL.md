@@ -1,9 +1,13 @@
 ---
 name: commit-changes
-description: Use before writing a commit message, committing, opening or editing a pull request, briefing a reviewer subagent, writing a plan or adding an entry to `.claude/lessons.md`. Holds the commit format, the PR title and body rules, the review step, the reviewer brief and report contract, the fact tags of a plan and the lesson format.
+description: Use when work on an issue starts, before writing a commit message, committing, opening or editing a pull request, briefing a reviewer subagent, writing a plan or adding an entry to `.claude/lessons.md`. Holds the commit format, the PR title and body rules, the review step, the reviewer brief and report contract, the fact tags of a plan and the lesson format.
 ---
 
 # Commits, pull requests, reviews and plans
+
+## Issues
+
+- When the worktree of an issue is created, its Status on the project board goes to In Progress with `gh project item-edit`.
 
 ## Commits
 

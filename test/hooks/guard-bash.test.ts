@@ -40,6 +40,23 @@ const denied = [
   'echo "$(git commit -an)"',
   'echo `git commit -an`',
   'echo "`git commit -an`"',
+  'git commit -m $(cat msg.txt) -n',
+  'git commit -m `cat msg.txt` -n',
+  'x$(git commit -an)',
+  '(cd r && git commit -an)',
+  "git commit -m $(printf '%s' ')') -n",
+  'echo `echo \\`git commit -n\\``',
+  'git commit -m x 2>&1 -n',
+  'git commit -m x &>/dev/null -n',
+  'git commit -m x 1>&2 -n',
+  'git commit -m "$(echo "a; b")" -n',
+  'git commit -m "$(echo ")")" -n',
+  'git commit -m "`echo "a; b"`" -n',
+  `git commit -m "$(cat <<'EOF'\nfix: don't crash\nEOF\n)" -n`,
+  `git commit -m "$(cat <<'EOF'\nfix: (wip\nEOF\n)" -n`,
+  'git commit --message -- -n',
+  'git commit --author -- -n -m x',
+  'git commit --mess -- -n',
 ];
 
 const asked = [
@@ -50,6 +67,81 @@ const asked = [
   'cat .claude/hooks/guard-bash.mjs',
   'rm -rf .claude/hooks',
   'mv .claude/marketplace /tmp/x',
+  'rm -rf .claude',
+  'mv .claude /tmp/x',
+  'git rm -r .claude',
+  'cd .claude && rm -r hooks',
+  'rm -rf ./.claude/',
+  'rm -rf /tmp/r/.claude',
+  'rm -rf .claude/*',
+  'rm -rf .claude/{hooks,x}',
+  'rm -rf .CLAUDE/HOOKS',
+  'rm -rf .Claude',
+  'rm -rf .cl*',
+  'rm -rf .{claude,x}',
+  'rm -rf .[c]laude',
+  'rm -rf .*',
+  'rm -rf x/.c?aude',
+  'cat .GITHOOKS/pre-commit',
+  'cd .claude/worktrees/x && rm -rf ../../hooks',
+  'git commit $(echo -n)',
+  'f=-n; git commit $f',
+  'git commit -$x',
+  'git $c -n',
+  'git -C x $c',
+  'cd .claude && bash -c "rm -r hooks"',
+  'pushd .claude/worktrees && rm -rf ../hooks',
+  'builtin cd .claude && rm -r hooks',
+  'command cd .claude/worktrees && cd .. && rm -r hooks',
+  'cd .claude/worktrees/x/.. && bash -c "rm -r hooks"',
+  'cat .claude/worktrees/x/../../hooks/guard-bash.mjs',
+  'cd .claude/worktrees/x && bash -c "rm -rf ../../hooks"',
+  'cd .claude/worktrees/x && bash -c "cd ../.. && rm -r hooks"',
+  'cd .claude/worktrees/x && echo $(rm -rf ../../hooks)',
+  'rm -rf {.claude,x}/hooks',
+  'rm -rf {x,.claude}/hooks',
+  'rm -rf {.,}claude',
+  'rm -rf {.cl,x}aude',
+  'rm -rf {".claude",x}/hooks',
+  'rm -rf {x,y}/{.claude,z}',
+  "rm -rf .cl*''",
+  'rm -rf .cl*$x',
+  'rm -rf .cl*$(true)',
+  'rm -rf .cl*a$y',
+  'rm -rf .cl*u`echo de`',
+  'rm -rf .c*x$y',
+  'rm -rf .cl*ud$(echo e)',
+  'rm -rf .cl*a$(echo ude)',
+  "git rm -r '.claude/*'",
+  "find . -name '.cl*' -delete",
+  'find . -path "./.claude/h*" -delete',
+  'f=-n; git commit -m -m $f',
+  'f=-n; git commit -F -m $f',
+  'f=-n; git commit -t -m $f',
+  `git -c ${hooksPath.slice(0, -4)}$p=/dev/null commit -m x`,
+  'git -c $k commit -m x',
+  'git --config-env=$k commit -m x',
+  'f=-n; git commit "$f"',
+  "git commit $'-n'",
+  "git -c alias.ci='commit -n' ci -m x",
+  'git -c Alias.x=y status',
+  'git --config-env alias.ci=V ci -m x',
+  'git --config-env=ALIAS.ci=V ci -m x',
+  'echo -n | xargs git commit -m x',
+  'xargs -I{} git commit {}',
+  'sudo -u git xargs git commit -m x',
+  'f=-n; git commit -m x 2>&1 $f',
+  'f=-n; git commit "\\\\$f"',
+  'git commit "`printf %s -n`"',
+  'm="x -n"; git commit -m $m',
+  'git commit -m $(echo x -n)',
+  'd="/tmp commit -n"; git -C $d status',
+  'git commit -m $(cat msg.txt)',
+  'git commit -F $(mktemp)',
+  'git commit --message $(cat msg.txt)',
+  'git commit --message=$(cat msg.txt)',
+  'git commit -m$(cat msg.txt)',
+  `git commit -m $(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)`,
 ];
 
 const allowed = [
@@ -62,6 +154,37 @@ const allowed = [
   'git log -n 5',
   'npm test -- -n',
   `git commit -m "$(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)"`,
+  'echo $(( 1 + 2 ))',
+  'cd .claude/worktrees/x',
+  'rm -rf *',
+  'ls docs/*.md',
+  'cat .claude/skills/*/SKILL.md',
+  'ls .git*',
+  'ls .github/*',
+  'git commit -F "$f"',
+  'git -C "$d" status',
+  'cat .claude/lessons.md',
+  'ls .claude/skills',
+  'cat ~/.claude/projects/x/memory/MEMORY.md',
+  'git worktree add -b fix/1-x .claude/worktrees/1-x origin/main',
+  "sed 's/.*//' f",
+  "sed -n 's/.*: //p' f",
+  'grep -n ".*foo" f',
+  'find . -name ".*"',
+  "grep -rnE '^\\s*\\.c' f",
+  "awk -F. '{print $1}' f",
+  'find . -name x -exec rm {} \\;',
+  'git show HEAD@{1}',
+  "git grep -n 'TODO$'",
+  "git log --grep='^fix$'",
+  "git log --format='%h $x'",
+  'git commit -m x & echo -n',
+  'git commit -m x && echo -n',
+  `git commit -m "$(cat <<'EOF'\nfix: don't crash\nEOF\n)"`,
+  'git log --grep=\\$x',
+  'git commit --author="A \\$B" -m x',
+  'git commit -m x -- -n',
+  'git commit --message "add -n flag"',
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
@@ -74,6 +197,10 @@ function run(input: string | object): Promise<{ code: number | null; stdout: str
     child.on('close', (code) => done({ code, stdout }));
     child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
   });
+}
+
+function runIn(command: string, cwd: string): Promise<{ code: number | null; stdout: string }> {
+  return run({ tool_name: 'Bash', tool_input: { command }, cwd });
 }
 
 function permission(stdout: string): string {
@@ -99,6 +226,38 @@ describe('guard-bash decisions', () => {
   });
 });
 
+const worktree = '/r/.claude/worktrees/x';
+
+describe('guard-bash working directory', () => {
+  it.each([
+    'rm -rf ../../hooks',
+    'ls ../..',
+    'cd sub && bash -c "rm -rf ../../../hooks"',
+    '(cd /tmp); rm -rf ../../hooks',
+    '(cd /tmp); bash -c "rm -rf ../../hooks"',
+    'cd /nonexistent; rm -rf ../../hooks',
+    'cd /tmp || rm -rf ../../hooks',
+  ])('asks for %s from a worktree', async (command) => {
+    const result = await runIn(command, worktree);
+    expect(permission(result.stdout)).toBe('ask');
+  });
+
+  it.each(['cat docs/x.md', 'git status', 'npx vitest run test/hooks'])('allows %s from a worktree', async (command) => {
+    expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
+  });
+
+  it.each(['cd packages/core && bash -c "npm test"', `cd sub && git commit -m "$(cat <<'EOF'\nfix: x\nEOF\n)"`])(
+    'allows %s from a worktree',
+    async (command) => {
+      expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
+    },
+  );
+
+  it('allows rm -rf hooks from the repository root', async () => {
+    expect(await runIn('rm -rf hooks', '/r')).toEqual({ code: 0, stdout: '' });
+  });
+});
+
 describe('guard-bash hook', () => {
   it('denies a command nested deeper than the scan depth', async () => {
     let command = 'git status';
@@ -118,6 +277,38 @@ describe('guard-bash hook', () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: 'echo x > .githooks/pre-commit' } });
     expect(result.code).toBe(0);
     expect(permission(result.stdout)).toBe('ask');
+  });
+
+  it('hints at a message file when a deny matches text', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: `gh pr create --body "drop ${noVerify}"` } });
+    expect(permission(result.stdout)).toBe('deny');
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
+  });
+
+  it('hints at a message file when a commit -n deny matches text', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'gh pr create --title x --body "the guard blocks git commit -an"' } });
+    expect(permission(result.stdout)).toBe('deny');
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
+  });
+
+  it('hints at a message file when a harness path ask matches text', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'git commit -m "update .claude rules"' } });
+    expect(permission(result.stdout)).toBe('ask');
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
+  });
+
+  it('names any git argument in the expansion reason', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'git push origin $branch' } });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toBe(
+      'A git argument comes from an expansion the guard cannot read.',
+    );
+  });
+
+  it('names xargs input to git in the expansion reason', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'echo -n | xargs git commit -m x' } });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toBe(
+      'A git argument comes from an expansion the guard cannot read.',
+    );
   });
 
   it('prints nothing for git status', async () => {

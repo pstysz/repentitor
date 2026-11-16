@@ -17,6 +17,7 @@ Each PR closes its own issue in the "Stage 1: Core logic" milestone.
 | 4 | Legacy review-state fixture, scheduler, legacy mapping, answer checking | #42 |
 | 5 | Stats, session mix, `mergeProgress` | #9, #44 |
 | 6 | Split, hash, the zod lesson schema, the `crossword` builder | #45 |
+| 7 | Guard gaps after #43 | #46 |
 
 ## Scheduler
 
@@ -214,7 +215,9 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
 ## Hooks
 
-- Vitest tests run the `commit-msg`, `pre-commit` and `pre-push` hooks as subprocesses.
+- Vitest tests run the `commit-msg`, `pre-commit`, `pre-merge-commit` and `pre-push` hooks as subprocesses.
+- `pre-merge-commit` runs `pre-commit`. `cherry-pick` without a conflict, a plain `rebase` and `commit-tree` run neither `pre-commit` nor `commit-msg`.
+- `pre-push` scans the outgoing commits and their messages with gitleaks.
 - A PostToolUse hook runs `biome check --write` on each file an agent edits.
 
 ## Branch review

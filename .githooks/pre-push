@@ -1,8 +1,32 @@
 #!/bin/sh
-while read -r _lref _lsha rref _rsha; do
+fail() { echo "pre-push: $*" >&2; exit 1; }
+
+remote=$1
+zero=0000000000000000000000000000000000000000
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+cfg=".gitleaks.toml"
+priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
+[ -f "$priv" ] && cfg="$priv"
+
+while read -r _lref lsha rref rsha; do
   if [ "$rref" = "refs/heads/main" ]; then
-    echo "pre-push: push to main is blocked, open a pull request" >&2
-    exit 1
+    fail "push to main is blocked, open a pull request"
   fi
+  [ "$lsha" = "$zero" ] && continue
+  command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
+  if [ "$rsha" = "$zero" ] || ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+    scope=--remotes
+    git remote | grep -qxF -- "$remote" && scope=--remotes=$remote
+    range="$lsha --not $scope"
+  else
+    range="$rsha..$lsha"
+  fi
+  git rev-list --quiet $range || fail "cannot resolve the pushed range"
+  gitleaks git --log-opts="--diff-merges=first-parent $range" --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
+    || fail "gitleaks found a secret in the pushed commits"
+  git log --format=%B $range \
+    | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
+    || fail "gitleaks found a secret or an AI attribution in a pushed commit message"
 done
 exit 0
