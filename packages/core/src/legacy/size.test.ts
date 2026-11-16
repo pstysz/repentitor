@@ -28,5 +28,6 @@ test('the largest mapped entry fits the ADR 0007 entry size', async () => {
     const itemId = key.slice(key.lastIndexOf(':') + 1);
     largest = Math.max(largest, firestoreSize({ [itemId]: reviewed }));
   }
+  console.info(`largest entry: ${largest} bytes`);
   expect(largest).toBeLessThanOrEqual(ADR_ENTRY_BYTES);
 });
