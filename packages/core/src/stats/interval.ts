@@ -4,7 +4,7 @@ import { DAY } from '../srs/time.ts';
 const EDGES = [1, 3, 7, 16, 35, 90];
 const MASTERED_BUCKET = 3;
 
-type Buckets = readonly [number, number, number, number, number, number, number];
+export type Buckets = readonly [number, number, number, number, number, number, number];
 
 export const intervalBucket = (state: EntryState | null): number => {
   if (state === null || state.lastReviewAt === null) return 0;
