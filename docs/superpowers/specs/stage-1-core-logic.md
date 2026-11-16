@@ -138,7 +138,7 @@ The heading strategy of [Lesson sources](../../architecture.md#lesson-sources) p
 | `choice` exercise | `id`, `type`, `prompt`, `sentence`, `options`, `answer`, `explain` | `accept`, `alt`, `itemId`, `strictPunct` |
 | `translate` exercise | `id`, `type`, `prompt`, `pl`, `answer`, `accept`, `explain` | `alt`, `itemId`, `strictPunct` |
 
-- `id` matches `^[LH]\d{2,}$`. `L` goes with kind `lesson` and `H` with `homework`. The digits equal `number`.
+- `id` matches `^[LH]\d{2,}$`. `L` goes with kind `lesson` and `H` with `homework`. The digits equal `number`, zero-padded to 2 digits, as the split builds them.
 - `date` is a calendar date `YYYY-MM-DD`. `order` is above 0.
 - `source` is `tutor`, `homework` or `claude`.
 - Strings are non-empty, except an item `note`, which may be empty. `accept` holds at least 1 entry, `options` at least 2 and `examples` at least 1.
@@ -154,8 +154,8 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
 ## Crossword
 
-- `buildCrossword(words, seed)` places words on a grid. The app picks the words in a later stage.
-- A word is `{id, answer, clue}`.
+- `buildCrossword(words, seed)` places crossword words on a grid. The app picks them in a later stage.
+- A crossword word is `{id, answer, clue}`. Its `id` names the card it comes from.
 - The answer becomes upper case. Spaces, hyphens and apostrophes are dropped.
 - `enumeration` holds the letter count of each part between spaces and hyphens. `wake up` gives `[4, 2]`.
 - A word is skipped when its answer keeps a character outside A to Z.
