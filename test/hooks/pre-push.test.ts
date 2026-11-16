@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { afterAll, beforeEach, describe, expect } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { itGitleaks, makeRepo, plumbCommit, removeRepos, type TestRepo } from './helpers.ts';
 
 describe('pre-push hook', { timeout: 20_000 }, () => {
@@ -9,7 +9,7 @@ describe('pre-push hook', { timeout: 20_000 }, () => {
   });
   afterAll(removeRepos);
 
-  itGitleaks('blocks a push to refs/heads/main', async () => {
+  it('blocks a push to refs/heads/main', async () => {
     const result = await repo.git('push', 'origin', 'HEAD:refs/heads/main');
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('push to main is blocked');
