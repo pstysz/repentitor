@@ -3,7 +3,7 @@
 // --no-verify and its abbreviations, and any change of the hooks path key.
 // It asks the owner before a command that names the .claude directory itself or a guard file: .githooks,
 // .gitleaks.toml, .claude/settings, .claude/hooks, .claude/marketplace or commitlint.config.
-// The scan is static text, so deliberate obfuscation can pass. The owner prompt stays the main control.
+// The scan is static text, so deliberate obfuscation can pass. eval, aliases, shell functions and variables that hold paths are not followed. The owner prompt stays the main control.
 // Any error exits 2, which blocks the call.
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -12,6 +12,7 @@ const maxDepth = 8;
 const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/i;
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
+const longOptionsWithValue = new Set(['--message', '--file', '--git-dir', '--work-tree']);
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;&|()])|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\())+)/g;
 
 const parenScan = /'[^']*'?|"(?:\\[\s\S]|[^"\\])*"?|\\[\s\S]?|[()]|[^'"\\()]+/g;
@@ -94,27 +95,62 @@ function hasShortN(args) {
   return false;
 }
 
-function hasExpandedArgument(args) {
-  for (let j = 0; j < args.length && args[j] !== '--'; j++) {
-    if (!args[j].startsWith('-')) {
-      if (args[j].includes('$')) return true;
-    } else if (/^-[^-]/.test(args[j]) && scanCluster(args[j].slice(1)) === 'value') j++;
-  }
-  return false;
+function isGit(token) {
+  return token === 'git' || token.endsWith('/git');
+}
+
+function takesValue(token) {
+  return longOptionsWithValue.has(token) || (/^-[^-]/.test(token) && scanCluster(token.slice(1)) === 'value');
+}
+
+function hasAttachedValue(token) {
+  const dollar = token.indexOf('$');
+  if (token.startsWith('--')) return token.indexOf('=') !== -1 && token.indexOf('=') < dollar;
+  const letter = token.slice(1).search(/[mFCct]/);
+  return token.startsWith('-') && letter !== -1 && letter + 1 < dollar;
+}
+
+function expandsGitArgument(segment) {
+  const gitAt = segment.findIndex(isGit);
+  return segment.some((token, at) => at > gitAt && gitAt !== -1 && token.includes('$') && !takesValue(segment[at - 1]) && !hasAttachedValue(token));
 }
 
 function commitWith(segment, test) {
   return segment.some((token, at) => {
-    if (token !== 'git' && !token.endsWith('/git')) return false;
+    if (!isGit(token)) return false;
     const args = commitArgs(segment, at);
     return args !== null && test(args);
   });
 }
 
+function directoryTarget(segment) {
+  const [first, second] = segment;
+  if (first === 'cd' || first === 'pushd') return segment.slice(1).find((token) => !token.startsWith('-'));
+  if ((first === 'builtin' || first === 'command') && second === 'cd') return segment.slice(2).find((token) => !token.startsWith('-'));
+  return undefined;
+}
+
 function movedDirectory(dir, segment) {
-  const target = segment[0] === 'cd' ? segment.slice(1).find((token) => !token.startsWith('-')) : undefined;
+  const target = directoryTarget(segment);
   if (target === undefined) return dir;
   return dir === undefined || posix.isAbsolute(target) ? target : posix.join(dir, target);
+}
+
+function insideHarness(dir) {
+  return posix
+    .normalize(dir)
+    .replace(/\.claude\/worktrees\/[^/]+/gi, '')
+    .split('/')
+    .some((part) => part.toLowerCase() === '.claude');
+}
+
+function entersHarness(segments, cwd, hasNested) {
+  let dir = cwd;
+  return segments.some((segment, at) => {
+    dir = movedDirectory(dir, segment);
+    if (directoryTarget(segment) === undefined || !insideHarness(dir)) return false;
+    return hasNested || segments.slice(at + 1).some((later) => directoryTarget(later) !== undefined);
+  });
 }
 
 function candidatePaths(segments, cwd) {
@@ -144,15 +180,14 @@ function namesClaudeDirectory(segments, cwd) {
   });
 }
 
-function ownDecision(views, segments, cwd) {
+function ownDecision(views, segments, cwd, hasNested) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: `Changing the git hooks path is blocked. ${messageHint}` };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
   if (segments.some((segment) => commitWith(segment, hasShortN)))
     return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(segments, cwd))
+  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(segments, cwd) || entersHarness(segments, cwd, hasNested))
     return { decision: 'ask', reason: 'The command names a protected harness file.' };
-  if (segments.some((segment) => commitWith(segment, hasExpandedArgument)))
-    return { decision: 'ask', reason: 'A git commit argument comes from an expansion the guard cannot read.' };
+  if (segments.some(expandsGitArgument)) return { decision: 'ask', reason: 'A git commit argument comes from an expansion the guard cannot read.' };
   return null;
 }
 
@@ -160,8 +195,9 @@ function decide(command, cwd, depth = 0) {
   if (depth > maxDepth) return { decision: 'deny', reason: 'The command nests quoted shell code too deeply to inspect.' };
   const { segments, substitutions } = tokenize(command);
   const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
-  const nested = [...segments.flat().filter((token) => /\s/.test(token)), ...substitutions].map((text) => decide(text, cwd, depth + 1));
-  const found = [ownDecision(views, segments, cwd), ...nested].filter(Boolean);
+  const nestedTexts = [...segments.flat().filter((token) => /\s/.test(token)), ...substitutions];
+  const nested = nestedTexts.map((text) => decide(text, cwd, depth + 1));
+  const found = [ownDecision(views, segments, cwd, nestedTexts.length > 0), ...nested].filter(Boolean);
   return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
 }
 

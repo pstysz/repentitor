@@ -75,6 +75,14 @@ const asked = [
   'cd .claude/worktrees/x && rm -rf ../../hooks',
   'git commit $(echo -n)',
   'f=-n; git commit $f',
+  'git commit -$x',
+  'git $c -n',
+  'git -C x $c',
+  'cd .claude && bash -c "rm -r hooks"',
+  'pushd .claude/worktrees && rm -rf ../hooks',
+  'builtin cd .claude && rm -r hooks',
+  'command cd .claude/worktrees && cd .. && rm -r hooks',
+  'cd .claude/worktrees/x/.. && bash -c "rm -r hooks"',
   'cat .claude/worktrees/x/../../hooks/guard-bash.mjs',
 ];
 
@@ -97,6 +105,11 @@ const allowed = [
   'cat .claude/skills/*/SKILL.md',
   'ls .git*',
   'ls .github/*',
+  'git commit --message $(cat msg.txt)',
+  'git commit --message=$(cat msg.txt)',
+  'git commit -m$(cat msg.txt)',
+  'git commit -F "$f"',
+  'git -C "$d" status',
   'cat .claude/lessons.md',
   'ls .claude/skills',
   'cat ~/.claude/projects/x/memory/MEMORY.md',
@@ -154,6 +167,13 @@ describe('guard-bash working directory', () => {
   it.each(['cat docs/x.md', 'git status', 'npx vitest run test/hooks'])('allows %s from a worktree', async (command) => {
     expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
   });
+
+  it.each(['cd packages/core && bash -c "npm test"', `cd sub && git commit -m "$(cat <<'EOF'\nfix: x\nEOF\n)"`])(
+    'allows %s from a worktree',
+    async (command) => {
+      expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
+    },
+  );
 
   it('allows rm -rf hooks from the repository root', async () => {
     expect(await runIn('rm -rf hooks', '/r')).toEqual({ code: 0, stdout: '' });
