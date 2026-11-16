@@ -13,3 +13,5 @@ Corrections from the owner, one pattern per entry.
 - When vendor documents conflict, check the live account before acting.
 - A review finding that touches a decision the owner took is a question for the owner, never a fix (2026-11-06).
 - A question about options is not an instruction. Answer it with options, and never turn it into a constraint (2026-11-06).
+- Update the branch from `origin/main` before the branch review and before opening the PR (2026-11-06).
+- Name a PR by its issue number, never by its row in a spec table (2026-11-06).

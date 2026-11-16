@@ -46,14 +46,15 @@
       "Bash(gcloud * add-iam-policy-binding *)",
       "Bash(gcloud iam service-accounts keys create *)",
       "Bash(gcloud billing budgets update *)",
-      "Edit(/.githooks/**)",
-      "Edit(/.gitleaks.toml)",
-      "Edit(/.claude/settings.json)",
-      "Edit(/.claude/settings.local.json)",
-      "Edit(/.claude/hooks/**)",
-      "Edit(/.claude/marketplace/**)",
-      "Edit(/package.json)",
-      "Edit(/commitlint.config.*)"
+      "Edit(/**/.githooks/**)",
+      "Edit(/**/.gitleaks.toml)",
+      "Edit(/**/.claude/settings.json)",
+      "Edit(/**/.claude/settings.local.json)",
+      "Edit(/**/.claude/hooks/**)",
+      "Edit(/**/.claude/marketplace/**)",
+      "Edit(/**/package.json)",
+      "Edit(/**/commitlint.config.*)",
+      "Edit(/**/.git/**)"
     ],
     "deny": [
       "Bash(* --no-verify*)",
@@ -78,7 +79,7 @@
       "Bash(gh *repo edit*--visibility*)",
       "Bash(rm *private/*)",
       "Bash(rm *private)",
-      "Edit(/.gitleaksignore)",
+      "Edit(/**/.gitleaksignore)",
       "Read(/.env*)",
       "Read(/**/.env*)"
     ],
@@ -130,6 +131,15 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|mcp__plugin_context-mode_context-mode__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.mjs\" || exit 2"
+          }
+        ]
+      },
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
