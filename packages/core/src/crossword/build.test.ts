@@ -11,12 +11,6 @@ const seedWords = (): CrosswordWord[] =>
 
 const words = (...answers: string[]): CrosswordWord[] => answers.map((answer, i) => ({ id: `w${i}`, answer, clue: `clue ${i}` }));
 
-const lettersOf = (crossword: Crossword, id: string): string => {
-  const entry = crossword.entries.find((e) => e.id === id);
-  if (entry === undefined) throw new Error(`missing entry ${id}`);
-  return entry.answer;
-};
-
 const entryOf = (crossword: Crossword, id: string) => {
   const entry = crossword.entries.find((e) => e.id === id);
   if (entry === undefined) throw new Error(`missing entry ${id}`);
@@ -127,11 +121,11 @@ describe('buildCrossword', () => {
       1,
     );
     assertValidGrid(crossword);
-    expect(lettersOf(crossword, 'a')).toBe('OCLOCK');
+    expect(entryOf(crossword, 'a').answer).toBe('OCLOCK');
     expect(entryOf(crossword, 'a').enumeration).toEqual([6]);
-    expect(lettersOf(crossword, 'b')).toBe('WELLKNOWN');
+    expect(entryOf(crossword, 'b').answer).toBe('WELLKNOWN');
     expect(entryOf(crossword, 'b').enumeration).toEqual([4, 5]);
-    expect(lettersOf(crossword, 'c')).toBe('DONT');
+    expect(entryOf(crossword, 'c').answer).toBe('DONT');
     expect(entryOf(crossword, 'c').enumeration).toEqual([4]);
   });
 
@@ -145,6 +139,12 @@ describe('buildCrossword', () => {
         { id: 'first', answer: 'Wake up', clue: '' },
         { id: 'again', answer: 'Wake up', clue: '' },
         { id: 'other', answer: 'update', clue: '' },
+        { id: 'empty', answer: '', clue: '' },
+        { id: 'hyphen', answer: '-', clue: '' },
+        { id: 'quote', answer: "'", clue: '' },
+        { id: 'longDigit', answer: 'abcdefghijklmnop1', clue: '' },
+        { id: 'cafe1', answer: 'café', clue: '' },
+        { id: 'cafe2', answer: 'café', clue: '' },
       ],
       1,
     );
@@ -155,6 +155,12 @@ describe('buildCrossword', () => {
       { id: 'short', reason: 'length' },
       { id: 'long', reason: 'length' },
       { id: 'again', reason: 'duplicate' },
+      { id: 'empty', reason: 'length' },
+      { id: 'hyphen', reason: 'length' },
+      { id: 'quote', reason: 'length' },
+      { id: 'longDigit', reason: 'chars' },
+      { id: 'cafe1', reason: 'chars' },
+      { id: 'cafe2', reason: 'chars' },
     ]);
   });
 
@@ -181,7 +187,16 @@ describe('buildCrossword', () => {
 
   test('is deterministic', () => {
     const list = words('planet', 'stream', 'garden', 'silver', 'winter', 'castle', 'dragon', 'window', 'tea', 'rain');
-    expect(buildCrossword(list, 7)).toEqual(buildCrossword(list, 7));
+    const first = buildCrossword(list, 7);
+    assertValidGrid(first);
+    expect(buildCrossword(list, 7)).toEqual(first);
+  });
+
+  test('ignores the seed when no letter counts tie', () => {
+    const list = words('underground', 'sandwich', 'dragon', 'rain', 'tea', 'at');
+    const first = buildCrossword(list, 1);
+    assertValidGrid(first);
+    expect(buildCrossword(list, 2)).toEqual(first);
   });
 
   test('uses the seed only for ties', () => {

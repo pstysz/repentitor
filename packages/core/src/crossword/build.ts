@@ -62,19 +62,19 @@ const enumerationOf = (answer: string): number[] =>
     .map((part) => normalise(part).length)
     .filter((count) => count > 0);
 
+const skipReason = (answer: string, seen: ReadonlySet<string>): SkipReason | null => {
+  if (answer !== '' && !/^[A-Z]+$/.test(answer)) return 'chars';
+  if (answer.length < MIN_LETTERS || answer.length > MAX_SIZE) return 'length';
+  return seen.has(answer) ? 'duplicate' : null;
+};
+
 const keepWords = (words: readonly CrosswordWord[]) => {
   const kept: Kept[] = [];
   const skipped: { id: string; reason: SkipReason }[] = [];
   const seen = new Set<string>();
   for (const word of words) {
     const answer = normalise(word.answer);
-    const reason: SkipReason | null = !/^[A-Z]+$/.test(answer)
-      ? 'chars'
-      : answer.length < MIN_LETTERS || answer.length > MAX_SIZE
-        ? 'length'
-        : seen.has(answer)
-          ? 'duplicate'
-          : null;
+    const reason = skipReason(answer, seen);
     if (reason === null) {
       seen.add(answer);
       kept.push({ word, answer, enumeration: enumerationOf(word.answer) });
