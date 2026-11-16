@@ -112,7 +112,7 @@ This is the only list of technologies in the repo. Add nothing outside it.
 Each library is installed in the stage that first uses it.
 
 - App: TypeScript, React with Vite and `vite-plugin-pwa`, ICU MessageFormat, zod.
-- Core: `ts-fsrs` 6 for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). Node 24, which `ts-fsrs` 6 requires.
+- Core: `ts-fsrs` 6 for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). zod 4 for the lesson schema. Node 24, which `ts-fsrs` 6 requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise, Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.

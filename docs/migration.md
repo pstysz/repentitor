@@ -9,6 +9,7 @@ The legacy app runs on its own database. Its data becomes the operator's account
 3. Write an import script in `tools/` that uses the Admin SDK.
 4. Make the import idempotent and give it a dry-run mode. An idempotent import can run again after a fix.
 5. The import accepts the live legacy export by `schemaVersion` and shape, not by its format id.
+   It maps an item or grammar `source` outside the [lesson schema](superpowers/specs/stage-1-core-logic.md#lesson-schema) values to `tutor`.
 6. The legacy data becomes the operator's account. Its content and progress move to `students/{uid}` of that account.
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.
