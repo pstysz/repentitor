@@ -1,20 +1,20 @@
-import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
-const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\n|[;&|()])|([^\S\n]+)|([^\s'"\\;&|()]+)/g;
+const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\n|[;&|()`])|([^\S\n]+)|([^\s'"\\;&|()`]+)/g;
 
 function pieceText({ single, double, escaped, plain }) {
   if (single !== undefined) return single;
   if (double !== undefined) return double.replace(/\\([\s\S])/g, '$1');
-  if (escaped !== undefined) return escaped === '\n' ? '' : escaped;
-  return plain;
+  return escaped ?? plain;
 }
 
 function tokenize(command) {
   const segments = [[]];
   let token = null;
   for (const [, single, double, escaped, separator, space, plain] of command.matchAll(pieces)) {
+    if (escaped === '\n') continue;
     if (separator === undefined && space === undefined) {
       token = (token ?? '') + pieceText({ single, double, escaped, plain });
       continue;
@@ -59,12 +59,24 @@ function commitSkippingHooks(segment) {
   return args !== null && hasShortN(args);
 }
 
-function decide(command) {
-  if (/core\.hookspath/i.test(command)) return { decision: 'deny', reason: 'Changing the git hooks path is blocked.' };
-  if (command.includes('--no-veri')) return { decision: 'deny', reason: 'Skipping git hooks is blocked.' };
-  if (tokenize(command).some(commitSkippingHooks)) return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (/\.githooks|\.gitleaks\.toml/.test(command)) return { decision: 'ask', reason: 'The command names .githooks or .gitleaks.toml.' };
+function ownDecision(views, segments) {
+  if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: 'Changing the git hooks path is blocked.' };
+  if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: 'Skipping git hooks is blocked.' };
+  if (segments.some(commitSkippingHooks)) return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
+  if (views.some((view) => /\.githooks|\.gitleaks\.toml/.test(view)))
+    return { decision: 'ask', reason: 'The command names .githooks or .gitleaks.toml.' };
   return null;
+}
+
+function decide(command) {
+  const segments = tokenize(command);
+  const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
+  const nested = segments
+    .flat()
+    .filter((token) => /\s/.test(token))
+    .map(decide);
+  const found = [ownDecision(views, segments), ...nested].filter(Boolean);
+  return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
 }
 
 function texts(input) {
@@ -73,7 +85,7 @@ function texts(input) {
   return [command, code, path, ...entries].filter((text) => typeof text === 'string');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   let input;
   try {
     input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;

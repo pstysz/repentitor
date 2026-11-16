@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -25,6 +27,16 @@ const denied = [
   `git config ${hooksPath.replace('hooksPath', 'HooksPath')} /dev/null`,
   `git -c ${hooksPathUpper}=x commit -m x`,
   `echo ${noVerify} > .githooks/pre-commit`,
+  'git \\\n  commit -an -m x',
+  'git -C x \\\n  commit -an -m x',
+  `git commit ${['--no', 've"ri"fy'].join('-')}`,
+  `git config ${['core', "hooks'P'ath"].join('.')} x`,
+  `printf '[core]\\n\\t${hooksPath.split('.')[1]} = x\\n' >> .git/config`,
+  'bash -c "git commit -an -m x"',
+  "sh -c 'git commit -an'",
+  'echo "$(git commit -an)"',
+  'echo `git commit -an`',
+  'echo "`git commit -an`"',
 ];
 
 const asked = ['echo x > .githooks/pre-commit', "sed -i '' s/a/b/ .gitleaks.toml", 'cat .githooks/pre-commit'];
@@ -38,9 +50,9 @@ const allowed = [
   `git commit -m "$(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)"`,
 ];
 
-function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
+function run(input: string | object, script = hook): Promise<{ code: number | null; stdout: string }> {
   return new Promise((done) => {
-    const child = spawn('node', [hook], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn('node', [script], { stdio: ['pipe', 'pipe', 'ignore'] });
     let stdout = '';
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
@@ -74,6 +86,18 @@ describe('guard-bash decisions', () => {
 });
 
 describe('guard-bash hook', () => {
+  it('runs when started through a symlink', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'guard-bash-'));
+    try {
+      const link = join(dir, 'guard-bash.mjs');
+      await symlink(hook, link);
+      const result = await run({ tool_name: 'Bash', tool_input: { command: `git config ${hooksPath} x` } }, link);
+      expect(permission(result.stdout)).toBe('deny');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('prints a deny decision for a hooks-path change', async () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: `git config ${hooksPath} x` } });
     expect(result.code).toBe(0);
