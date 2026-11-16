@@ -40,6 +40,11 @@ const denied = [
   'echo "$(git commit -an)"',
   'echo `git commit -an`',
   'echo "`git commit -an`"',
+  'git commit -m $(cat msg.txt) -n',
+  'git commit -m `cat msg.txt` -n',
+  'x$(git commit -an)',
+  '(cd r && git commit -an)',
+  "git commit -m $(printf '%s' ')') -n",
 ];
 
 const asked = [
@@ -62,6 +67,10 @@ const allowed = [
   'git log -n 5',
   'npm test -- -n',
   `git commit -m "$(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)"`,
+  'git commit -m $(cat msg.txt)',
+  'git commit -F $(mktemp)',
+  'echo $(( 1 + 2 ))',
+  `git commit -m $(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)`,
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
