@@ -16,6 +16,12 @@
         "useHookAtTopLevel": "error"
       },
       "complexity": { "noExcessiveCognitiveComplexity": "error" },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": { "paths": { "ts-fsrs": "Only packages/core/src/srs imports ts-fsrs." } }
+        }
+      },
       "nursery": { "noFloatingPromises": "error" }
     }
   },
@@ -25,6 +31,27 @@
       "linter": {
         "rules": {
           "correctness": { "noNodejsModules": "error" },
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "firebase": "Core stays free of Firebase.",
+                  "firebase-admin": "Core stays free of Firebase.",
+                  "firebase-functions": "Core stays free of Firebase.",
+                  "ts-fsrs": "Only packages/core/src/srs imports ts-fsrs."
+                },
+                "patterns": [{ "group": ["firebase/*"], "message": "Core stays free of Firebase." }]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/core/src/srs/**"],
+      "linter": {
+        "rules": {
           "style": {
             "noRestrictedImports": {
               "level": "error",

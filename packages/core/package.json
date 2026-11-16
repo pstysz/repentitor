@@ -2,5 +2,8 @@
   "name": "@repentitor/core",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts"
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "ts-fsrs": "6.0.0"
+  }
 }
