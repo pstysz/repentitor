@@ -33,6 +33,7 @@ The decision and its bounds are in [ADR 0012](../../adr/0012-repetition-algorith
 - The override is offered only while the answer's result is shown, as in legacy. So no later review exists.
 - The override of a wrong verdict recomputes every entry the answer touched from its state before the answer.
 - The recompute runs the answer path, auto-removal included.
+- The override keeps the entry's current hard flag, so a flag set on the result screen survives it.
 - The override uses the outcome `alt` and appends records whose `fix` names the corrected `reviewId`.
 - Legacy recomputed only the linked item on an override. The port also recomputes the exercise entry.
 - A hard entry's due date is capped at its last review plus 7 days.
@@ -89,6 +90,7 @@ A reader of the log drops every record that a later record names in `fix`.
 
 - The rules are in [Answer checking](../../legacy-app.md#answer-checking) of legacy-app.md.
 - The fixture tests cover each verdict, both typo lengths and both strict flags.
+- The port reads the contraction tables by own keys only. Legacy also matched prototype names such as `constructor`.
 
 ## Stats
 

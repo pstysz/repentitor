@@ -8,7 +8,7 @@ import { type EntryState, newEntry } from './state.ts';
 type AnswerTarget = { readonly key: string; readonly state: EntryState | null; readonly reviewId: string };
 
 type AnswerInput = {
-  readonly targets: readonly [AnswerTarget, ...AnswerTarget[]];
+  readonly targets: readonly [own: AnswerTarget, ...linked: AnswerTarget[]];
   readonly outcome: Outcome;
   readonly now: number;
   readonly ms: number;
@@ -22,12 +22,13 @@ type AnswerResult = {
 type OverrideTarget = {
   readonly key: string;
   readonly before: EntryState | null;
+  readonly hard: EntryState['hard'];
   readonly corrects: string;
   readonly reviewId: string;
 };
 
 type OverrideInput = {
-  readonly targets: readonly [OverrideTarget, ...OverrideTarget[]];
+  readonly targets: readonly [own: OverrideTarget, ...linked: OverrideTarget[]];
   readonly answeredAt: number;
   readonly ms: number;
 };
@@ -35,6 +36,11 @@ type OverrideInput = {
 type Reviewed = { readonly key: string; readonly state: EntryState | null; readonly reviewId: string; readonly fix: string | null };
 
 const reviewTargets = (scheduler: Scheduler, targets: readonly Reviewed[], outcome: Outcome, now: number, ms: number): AnswerResult => {
+  const keys = new Set<string>();
+  for (const { key } of targets) {
+    if (keys.has(key)) throw new Error(`${key}: two targets share this key`);
+    keys.add(key);
+  }
   const states: Record<string, EntryState> = {};
   const records: Record<string, ReviewLogRecord> = {};
   targets.forEach(({ key, state, reviewId, fix }, i) => {
@@ -57,7 +63,12 @@ export const reviewAnswer = (scheduler: Scheduler, { targets, outcome, now, ms }
 export const overrideAnswer = (scheduler: Scheduler, { targets, answeredAt, ms }: OverrideInput): AnswerResult =>
   reviewTargets(
     scheduler,
-    targets.map(({ key, before, reviewId, corrects }) => ({ key, state: before, reviewId, fix: corrects })),
+    targets.map(({ key, before, hard, reviewId, corrects }) => ({
+      key,
+      state: { ...(before ?? newEntry(scheduler, key, answeredAt)), hard },
+      reviewId,
+      fix: corrects,
+    })),
     'alt',
     answeredAt,
     ms,

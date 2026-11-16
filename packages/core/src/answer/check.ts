@@ -60,10 +60,12 @@ const NO_APOS: Record<string, string> = Object.fromEntries(
 const base = (text: string): string =>
   text.toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”„]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 
+const own = (table: Readonly<Record<string, string>>, word: string): string => (Object.hasOwn(table, word) ? (table[word] as string) : word);
+
 const expand = (text: string): string =>
   text
-    .replace(/\b[a-z]+'[a-z]+\b/g, (word) => CONTRACTIONS[word] ?? word)
-    .replace(/\b[a-z]+\b/g, (word) => NO_APOS[word] ?? word)
+    .replace(/\b[a-z]+'[a-z]+\b/g, (word) => own(CONTRACTIONS, word))
+    .replace(/\b[a-z]+\b/g, (word) => own(NO_APOS, word))
     .replace(/\bcan not\b/g, 'cannot');
 
 const norm = (text: string, strictPunct: boolean): string => {
@@ -120,12 +122,12 @@ export const checkAnswer = (input: string, target: CheckTarget): Verdict => {
   const raw = input.trim();
   if (!raw) return 'empty';
   const strict = target.strictPunct;
-  const mine = norm(raw, strict);
   const mineSet = variants(raw, strict);
+  const mine = mineSet.values().next().value as string;
   const hit = (list: readonly string[]): boolean =>
     list.some((entry) => {
       const set = variants(entry, strict);
-      return [...mineSet].some((x) => set.has(x)) || set.has(mine);
+      return [...mineSet].some((x) => set.has(x));
     });
   if (hit(target.accept)) return 'correct';
   if (hit(target.alt)) return 'alt';

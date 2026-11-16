@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
 import { createScheduler, importLegacyEntry } from '../index.ts';
 import { review } from '../srs/review.ts';
@@ -160,5 +160,36 @@ describe('importLegacyEntry', () => {
     const next = review(scheduler, state, 'correct', state.dueAt);
     expect(next.state.state).toBe(2);
     expect(next.state.dueAt).toBeGreaterThan(state.dueAt);
+  });
+
+  test('defaults a missing history, seen and right to legacy values', async () => {
+    const scheduler = await createScheduler();
+    const { state, records } = importLegacyEntry(scheduler, 'L01:x', { box: 0, due: NOW }, null);
+    expect(state).toMatchObject({ state: 0, lastReviewAt: null, reps: 0, recent: [] });
+    expect(records).toEqual({});
+  });
+
+  test('a missing right counts every answer as wrong', async () => {
+    const scheduler = await createScheduler();
+    const { state } = importLegacyEntry(scheduler, 'L01:x', { box: 1, due: NOW, seen: 4, updatedAt: NOW - 1000 }, null);
+    expect(state).toMatchObject({ reps: 4, lapses: 4, difficulty: 10 });
+  });
+
+  test('a missing hard at is 0', async () => {
+    const scheduler = await createScheduler();
+    const { state } = importLegacyEntry(scheduler, 'L01:x', legacyOf('L01:ex:L01-e01'), { state: 'hard' });
+    expect(state.hard).toEqual({ state: 'hard', at: 0, auto: false });
+  });
+
+  test('rejects a missing updatedAt on an entry with answers', async () => {
+    const scheduler = await createScheduler();
+    expect(() => importLegacyEntry(scheduler, 'L01:x', { box: 1, due: NOW, seen: 2, right: 2 }, null)).toThrow(/L01:x.*updatedAt/);
+  });
+
+  test('computes the first ratings once per import', async () => {
+    const scheduler = await createScheduler();
+    const spy = vi.spyOn(scheduler, 'review');
+    importLegacyEntry(scheduler, 'L01:x', { box: 1, due: NOW, seen: 2, right: 2, updatedAt: NOW - 1000 }, null);
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 });

@@ -108,6 +108,19 @@ describe('review', () => {
     expect(review(scheduler, fromJson, 'correct', NOW + 6 * DAY)).toEqual(review(scheduler, first, 'correct', NOW + 6 * DAY));
   });
 
+  test.each([
+    ['one minute', 60_000],
+    ['one day', DAY],
+  ])('does not throw when now is %s before the last review', async (_name, skew) => {
+    const scheduler = await createScheduler();
+    const first = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
+    for (const outcome of ['correct', 'wrong'] as const) {
+      const { state, record } = review(scheduler, first, outcome, NOW - skew);
+      expect(record.t).toBe(NOW - skew);
+      expect(state.recent.at(-1)).toEqual({ t: NOW - skew, o: outcome });
+    }
+  });
+
   test('fuzz is fixed per key', async () => {
     const scheduler = await createScheduler();
     const due = (key: string) => review(scheduler, reviewState(key, 7), 'correct', NOW).state.dueAt;

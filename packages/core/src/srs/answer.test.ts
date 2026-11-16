@@ -92,6 +92,37 @@ describe('reviewAnswer', () => {
   });
 });
 
+describe('duplicate keys', () => {
+  test('reviewAnswer throws with the key', async () => {
+    const scheduler = await createScheduler();
+    expect(() =>
+      reviewAnswer(scheduler, {
+        targets: [
+          { key: 'L01:i1', state: null, reviewId: 'r1' },
+          { key: 'L01:i1', state: null, reviewId: 'r2' },
+        ],
+        outcome: 'correct',
+        now: NOW,
+        ms: 1,
+      }),
+    ).toThrow('L01:i1');
+  });
+
+  test('overrideAnswer throws with the key', async () => {
+    const scheduler = await createScheduler();
+    expect(() =>
+      overrideAnswer(scheduler, {
+        targets: [
+          { key: 'L01:i1', before: null, hard: null, corrects: 'r1', reviewId: 'r3' },
+          { key: 'L01:i1', before: null, hard: null, corrects: 'r2', reviewId: 'r4' },
+        ],
+        answeredAt: NOW,
+        ms: 1,
+      }),
+    ).toThrow('L01:i1');
+  });
+});
+
 describe('overrideAnswer', () => {
   const keys = ['L01:ex:L01-e01', 'L01:L01-c01'] as const;
   const before = keys.map((key) => reviewState(key));
@@ -108,8 +139,8 @@ describe('overrideAnswer', () => {
   const override = (scheduler: Awaited<ReturnType<typeof createScheduler>>) =>
     overrideAnswer(scheduler, {
       targets: [
-        { key: keys[0], before: before[0] ?? null, corrects: 'r1', reviewId: 'r3' },
-        { key: keys[1], before: before[1] ?? null, corrects: 'r2', reviewId: 'r4' },
+        { key: keys[0], before: before[0] ?? null, hard: null, corrects: 'r1', reviewId: 'r3' },
+        { key: keys[1], before: before[1] ?? null, hard: null, corrects: 'r2', reviewId: 'r4' },
       ],
       answeredAt: NOW,
       ms: 5000,
@@ -151,10 +182,25 @@ describe('overrideAnswer', () => {
   test('runs auto-removal on the first target', async () => {
     const scheduler = await createScheduler();
     const { states } = overrideAnswer(scheduler, {
-      targets: [{ key: keys[0], before: removable(keys[0]), corrects: 'r1', reviewId: 'r3' }],
+      targets: [{ key: keys[0], before: removable(keys[0]), hard: removable(keys[0]).hard, corrects: 'r1', reviewId: 'r3' }],
       answeredAt: NOW,
       ms: 5000,
     });
     expect(states[keys[0]]?.hard).toEqual({ state: 'off', at: NOW, auto: true });
+  });
+
+  test('keeps the hard flag set after the answer', async () => {
+    const scheduler = await createScheduler();
+    const hard = { state: 'hard', at: NOW + 1000, auto: false } as const;
+    const { states } = overrideAnswer(scheduler, {
+      targets: [
+        { key: keys[0], before: before[0] ?? null, hard, corrects: 'r1', reviewId: 'r3' },
+        { key: keys[1], before: null, hard, corrects: 'r2', reviewId: 'r4' },
+      ],
+      answeredAt: NOW,
+      ms: 5000,
+    });
+    expect(states[keys[0]]?.hard).toEqual(hard);
+    expect(states[keys[1]]?.hard).toEqual(hard);
   });
 });

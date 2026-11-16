@@ -42,6 +42,8 @@ const rows: Row[] = [
   ['can not is cannot', 'I can not swim', ["I can't swim"], {}, 'correct'],
   ['no accent folding', 'café', ['cafe'], {}, 'wrong'],
   ['typed skip', 'skip', ['wake up'], {}, 'wrong'],
+  ['word naming a prototype member', 'constructor', ['constructor'], {}, 'correct'],
+  ['typo in a word naming a prototype member', 'constructr', ['constructor'], {}, 'typo'],
 ];
 
 describe('checkAnswer', () => {

@@ -1,7 +1,7 @@
 import type { Outcome } from './outcome.ts';
 import type { EntryState } from './state.ts';
+import { DAY } from './time.ts';
 
-const DAY = 86_400_000;
 const SUGGEST_WRONG_COUNT = 3;
 const REMOVE_RUN = 3;
 
