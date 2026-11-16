@@ -110,6 +110,8 @@ const asked = [
   `git -c ${hooksPath.slice(0, -4)}$p=/dev/null commit -m x`,
   'git -c $k commit -m x',
   'git --config-env=$k commit -m x',
+  'f=-n; git commit "$f"',
+  "git commit $'-n'",
 ];
 
 const allowed = [
@@ -149,6 +151,9 @@ const allowed = [
   "awk -F. '{print $1}' f",
   'find . -name x -exec rm {} \\;',
   'git show HEAD@{1}',
+  "git grep -n 'TODO$'",
+  "git log --grep='^fix$'",
+  "git log --format='%h $x'",
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
@@ -245,6 +250,12 @@ describe('guard-bash hook', () => {
 
   it('hints at a message file when a deny matches text', async () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: `gh pr create --body "drop ${noVerify}"` } });
+    expect(permission(result.stdout)).toBe('deny');
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
+  });
+
+  it('hints at a message file when a commit -n deny matches text', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'gh pr create --title x --body "the guard blocks git commit -an"' } });
     expect(permission(result.stdout)).toBe('deny');
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
   });

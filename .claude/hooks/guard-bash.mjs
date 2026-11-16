@@ -11,8 +11,8 @@ import { posix } from 'node:path';
 /** @typedef {{ decision: 'deny' | 'ask', reason: string }} Decision */
 /** @typedef {{ single: string | undefined, double: string | undefined, escaped: string | undefined, plain: string | undefined }} Piece */
 /** @typedef {{ at: number, text: string }} Substitution */
-/** @typedef {{ segments: string[][], substitutions: Substitution[], globbing: Set<string> }} Words */
-/** @typedef {{ token: string | null, glob: boolean }} Word */
+/** @typedef {{ segments: string[][], substitutions: Substitution[], globbing: Set<string>, expanding: Set<string> }} Words */
+/** @typedef {{ token: string | null, glob: boolean, expands: boolean }} Word */
 /** @typedef {{ text: string, dirs: string[] }} NestedStep */
 /** @typedef {{ token: string, dirs: string[] }} PathStep */
 /** @typedef {{ nested: NestedStep[], paths: PathStep[], moves: string[] }} Steps */
@@ -81,6 +81,7 @@ function closeWord(words, word, separator) {
   const current = words.segments.at(-1) ?? [];
   if (word.token !== null) current.push(word.token);
   if (word.glob && word.token !== null) words.globbing.add(word.token);
+  if (word.expands && word.token !== null) words.expanding.add(word.token);
   if (separator !== undefined && current.length > 0) words.segments.push([]);
 }
 
@@ -90,9 +91,9 @@ function closeWord(words, word, separator) {
  */
 function tokenize(command) {
   /** @type {Words} */
-  const words = { segments: [[]], substitutions: [], globbing: new Set() };
+  const words = { segments: [[]], substitutions: [], globbing: new Set(), expanding: new Set() };
   /** @type {Word} */
-  let word = { token: null, glob: false };
+  let word = { token: null, glob: false, expands: false };
   pieces.lastIndex = 0;
   for (let match = pieces.exec(command); match; match = pieces.exec(command)) {
     const [, single, double, escaped, opener, separator, space, plain] = match;
@@ -100,11 +101,15 @@ function tokenize(command) {
     if (separator === undefined && space === undefined) {
       const at = words.segments.length - 1;
       const text = opener === undefined ? pieceText({ single, double, escaped, plain }) : readSubstitution(command, opener, words.substitutions, at);
-      word = { token: `${word.token ?? ''}${text}`, glob: word.glob || /[*?[{]/.test(plain ?? '') };
+      word = {
+        token: `${word.token ?? ''}${text}`,
+        glob: word.glob || /[*?[{]/.test(plain ?? ''),
+        expands: word.expands || (single === undefined && (text ?? '').includes('$')),
+      };
       continue;
     }
     closeWord(words, word, separator);
-    word = { token: null, glob: false };
+    word = { token: null, glob: false, expands: false };
   }
   closeWord(words, word);
   return words;
@@ -196,16 +201,17 @@ function hasExemptValue(token) {
 
 /**
  * @param {string[]} segment
+ * @param {Set<string>} expanding
  * @returns {boolean}
  */
-function expandsGitArgument(segment) {
+function expandsGitArgument(segment, expanding) {
   const gitAt = segment.findIndex(isGit);
   for (let at = gitAt + 1; gitAt !== -1 && at < segment.length; at++) {
     const token = segment[at] ?? '';
     const value = nextValue(token);
-    if (token.includes('$') && !hasExemptValue(token)) return true;
+    if (expanding.has(token) && !hasExemptValue(token)) return true;
     if (value !== null) at++;
-    if (value === 'checked' && segment[at]?.includes('$')) return true;
+    if (value === 'checked' && expanding.has(segment[at] ?? '')) return true;
   }
   return false;
 }
@@ -348,14 +354,15 @@ function namesClaudeDirectory(paths, globbing) {
  * @param {Steps} steps
  * @returns {Decision | null}
  */
-function ownDecision(views, { segments, globbing }, steps) {
+function ownDecision(views, { segments, globbing, expanding }, steps) {
   if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: `Changing the git hooks path is blocked. ${messageHint}` };
   if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
   if (segments.some((segment) => commitWith(segment, hasShortN)))
-    return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
+    return { decision: 'deny', reason: `git commit -n skips the hooks and is blocked. ${messageHint}` };
   if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(steps.paths, globbing) || entersHarness(steps))
     return { decision: 'ask', reason: 'The command names a protected harness file.' };
-  if (segments.some(expandsGitArgument)) return { decision: 'ask', reason: 'A git argument comes from an expansion the guard cannot read.' };
+  if (segments.some((segment) => expandsGitArgument(segment, expanding)))
+    return { decision: 'ask', reason: 'A git argument comes from an expansion the guard cannot read.' };
   return null;
 }
 

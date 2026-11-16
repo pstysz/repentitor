@@ -60,14 +60,15 @@ async function ok(result: Promise<GitResult>): Promise<void> {
   }
 }
 
-export async function plumbCommit(repo: TestRepo, ref: string, path: string, content: string): Promise<string> {
+export async function plumbCommit(repo: TestRepo, ref: string, path: string, content: string, secondParent?: string): Promise<string> {
   const blobFile = join(dirname(repo.mainDir), 'blob.tmp');
   await writeFile(blobFile, content);
   const blob = (await repo.mainGit('hash-object', '-w', blobFile)).stdout.trim();
   await ok(repo.mainGit('update-index', '--add', '--cacheinfo', `100644,${blob},${path}`));
   const tree = (await repo.mainGit('write-tree')).stdout.trim();
   await ok(repo.mainGit('read-tree', 'HEAD'));
-  const sha = (await repo.mainGit('commit-tree', tree, '-p', 'HEAD', '-m', `feat: add ${path}`)).stdout.trim();
+  const parents = secondParent === undefined ? ['-p', 'HEAD'] : ['-p', 'HEAD', '-p', secondParent];
+  const sha = (await repo.mainGit('commit-tree', tree, ...parents, '-m', `feat: add ${path}`)).stdout.trim();
   await ok(repo.mainGit('update-ref', ref, sha));
   return sha;
 }

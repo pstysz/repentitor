@@ -18,7 +18,7 @@ const guardEntries = (config: Settings) =>
 const guardMatchers = (config: Settings): RegExp[] => guardEntries(config).map((entry) => new RegExp(`^(?:${entry.matcher})$`));
 
 const ctx = 'mcp__plugin_context-mode_context-mode__ctx_';
-const shellTools = ['Bash', 'Monitor', `${ctx}execute`, `${ctx}execute_file`, `${ctx}batch_execute`];
+const shellTools = ['Bash', 'Monitor', `${ctx}execute`, `${ctx}execute_file`, `${ctx}batch_execute`, `${ctx}batch`];
 
 it('every Edit path rule matches at any depth', () => {
   const editRules = [...settings.permissions.ask, ...settings.permissions.deny].filter((rule) => rule.startsWith('Edit('));

@@ -28,6 +28,15 @@ describe('pre-push hook', { timeout: 20_000 }, () => {
     expect(result.stderr).toContain('pushed commits');
   });
 
+  itGitleaks('blocks a push of a merge commit that adds a flagged file', async () => {
+    const side = await plumbCommit(repo, 'refs/heads/side', 'side.txt', 'x\n');
+    const merge = await plumbCommit(repo, 'refs/heads/leak', 'leak.txt', `${repo.leak}\n`, side);
+    expect((await repo.git('reset', '--hard', merge)).code).toBe(0);
+    const result = await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('pushed commits');
+  });
+
   itGitleaks('blocks a push whose commit message the private config flags', async () => {
     const tree = (await repo.git('rev-parse', 'HEAD^{tree}')).stdout.trim();
     const sha = (await repo.git('commit-tree', tree, '-p', 'HEAD', '-m', `feat: add ${repo.leak}`)).stdout.trim();

@@ -23,7 +23,7 @@ while read -r _lref lsha rref rsha; do
     range="$rsha..$lsha"
   fi
   git rev-list --quiet $range || fail "cannot resolve the pushed range"
-  gitleaks git --log-opts="$range" --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
+  gitleaks git --log-opts="--diff-merges=first-parent $range" --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
     || fail "gitleaks found a secret in the pushed commits"
   git log --format=%B $range \
     | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
