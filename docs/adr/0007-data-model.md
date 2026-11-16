@@ -34,7 +34,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 #### Option 2: One progress document per learner
 - Cost: a migration of the legacy shape.
 - Gain: one progress document per start.
-- Loss: 4,700 entries at about 300 bytes make about 1.4 MB, over the 1 MiB limit.
+- Loss: 4,700 entries at about 420 bytes make about 2.0 MB, over the 1 MiB limit.
 
 #### Option 3: Progress per lesson, own words in month pages, history in month documents
 - Cost: a migration of the legacy shape and field-path writes.
@@ -55,7 +55,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 
 #### Option 6: Delta reads by update timestamp
 - Cost: an `updatedAt` field, lesson tombstones and a fallback to a full read.
-- Gain: a start reads about 24 documents and 0.23 MB, whatever the history size.
+- Gain: a start reads about 24 documents and 0.31 MB, whatever the history size.
 - Loss: more client code and one more rule per write.
 
 ### Platform counters
@@ -88,7 +88,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 - Loss: an import works per collection group, not per learner.
 
 #### Option 12: Firestore scheduled backups
-- Cost: each retained backup at full size. Thirty daily backups cost 0.41 USD a month at 100 learners.
+- Cost: each retained backup at full size. Thirty daily backups cost 0.79 USD a month at 100 learners.
 - Gain: no reads, no code and a consistent snapshot in the database location.
 - Loss: a restore creates a new database. Restoring one learner means restore, copy and delete.
 
@@ -173,16 +173,16 @@ Reference learners:
 - An active learner starts the app twice a day, answers 100 cards and makes 10 model calls.
 - A new learner has the first import of the [import cap](0008-claude-api-cost-guards.md#registration-and-imports) and one month of training.
 - A one-year learner has 100 lessons, 200 own words in 12 pages and 250 training days.
-- A lesson is about 20 KB, and its progress document about 13.5 KB for 45 entries.
+- A lesson is about 20 KB, and its progress document about 18.9 KB for 45 entries, about 420 bytes an entry.
 - A session touches about 15 progress documents, which the next start reads again.
 
-- A delta start reads about 24 documents and 0.23 MB, whatever the history size.
+- A delta start reads about 24 documents and 0.31 MB, whatever the history size.
 - An active learner causes about 96 reads a day, functions included. The free reads cover about 520 such learners.
-- An active learner moves about 13 MiB a month. The free egress covers about 779 such learners.
+- An active learner moves about 18 MiB a month. The free egress covers about 575 such learners.
 - An active learner causes about 260 document writes a day, 100 of them review log records.
 - The 20,000 free writes cover about 77 active learners, so writes bind first.
-- At 1,000 active one-year learners Firestore costs about 17.76 USD a month.
-- Storage is an estimate of about 7.2 MiB per one-year learner, 3.2 MiB of it review log. The free 1 GiB holds about 142.
+- At 1,000 active one-year learners Firestore costs about 19.00 USD a month.
+- Storage is an estimate of about 7.7 MiB per one-year learner, 3.2 MiB of it review log. The free 1 GiB holds about 133.
 - A word page holds at most 200 words of one month.
 - At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
 - A daily backup schedule on `(default)` keeps each backup for the period in the [retention table](0011-privacy-and-data-rights.md#retention) of ADR 0011.
