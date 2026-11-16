@@ -18,12 +18,18 @@ export type EntryState = { [Key in keyof Card]: Key extends 'cardId' ? string : 
   hard: HardFlag | null;
 };
 
-const fromCard = (card: Card, rest: Pick<EntryState, 'v' | 'recent' | 'hard'>): EntryState => ({
+export const fromCard = (card: Card, rest: Pick<EntryState, 'v' | 'recent' | 'hard'>): EntryState => ({
   ...card,
   cardId: String(card.cardId),
   dueAt: card.dueAt.getTime(),
   lastReviewAt: card.lastReviewAt === null ? null : card.lastReviewAt.getTime(),
   ...rest,
+});
+
+export const toCard = (state: EntryState): Card => ({
+  ...state,
+  dueAt: new Date(state.dueAt),
+  lastReviewAt: state.lastReviewAt === null ? null : new Date(state.lastReviewAt),
 });
 
 export const newEntry = (scheduler: Scheduler, key: string, now: number): EntryState =>
