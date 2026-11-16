@@ -22,7 +22,22 @@ const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|mar
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const pathHint = 'If the path is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
-const longOptionsWithValue = new Set(['--message', '--file', '--git-dir', '--work-tree']);
+const longOptionsWithValue = [
+  '--message',
+  '--file',
+  '--template',
+  '--reuse-message',
+  '--reedit-message',
+  '--author',
+  '--date',
+  '--cleanup',
+  '--trailer',
+  '--fixup',
+  '--squash',
+  '--pathspec-from-file',
+  '--git-dir',
+  '--work-tree',
+];
 const braceGroup = /\{([^{}]*,[^{}]*)\}/;
 const pieces = /'([^']*)'?|(")|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;|()]|(?<![<>])&(?!>))|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\()|(?<=[<>])&|&(?=>))+)/g;
 
@@ -204,8 +219,9 @@ function scanCluster(cluster) {
  */
 function hasShortN(args) {
   for (let j = 0; j < args.length && args[j] !== '--'; j++) {
-    const arg = args[j];
-    if (arg === undefined || !/^-[^-]/.test(arg)) continue;
+    const arg = args[j] ?? '';
+    if (takesLongValue(arg)) j++;
+    if (!/^-[^-]/.test(arg)) continue;
     const found = scanCluster(arg.slice(1));
     if (found === 'n') return true;
     if (found === 'value') j++;
@@ -231,10 +247,18 @@ function valueLetter(token) {
 
 /**
  * @param {string} token
+ * @returns {boolean}
+ */
+function takesLongValue(token) {
+  return token.length >= 5 && longOptionsWithValue.some((name) => name.startsWith(token));
+}
+
+/**
+ * @param {string} token
  * @returns {'exempt' | 'checked' | null}
  */
 function nextValue(token) {
-  if (longOptionsWithValue.has(token)) return 'exempt';
+  if (takesLongValue(token)) return 'exempt';
   const at = valueLetter(token);
   const letter = token.charAt(at);
   if (at !== token.length - 1 || /[Su]/.test(letter)) return null;
@@ -248,7 +272,7 @@ function nextValue(token) {
 function hasExemptValue(token) {
   const dollar = token.indexOf('$');
   const equals = token.indexOf('=');
-  if (token.startsWith('--')) return equals !== -1 && equals < dollar && longOptionsWithValue.has(token.slice(0, equals));
+  if (token.startsWith('--')) return equals !== -1 && equals < dollar && takesLongValue(token.slice(0, equals));
   const at = valueLetter(token);
   return at !== -1 && at < dollar && 'mFC'.includes(token.charAt(at));
 }

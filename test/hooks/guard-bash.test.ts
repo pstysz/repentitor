@@ -54,6 +54,9 @@ const denied = [
   'git commit -m "`echo "a; b"`" -n',
   `git commit -m "$(cat <<'EOF'\nfix: don't crash\nEOF\n)" -n`,
   `git commit -m "$(cat <<'EOF'\nfix: (wip\nEOF\n)" -n`,
+  'git commit --message -- -n',
+  'git commit --author -- -n -m x',
+  'git commit --mess -- -n',
 ];
 
 const asked = [
@@ -180,6 +183,8 @@ const allowed = [
   `git commit -m "$(cat <<'EOF'\nfix: don't crash\nEOF\n)"`,
   'git log --grep=\\$x',
   'git commit --author="A \\$B" -m x',
+  'git commit -m x -- -n',
+  'git commit --message "add -n flag"',
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
