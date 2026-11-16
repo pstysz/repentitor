@@ -32,6 +32,9 @@ const denied = [
   `git commit ${['--no', 've"ri"fy'].join('-')}`,
   `git config ${['core', "hooks'P'ath"].join('.')} x`,
   `printf '[core]\\n\\t${hooksPath.split('.')[1]} = x\\n' >> .git/config`,
+  `git push "${['--no', 'ver'].join('-')}\\\nify"`,
+  'git --attr-source HEAD commit -an -m x',
+  'git --config-env x=Y commit -an -m x',
   'bash -c "git commit -an -m x"',
   "sh -c 'git commit -an'",
   'echo "$(git commit -an)"',
@@ -136,24 +139,24 @@ describe('guard-bash hook', () => {
     expect(permission(result.stdout)).toBe('ask');
   });
 
-  it('denies a ctx_batch_execute command with a hooks-path change', async () => {
+  it('denies a ctx_batch command with a hooks-path change', async () => {
     const result = await run({
-      tool_name: `${ctx}batch_execute`,
-      tool_input: {
-        commands: [
-          { label: 'a', command: 'git status' },
-          { label: 'b', command: `git config ${hooksPath} x` },
-        ],
-      },
+      tool_name: `${ctx}batch`,
+      tool_input: { commands: ['git status', `git config ${hooksPath} x`], queries: ['status'] },
     });
     expect(permission(result.stdout)).toBe('deny');
   });
 
-  it('asks for ctx_execute_file on .gitleaks.toml', async () => {
+  it('asks for ctx_execute on .gitleaks.toml through the file field', async () => {
     const result = await run({
-      tool_name: `${ctx}execute_file`,
-      tool_input: { path: '.gitleaks.toml', code: 'print(1)' },
+      tool_name: `${ctx}execute`,
+      tool_input: { language: 'shell', file: '.gitleaks.toml', code: 'wc -l "$CTX_FILE"' },
     });
     expect(permission(result.stdout)).toBe('ask');
+  });
+
+  it('denies a Monitor command that skips the hooks', async () => {
+    const result = await run({ tool_name: 'Monitor', tool_input: { command: 'git commit -an -m x' } });
+    expect(permission(result.stdout)).toBe('deny');
   });
 });

@@ -2,12 +2,12 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const maxDepth = 8;
-const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\n|[;&|()`])|([^\S\n]+)|([^\s'"\\;&|()`]+)/g;
 
 function pieceText({ single, double, escaped, plain }) {
   if (single !== undefined) return single;
-  if (double !== undefined) return double.replace(/\\([\s\S])/g, '$1');
+  if (double !== undefined) return double.replace(/\\\n|\\([\s\S])/g, '$1');
   return escaped ?? plain;
 }
 
@@ -82,9 +82,9 @@ function decide(command, depth = 0) {
 }
 
 function texts(input) {
-  const { command, code, path, commands } = input ?? {};
-  const entries = Array.isArray(commands) ? commands.map((entry) => entry?.command) : [];
-  return [command, code, path, ...entries].filter((text) => typeof text === 'string');
+  const { command, code, path, file, commands } = input ?? {};
+  const entries = Array.isArray(commands) ? commands.map((entry) => entry?.command ?? entry) : [];
+  return [command, code, path, file, ...entries].filter((text) => typeof text === 'string');
 }
 
 try {

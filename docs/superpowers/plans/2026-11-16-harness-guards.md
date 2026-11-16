@@ -24,7 +24,7 @@
 - `documented: .claude/settings.json:49-50` `Edit` ask rules guard `.githooks/**` and `.gitleaks.toml`. Bash writes bypass them.
 - `documented:` hooks docs, PreToolUse decision control: JSON `hookSpecificOutput.permissionDecision` `deny` or `ask`. Exit 2 blocks like `deny`. Deny and ask rules in settings still apply.
 - `documented:` hooks docs, PreToolUse input: Bash passes `tool_input.command`.
-- `documented:` context-mode 1.0.169 `hooks/core/routing.mjs:926,958,978`: `ctx_execute` passes `code`, `ctx_execute_file` passes `path` and `code`, `ctx_batch_execute` passes `commands[].command`. The plugin applies the settings Bash rules to shell code only.
+- `measured:` the tool schemas of this session: context-mode 2.1.1 has `ctx_execute` with `code` and `file`, and `ctx_batch` with `commands: string[]`. `Monitor` runs a shell script from `command`. The 1.0.169 cache belongs to another project.
 - `measured:` `ctx_execute` with `echo "probe --upl"` was denied by `Bash(* --upl*)`. A `ctx_execute` shell write to the scratchpad persisted on disk.
 - `documented: .claude/hooks/gh-token.sh` holds the token logic once. `SessionStart` and `CwdChanged` both call it. The first part of #10 is already met.
 - `measured: grep -c GH_TOKEN ~/.claude/session-env/<session>/cwdchanged-hook-0.sh -> 1` after four `CwdChanged` events. Each event writes its own file, so the token line does not repeat.
