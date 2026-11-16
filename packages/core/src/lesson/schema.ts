@@ -131,7 +131,7 @@ const idProblem = (lesson: Shape): string | null => {
   const match = /^([LH])(\d{2,})$/.exec(lesson.id);
   if (match === null) return 'must match ^[LH]\\d{2,}$';
   if (match[1] !== (lesson.kind === 'lesson' ? 'L' : 'H')) return 'letter must match kind';
-  return Number(match[2]) === lesson.number ? null : 'digits must equal number';
+  return match[2] === String(lesson.number).padStart(2, '0') ? null : 'digits must equal number, zero-padded to 2 digits';
 };
 
 const headerProblems = (lesson: Shape): Problem[] => {

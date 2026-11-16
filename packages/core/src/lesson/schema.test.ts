@@ -25,6 +25,13 @@ const failedPaths = (input: unknown): string[] => {
   return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
 };
 
+const byteLength = (input: unknown): number => new TextEncoder().encode(JSON.stringify(input)).length;
+
+const withBytes = (size: number): unknown => {
+  const padding = size - byteLength(edited([['topic'], '']));
+  return edited([['topic'], 'x'.repeat(padding)]);
+};
+
 const secondGrammar = { ...lessonSeed.grammar[0], title: 'Another rule' };
 
 describe('lessonSchema', () => {
@@ -42,6 +49,15 @@ describe('lessonSchema', () => {
     ['an id with one digit', [[['id'], 'L1']], 'id'],
     ['an H id on kind lesson', [[['id'], 'H01']], 'id'],
     ['an id that differs from number', [[['id'], 'L02']], 'id'],
+    [
+      'an id padded beyond 2 digits',
+      [
+        [['id'], 'L001'],
+        [['number'], 1],
+      ],
+      'id',
+    ],
+    ['an id of number 0 on number 1', [[['id'], 'L00']], 'id'],
     ['a date that does not exist', [[['date'], '2026-02-30']], 'date'],
     ['a date without zero padding', [[['date'], '2026-1-12']], 'date'],
     ['order 0', [[['order'], 0]], 'order'],
@@ -62,6 +78,13 @@ describe('lessonSchema', () => {
     ['grammar without examples', [[['grammar', 0, 'examples'], []]], 'grammar.0.examples'],
     ['a lesson of 100,000 bytes', [[['topic'], 'x'.repeat(100_000)]], ''],
   ];
+
+  test('accepts a lesson of 99,999 bytes and rejects one of 100,000', () => {
+    expect(byteLength(withBytes(99_999))).toBe(99_999);
+    expect(byteLength(withBytes(100_000))).toBe(100_000);
+    expect(failedPaths(withBytes(99_999))).toEqual([]);
+    expect(failedPaths(withBytes(100_000))).toEqual(['']);
+  });
 
   test.each(failing)('rejects %s', (_name, changes, path) => {
     expect(failedPaths(edited(...changes))).toContain(path);
@@ -112,10 +135,22 @@ describe('lessonShape', () => {
   });
 });
 
+type VocabItem = Extract<Lesson['items'][number], { kind: 'vocab' }>;
+
+const isVocab = (item: Lesson['items'][number]): item is VocabItem => item.kind === 'vocab';
+
 describe('Lesson', () => {
+  test('types an optional key as absent, not undefined', () => {
+    const item = lessonSchema.parse(lessonSeed).items.find(isVocab);
+    if (item === undefined) throw new Error('missing vocab item');
+    // @ts-expect-error exactOptionalPropertyTypes rejects an explicit undefined
+    const explicit: VocabItem = { ...item, strictPunct: undefined };
+    expect(explicit).toBeDefined();
+  });
+
   test('feeds a parsed item to checkAnswer', () => {
     const lesson: Lesson = lessonSchema.parse(lessonSeed);
-    const item = lesson.items.find((candidate) => candidate.kind === 'vocab');
+    const item = lesson.items.find(isVocab);
     if (item === undefined) throw new Error('missing vocab item');
     const verdict = checkAnswer('wake up', {
       accept: item.accept,
