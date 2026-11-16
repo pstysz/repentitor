@@ -20,6 +20,8 @@ export type TestRepo = {
   mainGit: GitRunner;
   /** Writes a file under the worktree and stages it. */
   stage(path: string, content?: string): Promise<void>;
+  /** A synthetic token that the private config of the test repository flags. */
+  leak: string;
 };
 
 const hasGitleaks = spawnSync('gitleaks', ['version']).status === 0;
@@ -59,6 +61,19 @@ async function ok(result: Promise<GitResult>): Promise<void> {
   }
 }
 
+/** Builds a commit on top of `main` that adds one file, with plumbing so that no hook runs. Returns its sha. */
+export async function plumbCommit(repo: TestRepo, ref: string, path: string, content: string): Promise<string> {
+  const blobFile = join(dirname(repo.mainDir), 'blob.tmp');
+  await writeFile(blobFile, content);
+  const blob = (await repo.mainGit('hash-object', '-w', blobFile)).stdout.trim();
+  await ok(repo.mainGit('update-index', '--add', '--cacheinfo', `100644,${blob},${path}`));
+  const tree = (await repo.mainGit('write-tree')).stdout.trim();
+  await ok(repo.mainGit('read-tree', 'HEAD'));
+  const sha = (await repo.mainGit('commit-tree', tree, '-p', 'HEAD', '-m', `feat: add ${path}`)).stdout.trim();
+  await ok(repo.mainGit('update-ref', ref, sha));
+  return sha;
+}
+
 export async function makeRepo(): Promise<TestRepo> {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'repentitor-hooks-')));
   bases.push(base);
@@ -79,6 +94,12 @@ export async function makeRepo(): Promise<TestRepo> {
   await ok(mainGit('add', '.gitleaks.toml', 'commitlint.config.cjs', 'package.json'));
   await ok(mainGit('commit', '-q', '-m', 'chore: init'));
 
+  await mkdir(join(mainDir, 'private'));
+  await writeFile(
+    join(mainDir, 'private', 'gitleaks.toml'),
+    `[extend]\npath = '${join(mainDir, '.gitleaks.toml')}'\n\n[[rules]]\nid = "synthetic"\ndescription = "synthetic token"\nregex = '''SYNTH[0-9]{6}'''\nkeywords = ["synth"]\n`,
+  );
+
   const hooks = join(mainDir, '.githooks');
   await mkdir(hooks);
   for (const name of await readdir(join(root, '.githooks'))) {
@@ -98,6 +119,7 @@ export async function makeRepo(): Promise<TestRepo> {
     mainDir,
     git,
     mainGit,
+    leak: ['SYNTH', '482913'].join(''),
     async stage(path, content = 'x\n') {
       const file = join(dir, path);
       await mkdir(dirname(file), { recursive: true });
