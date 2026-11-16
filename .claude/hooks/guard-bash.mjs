@@ -1,3 +1,10 @@
+// PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
+// It denies commands that would skip the git hooks: git commit -n in any flag cluster,
+// --no-verify and its abbreviations, and any change of the hooks path key.
+// It asks the owner before a command that names a guard file: .githooks, .gitleaks.toml,
+// .claude/settings, .claude/hooks, .claude/marketplace or commitlint.config.
+// The scan is static text, so deliberate obfuscation can pass. The owner prompt stays the main control.
+// Any error exits 2, which blocks the call.
 import { readFileSync } from 'node:fs';
 
 const maxDepth = 8;
