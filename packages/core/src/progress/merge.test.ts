@@ -62,26 +62,51 @@ describe('mergeProgress review log', () => {
     const r2Recovered = record({ t: NOW - 1, ms: 9999 });
     const r3 = record({ t: NOW });
     const merged = mergeProgress(copy({ log: { r1, r2 } }), copy({ log: { r2: r2Recovered, r3 } }));
-    expect(Object.keys(merged.log)).toEqual(['r1', 'r2', 'r3']);
+    expect(Object.keys(merged.log).sort()).toEqual(['r1', 'r2', 'r3']);
     expect(merged.log.r2).toBe(r2);
   });
 });
 
 describe('mergeProgress days', () => {
-  test('keeps the larger value of each day counter', () => {
-    const live = day({ n: 5, ok: 2, cat: { gram: { n: 2, ok: 1 } } });
-    const recovered = day({ n: 3, ok: 3, cat: { gram: { n: 1, ok: 1 }, corr: { n: 1, ok: 1 } } });
-    const merged = mergeProgress(copy({ days: { '2026-11-16': live } }), copy({ days: { '2026-11-16': recovered } }));
-    expect(merged.days['2026-11-16']).toEqual(day({ n: 5, ok: 3, cat: { gram: { n: 2, ok: 1 }, corr: { n: 1, ok: 1 } } }));
+  test('keeps the whole day of the copy with the larger n', () => {
+    const live = day({ n: 5, ok: 5, cat: { gram: { n: 5, ok: 5 } } });
+    const recovered = day({ n: 4, ok: 2, wrong: 2, cat: { gram: { n: 3, ok: 1 }, corr: { n: 1, ok: 1 } } });
+    const merge = (a: StoredDay, b: StoredDay) => mergeProgress(copy({ days: { d: a } }), copy({ days: { d: b } })).days.d;
+    expect(merge(live, recovered)).toEqual(live);
+    expect(merge(recovered, live)).toEqual(live);
+    expect(merge(live, { ...recovered, n: 6 })).toEqual({ ...recovered, n: 6 });
   });
 
-  test('keeps the live buckets of a day, else the recovered ones', () => {
+  test('a tie on n keeps the live day', () => {
+    const live = day({ n: 2, ok: 2, cat: { vocab: { n: 2, ok: 2 } } });
+    const recovered = day({ n: 2, ok: 1, wrong: 1, cat: { vocab: { n: 2, ok: 1 } } });
+    const merged = mergeProgress(copy({ days: { d: live } }), copy({ days: { d: recovered } }));
+    expect(merged.days.d).toEqual(live);
+  });
+
+  test('two sparse stored days merge into numbers', () => {
+    const sparse = (n: number) => ({ n, ok: n, ms: n * 1000, cat: { vocab: { n, ok: n } } }) as StoredDay;
+    const merged = mergeProgress(copy({ days: { d: sparse(2) } }), copy({ days: { d: sparse(3) } })).days.d;
+    expect(merged).toEqual({ n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 3000, cat: { vocab: { n: 3, ok: 3 } } });
+  });
+
+  test('keeps the approx flag of the chosen day', () => {
+    const rebuilt = day({ n: 3, ok: 3, approx: true });
+    const stored = day({ n: 2, ok: 2 });
+    expect(mergeProgress(copy({ days: { d: stored } }), copy({ days: { d: rebuilt } })).days.d?.approx).toBe(true);
+    expect(mergeProgress(copy({ days: { d: rebuilt } }), copy({ days: { d: stored } })).days.d?.approx).toBe(true);
+    expect(mergeProgress(copy({ days: { d: day({ n: 4, ok: 4 }) } }), copy({ days: { d: rebuilt } })).days.d?.approx).toBeUndefined();
+  });
+
+  test('keeps the buckets of the chosen day', () => {
     const liveBuckets: Buckets = [2, 0, 0, 0, 0, 1, 1];
     const recoveredBuckets: Buckets = [0, 1, 0, 0, 0, 0, 0];
-    const both = mergeProgress(copy({ days: { d: day({ buckets: liveBuckets }) } }), copy({ days: { d: day({ buckets: recoveredBuckets }) } }));
-    expect(both.days.d?.buckets).toEqual(liveBuckets);
-    const onlyRecovered = mergeProgress(copy({ days: { d: day() } }), copy({ days: { d: day({ buckets: recoveredBuckets }) } }));
-    expect(onlyRecovered.days.d?.buckets).toEqual(recoveredBuckets);
+    const live = day({ n: 2, buckets: liveBuckets });
+    const recovered = day({ n: 1, buckets: recoveredBuckets });
+    expect(mergeProgress(copy({ days: { d: live } }), copy({ days: { d: recovered } })).days.d?.buckets).toEqual(liveBuckets);
+    expect(mergeProgress(copy({ days: { d: recovered } }), copy({ days: { d: live } })).days.d?.buckets).toEqual(liveBuckets);
+    const withoutBuckets = day({ n: 3 });
+    expect(mergeProgress(copy({ days: { d: withoutBuckets } }), copy({ days: { d: live } })).days.d?.buckets).toBeUndefined();
   });
 
   test('keeps a day that only one copy holds', () => {

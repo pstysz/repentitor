@@ -32,7 +32,7 @@ export const answerCounters = (answer: {
   readonly ms: number;
   readonly category: Category;
 }): DayCounters => {
-  const { outcome } = answer;
+  const outcome = answer.hinted && ['correct', 'alt', 'typo'].includes(answer.outcome) ? 'hint' : answer.outcome;
   const ok = outcome === 'correct' || outcome === 'alt' ? 1 : 0;
   const typo = outcome === 'typo' || outcome === 'hint' ? 1 : 0;
   return {

@@ -218,7 +218,7 @@ Review log inputs:
 - So the daily schedule covers the backup retention of [ADR 0011](../../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
 - A restore goes to a new database, and its reads are billed.
 - For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
-- A restore from a copy taken between an answer and its override can keep one extra `wrong` in that day.
+- A day that both copies hold is taken whole from the copy with the larger `n`, and from the live copy on a tie.
 
 ## Schema versions
 

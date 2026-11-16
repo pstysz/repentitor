@@ -42,6 +42,12 @@ describe('answerCounters', () => {
     expect(answer('vocab', 'wrong', true, 1000).hint).toBe(1);
   });
 
+  test.each(['correct', 'alt', 'typo'] as const)('a hinted %s answer counts as the hint outcome', (outcome) => {
+    const counters = answer('vocab', outcome, true, 1000);
+    expect([counters.ok, counters.typo, counters.wrong, counters.hint]).toEqual([0, 1, 0, 1]);
+    expect(counters.cat.vocab).toEqual({ n: 1, ok: 0 });
+  });
+
   test('clamps the duration to 0 and 120000 ms', () => {
     expect(answer('vocab', 'correct', false, -5).ms).toBe(0);
     expect(answer('vocab', 'correct', false, 130000).ms).toBe(120000);
