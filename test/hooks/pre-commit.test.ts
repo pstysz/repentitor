@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { itGitleaks, makeRepo, removeRepos, type TestRepo } from './helpers.ts';
 
@@ -56,6 +58,13 @@ describe('pre-commit hook', { timeout: 20_000 }, () => {
     expect(result.stderr).toContain('gitleaks found a secret');
   });
 
+  itGitleaks('blocks an address with local part git at another host', async () => {
+    await repo.stage('docs/a.md', `${['git', 'gmail.com'].join('@')}\n`);
+    const result = await repo.git('commit', '-m', 'docs: add address');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('gitleaks found a secret');
+  });
+
   itGitleaks('blocks a Signed-off-by trailer with a personal address', async () => {
     await repo.stage('docs/a.md', `Signed-off-by: Jan <${personalAddress}>\n`);
     const result = await repo.git('commit', '-m', 'docs: add trailer');
@@ -70,7 +79,14 @@ describe('pre-commit hook', { timeout: 20_000 }, () => {
     expect(result.stderr).toContain('service account key in keys/sa.json');
   });
 
-  itGitleaks('passes an empty commit', async () => {
+  itGitleaks('passes an empty commit when the index holds a service account key', async () => {
+    const keyFile = join(repo.dir, '..', 'sa.json');
+    await writeFile(keyFile, JSON.stringify({ type: 'service_account' }));
+    const blob = (await repo.git('hash-object', '-w', '--', keyFile)).stdout.trim();
+    await repo.git('update-index', '--add', '--cacheinfo', `100644,${blob},keys/sa.json`);
+    const tree = (await repo.git('write-tree')).stdout.trim();
+    const commit = (await repo.git('commit-tree', tree, '-p', 'HEAD', '-m', 'chore: add key')).stdout.trim();
+    await repo.git('update-ref', 'HEAD', commit);
     const result = await repo.git('commit', '--allow-empty', '-m', 'chore: empty');
     expect(result.code).toBe(0);
   });

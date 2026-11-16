@@ -87,8 +87,8 @@ function texts(input) {
   return [command, code, path, ...entries].filter((text) => typeof text === 'string');
 }
 
-if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  try {
+try {
+  if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
     const input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
     const decisions = texts(input)
       .map((text) => decide(text))
@@ -98,8 +98,8 @@ if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url
       const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
       process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
     }
-  } catch (error) {
-    console.error(`guard-bash: ${error.message}`);
-    process.exit(2);
   }
+} catch (error) {
+  console.error(`guard-bash: ${error.message}`);
+  process.exit(2);
 }
