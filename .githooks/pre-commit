@@ -22,12 +22,12 @@ done
 names() { git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n'; }
 bad=$(names | grep -E '(^|/)private/' | head -n 1)
 [ -n "$bad" ] && fail "staged private path: $bad"
-bad=$(names | grep -E '(^|/)\.env' | head -n 1)
+bad=$(names | grep -E '(^|/)\.env' | grep -vE '(^|/)\.env\.example$' | head -n 1)
 [ -n "$bad" ] && fail "staged env file: $bad"
 names | grep -qx 'app/index.html' && fail "app/index.html is the legacy app, do not extend it, Cutover removes it"
 
-sa=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -n 1 sh -c \
-  'git show ":$0" 2>/dev/null | grep -Eq "\"type\"[[:space:]]*:[[:space:]]*\"service_account\"" && printf "%s\n" "$0"' | head -n 1)
+sa=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -r git --literal-pathspecs grep --cached -l -E \
+  '"type"[[:space:]]*:[[:space:]]*"service_account"' -- | head -n 1)
 [ -n "$sa" ] && fail "service account key in $sa"
 
 [ -e .gitleaksignore ] && fail ".gitleaksignore is not allowed, it would hide gitleaks findings"

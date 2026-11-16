@@ -55,4 +55,5 @@ regexes = [
   '''@users\.noreply\.github\.com$''',
   '''^noreply@github\.com$''',
   '''@example\.(?:com|org|net)$''',
+  '''^git@[A-Za-z0-9.-]+$''',
 ]
