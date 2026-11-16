@@ -34,7 +34,7 @@ Source: `app/index.html` (single file, inline JS). Database: artifact DB (docume
 
 ## Data model (artifact DB)
 - `students/{studentId}` – meta: tutor, source, sync {lastSyncAt, lastResult, sections{id: {hash, chars, imported}}, note}, reports {schedule}, reminders {schedule}
-- `students/{studentId}/lessons/{L09|H08|…}` – schemaVersion, kind, number, order, date (+dateApprox), topic, items[], grammar[], exercises[]
+- `students/{studentId}/lessons/{L09|H08|…}` – schemaVersion, id, kind, number, title, order, date (+dateApprox), topic, items[], grammar[], exercises[]
   - item: `{id, kind: vocab|correction, pl, en | cloze+answer | wrong+answer, full, accept[], alt[], strictPunct?, strictSpelling?, context, note (PL), tags[], source}`
   - exercise: `{id, type: gap|choice|fix|translate, prompt, sentence|pl, options?, answer, accept[], alt[], explain, itemId?}`
 - `students/{studentId}/reports/{id}` – status open|in-progress|fixed|rejected|needs-code, key, lessonId, kind, targetId, reason, comment, userAnswer, verdict, claudeVerdict, snapshot, createdAt, resolution {at, note, changes[], by}
