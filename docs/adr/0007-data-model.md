@@ -165,7 +165,7 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 - Day keys `YYYY-MM-DD` use the account timezone `users/{uid}.timezone`.
 - Usage keys use UTC, so a timezone change cannot reset a daily limit.
 - A restore merges a recovered copy into live data with `mergeProgress` in `packages/core`.
-- Per entry it keeps the later review. For counters it keeps the larger value. Review log records merge as a union.
+- Per entry it keeps the later review. A day both copies hold is taken whole from the copy with the larger `n`, and from the live copy on a tie. Review log records merge as a union.
 - Account data outside the uid trees is listed in [Locations of account data](0011-privacy-and-data-rights.md#locations-of-account-data) of ADR 0011.
 
 ### Bounds
