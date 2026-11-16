@@ -190,8 +190,9 @@ The [Platform stage spec](../superpowers/specs/stage-9-platform.md#budget-handle
 
 ### Google Cloud bill at scale
 The Firestore cost is in ADR 0007 and the reCAPTCHA cost in ADR 0010.
-At the capacity of about 75 learners those lines keep the Google Cloud bill near 1 USD.
-At 1,000 learners they alone reach about 18 USD, above the 80% threshold.
+At the capacity of about 75 learners those lines keep the Google Cloud bill near 0.7 USD.
+The expected scale is at most 100 learners. The 1,000-learner figures are a tenfold sensitivity check.
+At 1,000 learners they alone reach about 27 USD, above the 20 USD budget.
 So a tenfold learner count needs a new Google Cloud budget and a new model budget.
 
 ### Models
