@@ -181,7 +181,7 @@ Reference learners:
 - An active learner moves about 19 MiB a month. The free egress covers about 551 such learners.
 - An active learner causes about 260 document writes a day, 100 of them review log records.
 - The 20,000 free writes cover about 77 active learners, so writes bind first.
-- At 1,000 active one-year learners Firestore costs about 19.21 USD a month.
+- At 1,000 active one-year learners Firestore costs about 19.21 USD a month. That is the sensitivity check of [ADR 0008](0008-claude-api-cost-guards.md#google-cloud-bill-at-scale), above the expected scale.
 - Storage is an estimate of about 7.8 MiB per one-year learner, 3.2 MiB of it review log. The free 1 GiB holds about 131.
 - A word page holds at most 200 words of one month.
 - At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
