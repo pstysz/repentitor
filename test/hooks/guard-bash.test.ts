@@ -56,6 +56,14 @@ const asked = [
   'cat .claude/hooks/guard-bash.mjs',
   'rm -rf .claude/hooks',
   'mv .claude/marketplace /tmp/x',
+  'rm -rf .claude',
+  'mv .claude /tmp/x',
+  'git rm -r .claude',
+  'cd .claude && rm -r hooks',
+  'rm -rf ./.claude/',
+  'rm -rf /tmp/r/.claude',
+  'rm -rf .claude/*',
+  'cat .claude/worktrees/x/../../hooks/guard-bash.mjs',
 ];
 
 const allowed = [
@@ -71,6 +79,11 @@ const allowed = [
   'git commit -m $(cat msg.txt)',
   'git commit -F $(mktemp)',
   'echo $(( 1 + 2 ))',
+  'cd .claude/worktrees/x',
+  'cat .claude/lessons.md',
+  'ls .claude/skills',
+  'cat ~/.claude/projects/x/memory/MEMORY.md',
+  'git worktree add -b fix/1-x .claude/worktrees/1-x origin/main',
   `git commit -m $(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)`,
 ];
 
@@ -128,6 +141,12 @@ describe('guard-bash hook', () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: 'echo x > .githooks/pre-commit' } });
     expect(result.code).toBe(0);
     expect(permission(result.stdout)).toBe('ask');
+  });
+
+  it('hints at a message file when a deny matches text', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: `gh pr create --body "drop ${noVerify}"` } });
+    expect(permission(result.stdout)).toBe('deny');
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
   });
 
   it('prints nothing for git status', async () => {

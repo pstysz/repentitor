@@ -1,13 +1,16 @@
 // PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
 // It denies commands that would skip the git hooks: git commit -n in any flag cluster,
 // --no-verify and its abbreviations, and any change of the hooks path key.
-// It asks the owner before a command that names a guard file: .githooks, .gitleaks.toml,
-// .claude/settings, .claude/hooks, .claude/marketplace or commitlint.config.
+// It asks the owner before a command that names the .claude directory itself or a guard file: .githooks,
+// .gitleaks.toml, .claude/settings, .claude/hooks, .claude/marketplace or commitlint.config.
 // The scan is static text, so deliberate obfuscation can pass. The owner prompt stays the main control.
 // Any error exits 2, which blocks the call.
 import { readFileSync } from 'node:fs';
+import { posix } from 'node:path';
 
 const maxDepth = 8;
+const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/;
+const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;&|()])|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\())+)/g;
 
@@ -99,11 +102,18 @@ function commitSkippingHooks(segment) {
   });
 }
 
+function namesClaudeDirectory(segments) {
+  return segments.flat().some((token) => {
+    const path = posix.normalize(token);
+    return /(^|\/)\.claude\/?$|(^|\/)\.claude\/[^/]*[*?[]/.test(path) || protectedFile.test(path);
+  });
+}
+
 function ownDecision(views, segments) {
-  if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: 'Changing the git hooks path is blocked.' };
-  if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: 'Skipping git hooks is blocked.' };
+  if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: `Changing the git hooks path is blocked. ${messageHint}` };
+  if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
   if (segments.some(commitSkippingHooks)) return { decision: 'deny', reason: 'git commit -n skips the hooks and is blocked.' };
-  if (views.some((view) => /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/.test(view)))
+  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(segments))
     return { decision: 'ask', reason: 'The command names a protected harness file.' };
   return null;
 }
