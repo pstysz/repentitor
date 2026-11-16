@@ -126,6 +126,23 @@ Build every string that holds `--no-verify` or the hooks-path key at runtime, so
 - [ ] **Step 3: Add `'''^git@[A-Za-z0-9.-]+$'''` to the `personal-email` allowlist. Filter `(^|/)\.env\.example$` out of the env-file match.**
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 
+### Task 5: Edit rules that cover worktrees (#8)
+
+**Files:**
+- Modify: `.claude/settings.json` (`permissions.ask` and `permissions.deny`, every `Edit(/...)` rule)
+- Test: `test/hooks/settings-rules.test.ts`
+
+Facts:
+- `documented:` permissions docs: a rule path with one leading `/` is relative to the project root of the settings file. `.claude/` loads from the main checkout, so `Edit(/.githooks/**)` covers only `/Users/pstysz/git/repentitor/.githooks/**`.
+- `measured:` an `Edit` of `.gitleaks.toml` in this worktree on 2026-11-16 returned no rejection. The owner chose to fix the rules in #8.
+- `documented: .claude/settings.json` `Read(/**/.env*)` already uses the `/**/` form.
+
+- [ ] **Step 1: Write the failing test** `every Edit path rule matches at any depth`: parse `.claude/settings.json`. For each `Edit(...)` entry in `ask` and `deny`, expect the path to start with `/**/`.
+- [ ] **Step 2: Run `npx vitest run test/hooks/settings-rules.test.ts`.** Expected: FAIL, listing the `Edit(/...)` rules.
+- [ ] **Step 3: Rewrite each `Edit(/x)` rule as `Edit(/**/x)`.** Keep the order and every other rule unchanged.
+- [ ] **Step 4: Run the test again.** Expected: PASS.
+- [ ] **After merge:** an `Edit` of a protected file in a worktree shows the owner prompt. Record the result in the PR comment.
+
 ### Task 4: Branch verification
 
 - [ ] Run `npm run check`. Expected: PASS.
