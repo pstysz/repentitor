@@ -1,4 +1,5 @@
 export const coreVersion = 1;
+export { buildCrossword } from './crossword/build.ts';
 export { importLegacyEntry } from './legacy/map.ts';
 export { hashSection } from './lesson/hash.ts';
 export { type Lesson, lessonSchema, lessonShape } from './lesson/schema.ts';
