@@ -30,4 +30,11 @@ describe('commit-msg hook', { timeout: 20_000 }, () => {
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('AI attribution');
   });
+
+  itGitleaks('blocks a Co-authored-by trailer with a personal address', async () => {
+    const trailer = `${['Co-authored', 'by'].join('-')}: Jane Doe <jane.doe@${['gmail', 'com'].join('.')}>`;
+    const result = await repo.git('commit', '-m', 'feat: add x', '-m', trailer);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('gitleaks found');
+  });
 });
