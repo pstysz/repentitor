@@ -46,7 +46,7 @@ The decision and its bounds are in [ADR 0012](../../adr/0012-repetition-algorith
 - The hard-entry suggestion and auto-removal port the legacy rules and read `recent`.
 - The auto-removal gap is 3 days minus 3 hours, as in the legacy code.
 - Those rules count `alt` as correct, `hint` as typo and `skip` as wrong, as the legacy outcome did.
-- ADR 0007 sizes a progress entry at about 420 bytes. The scheduler PR measures a full entry on the fixture.
+- ADR 0007 sizes a progress entry at about 440 bytes. The scheduler PR measures a full entry on the fixture.
 - A larger entry re-estimates the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds) in the same PR.
 
 ## Legacy mapping

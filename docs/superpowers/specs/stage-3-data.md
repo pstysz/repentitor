@@ -163,11 +163,11 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 | Per active learner | Full start, new | Full start, one year |
 |---|---|---|
 | Documents per start | 48 | 219 |
-| Bytes per start | 0.8 MB | 4.0 MB |
+| Bytes per start | 0.8 MB | 4.1 MB |
 | Reads a day, functions included | 144 | 486 |
 | Learners within the free reads a day | 347 | 102 |
-| Egress a month | 46 MiB | 231 MiB |
-| Learners within the free egress a month | 221 | 44 |
+| Egress a month | 47 MiB | 236 MiB |
+| Learners within the free egress a month | 217 | 43 |
 
 Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
@@ -194,11 +194,11 @@ Split of the monthly Firestore cost total in the [bounds of ADR 0007](../../adr/
 | Item | USD a month |
 |---|---|
 | writes | 7.34 |
-| backups | 7.91 |
-| PITR | 1.28 |
-| reads, egress and storage | 2.47 |
+| backups | 8.00 |
+| PITR | 1.30 |
+| reads, egress and storage | 2.57 |
 
-Full starts would add about 25 USD of egress and 4 USD of reads a month.
+Full starts would add about 26 USD of egress and 4 USD of reads a month.
 PITR costs 0.13 USD a month at 100 one-year learners.
 
 Review log inputs:

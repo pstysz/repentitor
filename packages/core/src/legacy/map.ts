@@ -49,6 +49,8 @@ export const importLegacyEntry = (
   srs: LegacySrs,
   hard: LegacyHard | null,
 ): { state: EntryState; records: Record<string, ReviewLogRecord>; explain: unknown } => {
+  if (!Number.isInteger(srs.box) || srs.box < 0 || srs.box >= BOX_DAYS.length) throw new Error(`${key}: unknown legacy box ${srs.box}`);
+  if (srs.box > 0 && srs.seen === 0) throw new Error(`${key}: legacy box ${srs.box} with no answers`);
   const recent = srs.history.map(({ t, o }) => {
     if (!LEGACY_OUTCOMES.includes(o)) throw new Error(`${key}: unknown legacy outcome "${o}"`);
     return { t, o: o as Outcome };

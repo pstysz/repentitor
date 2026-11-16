@@ -142,6 +142,18 @@ describe('importLegacyEntry', () => {
     expect(() => importLegacyEntry(scheduler, 'L01:x', legacyOf('L01:ex:L01-e01'), { state: 'maybe', at: NOW })).toThrow(/L01:x.*maybe/);
   });
 
+  test.each([-1, 7, 1.5])('rejects the legacy box %s', async (box) => {
+    const scheduler = await createScheduler();
+    const legacy = { ...legacyOf('L01:ex:L01-e01'), box };
+    expect(() => importLegacyEntry(scheduler, 'L01:x', legacy, null)).toThrow(new RegExp(`L01:x.*${box}`));
+  });
+
+  test('rejects a box above 0 with no answers', async () => {
+    const scheduler = await createScheduler();
+    const legacy = { ...legacyOf('L01:L01-v01'), box: 2 };
+    expect(() => importLegacyEntry(scheduler, 'L01:x', legacy, null)).toThrow(/L01:x.*box 2/);
+  });
+
   test('a mapped entry reviews normally', async () => {
     const scheduler = await createScheduler();
     const { state } = await importKey('L01:ex:L01-e04');

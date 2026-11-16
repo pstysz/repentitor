@@ -7,7 +7,8 @@ import type { LegacyHard, LegacySrs } from './map.ts';
 const srsMap: Record<string, LegacySrs> = fixture.srs;
 const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
 
-const ADR_ENTRY_BYTES = 420;
+const ADR_ENTRY_BYTES = 440;
+const FULL_ENTRY = 'H01:ex:H01-e02';
 
 const encoder = new TextEncoder();
 
@@ -21,13 +22,15 @@ const firestoreSize = (value: unknown): number => {
 
 test('the largest mapped entry fits the ADR 0007 entry size', async () => {
   const scheduler = await createScheduler();
-  let largest = 0;
+  const sizes: Record<string, number> = {};
   for (const [key, legacy] of Object.entries(srsMap)) {
     const { state } = importLegacyEntry(scheduler, key, legacy, hardMap[key] ?? null);
     const { state: reviewed } = review(scheduler, state, 'wrong', state.dueAt);
     const itemId = key.slice(key.lastIndexOf(':') + 1);
-    largest = Math.max(largest, firestoreSize({ [itemId]: reviewed }));
+    sizes[key] = firestoreSize({ [itemId]: reviewed });
   }
+  const largest = Math.max(...Object.values(sizes));
   console.info(`largest entry: ${largest} bytes`);
+  expect(sizes[FULL_ENTRY]).toBe(largest);
   expect(largest).toBeLessThanOrEqual(ADR_ENTRY_BYTES);
 });
