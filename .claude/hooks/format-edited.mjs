@@ -11,20 +11,33 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 const extensions = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.jsonc']);
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 
+/**
+ * @param {string} cwd
+ * @param {...string} args
+ * @returns {string}
+ */
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
 }
 
 // The version field of the installed Biome, or null when the package is absent. Only reads JSON, never runs the package.
+/**
+ * @param {string} modules
+ * @returns {string | null}
+ */
 function biomeVersion(modules) {
   try {
     return JSON.parse(readFileSync(join(modules, '@biomejs/biome/package.json'), 'utf8')).version ?? null;
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null;
     throw error;
   }
 }
 
+/**
+ * @param {string} cwd
+ * @returns {string}
+ */
 function commonDir(cwd) {
   return realpathSync(git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
 }

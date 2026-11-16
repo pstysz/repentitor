@@ -14,7 +14,6 @@ export default defineConfig({
         test: {
           name: 'repo',
           include: ['test/**/*.test.ts', 'tools/**/*.test.mjs'],
-          passWithNoTests: true,
         },
       },
     ],

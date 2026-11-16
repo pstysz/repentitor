@@ -8,10 +8,19 @@ import { join, resolve, sep } from 'node:path';
 
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 
+/**
+ * @param {string} cwd
+ * @param {...string} args
+ * @returns {string}
+ */
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
 }
 
+/**
+ * @param {string} project
+ * @returns {string | null}
+ */
 function trustedTsc(project) {
   const common = realpathSync(git(project, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
   const modules = realpathSync(resolve(common, '..', 'node_modules'));
