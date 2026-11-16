@@ -53,7 +53,8 @@ const key = (row: number, col: number): string => `${row},${col}`;
 const perpendicular = (direction: Direction): Direction => (direction === 'across' ? 'down' : 'across');
 const dropped = /[\s'’-]/g;
 
-const normalise = (answer: string): string => answer.toUpperCase().replace(dropped, '');
+const strip = (answer: string): string => answer.replace(dropped, '');
+const normalise = (answer: string): string => strip(answer).toUpperCase();
 
 const enumerationOf = (answer: string): number[] =>
   answer
@@ -62,10 +63,10 @@ const enumerationOf = (answer: string): number[] =>
     .map((part) => normalise(part).length)
     .filter((count) => count > 0);
 
-const skipReason = (answer: string, seen: ReadonlySet<string>): SkipReason | null => {
-  if (answer !== '' && !/^[A-Z]+$/.test(answer)) return 'chars';
-  if (answer.length < MIN_LETTERS || answer.length > MAX_SIZE) return 'length';
-  return seen.has(answer) ? 'duplicate' : null;
+const skipReason = (stripped: string, seen: ReadonlySet<string>): SkipReason | null => {
+  if (!/^[A-Za-z]*$/.test(stripped)) return 'chars';
+  if (stripped.length < MIN_LETTERS || stripped.length > MAX_SIZE) return 'length';
+  return seen.has(stripped.toUpperCase()) ? 'duplicate' : null;
 };
 
 const keepWords = (words: readonly CrosswordWord[]) => {
@@ -74,7 +75,7 @@ const keepWords = (words: readonly CrosswordWord[]) => {
   const seen = new Set<string>();
   for (const word of words) {
     const answer = normalise(word.answer);
-    const reason = skipReason(answer, seen);
+    const reason = skipReason(strip(word.answer), seen);
     if (reason === null) {
       seen.add(answer);
       kept.push({ word, answer, enumeration: enumerationOf(word.answer) });

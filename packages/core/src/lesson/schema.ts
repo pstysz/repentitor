@@ -123,7 +123,8 @@ const isCalendarDate = (date: string): boolean => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (match === null) return false;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const parsed = new Date(Date.UTC(year, month - 1, day));
+  const parsed = new Date(0);
+  parsed.setUTCFullYear(year, month - 1, day);
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 };
 
@@ -153,11 +154,16 @@ const duplicateIds = (list: readonly { id: string }[], key: string): Problem[] =
 };
 
 const correctionProblems = (lesson: Shape): Problem[] =>
-  lesson.items.flatMap((item, index) =>
-    item.kind === 'correction' && (item.cloze === undefined) === (item.wrong === undefined)
-      ? [{ path: ['items', index], message: 'needs exactly one of cloze and wrong' }]
-      : [],
-  );
+  lesson.items.flatMap((item, index) => {
+    if (item.kind !== 'correction') return [];
+    const path = ['items', index];
+    const problems: Problem[] = [];
+    if ((item.cloze === undefined) === (item.wrong === undefined)) {
+      problems.push({ path, message: 'needs exactly one of cloze and wrong' });
+    }
+    if (item.cloze !== undefined && !item.cloze.includes('___')) problems.push({ path, message: 'cloze must contain ___' });
+    return problems;
+  });
 
 const exerciseProblems = (lesson: Shape): Problem[] => {
   const itemIds = new Set(lesson.items.map((item) => item.id));

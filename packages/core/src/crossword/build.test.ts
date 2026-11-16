@@ -145,6 +145,8 @@ describe('buildCrossword', () => {
         { id: 'longDigit', answer: 'abcdefghijklmnop1', clue: '' },
         { id: 'cafe1', answer: 'café', clue: '' },
         { id: 'cafe2', answer: 'café', clue: '' },
+        { id: 'sharpS', answer: 'straße', clue: '' },
+        { id: 'ligature', answer: '\ufb01sh', clue: '' },
       ],
       1,
     );
@@ -161,6 +163,8 @@ describe('buildCrossword', () => {
       { id: 'longDigit', reason: 'chars' },
       { id: 'cafe1', reason: 'chars' },
       { id: 'cafe2', reason: 'chars' },
+      { id: 'sharpS', reason: 'chars' },
+      { id: 'ligature', reason: 'chars' },
     ]);
   });
 
@@ -183,6 +187,23 @@ describe('buildCrossword', () => {
     const crossword = buildCrossword(words('DEADLINE', 'WAKEUP', 'XYZ'), 1);
     assertValidGrid(crossword);
     expect(crossword.skipped).toEqual([{ id: 'w2', reason: 'noFit' }]);
+  });
+
+  test('picks the place with the smallest bounding box among equal crossings', () => {
+    const crossword = buildCrossword(words('planet', 'stream', 'silver'), 1);
+    assertValidGrid(crossword);
+    expect(crossword.width).toBe(7);
+    expect(crossword.height).toBe(6);
+  });
+
+  test('picks the place with the most crossings', () => {
+    const crossword = buildCrossword(words('plate', 'train', 'late', 'tea'), 1);
+    assertValidGrid(crossword);
+    const tea = entryOf(crossword, 'w3');
+    expect(tea).toMatchObject({ row: 1, col: 2, direction: 'down' });
+    const teaCells = cellKeys(tea);
+    const crossed = crossword.entries.filter((e) => e.id !== 'w3' && cellKeys(e).some((k) => teaCells.includes(k)));
+    expect(crossed).toHaveLength(2);
   });
 
   test('is deterministic', () => {
