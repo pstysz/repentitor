@@ -148,7 +148,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Ids are unique within `items`, within `grammar` and within `exercises`.
 - A `correction` item has exactly one of `cloze` and `wrong`. The shape has both as optional.
 - Every `itemId` names an item of the same lesson.
-- A `choice` answer is one of its `options`. A `gap` sentence contains `___`.
+- A `choice` answer is one of its `options`. A `gap` sentence and a `correction` `cloze` contain `___`.
 - The lesson's JSON is under 100,000 UTF-8 bytes.
 - Tests parse the seed lessons and break each rule once.
 
