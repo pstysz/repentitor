@@ -216,7 +216,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 ## Hooks
 
 - Vitest tests run the `commit-msg`, `pre-commit`, `pre-merge-commit` and `pre-push` hooks as subprocesses.
-- `pre-merge-commit` runs `pre-commit`. `cherry-pick`, a plain `rebase` and `commit-tree` run neither `pre-commit` nor `commit-msg`.
+- `pre-merge-commit` runs `pre-commit`. `cherry-pick` without a conflict, a plain `rebase` and `commit-tree` run neither `pre-commit` nor `commit-msg`.
 - `pre-push` scans the outgoing commits and their messages with gitleaks.
 - A PostToolUse hook runs `biome check --write` on each file an agent edits.
 
