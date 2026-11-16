@@ -30,6 +30,7 @@
 - `measured: grep -c GH_TOKEN ~/.claude/session-env/<session>/cwdchanged-hook-0.sh -> 1` after four `CwdChanged` events. Each event writes its own file, so the token line does not repeat.
 - `measured: printf '' | xargs -0 -r echo ran -> no output` macOS xargs supports `-r`. GNU xargs supports it too.
 - `measured: gitleaks stdin` with allowlist entry `^git@[A-Za-z0-9.-]+$`: an SSH remote line passes, an SSH remote plus a personal address on one line fails. The current config fails on the SSH remote.
+- `measured: gitleaks stdin` with that entry passed an address with local part `git` at any host. The owner chose `^git@github\.com$`.
 - `documented: private/gitleaks.toml` extends `.gitleaks.toml` by `[extend] path`, so the allowlist change reaches the local scan.
 - `documented: .githooks/pre-commit:25` `(^|/)\.env` matches `.env.example`.
 
@@ -123,7 +124,7 @@ Build every string that holds `--no-verify` or the hooks-path key at runtime, so
 - `blocks a Signed-off-by trailer with a personal address`: stage `docs/a.md` with a `Signed-off-by` trailer and a `gmail.com` address. Expect exit not 0.
 - Build each personal address at runtime, such as `['jan', 'gmail.com'].join('@')`.
 - [ ] **Step 2: Run `npx vitest run test/hooks/pre-commit.test.ts`.** Expected: the two allow tests FAIL.
-- [ ] **Step 3: Add `'''^git@[A-Za-z0-9.-]+$'''` to the `personal-email` allowlist. Filter `(^|/)\.env\.example$` out of the env-file match.**
+- [ ] **Step 3: Add `'''^git@github\.com$'''` to the `personal-email` allowlist. Filter `(^|/)\.env\.example$` out of the env-file match.**
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 
 ### Task 5: Edit rules that cover worktrees (#8)
