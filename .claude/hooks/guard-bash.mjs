@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+const maxDepth = 8;
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 const pieces = /'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)"?|\\(\n|[\s\S]?)|(\n|[;&|()`])|([^\S\n]+)|([^\s'"\\;&|()`]+)/g;
 
@@ -68,13 +69,14 @@ function ownDecision(views, segments) {
   return null;
 }
 
-function decide(command) {
+function decide(command, depth = 0) {
+  if (depth > maxDepth) return { decision: 'deny', reason: 'The command nests quoted shell code too deeply to inspect.' };
   const segments = tokenize(command);
   const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
   const nested = segments
     .flat()
     .filter((token) => /\s/.test(token))
-    .map(decide);
+    .map((token) => decide(token, depth + 1));
   const found = [ownDecision(views, segments), ...nested].filter(Boolean);
   return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
 }
@@ -86,17 +88,18 @@ function texts(input) {
 }
 
 if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  let input;
   try {
-    input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
+    const input = JSON.parse(readFileSync(0, 'utf8'))?.tool_input;
+    const decisions = texts(input)
+      .map((text) => decide(text))
+      .filter(Boolean);
+    const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
+    if (chosen) {
+      const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
+      process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
+    }
   } catch (error) {
-    console.error(`guard-bash: unparsable input: ${error.message}`);
+    console.error(`guard-bash: ${error.message}`);
     process.exit(2);
-  }
-  const decisions = texts(input).map(decide).filter(Boolean);
-  const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
-  if (chosen) {
-    const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
-    process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
   }
 }

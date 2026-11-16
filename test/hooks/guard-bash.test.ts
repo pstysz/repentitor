@@ -86,6 +86,14 @@ describe('guard-bash decisions', () => {
 });
 
 describe('guard-bash hook', () => {
+  it('denies a command nested deeper than the scan depth', async () => {
+    let command = 'git status';
+    for (let level = 0; level < 10; level++) command = `bash -c "${command.replace(/(["\\])/g, '\\$1')}"`;
+    const result = await run({ tool_name: 'Bash', tool_input: { command } });
+    expect(result.code).toBe(0);
+    expect(permission(result.stdout)).toBe('deny');
+  });
+
   it('runs when started through a symlink', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'guard-bash-'));
     try {
