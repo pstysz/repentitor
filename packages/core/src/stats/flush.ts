@@ -1,6 +1,8 @@
 import type { DayCounters } from './day.ts';
 import type { Buckets } from './interval.ts';
 
+export type StoredDay = DayCounters & { readonly buckets?: Buckets };
+
 export type FieldWrite<T> = { readonly path: readonly string[]; readonly value: T };
 
 export const dayKey = (t: number, timeZone: string): string => {

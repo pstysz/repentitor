@@ -2,7 +2,7 @@ import type { Outcome } from '../srs/outcome.ts';
 
 export type Category = 'vocab' | 'corr' | 'gram';
 
-type ItemKind = 'vocab' | 'correction';
+export type ItemKind = 'vocab' | 'correction';
 
 type CategoryCounters = { readonly n: number; readonly ok: number };
 
