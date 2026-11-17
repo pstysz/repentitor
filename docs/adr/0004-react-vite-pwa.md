@@ -48,7 +48,7 @@ Draw charts as own SVG, as the legacy app does.
 - Negative: own SVG charts cost more effort than a library.
 - Negative: answers queued offline live only in the browser storage of the device until they sync.
 - Negative: Safari deletes all script-writable storage of a site after 7 days of Safari use without interaction with the site. A web app added to the Home Screen has its own day counter.
-- Negative: sign-out clears the local cache, and with it the queued writes. See the [offline cache](../superpowers/specs/stage-3-data.md#offline-cache) of the Data stage spec.
+- Negative: sign-out clears the persistent cache, which deletes pending writes along with cached documents. See the [offline cache](../superpowers/specs/stage-3-data.md#offline-cache) of the Data stage spec.
 - Follow-up: the app shows the count of unsynced answers.
 - Follow-up: sign-out with pending writes warns first.
 - Follow-up: the app requests persistent storage through the Storage API.
@@ -57,3 +57,4 @@ Draw charts as own SVG, as the legacy app does.
 ## Sources
 - https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/ (7-day deletion of script-writable storage, own counter for Home Screen web apps)
 - https://webkit.org/blog/14403/updates-to-storage-policy/ (Storage API from Safari 17.0, persistence granted by heuristics such as Home Screen use)
+- https://firebase.google.com/docs/reference/js/firestore_.md#clearindexeddbpersistence (clearing the persistent storage includes pending writes)

@@ -36,8 +36,8 @@ The script never uses a key file.
 - Model features need a connection.
 - Accessibility basics: keyboard use, labels and contrast.
 - Availability is best effort. There is no on-call.
-- Server data loss is at most one day of progress, the recovery point in [ADR 0007](adr/0007-data-model.md#bounds).
-- Answers queued on a device stay until they sync. The device risks are in [ADR 0004](adr/0004-react-vite-pwa.md#consequences).
+- Server data loss is at most one day of progress within the backup retention. The recovery points are in [ADR 0007](adr/0007-data-model.md#bounds).
+- Answers queued on a device have no loss bound until they sync. The risks are in [ADR 0004](adr/0004-react-vite-pwa.md#consequences).
 - Where each kind of data is stored and processed is set out in ADR 0011.
 - The design capacity and the budgets are in [ADR 0008](adr/0008-claude-api-cost-guards.md).
 
@@ -140,7 +140,7 @@ Pull adapters fetch on a schedule. Push adapters receive a file or text.
 Only the Google Docs adapter ships in the first version.
 Word upload and pasted text become new adapters with no pipeline change.
 Splitting is a strategy per source. The first one uses the headings `# Lesson N` and `# HOMEWORK N`.
-An account has one source.
+An account has at most one source.
 A Doc without those headings fails sync, as [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#decision) sets out.
 
 ### Sync runs

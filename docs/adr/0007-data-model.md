@@ -139,16 +139,16 @@ The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms
 | `platform/admin/reports/{uid}_{reportId}` and `platform/admin/syncFailures/{uid}` | functions |
 | `auditLog/{id}` | functions |
 
-`accounts/{uid}` holds what every account has: settings, push tokens and consents, also for a spare admin account without learning data.
+`accounts/{uid}` holds the settings, push tokens and consents of the account.
 `learners/{uid}` holds the training data, and its presence marks a learner.
 Background functions and the [deletion](0011-privacy-and-data-rights.md#deletion) of ADR 0011 check it.
-The app listens only to the account document, so changes of the learner document, such as the report counters, do not fire it. See [Delta loading](../superpowers/specs/stage-3-data.md#delta-loading).
+Of the two root documents, the app listens only to the account document, so changes of the learner document, such as the report counters, do not fire it. See [Delta loading](../superpowers/specs/stage-3-data.md#delta-loading).
 
 Month documents, the entry field `hard` and per-lesson progress replace the legacy day, hard and entry documents.
 
 ### Invariants
 - The uid keys and their rule check are in [ADR 0006](0006-auth-open-signup-and-admin.md#decision).
-- An account has one source. One Doc links to one account, as the [link invariants](0009-google-doc-access.md#link-invariants) of ADR 0009 set out.
+- An account has at most one source. One Doc links to one account, as the [link invariants](0009-google-doc-access.md#link-invariants) of ADR 0009 set out.
 - A learner writes only learner fields: settings, push tokens, the profile, the report counters and own learning data.
 - Own learning data is review state, the review log, own words, stats, `schemaVersion` and `updatedAt`.
 - A learner never writes `consents` or `levelSuggestion`. It may only remove an `explanations` entry, with its word.
