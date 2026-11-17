@@ -5,13 +5,15 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
 
 ## People and accounts
 
-- **Learner**: a person who signs up and practises English. The role is in [Roles](architecture.md#roles).
+- **Learner**: a person who signs up and practises English. The role is in [Roles](architecture.md#roles). The `learners/{uid}` document holds the learner's training data.
   Avoid: student, user, owner.
-- **Student**: the `students/{uid}` document of a learner. Never the person.
-- **Account**: one sign-in identity with one `uid`.
-  Avoid: user for the `users/{uid}` document.
-- **Owner**: the project owner, who runs the Google Cloud project and decides the product. Never the learner.
-- **Admin**: an account with the `admin` claim. The operator is the person who holds it.
+- **Account**: one sign-in identity with one `uid`. The `accounts/{uid}` document holds the account's settings and consents.
+  Avoid: user for the `accounts/{uid}` document.
+- **Operator**: the person who runs the service: the Google Cloud project, its bill and the product.
+  Avoid: owner for this role.
+- **Owner**: the owner of the repository, who approves its changes. The same person holds the operator role.
+  Avoid: operator for this role.
+- **Admin**: an account with the `admin` claim. The operator holds it.
 - **Tutor**: the teacher who writes the lesson notes. The app has no tutor role.
   Avoid: author.
 
@@ -35,12 +37,21 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
 
 ## Progress
 
-- **Review state**: the spaced repetition state of one item, exercise or own word.
+- **Entry**: one item, exercise or own word that has a review state. Its key identifies it in progress, the review log and reports.
+- **Own word**: a word or phrase the learner adds outside the lessons.
+  Avoid: item.
+- **Hard entry**: an entry marked hard. It comes back within 7 days. The rules are in [ADR 0012](adr/0012-repetition-algorithm.md).
+  Avoid: hard item, and Hard, which is a rating.
+- **Review state**: the spaced repetition state of one entry.
   Avoid: SRS record.
 - **Review log**: the record of every answer, kept for later weight training. See [ADR 0012](adr/0012-repetition-algorithm.md#review-log).
   Avoid: history, which legacy uses for the last 8 answers of one entry.
 - **Rating**: the FSRS grade that an answer outcome maps to. See [ADR 0012](adr/0012-repetition-algorithm.md#rating).
   Avoid: grade, score.
+
+## Service
+
+- **Service state**: the platform-wide mode `normal`, `maintenance` or `hardStop` that the budget handler and admin set. See [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state).
 
 ## Work
 

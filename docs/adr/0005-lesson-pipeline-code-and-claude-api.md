@@ -39,7 +39,9 @@ The input is a versioned prompt, the learner profile, the section text and the p
 The previous JSON keeps item ids stable.
 Output is schema-validated before any write.
 The first import is limited by the import cap in ADR 0008.
-A model split marks boundaries when headings are missing and is stored for reuse.
+Sections need the headings `# Lesson N` and `# HOMEWORK N`.
+A Doc without them fails sync with a message that names them.
+Onboarding shows a Doc template with them. The first version has no model split.
 Profile changes do not regenerate existing lessons. The section hash covers only the source text.
 The model for each task class is set in ADR 0008.
 

@@ -121,16 +121,16 @@ The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms
 
 | Path | Written by |
 |---|---|
-| `users/{uid}` | learner. Functions write `consents` and remove rejected push tokens |
-| `students/{uid}` | learner. Functions write `levelSuggestion`. The writers of the report counters are in [Report cap](0008-claude-api-cost-guards.md#report-cap) of ADR 0008 |
-| `students/{uid}/sources/{sourceId}` | functions |
-| `students/{uid}/lessons/{lessonId}` | functions |
-| `students/{uid}/progress/{lessonId}` | learner, field paths only |
-| `students/{uid}/words/{pageId}` | learner, field paths only. Functions write `explanations`, which are content |
-| `students/{uid}/stats/{YYYY-MM}` | learner, increments |
-| `students/{uid}/stats/summary` | learner, last write wins |
-| `students/{uid}/reviewLog/{YYYY-MM-DD}` | learner, field paths only. The [review log of ADR 0012](0012-repetition-algorithm.md#review-log) |
-| `students/{uid}/reports/r{reportSeq}` | learner creates, functions update |
+| `accounts/{uid}` | learner. Functions write `consents` and remove rejected push tokens |
+| `learners/{uid}` | learner. Functions write `levelSuggestion`. The writers of the report counters are in [Report cap](0008-claude-api-cost-guards.md#report-cap) of ADR 0008 |
+| `learners/{uid}/sources/{sourceId}` | functions |
+| `learners/{uid}/lessons/{lessonId}` | functions |
+| `learners/{uid}/progress/{lessonId}` | learner, field paths only |
+| `learners/{uid}/words/{pageId}` | learner, field paths only. Functions write `explanations`, which are content |
+| `learners/{uid}/stats/{YYYY-MM}` | learner, increments |
+| `learners/{uid}/stats/summary` | learner, last write wins |
+| `learners/{uid}/reviewLog/{YYYY-MM-DD}` | learner, field paths only. The [review log of ADR 0012](0012-repetition-algorithm.md#review-log) |
+| `learners/{uid}/reports/r{reportSeq}` | learner creates, functions update |
 | `docLinks/{sha256(docId)}` | functions, in a transaction |
 | `usage/{uid}` and `usage/{uid}/months/{YYYY-MM}` | functions |
 | `platform/config` | functions. The budget handler raises `serviceState`. Other changes go only through admin functions |
@@ -139,14 +139,20 @@ The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms
 | `platform/admin/reports/{uid}_{reportId}` and `platform/admin/syncFailures/{uid}` | functions |
 | `auditLog/{id}` | functions |
 
+`accounts/{uid}` holds the settings, push tokens and consents of the account.
+`learners/{uid}` holds the training data, and its presence marks a learner.
+Background functions and the [deletion](0011-privacy-and-data-rights.md#deletion) of ADR 0011 check it.
+Of the two root documents, the app listens only to the account document, so changes of the learner document, such as the report counters, do not fire it. See [Delta loading](../superpowers/specs/stage-3-data.md#delta-loading).
+
 Month documents, the entry field `hard` and per-lesson progress replace the legacy day, hard and entry documents.
 
 ### Invariants
 - The uid keys and their rule check are in [ADR 0006](0006-auth-open-signup-and-admin.md#decision).
+- An account has at most one source. One Doc links to one account, as the [link invariants](0009-google-doc-access.md#link-invariants) of ADR 0009 set out.
 - A learner writes only learner fields: settings, push tokens, the profile, the report counters and own learning data.
 - Own learning data is review state, the review log, own words, stats, `schemaVersion` and `updatedAt`.
 - A learner never writes `consents` or `levelSuggestion`. It may only remove an `explanations` entry, with its word.
-- Learners read their own `users/{uid}`, `students/{uid}` tree and `usage/{uid}`, and `platform/config`.
+- Learners read their own `accounts/{uid}`, `learners/{uid}` tree and `usage/{uid}`, and `platform/config`.
 - Only the `admin` claim reads the rest of `platform/*` and `auditLog`. No client reads `docLinks`.
 - The admin panel reads `platform/*`, `auditLog` and single documents by path, never learner collections.
 - `levelSuggestion` never overwrites the learner's own level. Consent entries follow the [consent record](0011-privacy-and-data-rights.md#consent-record) of ADR 0011.
@@ -159,7 +165,7 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 - Progress documents, word pages, stats months, review log days and the summary carry `schemaVersion`, as lessons do.
 - A write must not lower `schemaVersion`. Rules require the new value to be at least the stored value.
 - Rules accept the current and the previous `schemaVersion`, so an offline client on an old build still syncs.
-- Day keys `YYYY-MM-DD` use the account timezone `users/{uid}.timezone`.
+- Day keys `YYYY-MM-DD` use the account timezone `accounts/{uid}.timezone`.
 - Usage keys use UTC, so a timezone change cannot reset a daily limit.
 - A restore merges a recovered copy into live data with `mergeProgress` in `packages/core`.
 - Per entry it keeps the later review. A day both copies hold is taken whole from the copy with the larger `n`, and from the live copy on a tie. Review log records merge as a union.

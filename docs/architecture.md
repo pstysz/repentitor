@@ -36,7 +36,8 @@ The script never uses a key file.
 - Model features need a connection.
 - Accessibility basics: keyboard use, labels and contrast.
 - Availability is best effort. There is no on-call.
-- Data loss tolerance is at most one day of progress.
+- Server data loss is at most one day of progress within the backup retention. The recovery points are in [ADR 0007](adr/0007-data-model.md#bounds).
+- Answers queued on a device have no loss bound until they sync. The risks are in [ADR 0004](adr/0004-react-vite-pwa.md#consequences).
 - Where each kind of data is stored and processed is set out in ADR 0011.
 - The design capacity and the budgets are in [ADR 0008](adr/0008-claude-api-cost-guards.md).
 
@@ -108,7 +109,8 @@ C4Container
 
 ## Stack
 
-This is the only list of technologies in the repo. Add nothing outside it.
+This is the only list of product technologies in the repo. Add nothing outside it.
+Agent and local tools are in [Tooling](../AGENTS.md#tooling) of `AGENTS.md`.
 Each library is installed in the stage that first uses it.
 The versions of Node, TypeScript and the core libraries are in [parameters.md](parameters.md#models-and-versions).
 
@@ -120,9 +122,6 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 - Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
-- Agent tooling: superpowers, code-review, Impeccable, ponytail.
-- Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
-  Claude Code 2.1.281 or newer, because `.claude/settings.json` uses the `attribution` key.
 - Picked in stage "App MVP" after the mockups: the styling, router, accessible primitives and message catalog libraries.
 - Not added: date library, Turborepo, MSW. [ADR 0004](adr/0004-react-vite-pwa.md#decision) leaves out the state and chart libraries.
 
@@ -141,8 +140,8 @@ Pull adapters fetch on a schedule. Push adapters receive a file or text.
 Only the Google Docs adapter ships in the first version.
 Word upload and pasted text become new adapters with no pipeline change.
 Splitting is a strategy per source. The first one uses the headings `# Lesson N` and `# HOMEWORK N`.
-Without those headings, the model split of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#decision) applies.
-A learner has one source in the first version. The data model allows more.
+An account has at most one source.
+A Doc without those headings fails sync, as [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#decision) sets out.
 
 ### Sync runs
 A run takes a lease on the source document in a transaction.
@@ -241,7 +240,7 @@ Every limit, budget, threshold, service state and model rule is in [ADR 0008](ad
 
 ## Error reports
 
-A learner reports a wrong exercise or a bug as a document in `students/{uid}/reports`.
+A learner reports a wrong exercise or a bug as a document in `learners/{uid}/reports`.
 A Firestore trigger applies a model patch to the learner's content.
 The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
 A report that needs code goes to an admin approval queue.
@@ -263,7 +262,11 @@ CI fails when a catalog lacks a key of `en` or a message does not parse.
 Dates and numbers use the browser's `Intl` formatting.
 The UI language follows the browser, and the account settings override it.
 Catalogs are not uploaded at runtime, because translations must pass review and CI.
+
+### Content languages
+
 Explanations use the profile's native language, which can be any language the model supports.
+Lesson fields with text in the learner's native language are named `native`, never after one language.
 The target language is English only.
 
 ## Observability
@@ -296,9 +299,8 @@ Pull requests squash-merge with Conventional Commit titles, which commitlint che
 release-please writes the changelog and tags one version for the whole repository.
 release-please opens its PRs with a GitHub App token, because PRs created with `GITHUB_TOKEN` trigger no CI run.
 gitleaks and commitlint run locally and in CI. Dependabot groups updates monthly, one group per ecosystem.
-The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
 The coding standard for `packages/**`, `functions/**`, `tools/**` and `test/**` is in [.claude/rules/code.md](../.claude/rules/code.md).
-The development workflow and its rules live in [AGENTS.md](../AGENTS.md) and the `commit-changes` skill in `.claude/skills/`.
+The development workflow and its rules live in [AGENTS.md](../AGENTS.md) and the workflow skills in `.claude/skills/`.
 Code is under the MIT license.
 
 ### Tests
