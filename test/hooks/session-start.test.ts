@@ -29,7 +29,16 @@ describe('session-start hook', { timeout: 20_000 }, () => {
     spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/o/r.git'], { cwd: repo, env });
     await writeFile(
       join(bin, 'gh'),
-      '#!/bin/sh\n[ "$1" = auth ] && exit 1\n[ "$1 $2" = "issue list" ] || exit 1\n[ -n "$FAKE_GH_FAIL" ] && exit 1\ncat "$FAKE_GH_ISSUES"\n',
+      [
+        '#!/bin/sh',
+        'case "$*" in',
+        "  'issue list -R o/r --state open --limit 200 --json number,title,milestone')",
+        '    [ -n "$FAKE_GH_FAIL" ] && exit 1',
+        '    cat "$FAKE_GH_ISSUES" ;;',
+        '  *) exit 1 ;;',
+        'esac',
+        '',
+      ].join('\n'),
     );
     await chmod(join(bin, 'gh'), 0o755);
   });
@@ -57,7 +66,7 @@ describe('session-start hook', { timeout: 20_000 }, () => {
       });
       child.on('close', () => done(out));
     });
-    const start = stdout.search(/^(Open stages|Current stage)/m);
+    const start = stdout.search(/^Open stages/m);
     return start === -1 ? stdout : stdout.slice(start);
   }
 
@@ -91,6 +100,6 @@ describe('session-start hook', { timeout: 20_000 }, () => {
   });
 
   it('says GitHub could not be read when gh fails', async () => {
-    expect(await runHook([], true)).toBe('Current stage: GitHub could not be read. Run `gh issue list` for the open work.\n');
+    expect(await runHook([], true)).toBe('Open stages: GitHub could not be read. Run `gh issue list` for the open work.\n');
   });
 });
