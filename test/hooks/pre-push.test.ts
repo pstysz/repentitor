@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { itGitleaks, makeRepo, plumbCommit, removeRepos, type TestRepo } from './helpers.ts';
+import { itGitleaks, makeRepo, plumbCommit, removeRepos, scripts, type TestRepo } from './helpers.ts';
 
 describe('pre-push hook', { timeout: 20_000 }, () => {
   let repo: TestRepo;
@@ -55,6 +55,22 @@ describe('pre-push hook', { timeout: 20_000 }, () => {
 
   itGitleaks('allows a branch delete', async () => {
     expect((await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x')).code).toBe(0);
+    const result = await repo.git('push', 'origin', ':refs/heads/feat/x');
+    expect(result.code).toBe(0);
+  });
+
+  itGitleaks('blocks a push when npm run check fails', async () => {
+    await repo.stage('package.json', scripts({ check: 'exit 1' }));
+    expect((await repo.git('commit', '-q', '-m', 'chore: break check')).code).toBe(0);
+    const result = await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('npm run check failed');
+  });
+
+  itGitleaks('allows a branch delete when npm run check fails', async () => {
+    expect((await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x')).code).toBe(0);
+    await repo.stage('package.json', scripts({ check: 'exit 1' }));
+    expect((await repo.git('commit', '-q', '-m', 'chore: break check')).code).toBe(0);
     const result = await repo.git('push', 'origin', ':refs/heads/feat/x');
     expect(result.code).toBe(0);
   });

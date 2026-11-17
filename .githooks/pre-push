@@ -9,11 +9,13 @@ cfg=".gitleaks.toml"
 priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
 [ -f "$priv" ] && cfg="$priv"
 
+pushed=
 while read -r _lref lsha rref rsha; do
   if [ "$rref" = "refs/heads/main" ]; then
     fail "push to main is blocked, open a pull request"
   fi
   [ "$lsha" = "$zero" ] && continue
+  pushed=1
   command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
   if [ "$rsha" = "$zero" ] || ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
     scope=--remotes
@@ -29,4 +31,9 @@ while read -r _lref lsha rref rsha; do
     | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config "$cfg" \
     || fail "gitleaks found a secret or an AI attribution in a pushed commit message"
 done
+
+if [ -n "$pushed" ]; then
+  echo "pre-push: running npm run check"
+  npm run --if-present check || fail "npm run check failed"
+fi
 exit 0

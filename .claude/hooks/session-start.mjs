@@ -1,9 +1,11 @@
 // SessionStart: prints the branch, the current stage milestone with its open issues and .claude/lessons.md.
-// Warns when the git hooks are not active, when the git author email is not a GitHub noreply
-// address and when gitleaks is missing. Always exits 0, so a failed check never blocks a session.
+// Warns when the git hooks path is not the main checkout .githooks, when node_modules is older than
+// package-lock.json, when the main checkout has uncommitted harness changes, when the git author email
+// is not a GitHub noreply address and when gitleaks is missing. Always exits 0, so a failed check never
+// blocks a session.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 /** @typedef {{ title: string, html_url: string }} Milestone */
 /** @typedef {{ number: number, title: string }} Issue */
@@ -70,10 +72,26 @@ try {
   if (!root) throw new Error('not a git repository');
   lines.push(`Branch: ${git('branch', '--show-current') || 'detached HEAD'}`);
 
+  const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+  const main = commonDir ? dirname(commonDir) : root;
+  const expectedHooks = join(main, '.githooks');
   const hooksPath = git('config', '--get', 'core.hooksPath');
-  if (hooksPath !== '.githooks') {
+  if (hooksPath !== expectedHooks) {
     lines.push(
-      `Warning: git core.hooksPath is "${hooksPath || 'unset'}", not ".githooks", so the commit hooks do not run. Run \`npm install\` to set it.`,
+      `Warning: git core.hooksPath is "${hooksPath || 'unset'}", not "${expectedHooks}". Run \`npm install\` in the main checkout ${main} to set it.`,
+    );
+  }
+
+  const lock = statSync(join(root, 'package-lock.json'), { throwIfNoEntry: false });
+  const installed = statSync(join(root, 'node_modules/.package-lock.json'), { throwIfNoEntry: false });
+  if (lock && (!installed || lock.mtimeMs > installed.mtimeMs)) {
+    lines.push('Warning: node_modules is missing or older than package-lock.json. Run `npm ci`.');
+  }
+
+  const harness = git('-C', main, 'status', '--porcelain', '--', '.claude', '.githooks');
+  if (harness) {
+    lines.push(
+      `Warning: the main checkout ${main} has ${harness.split('\n').length} uncommitted change(s) under .claude/ or .githooks/. Hooks and settings load from the main checkout.`,
     );
   }
 

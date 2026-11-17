@@ -1,8 +1,10 @@
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { itGitleaks, makeRepo, removeRepos, type TestRepo } from './helpers.ts';
+import { itGitleaks, makeRepo, removeRepos, scripts, sh, type TestRepo } from './helpers.ts';
 
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const personalAddress = ['jan', 'gmail.com'].join('@');
 const sshRemote = `${['git', 'github.com'].join('@')}:owner/repo.git`;
 
@@ -98,17 +100,32 @@ describe('pre-commit hook', { timeout: 20_000 }, () => {
     expect(result.stderr).toContain('is not a users.noreply.github.com address');
   });
 
-  itGitleaks('skips npm run check for a docs-only commit', async () => {
-    await repo.stage('docs/a.md');
-    const result = await repo.git('commit', '-m', 'docs: add a');
-    expect(result.code).toBe(0);
-    expect(result.stderr + result.stdout).toContain('npm run check skipped');
+  itGitleaks('blocks a commit when npm run lint fails', async () => {
+    await repo.stage('package.json', scripts({ lint: 'exit 1' }));
+    const result = await repo.git('commit', '-m', 'chore: break lint');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('npm run lint failed');
   });
 
-  itGitleaks('runs npm run check when a path under test/ is staged', async () => {
-    await repo.stage('test/a.ts');
-    const result = await repo.git('commit', '-m', 'test: add a');
+  itGitleaks('blocks a docs-only commit when npm run docs:links fails', async () => {
+    await writeFile(join(repo.dir, 'package.json'), scripts({ 'docs:links': 'exit 1' }));
+    await repo.stage('docs/a.md');
+    const result = await repo.git('commit', '-m', 'docs: add a');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('npm run docs:links failed');
+  });
+
+  itGitleaks('does not run npm run check on a commit', async () => {
+    await repo.stage('package.json', scripts({ check: 'exit 1' }));
+    const result = await repo.git('commit', '-m', 'chore: break check');
     expect(result.code).toBe(0);
-    expect(result.stderr + result.stdout).toContain('running npm run check');
+  });
+
+  it('prepare sets the hooks path to the main checkout from a worktree', async () => {
+    const prepare = (JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { scripts: { prepare: string } }).scripts.prepare;
+    const key = ['core', 'hooksPath'].join('.');
+    await repo.git('config', key, '.githooks');
+    expect((await sh(repo.dir, prepare)).code).toBe(0);
+    expect((await repo.git('config', '--get', key)).stdout.trim()).toBe(join(repo.mainDir, '.githooks'));
   });
 });

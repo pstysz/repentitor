@@ -25,11 +25,13 @@ export type TestRepo = {
 
 const hasGitleaks = spawnSync('gitleaks', ['version']).status === 0;
 
-if (!hasGitleaks) {
+const skipGitleaks = !hasGitleaks && !process.env.CI;
+
+if (skipGitleaks) {
   console.warn('gitleaks is not on PATH, tests that need it are skipped');
 }
 
-export const itGitleaks: typeof it = it.skipIf(!hasGitleaks) as typeof it;
+export const itGitleaks: typeof it = it.skipIf(skipGitleaks) as typeof it;
 
 const bases: string[] = [];
 
@@ -37,20 +39,28 @@ export async function removeRepos(): Promise<void> {
   await Promise.all(bases.splice(0).map((base) => rm(base, { recursive: true, force: true })));
 }
 
-function runner(cwd: string): GitRunner {
+function runner(cwd: string, file = 'git'): GitRunner {
   // A hook of this repository runs the tests with GIT_DIR and GIT_INDEX_FILE set, so drop every GIT_ variable.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   env.GIT_CONFIG_GLOBAL = '/dev/null';
   env.GIT_CONFIG_NOSYSTEM = '1';
   return async (...args) => {
     try {
-      const { stdout, stderr } = await run('git', args, { cwd, env });
+      const { stdout, stderr } = await run(file, args, { cwd, env });
       return { code: 0, stdout, stderr };
     } catch (error) {
       const e = error as { code?: number | string; stdout?: string; stderr?: string };
       return { code: typeof e.code === 'number' ? e.code : 1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
     }
   };
+}
+
+export function scripts(overrides: Record<string, string> = {}): string {
+  return `${JSON.stringify({ scripts: { lint: 'node -e 0', 'docs:links': 'node -e 0', check: 'node -e 0', ...overrides } })}\n`;
+}
+
+export function sh(cwd: string, script: string): Promise<GitResult> {
+  return runner(cwd, 'sh')('-c', script);
 }
 
 async function ok(result: Promise<GitResult>): Promise<void> {
@@ -89,7 +99,7 @@ export async function makeRepo(): Promise<TestRepo> {
 
   await copyFile(join(root, '.gitleaks.toml'), join(mainDir, '.gitleaks.toml'));
   await copyFile(join(root, 'commitlint.config.cjs'), join(mainDir, 'commitlint.config.cjs'));
-  await writeFile(join(mainDir, 'package.json'), '{"scripts":{"check":"node -e 0"}}\n');
+  await writeFile(join(mainDir, 'package.json'), scripts());
   await ok(mainGit('add', '.gitleaks.toml', 'commitlint.config.cjs', 'package.json'));
   await ok(mainGit('commit', '-q', '-m', 'chore: init'));
 
