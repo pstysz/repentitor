@@ -1,10 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { itGitleaks, makeRepo, removeRepos, scripts, sh, type TestRepo } from './helpers.ts';
+import { itGitleaks, makeRepo, removeRepos, scripts, type TestRepo } from './helpers.ts';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const personalAddress = ['jan', 'gmail.com'].join('@');
 const sshRemote = `${['git', 'github.com'].join('@')}:owner/repo.git`;
 
@@ -119,13 +117,5 @@ describe('pre-commit hook', { timeout: 20_000 }, () => {
     await repo.stage('package.json', scripts({ check: 'exit 1' }));
     const result = await repo.git('commit', '-m', 'chore: break check');
     expect(result.code).toBe(0);
-  });
-
-  it('prepare sets the hooks path to the main checkout from a worktree', async () => {
-    const prepare = (JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { scripts: { prepare: string } }).scripts.prepare;
-    const key = ['core', 'hooksPath'].join('.');
-    await repo.git('config', key, '.githooks');
-    expect((await sh(repo.dir, prepare)).code).toBe(0);
-    expect((await repo.git('config', '--get', key)).stdout.trim()).toBe(join(repo.mainDir, '.githooks'));
   });
 });

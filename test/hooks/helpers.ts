@@ -39,14 +39,14 @@ export async function removeRepos(): Promise<void> {
   await Promise.all(bases.splice(0).map((base) => rm(base, { recursive: true, force: true })));
 }
 
-function runner(cwd: string, file = 'git'): GitRunner {
+function runner(cwd: string): GitRunner {
   // A hook of this repository runs the tests with GIT_DIR and GIT_INDEX_FILE set, so drop every GIT_ variable.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   env.GIT_CONFIG_GLOBAL = '/dev/null';
   env.GIT_CONFIG_NOSYSTEM = '1';
   return async (...args) => {
     try {
-      const { stdout, stderr } = await run(file, args, { cwd, env });
+      const { stdout, stderr } = await run('git', args, { cwd, env });
       return { code: 0, stdout, stderr };
     } catch (error) {
       const e = error as { code?: number | string; stdout?: string; stderr?: string };
@@ -57,10 +57,6 @@ function runner(cwd: string, file = 'git'): GitRunner {
 
 export function scripts(overrides: Record<string, string> = {}): string {
   return `${JSON.stringify({ scripts: { lint: 'node -e 0', 'docs:links': 'node -e 0', check: 'node -e 0', ...overrides } })}\n`;
-}
-
-export function sh(cwd: string, script: string): Promise<GitResult> {
-  return runner(cwd, 'sh')('-c', script);
 }
 
 async function ok(result: Promise<GitResult>): Promise<void> {
