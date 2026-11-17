@@ -57,3 +57,5 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
 
 - **Stage**: one step of the work plan in [roadmap.md](roadmap.md).
   Avoid: phase, sprint.
+- **Release**: a set of stages that ends in a change for its learners. See [Releases](roadmap.md#releases).
+  Avoid: release for a version that release-please tags. Call that a version.

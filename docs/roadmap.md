@@ -86,6 +86,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: a learner signs up, onboards and trains on seeded content in the PWA.
 - Scope:
   - Sign-up, onboarding, profile, `en` and `pl` UI, lessons, training and progress.
+  - Lesson search and the level 1 hint.
   - Identity Platform with Google sign-in.
   - The blocking sign-up function of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision), with registration closed.
   - The `tools/` script of ADR 0006 that sets the `admin` claim on the operator's account.
@@ -135,7 +136,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 - Goal: the remaining learner tools of the legacy app.
 - Scope:
-  - My words, hard entries, progress charts, export, settings and the report form.
+  - My words, hard entries, progress charts, export, the Anki export, settings and the report form.
   - Push reminders in the learner's timezone.
 - Exit criteria: component tests check each tool against its behaviour in [legacy-app.md](legacy-app.md).
   The export holds every collection of the account.
@@ -148,7 +149,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Scope:
   - The Doc link flow of ADR 0009, with the steps in the [Claude integration stage spec](specs/claude-integration.md#doc-link).
   - The Doc link proof of the [ADR 0009 follow-up](adr/0009-google-doc-access.md#consequences), also on a Doc whose editors cannot share.
-  - Interactive features: level 2 hints, "ask Claude", sentence grading and word suggestions.
+  - Interactive features: level 2 hints, "ask Claude", sentence grading, word suggestions, "Explain differently" and new sentences with hard entries.
     Each has a zod schema and golden tests, as in the "Lesson pipeline" stage.
   - The level suggestion.
   - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](specs/claude-integration.md#cost-guard).
@@ -168,6 +169,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.
   - A check of what the Docs API returns after the share with `doc-sync` is revoked.
+  - The sync view and the sync status in the side menu.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
   A test raises the silent failure alert for each of its three cases.
   The Docs API response to a revoked share is recorded, and that response raises the alert.
@@ -279,6 +281,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The reports trigger and the approval queue for reports that need a code fix, per [Error reports](architecture.md#error-reports).
   - The daily retry of reports held over a limit, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
   - Until the admin panel exists in the "Platform" stage, the admin approves or rejects a queued report with a `tools/` script.
+  - The report answers indicator and the learner's report list with outcomes.
 - Exit criteria: a content report gets a patch, and a code-fix report lands in the approval queue.
   The `tools/` script approves and rejects a queued report.
   A report over a limit stays open as `limited`, and the daily retry patches it once the limit allows.

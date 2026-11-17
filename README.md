@@ -9,3 +9,4 @@ Progress is tracked in the [milestones](https://github.com/pstysz/repentitor/mil
 
 ## Docs
 The rules, the development process and the list of docs are in [AGENTS.md](AGENTS.md).
+The learners, the problem, the measures and the scope are in [docs/product.md](docs/product.md).
