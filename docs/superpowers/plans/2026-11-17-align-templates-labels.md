@@ -24,7 +24,7 @@ Issue #63. Owns `.github/**`, `vitest.config.ts` and the repository labels.
 - [x] `pr.yml`: scan the title and the body in one `gitleaks stdin` call. Drop `pull-requests: read`.
 - [x] `ci.yml`: drop `fetch-depth: 0` in `check`. `secrets` keeps it.
 - [x] `audit.yml`: `contents: read` at workflow level, `issues: write` plus `contents: read` at job level.
-- [x] Path check: `.github/scripts/check-pr-paths.sh` reads paths on stdin. It fails when harness paths (`.claude/`, `.githooks/`) meet product paths (`packages/`, `app/`, `functions/`). A PR-only job runs it on `git diff --name-only HEAD^1 HEAD` with `fetch-depth: 2`. Tests in `test/ci/`.
+- [x] Path check: moved to #61 by the owner on 2026-11-17. A product PR with a `.claude/lessons.md` entry would fail it until #61 removes that file.
 - [x] `vitest.config.ts`: coverage `include: ['packages/core/src/**']`, thresholds statements 99, branches 97, functions 100, lines 100.
 - [x] Labels: create `app` and `functions`. Relabel #33 from `enhancement` to `ci`.
 - [ ] After the merge: delete `enhancement` and `javascript`.
