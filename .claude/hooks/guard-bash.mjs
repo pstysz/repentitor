@@ -1,26 +1,20 @@
 // PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
-// It denies commands that would skip the git hooks: git commit -n in any flag cluster,
-// --no-verify and its abbreviations, and any change of the hooks path key.
-// It asks the owner before a command that names the .claude directory itself or a guard file: .githooks,
-// .gitleaks.toml, .claude/settings, .claude/hooks, .claude/marketplace or commitlint.config.
-// The scan is static text, so deliberate obfuscation can pass. eval, aliases, shell functions and variables that hold paths are not followed. The owner prompt stays the main control.
+// It only denies, and only five things: --no-verify and its abbreviations anywhere in the text,
+// git commit -n and git push -f in any short flag cluster, a word that names the hooks path key outside a read,
+// and a git config call that removes or renames the core section.
+// A read is a git config read form, or grep, rg and git grep without an output redirection.
+// It also denies quoted shell code nested too deeply to inspect.
+// The scan is static text, so deliberate obfuscation can pass. eval, aliases, shell functions and variables are not followed.
 // Any error exits 2, which blocks the call.
 import { readFileSync } from 'node:fs';
-import { posix } from 'node:path';
 
-/** @typedef {{ decision: 'deny' | 'ask', reason: string }} Decision */
 /** @typedef {{ single: string | undefined, double: string | undefined, escaped: string | undefined, plain: string | undefined }} Piece */
-/** @typedef {{ at: number, text: string }} Substitution */
-/** @typedef {{ segments: string[][], substitutions: Substitution[], globbing: Set<string>, expanding: Set<string>, splitting: Set<string> }} Words */
-/** @typedef {{ token: string | null, glob: boolean, expands: boolean, splits: boolean }} Word */
-/** @typedef {{ text: string, dirs: string[] }} NestedStep */
-/** @typedef {{ token: string, dirs: string[] }} PathStep */
-/** @typedef {{ nested: NestedStep[], paths: PathStep[], moves: string[] }} Steps */
+/** @typedef {{ segments: string[][], substitutions: string[] }} Words */
+/** @typedef {{ target: string, valued: string, optional: string }} ShortFlags */
 
 const maxDepth = 8;
-const protectedFile = /\.githooks|\.gitleaks\.toml|\.claude\/(settings|hooks|marketplace)\b|commitlint\.config/i;
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
-const pathHint = 'If the path is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
+const hooksPathKey = /hookspath/i;
 const globalOptionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--attr-source', '--config-env']);
 const longOptionsWithValue = [
   '--message',
@@ -38,11 +32,33 @@ const longOptionsWithValue = [
   '--git-dir',
   '--work-tree',
 ];
-const braceGroup = /\{([^{}]*,[^{}]*)\}/;
+/** @type {ShortFlags} */
+const commitSkip = { target: 'n', valued: 'mFCct', optional: 'Su' };
+/** @type {ShortFlags} */
+const pushForce = { target: 'f', valued: 'o', optional: '' };
+const configOptionsWithValue = new Set(['-f', '--file', '--blob', '--type']);
+const configWrites = new Set([
+  'set',
+  'unset',
+  'edit',
+  'rename-section',
+  'remove-section',
+  '--unset',
+  '--unset-all',
+  '--add',
+  '--replace-all',
+  '--rename-section',
+  '--remove-section',
+  '--edit',
+  '-e',
+]);
+const configReads = new Set(['get', 'list', '--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
+const sectionEdits = new Set([...configWrites].filter((name) => name.endsWith('-section')));
 const pieces = /'([^']*)'?|(")|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;|()]|(?<![<>])&(?!>))|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\()|(?<=[<>])&|&(?=>))+)/g;
 
 const parenScan = /'[^']*'?|"(?:\\[\s\S]|[^"\\])*"?|\\[\s\S]?|[()]|[^'"\\()]+/g;
 const backtickScan = /\\[\s\S]?|`|[^\\`]+/g;
+const nestedCode = /\s|\$\((?!\))|`/;
 
 /**
  * @param {Piece} piece
@@ -75,15 +91,14 @@ function substitutionEnd(text, from, opener) {
 /**
  * @param {string} command
  * @param {string} opener
- * @param {Substitution[]} substitutions
- * @param {number} at
+ * @param {string[]} substitutions
  * @returns {string}
  */
-function readSubstitution(command, opener, substitutions, at) {
+function readSubstitution(command, opener, substitutions) {
   const from = pieces.lastIndex;
   const end = substitutionEnd(command, from, opener);
   const inner = command.slice(from, end);
-  substitutions.push({ at, text: opener === '`' ? inner.replace(/\\([\\`$])/g, '$1') : inner });
+  substitutions.push(opener === '`' ? inner.replace(/\\([\\`$])/g, '$1') : inner);
   pieces.lastIndex = end + 1;
   return '$()';
 }
@@ -127,15 +142,12 @@ function readDouble(command) {
 
 /**
  * @param {Words} words
- * @param {Word} word
+ * @param {string | null} token
  * @param {string} [separator]
  */
-function closeWord(words, word, separator) {
+function closeWord(words, token, separator) {
   const current = words.segments.at(-1) ?? [];
-  if (word.token !== null) current.push(word.token);
-  if (word.glob && word.token !== null) words.globbing.add(word.token);
-  if (word.expands && word.token !== null) words.expanding.add(word.token);
-  if (word.splits && word.token !== null) words.splitting.add(word.token);
+  if (token !== null) current.push(token);
   if (separator !== undefined && current.length > 0) words.segments.push([]);
 }
 
@@ -143,21 +155,14 @@ function closeWord(words, word, separator) {
  * @param {string} command
  * @param {RegExpExecArray} match
  * @param {Words} words
- * @param {Word} word
- * @returns {Word}
+ * @param {string | null} token
+ * @returns {string}
  */
-function extendWord(command, match, words, word) {
+function extendWord(command, match, words, token) {
   const [, single, quote, escaped, opener, , , plain] = match;
-  const at = words.segments.length - 1;
   const double = quote === undefined ? undefined : readDouble(command);
-  const text = opener === undefined ? pieceText({ single, double, escaped, plain }) : readSubstitution(command, opener, words.substitutions, at);
-  const splits = opener !== undefined || (plain ?? '').includes('$');
-  return {
-    token: `${word.token ?? ''}${text}`,
-    glob: word.glob || /[*?[{]/.test(plain ?? ''),
-    expands: word.expands || splits || /[$`]/.test((double ?? '').replace(/\\[\s\S]/g, '')),
-    splits: word.splits || splits,
-  };
+  const text = opener === undefined ? pieceText({ single, double, escaped, plain }) : readSubstitution(command, opener, words.substitutions);
+  return `${token ?? ''}${text}`;
 }
 
 /**
@@ -166,64 +171,73 @@ function extendWord(command, match, words, word) {
  */
 function tokenize(command) {
   /** @type {Words} */
-  const words = { segments: [[]], substitutions: [], globbing: new Set(), expanding: new Set(), splitting: new Set() };
-  /** @type {Word} */
-  let word = { token: null, glob: false, expands: false, splits: false };
+  const words = { segments: [[]], substitutions: [] };
+  /** @type {string | null} */
+  let token = null;
   pieces.lastIndex = 0;
   for (let match = pieces.exec(command); match; match = pieces.exec(command)) {
     const [, , , escaped, , separator, space] = match;
     if (escaped === '\n') continue;
     if (separator === undefined && space === undefined) {
-      word = extendWord(command, match, words, word);
+      token = extendWord(command, match, words, token);
       continue;
     }
-    closeWord(words, word, separator);
-    word = { token: null, glob: false, expands: false, splits: false };
+    closeWord(words, token, separator);
+    token = null;
   }
-  closeWord(words, word);
+  closeWord(words, token);
   return words;
 }
 
 /**
  * @param {string[]} segment
  * @param {number} gitAt
+ * @returns {number}
+ */
+function subcommandAt(segment, gitAt) {
+  let i = gitAt + 1;
+  while (segment[i]?.startsWith('-')) i += globalOptionsWithValue.has(segment[i] ?? '') ? 2 : 1;
+  return i;
+}
+
+/**
+ * @param {string[]} segment
+ * @param {number} gitAt
+ * @param {string} name
  * @returns {string[] | null}
  */
-function commitArgs(segment, gitAt) {
-  let i = gitAt + 1;
-  let arg = segment[i];
-  while (arg?.startsWith('-')) {
-    i += globalOptionsWithValue.has(arg) ? 2 : 1;
-    arg = segment[i];
-  }
-  return arg === 'commit' ? segment.slice(i + 1) : null;
+function subcommandArgs(segment, gitAt, name) {
+  const at = subcommandAt(segment, gitAt);
+  return segment[at] === name ? segment.slice(at + 1) : null;
 }
 
 /**
  * @param {string} cluster
- * @returns {'n' | 'value' | 'none'}
+ * @param {ShortFlags} flags
+ * @returns {'target' | 'value' | 'none'}
  */
-function scanCluster(cluster) {
+function scanCluster(cluster, { target, valued, optional }) {
   for (let k = 0; k < cluster.length; k++) {
     const flag = cluster.charAt(k);
-    if (flag === 'n') return 'n';
-    if ('mFCct'.includes(flag)) return k === cluster.length - 1 ? 'value' : 'none';
-    if ('Su'.includes(flag)) return 'none';
+    if (flag === target) return 'target';
+    if (valued.includes(flag)) return k === cluster.length - 1 ? 'value' : 'none';
+    if (optional.includes(flag)) return 'none';
   }
   return 'none';
 }
 
 /**
  * @param {string[]} args
+ * @param {ShortFlags} flags
  * @returns {boolean}
  */
-function hasShortN(args) {
+function hasShort(args, flags) {
   for (let j = 0; j < args.length && args[j] !== '--'; j++) {
     const arg = args[j] ?? '';
     if (takesLongValue(arg)) j++;
     if (!/^-[^-]/.test(arg)) continue;
-    const found = scanCluster(arg.slice(1));
-    if (found === 'n') return true;
+    const found = scanCluster(arg.slice(1), flags);
+    if (found === 'target') return true;
     if (found === 'value') j++;
   }
   return false;
@@ -239,14 +253,6 @@ function isGit(token) {
 
 /**
  * @param {string} token
- * @returns {number}
- */
-function valueLetter(token) {
-  return /^-[^-]/.test(token) ? token.search(/[mFCctSu]/) : -1;
-}
-
-/**
- * @param {string} token
  * @returns {boolean}
  */
 function takesLongValue(token) {
@@ -254,266 +260,152 @@ function takesLongValue(token) {
 }
 
 /**
- * @param {string} token
- * @returns {'exempt' | 'checked' | null}
- */
-function nextValue(token) {
-  if (takesLongValue(token)) return 'exempt';
-  const at = valueLetter(token);
-  const letter = token.charAt(at);
-  if (at !== token.length - 1 || /[Su]/.test(letter)) return null;
-  return /[mFC]/.test(letter) ? 'exempt' : 'checked';
-}
-
-/**
- * @param {string} token
- * @returns {boolean}
- */
-function hasExemptValue(token) {
-  const dollar = token.indexOf('$');
-  const equals = token.indexOf('=');
-  if (token.startsWith('--')) return equals !== -1 && equals < dollar && takesLongValue(token.slice(0, equals));
-  const at = valueLetter(token);
-  return at !== -1 && at < dollar && 'mFC'.includes(token.charAt(at));
-}
-
-/**
  * @param {string[]} segment
- * @returns {boolean}
- */
-function feedsGit(segment) {
-  const xargsAt = segment.findIndex((token) => token === 'xargs' || token.endsWith('/xargs'));
-  return xargsAt !== -1 && segment.slice(xargsAt + 1).some(isGit);
-}
-
-/**
- * @param {string[]} segment
- * @param {Words} words
- * @returns {boolean}
- */
-function expandsGitArgument(segment, { expanding, splitting }) {
-  const gitAt = segment.findIndex(isGit);
-  for (let at = gitAt + 1; gitAt !== -1 && at < segment.length; at++) {
-    const token = segment[at] ?? '';
-    const value = nextValue(token);
-    if (splitting.has(token) || (expanding.has(token) && !hasExemptValue(token))) return true;
-    if (value === null) continue;
-    at++;
-    if ((value === 'checked' ? expanding : splitting).has(segment[at] ?? '')) return true;
-  }
-  return false;
-}
-
-/**
- * @param {string[]} segment
+ * @param {string} name
  * @param {(args: string[]) => boolean} test
  * @returns {boolean}
  */
-function commitWith(segment, test) {
+function gitWith(segment, name, test) {
   return segment.some((token, at) => {
     if (!isGit(token)) return false;
-    const args = commitArgs(segment, at);
+    const args = subcommandArgs(segment, at, name);
     return args !== null && test(args);
   });
 }
 
 /**
- * @param {string[]} segment
- * @param {number} gitAt
+ * @param {Set<string>} names
+ * @param {string} option
  * @returns {boolean}
  */
-function aliasAt(segment, gitAt) {
-  for (let at = gitAt + 1; segment[at]?.startsWith('-'); at++) {
-    const token = segment[at] ?? '';
-    const value = token === '-c' || token === '--config-env' ? (segment[at + 1] ?? '') : token.replace(/^--config-env=/, '');
-    if (value !== token && /^alias\./i.test(value)) return true;
-    if (globalOptionsWithValue.has(token)) at++;
+function namesOption(names, option) {
+  return names.has(option) || (/^--[^-]/.test(option) && [...names].some((name) => name.startsWith(option)));
+}
+
+/**
+ * @param {string} option
+ * @returns {boolean}
+ */
+function writesConfig(option) {
+  return namesOption(configWrites, option);
+}
+
+/**
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function editsCoreSection(args) {
+  return args.some((arg, at) => namesOption(sectionEdits, arg) && args.slice(at + 1).some((next) => /^core$/i.test(next)));
+}
+
+/**
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function readsConfig(args) {
+  let read = false;
+  let at = 0;
+  for (; at < args.length && args[at] !== '-' && args[at]?.startsWith('-'); at++) {
+    const arg = args[at] ?? '';
+    if (arg === '--') {
+      at++;
+      break;
+    }
+    if (configOptionsWithValue.has(arg)) at++;
+    else if (writesConfig(arg)) return false;
+    else read ||= configReads.has(arg);
   }
-  return false;
+  const positionals = args.slice(at);
+  const first = positionals[0] ?? '';
+  if (configWrites.has(first)) return false;
+  return read || configReads.has(first) || positionals.length === 1;
 }
 
 /**
  * @param {string[]} segment
  * @returns {boolean}
  */
-function definesAlias(segment) {
-  return segment.some((token, at) => isGit(token) && aliasAt(segment, at));
+function redirectsOutput(segment) {
+  return segment.some((token, at) => {
+    const target = /^[^>]*>>?\|?([\s\S]*)$/.exec(token)?.[1];
+    if (target === undefined) return false;
+    return !/^(\/dev\/null|&(\d+|-))$/.test(target || (segment[at + 1] ?? ''));
+  });
 }
 
 /**
  * @param {string[]} segment
- * @returns {string | undefined}
+ * @param {number} end
+ * @returns {boolean}
  */
-function directoryTarget(segment) {
-  const [first, second] = segment;
-  if (first === 'cd' || first === 'pushd') return segment.slice(1).find((token) => !token.startsWith('-'));
-  if ((first === 'builtin' || first === 'command') && second === 'cd') return segment.slice(2).find((token) => !token.startsWith('-'));
-  return undefined;
+function keyBefore(segment, end) {
+  return segment.slice(0, end).some((token) => hooksPathKey.test(token));
 }
 
 /**
- * @param {string[]} dirs
  * @param {string[]} segment
- * @returns {string | undefined}
- */
-function movedDirectory(dirs, segment) {
-  const target = directoryTarget(segment);
-  if (target === undefined) return undefined;
-  return posix.isAbsolute(target) ? target : posix.join(dirs.at(-1) ?? '.', target);
-}
-
-/**
- * @param {string} dir
  * @returns {boolean}
  */
-function insideHarness(dir) {
-  return posix
-    .normalize(dir)
-    .replace(/\.claude\/worktrees\/[^/]+/gi, '')
-    .split('/')
-    .some((part) => part.toLowerCase() === '.claude');
+function isRead(segment) {
+  const start = segment.findIndex((token) => !/^[A-Za-z_]\w*=/.test(token));
+  const command = segment[start] ?? '';
+  if (/^(.*\/)?(grep|rg)$/.test(command)) return !keyBefore(segment, start) && !redirectsOutput(segment);
+  if (!isGit(command)) return false;
+  const at = subcommandAt(segment, start);
+  if (keyBefore(segment, at)) return false;
+  if (segment[at] === 'grep') return !redirectsOutput(segment);
+  return segment[at] === 'config' && readsConfig(segment.slice(at + 1));
 }
 
 /**
- * @param {Words} words
- * @param {string[]} start
- * @returns {Steps}
- */
-function walk({ segments, substitutions }, start) {
-  /** @type {Steps} */
-  const steps = { nested: [], paths: [], moves: [] };
-  let dirs = start;
-  segments.forEach((segment, at) => {
-    const texts = [...segment.filter((token) => /\s/.test(token)), ...substitutions.filter((sub) => sub.at === at).map((sub) => sub.text)];
-    steps.nested.push(...texts.map((text) => ({ text, dirs })));
-    steps.paths.push(...segment.map((token) => ({ token, dirs })));
-    const moved = movedDirectory(dirs, segment);
-    if (moved === undefined) return;
-    steps.moves.push(moved);
-    dirs = [...dirs, moved];
-  });
-  return steps;
-}
-
-/**
- * @param {Steps} steps
+ * @param {string[]} segment
  * @returns {boolean}
  */
-function entersHarness({ nested, moves }) {
-  return moves.some((dir, at) => insideHarness(dir) && (nested.length > 0 || at < moves.length - 1));
-}
-
-/**
- * @param {string} token
- * @returns {string[]}
- */
-function braceWords(token) {
-  const group = braceGroup.exec(token);
-  const choices = group?.[1];
-  if (!group || choices === undefined) return [token];
-  return choices.split(',').map((choice) => `${token.slice(0, group.index)}${choice}${token.slice(group.index + group[0].length)}`);
-}
-
-/**
- * @param {string} path
- * @param {number} minPrefix
- * @returns {boolean}
- */
-function globsClaudeName(path, minPrefix) {
-  return path.split('/').some((part) => {
-    const prefix = part.split(/[*?[{]/, 1)[0] ?? '';
-    const tail = part.split(/[*?[\]{}]/).at(-1) ?? '';
-    return (
-      prefix !== part &&
-      prefix.length >= minPrefix &&
-      prefix.startsWith('.') &&
-      '.claude'.startsWith(prefix.toLowerCase()) &&
-      (tail.includes('$') || '.claude'.endsWith(tail.toLowerCase()))
-    );
-  });
-}
-
-/**
- * @param {string} token
- * @param {boolean} glob
- * @returns {boolean}
- */
-function namesClaudePath(token, glob) {
-  const path = posix.normalize(token);
-  if (/(^|\/)\.claude\/?$/i.test(path) || protectedFile.test(path) || /(^|\/)\.claude\/[^/]*[*?[{]/i.test(path)) return true;
-  return glob ? globsClaudeName(path, 1) || braceGroup.test(path) : globsClaudeName(path, 2);
-}
-
-/**
- * @param {PathStep[]} paths
- * @param {Set<string>} globbing
- * @returns {boolean}
- */
-function namesClaudeDirectory(paths, globbing) {
-  return paths.some(({ token, dirs }) => {
-    const glob = globbing.has(token);
-    return (glob ? braceWords(token) : [token]).some((word) => {
-      const joined = word.startsWith('-') || posix.isAbsolute(word) ? [] : dirs.map((dir) => posix.join(dir, word));
-      return [word, ...joined].some((path) => namesClaudePath(path, glob));
-    });
-  });
-}
-
-/**
- * @param {string[]} views
- * @param {Words} words
- * @param {Steps} steps
- * @returns {Decision | null}
- */
-function ownDecision(views, words, steps) {
-  const { segments, globbing } = words;
-  if (views.some((view) => /hookspath/i.test(view))) return { decision: 'deny', reason: `Changing the git hooks path is blocked. ${messageHint}` };
-  if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
-  if (segments.some((segment) => commitWith(segment, hasShortN)))
-    return { decision: 'deny', reason: `git commit -n skips the hooks and is blocked. ${messageHint}` };
-  if (views.some((view) => protectedFile.test(view)) || namesClaudeDirectory(steps.paths, globbing) || entersHarness(steps))
-    return { decision: 'ask', reason: `The command names a protected harness file. ${pathHint}` };
-  if (segments.some(definesAlias)) return { decision: 'ask', reason: 'A git alias set on the command line can hide the subcommand.' };
-  if (segments.some((segment) => feedsGit(segment) || expandsGitArgument(segment, words)))
-    return { decision: 'ask', reason: 'A git argument comes from an expansion the guard cannot read.' };
-  return null;
+function changesHooksPath(segment) {
+  if (gitWith(segment, 'config', editsCoreSection)) return true;
+  return segment.some((token) => !/\s/.test(token) && hooksPathKey.test(token)) && !isRead(segment);
 }
 
 /**
  * @param {string} command
- * @param {string[]} dirs
  * @param {number} [depth]
- * @returns {Decision | null}
+ * @returns {string | null}
  */
-function decide(command, dirs, depth = 0) {
-  if (depth > maxDepth) return { decision: 'deny', reason: 'The command nests quoted shell code too deeply to inspect.' };
-  const words = tokenize(command);
-  const views = [command, words.segments.map((segment) => segment.join(' ')).join('\n')];
-  const steps = walk(words, dirs);
-  const nested = steps.nested.map(({ text, dirs: inner }) => decide(text, inner, depth + 1));
-  const found = [ownDecision(views, words, steps), ...nested].filter((decision) => decision !== null);
-  return found.find(({ decision }) => decision === 'deny') ?? found[0] ?? null;
+function decide(command, depth = 0) {
+  if (depth > maxDepth) return 'The command nests quoted shell code too deeply to inspect.';
+  const { segments, substitutions } = tokenize(command);
+  const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
+  if (segments.some(changesHooksPath)) return `Changing the git hooks path is blocked. ${messageHint}`;
+  if (views.some((view) => view.includes('--no-veri'))) return `Skipping git hooks is blocked. ${messageHint}`;
+  if (segments.some((segment) => gitWith(segment, 'commit', (args) => hasShort(args, commitSkip))))
+    return `git commit -n skips the hooks and is blocked. ${messageHint}`;
+  if (segments.some((segment) => gitWith(segment, 'push', (args) => hasShort(args, pushForce))))
+    return `git push -f force-pushes and is blocked. ${messageHint}`;
+  const nested = [...segments.flat().filter((token) => nestedCode.test(token)), ...substitutions];
+  for (const text of nested) {
+    const reason = decide(text, depth + 1);
+    if (reason !== null) return reason;
+  }
+  return null;
 }
 
 /**
- * @param {{ command?: unknown, code?: unknown, path?: unknown, file?: unknown, commands?: unknown } | null | undefined} input
+ * @param {{ command?: unknown, code?: unknown, commands?: unknown } | null | undefined} input
  * @returns {string[]}
  */
 function texts(input) {
-  const { command, code, path, file, commands } = input ?? {};
+  const { command, code, commands } = input ?? {};
   const entries = Array.isArray(commands) ? commands.map((entry) => entry?.command ?? entry) : [];
-  return [command, code, path, file, ...entries].filter((text) => typeof text === 'string');
+  return [command, code, ...entries].filter((text) => typeof text === 'string');
 }
 
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
-  const cwd = typeof event?.cwd === 'string' ? event.cwd : '.';
-  const decisions = texts(event?.tool_input)
-    .map((text) => decide(text, [cwd]))
-    .filter((decision) => decision !== null);
-  const chosen = decisions.find(({ decision }) => decision === 'deny') ?? decisions[0];
-  if (chosen) {
-    const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: chosen.decision, permissionDecisionReason: chosen.reason };
+  const reason = texts(event?.tool_input)
+    .map((text) => decide(text))
+    .find((found) => found !== null);
+  if (reason) {
+    const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason };
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
   }
 } catch (error) {
