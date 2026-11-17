@@ -8,6 +8,7 @@ Date: 2026-11-06
 ## Context
 The repetition algorithm decides when each item, exercise and own word comes back.
 It fixes the shape of the entry state of ADR 0007, the legacy mapping and the box-based stats.
+Values are as of the `Date:` line, and current values are in [Models and versions](../parameters.md#models-and-versions), [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 Facts of the legacy app, from [legacy-app.md](../legacy-app.md):
 - Leitner boxes 0 to 6 with intervals of 0, 1, 3, 7, 16, 35 and 90 days.
@@ -57,11 +58,17 @@ The [Core logic stage spec](../superpowers/specs/stage-1-core-logic.md#scheduler
 ### Rating
 | Answer outcome | Rating |
 |---|---|
-| wrong, or skipped | Again |
-| typo, or correct after a hint | Hard |
-| correct, including an accepted alternative | Good |
+| wrong, skipped, or any accepted answer after a hint | Again |
+| typo without a hint | Hard |
+| correct, including an accepted alternative, without a hint | Good |
 
 Easy is not used, because a typed answer gives no signal for it.
+
+FSRS has no rating that keeps the state.
+Hard is a passing rating and raises stability. A typo without a hint is unaided recall with a spelling slip, so it stays Hard.
+A hinted answer is not unaided recall, so it rates as a lapse, even with a typo.
+Hinted entries return sooner than in the legacy app, where the box stayed.
+The log keeps the outcome, so a later re-rating stays possible.
 
 ### Legacy mapping
 - Each mapped entry keeps its legacy due date.
@@ -69,12 +76,17 @@ Easy is not used, because a typed answer gives no signal for it.
 - A legacy hard entry keeps its due date. The 7-day cap applies from its next answer, as in the legacy app.
 - Difficulty comes from the legacy error rate, with the default for entries with few answers.
 - The last 8 legacy answers of each entry enter the review log with the ratings above.
+- Legacy answers carry no hint, because the legacy app saved a hinted answer as `typo`. A legacy `typo` maps to Hard.
 - The entry state keeps its last 8 answers, because the hard-entry rules read them and no start reads the log.
 
 ### Review log
 - Each answer appends one record per entry it reviews to the learner's review log.
 - Records never change. A correction appends a record that names the corrected one.
 - The app never reads the log at start. Export, deletion and restore cover it.
+- Replaying the log rebuilds the memory state of an entry after a model or weights change: stability, difficulty, reps and lapses.
+- The replay does not reproduce fuzzed due dates or the hard flag.
+- The log of a mapped entry starts at the import, because it holds only the last 8 legacy answers.
+- A model change re-runs the legacy mapping on the final legacy export of the cutover. It then replays only the records written after the import. The imported records are skipped.
 - The layout and the write rules are in [ADR 0007](0007-data-model.md#layout).
 
 ### Stats
@@ -85,10 +97,10 @@ Easy is not used, because a typed answer gives no signal for it.
 - Positive: intervals follow each entry's memory state, and retention is one setting.
 - Positive: the cutover due-count check of [migration.md](../migration.md#cutover) still holds, because due dates survive the mapping.
 - Positive: the log allows weight training later without a data model change.
-- Positive: one package owns the scheduler, so a model change touches only `packages/core`.
+- Positive: one package owns the scheduler, so a model change touches only `packages/core` and the memory state of the stored entries, which the replay rebuilds.
 - Negative: the review log adds 100 writes a day per active learner and about 3.2 MiB per one-year learner. The totals are in the [bounds of ADR 0007](0007-data-model.md#bounds).
 - Negative: at the [design capacity](0008-claude-api-cost-guards.md#capacity) of about 75 learners, writes reach 19,500 a day, near the free 20,000.
-- Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again.
+- Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again. Legacy hinted answers map to Hard, because legacy saved them as `typo`.
 - Negative: stats keep the legacy counters but not the box histogram.
 - Negative: `ts-fsrs` 6 is a recent major version and needs Node 24.
 - Follow-up: weight training is a later decision. It needs the binding package, which is outside the [stack](../architecture.md#stack).
@@ -101,3 +113,4 @@ Easy is not used, because a typed answer gives no signal for it.
 - https://cloud.google.com/functions/docs/runtime-support (Node 24 runtime and its deprecation date)
 - https://github.com/firebase/firebase-tools/blob/master/src/deploy/functions/runtimes/supported/types.ts (`nodejs24` GA in the Firebase CLI)
 - https://firebase.google.com/docs/functions/manage-functions (the Firebase guide's Node version list)
+- https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm (Hard is a passing rating, Again a lapse)

@@ -9,6 +9,7 @@ Date: 2026-11-05
 App Check guards Firestore and every function against calls from clients other than the app.
 On the web it attests through reCAPTCHA Enterprise, reCAPTCHA v3 or a custom provider.
 Firebase recommends reCAPTCHA Enterprise for new integrations.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices), [Vendor limits](../parameters.md#vendor-limits), [Measured sizes](../parameters.md#measured-sizes), [Project limits](../parameters.md#project-limits) and [Cost at scale](../parameters.md#cost-at-scale) of the parameter table.
 
 ### Device storage and consent
 The EU ePrivacy rule covers any storing or reading of information on a device.
@@ -42,8 +43,7 @@ Each App Check token refresh with reCAPTCHA Enterprise creates one assessment.
 The token TTL can be set from 30 minutes to 7 days. The default is 1 hour.
 With the default, the SDK refreshes the token twice an hour while the app runs.
 The estimate assumes about two assessments per learner a day.
-At the [pricing reference point](0008-claude-api-cost-guards.md#capacity) of ADR 0008, that is about 6,100 a month, which is free.
-At 1,000 learners it is about 61,000 a month, which costs the flat 8 USD.
+At 20, 75 and 100 learners that is about 1,200, 4,600 and 6,100 a month, all free.
 The flat fee starts at about 160 learners.
 
 A longer TTL means fewer billed assessments and a longer window for a leaked token.
@@ -52,7 +52,7 @@ A shorter TTL means more attestation latency and more assessments.
 ## Options
 
 ### Provider 1: reCAPTCHA Enterprise
-- Cost: free at 100 learners, 8 USD a month at 1,000 learners.
+- Cost: free at 20, 75 and 100 learners.
 - Gain: the provider Firebase recommends, with more fraud signals than v3.
 - Loss: a Google script and its `_GRECAPTCHA` cookie on every page.
 
@@ -102,13 +102,13 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 
 ## Consequences
 - Positive: sign-up and the first lesson have no consent step.
-- Positive: App Check costs nothing at 100 learners and 8 USD a month at 1,000.
+- Positive: App Check costs nothing at 20, 75 and 100 learners.
 - Negative: a leaked App Check token stays valid for up to 1 hour.
 - Negative: the free assessments are shared with every other project of the same organization.
 - Negative: performance data covers only learners who opt in.
 - Negative: the position rests on treating `_GRECAPTCHA` as strictly necessary.
   Whether EU regulators accept that for reCAPTCHA is a legal question. Issue #15 settles it with the privacy policy before the public launch.
-- Follow-up: the cookie inventory of [Stage 4: App MVP](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
+- Follow-up: the cookie inventory of [the App MVP stage](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
   App Check runs in monitor mode in that stage, so the inventory records its cookie before enforcement.
   It records every cookie and storage key, with its domain.
   It covers the first load, sign-in and one training session.

@@ -75,7 +75,7 @@ C4Container
     System_Boundary(rep, "RepENtitor") {
         Container(pwa, "PWA", "React, Vite, vite-plugin-pwa, packages/core, on Firebase Hosting", "Training, profile, progress and admin views. Performance Monitoring")
         Container(auth, "Firebase Auth", "Identity Platform", "Google sign-in, admin claim")
-        Container(appcheck, "App Check", "Firebase", "Attests requests from the app")
+        Container(appcheck, "App Check", "Firebase", "Attests requests from the app. Proposed in ADR 0010")
         ContainerDb(db, "Firestore", "Document database", "Profiles, progress, content, usage, platform config, counters. Daily backups and PITR")
         Container(fn, "Cloud Functions", "TypeScript, packages/core", "Callable, scheduled, trigger and blocking functions")
         Container(budget, "Budget Pub/Sub topic", "Google Cloud Billing", "Budget threshold messages")
@@ -110,16 +110,17 @@ C4Container
 
 This is the only list of technologies in the repo. Add nothing outside it.
 Each library is installed in the stage that first uses it.
+The versions of Node, TypeScript and the core libraries are in [parameters.md](parameters.md#models-and-versions).
 
 - App: TypeScript, React with Vite and `vite-plugin-pwa`, ICU MessageFormat, zod.
-- Core: `ts-fsrs` 6 for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). zod 4 for the lesson schema. Node 24, which `ts-fsrs` 6 requires.
-- Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise, Hosting, Cloud Functions, FCM, Performance Monitoring.
+- Core: `ts-fsrs` for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
+- Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (proposed in [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
-- Build: npm workspaces, TypeScript 7 strict with a shared `tsconfig.base.json`, Biome, knip.
+- Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
-- Agent tooling: superpowers, code-review, context-mode, Impeccable, ponytail, the TypeScript language server plugin.
+- Agent tooling: superpowers, code-review, Impeccable, ponytail.
 - Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
   Claude Code 2.1.281 or newer, because `.claude/settings.json` uses the `attribution` key.
 - Picked in stage "App MVP" after the mockups: the styling, router, accessible primitives and message catalog libraries.
@@ -296,7 +297,7 @@ release-please writes the changelog and tags one version for the whole repositor
 release-please opens its PRs with a GitHub App token, because PRs created with `GITHUB_TOKEN` trigger no CI run.
 gitleaks and commitlint run locally and in CI. Dependabot groups updates monthly, one group per ecosystem.
 The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
-A hook injects the ponytail rules on the first code edit of each agent, so docs-only agents do not get them.
+The coding standard for `packages/**`, `functions/**`, `tools/**` and `test/**` is in [.claude/rules/code.md](../.claude/rules/code.md).
 The development workflow and its rules live in [AGENTS.md](../AGENTS.md) and the `commit-changes` skill in `.claude/skills/`.
 Code is under the MIT license.
 
@@ -307,20 +308,20 @@ UI coverage is thin by design.
 
 ## Decisions
 
-| ADR | Decision |
-|---|---|
-| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | an ADR only for a decision that is hard to reverse, revisable until the first code, then superseded only |
-| [0002. Database and functions location](adr/0002-firestore-location.md) | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
-| [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | hosting, database, auth and functions on the pay-as-you-go plan |
-| [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | one PWA for browser, Android and iOS, views rewritten, core logic ported |
-| [0005. Lesson pipeline as code plus the Claude API](adr/0005-lesson-pipeline-code-and-claude-api.md) | split and hash in code, one structured model call per changed section, scheduled checks |
-| [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
-| [0007. Data model](adr/0007-data-model.md) | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
-| [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | every model limit and budget, service state, budget handler, model per task class |
-| [0009. Google Doc access](adr/0009-google-doc-access.md) | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
-| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
-| [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | data locations, retention, export, one deletion function, named processors |
-| [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
+| ADR | Status | Decision |
+|---|---|---|
+| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | Accepted | an ADR only for a decision that is hard to reverse, and the lifecycle of an ADR |
+| [0002. Database and functions location](adr/0002-firestore-location.md) | Accepted | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
+| [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | Accepted | hosting, database, auth and functions on the pay-as-you-go plan |
+| [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | Accepted | one PWA for browser, Android and iOS, views rewritten, core logic ported |
+| [0005. Lesson pipeline as code plus the Claude API](adr/0005-lesson-pipeline-code-and-claude-api.md) | Proposed | split and hash in code, one structured model call per changed section, scheduled checks |
+| [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | Accepted | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
+| [0007. Data model](adr/0007-data-model.md) | Accepted | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
+| [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | Accepted | every model limit and budget, service state, budget handler, model per task class |
+| [0009. Google Doc access](adr/0009-google-doc-access.md) | Proposed | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
+| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Proposed | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
+| [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | Accepted | data locations, retention, export, one deletion function, named processors |
+| [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Accepted | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 
 ## Work plan
 

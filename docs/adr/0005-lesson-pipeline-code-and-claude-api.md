@@ -1,7 +1,7 @@
 # 0005. Lesson pipeline as code plus the Claude API
 
 ## Status
-Accepted
+Proposed
 
 Date: 2026-11-05
 
@@ -9,7 +9,8 @@ Date: 2026-11-05
 The legacy sync is a scheduled Claude job that edits data directly.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
-The Setup checks recorded in [Stage 0: Setup](../roadmap.md#stage-0-setup) bear on this design.
+The Setup checks recorded in [the Setup stage](../roadmap.md#stage-0-setup) bear on this design.
+Values are as of the `Date:` line, and current values are in [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 ## Options
 
@@ -23,13 +24,16 @@ The Setup checks recorded in [Stage 0: Setup](../roadmap.md#stage-0-setup) bear 
 - Gain: deterministic splitting, testable steps and schema-validated output.
 - Loss: more upfront work.
 
-### Option 3: Everything in functions without a model
-- Cost: rules for every note format.
-- Gain: no model cost.
-- Loss: free-form tutor notes cannot be turned into exercises by rules alone.
+### Option 3: One Messages API call per whole Doc, without splitting
+- Cost: one call carries every section of the Doc on each sync.
+  A Doc of N sections takes about N times the per-section tokens of the Context, at the prices in [ADR 0008](0008-claude-api-cost-guards.md#model-prices-and-provider-limits).
+  On Haiku, a long Doc passes the prompt length above which ADR 0008 lists higher prices.
+- Gain: no split or hash code to write.
+- Loss: tokens and cost grow with the Doc, not with the change. An unchanged section is processed and paid for again.
 
 ## Decision
 Use option 2 with structured outputs (`output_config.format` with a JSON schema).
+Option 3 pays again for every unchanged section, while option 2 sends only changed sections to the model.
 A scheduled check runs every 6 hours. The "Refresh" button starts a sync on demand.
 The input is a versioned prompt, the learner profile, the section text and the previous JSON.
 The previous JSON keeps item ids stable.
@@ -49,3 +53,4 @@ The learner's interests set the topics of generated sentences.
 - Positive: each step is testable and the prompt is versioned.
 - Positive: unchanged sections cost no model call.
 - Negative: the "Pipeline spike" stage may force a change to the import design.
+- Follow-up: this record becomes Accepted after [the Pipeline spike stage](../roadmap.md#stage-2-pipeline-spike) meets its exit criteria.

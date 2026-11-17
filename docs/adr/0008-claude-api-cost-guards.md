@@ -8,8 +8,9 @@ Date: 2026-11-05
 ## Context
 The operator pays for every model call and for the Google Cloud bill.
 Sign-up is open, so abuse must not reach unbounded cost.
-This ADR holds every model limit and budget number.
-Google platform prices sit with the ADR that relies on them.
+This ADR decides every model limit and budget.
+The ADR that relies on a Google platform price records it as a snapshot.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices), [Models and versions](../parameters.md#models-and-versions), [Measured sizes](../parameters.md#measured-sizes), [Project limits](../parameters.md#project-limits) and [Cost at scale](../parameters.md#cost-at-scale) of the parameter table.
 
 ### Model prices and provider limits
 Prices per million input and output tokens:
@@ -116,7 +117,7 @@ Estimate 8 new or changed sections a month on Sonnet, about 0.40 USD.
 A typical learner then costs about 0.52 USD a month. The design capacity is about 75 such learners.
 Each first import uses the month's budget of about two typical learners.
 200 Haiku calls a day for 30 days cost about 2.4 USD. So the 3 USD cap binds only with sync cost.
-The pricing reference point is 100 [learners](0007-data-model.md#bounds), the count at which other ADRs quote Google Cloud prices.
+The expected scale is at most 100 [learners](0007-data-model.md#bounds).
 
 #### Budget edge
 At the edge, registration closes first at 32 USD.
@@ -189,10 +190,11 @@ Within the same month, the next notification sets the state again unless the adm
 The [Platform stage spec](../superpowers/specs/stage-9-platform.md#budget-handler) holds the handler steps.
 
 ### Google Cloud bill at scale
-The Firestore cost is in ADR 0007 and the reCAPTCHA cost in ADR 0010.
-At the capacity of about 75 learners those lines keep the Google Cloud bill near 0.7 USD.
-The expected scale is at most 100 learners. The 1,000-learner figures are a tenfold sensitivity check.
-At 1,000 learners they alone reach about 27 USD, above the 20 USD budget.
+The figures at 20, 75 and 100 learners are in [Cost at scale](../parameters.md#cost-at-scale). ADR 0007 and ADR 0010 hold their inputs.
+At 20, 75 and 100 learners Firestore costs about 0.19, 0.70 and 1.12 USD a month, and reCAPTCHA costs nothing.
+Scheduler adds about 0.10 USD for its fourth job. The bill stays far below the 20 USD budget.
+The expected scale is at most 100 learners.
+Sensitivity check: at 1,000 learners Firestore at about 19 USD and reCAPTCHA at 8 USD reach about 27 USD, above the budget.
 So a tenfold learner count needs a new Google Cloud budget and a new model budget.
 
 ### Models
@@ -214,9 +216,9 @@ The admin changes the model per task class, and the change is logged in the audi
 - Negative: a call whose settlement fails records no cost, so the console spend limit stays the backstop.
 - Negative: after a one-day burst of 20 sign-ups, the last first imports run on the fourth day.
 - Negative: the model budget carries about 75 typical learners, or 13 at the per-learner cap.
-- Follow-up: `openReports` and `reportSeq` enter the rules and emulator tests in [Stage 3: Data](../roadmap.md#stage-3-data).
+- Follow-up: `openReports` and `reportSeq` enter the rules and emulator tests in [the Data stage](../roadmap.md#stage-3-data).
 - Follow-up: an emulator test sets `serviceState` to `hardStop`. Model calls are refused and queued progress writes land.
-  [Stage 9: Platform](../roadmap.md#stage-9-platform) records it.
+  [The Platform stage](../roadmap.md#stage-9-platform) records it.
 
 ### Open until the Platform stage spec
 The "Platform" stage spec designs these items.

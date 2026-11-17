@@ -11,6 +11,7 @@ Functions write content. A learner writes only own settings, profile, progress, 
 The admin panel must work without scans over learner collections.
 Prompts need learner facts such as level and native language, which the public repository must not hold.
 The legacy app keeps one document per reviewed entry, own word, hard item and day, and reads all at boot.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices), [Vendor limits](../parameters.md#vendor-limits), [Measured sizes](../parameters.md#measured-sizes), [Project limits](../parameters.md#project-limits) and [Cost at scale](../parameters.md#cost-at-scale) of the parameter table.
 
 Firestore facts for the Standard edition at `europe-west4`, the location of ADR 0002:
 - The database of ADR 0002 holds the free quota of 50,000 reads, 20,000 writes and 20,000 deletes a day.
@@ -99,24 +100,20 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 
 ### Learner profile
 
-#### Option 14: Profile facts in prompts or code
-- Cost: none.
-- Gain: simple.
-- Loss: personal data in the repository and no support for other learners.
-
-#### Option 15: An admin-maintained profile
-- Cost: manual work per learner.
+#### Option 14: An admin-maintained profile
+- Cost: a few minutes of admin work per learner, for 20 learners.
 - Gain: consistent data.
-- Loss: no self-service.
+- Loss: no self-service, and the admin becomes a bottleneck for every profile change.
 
-#### Option 16: A profile the learner owns and edits
+#### Option 15: A profile the learner owns and edits
 - Cost: a profile screen and rules.
 - Gain: self-service and no personal data in the repository.
 - Loss: self-reported data can be wrong.
 
 ## Decision
 Use option 3 for review state, option 6 for loading and option 9 for platform counters.
-Use option 12 with PITR for backups, and option 16 for the profile.
+Use option 12 with PITR for backups, and option 15 for the profile.
+Option 14 makes every profile change wait on the admin, while option 15 keeps personal data out of the repository and needs no admin step.
 The app uses the `(default)` database of ADR 0002.
 The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms, field rules and tests.
 
@@ -181,7 +178,7 @@ Reference learners:
 - An active learner moves about 19 MiB a month. The free egress covers about 551 such learners.
 - An active learner causes about 260 document writes a day, 100 of them review log records.
 - The 20,000 free writes cover about 77 active learners, so writes bind first.
-- At 1,000 active one-year learners Firestore costs about 19.21 USD a month. That is the sensitivity check of [ADR 0008](0008-claude-api-cost-guards.md#google-cloud-bill-at-scale), above the expected scale.
+- At 100 active one-year learners Firestore costs about 1.12 USD a month. [ADR 0008](0008-claude-api-cost-guards.md#google-cloud-bill-at-scale) compares it with the budget.
 - Storage is an estimate of about 7.8 MiB per one-year learner, 3.2 MiB of it review log. The free 1 GiB holds about 131.
 - A word page holds at most 200 words of one month.
 - At about 2.5 KB per word with its explanation, an offline overshoot of the cap stays under 1 MiB.
@@ -205,7 +202,7 @@ Reference learners:
 - Negative: `platform/usage` takes two writes per interactive call or sync section and needs shards above one write per second.
 - Negative: restoring one learner needs a new database, a copy and a delete.
 - Negative: a wrong self-chosen level can weaken generated content.
-- Follow-up: [Stage 3: Data](../roadmap.md#stage-3-data) builds this model.
+- Follow-up: [The Data stage](../roadmap.md#stage-3-data) builds this model.
 
 ## Sources
 - https://firebase.google.com/docs/firestore/quotas (free quota, one free database, document size, index entries)

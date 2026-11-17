@@ -11,6 +11,7 @@ Firestore data must stay in the EU, which the privacy policy states.
 A database location is set at creation and cannot change.
 The service targets best-effort availability.
 Prices below are list prices in USD, fetched 2026-11-05.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices) and [Vendor limits](../parameters.md#vendor-limits) of the parameter table.
 
 ### Latency
 Latency comes from WonderNetwork city-to-city pings, a third-party source.
@@ -36,7 +37,7 @@ Tier 1 costs 0.000024 USD per vCPU-second and 0.0000025 USD per GiB-second.
 Tier 2 costs 0.0000336 USD and 0.0000035 USD, which is 40% more.
 The free tier is a monthly credit at Tier 1 prices. In Tier 2 it buys about 29% fewer seconds.
 
-At the [pricing reference point](0008-claude-api-cost-guards.md#capacity) of ADR 0008, every candidate stays inside the free quotas.
+The [bounds of ADR 0007](0007-data-model.md#bounds) hold the expected load and its Firestore cost.
 At larger scale, function compute is the largest price difference between the regions.
 
 ### Firestore free quota and SLA
@@ -91,7 +92,7 @@ The `(default)` database exists in `europe-west4`, Standard edition, and its `fr
 
 ## Consequences
 - Positive: functions and database share a region, so triggers and calls cross no region boundary.
-- Positive: the free quota covers the [pricing reference point](0008-claude-api-cost-guards.md#capacity) of ADR 0008, which also holds the design capacity.
+- Positive: the region has the Tier 1 price. The [bounds of ADR 0007](0007-data-model.md#bounds) show where the load leaves the free quota.
 - Negative: a regional outage takes the service down.
 - Negative: learners in Poland see about 20 ms more per round trip than with Warsaw.
 - Negative: moving later means a new database and a data migration.

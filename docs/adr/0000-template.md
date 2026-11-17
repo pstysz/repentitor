@@ -30,3 +30,8 @@ Date: YYYY-MM-DD
 
 - Positive:
 - Negative:
+
+## Amendments
+<!-- Optional. Delete if unused. Dated entries only, added after acceptance. An entry never changes the decision or the options. -->
+
+- YYYY-MM-DD:

@@ -26,13 +26,18 @@ The legacy views are string templates that do not map to components.
 - Gain: a smaller bundle and less boilerplate.
 - Loss: a different model from the one agents and reviewers know best.
 
-### Option 4: Native apps
-- Cost: two more codebases and store accounts.
-- Gain: full device access.
-- Loss: far more work than a PWA needs. Native apps are a non-goal.
+### Option 4: Keep the legacy single-file app without a framework
+- Cost: none to start.
+- Gain: no rewrite. The views, hints and own SVG charts already work.
+- Loss: one inline script of about 1,450 lines with no modules. Tests cover only slices of its script, through a differential test.
+  It has no service worker and no web app manifest.
+  Outside the claude.ai artifact runtime it keeps data in `localStorage` on one device.
+  A failed save is logged or dropped, and the app does not retry it.
 
 ## Decision
 Use React with Vite and `vite-plugin-pwa`.
+Option 1 beats keeping the legacy file, because the port needs modules, tests and a service worker.
+The single file has none of the three.
 Use no state library, no chart library and no component kit.
 Draw charts as own SVG, as the legacy app does.
 
