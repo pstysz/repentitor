@@ -6,6 +6,7 @@ const SKIPPED_DIRS = new Set(['node_modules', '.git', 'private', '.superpowers',
 const SKIPPED_PATHS = new Set(['.claude/worktrees']);
 const BACKTICK_EXEMPT_PREFIX = 'docs/specs/';
 const BACKTICK_EXEMPT_FILES = new Set(['docs/roadmap.md']);
+const FORBIDDEN_PREFIX = 'docs/superpowers/';
 
 /**
  * @param {string} rootDir
@@ -198,6 +199,7 @@ function fileMessages(file, root, anchorsFor) {
   const rel = toPosix(root, file);
   const checkBackticks = !rel.startsWith(BACKTICK_EXEMPT_PREFIX) && !BACKTICK_EXEMPT_FILES.has(rel);
   const messages = [];
+  if (rel.startsWith(FORBIDDEN_PREFIX)) messages.push(`${rel}: Markdown under docs/superpowers/ belongs in docs/specs/`);
   for (const { line, number } of proseLines(readFileSync(file, 'utf8'))) {
     const problems = linkProblems(line, file, root, anchorsFor);
     if (checkBackticks) problems.push(...pathProblems(line, root));

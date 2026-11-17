@@ -106,6 +106,13 @@ describe('checkLinks', () => {
     expect(messages[0]).toContain('gone.md');
   });
 
+  it('reports Markdown under docs/superpowers', async () => {
+    write('docs/superpowers/specs/x.md', '# X\n\nA spec.\n');
+    const messages = await checkLinks(root);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('docs/superpowers/specs/x.md');
+  });
+
   it('skips backticked paths in docs/roadmap.md but checks its links', async () => {
     write('docs/roadmap.md', 'Adds `docs/later.md` and `.claude/rules/data.md`.\n\n[x](gone.md)\n');
     mkdirSync(join(root, '.claude'), { recursive: true });
