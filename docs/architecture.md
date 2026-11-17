@@ -110,13 +110,14 @@ C4Container
 
 This is the only list of technologies in the repo. Add nothing outside it.
 Each library is installed in the stage that first uses it.
+The versions of Node, TypeScript and the core libraries are in [parameters.md](parameters.md#models-and-versions).
 
 - App: TypeScript, React with Vite and `vite-plugin-pwa`, ICU MessageFormat, zod.
-- Core: `ts-fsrs` 6 for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). zod 4 for the lesson schema. Node 24, which `ts-fsrs` 6 requires.
+- Core: `ts-fsrs` for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise, Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
-- Build: npm workspaces, TypeScript 7 strict with a shared `tsconfig.base.json`, Biome, knip.
+- Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
 - Agent tooling: superpowers, code-review, context-mode, Impeccable, ponytail, the TypeScript language server plugin.
@@ -309,7 +310,7 @@ UI coverage is thin by design.
 
 | ADR | Decision |
 |---|---|
-| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | an ADR only for a decision that is hard to reverse, revisable until the first code, then superseded only |
+| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | an ADR only for a decision that is hard to reverse, revised in place until the merge that closes #69, then decision and options immutable |
 | [0002. Database and functions location](adr/0002-firestore-location.md) | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
 | [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | hosting, database, auth and functions on the pay-as-you-go plan |
 | [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | one PWA for browser, Android and iOS, views rewritten, core logic ported |
