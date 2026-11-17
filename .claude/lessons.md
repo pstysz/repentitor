@@ -19,3 +19,4 @@ Corrections from the owner, one pattern per entry.
 - Report figures at the expected scale of the owner, at most 100 learners. A 1,000-learner figure is only a labelled sensitivity check (2026-11-16).
 - Name work by its GitHub issue and PR numbers only, never by internal step or task numbers (2026-11-16).
 - A question to the owner is written for a reader who knows neither the code nor the architecture. It has an introduction to the change, the problem, what it affects, the size of each option, and the cost and gain of each option. It uses no rule syntax, flags or abbreviations, and no language mix (2026-11-17).
+- A repository setting must work for any clone and any developer. A local hook is feedback, never the gate. The gate is CI (#89).

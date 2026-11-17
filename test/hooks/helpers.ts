@@ -25,11 +25,13 @@ export type TestRepo = {
 
 const hasGitleaks = spawnSync('gitleaks', ['version']).status === 0;
 
-if (!hasGitleaks) {
+const skipGitleaks = !hasGitleaks && !process.env.CI;
+
+if (skipGitleaks) {
   console.warn('gitleaks is not on PATH, tests that need it are skipped');
 }
 
-export const itGitleaks: typeof it = it.skipIf(!hasGitleaks) as typeof it;
+export const itGitleaks: typeof it = it.skipIf(skipGitleaks) as typeof it;
 
 const bases: string[] = [];
 
@@ -51,6 +53,10 @@ function runner(cwd: string): GitRunner {
       return { code: typeof e.code === 'number' ? e.code : 1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
     }
   };
+}
+
+export function scripts(overrides: Record<string, string> = {}): string {
+  return `${JSON.stringify({ scripts: { lint: 'node -e 0', 'docs:links': 'node -e 0', check: 'node -e 0', ...overrides } })}\n`;
 }
 
 async function ok(result: Promise<GitResult>): Promise<void> {
@@ -89,7 +95,7 @@ export async function makeRepo(): Promise<TestRepo> {
 
   await copyFile(join(root, '.gitleaks.toml'), join(mainDir, '.gitleaks.toml'));
   await copyFile(join(root, 'commitlint.config.cjs'), join(mainDir, 'commitlint.config.cjs'));
-  await writeFile(join(mainDir, 'package.json'), '{"scripts":{"check":"node -e 0"}}\n');
+  await writeFile(join(mainDir, 'package.json'), scripts());
   await ok(mainGit('add', '.gitleaks.toml', 'commitlint.config.cjs', 'package.json'));
   await ok(mainGit('commit', '-q', '-m', 'chore: init'));
 

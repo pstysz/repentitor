@@ -39,12 +39,5 @@ priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitlea
 [ -f "$priv" ] && cfg="$priv"
 gitleaks git --staged --pre-commit --redact --no-banner --ignore-gitleaks-allow --config "$cfg" || fail "gitleaks found a secret"
 
-code=$(git diff --cached --name-only --diff-filter=ACMDR -z | tr '\0' '\n' | grep -E \
-  '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|rules)$|(^|/)(tsconfig[^/]*|biome\.jsonc?|\.npmrc)$|^(packages|app|functions|tools|test)/' \
-  | head -n 1)
-if [ -n "$code" ]; then
-  echo "pre-commit: code, config or test paths staged, running npm run check"
-  npm run --if-present check || fail "npm run check failed"
-else
-  echo "pre-commit: no code, config or test paths staged, npm run check skipped"
-fi
+npm run --if-present lint || fail "npm run lint failed"
+npm run --if-present docs:links || fail "npm run docs:links failed"
