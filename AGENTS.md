@@ -44,7 +44,7 @@ Read a file when the task touches its subject.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 
 ## Main session
-- The skills in `.claude/skills/` hold the workflow steps: `start-issue`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
+- The skills in `.claude/skills/` hold the workflow steps: `start-issue`, `task-end-report`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
 - Merge gate: a PR merges only on the owner's approval, after green checks and the review set of `open-pr`.
 - Never give implementation work to a fork subagent.
 - Only the main session reads or writes the gitignored `private/` folder.

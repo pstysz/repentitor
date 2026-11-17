@@ -9,14 +9,14 @@ description: Use when a branch is ready for a pull request. Rebases, runs the ch
 
 1. `git fetch origin`, then `git rebase origin/main`.
 2. `npm run check`. Every step passes.
-3. Run the review set below. Fix the findings.
+3. Run the review set below. Fix the findings. Skip this step only when the review set ran for `task-end-report` and the rebase in step 1 changed nothing.
 4. Rebase again if `main` moved.
 5. Write the description to a file. It follows the `commit-changes` skill.
 6. `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < <file>` passes. `<cfg>` is the config the git hooks pick: `private/gitleaks.toml` of the main checkout when it exists, else `.gitleaks.toml`.
 7. `git push -u origin <branch>`.
 8. `gh pr create --title "<title>" --body-file <file>`.
 9. Post verification evidence and the review record as one PR comment.
-10. Ask the owner to merge and give the link `<PR URL>/files`.
+10. Give the link `<PR URL>/files`. Then ask the owner with `task-end-report`, unless the owner already chose `Merge when ready`.
 
 ## Review set
 
@@ -28,5 +28,5 @@ description: Use when a branch is ready for a pull request. Rebases, runs the ch
 
 ## Reviewer brief
 
-- Give the issue number, the commit range and the pages to read first.
+- Give the issue number, the commit range, or the uncommitted diff against `origin/main`, and the pages to read first.
 - Never say what was decided or why. The reviewer reads the change without that framing.
