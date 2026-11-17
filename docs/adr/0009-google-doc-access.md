@@ -108,7 +108,7 @@ The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integrat
 - Follow-up: the Doc link proof of [the Claude integration stage](../roadmap.md#stage-7-claude-integration) verifies two items.
   1. A `drive.file` token lets the function read the permissions and tell a named editor from link access.
   2. The Google account email matches the email the tutor added.
-  This record becomes Accepted after the Doc link proof of [the Claude integration stage](../roadmap.md#stage-7-claude-integration).
+- Follow-up: this record becomes Accepted after [the Claude integration stage](../roadmap.md#stage-7-claude-integration) proves both items.
 
 ## Sources
 - Drive scopes: https://developers.google.com/workspace/drive/api/guides/api-specific-auth
