@@ -11,7 +11,7 @@ Read a file when the task touches its subject.
 - `docs/legacy-app.md`: features and data model of the current app. It is the port target.
 - `docs/migration.md`: cutover plan.
 - `docs/glossary.md`: project terms and the synonyms to avoid. Read it before writing any doc.
-- `docs/architecture.md#stack`: the only list of technologies. Read it before adding a dependency.
+- `docs/architecture.md#stack`: the only list of product technologies. Read it before adding a dependency. Agent and local tools are in [Tooling](#tooling).
 
 ## Layout
 - `packages/core`: pure logic and types (answer checking, SRS, stats)
@@ -22,6 +22,12 @@ Read a file when the task touches its subject.
 - `app/index.html`: legacy artifact and reference only. Do not extend it. Its UI language is in [legacy-app.md](docs/legacy-app.md#notes). Its removal is in [Stage 10: Cutover](docs/roadmap.md#stage-10-cutover).
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched. A rule links to the doc that holds the fact and never copies it.
 - `.claude/`: Claude Code reads settings, rules and plugins from the main checkout. A branch change there applies after the merge.
+
+## Tooling
+- Agent tooling: superpowers, code-review, Impeccable, ponytail.
+- The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
+- Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
+- Claude Code 2.1.281 or newer, because `.claude/settings.json` uses the `attribution` key.
 
 ## Rules
 - Never commit secrets or private links. This covers Google Doc IDs (`<GOOGLE_DOC_ID>`), artifact URLs (`<ARTIFACT_URL>`), the app domain (`<APP_DOMAIN>`), API keys, service accounts and `.env*`.
