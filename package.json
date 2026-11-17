@@ -19,12 +19,12 @@
     "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
+    "@biomejs/biome": "2.6.7",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
     "@types/node": "^24",
     "@vitest/coverage-v8": "5.1.0",
-    "knip": "6.44.1",
+    "knip": "6.45.1",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   }
