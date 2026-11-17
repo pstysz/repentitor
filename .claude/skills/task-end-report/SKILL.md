@@ -22,7 +22,7 @@ Print the report as text before the question, in the owner's language. It has th
 
 1. Ask one `AskUserQuestion` with `multiSelect: true` and the options `Commit`, `Open PR` and `Merge when ready`.
 2. Each option's `description` holds the exact text that action publishes. `preview` is not used. It works only for single-select.
-3. `Commit` shows the exact commit title and body, and the files it takes with their changed line counts. When a PR exists, the commit is also pushed, and the option says so. When the commit makes the PR description wrong, the option also shows the new description.
+3. `Commit` shows the exact commit title and body, and the files it takes with their changed line counts. When a PR exists, the commit is also pushed as in `open-pr` step 7, and the option says so. When the commit makes the PR description wrong, the option also shows the new description.
 4. `Open PR` shows the exact PR title, description and PR comment with the verification evidence and the review record, and the branch.
 5. `Merge when ready` shows the squash commit subject on `main`. It is the PR title followed by ` (#<PR>)`. Before the PR exists, `<PR>` stays a placeholder. The option also says what follows: the linked issue closes when there is one, the worktree and the branch are removed.
 6. The descriptions show the concrete text only. They never explain what a commit, a PR or a merge is.
