@@ -221,7 +221,7 @@ Among them are [onboarding](specs/data.md#onboarding-and-consent), [delta loadin
 
 Training works offline, as the [non-functional requirements](#non-functional-requirements) set out.
 The local cache is set out in the [Data stage spec](specs/data.md#offline-cache).
-These features need a connection: level 2 hints, "ask Claude", sentence grading, sync, level suggestion and own-word explanations.
+These features need a connection: level 2 hints, "ask Claude", sentence grading, sync, level suggestion, own-word explanations, word suggestions, "Explain differently" and new sentences with hard entries.
 The UI says when a feature is unavailable offline.
 
 ## Backup and export

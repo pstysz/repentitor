@@ -26,18 +26,18 @@ So it cannot serve other learners.
 
 | Id | Measure | Release | Measured by |
 |---|---|---|---|
-| M1 | The cutover verification reports zero differing entries. | A | The verification steps of [Cutover](migration.md#cutover). |
+| M1 | The cutover verification reports zero differing entries. | A | The verify mode that issue #72 adds to [Cutover](migration.md#cutover). |
 | M2 | For 30 days after the cutover, the operator trains only in the new app. The legacy jobs stay disabled. | A | The operator's day log in the new app and the disabled legacy jobs. |
-| M3 | In each of 4 weeks in a row, a lesson added to the Doc reaches the app after the next scheduled sync check. No operator action is needed. | A | The sync run logs of the [Automation stage](roadmap.md#stage-8-automation). The check interval is the sync check schedule of [Project limits](parameters.md#project-limits). |
-| M4 | Half of new learners finish a first session on their sign-up day. | B | The onboarding funnel telemetry of the [App MVP stage](roadmap.md#stage-4-app-mvp). |
-| M5 | The monthly Google Cloud and model bill stays within the budgets of [Project limits](parameters.md#project-limits). The service never enters `hardStop`. | A and B | The budget alerts of [ADR 0008](adr/0008-claude-api-cost-guards.md) and the Anthropic console. |
+| M3 | Every section added to the Doc in 4 weeks in a row reaches the app as a lesson after the next scheduled sync check. No operator action is needed. | A | The sync run logs of the [Automation stage](roadmap.md#stage-8-automation). The check interval is the sync check schedule of [Project limits](parameters.md#project-limits). |
+| M4 | Half of new learners finish a first session on their sign-up day. | B | The onboarding funnel and the session counters of the telemetry of the [App MVP stage](roadmap.md#stage-4-app-mvp). |
+| M5 | The monthly Google Cloud and model bill stays within the budgets of [Project limits](parameters.md#project-limits). From Release B on, the service never enters `hardStop`. | A and B | The budget alert of the [Setup stage](roadmap.md#stage-0-setup) and the Anthropic console. From Release B on, the budget handler of [ADR 0008](adr/0008-claude-api-cost-guards.md). |
 
 ## Scope
 
 ### Release A
 
 In scope:
-- The port of the legacy features, per the [parity table](legacy-app.md#parity), in stages [3](roadmap.md#stage-3-data), [4](roadmap.md#stage-4-app-mvp), [6](roadmap.md#stage-6-app-complete) and [15](roadmap.md#stage-15-error-reports).
+- The port of the legacy features, in the stages the [parity table](legacy-app.md#parity) names.
 - The lesson pipeline from a Doc to lessons, in stages [2](roadmap.md#stage-2-pipeline-spike) and [14](roadmap.md#stage-14-lesson-pipeline).
 - The Claude features within the cost guards, in stage [7](roadmap.md#stage-7-claude-integration).
 - Sync without the operator, in stage [8](roadmap.md#stage-8-automation).
@@ -48,7 +48,7 @@ Out of scope:
 - Other learners and open registration.
 - The admin panel.
 - The privacy policy and the terms.
-- The items of [Every release](#every-release).
+- The exclusions of [Every release](#every-release).
 
 ### Release B
 
@@ -58,7 +58,7 @@ In scope:
 - The public launch, in stage [11](roadmap.md#stage-11-public-launch).
 
 Out of scope:
-- The items of [Every release](#every-release).
+- The exclusions of [Every release](#every-release).
 
 ### Every release
 
