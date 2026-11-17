@@ -6,6 +6,13 @@ import { describe, expect, it } from 'vitest';
 
 type Settings = {
   permissions: { allow: string[]; ask: string[]; deny: string[] };
+  sandbox: {
+    enabled: boolean;
+    failIfUnavailable: boolean;
+    enableWeakerNetworkIsolation: boolean;
+    filesystem: { denyWrite: string[] };
+    network: { allowedDomains: string[] };
+  };
   enabledPlugins: Record<string, boolean>;
   hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
 };
@@ -68,7 +75,9 @@ const mainCheckout = '/repo';
 const worktree = '/repo/.claude/worktrees/x';
 const otherWorktree = '/repo/.claude/worktrees/y';
 
-const guarded = [...settings.permissions.ask, ...settings.permissions.deny];
+const sandboxBypassRule = 'Bash(dangerouslyDisableSandbox:true)';
+
+const guarded = [...settings.permissions.ask, ...settings.permissions.deny].filter((rule) => rule !== sandboxBypassRule);
 const bashRules = guarded.filter((rule) => rule.startsWith('Bash('));
 const pathRules = guarded.filter((rule) => !rule.startsWith('Bash('));
 
@@ -245,6 +254,29 @@ describe.each(Object.entries(table).filter(([rule]) => !rule.startsWith('Bash(')
 
 it('asks before a harness edit', () => {
   expect(harnessRules.filter((rule) => !settings.permissions.ask.includes(rule))).toEqual([]);
+});
+
+it('asks before a command runs outside the sandbox', () => {
+  expect(settings.permissions.ask).toContain(sandboxBypassRule);
+});
+
+it('enables the sandbox and fails when it is unavailable', () => {
+  expect(settings.sandbox.enabled).toBe(true);
+  expect(settings.sandbox.failIfUnavailable).toBe(true);
+});
+
+it('lets gh verify TLS inside the sandbox', () => {
+  expect(settings.sandbox.enableWeakerNetworkIsolation).toBe(true);
+});
+
+it('denies sandbox writes to the git hooks, the gitleaks files and the marketplace', () => {
+  expect(settings.sandbox.filesystem.denyWrite).toEqual(
+    expect.arrayContaining(['.githooks', '.gitleaks.toml', '.gitleaksignore', '.claude/marketplace']),
+  );
+});
+
+it('allows network access only to GitHub and the npm registry', () => {
+  expect(settings.sandbox.network.allowedDomains).toEqual(['github.com', 'api.github.com', 'registry.npmjs.org']);
 });
 
 it.each(unguardedCommands)('no ask or deny rule matches the command %s', (command) => {

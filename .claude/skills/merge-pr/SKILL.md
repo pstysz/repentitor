@@ -22,3 +22,5 @@ The approval is any explicit owner approval, such as `Merge when ready` in `task
 4. `git branch -D <branch>`.
 5. `git pull --ff-only`.
 6. Run `npm ci` when `git diff --name-only ORIG_HEAD HEAD -- package-lock.json` prints a path.
+
+Steps 3 to 6 run with `dangerouslyDisableSandbox: true`, and the owner approves each prompt. The sandbox keeps the worktree list, the git config and the npm cache read-only. A pull that changes harness files fails with `unable to unlink old`.

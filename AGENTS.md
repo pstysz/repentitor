@@ -28,7 +28,8 @@ Read a file when the task touches its subject.
 - Agent tooling: superpowers, code-review, Impeccable, ponytail.
 - The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
 - Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
-- Claude Code 2.1.281 or newer, because `.claude/settings.json` uses the `attribution` key.
+- Claude Code 2.1.325 or newer, because the Bash sandbox fully protects worktree settings and hooks from that version.
+- The Bash sandbox is on. `git worktree add` and `remove`, `git branch -D`, `npm ci` and a git command that rewrites harness files fail inside it. They run outside the sandbox after the owner approves the prompt.
 
 ## Rules
 - Never commit secrets or private links. This covers Google Doc IDs (`<GOOGLE_DOC_ID>`), artifact URLs (`<ARTIFACT_URL>`), the app domain (`<APP_DOMAIN>`), API keys, service accounts and `.env*`.
