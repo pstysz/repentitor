@@ -87,6 +87,7 @@
     }
   },
   "enabledPlugins": {
+    "context-mode@context-mode": false,
     "impeccable@repentitor": true,
     "ponytail@repentitor": true
   },

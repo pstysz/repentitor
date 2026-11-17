@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 type Settings = {
   permissions: { allow: string[]; ask: string[]; deny: string[] };
+  enabledPlugins: Record<string, boolean>;
   hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
 };
 
@@ -234,6 +235,10 @@ it('runs the guard on every shell tool', () => {
       tool,
     ).toBe(true);
   }
+});
+
+it('disables context-mode, whose shell tools the guard does not cover', () => {
+  expect(settings.enabledPlugins['context-mode@context-mode']).toBe(false);
 });
 
 it('misses a shell tool when the matcher has a typo', () => {
