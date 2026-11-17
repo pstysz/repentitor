@@ -118,4 +118,9 @@ describe('rebuildDays', () => {
     expect(days['2026-09-01']).not.toHaveProperty('approx');
     expect(days['2026-09-02']).toEqual(LEGACY_DAYS['2026-09-02']);
   });
+
+  test('throws on a key that is not an entry key', async () => {
+    const entries = { 'L01:a:b': await entryWith('L01:a:b', [{ t: T0, o: 'correct' }]) };
+    expect(() => rebuild(entries)).toThrow('L01:a:b: not an entry key');
+  });
 });

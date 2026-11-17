@@ -21,13 +21,13 @@ describe('entry keys', () => {
   });
 
   test.each([
-    ['itemKey with a lowercase lesson id', () => itemKey('l01', 'a')],
-    ['itemKey with an id that has a colon', () => itemKey('L01', 'a:b')],
-    ['exerciseKey with lesson id own', () => exerciseKey('own', 'a')],
-    ['exerciseKey with an empty id', () => exerciseKey('L01', '')],
-    ['ownKey with a 33-character id', () => ownKey('a'.repeat(33))],
-  ])('rejects %s', (_name, build) => {
-    expect(build).toThrow(/: not an? (lesson|entry) id$/);
+    ['itemKey with a lowercase lesson id', () => itemKey('l01', 'a'), 'l01: not a lesson id'],
+    ['itemKey with an id that has a colon', () => itemKey('L01', 'a:b'), 'a:b: not an entry id'],
+    ['exerciseKey with lesson id own', () => exerciseKey('own', 'a'), 'own: not a lesson id'],
+    ['exerciseKey with an empty id', () => exerciseKey('L01', ''), ': not an entry id'],
+    ['ownKey with a 33-character id', () => ownKey('a'.repeat(33)), `${'a'.repeat(33)}: not an entry id`],
+  ])('rejects %s', (_name, build, message) => {
+    expect(build).toThrow(message);
   });
 });
 

@@ -137,6 +137,10 @@ describe('lessonShape', () => {
       expect(lessonSchema.safeParse(input).success).toBe(false);
     }
   });
+
+  test('rejects an item id outside the id pattern', () => {
+    expect(lessonShape.safeParse(edited([['items', 0, 'id'], 'L01:v01'])).success).toBe(false);
+  });
 });
 
 type VocabItem = Extract<Lesson['items'][number], { kind: 'vocab' }>;

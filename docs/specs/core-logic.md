@@ -108,7 +108,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 ## Lesson schema
 
 - `lessonSchema` is a zod 4 schema of the lesson content of `schemaVersion` 1.
-- `lessonShape` holds the structure: types, enums, literals, required keys and strict objects.
+- `lessonShape` holds the structure: types, enums, literals, id patterns, required keys and strict objects.
 - The stage that first calls the model converts `lessonShape` to the JSON schema of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) and tests it.
 - `lessonSchema` adds the value rules and the cross-field rules to `lessonShape`.
 - Objects are strict, so an unknown key fails.

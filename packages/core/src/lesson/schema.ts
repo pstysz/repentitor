@@ -130,7 +130,7 @@ const isCalendarDate = (date: string): boolean => {
 };
 
 const idProblem = (lesson: Shape): string | null => {
-  if (!LESSON_ID.test(lesson.id)) return 'must match ^[LH]\\d{2,}$';
+  if (!LESSON_ID.test(lesson.id)) return `must match ${LESSON_ID.source}`;
   if (lesson.id[0] !== (lesson.kind === 'lesson' ? 'L' : 'H')) return 'letter must match kind';
   return lesson.id.slice(1) === String(lesson.number).padStart(2, '0') ? null : 'digits must equal number, zero-padded to 2 digits';
 };
