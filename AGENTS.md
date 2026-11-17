@@ -5,7 +5,7 @@ What the project is and its status: [README.md](README.md).
 
 ## Docs
 Read a file when the task touches its subject.
-- GitHub milestones and issues: current progress. The session start prints the current stage and its open issues.
+- GitHub milestones and issues: current progress. The session start prints every open stage with open issues, and those issues.
 - `docs/architecture.md`: target architecture and decisions. It is the source of truth.
 - `docs/roadmap.md`: the stages with their scope and exit criteria.
 - `docs/specs/`: the stage specs, named by subject. A new spec goes here, never in the default `superpowers` folder of a skill.
