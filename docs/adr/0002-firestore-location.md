@@ -92,7 +92,7 @@ The `(default)` database exists in `europe-west4`, Standard edition, and its `fr
 
 ## Consequences
 - Positive: functions and database share a region, so triggers and calls cross no region boundary.
-- Positive: the free quota covers the load up to the limits in the [bounds of ADR 0007](0007-data-model.md#bounds).
+- Positive: the region has the Tier 1 price. The [bounds of ADR 0007](0007-data-model.md#bounds) show where the load leaves the free quota.
 - Negative: a regional outage takes the service down.
 - Negative: learners in Poland see about 20 ms more per round trip than with Warsaw.
 - Negative: moving later means a new database and a data migration.

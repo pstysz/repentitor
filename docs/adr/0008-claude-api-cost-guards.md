@@ -190,8 +190,9 @@ Within the same month, the next notification sets the state again unless the adm
 The [Platform stage spec](../superpowers/specs/stage-9-platform.md#budget-handler) holds the handler steps.
 
 ### Google Cloud bill at scale
-The Firestore cost is in ADR 0007 and the reCAPTCHA cost in ADR 0010. The figures at 20, 75 and 100 learners are in [Cost at scale](../parameters.md#cost-at-scale).
-At 20, 75 and 100 learners those lines keep the Google Cloud bill near 0.19, 0.70 and 1.12 USD, against the 20 USD budget.
+The figures at 20, 75 and 100 learners are in [Cost at scale](../parameters.md#cost-at-scale). ADR 0007 and ADR 0010 hold their inputs.
+At 20, 75 and 100 learners Firestore costs about 0.19, 0.70 and 1.12 USD a month, and reCAPTCHA costs nothing.
+Scheduler adds about 0.10 USD for its fourth job. The bill stays far below the 20 USD budget.
 The expected scale is at most 100 learners.
 Sensitivity check: at 1,000 learners Firestore at about 19 USD and reCAPTCHA at 8 USD reach about 27 USD, above the budget.
 So a tenfold learner count needs a new Google Cloud budget and a new model budget.

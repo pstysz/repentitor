@@ -310,7 +310,7 @@ UI coverage is thin by design.
 
 | ADR | Status | Decision |
 |---|---|---|
-| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | Accepted | an ADR only for a decision that is hard to reverse, revised in place until the merge that closes #69, then decision and options immutable |
+| [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | Accepted | an ADR only for a decision that is hard to reverse, and the lifecycle of an ADR |
 | [0002. Database and functions location](adr/0002-firestore-location.md) | Accepted | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
 | [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | Accepted | hosting, database, auth and functions on the pay-as-you-go plan |
 | [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | Accepted | one PWA for browser, Android and iOS, views rewritten, core logic ported |
