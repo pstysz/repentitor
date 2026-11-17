@@ -21,4 +21,31 @@ describe('commitlint with the Dependabot prefixes', { timeout: 20_000 }, () => {
     expect(result.code).not.toBe(0);
     expect(result.output).toContain('type-empty');
   });
+
+  it('accepts the 73-character Dependabot npm title', () => {
+    const title = 'build(deps-dev): bump @types/node from 24.19.2 to 26.6.6 in the npm group';
+    expect(title).toHaveLength(73);
+    expect(lint(title).code).toBe(0);
+  });
+
+  it('accepts an 80-character Dependabot actions title', () => {
+    const title = 'ci(deps): bump actions/checkout from 7.0.1 to 8.10.0 in the github-actions group';
+    expect(title).toHaveLength(80);
+    expect(lint(title).code).toBe(0);
+  });
+
+  it('rejects a 73-character title without a Dependabot prefix', () => {
+    const title = 'feat: bump @types/node from 24.19.2 to 26.6.6 in the npm group of the app';
+    expect(title).toHaveLength(73);
+    const result = lint(title);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain('header-max-length');
+  });
+
+  it('keeps the other rules for a Dependabot prefix', () => {
+    const result = lint('build(deps): Bump X.');
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain('subject-case');
+    expect(result.output).toContain('subject-full-stop');
+  });
 });
