@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 type Settings = {
   permissions: { allow: string[]; ask: string[]; deny: string[] };
+  enabledPlugins: Record<string, boolean>;
   hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
 };
 
@@ -17,8 +18,7 @@ const guardEntries = (config: Settings) =>
 
 const guardMatchers = (config: Settings): RegExp[] => guardEntries(config).map((entry) => new RegExp(`^(?:${entry.matcher})$`));
 
-const ctx = 'mcp__plugin_context-mode_context-mode__ctx_';
-const shellTools = ['Bash', 'Monitor', `${ctx}execute`, `${ctx}execute_file`, `${ctx}batch_execute`, `${ctx}batch`];
+const shellTools = ['Bash', 'Monitor'];
 
 const hooksPath = ['core', 'hooksPath'].join('.');
 
@@ -235,6 +235,10 @@ it('runs the guard on every shell tool', () => {
       tool,
     ).toBe(true);
   }
+});
+
+it('disables context-mode, whose shell tools the guard does not cover', () => {
+  expect(settings.enabledPlugins['context-mode@context-mode']).toBe(false);
 });
 
 it('misses a shell tool when the matcher has a typo', () => {
