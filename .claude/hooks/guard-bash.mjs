@@ -1,7 +1,8 @@
 // PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
-// It only denies, and only five things: --no-verify and its abbreviations anywhere in the text,
+// It only denies, and only six things: --no-verify and its abbreviations anywhere in the text,
 // git commit -n and git push -f in any short flag cluster, a word that names the hooks path key outside a read,
-// and a git config call that removes or renames the core section.
+// a git config call that removes or renames the core section,
+// and for the implementer agent a git commit, merge, rebase, cherry-pick, revert, am or push outside quoted text of a read.
 // A read is a git config read form, or grep, rg and git grep without an output redirection.
 // It also denies quoted shell code nested too deeply to inspect.
 // The scan is static text, so deliberate obfuscation can pass. eval, aliases, shell functions and variables are not followed.
@@ -53,6 +54,7 @@ const configWrites = new Set([
   '-e',
 ]);
 const configReads = new Set(['get', 'list', '--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
+const implementerBlocked = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'push']);
 const sectionEdits = new Set([...configWrites].filter((name) => name.endsWith('-section')));
 const pieces = /'([^']*)'?|(")|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;|()]|(?<![<>])&(?!>))|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\()|(?<=[<>])&|&(?=>))+)/g;
 
@@ -367,11 +369,38 @@ function changesHooksPath(segment) {
 }
 
 /**
+ * @param {string[]} segment
+ * @returns {string | undefined}
+ */
+function implementerSubcommand(segment) {
+  return segment.map((token, at) => (isGit(token) ? segment[subcommandAt(segment, at)] : undefined)).find((sub) => implementerBlocked.has(sub ?? ''));
+}
+
+/**
+ * Quoted text of a read is not scanned for the implementer rule, unless it holds a substitution.
+ * @param {string[][]} segments
+ * @param {string[]} substitutions
+ * @param {unknown} agent
+ * @returns {[string, unknown][]}
+ */
+function nestedTexts(segments, substitutions, agent) {
+  /** @type {[string, unknown][]} */
+  const nested = substitutions.map((text) => [text, agent]);
+  for (const segment of segments) {
+    for (const token of segment.filter((text) => nestedCode.test(text))) {
+      nested.push([token, isRead(segment) && !/\$\(|`/.test(token) ? undefined : agent]);
+    }
+  }
+  return nested;
+}
+
+/**
  * @param {string} command
+ * @param {unknown} agent
  * @param {number} [depth]
  * @returns {string | null}
  */
-function decide(command, depth = 0) {
+function decide(command, agent, depth = 0) {
   if (depth > maxDepth) return 'The command nests quoted shell code too deeply to inspect.';
   const { segments, substitutions } = tokenize(command);
   const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
@@ -381,9 +410,10 @@ function decide(command, depth = 0) {
     return `git commit -n skips the hooks and is blocked. ${messageHint}`;
   if (segments.some((segment) => gitWith(segment, 'push', (args) => hasShort(args, pushForce))))
     return `git push -f force-pushes and is blocked. ${messageHint}`;
-  const nested = [...segments.flat().filter((token) => nestedCode.test(token)), ...substitutions];
-  for (const text of nested) {
-    const reason = decide(text, depth + 1);
+  const blocked = agent === 'implementer' ? segments.map(implementerSubcommand).find(Boolean) : undefined;
+  if (blocked) return `git ${blocked} is blocked for the implementer agent. The main session commits.`;
+  for (const [text, inner] of nestedTexts(segments, substitutions, agent)) {
+    const reason = decide(text, inner, depth + 1);
     if (reason !== null) return reason;
   }
   return null;
@@ -402,7 +432,7 @@ function texts(input) {
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
   const reason = texts(event?.tool_input)
-    .map((text) => decide(text))
+    .map((text) => decide(text, event?.agent_type))
     .find((found) => found !== null);
   if (reason) {
     const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason };

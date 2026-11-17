@@ -1,0 +1,15 @@
+---
+name: close-stage
+description: Use when every issue of a stage milestone is closed. Checks the exit criteria, shrinks the stage in the roadmap and closes the milestone.
+---
+
+# Close a stage
+
+## Steps
+
+1. Read the stage's exit criteria in `docs/roadmap.md`.
+2. A `reviewer` agent gives one verdict per criterion.
+3. A `not met` criterion becomes an issue before the stage closes.
+4. Shrink the stage section in `docs/roadmap.md` to its outcome and links, per the stage rules there. This goes in a docs PR.
+5. Check the milestone's cleanup issues whose trigger is the stage close.
+6. Close the milestone: `gh api -X PATCH repos/<owner>/<repo>/milestones/<number> -f state=closed`.

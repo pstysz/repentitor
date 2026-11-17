@@ -1,0 +1,22 @@
+---
+name: merge-pr
+description: Use when the owner approves the merge of a pull request. Merges it and removes the worktree and the local branch.
+---
+
+# Merge a pull request
+
+## Merge
+
+1. `gh pr checks <N>` shows every check green. Stop otherwise.
+2. `gh pr merge <N> --squash`. Never add `--delete-branch`. GitHub deletes the remote branch.
+3. A Dependabot PR gets a short `--body`. The PR body becomes the commit body and commitlint caps it.
+4. Never push to a merged branch.
+
+## Cleanup
+
+1. Call `ExitWorktree` with `keep`. `remove` refuses after a squash merge.
+2. Wait until `gh pr view <N> --json state` shows `MERGED`.
+3. From the main checkout run `git worktree remove <path>`.
+4. `git branch -D <branch>`.
+5. `git pull --ff-only`.
+6. Run `npm ci` when `git diff --name-only ORIG_HEAD HEAD -- package-lock.json` prints a path.
