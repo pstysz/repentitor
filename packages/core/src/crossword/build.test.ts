@@ -6,7 +6,7 @@ import type { Crossword, CrosswordWord } from './build.ts';
 
 const seedWords = (): CrosswordWord[] =>
   [lessonSchema.parse(lessonSeed), lessonSchema.parse(homework)].flatMap((lesson) =>
-    lesson.items.flatMap((item) => (item.kind === 'vocab' ? [{ id: item.id, answer: item.en, clue: item.pl }] : [])),
+    lesson.items.flatMap((item) => (item.kind === 'vocab' ? [{ id: item.id, answer: item.en, clue: item.native }] : [])),
   );
 
 const words = (...answers: string[]): CrosswordWord[] => answers.map((answer, i) => ({ id: `w${i}`, answer, clue: `clue ${i}` }));
