@@ -13,10 +13,10 @@
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "lint": "biome check .",
     "typecheck": "tsc -b",
-    "test": "vitest run --coverage",
+    "test": "vitest run",
     "knip": "knip",
     "docs:links": "node tools/check-docs-links.mjs",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run knip && npm run docs:links"
+    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
