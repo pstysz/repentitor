@@ -5,6 +5,8 @@ description: Use when the owner approves the merge of a pull request. Merges it 
 
 # Merge a pull request
 
+The approval is any explicit owner approval, such as `Merge when ready` in `task-end-report`.
+
 ## Merge
 
 1. Run `gh pr checks <N> --watch --fail-fast` with a Bash timeout of 600000 ms. It waits for pending checks. Merge only when it exits 0 with every check green. Stop otherwise.
