@@ -6,8 +6,7 @@ import { overrideAnswer, reviewAnswer } from './answer.ts';
 const NOW = Date.parse('2026-11-16T10:00:00Z');
 const DAY = 86_400_000;
 
-const reviewState = (key: string, patch: Partial<EntryState> = {}): EntryState => ({
-  cardId: key,
+const reviewState = (patch: Partial<EntryState> = {}): EntryState => ({
   state: 2,
   scheduleStatus: 'review',
   stability: 7,
@@ -25,8 +24,8 @@ const reviewState = (key: string, patch: Partial<EntryState> = {}): EntryState =
   ...patch,
 });
 
-const removable = (key: string): EntryState =>
-  reviewState(key, {
+const removable = (): EntryState =>
+  reviewState({
     recent: [
       { t: NOW - 6 * DAY, o: 'correct' },
       { t: NOW - 3 * DAY, o: 'correct' },
@@ -73,15 +72,15 @@ describe('reviewAnswer', () => {
       now: NOW,
       ms: 2000,
     });
-    expect(states['L01:i1']).toMatchObject({ cardId: 'L01:i1', reps: 1, recent: [{ t: NOW, o: 'correct' }] });
+    expect(states['L01:i1']).toMatchObject({ reps: 1, recent: [{ t: NOW, o: 'correct' }] });
   });
 
   test('runs auto-removal on the card own entry only', async () => {
     const scheduler = await createScheduler();
     const { states } = reviewAnswer(scheduler, {
       targets: [
-        { key: 'L01:ex:L01-e01', state: removable('L01:ex:L01-e01'), reviewId: 'r1' },
-        { key: 'L01:L01-c01', state: removable('L01:L01-c01'), reviewId: 'r2' },
+        { key: 'L01:ex:L01-e01', state: removable(), reviewId: 'r1' },
+        { key: 'L01:L01-c01', state: removable(), reviewId: 'r2' },
       ],
       outcome: 'correct',
       now: NOW,
@@ -125,7 +124,7 @@ describe('duplicate keys', () => {
 
 describe('overrideAnswer', () => {
   const keys = ['L01:ex:L01-e01', 'L01:L01-c01'] as const;
-  const before = keys.map((key) => reviewState(key));
+  const before = keys.map(() => reviewState());
   const wrong = (scheduler: Awaited<ReturnType<typeof createScheduler>>) =>
     reviewAnswer(scheduler, {
       targets: [
@@ -182,7 +181,7 @@ describe('overrideAnswer', () => {
   test('runs auto-removal on the first target', async () => {
     const scheduler = await createScheduler();
     const { states } = overrideAnswer(scheduler, {
-      targets: [{ key: keys[0], before: removable(keys[0]), hard: removable(keys[0]).hard, corrects: 'r1', reviewId: 'r3' }],
+      targets: [{ key: keys[0], before: removable(), hard: removable().hard, corrects: 'r1', reviewId: 'r3' }],
       answeredAt: NOW,
       ms: 5000,
     });

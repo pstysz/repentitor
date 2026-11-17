@@ -13,7 +13,7 @@ The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.m
 - The scheduler uses `DefaultScheduler()` with FSRS-7, `desiredRetention` 0.9 and `enableFuzz` on.
 - Default weights, learning steps and the maximum interval come from the library.
 - `DefaultScheduler()` is async, so core creates the scheduler once at start and passes it in.
-- `review(scheduler, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
+- `review(scheduler, key, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
 - It maps the outcome to a rating per the [rating table](../adr/0012-repetition-algorithm.md#rating).
 - An exercise answer reviews the exercise entry and its linked item, as in legacy. Both records go into one write.
 - A generated card reviews only the entry it came from, as in legacy. That entry can be an item, an exercise or an own word.
@@ -28,7 +28,7 @@ The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.m
 
 ## Entry state
 
-- The entry state holds the FSRS-7 card fields of the installed `ts-fsrs` type, plus `v`, `recent` and `hard`.
+- Core declares the entry state with the FSRS-7 card fields except `cardId`, plus `v`, `recent` and `hard`.
 - `recent` holds the last 8 answers as `{t, o}`, time and outcome, as the legacy `history` did.
 - Every field is present in every state, per the [Data stage spec](data.md#writes-across-devices).
 - The hard-entry suggestion and auto-removal port the legacy rules and read `recent`.

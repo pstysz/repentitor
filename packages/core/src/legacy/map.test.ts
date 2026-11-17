@@ -114,7 +114,7 @@ describe('importLegacyEntry', () => {
   test('every mapped state holds every field', async () => {
     for (const key of Object.keys(srsMap)) {
       const { state } = await importKey(key);
-      expect(Object.keys(state)).toHaveLength(15);
+      expect(Object.keys(state)).toHaveLength(14);
       expect(Object.values(state).every((value) => value !== undefined)).toBe(true);
     }
   });
@@ -162,7 +162,7 @@ describe('importLegacyEntry', () => {
   test('a mapped entry reviews normally', async () => {
     const scheduler = await createScheduler();
     const { state } = await importKey('L01:ex:L01-e04');
-    const next = review(scheduler, state, 'correct', state.dueAt);
+    const next = review(scheduler, 'L01:ex:L01-e04', state, 'correct', state.dueAt);
     expect(next.state.state).toBe(2);
     expect(next.state.dueAt).toBeGreaterThan(state.dueAt);
   });

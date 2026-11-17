@@ -29,7 +29,7 @@ const reviewed = (random: Random, key: string): EntryState => {
   let t = START;
   for (let i = intIn(random, 0, 8); i > 0; i--) {
     t += intIn(random, 1, 5 * DAY);
-    state = review(scheduler, state, pick(random, OUTCOMES), t).state;
+    state = review(scheduler, key, state, pick(random, OUTCOMES), t).state;
   }
   return state;
 };
@@ -37,7 +37,7 @@ const reviewed = (random: Random, key: string): EntryState => {
 const entryVersions = (random: Random, key: string): [EntryState, EntryState] => {
   const older = reviewed(random, key);
   if (chance(random, 0.3)) return [older, older];
-  const newer = review(scheduler, older, pick(random, OUTCOMES), (older.lastReviewAt ?? START) + intIn(random, 1, 20 * DAY)).state;
+  const newer = review(scheduler, key, older, pick(random, OUTCOMES), (older.lastReviewAt ?? START) + intIn(random, 1, 20 * DAY)).state;
   return chance(random, 0.5) ? [older, newer] : [newer, older];
 };
 
