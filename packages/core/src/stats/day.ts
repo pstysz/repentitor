@@ -1,3 +1,4 @@
+import { parseKey } from '../entry/key.ts';
 import type { Outcome } from '../srs/outcome.ts';
 
 export type Category = 'vocab' | 'corr' | 'gram';
@@ -22,7 +23,7 @@ const CATEGORIES: readonly Category[] = ['vocab', 'corr', 'gram'];
 export const emptyCounters = (): DayCounters => ({ n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {} });
 
 export const categoryOf = (key: string, kind: ItemKind | undefined): Category => {
-  if (key.includes(':ex:')) return 'gram';
+  if (parseKey(key).kind === 'exercise') return 'gram';
   return kind === 'correction' ? 'corr' : 'vocab';
 };
 

@@ -131,6 +131,11 @@ describe('importLegacyEntry', () => {
     expect(importLegacyEntry(scheduler, 'L01:x', legacyOf('L01:ex:L01-e03'), hard).explain).toEqual({ why: 'x' });
   });
 
+  test('rejects a key that is not an entry key', async () => {
+    const scheduler = await createScheduler();
+    expect(() => importLegacyEntry(scheduler, 'L01:a:b', legacyOf('L01:ex:L01-e01'), null)).toThrow('L01:a:b: not an entry key');
+  });
+
   test('rejects an unknown legacy outcome', async () => {
     const scheduler = await createScheduler();
     const legacy = { ...legacyOf('L01:ex:L01-e01'), history: [{ t: NOW, o: 'maybe' }] };

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { exerciseKey, itemKey } from '../../packages/core/src/entry/key.ts';
 import { importLegacyEntry } from '../../packages/core/src/legacy/map.ts';
 import { buildMix, type CardType, type MixCard } from '../../packages/core/src/session/mix.ts';
 import { DAY } from '../../packages/core/src/srs/time.ts';
@@ -34,11 +35,11 @@ const entry = (random: Random, key: string, type: CardType): Entry => {
 const lesson = (random: Random, id: string): { lesson: LegacyLesson; items: Entry[]; exercises: Entry[] } => {
   const items = Array.from({ length: intIn(random, 2, 8) }, (_, i) => {
     const [type, fields] = pick(random, ITEM_KINDS);
-    return { fields: { id: `i${i}`, ...fields }, entry: entry(random, `${id}:i${i}`, type) };
+    return { fields: { id: `i${i}`, ...fields }, entry: entry(random, itemKey(id, `i${i}`), type) };
   });
   const exercises = Array.from({ length: intIn(random, 1, 6) }, (_, i) => {
     const type = pick(random, EXERCISE_TYPES);
-    return { fields: { id: `e${i}`, type, answer: 'did' }, entry: entry(random, `${id}:ex:e${i}`, type) };
+    return { fields: { id: `e${i}`, type, answer: 'did' }, entry: entry(random, exerciseKey(id, `e${i}`), type) };
   });
   return {
     lesson: { id, items: items.map((each) => each.fields), exercises: exercises.map((each) => each.fields) },

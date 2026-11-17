@@ -1,3 +1,4 @@
+import { parseKey } from '../entry/key.ts';
 import type { ReviewLogRecord } from '../log/record.ts';
 import { type Outcome, ratingOf } from '../srs/outcome.ts';
 import { firstRatings, type Scheduler } from '../srs/scheduler.ts';
@@ -54,6 +55,7 @@ export const importLegacyEntry = (
   srs: LegacySrs,
   hard: LegacyHard | null,
 ): { state: EntryState; records: Record<string, ReviewLogRecord>; explain: unknown } => {
+  parseKey(key);
   const answered = answeredOf(key, srs);
   const recent = (srs.history ?? []).map(({ t, o }) => {
     if (!LEGACY_OUTCOMES.includes(o)) throw new Error(`${key}: unknown legacy outcome "${o}"`);

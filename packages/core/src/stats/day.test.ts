@@ -71,4 +71,8 @@ describe('categoryOf', () => {
   ] as const)('%s with kind %s is %s', (key, kind, category) => {
     expect(categoryOf(key, kind)).toBe(category);
   });
+
+  test('throws on a key that is not an entry key', () => {
+    expect(() => categoryOf('L01-c01', 'correction')).toThrow('L01-c01: not an entry key');
+  });
 });

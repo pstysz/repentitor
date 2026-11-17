@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
+import { placeOf } from '../entry/key.ts';
 import { createScheduler, importLegacyEntry } from '../index.ts';
 import type { Outcome } from '../srs/outcome.ts';
 import { review } from '../srs/review.ts';
@@ -25,7 +26,7 @@ const firestoreSize = (value: unknown): number => {
 const reviewedEntry = (scheduler: Scheduler, key: string, legacy: LegacySrs, outcome: Outcome): number => {
   const { state } = importLegacyEntry(scheduler, key, legacy, hardMap[key] ?? null);
   const { state: reviewed } = review(scheduler, state, outcome, state.dueAt);
-  return firestoreSize({ [key.slice(key.lastIndexOf(':') + 1)]: reviewed });
+  return firestoreSize({ [placeOf(key).id]: reviewed });
 };
 
 test('every mapped entry fits the entry size bound', async () => {
