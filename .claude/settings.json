@@ -37,7 +37,8 @@
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
       "Edit(/.claude/hooks/**)",
-      "Edit(/.claude/marketplace/**)"
+      "Edit(/.claude/marketplace/**)",
+      "Bash(dangerouslyDisableSandbox:true)"
     ],
     "deny": [
       "Bash(* --upl*)",
@@ -72,6 +73,13 @@
       "Read(/**/.env*)"
     ],
     "disableBypassPermissionsMode": "disable"
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "enableWeakerNetworkIsolation": true,
+    "filesystem": { "denyWrite": [".githooks", ".gitleaks.toml", ".gitleaksignore", ".claude/marketplace"] },
+    "network": { "allowedDomains": ["github.com", "api.github.com", "registry.npmjs.org"] }
   },
   "attribution": {
     "commit": "",
