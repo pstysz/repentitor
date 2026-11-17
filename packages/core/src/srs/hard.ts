@@ -1,4 +1,4 @@
-import type { Outcome } from './outcome.ts';
+import { classOf, type Outcome } from './outcome.ts';
 import type { EntryState } from './state.ts';
 import { DAY } from './time.ts';
 
@@ -7,8 +7,8 @@ const REMOVE_RUN = 3;
 
 export const AUTO_REMOVE_GAP = 3 * DAY - 3 * 3_600_000;
 
-const isWrong = (outcome: Outcome): boolean => outcome === 'wrong' || outcome === 'skip';
-const isRight = (outcome: Outcome): boolean => outcome === 'correct' || outcome === 'alt';
+const isWrong = (outcome: Outcome): boolean => classOf(outcome) === 'wrong';
+const isRight = (outcome: Outcome): boolean => classOf(outcome) === 'right';
 
 export const suggestHard = (state: EntryState): boolean => {
   if (state.hard?.state === 'hard') return false;

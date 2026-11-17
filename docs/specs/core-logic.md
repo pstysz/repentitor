@@ -25,6 +25,8 @@ The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.m
 - Legacy recomputed only the linked item on an override. The port also recomputes the exercise entry.
 - A hard entry's due date is capped at its last review plus 7 days.
 - Times cross the core boundary as epoch milliseconds. Core converts them to the library's `Date` values.
+- An answer whose time is before the last review of an entry it touches takes the latest of those reviews as its time.
+- The library, the hard cap, the records and `recent` all use that one time.
 
 ## Entry state
 
@@ -48,8 +50,8 @@ The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../l
 | `box` 0, `seen` 0 | new |
 | `box` 0, `seen` above 0 | state Relearning, with the stability and fast stability of the library's first Again rating |
 | `seen`, `right` | difficulty from the error rate `(seen - right) / seen`, `reps` equal to `seen`, `lapses` equal to `seen - right` |
-| `history` | `recent`, and one review log record per answer |
-| `hard/{key}` `state`, `at`, `auto` | `hard: {state, at, auto}`, due date unchanged |
+| `history` | `recent`, and one review log record for each of the last 8 answers |
+| `hard/{key}` `state`, `at`, `auto` | `hard: {state, at, auto}`, due date unchanged. An entry with no answers drops the flag and gets `hard: null`. |
 | `hard/{key}` `explain` | the `explanations` entry of the lesson or word page |
 
 - Difficulty maps the error rate linearly onto the library range.

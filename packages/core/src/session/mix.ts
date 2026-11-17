@@ -1,3 +1,4 @@
+import { classOf } from '../srs/outcome.ts';
 import type { EntryState } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
 import { intervalBucket } from '../stats/interval.ts';
@@ -34,7 +35,7 @@ const itemWeight = (state: EntryState | null, now: number, random: () => number)
 const staleness = (state: EntryState | null, now: number, random: () => number): number => {
   if (state === null) return 3 + random();
   const last = state.recent.at(-1);
-  const missed = last?.o === 'wrong' || last?.o === 'skip' ? 2 : 0;
+  const missed = last !== undefined && classOf(last.o) === 'wrong' ? 2 : 0;
   return missed + Math.min((now - (state.lastReviewAt ?? 0)) / DAY / 7, 2) + random() * 0.8;
 };
 

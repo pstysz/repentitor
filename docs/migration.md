@@ -30,6 +30,9 @@ The legacy app runs on its own database. Its data becomes the operator's account
     The legacy app never trains such an entry or counts it as due or hard.
     The dry run reports how many entries it dropped.
     The day rebuild of step 6 above still reads their answers, as the legacy stats do.
+    The import also drops a hard flag on an entry with no answers, per the [legacy mapping](specs/core-logic.md#legacy-mapping).
+    The dry run reports how many flags it dropped.
+    The verify mode expects no flag on such an entry.
 11. Point-in-time recovery and the daily backup schedule of [ADR 0007](adr/0007-data-model.md#bounds) are on early enough that a scheduled backup exists on the cutover day.
 12. A replay function in core rebuilds the memory state from the review log, per [ADR 0012](adr/0012-repetition-algorithm.md#review-log).
     A test covers it.

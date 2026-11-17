@@ -71,7 +71,7 @@ const copies = (random: Random): [Copy, Copy] => {
   }
   for (let i = intIn(random, 0, 10); i > 0; i--) {
     const lower = day(random, intIn(random, 1, 50));
-    const other = chance(random, 0.4) ? day(random, lower.n + intIn(random, 1, 10)) : lower;
+    const other = chance(random, 0.4) ? day(random, (lower.n ?? 0) + intIn(random, 1, 10)) : lower;
     const [left, right] = chance(random, 0.5) ? [lower, other] : [other, lower];
     place(a.days, b.days, String(i).padStart(2, '0'), side(random), left, right);
   }

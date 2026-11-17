@@ -82,7 +82,7 @@ describe('dayWrites', () => {
   });
 
   test('a stored or rebuilt day leaks neither buckets nor approx into the increments', () => {
-    const leaky: StoredDay & { readonly approx: true } = { ...emptyCounters(), n: 1, ok: 1, buckets: BUCKETS, approx: true };
+    const leaky: Required<StoredDay> = { ...emptyCounters(), n: 1, ok: 1, buckets: BUCKETS, approx: true };
     const names = dayWrites('2026-11-16', leaky, BUCKETS).increments.map(({ path }) => path.slice(2).join('.'));
     expect(names).toEqual(['n', 'ok', 'typo', 'wrong', 'hint', 'ms']);
   });
