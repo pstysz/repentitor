@@ -12,7 +12,7 @@
   {
    "id": "L01-v01",
    "kind": "vocab",
-   "pl": "NATIVE: to wake up",
+   "native": "NATIVE: to wake up",
    "en": "wake up",
    "accept": [
     "wake up"
@@ -28,7 +28,7 @@
   {
    "id": "L01-c01",
    "kind": "correction",
-   "pl": "NATIVE: She works in an office.",
+   "native": "NATIVE: She works in an office.",
    "cloze": "She ___ in an office.",
    "answer": "works",
    "full": "She WORKS in an office.",
@@ -108,7 +108,7 @@
    "id": "L01-e04",
    "type": "translate",
    "prompt": "Translate into English.",
-   "pl": "NATIVE: I wake up at seven.",
+   "native": "NATIVE: I wake up at seven.",
    "answer": "I wake up at seven.",
    "accept": [
     "I wake up at seven."

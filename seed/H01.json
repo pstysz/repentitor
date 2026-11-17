@@ -12,7 +12,7 @@
   {
    "id": "H01-v01",
    "kind": "vocab",
-   "pl": "NATIVE: deadline",
+   "native": "NATIVE: deadline",
    "en": "deadline",
    "accept": [
     "deadline"
@@ -28,7 +28,7 @@
   {
    "id": "H01-c01",
    "kind": "correction",
-   "pl": "NATIVE: The meeting is at three o'clock.",
+   "native": "NATIVE: The meeting is at three o'clock.",
    "cloze": "The meeting is ___ three o'clock.",
    "answer": "at",
    "full": "The meeting is AT three o'clock.",
@@ -109,7 +109,7 @@
    "id": "H01-e04",
    "type": "translate",
    "prompt": "Translate into English.",
-   "pl": "NATIVE: The deadline is on Friday.",
+   "native": "NATIVE: The deadline is on Friday.",
    "answer": "The deadline is on Friday.",
    "accept": [
     "The deadline is on Friday."

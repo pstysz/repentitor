@@ -112,20 +112,21 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 - The stage that first calls the model converts `lessonShape` to the JSON schema of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) and tests it.
 - `lessonSchema` adds the value rules and the cross-field rules to `lessonShape`.
 - Objects are strict, so an unknown key fails.
-- The import of [migration.md](../migration.md#before-cutover) parses the legacy export with `lessonSchema`.
+- The import of [migration.md](../migration.md#before-cutover) first maps the legacy `pl` fields to `native`. It then parses the export with `lessonSchema`.
 - The stored fields of [`lessons/{lessonId}`](data.md#fields-per-document), such as `promptVersion`, are outside it.
 
 | Object | Required | Optional |
 |---|---|---|
 | lesson | `schemaVersion`, `id`, `kind`, `number`, `title`, `topic`, `date`, `dateApprox`, `order`, `items`, `grammar`, `exercises` | none |
-| `vocab` item | `id`, `kind`, `pl`, `en`, `accept`, `alt`, `context`, `note`, `tags`, `source` | `strictPunct`, `strictSpelling` |
-| `correction` item | `id`, `kind`, `pl`, `full`, `answer`, `accept`, `alt`, `note`, `tags`, `source`, and exactly one of `cloze` or `wrong` | `context`, `strictPunct`, `strictSpelling` |
+| `vocab` item | `id`, `kind`, `native`, `en`, `accept`, `alt`, `context`, `note`, `tags`, `source` | `strictPunct`, `strictSpelling` |
+| `correction` item | `id`, `kind`, `native`, `full`, `answer`, `accept`, `alt`, `note`, `tags`, `source`, and exactly one of `cloze` or `wrong` | `context`, `strictPunct`, `strictSpelling` |
 | grammar | `id`, `title`, `rule`, `examples` of `{en, ok}`, `source` | none |
-| `gap` and `fix` exercise | `id`, `type`, `prompt`, `sentence`, `answer`, `accept`, `alt`, `explain` | `itemId`, `strictPunct` |
-| `choice` exercise | `id`, `type`, `prompt`, `sentence`, `options`, `answer`, `explain` | `accept`, `alt`, `itemId`, `strictPunct` |
-| `translate` exercise | `id`, `type`, `prompt`, `pl`, `answer`, `accept`, `explain` | `alt`, `itemId`, `strictPunct` |
+| `gap` and `fix` exercise | `id`, `type`, `prompt`, `sentence`, `answer`, `accept`, `alt`, `explain` | `itemId`, `strictPunct`, `strictSpelling` |
+| `choice` exercise | `id`, `type`, `prompt`, `sentence`, `options`, `answer`, `explain` | `accept`, `alt`, `itemId`, `strictPunct`, `strictSpelling` |
+| `translate` exercise | `id`, `type`, `prompt`, `native`, `answer`, `accept`, `explain` | `alt`, `itemId`, `strictPunct`, `strictSpelling` |
 
 - `id` matches `^[LH]\d{2,}$`. `L` goes with kind `lesson` and `H` with `homework`. The digits equal `number`, zero-padded to 2 digits, as the split builds them.
+- The lesson id comes from its section heading. One [source](../architecture.md#lesson-sources) per account keeps it unique within the account.
 - Item and exercise `id` match the id pattern of [Entry keys](data.md#entry-keys).
 - `date` is a calendar date `YYYY-MM-DD`. `order` is above 0.
 - `source` is `tutor`, `homework` or `claude`.

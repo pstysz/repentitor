@@ -8,7 +8,7 @@ const flags = { strictPunct: z.boolean().exactOptional(), strictSpelling: z.bool
 const vocab = z.strictObject({
   id: z.string().regex(ENTRY_ID),
   kind: z.literal('vocab'),
-  pl: z.string(),
+  native: z.string(),
   en: z.string(),
   accept: strings,
   alt: strings,
@@ -22,7 +22,7 @@ const vocab = z.strictObject({
 const correction = z.strictObject({
   id: z.string().regex(ENTRY_ID),
   kind: z.literal('correction'),
-  pl: z.string(),
+  native: z.string(),
   full: z.string(),
   answer: z.string(),
   accept: strings,
@@ -50,6 +50,7 @@ const exerciseBase = {
   explain: z.string(),
   itemId: z.string().exactOptional(),
   strictPunct: z.boolean().exactOptional(),
+  strictSpelling: z.boolean().exactOptional(),
 };
 
 const exercise = z.discriminatedUnion('type', [
@@ -73,7 +74,7 @@ const exercise = z.discriminatedUnion('type', [
   z.strictObject({
     ...exerciseBase,
     type: z.literal('translate'),
-    pl: z.string(),
+    native: z.string(),
     answer: z.string(),
     accept: strings,
     alt: strings.exactOptional(),

@@ -62,7 +62,9 @@ describe('lessonSchema', () => {
     ['a date without zero padding', [[['date'], '2026-1-12']], 'date'],
     ['order 0', [[['order'], 0]], 'order'],
     ['a source outside the enum', [[['items', 0, 'source'], 'teacher']], 'items.0.source'],
-    ['an empty pl', [[['items', 0, 'pl'], '']], 'items.0.pl'],
+    ['an empty native', [[['items', 0, 'native'], '']], 'items.0.native'],
+    ['a legacy pl key on an item', [[['items', 0, 'pl'], 'NATIVE: to wake up']], 'items.0'],
+    ['a non-boolean strictSpelling on an exercise', [[['exercises', 0, 'strictSpelling'], 'yes']], 'exercises.0.strictSpelling'],
     ['an empty accept entry', [[['items', 0, 'accept', 0], '']], 'items.0.accept.0'],
     ['an empty accept', [[['items', 0, 'accept'], []]], 'items.0.accept'],
     ['a correction with cloze and wrong', [[['items', 1, 'wrong'], 'She work in an office.']], 'items.1'],
@@ -113,6 +115,7 @@ describe('lessonSchema', () => {
       ],
     ],
     ['a translate exercise without alt', [[['exercises', 3, 'alt'], undefined]]],
+    ['an exercise with strictSpelling', [[['exercises', 0, 'strictSpelling'], true]]],
     ['the same id in items and grammar', [[['grammar', 0, 'id'], 'L01-v01']]],
     [
       'id L100 with number 100',
