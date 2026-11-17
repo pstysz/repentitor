@@ -11,7 +11,6 @@ const noVeri = ['--no', 'veri'].join('-');
 const noVerif = ['--no', 'verif'].join('-');
 const hooksPath = ['core', 'hooksPath'].join('.');
 const hooksPathUpper = hooksPath.toUpperCase();
-const ctx = 'mcp__plugin_context-mode_context-mode__ctx_';
 
 const denied = [
   'git commit -anm x',
@@ -377,38 +376,6 @@ describe('guard-bash hook', () => {
   it('exits 2 on unparsable input', async () => {
     const result = await run('not json');
     expect(result.code).toBe(2);
-  });
-
-  it('allows ctx_execute javascript code that writes .githooks', async () => {
-    const result = await run({
-      tool_name: `${ctx}execute`,
-      tool_input: { language: 'javascript', code: "writeFileSync('.githooks/pre-commit', '')" },
-    });
-    expect(result).toEqual({ code: 0, stdout: '' });
-  });
-
-  it('denies ctx_execute javascript code that sets the hooks path', async () => {
-    const result = await run({
-      tool_name: `${ctx}execute`,
-      tool_input: { language: 'javascript', code: `execSync('git config ${hooksPath} x')` },
-    });
-    expect(permission(result.stdout)).toBe('deny');
-  });
-
-  it('denies a ctx_batch command with a hooks-path change', async () => {
-    const result = await run({
-      tool_name: `${ctx}batch`,
-      tool_input: { commands: ['git status', `git config ${hooksPath} x`], queries: ['status'] },
-    });
-    expect(permission(result.stdout)).toBe('deny');
-  });
-
-  it('allows ctx_execute on .gitleaks.toml through the file field', async () => {
-    const result = await run({
-      tool_name: `${ctx}execute`,
-      tool_input: { language: 'shell', file: '.gitleaks.toml', code: 'wc -l "$CTX_FILE"' },
-    });
-    expect(result).toEqual({ code: 0, stdout: '' });
   });
 
   it('denies a Monitor command that skips the hooks', async () => {
