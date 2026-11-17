@@ -1,20 +1,20 @@
 # Stage spec: Core logic
 
-Status: Accepted. It holds the mechanisms of stage "Core logic" in [roadmap.md](../../roadmap.md#stage-1-core-logic).
+Status: Accepted. It holds the mechanisms of stage "Core logic" in [roadmap.md](../roadmap.md#stage-1-core-logic).
 
 The roadmap holds the outcome of the stage.
 This file holds the core mechanisms and the checks behind them.
 
 ## Scheduler
 
-The decision and its bounds are in [ADR 0012](../../adr/0012-repetition-algorithm.md).
+The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.md).
 
 - `packages/core/src/srs/` wraps `ts-fsrs`. A Biome `noRestrictedImports` rule allows `ts-fsrs` only there.
 - The scheduler uses `DefaultScheduler()` with FSRS-7, `desiredRetention` 0.9 and `enableFuzz` on.
 - Default weights, learning steps and the maximum interval come from the library.
 - `DefaultScheduler()` is async, so core creates the scheduler once at start and passes it in.
 - `review(scheduler, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
-- It maps the outcome to a rating per the [rating table](../../adr/0012-repetition-algorithm.md#rating).
+- It maps the outcome to a rating per the [rating table](../adr/0012-repetition-algorithm.md#rating).
 - An exercise answer reviews the exercise entry and its linked item, as in legacy. Both records go into one write.
 - A generated card reviews only the entry it came from, as in legacy. That entry can be an item, an exercise or an own word.
 - The override is offered only while the answer's result is shown, as in legacy. So no later review exists.
@@ -30,16 +30,16 @@ The decision and its bounds are in [ADR 0012](../../adr/0012-repetition-algorith
 
 - The entry state holds the FSRS-7 card fields of the installed `ts-fsrs` type, plus `v`, `recent` and `hard`.
 - `recent` holds the last 8 answers as `{t, o}`, time and outcome, as the legacy `history` did.
-- Every field is present in every state, per the [Data stage spec](stage-3-data.md#writes-across-devices).
+- Every field is present in every state, per the [Data stage spec](data.md#writes-across-devices).
 - The hard-entry suggestion and auto-removal port the legacy rules and read `recent`.
 - The auto-removal gap is 3 days minus 3 hours, as in the legacy code.
 - Those rules count `alt` as correct, `hint` as typo and `skip` as wrong, as the legacy outcome did.
 - ADR 0007 sizes a progress entry at about 440 bytes. The scheduler PR measures a full entry on the fixture.
-- A larger entry re-estimates the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds) in the same PR.
+- A larger entry re-estimates the [bounds of ADR 0007](../adr/0007-data-model.md#bounds) in the same PR.
 
 ## Legacy mapping
 
-The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../../legacy-app.md#data-model-artifact-db).
+The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../legacy-app.md#data-model-artifact-db).
 
 | Legacy | Entry state |
 |---|---|
@@ -75,13 +75,13 @@ A reader of the log drops every record that a later record names in `fix`.
 
 ## Answer checking
 
-- The rules are in [Answer checking](../../legacy-app.md#answer-checking) of legacy-app.md.
+- The rules are in [Answer checking](../legacy-app.md#answer-checking) of legacy-app.md.
 - The fixture tests cover each verdict, both typo lengths and both strict flags.
 - The port reads the contraction tables by own keys only. Legacy also matched prototype names such as `constructor`.
 
 ## Lesson split
 
-The heading strategy of [Lesson sources](../../architecture.md#lesson-sources) ports step 2 of `sync/PROMPT.md`.
+The heading strategy of [Lesson sources](../architecture.md#lesson-sources) ports step 2 of `sync/PROMPT.md`.
 
 - `splitSections(text)` returns the sections, the preamble and the repeated ids.
 - Line ends `\r\n` and `\r` become `\n` first. Lines split at `\n` only, so `\v` and other breaks stay inside a line.
@@ -94,26 +94,26 @@ The heading strategy of [Lesson sources](../../architecture.md#lesson-sources) p
 - `chars` counts the code points of the text after the heading line, stripped the same way.
 - Text before the first heading is the preamble. It is not a section.
 - A repeated id is an error. The result then names the repeated ids and holds no sections.
-- A text without a heading yields no sections. The sync reports the missing headings, as the [Decision of ADR 0005](../../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) sets out.
+- A text without a heading yields no sections. The sync reports the missing headings, as the [Decision of ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) sets out.
 - The legacy rule that skips a changed section of under 300 characters stays in sync. Core only reports `chars`.
 
 ## Section hash
 
 - `hashSection(text)` returns the first 16 lowercase hex characters of SHA-256 over the UTF-8 bytes of the text.
-- It matches the legacy `sync.sections` hash, so the import of [migration.md](../../migration.md#before-cutover) can seed hashes.
+- It matches the legacy `sync.sections` hash, so the import of [migration.md](../migration.md#before-cutover) can seed hashes.
 - It uses Web Crypto `crypto.subtle.digest`, which browsers and Node 24 provide. So it is async and adds no dependency.
 - The tests compare it with hashes that Python `hashlib` computes on the synthetic source fixture.
-- A section whose hash differs from legacy is regenerated by the first sync. The cutover check of [migration.md](../../migration.md#cutover) shows it.
+- A section whose hash differs from legacy is regenerated by the first sync. The cutover check of [migration.md](../migration.md#cutover) shows it.
 
 ## Lesson schema
 
 - `lessonSchema` is a zod 4 schema of the lesson content of `schemaVersion` 1.
 - `lessonShape` holds the structure: types, enums, literals, required keys and strict objects.
-- The stage that first calls the model converts `lessonShape` to the JSON schema of [ADR 0005](../../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) and tests it.
+- The stage that first calls the model converts `lessonShape` to the JSON schema of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) and tests it.
 - `lessonSchema` adds the value rules and the cross-field rules to `lessonShape`.
 - Objects are strict, so an unknown key fails.
-- The import of [migration.md](../../migration.md#before-cutover) parses the legacy export with `lessonSchema`.
-- The stored fields of [`lessons/{lessonId}`](stage-3-data.md#fields-per-document), such as `promptVersion`, are outside it.
+- The import of [migration.md](../migration.md#before-cutover) parses the legacy export with `lessonSchema`.
+- The stored fields of [`lessons/{lessonId}`](data.md#fields-per-document), such as `promptVersion`, are outside it.
 
 | Object | Required | Optional |
 |---|---|---|
@@ -167,7 +167,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
 ## Session mix
 
-- The shares and the hard-entry weight are in [Features](../../legacy-app.md#features-version-6-2026-11-02) of legacy-app.md.
+- The shares and the hard-entry weight are in [Features](../legacy-app.md#features-version-6-2026-11-02) of legacy-app.md.
 - Legacy weights an entry by `(6 - box) * 0.3`. The port uses the histogram bucket of the entry instead of `box`.
 - A mapped entry keeps its legacy bucket, so the mix matches legacy on the fixture.
 - The port gives +3 to every hard entry. Legacy skipped `translate` exercises.

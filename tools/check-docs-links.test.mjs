@@ -98,12 +98,19 @@ describe('checkLinks', () => {
     expect(await checkLinks(root)).toEqual([]);
   });
 
-  it('skips backticked paths under docs/superpowers but checks their links', async () => {
-    write('docs/superpowers/plans/p.md', 'Creates `docs/later.md`.\n\n[x](gone.md)\n');
+  it('skips backticked paths under docs/specs but checks their links', async () => {
+    write('docs/specs/p.md', 'Creates `docs/later.md`.\n\n[x](gone.md)\n');
     mkdirSync(join(root, 'docs'), { recursive: true });
     const messages = await checkLinks(root);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('gone.md');
+  });
+
+  it('reports Markdown under docs/superpowers', async () => {
+    write('docs/superpowers/specs/x.md', '# X\n\nA spec.\n');
+    const messages = await checkLinks(root);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('docs/superpowers/specs/x.md');
   });
 
   it('skips backticked paths in docs/roadmap.md but checks its links', async () => {

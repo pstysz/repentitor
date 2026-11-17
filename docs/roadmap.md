@@ -6,7 +6,7 @@
 - Mechanism and tool detail lives in the stage spec or in the file the stage links to.
 - A stage spec links to the stage's exit criteria and does not copy them.
 - Scope and exit criteria live only in this file.
-- Each stage has one spec, `docs/superpowers/specs/stage-N-<slug>.md`, approved before any code. It stays as the design record of the stage.
+- Each stage has one spec, `docs/specs/<subject>.md`, approved before any code. It stays as the design record of the stage.
 - A task plan lives in its GitHub issue or in the gitignored `.superpowers/` folder. It is never committed.
 - Each stage has one GitHub milestone `Stage N: <name>` from the start of the plan. Its work ships in as many PRs as it needs.
 - Progress lives in the GitHub milestones, not here. This file changes only when the plan changes.
@@ -31,7 +31,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Done: `packages/core` holds tested answer checking, the FSRS scheduler, the legacy mapping, stats, the session mix and `mergeProgress`.
   It also holds the lesson split, hash, schema and crossword builder.
   `npm run check`, CI, Dependabot and hook tests guard the repository.
-- Recorded results: the algorithm in [ADR 0012](adr/0012-repetition-algorithm.md), the mechanisms in the [Core logic stage spec](superpowers/specs/stage-1-core-logic.md).
+- Recorded results: the algorithm in [ADR 0012](adr/0012-repetition-algorithm.md), the mechanisms in the [Core logic stage spec](specs/core-logic.md).
   The exit criteria review is in [PR #86](https://github.com/pstysz/repentitor/pull/86). The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/2?closed=1).
 
 ## Stage 2: Pipeline spike
@@ -53,11 +53,11 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Goal: the database model and rules for many learners, proven on the emulator.
 - Scope:
   - The data model with per-lesson progress, per [ADR 0007](adr/0007-data-model.md).
-    The [stage spec](superpowers/specs/stage-3-data.md) holds its mechanisms.
+    The [stage spec](specs/data.md) holds its mechanisms.
   - Rules for many learners and the `admin` claim, with emulator tests.
   - The trial import into the emulator, step 1 of [Before cutover](migration.md#before-cutover).
   - A JSON export script.
-  - The onboarding batch of the [Data stage spec](superpowers/specs/stage-3-data.md#onboarding-and-consent).
+  - The onboarding batch of the [Data stage spec](specs/data.md#onboarding-and-consent).
   - A CI job on the Firestore emulator with Java and the emulator cache.
   - `.claude/rules/data.md` for `firestore.rules`, `functions/**` and `tools/**`. It links to the stage spec.
 - Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
@@ -123,15 +123,15 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Goal: the lesson pipeline and the interactive model features run within the cost guards.
 - Scope:
   - The pipeline library and CLI, built from the spike, with structured outputs.
-    The [stage spec](superpowers/specs/stage-7-claude-integration.md) holds its mechanisms.
+    The [stage spec](specs/claude-integration.md) holds its mechanisms.
   - The EU log bucket of ADR 0011, before the first function writes logs.
   - Profile-aware prompts as versioned files, the model split fallback and the import cap.
   - A zod schema per model output. Golden tests on recorded responses.
-  - The Doc link flow of ADR 0009, with the steps in the [Claude integration stage spec](superpowers/specs/stage-7-claude-integration.md#doc-link).
+  - The Doc link flow of ADR 0009, with the steps in the [Claude integration stage spec](specs/claude-integration.md#doc-link).
   - The Doc link proof of the [ADR 0009 follow-up](adr/0009-google-doc-access.md#consequences), also on a Doc whose editors cannot share.
   - Interactive features: level 2 hints, "ask Claude", sentence grading and word suggestions.
   - The level suggestion.
-  - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](superpowers/specs/stage-7-claude-integration.md#cost-guard).
+  - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](specs/claude-integration.md#cost-guard).
 - Exit criteria: golden tests pass for each allowlisted model.
   The Doc link proof passes. If it fails, the [fallback of ADR 0009](adr/0009-google-doc-access.md#fallback) applies.
   The CLI imports a synthetic source end to end. Only changed sections reach the model.
@@ -165,7 +165,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Goal: the operator controls accounts, costs and health from the admin panel.
 - Scope:
   - Admin panel with Health and Telemetry, audit log, registration switch.
-    The [stage spec](superpowers/specs/stage-9-platform.md) holds its mechanisms.
+    The [stage spec](specs/platform.md) holds its mechanisms.
   - A Statistics tab: daily and weekly active learners, new accounts, model requests, and cost in total and per learner.
   - Health shows recent errors, failed syncs, model failures and the status of Anthropic, Docs API and FCM calls.
   - A list of all reports with their outcome.

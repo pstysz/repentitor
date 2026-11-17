@@ -99,7 +99,7 @@ An ID token issued before the disable stays valid for up to 1 hour.
 So a second pass one hour later repeats the Firestore deletion.
 Every server-side producer exits when `learners/{uid}` is absent, so no function recreates account data.
 Its effect on the global month cost is in the [cost recording bounds](0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
-The [Platform stage spec](../superpowers/specs/stage-9-platform.md#account-deletion) holds the steps of both passes.
+The [Platform stage spec](../specs/platform.md#account-deletion) holds the steps of both passes.
 
 ### Locations of account data
 - `accounts/{uid}`: settings, push tokens and consents.
@@ -115,7 +115,7 @@ The [Platform stage spec](../superpowers/specs/stage-9-platform.md#account-delet
 `auditLog` entries stay, because the admin trail must stay complete.
 Deletion removes their link to the account, so they no longer link to a person.
 The new audit entry holds no uid of the deleted account.
-The [Platform stage spec](../superpowers/specs/stage-9-platform.md#deletion-audit-entry) lists its fields.
+The [Platform stage spec](../specs/platform.md#deletion-audit-entry) lists its fields.
 A restore copies documents of named live accounts only, so it never brings back a deleted account.
 Platform aggregates such as `platform/usage` and `platform/stats/days/*` hold no uid and stay.
 
@@ -129,7 +129,7 @@ It covers an Auth user deleted in the console by mistake.
 A callable function records consent per privacy policy version and terms version.
 Consent entries are append-only.
 Deletion of `accounts/{uid}` removes the record with the account.
-The [Data stage spec](../superpowers/specs/stage-3-data.md#onboarding-and-consent) holds the key, the fields and the checks.
+The [Data stage spec](../specs/data.md#onboarding-and-consent) holds the key, the fields and the checks.
 
 ### People named in the notes
 The service processes the notes as instructed by the learner, who links the Doc.
