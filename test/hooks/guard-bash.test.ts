@@ -250,6 +250,8 @@ const deniedForImplementer = [
   'bash -c "git commit -m x"',
   'echo "$(git push)"',
   'grep "$(git push)" f',
+  'git pull --rebase origin main',
+  'git reset --soft HEAD~1',
 ];
 
 const allowedForImplementer = [
@@ -316,9 +318,14 @@ describe('guard-bash implementer decisions', () => {
     expect(result).toEqual({ code: 0, stdout: '' });
   });
 
-  it.each(allowedForOthers)('allows %s for the reviewer', async (command) => {
-    const result = await run({ tool_name: 'Bash', agent_type: 'reviewer', tool_input: { command } });
+  it.each(allowedForOthers)('allows %s for another agent', async (command) => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'Explore', tool_input: { command } });
     expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it.each(allowedForOthers)('denies %s for the reviewer', async (command) => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'reviewer', tool_input: { command } });
+    expect(permission(result.stdout)).toBe('deny');
   });
 
   it('names the subcommand in the implementer deny reason', async () => {

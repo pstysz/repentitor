@@ -2,7 +2,8 @@
 // It only denies, and only six things: --no-verify and its abbreviations anywhere in the text,
 // git commit -n and git push -f in any short flag cluster, a word that names the hooks path key outside a read,
 // a git config call that removes or renames the core section,
-// and for the implementer agent a git commit, merge, rebase, cherry-pick, revert, am or push outside quoted text of a read.
+// and for the implementer and reviewer agents a git commit, merge, rebase, cherry-pick, revert, am, pull, reset or push
+// outside quoted text of a read.
 // A read is a git config read form, or grep, rg and git grep without an output redirection.
 // It also denies quoted shell code nested too deeply to inspect.
 // The scan is static text, so deliberate obfuscation can pass. eval, aliases, shell functions and variables are not followed.
@@ -54,7 +55,8 @@ const configWrites = new Set([
   '-e',
 ]);
 const configReads = new Set(['get', 'list', '--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
-const implementerBlocked = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'push']);
+const historyAgents = new Set(['implementer', 'reviewer']);
+const historyWrites = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'pull', 'reset', 'push']);
 const sectionEdits = new Set([...configWrites].filter((name) => name.endsWith('-section')));
 const pieces = /'([^']*)'?|(")|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;|()]|(?<![<>])&(?!>))|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\()|(?<=[<>])&|&(?=>))+)/g;
 
@@ -372,12 +374,12 @@ function changesHooksPath(segment) {
  * @param {string[]} segment
  * @returns {string | undefined}
  */
-function implementerSubcommand(segment) {
-  return segment.map((token, at) => (isGit(token) ? segment[subcommandAt(segment, at)] : undefined)).find((sub) => implementerBlocked.has(sub ?? ''));
+function historyWrite(segment) {
+  return segment.map((token, at) => (isGit(token) ? segment[subcommandAt(segment, at)] : undefined)).find((sub) => historyWrites.has(sub ?? ''));
 }
 
 /**
- * Quoted text of a read is not scanned for the implementer rule, unless it holds a substitution.
+ * Quoted text of a read is not scanned for the history rule, unless it holds a substitution.
  * @param {string[][]} segments
  * @param {string[]} substitutions
  * @param {unknown} agent
@@ -410,8 +412,8 @@ function decide(command, agent, depth = 0) {
     return `git commit -n skips the hooks and is blocked. ${messageHint}`;
   if (segments.some((segment) => gitWith(segment, 'push', (args) => hasShort(args, pushForce))))
     return `git push -f force-pushes and is blocked. ${messageHint}`;
-  const blocked = agent === 'implementer' ? segments.map(implementerSubcommand).find(Boolean) : undefined;
-  if (blocked) return `git ${blocked} is blocked for the implementer agent. The main session commits.`;
+  const blocked = historyAgents.has(String(agent)) ? segments.map(historyWrite).find(Boolean) : undefined;
+  if (blocked) return `git ${blocked} is blocked for the ${agent} agent. The main session commits.`;
   for (const [text, inner] of nestedTexts(segments, substitutions, agent)) {
     const reason = decide(text, inner, depth + 1);
     if (reason !== null) return reason;

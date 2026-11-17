@@ -65,7 +65,7 @@ export function findStatusOption(list) {
  * @returns {string}
  */
 function read(command) {
-  console.log(`read: ${command.join(' ')}`);
+  console.error(`read: ${command.join(' ')}`);
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
   return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
@@ -85,7 +85,7 @@ function readJson(command) {
  */
 function write(dryRun, command, cwd) {
   if (dryRun) {
-    console.log(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
+    console.error(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
     return;
   }
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
@@ -137,7 +137,7 @@ function main(argv) {
   write(dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
   write(dryRun, ['npm', 'ci'], path);
   write(dryRun, ['gh', 'issue', 'edit', String(issue), '--add-assignee', '@me']);
-  if (state.projectItems.length === 0) console.log(`note: issue ${issue} is on no project board`);
+  if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
   for (const { title } of state.projectItems) setInProgress(dryRun, issue, repo.nameWithOwner, repo.owner.login, title);
   console.log(path);
 }

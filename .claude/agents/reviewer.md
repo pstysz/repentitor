@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Use for a fresh-context review of a commit range or a branch. Read-only.
+description: Use for a fresh-context review of a commit range or a branch. Read-only. The project guard blocks its git commit, merge, rebase, cherry-pick, revert, am, pull, reset and push.
 tools: Read, Grep, Glob, Bash
 ---
 
