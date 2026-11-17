@@ -11,7 +11,11 @@ A later reader must see why a choice was made and what was rejected.
 Pull request threads and commits scatter this information.
 Many decisions are cheap to change and have no real alternative.
 A record per such decision adds files that must stay consistent.
-Before the first application code exists, no code depends on a decision yet.
+ADRs also hold numbers: prices, limits, model ids and measured sizes.
+These numbers change with code and with vendors.
+A full freeze of the ADR body turned each number change into an exception.
+The first exception came on 2026-11-16, the day the freeze began.
+PRs #47 and #50 revised ADR 0007 in place to change its entry size.
 
 ## Options
 
@@ -35,23 +39,47 @@ Before the first application code exists, no code depends on a decision yet.
 - Gain: few records, each about a choice that is costly to undo.
 - Loss: smaller decisions have no status of their own.
 
+### Option 5: A fully immutable body
+- Cost: a superseding ADR for every change, numbers included. This was the rule from the first application code merge.
+- Gain: the text of an accepted ADR never changes.
+- Loss: a new ADR per price or size change, or silent exceptions.
+
+### Option 6: Free edits, history only in git
+- Cost: none beyond the edit.
+- Gain: each ADR shows current text and numbers.
+- Loss: a reader cannot tell what was decided from what was later changed. Links point at changing text.
+
+### Option 7: Immutable decision, dated numbers, one parameter table
+- Cost: one more file and a link per number.
+- Gain: decisions stay stable. Numbers have one current home. Dated amendments record later facts.
+- Loss: a number in an ADR ages, and its current value sits in another file.
+
 ## Decision
-Use option 4.
+Use option 4 for which decisions get an ADR and option 7 for how an accepted ADR changes.
+Option 7 keeps each decision stable and lets a number change without a new ADR.
 An ADR records a decision that is hard to reverse and has real alternatives.
 Other decisions go into `docs/architecture.md`, each with its reason.
 Name files `NNNN-kebab-title.md` and use the sections of `0000-template.md`.
 The status values are `Proposed`, `Accepted` and `Superseded by NNNN`.
-Until the first application code merges in the "Core logic" stage, an ADR may be revised in place, removed or renumbered.
 The records were renumbered on 2026-11-05.
-From that merge on, an ADR keeps its number and file name, and the body of an accepted ADR is immutable.
-A new ADR supersedes an old one and changes only the old status line. The old `Date:` line stays.
-`docs/architecture.md` links to ADRs and does not repeat their rationale.
+
+### Lifecycle
+- An ADR keeps its number and file name.
+- Until the merge that closes issue #68, an ADR may still be revised in place.
+- From that merge on, the Decision and Options of an accepted ADR are immutable. A changed decision needs a new ADR that supersedes the old one.
+- An accepted ADR allows only these edits: the status line, link targets and dated amendments.
+- A dated amendment goes under an `## Amendments` section at the end of the file. Each entry starts with its date. It records a later fact, such as a new measured value. It never changes the decision or the options.
+- A number in an ADR describes the state on its `Date:` line, or on the date of the amendment that adds it.
+- Current values of prices, limits, model ids and measured sizes live in one parameter table in `docs/`.
+- An ADR whose decision a later stage must prove stays Proposed until that stage meets its exit criteria in [roadmap.md](../roadmap.md).
+- A superseding ADR changes only the old status line. The old `Date:` line stays.
+- `docs/architecture.md` links to ADRs and does not repeat their rationale.
 
 ## Consequences
 - Positive: each costly decision has a status and a recorded set of alternatives.
-- Positive: from the first application code merge, each ADR has a stable link.
-- Positive: changes of direction after the first code stay visible through superseding ADRs.
-- Positive: early mistakes are fixed in place, before any code depends on them.
-- Negative: an edit before the first code leaves its history only in git.
-- Negative: a link to an ADR made before that merge can break through a renumbering.
+- Positive: from the merge that closes issue #68, each ADR has a stable link.
+- Positive: changes of direction stay visible through superseding ADRs.
+- Positive: a number changes without a new ADR.
+- Negative: a reader of an ADR finds the current value only in the parameter table.
+- Negative: an edit before the merge that closes issue #68 leaves its history only in git.
 - Negative: the line between an ADR and an entry in `docs/architecture.md` is a judgement call.
