@@ -1,7 +1,7 @@
 # 0009. Google Doc access
 
 ## Status
-Accepted
+Proposed
 
 Date: 2026-11-05
 
@@ -105,9 +105,10 @@ The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integrat
   This is accepted, because the notes do not justify more friction.
   The check assumes the Doc lets editors share.
 - Negative: with `writersCanShare` set to `false`, the link fails until the tutor shares the Doc with `doc-sync`.
-- Follow-up: the Doc link proof of [Stage 7: Claude integration](../roadmap.md#stage-7-claude-integration) verifies two items.
+- Follow-up: the Doc link proof of [the Claude integration stage](../roadmap.md#stage-7-claude-integration) verifies two items.
   1. A `drive.file` token lets the function read the permissions and tell a named editor from link access.
   2. The Google account email matches the email the tutor added.
+  This record becomes Accepted after the Doc link proof of [the Claude integration stage](../roadmap.md#stage-7-claude-integration).
 
 ## Sources
 - Drive scopes: https://developers.google.com/workspace/drive/api/guides/api-specific-auth

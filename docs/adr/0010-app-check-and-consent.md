@@ -108,7 +108,7 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - Negative: performance data covers only learners who opt in.
 - Negative: the position rests on treating `_GRECAPTCHA` as strictly necessary.
   Whether EU regulators accept that for reCAPTCHA is a legal question. Issue #15 settles it with the privacy policy before the public launch.
-- Follow-up: the cookie inventory of [Stage 4: App MVP](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
+- Follow-up: the cookie inventory of [the App MVP stage](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
   App Check runs in monitor mode in that stage, so the inventory records its cookie before enforcement.
   It records every cookie and storage key, with its domain.
   It covers the first load, sign-in and one training session.

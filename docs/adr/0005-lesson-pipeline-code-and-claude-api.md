@@ -1,7 +1,7 @@
 # 0005. Lesson pipeline as code plus the Claude API
 
 ## Status
-Accepted
+Proposed
 
 Date: 2026-11-05
 
@@ -9,7 +9,7 @@ Date: 2026-11-05
 The legacy sync is a scheduled Claude job that edits data directly.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
-The Setup checks recorded in [Stage 0: Setup](../roadmap.md#stage-0-setup) bear on this design.
+The Setup checks recorded in [the Setup stage](../roadmap.md#stage-0-setup) bear on this design.
 Values are as of the `Date:` line, and current values are in [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 ## Options
@@ -50,3 +50,4 @@ The learner's interests set the topics of generated sentences.
 - Positive: each step is testable and the prompt is versioned.
 - Positive: unchanged sections cost no model call.
 - Negative: the "Pipeline spike" stage may force a change to the import design.
+- Follow-up: this record becomes Accepted after [the Pipeline spike stage](../roadmap.md#stage-2-pipeline-spike) meets its exit criteria.

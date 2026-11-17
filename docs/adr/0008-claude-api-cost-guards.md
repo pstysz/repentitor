@@ -215,9 +215,9 @@ The admin changes the model per task class, and the change is logged in the audi
 - Negative: a call whose settlement fails records no cost, so the console spend limit stays the backstop.
 - Negative: after a one-day burst of 20 sign-ups, the last first imports run on the fourth day.
 - Negative: the model budget carries about 75 typical learners, or 13 at the per-learner cap.
-- Follow-up: `openReports` and `reportSeq` enter the rules and emulator tests in [Stage 3: Data](../roadmap.md#stage-3-data).
+- Follow-up: `openReports` and `reportSeq` enter the rules and emulator tests in [the Data stage](../roadmap.md#stage-3-data).
 - Follow-up: an emulator test sets `serviceState` to `hardStop`. Model calls are refused and queued progress writes land.
-  [Stage 9: Platform](../roadmap.md#stage-9-platform) records it.
+  [The Platform stage](../roadmap.md#stage-9-platform) records it.
 
 ### Open until the Platform stage spec
 The "Platform" stage spec designs these items.

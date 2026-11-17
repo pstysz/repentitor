@@ -206,7 +206,7 @@ Reference learners:
 - Negative: `platform/usage` takes two writes per interactive call or sync section and needs shards above one write per second.
 - Negative: restoring one learner needs a new database, a copy and a delete.
 - Negative: a wrong self-chosen level can weaken generated content.
-- Follow-up: [Stage 3: Data](../roadmap.md#stage-3-data) builds this model.
+- Follow-up: [The Data stage](../roadmap.md#stage-3-data) builds this model.
 
 ## Sources
 - https://firebase.google.com/docs/firestore/quotas (free quota, one free database, document size, index entries)

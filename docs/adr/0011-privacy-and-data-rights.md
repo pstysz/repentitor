@@ -66,7 +66,7 @@ Prompts never carry the email or the uid.
 
 #### Processor agreements
 The privacy policy names Google and Anthropic as processors and lists the transfers outside the EU.
-Accepting both data processing agreements is a task of [Stage 11: Public launch](../roadmap.md#stage-11-public-launch).
+Accepting both data processing agreements is a task of [the Public launch stage](../roadmap.md#stage-11-public-launch).
 The transfers rely on those agreements.
 
 ### Retention
@@ -166,7 +166,7 @@ The repository holds synthetic fixtures only.
 - Negative: a `context` sentence copied from the notes can still carry a name.
 - Negative: the learner's first name reaches the model provider.
 - Negative: a deleted account's queued writes can stay in Firestore for up to one hour, until the second pass.
-- Follow-up: the deletion check is an exit criterion of [Stage 9: Platform](../roadmap.md#stage-9-platform).
+- Follow-up: the deletion check is an exit criterion of [the Platform stage](../roadmap.md#stage-9-platform).
 
 ## Sources
 - https://firebase.google.com/support/privacy (Authentication is US-only, its retention after deletion, Performance Monitoring retention, Firestore honours a chosen location)
