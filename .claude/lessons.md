@@ -18,3 +18,4 @@ Corrections from the owner, one pattern per entry.
 - A required skill the session did not load still runs. Read its `SKILL.md` from the plugin cache and follow it (2026-11-16).
 - Report figures at the expected scale of the owner, at most 100 learners. A 1,000-learner figure is only a labelled sensitivity check (2026-11-16).
 - Name work by its GitHub issue and PR numbers only, never by internal step or task numbers (2026-11-16).
+- A question to the owner is written for a reader who knows neither the code nor the architecture. It has an introduction to the change, the problem, what it affects, the size of each option, and the cost and gain of each option. It uses no rule syntax, flags or abbreviations, and no language mix (2026-11-17).
