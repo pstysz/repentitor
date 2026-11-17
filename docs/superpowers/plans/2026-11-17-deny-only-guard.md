@@ -92,3 +92,9 @@ Rules:
 - [ ] After the merge, the owner discards the stopgap in the main checkout.
 
 ## Review
+
+- `measured:` with `git fetch *` and `git push *` allowed and no other rule, `git fetch --upload-pack='touch m' <path>`, `git push --receive-pack='touch m' <path> HEAD:x` and `git -c core.sshCommand='touch m' fetch ssh://h/r` each create `m` without a prompt.
+- Owner decision 2026-11-17: the `--upl*`, `--rece*` and `--exe*` denies and the `git -c`, `git * -c` and `--config-env` asks stay. This deviates from the issue's removal list.
+- Added from the branch review: denies for `push --all`, `push --mirror` and quoted `private` paths. The guard denies a removal or rename of the `core` section and scans a quoted substitution without whitespace.
+- Owner decision 2026-11-17: `.githooks`, `.gitleaks.toml`, `package.json` and `commitlint.config.*` stay as the issue says. CI on every PR is the backstop.
+- Accepted: a `git commit -m` text with "push" and "main" matches a push deny. A message file avoids it.
