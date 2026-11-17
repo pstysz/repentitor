@@ -8,6 +8,7 @@ Date: 2026-11-05
 ## Context
 Scheduled functions, Firestore triggers and blocking Auth functions need the Blaze plan.
 Server code is required for the Claude API proxy, the lesson pipeline and reminders.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 ## Options
 

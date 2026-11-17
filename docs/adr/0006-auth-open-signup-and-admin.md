@@ -9,6 +9,7 @@ Date: 2026-11-05
 The app is public and anyone may sign up.
 One operator manages the platform.
 The Doc link of [ADR 0009](0009-google-doc-access.md#link-invariants) depends on the email of the account.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices) of the parameter table.
 
 ## Options
 

@@ -11,6 +11,7 @@ The tutor creates the Doc and adds the learner by email as an editor.
 The Doc is also editable by anyone with the link.
 So the link is not a secret, and text typed into the Doc proves nothing.
 A false claim blocks the real learner and spends the model budget on someone else's notes.
+Values are as of the `Date:` line, and current values are in [Vendor limits](../parameters.md#vendor-limits) of the parameter table.
 
 Vendor facts that shape the options:
 - The `drive.file` scope covers files the user opens or shares with the app through the Google Picker.

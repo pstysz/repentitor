@@ -11,6 +11,7 @@ Learners are in the EU, so GDPR duties apply.
 A tutor writes the notes. They may name the tutor and other people.
 Account data lives in Firestore paths inside and outside the uid trees, per ADR 0007.
 It also lives in Firebase Authentication, backups, logs and the model provider.
+Values are as of the `Date:` line, and current values are in [Vendor limits](../parameters.md#vendor-limits) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 Firebase offers a 2nd-gen `onUserDeleted` trigger. Its delivery is at least once through Eventarc.
 The Auth triggers are a Preview release, with no SLA and no deprecation policy.

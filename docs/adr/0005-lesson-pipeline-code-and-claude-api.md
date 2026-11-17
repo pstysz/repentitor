@@ -10,6 +10,7 @@ The legacy sync is a scheduled Claude job that edits data directly.
 A public service needs processing that is testable, versioned and reproducible.
 A section with previous JSON is about 5k input and 4k output tokens.
 The Setup checks recorded in [Stage 0: Setup](../roadmap.md#stage-0-setup) bear on this design.
+Values are as of the `Date:` line, and current values are in [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 ## Options
 

@@ -8,6 +8,7 @@ Date: 2026-11-06
 ## Context
 The repetition algorithm decides when each item, exercise and own word comes back.
 It fixes the shape of the entry state of ADR 0007, the legacy mapping and the box-based stats.
+Values are as of the `Date:` line, and current values are in [Models and versions](../parameters.md#models-and-versions), [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits) of the parameter table.
 
 Facts of the legacy app, from [legacy-app.md](../legacy-app.md):
 - Leitner boxes 0 to 6 with intervals of 0, 1, 3, 7, 16, 35 and 90 days.
