@@ -57,7 +57,7 @@ List prices in USD.
 | Firebase Authentication account data retention | until deletion, then out of live and backup systems within 180 days | 2026-11-05 | https://firebase.google.com/support/privacy | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Firebase Authentication logged IP addresses | a few weeks | 2026-11-05 | https://firebase.google.com/support/privacy | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Performance Monitoring retention | 30 days for IP-linked events, 60 days for installation data | 2026-11-05 | https://firebase.google.com/support/privacy | [0010](adr/0010-app-check-and-consent.md), [0011](adr/0011-privacy-and-data-rights.md) | table edit |
-| OAuth consent screen in testing status | at most 100 test users | 2026-11-05 | https://support.google.com/cloud/answer/15549945 | [0009](adr/0009-google-doc-access.md) | table edit |
+| OAuth consent screen in testing status | at most 100 test users | 2026-11-06 | https://support.google.com/cloud/answer/15549945 | [0009](adr/0009-google-doc-access.md) | table edit |
 | OAuth refresh tokens in testing mode | expire after 7 days | 2026-11-05 | https://developers.google.com/identity/protocols/oauth2#expiration | [0009](adr/0009-google-doc-access.md) | table edit |
 
 ## Models and versions
@@ -127,7 +127,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | App Check token TTL | 1 hour | 2026-11-05 | [0010](adr/0010-app-check-and-consent.md) | [0010](adr/0010-app-check-and-consent.md) | new ADR |
 | Minimum age | 16 | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | Recent sign-in for self-service deletion | within the last 5 minutes | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
-| Second deletion pass | one hour after the first | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
+| Second deletion pass | one hour after the first | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | Desired retention | 0.9 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
 | Hard-entry interval cap | at most 7 days | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
 | Answers kept in the entry state | the last 8 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
