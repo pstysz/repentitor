@@ -15,9 +15,12 @@ ADRs also hold numbers: prices, limits, model ids and measured sizes.
 These numbers change with code and with vendors.
 A full freeze of the ADR body turned each number change into an exception.
 The first exception came on 2026-11-16, the day the freeze began.
-PRs #47 and #50 revised ADR 0007 in place to change its entry size.
+PR #47 revised ADR 0007 in place to change its entry size.
+PR #50 revised its restore merge rule in place.
 
 ## Options
+Options 1 to 4 set which decisions get an ADR.
+Options 5 to 7 set how an accepted ADR changes.
 
 ### Option 1: No records
 - Cost: none.
@@ -34,7 +37,7 @@ PRs #47 and #50 revised ADR 0007 in place to change its entry size.
 - Gain: each decision is small, linkable and has its own status.
 - Loss: many files to keep consistent, and an early mistake needs a superseding ADR.
 
-### Option 4: An ADR only for decisions that are hard to reverse, revisable until code exists
+### Option 4: An ADR only for decisions that are hard to reverse
 - Cost: a judgement per decision on whether it needs an ADR.
 - Gain: few records, each about a choice that is costly to undo.
 - Loss: smaller decisions have no status of their own.
@@ -68,7 +71,7 @@ The records were renumbered on 2026-11-05.
 - Until the merge that closes issue #68, an ADR may still be revised in place.
 - From that merge on, the Decision and Options of an accepted ADR are immutable. A changed decision needs a new ADR that supersedes the old one.
 - An accepted ADR allows only these edits: the status line, link targets and dated amendments.
-- A dated amendment goes under an `## Amendments` section at the end of the file. Each entry starts with its date. It records a later fact, such as a new measured value. It never changes the decision or the options.
+- A dated amendment goes under an `## Amendments` section after the template sections. Each entry starts with its date. It records a later fact, such as a new measured value. It never changes the decision or the options.
 - A number in an ADR describes the state on its `Date:` line, or on the date of the amendment that adds it.
 - Current values of prices, limits, model ids and measured sizes live in one parameter table in `docs/`.
 - An ADR whose decision a later stage must prove stays Proposed until that stage meets its exit criteria in [roadmap.md](../roadmap.md).
@@ -77,7 +80,7 @@ The records were renumbered on 2026-11-05.
 
 ## Consequences
 - Positive: each costly decision has a status and a recorded set of alternatives.
-- Positive: from the merge that closes issue #68, each ADR has a stable link.
+- Positive: from the merge that closes issue #68, links to an accepted ADR and its sections stay stable.
 - Positive: changes of direction stay visible through superseding ADRs.
 - Positive: a number changes without a new ADR.
 - Negative: a reader of an ADR finds the current value only in the parameter table.
