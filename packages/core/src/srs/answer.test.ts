@@ -71,6 +71,33 @@ describe('reviewAnswer', () => {
     expect(states['L01:ex:L01-e01']?.hard).toEqual({ state: 'off', at: NOW, auto: true });
     expect(states['L01:L01-c01']?.hard?.state).toBe('hard');
   });
+
+  test('auto-removal stamps the effective time when now is before the last review', async () => {
+    const scheduler = await createScheduler();
+    const { states, records } = reviewAnswer(scheduler, {
+      targets: [{ key: 'L01:i1', state: { ...removable(), lastReviewAt: NOW + DAY }, reviewId: 'r1' }],
+      outcome: 'correct',
+      now: NOW,
+      ms: 4200,
+    });
+    expect(records.r1?.t).toBe(NOW + DAY);
+    expect(states['L01:i1']?.hard).toEqual({ state: 'off', at: NOW + DAY, auto: true });
+  });
+
+  test('gives every entry of one answer the same time when now is before a last review', async () => {
+    const scheduler = await createScheduler();
+    const { states, records } = reviewAnswer(scheduler, {
+      targets: [
+        { key: 'L01:ex:L01-e01', state: reviewState(7, { lastReviewAt: NOW - DAY }), reviewId: 'r1' },
+        { key: 'L01:L01-c01', state: reviewState(7, { lastReviewAt: NOW + DAY }), reviewId: 'r2' },
+      ],
+      outcome: 'correct',
+      now: NOW,
+      ms: 4200,
+    });
+    expect([records.r1?.t, records.r2?.t]).toEqual([NOW + DAY, NOW + DAY]);
+    expect([states['L01:ex:L01-e01']?.lastReviewAt, states['L01:L01-c01']?.lastReviewAt]).toEqual([NOW + DAY, NOW + DAY]);
+  });
 });
 
 describe('duplicate keys', () => {

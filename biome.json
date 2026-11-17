@@ -32,6 +32,20 @@
         "rules": {
           "correctness": { "noNodejsModules": "error" },
           "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "Core stays free of the DOM.",
+                  "document": "Core stays free of the DOM.",
+                  "navigator": "Core stays free of the DOM.",
+                  "localStorage": "Core stays free of the DOM.",
+                  "sessionStorage": "Core stays free of the DOM.",
+                  "location": "Core stays free of the DOM.",
+                  "self": "Core stays free of the DOM."
+                }
+              }
+            },
             "noRestrictedImports": {
               "level": "error",
               "options": {

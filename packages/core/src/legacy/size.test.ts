@@ -4,7 +4,7 @@ import type { Outcome } from '../srs/outcome.ts';
 import { review } from '../srs/review.ts';
 import { createScheduler, type Scheduler } from '../srs/scheduler.ts';
 import { hardMap, srsMap } from '../test-support.ts';
-import { importLegacyEntry, type LegacyHard, type LegacySrs } from './map.ts';
+import { importLegacyEntry } from './map.ts';
 
 const ENTRY_BYTES_BOUND = 450;
 const FULL_ENTRY = 'H01:ex:H01-e02';
@@ -20,7 +20,7 @@ const firestoreSize = (value: unknown): number => {
   return Object.entries(value as Record<string, unknown>).reduce((sum, [key, item]) => sum + firestoreSize(key) + firestoreSize(item), 0);
 };
 
-const reviewedEntry = (scheduler: Scheduler, key: string, legacy: LegacySrs, hard: LegacyHard | null, outcome: Outcome): number => {
+const reviewedEntry = (scheduler: Scheduler, key: string, legacy: unknown, hard: unknown, outcome: Outcome): number => {
   const { state } = importLegacyEntry(scheduler, key, legacy, hard);
   const { state: reviewed } = review(scheduler, key, state, outcome, state.dueAt);
   return firestoreSize({ [placeOf(key).id]: reviewed });

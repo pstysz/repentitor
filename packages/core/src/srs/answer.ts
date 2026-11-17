@@ -41,11 +41,12 @@ const reviewTargets = (scheduler: Scheduler, targets: readonly Reviewed[], outco
     if (keys.has(key)) throw new Error(`${key}: two targets share this key`);
     keys.add(key);
   }
+  const at = Math.max(now, ...targets.map(({ state }) => state?.lastReviewAt ?? now));
   const states: Record<string, EntryState> = {};
   const records: Record<string, ReviewLogRecord> = {};
   targets.forEach(({ key, state, reviewId, fix }, i) => {
-    const reviewed = review(scheduler, key, state ?? newEntry(scheduler, key, now), outcome, now);
-    states[key] = i === 0 ? autoRemoveHard(reviewed.state, now) : reviewed.state;
+    const reviewed = review(scheduler, key, state ?? newEntry(scheduler, key, at), outcome, at);
+    states[key] = i === 0 ? autoRemoveHard(reviewed.state, at) : reviewed.state;
     records[reviewId] = { ...reviewed.record, ms, fix };
   });
   return { states, records };

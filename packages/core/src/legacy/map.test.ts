@@ -1,10 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 import { review } from '../srs/review.ts';
 import { createScheduler } from '../srs/scheduler.ts';
+import { DAY } from '../srs/time.ts';
 import { importFixture, NOW, srsMap } from '../test-support.ts';
-import { importLegacyEntry, type LegacySrs } from './map.ts';
+import { importLegacyEntry } from './map.ts';
 
-const legacyOf = (key: string): LegacySrs => {
+const legacyOf = (key: string) => {
   const legacy = srsMap[key];
   if (legacy === undefined) throw new Error(`missing fixture entry ${key}`);
   return legacy;
@@ -187,5 +188,47 @@ describe('importLegacyEntry', () => {
     const spy = vi.spyOn(scheduler, 'review');
     importLegacyEntry(scheduler, 'L01:x', { box: 1, due: NOW, seen: 2, right: 2, updatedAt: NOW - 1000 }, null);
     expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  test('rejects more right answers than answers', async () => {
+    const scheduler = await createScheduler();
+    const legacy = { box: 1, due: NOW, seen: 2, right: 3, updatedAt: NOW - 1000 };
+    expect(() => importLegacyEntry(scheduler, 'L01:x', legacy, null)).toThrow(/L01:x.*right 3.*seen 2/);
+  });
+
+  test('keeps and logs only the last 8 answers of a longer history', async () => {
+    const scheduler = await createScheduler();
+    const history = Array.from({ length: 10 }, (_, i) => ({ t: NOW - (10 - i) * DAY, o: 'correct' as const }));
+    const legacy = { box: 3, due: NOW + DAY, seen: 10, right: 10, history, updatedAt: NOW - DAY };
+    const { state, records } = importLegacyEntry(scheduler, 'L01:x', legacy, null);
+    expect(state.recent).toEqual(history.slice(-8));
+    expect(Object.keys(records)).toEqual(history.slice(-8).map(({ t }) => `L01:x@${t}`));
+  });
+
+  test('drops a hard flag on an entry with no answers and keeps its explain', async () => {
+    const scheduler = await createScheduler();
+    const hard = { state: 'hard', at: NOW, explain: { why: 'x' } };
+    const { state, explain } = importLegacyEntry(scheduler, 'L01:x', { box: 0, due: NOW }, hard);
+    expect(state.hard).toBeNull();
+    expect(explain).toEqual({ why: 'x' });
+  });
+
+  test.each([['x'], [1], [null], [undefined], [[]]])('rejects the legacy record %j', async (srs) => {
+    const scheduler = await createScheduler();
+    expect(() => importLegacyEntry(scheduler, 'L01:x', srs, null)).toThrow(/L01:x.*object/);
+  });
+
+  test('rejects a legacy hard record that is not an object', async () => {
+    const scheduler = await createScheduler();
+    expect(() => importLegacyEntry(scheduler, 'L01:x', legacyOf('L01:ex:L01-e01'), 'hard')).toThrow(/L01:x.*"hard"/);
+  });
+
+  test('a relearning entry reviewed correct moves on from its review time', async () => {
+    const scheduler = await createScheduler();
+    const { state } = await importKey('L01:L01-c01');
+    const now = state.dueAt;
+    const next = review(scheduler, 'L01:L01-c01', state, 'correct', now).state;
+    expect(next).toMatchObject({ state: 2, scheduleStatus: 'review', reps: state.reps + 1, lastReviewAt: now });
+    expect(next.dueAt).toBeGreaterThan(now);
   });
 });

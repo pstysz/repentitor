@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { NOW, reviewState } from '../test-support.ts';
-import { type Outcome, ratingOf } from './outcome.ts';
+import { classOf, type Outcome, ratingOf } from './outcome.ts';
 import { review } from './review.ts';
 import { createScheduler } from './scheduler.ts';
 import { type EntryState, newEntry } from './state.ts';
@@ -16,6 +16,18 @@ describe('ratingOf', () => {
     ['skip', 1],
   ] as const)('maps %s to rating %i', (outcome, rating) => {
     expect(ratingOf(outcome)).toBe(rating);
+  });
+});
+
+describe('classOf', () => {
+  const RATED_CLASSES = { 3: 'right', 2: 'typo', 1: 'wrong' } as const;
+
+  test.each(['correct', 'alt', 'typo', 'wrong', 'skip'] as const)('matches the rating of %s', (outcome) => {
+    expect(classOf(outcome)).toBe(RATED_CLASSES[ratingOf(outcome)]);
+  });
+
+  test('puts hint in the typo class', () => {
+    expect(classOf('hint')).toBe('typo');
   });
 });
 
@@ -100,14 +112,24 @@ describe('review', () => {
   test.each([
     ['one minute', 60_000],
     ['one day', DAY],
-  ])('does not throw when now is %s before the last review', async (_name, skew) => {
+  ])('reviews at the last review time when now is %s before it', async (_name, skew) => {
     const scheduler = await createScheduler();
     const first = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
     for (const outcome of ['correct', 'wrong'] as const) {
       const { state, record } = review(scheduler, 'L01:i1', first, outcome, NOW - skew);
-      expect(record.t).toBe(NOW - skew);
-      expect(state.recent.at(-1)).toEqual({ t: NOW - skew, o: outcome });
+      expect(record.t).toBe(NOW);
+      expect(state.recent.at(-1)).toEqual({ t: NOW, o: outcome });
+      expect(state.lastReviewAt).toBe(NOW);
+      expect(state.dueAt).toBeGreaterThan(NOW);
     }
+  });
+
+  test('caps a hard entry from the last review time when now is before it', async () => {
+    const scheduler = await createScheduler();
+    const hard = { state: 'hard', at: NOW - DAY, auto: false } as const;
+    const start = reviewState(30, { lastReviewAt: NOW, dueAt: NOW + 30 * DAY, hard });
+    const { state } = review(scheduler, 'L01:i1', start, 'correct', NOW - DAY);
+    expect(state.dueAt).toBe(NOW + 7 * DAY);
   });
 
   test('fuzz is fixed per key', async () => {

@@ -1,5 +1,5 @@
 import { parseKey } from '../entry/key.ts';
-import type { Outcome } from '../srs/outcome.ts';
+import { classOf, type Outcome } from '../srs/outcome.ts';
 
 export type Category = 'vocab' | 'corr' | 'gram';
 
@@ -33,9 +33,9 @@ export const answerCounters = (answer: {
   readonly ms: number;
   readonly category: Category;
 }): DayCounters => {
-  const outcome = answer.hinted && ['correct', 'alt', 'typo'].includes(answer.outcome) ? 'hint' : answer.outcome;
-  const ok = outcome === 'correct' || outcome === 'alt' ? 1 : 0;
-  const typo = outcome === 'typo' || outcome === 'hint' ? 1 : 0;
+  const outcome = answer.hinted && classOf(answer.outcome) !== 'wrong' ? 'hint' : answer.outcome;
+  const ok = classOf(outcome) === 'right' ? 1 : 0;
+  const typo = classOf(outcome) === 'typo' ? 1 : 0;
   return {
     n: 1,
     ok,
