@@ -46,7 +46,7 @@ Facts of `ts-fsrs` 6.0.0, released on 2026-10-28:
 ## Decision
 Use option 3.
 FSRS adapts each interval to the entry, and the log keeps per-learner training possible without a later data model change.
-The [Core logic stage spec](../superpowers/specs/stage-1-core-logic.md#scheduler) holds the mechanisms and tests.
+The [Core logic stage spec](../specs/core-logic.md#scheduler) holds the mechanisms and tests.
 
 ### Scheduler
 - `ts-fsrs` 6 with the FSRS-7 model, its default weights and a desired retention of 0.9.

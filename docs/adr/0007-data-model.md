@@ -47,7 +47,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 #### Option 4: A full read of every collection at each start
 - Cost: none beyond the queries.
 - Gain: the simplest client.
-- Loss: a one-year learner moves megabytes per start. The [budget arithmetic](../superpowers/specs/stage-3-data.md#budget-arithmetic) counts the bytes and the learners the free egress covers.
+- Loss: a one-year learner moves megabytes per start. The [budget arithmetic](../specs/data.md#budget-arithmetic) counts the bytes and the learners the free egress covers.
 
 #### Option 5: Listeners on every collection
 - Cost: open listeners while the app runs.
@@ -115,7 +115,7 @@ Use option 3 for review state, option 6 for loading and option 9 for platform co
 Use option 12 with PITR for backups, and option 15 for the profile.
 Option 14 makes every profile change wait on the admin, while option 15 keeps personal data out of the repository and needs no admin step.
 The app uses the `(default)` database of ADR 0002.
-The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms, field rules and tests.
+The [Data stage spec](../specs/data.md) holds the mechanisms, field rules and tests.
 
 ### Layout
 
@@ -142,7 +142,7 @@ The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms
 `accounts/{uid}` holds the settings, push tokens and consents of the account.
 `learners/{uid}` holds the training data, and its presence marks a learner.
 Background functions and the [deletion](0011-privacy-and-data-rights.md#deletion) of ADR 0011 check it.
-Of the two root documents, the app listens only to the account document, so changes of the learner document, such as the report counters, do not fire it. See [Delta loading](../superpowers/specs/stage-3-data.md#delta-loading).
+Of the two root documents, the app listens only to the account document, so changes of the learner document, such as the report counters, do not fire it. See [Delta loading](../specs/data.md#delta-loading).
 
 Month documents, the entry field `hard` and per-lesson progress replace the legacy day, hard and entry documents.
 

@@ -147,7 +147,7 @@ A Doc without those headings fails sync, as [ADR 0005](adr/0005-lesson-pipeline-
 A run takes a lease on the source document in a transaction.
 A second run exits while the lease is held, so two runs never write the same lessons.
 A lease older than the function timeout counts as free, so a crashed run does not block sync.
-A failed run records the error in the source and in the sync failure mirror of the [Data stage spec](superpowers/specs/stage-3-data.md#admin-mirrors).
+A failed run records the error in the source and in the sync failure mirror of the [Data stage spec](specs/data.md#admin-mirrors).
 After 3 failed runs in a row, the source leaves the schedule.
 That mirror is the dead-letter list. The admin panel shows it.
 The learner's "Refresh" or an admin retry returns the source to the schedule.
@@ -214,13 +214,13 @@ sequenceDiagram
 ## Data model
 
 [ADR 0007](adr/0007-data-model.md) holds the rationale, the layout and its writers, the invariants, the budgets and the backup schedule.
-The [Data stage spec](superpowers/specs/stage-3-data.md) holds the fields per document and the mechanisms.
-Among them are [onboarding](superpowers/specs/stage-3-data.md#onboarding-and-consent), [delta loading](superpowers/specs/stage-3-data.md#delta-loading) and the [day counters](superpowers/specs/stage-3-data.md#day-counters-and-summary).
+The [Data stage spec](specs/data.md) holds the fields per document and the mechanisms.
+Among them are [onboarding](specs/data.md#onboarding-and-consent), [delta loading](specs/data.md#delta-loading) and the [day counters](specs/data.md#day-counters-and-summary).
 
 ## Offline
 
 Training works offline, as the [non-functional requirements](#non-functional-requirements) set out.
-The local cache is set out in the [Data stage spec](superpowers/specs/stage-3-data.md#offline-cache).
+The local cache is set out in the [Data stage spec](specs/data.md#offline-cache).
 These features need a connection: level 2 hints, "ask Claude", sentence grading, sync, level suggestion and own-word explanations.
 The UI says when a feature is unavailable offline.
 
@@ -288,7 +288,7 @@ Log content, location and retention are in [ADR 0011](adr/0011-privacy-and-data-
 
 [ADR 0011](adr/0011-privacy-and-data-rights.md) holds the controller, the data locations, the processors and the retention.
 It also holds export, deletion, the minimum age, the logging rule and the other data rights.
-The deletion steps are in the [Platform stage spec](superpowers/specs/stage-9-platform.md#account-deletion).
+The deletion steps are in the [Platform stage spec](specs/platform.md#account-deletion).
 
 ## Repository and delivery
 

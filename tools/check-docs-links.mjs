@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const SKIPPED_DIRS = new Set(['node_modules', '.git', 'private', '.superpowers', 'coverage', '.tsbuild']);
 const SKIPPED_PATHS = new Set(['.claude/worktrees']);
-const BACKTICK_EXEMPT_PREFIX = 'docs/superpowers/';
+const BACKTICK_EXEMPT_PREFIX = 'docs/specs/';
 const BACKTICK_EXEMPT_FILES = new Set(['docs/roadmap.md']);
 
 /**

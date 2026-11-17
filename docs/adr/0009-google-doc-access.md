@@ -79,7 +79,7 @@ Sync requests the `documents.readonly` scope explicitly.
 ### Link check
 At link time the learner picks the Doc once in the Google Picker with the `drive.file` scope.
 A callable function checks the permissions of the Doc with the short-lived Picker access token.
-The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integration.md#doc-link) holds the steps.
+The [Claude integration stage spec](../specs/claude-integration.md#doc-link) holds the steps.
 
 ### Link invariants
 - A link passes only with a permission of type `user` for the email of the signed-in Google account.
@@ -94,7 +94,7 @@ The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integrat
 ### Fallback
 The Doc link proof of stage "Claude integration" may show that the check cannot work.
 A link then waits for admin approval.
-The [Claude integration stage spec](../superpowers/specs/stage-7-claude-integration.md#doc-link-fallback) holds the approval steps.
+The [Claude integration stage spec](../specs/claude-integration.md#doc-link-fallback) holds the approval steps.
 
 ## Consequences
 - Positive: no stored learner token, and sync runs unattended.

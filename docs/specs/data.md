@@ -1,8 +1,8 @@
 # Stage spec: Data
 
-Status: Draft. It holds the mechanisms of stage "Data" in [roadmap.md](../../roadmap.md#stage-3-data).
+Status: Draft. It holds the mechanisms of stage "Data" in [roadmap.md](../roadmap.md#stage-3-data).
 
-[ADR 0007](../../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
+[ADR 0007](../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
 Vendor facts without a source here come from the sources of ADR 0007.
 
@@ -61,7 +61,7 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 
 ## Report counters
 
-The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
+The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap).
 
 - Rules cannot count documents, so a counter `openReports` in `learners/{uid}` holds the number of open reports.
 - A second counter `reportSeq` in the same document only grows. Onboarding sets both to 0.
@@ -69,9 +69,9 @@ The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-g
 - The report id must equal `r` followed by the new `reportSeq`.
 - The new `openReports` must be at most the cap of ADR 0008.
 - Rules read the new `reportSeq` with `getAfter()`, so every create in one batch would need the same id.
-- That `getAfter()` read enforces the batch rule of [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
+- That `getAfter()` read enforces the batch rule of [ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap).
 - The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
-- Offline batches apply in order, so a queued report over the [cap of ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
+- Offline batches apply in order, so a queued report over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
 
 ## Word pages, hard flags and level
 
@@ -154,9 +154,9 @@ Maps that no query filters are exempt from indexing.
 
 The totals are the bounds of ADR 0007. This section holds their inputs.
 
-The prices are in the [Context of ADR 0007](../../adr/0007-data-model.md#context).
+The prices are in the [Context of ADR 0007](../adr/0007-data-model.md#context).
 
-The reference learners are in the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds).
+The reference learners are in the [bounds of ADR 0007](../adr/0007-data-model.md#bounds).
 
 Full starts, for comparison with the delta start bounds of ADR 0007:
 
@@ -173,7 +173,7 @@ Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
 - Functions add 48 reads per learner a day. The cost guard takes 40 of them, 4 per model call.
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
-- The cost guard and the recording of sync cost are in the [Claude integration stage spec](stage-7-claude-integration.md#cost-guard).
+- The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).
 - Their reads and writes count here.
 
 Daily writes of an active learner:
@@ -185,11 +185,11 @@ Daily writes of an active learner:
 | cost guard, 4 per model call | 40 |
 | sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
-| sync lease, 2 per run at 4 runs a day, from the 6-hour check of [ADR 0005](../../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
+| sync lease, 2 per run at 4 runs a day, from the 6-hour check of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
 
 A linked learner who does not train still causes the 8 lease writes.
 
-Split of the monthly Firestore cost total in the [bounds of ADR 0007](../../adr/0007-data-model.md#bounds):
+Split of the monthly Firestore cost total in the [bounds of ADR 0007](../adr/0007-data-model.md#bounds):
 
 | Item | USD a month |
 |---|---|
@@ -215,16 +215,16 @@ Review log inputs:
 
 - Firestore picks the time of day of the daily backup.
 - Daily and weekly backup schedules each keep backups up to 14 weeks.
-- So the daily schedule covers the backup retention of [ADR 0011](../../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
+- So the daily schedule covers the backup retention of [ADR 0011](../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
 - A restore goes to a new database, and its reads are billed.
 - For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
-- The merge rules are in [ADR 0007](../../adr/0007-data-model.md#decision).
+- The merge rules are in [ADR 0007](../adr/0007-data-model.md#decision).
 
 ## Schema versions
 
 - Each entry state also carries a shape version `v`, since an older build can write into a newer document.
 - Rules check only `schemaVersion`. Code validates `v` on read.
-- [ADR 0012](../../adr/0012-repetition-algorithm.md) and the [Core logic stage spec](stage-1-core-logic.md#entry-state) define the entry fields.
+- [ADR 0012](../adr/0012-repetition-algorithm.md) and the [Core logic stage spec](core-logic.md#entry-state) define the entry fields.
 - Code reads every known version and writes only the current one.
 - A field-path update leaves `schemaVersion` as stored, so it passes the no-drop check.
 - A function migrates documents on the previous version before the next change.
