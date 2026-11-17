@@ -14,6 +14,9 @@
     "ask": [
       "Bash(git clean *)",
       "Bash(git reset --hard*)",
+      "Bash(git -c *)",
+      "Bash(git * -c *)",
+      "Bash(git *--config-env*)",
       "Bash(gh pr merge *)",
       "Bash(gh issue delete *)",
       "Bash(gh release delete *)",
@@ -34,9 +37,14 @@
       "Edit(/**/.git/**)"
     ],
     "deny": [
+      "Bash(* --upl*)",
+      "Bash(* --rece*)",
+      "Bash(* --exe*)",
       "Bash(git *push*--force*)",
       "Bash(git *push* -f*)",
       "Bash(git *push* +*)",
+      "Bash(git *push*--all*)",
+      "Bash(git *push*--mirror*)",
       "Bash(git *push* main)",
       "Bash(git *push* main *)",
       "Bash(git *push*:main)",
@@ -52,6 +60,8 @@
       "Bash(rm *./private*)",
       "Bash(rm *repentitor/private*)",
       "Bash(rm *private)",
+      "Bash(rm *'private*)",
+      "Bash(rm *\"private*)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
       "Edit(/.claude/hooks/**)",

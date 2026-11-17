@@ -77,6 +77,14 @@ const denied = [
   `grep -rn ${hooksPath} . > out.txt`,
   `grep -rn ${hooksPath} f>out.txt`,
   `rg ${hooksPath} 2>&1 >>out.txt`,
+  `grep "$(git\${IFS}config\${IFS}${hooksPath}\${IFS}/tmp/h)" f`,
+  `grep "\`git\${IFS}config\${IFS}${hooksPath}\${IFS}/tmp/h\`" f`,
+  'git config --remove-section core',
+  'git config --rename-section core x',
+  'git config remove-section core',
+  'git config rename-section CORE x',
+  'git config --remove-sec Core',
+  'git -C /tmp/r config --file .git/config --rename-sec core x',
 ];
 
 const allowed = [
@@ -214,6 +222,9 @@ const allowed = [
   'git commit --message=$(cat msg.txt)',
   'git commit -m$(cat msg.txt)',
   `git commit -m $(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)`,
+  'git config --remove-section alias',
+  'grep "$(echo x)" f',
+  'grep "$(pwd)" f',
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {

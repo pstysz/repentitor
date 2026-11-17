@@ -1,6 +1,7 @@
 // PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
-// It only denies, and only three things: --no-verify and its abbreviations anywhere in the text,
-// git commit -n in any short flag cluster, and a word that names the hooks path key outside a read.
+// It only denies, and only four things: --no-verify and its abbreviations anywhere in the text,
+// git commit -n in any short flag cluster, a word that names the hooks path key outside a read,
+// and a git config call that removes or renames the core section.
 // A read is a git config read form, or grep, rg and git grep without an output redirection.
 // It also denies quoted shell code nested too deeply to inspect.
 // The scan is static text, so deliberate obfuscation can pass. eval, aliases, shell functions and variables are not followed.
@@ -47,10 +48,12 @@ const configWrites = new Set([
   '-e',
 ]);
 const configReads = new Set(['get', 'list', '--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
+const sectionEdits = new Set(['rename-section', 'remove-section', '--rename-section', '--remove-section']);
 const pieces = /'([^']*)'?|(")|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;|()]|(?<![<>])&(?!>))|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\()|(?<=[<>])&|&(?=>))+)/g;
 
 const parenScan = /'[^']*'?|"(?:\\[\s\S]|[^"\\])*"?|\\[\s\S]?|[()]|[^'"\\()]+/g;
 const backtickScan = /\\[\s\S]?|`|[^\\`]+/g;
+const nestedCode = /\s|\$\((?!\))|`/;
 
 /**
  * @param {Piece} piece
@@ -195,11 +198,12 @@ function subcommandAt(segment, gitAt) {
 /**
  * @param {string[]} segment
  * @param {number} gitAt
+ * @param {string} name
  * @returns {string[] | null}
  */
-function commitArgs(segment, gitAt) {
+function subcommandArgs(segment, gitAt, name) {
   const at = subcommandAt(segment, gitAt);
-  return segment[at] === 'commit' ? segment.slice(at + 1) : null;
+  return segment[at] === name ? segment.slice(at + 1) : null;
 }
 
 /**
@@ -250,15 +254,25 @@ function takesLongValue(token) {
 
 /**
  * @param {string[]} segment
+ * @param {string} name
  * @param {(args: string[]) => boolean} test
  * @returns {boolean}
  */
-function commitWith(segment, test) {
+function gitWith(segment, name, test) {
   return segment.some((token, at) => {
     if (!isGit(token)) return false;
-    const args = commitArgs(segment, at);
+    const args = subcommandArgs(segment, at, name);
     return args !== null && test(args);
   });
+}
+
+/**
+ * @param {Set<string>} names
+ * @param {string} option
+ * @returns {boolean}
+ */
+function namesOption(names, option) {
+  return names.has(option) || (/^--[^-]/.test(option) && [...names].some((name) => name.startsWith(option)));
 }
 
 /**
@@ -266,7 +280,15 @@ function commitWith(segment, test) {
  * @returns {boolean}
  */
 function writesConfig(option) {
-  return configWrites.has(option) || (/^--[^-]/.test(option) && [...configWrites].some((name) => name.startsWith(option)));
+  return namesOption(configWrites, option);
+}
+
+/**
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function editsCoreSection(args) {
+  return args.some((arg, at) => namesOption(sectionEdits, arg) && args.slice(at + 1).some((next) => /^core$/i.test(next)));
 }
 
 /**
@@ -333,6 +355,7 @@ function isRead(segment) {
  * @returns {boolean}
  */
 function changesHooksPath(segment) {
+  if (gitWith(segment, 'config', editsCoreSection)) return true;
   return segment.some((token) => !/\s/.test(token) && hooksPathKey.test(token)) && !isRead(segment);
 }
 
@@ -347,8 +370,8 @@ function decide(command, depth = 0) {
   const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
   if (segments.some(changesHooksPath)) return `Changing the git hooks path is blocked. ${messageHint}`;
   if (views.some((view) => view.includes('--no-veri'))) return `Skipping git hooks is blocked. ${messageHint}`;
-  if (segments.some((segment) => commitWith(segment, hasShortN))) return `git commit -n skips the hooks and is blocked. ${messageHint}`;
-  const nested = [...segments.flat().filter((token) => /\s/.test(token)), ...substitutions];
+  if (segments.some((segment) => gitWith(segment, 'commit', hasShortN))) return `git commit -n skips the hooks and is blocked. ${messageHint}`;
+  const nested = [...segments.flat().filter((token) => nestedCode.test(token)), ...substitutions];
   for (const text of nested) {
     const reason = decide(text, depth + 1);
     if (reason !== null) return reason;

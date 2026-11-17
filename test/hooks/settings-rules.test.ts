@@ -120,6 +120,23 @@ const table: Record<string, { match: string[]; miss: string[] }> = {
   'Bash(git *push*:main *)': { match: ['git push origin HEAD:main --tags'], miss: ['git push origin HEAD:main'] },
   'Bash(git *push*/main)': { match: ['git push origin refs/heads/main'], miss: ['git push -u origin fix/56-main-x'] },
   'Bash(git *push*/main *)': { match: ['git push origin refs/heads/main --tags'], miss: ['git push origin refs/heads/main-x'] },
+  'Bash(git *push*--all*)': { match: ['git push --all origin', 'git push origin --all'], miss: ['git push origin x'] },
+  'Bash(git *push*--mirror*)': { match: ['git push --mirror origin'], miss: ['git push origin x'] },
+  'Bash(* --upl*)': { match: ["git fetch --upload-pack='touch m' /tmp/r"], miss: ['git push -u origin fix/56-x'] },
+  'Bash(* --rece*)': { match: ["git push --receive-pack='touch m' /tmp/r HEAD:x"], miss: ['git push -u origin fix/56-x'] },
+  'Bash(* --exe*)': { match: ["git rebase --exec 'touch m' HEAD~2"], miss: ['git push -u origin fix/56-x'] },
+  'Bash(git -c *)': {
+    match: ["git -c core.sshCommand='touch m' fetch ssh://h/r"],
+    miss: ['git config --list', 'git commit -m x'],
+  },
+  'Bash(git * -c *)': {
+    match: ["git -C /tmp/r -c core.sshCommand='touch m' fetch ssh://h/r"],
+    miss: ['git -C /tmp/r fetch origin'],
+  },
+  'Bash(git *--config-env*)': {
+    match: ['git --config-env=core.sshCommand=V fetch ssh://h/r'],
+    miss: ['git config --list'],
+  },
   'Bash(git *clean -*x*)': { match: ['git clean -fdx', 'git clean -f -x'], miss: ['git clean -fd'] },
   'Bash(git *clean -*X*)': { match: ['git clean -fX'], miss: ['git clean -fd'] },
   'Bash(gh *repo delete*)': { match: ['gh repo delete o/r --yes'], miss: ['gh repo view o/r'] },
@@ -132,6 +149,8 @@ const table: Record<string, { match: string[]; miss: string[] }> = {
   'Bash(rm *./private*)': { match: ['rm ./private/x', 'rm -rf ../../private'], miss: ['rm -rf /private/tmp/x'] },
   'Bash(rm *repentitor/private*)': { match: ['rm -rf /home/u/repentitor/private/x'], miss: ['rm -rf /private/tmp/x'] },
   'Bash(rm *private)': { match: ['rm ../../private', 'rm -rf private'], miss: ['rm -rf /private/tmp/x'] },
+  "Bash(rm *'private*)": { match: ["rm -rf 'private/x'"], miss: ["rm -rf '/private/tmp/x'"] },
+  'Bash(rm *"private*)': { match: ['rm -rf "private"'], miss: ['rm -rf "/private/tmp/x"'] },
   'Edit(/.claude/settings.json)': {
     match: ['.claude/settings.json'],
     miss: ['.claude/worktrees/x/.claude/settings.json', '.claude/settings.local.json'],
