@@ -100,24 +100,19 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 
 ### Learner profile
 
-#### Option 14: Profile facts in prompts or code
-- Cost: none.
-- Gain: simple.
-- Loss: personal data in the repository and no support for other learners.
-
-#### Option 15: An admin-maintained profile
-- Cost: manual work per learner.
+#### Option 14: An admin-maintained profile
+- Cost: a few minutes of admin work per learner, for 20 learners.
 - Gain: consistent data.
-- Loss: no self-service.
+- Loss: no self-service, and the admin becomes a bottleneck for every profile change.
 
-#### Option 16: A profile the learner owns and edits
+#### Option 15: A profile the learner owns and edits
 - Cost: a profile screen and rules.
 - Gain: self-service and no personal data in the repository.
 - Loss: self-reported data can be wrong.
 
 ## Decision
 Use option 3 for review state, option 6 for loading and option 9 for platform counters.
-Use option 12 with PITR for backups, and option 16 for the profile.
+Use option 12 with PITR for backups, and option 15 for the profile.
 The app uses the `(default)` database of ADR 0002.
 The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms, field rules and tests.
 

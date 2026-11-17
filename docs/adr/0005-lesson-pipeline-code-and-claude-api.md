@@ -24,10 +24,10 @@ Values are as of the `Date:` line, and current values are in [Measured sizes](..
 - Gain: deterministic splitting, testable steps and schema-validated output.
 - Loss: more upfront work.
 
-### Option 3: Everything in functions without a model
-- Cost: rules for every note format.
-- Gain: no model cost.
-- Loss: free-form tutor notes cannot be turned into exercises by rules alone.
+### Option 3: One Messages API call per whole Doc, without splitting
+- Cost: every sync sends the whole Doc. Each section takes about 5k input and 4k output tokens, at the section price in [ADR 0008](0008-claude-api-cost-guards.md#model-prices-and-provider-limits).
+- Gain: no split or hash code to write.
+- Loss: tokens and cost grow with the Doc, not with the change. An unchanged section is processed and paid for again.
 
 ## Decision
 Use option 2 with structured outputs (`output_config.format` with a JSON schema).

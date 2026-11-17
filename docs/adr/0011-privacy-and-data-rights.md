@@ -20,17 +20,12 @@ The trigger runs only after the Auth user is gone.
 
 ## Options
 
-### Option 1: Minimal policy with retained data and third-party analytics
-- Cost: little work.
-- Gain: more data for product decisions.
-- Loss: deleted accounts' data stays, and analytics adds processors and consent needs.
-
-### Option 2: Full data rights with minimal processors
+### Option 1: Full data rights with minimal processors
 - Cost: export and deletion features.
 - Gain: compliance and learner trust.
 - Loss: more features to build and test.
 
-### Option 3: An EU-only sign-in provider instead of Firebase Authentication
+### Option 2: An EU-only sign-in provider instead of Firebase Authentication
 - Cost: a new auth stack to build and run, and loss of the Firebase integration.
 - Gain: account data would stay in the EU.
 - Loss: the model provider stores data in the US either way.
@@ -47,7 +42,7 @@ The trigger runs only after the Auth user is gone.
 - Loss: an Auth deletion made outside the function skips the cleanup.
 
 ## Decision
-Use option 2 and deletion B.
+Use option 1 and deletion B.
 
 ### Data locations and processors
 The operator is the data controller.
