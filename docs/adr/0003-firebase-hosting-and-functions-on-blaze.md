@@ -1,7 +1,7 @@
 # 0003. Firebase Hosting and Functions on Blaze
 
 ## Status
-Accepted
+Superseded by [0013](0013-platform-firebase-on-blaze.md)
 
 Date: 2026-11-05
 

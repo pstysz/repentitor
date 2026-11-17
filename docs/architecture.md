@@ -18,7 +18,8 @@ The legacy app is described in [legacy-app.md](legacy-app.md), and its retiremen
 | Admin | the operator | the `admin` custom claim of ADR 0006 |
 
 The operator also trains as a learner on the same account.
-Admin access has a recovery path: a second admin account, or the claim script of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision).
+There is one admin account.
+Admin access has one recovery path: the claim script of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision).
 The script never uses a key file.
 
 ## Non-goals
@@ -29,17 +30,23 @@ The script never uses a key file.
 
 ## Non-functional requirements
 
-- Phone first: layouts work from 375 px wide.
-- A returning learner loads the app in under 2 s on 4G.
-- A training card reacts in under 100 ms.
-- Training works offline. Progress writes queue and sync on reconnect.
-- Model features need a connection.
-- Accessibility basics: keyboard use, labels and contrast.
-- Availability is best effort. There is no on-call.
-- Server data loss is at most one day of progress within the backup retention. The recovery points are in [ADR 0007](adr/0007-data-model.md#bounds).
-- Answers queued on a device have no loss bound until they sync. The risks are in [ADR 0004](adr/0004-react-vite-pwa.md#consequences).
-- Where each kind of data is stored and processed is set out in ADR 0011.
-- The design capacity and the budgets are in [ADR 0008](adr/0008-claude-api-cost-guards.md).
+The count columns use the learner counts of [Cost at scale](parameters.md#cost-at-scale).
+"Same" means the requirement does not depend on scale.
+
+| Requirement | 20 learners | 75 learners | 100 learners | Verified by |
+|---|---|---|---|---|
+| Phone first: layouts work from 375 px wide. | same | same | same | Playwright path at phone width, [Stage 4](roadmap.md#stage-4-app-mvp) |
+| A returning learner loads the app in under 2 s on 4G. | same | same | same | Lighthouse CI on a 4G profile, [Stage 13](roadmap.md#stage-13-quality-gates) |
+| A training card reacts in under 100 ms. | same | same | same | Playwright with CPU throttling, [Stage 4](roadmap.md#stage-4-app-mvp) |
+| Training works offline. Progress writes queue and sync on reconnect. | same | same | same | offline queue test, [Stage 4](roadmap.md#stage-4-app-mvp) |
+| Model features need a connection. | same | same | same | none yet |
+| Accessibility basics: keyboard use, labels and contrast. | same | same | same | axe in the Playwright paths, [Stage 13](roadmap.md#stage-13-quality-gates) |
+| Availability is best effort. There is no on-call. | same | same | same | none yet. The uptime check is in the [Stage 9](roadmap.md#stage-9-platform) scope |
+| Server data loss is at most one day of progress within the backup retention. The recovery points are in [ADR 0007](adr/0007-data-model.md#bounds). | same | same | same | restore test, [Stage 8](roadmap.md#stage-8-automation) |
+| Answers queued on a device have no loss bound until they sync. The risks are in [ADR 0004](adr/0004-react-vite-pwa.md#consequences). | same | same | same | none yet |
+| Where each kind of data is stored and processed is set out in [ADR 0011](adr/0011-privacy-and-data-rights.md#data-locations-and-processors). | same | same | same | log sink check for logs only, [Stage 5](roadmap.md#stage-5-delivery) |
+| Model spend stays within the design capacity and the budgets of [ADR 0008](adr/0008-claude-api-cost-guards.md). | below the [capacity](adr/0008-claude-api-cost-guards.md#capacity) | at the [capacity](adr/0008-claude-api-cost-guards.md#capacity) | learner calls stop at the [learner share](adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits), below the [uncapped demand](parameters.md#cost-at-scale) | limit rejection test, [Stage 7](roadmap.md#stage-7-claude-integration) |
+| The Google Cloud bill stays below the Google Cloud budget. | [below](adr/0008-claude-api-cost-guards.md#google-cloud-bill-at-scale) | [below](adr/0008-claude-api-cost-guards.md#google-cloud-bill-at-scale) | [below](adr/0008-claude-api-cost-guards.md#google-cloud-bill-at-scale) | none yet |
 
 ## System context
 
@@ -90,7 +97,7 @@ C4Container
     Rel(pwa, auth, "Signs in")
     Rel(pwa, appcheck, "Gets tokens")
     Rel(pwa, db, "Reads content, writes own settings, profile, progress and stats, creates reports", "SDK with local cache")
-    Rel(pwa, fn, "Model features, admin actions, client errors", "Callable")
+    Rel(pwa, fn, "Model features, Doc link, Refresh, data export, account deletion, consent, admin actions, client errors", "Callable")
     Rel(auth, fn, "beforeUserCreated", "Blocking function")
     Rel(fn, auth, "Blocks and deletes users, sets claims", "Admin SDK")
     Rel(budget, fn, "Triggers maintenance mode and the hard stop", "Pub/Sub")
@@ -106,6 +113,38 @@ C4Container
     Rel(fn, github, "Creates approved issues")
     Rel(fn, ops, "Structured logs and errors")
 ```
+
+## Functions
+
+Every function is 2nd gen in the region of [ADR 0002](adr/0002-firestore-location.md#decision).
+Sync, the deferred first import and the Doc link function run as `doc-sync`, per [ADR 0009](adr/0009-google-doc-access.md#sync-access). Functions with no Doc access run as the runtime service account.
+App Check guards every function a client calls from [Stage 9](roadmap.md#stage-9-platform) on.
+The service state rules by class are in [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state).
+Every server-side producer exits when `learners/{uid}` is absent, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion).
+The model key is the secret of [Cost guards](#cost-guards).
+The stage that builds a function sets its timeout and `maxInstances`. The values then go to [parameters.md](parameters.md).
+
+| Function | Trigger | Service account | Secrets | App Check | Service state | Limits | Stage |
+|---|---|---|---|---|---|---|---|
+| `beforeUserCreated` | blocking Auth, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none | no client call | refuses new accounts in `maintenance` | set in [Stage 4](roadmap.md#stage-4-app-mvp) | [Stage 4](roadmap.md#stage-4-app-mvp), caps in [Stage 9](roadmap.md#stage-9-platform) |
+| Sync | the [sync check schedule](parameters.md#project-limits), "Refresh" and a Doc link | `doc-sync` | open, see [Risks and open questions](#risks-and-open-questions) | "Refresh" call | refused in `maintenance` | set in [Stage 8](roadmap.md#stage-8-automation) | [Stage 8](roadmap.md#stage-8-automation) |
+| Model call | callable, per the model features relation of [Containers](#containers) | runtime | model key | yes | refused in `maintenance` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
+| Doc link | callable, per [ADR 0009](adr/0009-google-doc-access.md#link-check) | `doc-sync` | none | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
+| Reminders | scheduled, per [Data flow](#data-flow) | runtime | none | no client call | refused in `maintenance` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
+| Daily platform sum, with the release of [stale reservations](specs/platform.md#stale-reservations) | scheduled daily, per [Day boundary](specs/data.md#day-boundary) | runtime | none | no client call | paused in `hardStop` | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#stale-reservations) |
+| Retry of `limited` reports | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports) | runtime | open, see [Risks and open questions](#risks-and-open-questions) | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
+| Report trigger | Firestore trigger on `learners/{uid}/reports`, per [Error reports](#error-reports) | runtime | open, see [Risks and open questions](#risks-and-open-questions) | no client call | no model call in `maintenance`. `hardStop` leaves new reports open | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
+| Budget handler | Pub/Sub budget topic, per the [Platform stage spec](specs/platform.md#budget-handler) | runtime | none | no client call | raises the state | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
+| Admin functions: clear the state and resume jobs, block, override, global switch for model features, model per task class, registration switch, unlink, account list, issue from a report, rejecting a report, per [Error reports](#error-reports), the sync retry that returns a source to the schedule, per [Sync runs](#sync-runs) | callable, `admin` claim of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none. The issue function's credential is [open](#risks-and-open-questions) | yes | allowed in `hardStop` | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
+| Account deletion | callable, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion) | runtime | none | yes | allowed in `hardStop` | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
+| Second deletion pass | Cloud Tasks, delayed, per the [Platform stage spec](specs/platform.md#second-pass) | runtime | none | no client call | not stated, see [Risks and open questions](#risks-and-open-questions) | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
+| `onUserDeleted` safety net | Auth trigger, Preview release, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion-outside-the-function) | runtime | none | no client call | not assigned | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#safety-net-trigger) |
+| Consent | callable, per [ADR 0011](adr/0011-privacy-and-data-rights.md#consent-record) | runtime | none | yes | works in `maintenance`, refused in `hardStop` | not assigned | not named in a stage scope. Mechanism in the [Data stage spec](specs/data.md#onboarding-and-consent). [Stage 3](roadmap.md#stage-3-data) builds the onboarding batch of that section, and the callable runs after it |
+| Data export | callable, per the [service state of ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) | runtime | none | yes | allowed in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
+| Client error sink | callable with a rate limit, per [Observability](#observability) | runtime | none | yes | refused in `hardStop` | set in [Stage 4](roadmap.md#stage-4-app-mvp) | [Stage 4](roadmap.md#stage-4-app-mvp) |
+| Deferred first import | a queue, per [ADR 0008](adr/0008-claude-api-cost-guards.md#registration-and-imports) | `doc-sync`. It reads the learner's Doc, which is shared only with `doc-sync`, per [ADR 0009](adr/0009-google-doc-access.md#sync-access) | open, see [Risks and open questions](#risks-and-open-questions) | no client call | no model call in `maintenance` | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
+| Lesson regeneration | admin call, per [Prompt versions](#prompt-versions) | set in [Stage 9](roadmap.md#stage-9-platform), see [Risks and open questions](#risks-and-open-questions) | open, see [Risks and open questions](#risks-and-open-questions) | yes | open, see [Risks and open questions](#risks-and-open-questions) | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
+| `schemaVersion` migration | not assigned, per [Schema versions](specs/data.md#schema-versions) | runtime | none | not assigned | not assigned | not assigned | not assigned |
 
 ## Stack
 
@@ -127,7 +166,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 
 ## Data flow
 
-- Sync: a schedule or the "Refresh" button starts it per learner.
+- Sync: a schedule, the "Refresh" button or a Doc link starts it per learner, per [Stage 8](roadmap.md#stage-8-automation).
   Core code splits and hashes the source. Only new or changed sections reach the model, see [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md).
 - Training: the client checks answers with core code and writes its own progress.
 - Reports: the learner creates a report document. A trigger applies a model patch to the content, see [Error reports](#error-reports).
@@ -290,6 +329,24 @@ Log content, location and retention are in [ADR 0011](adr/0011-privacy-and-data-
 It also holds export, deletion, the minimum age, the logging rule and the other data rights.
 The deletion steps are in the [Platform stage spec](specs/platform.md#account-deletion).
 
+## Threats
+
+Each row names a threat, the control that limits it and the risk that remains.
+
+| Threat | Control | Residual risk |
+|---|---|---|
+| Sign-up abuse | Google sign-in and the blocking `beforeUserCreated` registration switch of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision). The registration close, the daily account cap and the first import pool of [ADR 0008](adr/0008-claude-api-cost-guards.md#registration-and-imports). The [week-one cap](adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits). | Honest learners may hit a limit, and a sign-up burst delays first imports, per [ADR 0008](adr/0008-claude-api-cost-guards.md#consequences). |
+| Scripted calls with a valid ID token | App Check of [ADR 0010](adr/0010-app-check-and-consent.md#decision). The per-learner and burst limits of [ADR 0008](adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits). | A leaked App Check token stays valid for the [token TTL](parameters.md#project-limits). |
+| Firestore write flood | Rules let a learner write only learner fields, per the [invariants of ADR 0007](adr/0007-data-model.md#invariants). App Check covers Firestore, per [ADR 0010](adr/0010-app-check-and-consent.md#context). | No per-learner write rate limit. A learner can inflate own stats, per [ADR 0007](adr/0007-data-model.md#consequences). Firestore stays billed in `hardStop`, per [ADR 0008](adr/0008-claude-api-cost-guards.md#consequences). |
+| Hosting egress | none | No guard, see [Risks and open questions](#risks-and-open-questions). |
+| Function runaway cost | The Google Cloud budget and the [service state](adr/0008-claude-api-cost-guards.md#service-state) of ADR 0008. The handler steps in the [Platform stage spec](specs/platform.md#budget-handler). Function limits per [Functions](#functions). | Billing data lags by hours, so the caps are approximate, per [ADR 0008](adr/0008-claude-api-cost-guards.md#consequences). |
+| Prompt injection through a learner's Doc | Output is schema-validated before any write, per [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#decision). The client never sends a model id, per [ADR 0008](adr/0008-claude-api-cost-guards.md#models). The prompt drops personal content, per [ADR 0011](adr/0011-privacy-and-data-rights.md#people-named-in-the-notes). | Text in a Doc can still shape the learner's own content within the schema. |
+| Doc hijack or a wrong Doc | The Picker check and the [link invariants](adr/0009-google-doc-access.md#link-invariants) of ADR 0009. The steps in the [Claude integration stage spec](specs/claude-integration.md#doc-link). | The link fails when the Google account email differs from the email the tutor added, per [ADR 0009](adr/0009-google-doc-access.md#consequences). A link holder who adds their own email as an editor passes the check. [ADR 0009](adr/0009-google-doc-access.md#consequences) accepts this. |
+| Admin account compromise | 2-step verification on the operator's Google account. Admin actions go only through functions that check the `admin` claim, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision). They write the audit log, per [Data flow](#data-flow). Recovery by the claim script of [Roles](#roles). | One admin account, per [Roles](#roles). The credentials of the claim script are not stated, see [Risks and open questions](#risks-and-open-questions). |
+| Secret leak | The model key in Secret Manager, per [Cost guards](#cost-guards). CI deploys with no JSON key, and gitleaks runs in git hooks and CI, per [Repository and delivery](#repository-and-delivery). Secret scanning and push protection in [Stage 12](roadmap.md#stage-12-publish-the-repository). | No written response steps after a leak, see [Risks and open questions](#risks-and-open-questions). |
+| Personal data in logs | The [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) and the EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). | The `_Required` bucket retention and the unverified Identity Platform events, per [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). |
+| Public PR preview URLs | Previews run on the production project under its security rules, per [Environments](#environments). | See [Risks and open questions](#risks-and-open-questions). |
+
 ## Repository and delivery
 
 npm workspaces hold `packages/core`, `app` and `functions`, because npm needs no extra tool.
@@ -308,13 +365,77 @@ Most tests live in `packages/core`, because pure logic gives fast and stable fee
 Rules tests run on the emulator. A few component tests and two or three Playwright smoke paths cover the UI.
 UI coverage is thin by design.
 
+### Environments
+
+| Environment | Backend | Data | Used by |
+|---|---|---|---|
+| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths and the trial import of [migration.md step 1](migration.md#before-cutover) |
+| PR previews | Hosting preview channels on the production project, from [Stage 5](roadmap.md#stage-5-delivery) | production data under its security rules | review of a PR |
+| Production | the Firebase project on Blaze of [ADR 0013](adr/0013-platform-firebase-on-blaze.md), at `<APP_DOMAIN>` | production data | learners. CI deploys it on the merge of the release PR, per [Stage 5](roadmap.md#stage-5-delivery) |
+| Scratch project | a separate project | test data only | the scratch project test of the [Stage 9 exit criteria](roadmap.md#stage-9-platform). The spend cap check of [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec). If it shares the billing account, its Scheduler jobs count there, per the Cloud Scheduler jobs row of [Prices](parameters.md#prices) |
+
+The Playwright smoke paths run against the emulator, not a preview, because sign-in is Google-only.
+A preview URL is public. Anyone who knows it can open it.
+An app at a preview URL works with the real resources of the project.
+A preview channel expires, and its expiry is set per channel.
+
+Sources: https://firebase.google.com/docs/hosting/test-preview-deploy (preview URLs are public and use real project resources), https://firebase.google.com/docs/hosting/manage-hosting-resources (preview channel expiry).
+
+### Deploy order
+
+| Step | What | Rollback |
+|---|---|---|
+| 1 | The EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention) and the default sink of the [Stage 5 exit criteria](roadmap.md#stage-5-delivery), before the first function deploy | not part of a version. It stays in place |
+| 2 | Firestore indexes from `firestore.indexes.json` | Redeploy the previous file. The CLI deletes an index missing from the file only after a confirmation or with `--force` |
+| 3 | Security rules | Redeploy the previous rules file from CI. The CLI cannot roll back a rules release. The Google Cloud console does not manage rules of the `(default)` database of [ADR 0002](adr/0002-firestore-location.md#decision) |
+| 4 | Functions | Redeploy the previous version from CI |
+| 5 | Hosting | Roll back to an earlier release in the Firebase console |
+
+Rules accept the current and the previous `schemaVersion`, per the [invariants of ADR 0007](adr/0007-data-model.md#invariants).
+An old build's merge write into a newer document is rejected and lost, per the [consequences of ADR 0007](adr/0007-data-model.md#consequences).
+The data rollback of the cutover is a separate path in [Rollback](migration.md#rollback) of migration.md.
+
+Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Hosting rollback in the console), https://firebase.google.com/docs/cli (no rollback of rules releases), https://firebase.google.com/docs/firestore/security/get-started (the Google Cloud console does not manage rules of the `(default)` database), https://github.com/firebase/firebase-tools/blob/master/src/firestore/api.ts (CLI source: deletion of indexes missing from the file).
+
+## Risks and open questions
+
+| Item | Kind | Home | Resolved by |
+|---|---|---|---|
+| ADR 0005 stays Proposed until the spike meets its exit criteria | open question | [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#consequences) | [Stage 2](roadmap.md#stage-2-pipeline-spike) |
+| The Doc link proof | unverified | [ADR 0009](adr/0009-google-doc-access.md#consequences) | [Stage 7](roadmap.md#stage-7-claude-integration) |
+| The cookie inventory and the `_GRECAPTCHA` legal question | open question | [ADR 0010](adr/0010-app-check-and-consent.md#consequences) | the inventory in [Stage 4](roadmap.md#stage-4-app-mvp), issue #15 in [Stage 11](roadmap.md#stage-11-public-launch) |
+| Identity Platform events in the `_Required` bucket | unverified | [ADR 0011](adr/0011-privacy-and-data-rights.md#retention) | none yet |
+| Auth triggers and `onUserDeleted` | Preview release | [ADR 0011](adr/0011-privacy-and-data-rights.md#context) | none yet |
+| Google Cloud spend cap enforcement | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
+| The cost accounting items open for the Platform stage spec | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
+| Offline UX follow-ups | risk | [ADR 0004](adr/0004-react-vite-pwa.md#consequences) | [Stage 4](roadmap.md#stage-4-app-mvp) |
+| Hosting egress has no guard | risk | [Threats](#threats) | none yet |
+| Text in a Doc can still shape the learner's own content within the schema | risk | [Threats](#threats) | none yet |
+| PR previews are public and run on production data | risk | [Environments](#environments) | none yet |
+| No written response steps after a secret leak | risk | [Threats](#threats) | none yet |
+| The GitHub credential of the issue function has no home. [Cost guards](#cost-guards) names the model key as the only key | open question | [Functions](#functions) | none yet |
+| The daily platform sum, the consent callable and the `onUserDeleted` safety net have a spec section, but no roadmap stage scope names them | open question | [Functions](#functions) | none yet |
+| No stage for the `schemaVersion` migration | open question | [Functions](#functions) | none yet |
+| The sequence diagram of [Sync of a changed section](#sync-of-a-changed-section) names a model call function. It is open whether sync, the report trigger, the retry of `limited` reports, the deferred first import and lesson regeneration call it or share its code and hold the model key. A callable guarded by App Check cannot take a server call without an App Check token | open question | [Functions](#functions) | [Stage 7](roadmap.md#stage-7-claude-integration) |
+| The service account of lesson regeneration. [Prompt versions](#prompt-versions) does not say whether it reads the learner's Doc, which needs `doc-sync`, or works from stored content, which needs the runtime service account, per [ADR 0009](adr/0009-google-doc-access.md#sync-access) | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
+| The service state rule of the second deletion pass. [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) does not state it | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
+| The Doc link callable works in `maintenance`, but the sync it triggers is refused there. Whether the link is refused too or the sync is deferred is open | open question | [Functions](#functions) | [Stage 7](roadmap.md#stage-7-claude-integration) or [Stage 8](roadmap.md#stage-8-automation) |
+| No stage exit criterion checks the 2-step verification of the operator account | risk | [Threats](#threats) | none yet |
+| The credentials the claim script runs with. If they belong to the operator's Google account, losing that account leaves no recovery path | open question | [Roles](#roles) | [Stage 4](roadmap.md#stage-4-app-mvp) |
+| The environment of the Lighthouse CI run that verifies the 2 s returning load on 4G is not stated. Smoke paths run on the emulators, and previews need Google sign-in | open question | [Non-functional requirements](#non-functional-requirements) | [Stage 13](roadmap.md#stage-13-quality-gates) |
+| The service state rule for an admin lesson regeneration. ADR 0008 allows admin actions in `hardStop` but refuses model calls from `maintenance` on | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) | [Stage 9](roadmap.md#stage-9-platform) |
+| Function timeouts and instance limits | open question | [Functions](#functions) | the stage that builds each function |
+| [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) pauses the Cloud Scheduler jobs in `hardStop`. The [Containers](#containers) diagram has functions pause them, but no row of [Functions](#functions) and no step of the [budget handler](specs/platform.md#budget-handler) names the function | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
+| The deferred first import runs from a queue. No container in [Containers](#containers) carries that queue yet | open question | [Containers](#containers) | [Stage 9](roadmap.md#stage-9-platform) |
+| The [producer list](specs/platform.md#producers-and-devices) that exits when `learners/{uid}` is absent does not name lesson regeneration, reminders or the Doc link function | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
+
 ## Decisions
 
 | ADR | Status | Decision |
 |---|---|---|
 | [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | Accepted | an ADR only for a decision that is hard to reverse, and the lifecycle of an ADR |
 | [0002. Database and functions location](adr/0002-firestore-location.md) | Accepted | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
-| [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | Accepted | hosting, database, auth and functions on the pay-as-you-go plan |
+| [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | Superseded by 0013 | hosting, database, auth and functions on the pay-as-you-go plan |
 | [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | Accepted | one PWA for browser, Android and iOS, views rewritten, core logic ported |
 | [0005. Lesson pipeline as code plus the Claude API](adr/0005-lesson-pipeline-code-and-claude-api.md) | Proposed | split and hash in code, one structured model call per changed section, scheduled checks |
 | [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | Accepted | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
@@ -324,6 +445,7 @@ UI coverage is thin by design.
 | [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Proposed | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | Accepted | data locations, retention, export, one deletion function, named processors |
 | [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Accepted | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
+| [0013. Platform: Firebase on Blaze](adr/0013-platform-firebase-on-blaze.md) | Accepted | Hosting, Firestore, Auth with Identity Platform and Functions 2nd gen on the Blaze plan |
 
 ## Work plan
 

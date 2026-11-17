@@ -202,17 +202,9 @@ Daily writes of an active learner:
 
 A linked learner who does not train still causes the 8 lease writes.
 
-Split of the monthly Firestore cost total in the [bounds of ADR 0007](../adr/0007-data-model.md#bounds):
-
-| Item | USD a month |
-|---|---|
-| writes | 7.34 |
-| backups | 8.00 |
-| PITR | 1.30 |
-| reads, egress and storage | 2.57 |
-
-Full starts would add about 26 USD of egress and 4 USD of reads a month.
-PITR costs 0.13 USD a month at 100 one-year learners.
+[Cost at scale](../parameters.md#cost-at-scale) holds the write overage, backups, PITR and stored data at 20, 75 and 100 learners.
+It states that reads and egress stay in the free quota with delta starts.
+Its full starts row holds the reads and egress with full starts instead.
 
 Review log inputs:
 - A record holds the entry key, the answer time, the rating, the outcome and the answer duration.
