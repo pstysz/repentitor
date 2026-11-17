@@ -4,7 +4,7 @@ Source: `app/index.html` (single file, inline JS). Database: artifact DB (docume
 
 ## Notes
 - `app/index.html` and `sync/*.md` are sanitized references. Production runs its own copies, so they differ.
-- `app/index.html` keeps the legacy Polish UI text. It is the only file outside UI locale catalogs with non-English text. Its removal is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
+- `app/index.html` and `sync/*.md` keep the legacy Polish text. They are the only files outside UI locale catalogs with non-English text. The removal of `app/index.html` is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
 - Learner runbook: iOS push works only for an app added to the Home Screen.
 
 ## Scheduled Claude jobs (current)

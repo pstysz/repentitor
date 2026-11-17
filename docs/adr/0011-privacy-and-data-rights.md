@@ -97,13 +97,13 @@ A disabled learner cannot sign in to retry.
 A failed run alerts the admin, who calls the same function with the uid.
 An ID token issued before the disable stays valid for up to 1 hour.
 So a second pass one hour later repeats the Firestore deletion.
-Every server-side producer exits when `students/{uid}` is absent, so no function recreates account data.
+Every server-side producer exits when `learners/{uid}` is absent, so no function recreates account data.
 Its effect on the global month cost is in the [cost recording bounds](0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
 The [Platform stage spec](../superpowers/specs/stage-9-platform.md#account-deletion) holds the steps of both passes.
 
 ### Locations of account data
-- `users/{uid}`: settings, push tokens and consents.
-- `students/{uid}` and every subcollection: sources, lessons, progress, review log, words, stats and reports.
+- `accounts/{uid}`: settings, push tokens and consents.
+- `learners/{uid}` and every subcollection: sources, lessons, progress, review log, words, stats and reports.
 - `usage/{uid}` and `usage/{uid}/months/*`.
 - `docLinks/{sha256(docId)}` entries of the account.
 - `platform/admin/reports/*` entries of the account's reports.
@@ -128,7 +128,7 @@ It covers an Auth user deleted in the console by mistake.
 ### Consent record
 A callable function records consent per privacy policy version and terms version.
 Consent entries are append-only.
-Deletion of `users/{uid}` removes the record with the account.
+Deletion of `accounts/{uid}` removes the record with the account.
 The [Data stage spec](../superpowers/specs/stage-3-data.md#onboarding-and-consent) holds the key, the fields and the checks.
 
 ### People named in the notes

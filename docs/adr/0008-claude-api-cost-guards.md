@@ -133,7 +133,7 @@ Over a limit, the report stays open with status `limited`. A daily job retries i
 
 ### Report cap
 A learner has at most 5 open reports. Open means not yet in a final status.
-Rules enforce the cap through the counters `openReports` and `reportSeq` in `students/{uid}`.
+Rules enforce the cap through the counters `openReports` and `reportSeq` in `learners/{uid}`.
 One batch creates at most one report, so one +1 can never cover several reports.
 Only the report trigger lowers `openReports`. No function touches `reportSeq`.
 The [Data stage spec](../superpowers/specs/stage-3-data.md#report-counters) holds the counter rules.
@@ -174,7 +174,7 @@ In `hardStop`, in addition:
 - The Cloud Scheduler jobs are paused, so no scheduled function runs.
 - Every callable refuses except admin actions, data export and account deletion.
 - The report trigger leaves new reports open.
-- Firestore rules do not change. The learner's writes under `students/{uid}` keep landing.
+- Firestore rules do not change. The learner's writes under `learners/{uid}` keep landing.
 
 Rules do not read the state, so a learner write costs no extra read.
 Billing stays attached.

@@ -42,7 +42,7 @@ Google verifies the account email, so model call functions need no `email_verifi
 A blocking `beforeUserCreated` function rejects sign-ups when registration is closed.
 The `admin` claim is set once by a script in `tools/`.
 Admin actions go only through functions that check the `admin` claim.
-An account's learning data lives under `students/{uid}` and its settings under `users/{uid}`, keyed by the same uid.
+An account's learning data lives under `learners/{uid}` and its settings under `accounts/{uid}`, keyed by the same uid.
 Rules compare the path id with `request.auth.uid`, so they need no lookup read.
 A separate content id with a link field is rejected, because every rule check would read the link.
 

@@ -9,7 +9,7 @@ Vendor facts without a source here come from the sources of ADR 0007.
 ## Paths
 
 - Platform collections hang under fixed documents, because a document path has an even number of segments.
-- In the field table, the rows from `sources` to `reports` are subcollections of `students/{uid}`.
+- In the field table, the rows from `sources` to `reports` are subcollections of `learners/{uid}`.
 - Every other row of the field table is a full path from the database root.
 - The limit check reads one `usage/{uid}` document. A closed month moves to `months/{YYYY-MM}`.
 - The `docLinks` key is a hash of the Doc id, so a transaction finds the entry by Doc id.
@@ -25,8 +25,8 @@ Neither check needs a lookup read.
 
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
-| `users/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | |
-| `students/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
+| `accounts/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | |
+| `learners/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
 | `sources/{sourceId}` | Doc link, section hashes in `sections`, sync state, lease `{runId, at}` | none | |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.{itemId}` of hard items, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
@@ -46,16 +46,16 @@ Neither check needs a lookup read.
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
 | `auditLog/{id}` | admin actions, `subjectUid` of the account acted on | none | |
 
-The learner profile is the five profile fields of `students/{uid}`.
+The learner profile is the five profile fields of `learners/{uid}`.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 ## Onboarding and consent
 
-- The app creates `users/{uid}` and `students/{uid}` at onboarding, in one batch of learner writes.
-- The create of `students/{uid}` sets `openReports` and `reportSeq` to 0 and leaves out `levelSuggestion`.
-- The create of `users/{uid}` leaves out `consents`.
+- The app creates `accounts/{uid}` and `learners/{uid}` at onboarding, in one batch of learner writes.
+- The create of `learners/{uid}` sets `openReports` and `reportSeq` to 0 and leaves out `levelSuggestion`.
+- The create of `accounts/{uid}` leaves out `consents`.
 - The consent callable runs after the onboarding batch is committed, never before it.
 - So the learner create never meets a function-written field.
-- The callable records consent in `users/{uid}.consents.{policyVersion}_{termsVersion}`.
+- The callable records consent in `accounts/{uid}.consents.{policyVersion}_{termsVersion}`.
 - It checks the versions against `platform/config` and sets `acceptedAt` to the server time.
 - The rules for `openReports`, `reportSeq` and the report id are in [Report counters](#report-counters).
 
@@ -63,7 +63,7 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 
 The report cap and its bounds are in [ADR 0008](../../adr/0008-claude-api-cost-guards.md#report-cap).
 
-- Rules cannot count documents, so a counter `openReports` in `students/{uid}` holds the number of open reports.
+- Rules cannot count documents, so a counter `openReports` in `learners/{uid}` holds the number of open reports.
 - A second counter `reportSeq` in the same document only grows. Onboarding sets both to 0.
 - The learner raises `reportSeq` and `openReports` by 1 together, only in the batch that creates report `r{new reportSeq}`.
 - The report id must equal `r` followed by the new `reportSeq`.
@@ -140,7 +140,7 @@ Maps that no query filters are exempt from indexing.
 - The app stores the document count with the watermark. A cache with fewer documents triggers a full read.
 - The cache size is `CACHE_SIZE_UNLIMITED`, so the SDK never evicts these documents.
 - A new device, a reinstall or a cleared cache starts with one full read.
-- Listeners stay only on `users/{uid}`, the source document and `platform/config`.
+- Listeners stay only on `accounts/{uid}`, the source document and `platform/config`.
 - A finished sync updates the source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
 
@@ -232,7 +232,7 @@ Review log inputs:
 
 ## Day boundary
 
-- `users/{uid}.timezone` is an IANA name set at onboarding.
+- `accounts/{uid}.timezone` is an IANA name set at onboarding.
 - A day starts at local midnight. Every device of the account uses this timezone.
 - A timezone change keeps the stored days, so a streak can gain or lose one day.
 - The app computes the streak from the day keys. `stats/summary.streak` is a cached copy for the first render.

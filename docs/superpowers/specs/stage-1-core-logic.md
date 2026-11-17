@@ -94,7 +94,7 @@ The heading strategy of [Lesson sources](../../architecture.md#lesson-sources) p
 - `chars` counts the code points of the text after the heading line, stripped the same way.
 - Text before the first heading is the preamble. It is not a section.
 - A repeated id is an error. The result then names the repeated ids and holds no sections.
-- A text without a heading yields no sections. The model split of [Stage 7](../../roadmap.md#stage-7-claude-integration) handles it.
+- A text without a heading yields no sections. The sync reports the missing headings, as the [Decision of ADR 0005](../../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) sets out.
 - The legacy rule that skips a changed section of under 300 characters stays in sync. Core only reports `chars`.
 
 ## Section hash
