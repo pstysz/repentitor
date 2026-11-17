@@ -58,15 +58,15 @@ The [Core logic stage spec](../superpowers/specs/stage-1-core-logic.md#scheduler
 ### Rating
 | Answer outcome | Rating |
 |---|---|
-| wrong, skipped, or correct after a hint | Again |
-| typo | Hard |
-| correct, including an accepted alternative | Good |
+| wrong, skipped, or any accepted answer after a hint | Again |
+| typo without a hint | Hard |
+| correct, including an accepted alternative, without a hint | Good |
 
 Easy is not used, because a typed answer gives no signal for it.
 
 FSRS has no rating that keeps the state.
-Hard is a passing grade and raises stability.
-A hinted answer is not unaided recall, so it rates as a lapse.
+Hard is a passing rating and raises stability. A typo without a hint is unaided recall with a spelling slip, so it stays Hard.
+A hinted answer is not unaided recall, so it rates as a lapse, even with a typo.
 Hinted entries return sooner than in the legacy app, where the box stayed.
 The log keeps the outcome, so a later re-rating stays possible.
 
@@ -100,7 +100,7 @@ The log keeps the outcome, so a later re-rating stays possible.
 - Positive: one package owns the scheduler, so a model change touches only `packages/core` and the memory state of the stored entries, which the replay rebuilds.
 - Negative: the review log adds 100 writes a day per active learner and about 3.2 MiB per one-year learner. The totals are in the [bounds of ADR 0007](0007-data-model.md#bounds).
 - Negative: at the [design capacity](0008-claude-api-cost-guards.md#capacity) of about 75 learners, writes reach 19,500 a day, near the free 20,000.
-- Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again.
+- Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again. Legacy hinted answers map to Hard, because legacy saved them as `typo`.
 - Negative: stats keep the legacy counters but not the box histogram.
 - Negative: `ts-fsrs` 6 is a recent major version and needs Node 24.
 - Follow-up: weight training is a later decision. It needs the binding package, which is outside the [stack](../architecture.md#stack).
@@ -113,4 +113,4 @@ The log keeps the outcome, so a later re-rating stays possible.
 - https://cloud.google.com/functions/docs/runtime-support (Node 24 runtime and its deprecation date)
 - https://github.com/firebase/firebase-tools/blob/master/src/deploy/functions/runtimes/supported/types.ts (`nodejs24` GA in the Firebase CLI)
 - https://firebase.google.com/docs/functions/manage-functions (the Firebase guide's Node version list)
-- https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm (Hard is a passing grade, Again a lapse)
+- https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm (Hard is a passing rating, Again a lapse)

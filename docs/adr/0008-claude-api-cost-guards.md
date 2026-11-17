@@ -117,7 +117,7 @@ Estimate 8 new or changed sections a month on Sonnet, about 0.40 USD.
 A typical learner then costs about 0.52 USD a month. The design capacity is about 75 such learners.
 Each first import uses the month's budget of about two typical learners.
 200 Haiku calls a day for 30 days cost about 2.4 USD. So the 3 USD cap binds only with sync cost.
-The pricing reference point is 100 [learners](0007-data-model.md#bounds), the count at which other ADRs quote Google Cloud prices.
+The expected scale is at most 100 [learners](0007-data-model.md#bounds).
 
 #### Budget edge
 At the edge, registration closes first at 32 USD.
@@ -190,7 +190,7 @@ Within the same month, the next notification sets the state again unless the adm
 The [Platform stage spec](../superpowers/specs/stage-9-platform.md#budget-handler) holds the handler steps.
 
 ### Google Cloud bill at scale
-The Firestore cost is in ADR 0007 and the reCAPTCHA cost in ADR 0010.
+The Firestore cost is in ADR 0007 and the reCAPTCHA cost in ADR 0010. The figures at 20, 75 and 100 learners are in [Cost at scale](../parameters.md#cost-at-scale).
 At 20, 75 and 100 learners those lines keep the Google Cloud bill near 0.19, 0.70 and 1.12 USD, against the 20 USD budget.
 The expected scale is at most 100 learners.
 Sensitivity check: at 1,000 learners Firestore at about 19 USD and reCAPTCHA at 8 USD reach about 27 USD, above the budget.

@@ -73,8 +73,8 @@ The records were renumbered on 2026-11-05.
 - An accepted ADR allows only these edits: the status line, link targets and dated amendments.
 - A dated amendment goes under an `## Amendments` section after the template sections. Each entry starts with its date. It records a later fact, such as a new measured value. It never changes the decision or the options.
 - A number in an ADR describes the state on its `Date:` line, or on the date of the amendment that adds it.
-- Current values of prices, limits, model ids and measured sizes live in one [parameter table](../parameters.md).
-- A row marked `table edit` changes in the table without an ADR. A row marked `new ADR` needs a superseding ADR.
+- Current values of prices, limits, model ids, versions and measured sizes live in one [parameter table](../parameters.md).
+- A row marked `table edit` changes in the table without an ADR. A row marked `new ADR` needs a superseding ADR once its ADR is accepted. A proposed ADR is still revised in place.
 - An ADR whose decision a later stage must prove stays Proposed until that stage meets its exit criteria in [roadmap.md](../roadmap.md).
 - A superseding ADR changes only the old status line. The old `Date:` line stays.
 - `docs/architecture.md` links to ADRs and does not repeat their rationale.

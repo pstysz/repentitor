@@ -47,7 +47,7 @@ List prices in USD.
 | Firestore document size | at most 1 MiB and 40,000 index entries | 2026-11-05 | https://firebase.google.com/docs/firestore/quotas | [0007](adr/0007-data-model.md) | table edit |
 | Firestore listener with the persistent cache | a listener disconnected for over 30 minutes bills a full read again | 2026-11-05 | https://firebase.google.com/docs/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
 | Firestore counter shard | one increment per second | 2026-11-05 | https://firebase.google.com/docs/firestore/solutions/counters | [0007](adr/0007-data-model.md) | table edit |
-| Firestore PITR window | 7 days, one version per minute | 2026-11-05 | https://firebase.google.com/docs/firestore/pitr | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
+| Firestore PITR window | 7 days, one version per minute | 2026-11-05 | https://firebase.google.com/docs/firestore/pitr | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Firestore scheduled backup retention | at most 14 weeks | 2026-11-05 | https://firebase.google.com/docs/firestore/backups | [0007](adr/0007-data-model.md) | table edit |
 | App Check token TTL range | 30 minutes to 7 days, default 1 hour | 2026-11-05 | https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | Firebase ID token validity | up to 1 hour | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
@@ -137,7 +137,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 
 Monthly figures at 20, 75 and 100 learners, computed on 2026-11-17 from the rows above.
 Each row names its reference learner.
-The 100 column shows uncapped model demand. Learner calls stop at the learner share.
+The model figure at 100 learners is uncapped demand. Learner calls stop at the learner share.
 
 | Parameter | 20 learners | 75 learners | 100 learners | Source | Decided in | Change by |
 |---|---|---|---|---|---|---|

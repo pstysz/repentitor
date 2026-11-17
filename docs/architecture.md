@@ -120,7 +120,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 - Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
-- Agent tooling: superpowers, code-review, context-mode, Impeccable, ponytail, the TypeScript language server plugin.
+- Agent tooling: superpowers, code-review, Impeccable, ponytail.
 - Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
   Claude Code 2.1.281 or newer, because `.claude/settings.json` uses the `attribution` key.
 - Picked in stage "App MVP" after the mockups: the styling, router, accessible primitives and message catalog libraries.
@@ -297,7 +297,7 @@ release-please writes the changelog and tags one version for the whole repositor
 release-please opens its PRs with a GitHub App token, because PRs created with `GITHUB_TOKEN` trigger no CI run.
 gitleaks and commitlint run locally and in CI. Dependabot groups updates monthly, one group per ecosystem.
 The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
-A hook injects the ponytail rules on the first code edit of each agent, so docs-only agents do not get them.
+The coding standard for `packages/**`, `functions/**`, `tools/**` and `test/**` is in [.claude/rules/code.md](../.claude/rules/code.md).
 The development workflow and its rules live in [AGENTS.md](../AGENTS.md) and the `commit-changes` skill in `.claude/skills/`.
 Code is under the MIT license.
 
