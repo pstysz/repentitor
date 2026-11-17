@@ -17,8 +17,7 @@ const guardEntries = (config: Settings) =>
 
 const guardMatchers = (config: Settings): RegExp[] => guardEntries(config).map((entry) => new RegExp(`^(?:${entry.matcher})$`));
 
-const ctx = 'mcp__plugin_context-mode_context-mode__ctx_';
-const shellTools = ['Bash', 'Monitor', `${ctx}execute`, `${ctx}execute_file`, `${ctx}batch_execute`, `${ctx}batch`];
+const shellTools = ['Bash', 'Monitor'];
 
 const hooksPath = ['core', 'hooksPath'].join('.');
 
