@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -59,11 +59,20 @@ const ruleMatcher = (rule: string): RegExp => {
   return tool === 'Bash' ? bashPattern(pattern) : pathPattern(pattern);
 };
 
+const anchoredMatch = (rule: string, anchor: string, file: string) => {
+  const anchoredPath = relative(anchor, file);
+  return !anchoredPath.startsWith('../') && ruleMatcher(rule).test(anchoredPath);
+};
+
+const mainCheckout = '/repo';
+const worktree = '/repo/.claude/worktrees/x';
+const otherWorktree = '/repo/.claude/worktrees/y';
+
 const guarded = [...settings.permissions.ask, ...settings.permissions.deny];
 const bashRules = guarded.filter((rule) => rule.startsWith('Bash('));
 const pathRules = guarded.filter((rule) => !rule.startsWith('Bash('));
 
-const table: Record<string, { match: string[]; miss: string[] }> = {
+const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = {
   'Bash(git clean *)': { match: ['git clean', 'git clean -n'], miss: ['git cleanup', 'git status'] },
   'Bash(git reset --hard*)': { match: ['git reset --hard', 'git reset --hard HEAD~1'], miss: ['git reset --soft HEAD~1'] },
   'Bash(gh pr merge *)': { match: ['gh pr merge', 'gh pr merge 5 --squash'], miss: ['gh pr view 5'] },
@@ -189,7 +198,14 @@ const unguardedCommands = [
   'cat .claude/settings.json',
 ];
 
-const unguardedPaths = ['.claude/worktrees/x/.claude/settings.json', '.claude/worktrees/x/.claude/hooks/a.mjs'];
+const unguardedMainCheckoutPaths = ['.claude/worktrees/x/.claude/settings.json', '.claude/worktrees/x/.claude/hooks/a.mjs'];
+
+const harnessRules = [
+  'Edit(/.claude/settings.json)',
+  'Edit(/.claude/settings.local.json)',
+  'Edit(/.claude/hooks/**)',
+  'Edit(/.claude/marketplace/**)',
+];
 
 it('every Edit path rule is root-anchored or matches at any depth', () => {
   const editRules = guarded.filter((rule) => rule.startsWith('Edit('));
@@ -213,6 +229,24 @@ describe.each(Object.entries(table))('%s', (rule, { match, miss }) => {
   });
 });
 
+describe.each(Object.entries(table).filter(([rule]) => !rule.startsWith('Bash(')))('%s across anchors', (rule, { match }) => {
+  const sample = match[0];
+
+  it('with the worktree as anchor, matches the worktree copy and not the main or other worktree copy', () => {
+    expect(anchoredMatch(rule, worktree, join(worktree, sample))).toBe(true);
+    expect(anchoredMatch(rule, worktree, join(mainCheckout, sample))).toBe(false);
+    expect(anchoredMatch(rule, worktree, join(otherWorktree, sample))).toBe(false);
+  });
+
+  it('with the main checkout as anchor, matches the worktree copy only for a rule at any depth', () => {
+    expect(anchoredMatch(rule, mainCheckout, join(worktree, sample))).toBe(parseRule(rule).pattern.startsWith('/**/'));
+  });
+});
+
+it('asks before a harness edit', () => {
+  expect(harnessRules.filter((rule) => !settings.permissions.ask.includes(rule))).toEqual([]);
+});
+
 it.each(unguardedCommands)('no ask or deny rule matches the command %s', (command) => {
   expect(bashRules.filter((rule) => ruleMatcher(rule).test(command))).toEqual([]);
 });
@@ -222,8 +256,8 @@ it.each(['git config core.sshCommand x push', 'git config core.sshCommand x push
   expect(allowRules.filter((rule) => ruleMatcher(rule).test(command))).toEqual([]);
 });
 
-it.each(unguardedPaths)('no ask or deny rule matches the path %s', (path) => {
-  expect(pathRules.filter((rule) => ruleMatcher(rule).test(path))).toEqual([]);
+it.each(unguardedMainCheckoutPaths)('with the main checkout as anchor, no ask or deny rule matches the path %s', (path) => {
+  expect(pathRules.filter((rule) => anchoredMatch(rule, mainCheckout, join(mainCheckout, path)))).toEqual([]);
 });
 
 it('runs the guard on every shell tool', () => {

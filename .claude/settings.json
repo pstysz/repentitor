@@ -33,7 +33,11 @@
       "Bash(gcloud billing budgets update *)",
       "Edit(/**/.githooks/**)",
       "Edit(/**/.gitleaks.toml)",
-      "Edit(/**/.git/**)"
+      "Edit(/**/.git/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/marketplace/**)"
     ],
     "deny": [
       "Bash(* --upl*)",
@@ -63,10 +67,6 @@
       "Bash(rm *private)",
       "Bash(rm *'private*)",
       "Bash(rm *\"private*)",
-      "Edit(/.claude/settings.json)",
-      "Edit(/.claude/settings.local.json)",
-      "Edit(/.claude/hooks/**)",
-      "Edit(/.claude/marketplace/**)",
       "Edit(/**/.gitleaksignore)",
       "Read(/.env*)",
       "Read(/**/.env*)"
