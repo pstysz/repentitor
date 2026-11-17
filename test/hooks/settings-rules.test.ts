@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 type Settings = {
-  permissions: { ask: string[]; deny: string[] };
+  permissions: { allow: string[]; ask: string[]; deny: string[] };
   hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
 };
 
@@ -120,8 +120,16 @@ const table: Record<string, { match: string[]; miss: string[] }> = {
   'Bash(git *push*:main *)': { match: ['git push origin HEAD:main --tags'], miss: ['git push origin HEAD:main'] },
   'Bash(git *push*/main)': { match: ['git push origin refs/heads/main'], miss: ['git push -u origin fix/56-main-x'] },
   'Bash(git *push*/main *)': { match: ['git push origin refs/heads/main --tags'], miss: ['git push origin refs/heads/main-x'] },
-  'Bash(git *push*--all*)': { match: ['git push --all origin', 'git push origin --all'], miss: ['git push origin x'] },
-  'Bash(git *push*--mirror*)': { match: ['git push --mirror origin'], miss: ['git push origin x'] },
+  'Bash(git *push* --e*)': {
+    match: ["git push --ex='touch m' /tmp/r HEAD:x", 'git push --e=x . HEAD:x'],
+    miss: ['git push -u origin fix/56-x'],
+  },
+  'Bash(git *push*--al*)': {
+    match: ['git push --al origin', 'git push --all origin', 'git push origin --all'],
+    miss: ['git push -u origin fix/56-x'],
+  },
+  'Bash(git *push*--br*)': { match: ['git push --branches origin'], miss: ['git push -u origin fix/56-x'] },
+  'Bash(git *push*--mi*)': { match: ['git push --mi origin', 'git push --mirror origin'], miss: ['git push -u origin fix/56-x'] },
   'Bash(* --upl*)': { match: ["git fetch --upload-pack='touch m' /tmp/r"], miss: ['git push -u origin fix/56-x'] },
   'Bash(* --rece*)': { match: ["git push --receive-pack='touch m' /tmp/r HEAD:x"], miss: ['git push -u origin fix/56-x'] },
   'Bash(* --exe*)': { match: ["git rebase --exec 'touch m' HEAD~2"], miss: ['git push -u origin fix/56-x'] },
@@ -207,6 +215,11 @@ describe.each(Object.entries(table))('%s', (rule, { match, miss }) => {
 
 it.each(unguardedCommands)('no ask or deny rule matches the command %s', (command) => {
   expect(bashRules.filter((rule) => ruleMatcher(rule).test(command))).toEqual([]);
+});
+
+it.each(['git config core.sshCommand x push', 'git config core.sshCommand x push origin'])('no allow rule matches the command %s', (command) => {
+  const allowRules = settings.permissions.allow.filter((rule) => rule.startsWith('Bash('));
+  expect(allowRules.filter((rule) => ruleMatcher(rule).test(command))).toEqual([]);
 });
 
 it.each(unguardedPaths)('no ask or deny rule matches the path %s', (path) => {

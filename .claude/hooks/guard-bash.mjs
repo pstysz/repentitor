@@ -48,7 +48,7 @@ const configWrites = new Set([
   '-e',
 ]);
 const configReads = new Set(['get', 'list', '--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
-const sectionEdits = new Set(['rename-section', 'remove-section', '--rename-section', '--remove-section']);
+const sectionEdits = new Set([...configWrites].filter((name) => name.endsWith('-section')));
 const pieces = /'([^']*)'?|(")|\\(\n|[\s\S]?)|(\$\(|`)|(\n|[;|()]|(?<![<>])&(?!>))|([^\S\n]+)|((?:[^\s'"\\;&|()`$]|\$(?!\()|(?<=[<>])&|&(?=>))+)/g;
 
 const parenScan = /'[^']*'?|"(?:\\[\s\S]|[^"\\])*"?|\\[\s\S]?|[()]|[^'"\\()]+/g;

@@ -8,8 +8,7 @@
       "Bash(gh issue view *)",
       "Bash(gh issue list *)",
       "Bash(git fetch *)",
-      "Bash(git push *)",
-      "Bash(git * push *)"
+      "Bash(git push *)"
     ],
     "ask": [
       "Bash(git clean *)",
@@ -40,11 +39,13 @@
       "Bash(* --upl*)",
       "Bash(* --rece*)",
       "Bash(* --exe*)",
+      "Bash(git *push* --e*)",
       "Bash(git *push*--force*)",
       "Bash(git *push* -f*)",
       "Bash(git *push* +*)",
-      "Bash(git *push*--all*)",
-      "Bash(git *push*--mirror*)",
+      "Bash(git *push*--al*)",
+      "Bash(git *push*--br*)",
+      "Bash(git *push*--mi*)",
       "Bash(git *push* main)",
       "Bash(git *push* main *)",
       "Bash(git *push*:main)",
