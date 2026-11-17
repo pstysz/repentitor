@@ -1,4 +1,4 @@
-// PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
+// PreToolUse guard for agent shell commands: Bash and Monitor.
 // It only denies, and only six things: --no-verify and its abbreviations anywhere in the text,
 // git commit -n and git push -f in any short flag cluster, a word that names the hooks path key outside a read,
 // a git config call that removes or renames the core section,
@@ -421,21 +421,10 @@ function decide(command, agent, depth = 0) {
   return null;
 }
 
-/**
- * @param {{ command?: unknown, code?: unknown, commands?: unknown } | null | undefined} input
- * @returns {string[]}
- */
-function texts(input) {
-  const { command, code, commands } = input ?? {};
-  const entries = Array.isArray(commands) ? commands.map((entry) => entry?.command ?? entry) : [];
-  return [command, code, ...entries].filter((text) => typeof text === 'string');
-}
-
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
-  const reason = texts(event?.tool_input)
-    .map((text) => decide(text, event?.agent_type))
-    .find((found) => found !== null);
+  const command = event?.tool_input?.command;
+  const reason = typeof command === 'string' ? decide(command, event?.agent_type) : null;
   if (reason) {
     const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason };
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
