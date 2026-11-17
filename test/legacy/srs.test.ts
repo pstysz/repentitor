@@ -42,10 +42,11 @@ describe('review of imported entries', () => {
     const random = seeded(seed);
     let capped = 0;
     for (let i = 0; i < ENTRIES; i++) {
-      const state = importedEntry(random, `L01:i${i}`);
+      const key = `L01:i${i}`;
+      const state = importedEntry(random, key);
       const now = (state.lastReviewAt ?? NOW) + intIn(random, 0, 60) * DAY + intIn(random, 0, DAY);
       for (const outcome of OUTCOMES) {
-        const next = review(scheduler, state, outcome, now).state;
+        const next = review(scheduler, key, state, outcome, now).state;
         const context = `seed ${seed}, entry ${i}, ${outcome} at ${now}: ${JSON.stringify(state)}`;
         expect(next.dueAt, context).toBeGreaterThanOrEqual(now);
         if (state.hard?.state === 'hard') expect(next.dueAt, context).toBeLessThanOrEqual(now + 7 * DAY);

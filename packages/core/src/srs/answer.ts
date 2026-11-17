@@ -44,7 +44,7 @@ const reviewTargets = (scheduler: Scheduler, targets: readonly Reviewed[], outco
   const states: Record<string, EntryState> = {};
   const records: Record<string, ReviewLogRecord> = {};
   targets.forEach(({ key, state, reviewId, fix }, i) => {
-    const reviewed = review(scheduler, state ?? newEntry(scheduler, key, now), outcome, now);
+    const reviewed = review(scheduler, key, state ?? newEntry(scheduler, key, now), outcome, now);
     states[key] = i === 0 ? autoRemoveHard(reviewed.state, now) : reviewed.state;
     records[reviewId] = { ...reviewed.record, ms, fix };
   });

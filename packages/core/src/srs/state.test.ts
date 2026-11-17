@@ -5,11 +5,10 @@ import { createScheduler, type EntryState, newEntry } from '../index.ts';
 const NOW = Date.parse('2026-11-16T10:00:00Z');
 
 describe('newEntry', () => {
-  test('holds every card field and the entry fields', async () => {
+  test('holds every card field except cardId and the entry fields', async () => {
     const entry = newEntry(await createScheduler(), 'L01:i1', NOW);
     expect(Object.keys(entry).sort()).toEqual(
       [
-        'cardId',
         'difficulty',
         'dueAt',
         'hard',
@@ -29,12 +28,12 @@ describe('newEntry', () => {
     expect(Object.values(entry).every((value) => value !== undefined)).toBe(true);
   });
 
-  test('uses the key as cardId and epoch ms', async () => {
+  test('uses epoch ms', async () => {
     const entry = newEntry(await createScheduler(), 'L01:i1', NOW);
-    expect(entry).toMatchObject({ cardId: 'L01:i1', dueAt: NOW, lastReviewAt: null, state: 0, v: 1, hard: null, recent: [] });
+    expect(entry).toMatchObject({ dueAt: NOW, lastReviewAt: null, state: 0, v: 1, hard: null, recent: [] });
   });
 
-  test('EntryState keys match the installed card type', () => {
-    expectTypeOf<keyof EntryState>().toEqualTypeOf<keyof DefaultSchedulerCard<'FSRS-7'> | 'v' | 'recent' | 'hard'>();
+  test('EntryState keys match the installed card type without cardId', () => {
+    expectTypeOf<keyof EntryState>().toEqualTypeOf<Exclude<keyof DefaultSchedulerCard<'FSRS-7'>, 'cardId'> | 'v' | 'recent' | 'hard'>();
   });
 });

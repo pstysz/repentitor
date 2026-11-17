@@ -6,8 +6,7 @@ import { review } from './review.ts';
 const NOW = Date.parse('2026-11-16T10:00:00Z');
 const DAY = 86_400_000;
 
-const reviewState = (key: string, stability: number): EntryState => ({
-  cardId: key,
+const reviewState = (stability: number): EntryState => ({
   state: 2,
   scheduleStatus: 'review',
   stability,
@@ -29,7 +28,7 @@ describe('ratingOf', () => {
     ['correct', 3],
     ['alt', 3],
     ['typo', 2],
-    ['hint', 2],
+    ['hint', 1],
     ['wrong', 1],
     ['skip', 1],
   ] as const)('maps %s to rating %i', (outcome, rating) => {
@@ -40,7 +39,7 @@ describe('ratingOf', () => {
 describe('review', () => {
   test('first correct answer schedules six days', async () => {
     const scheduler = await createScheduler();
-    const { state } = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW);
+    const { state } = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW);
     expect(state).toMatchObject({
       state: 2,
       scheduleStatus: 'review',
@@ -56,8 +55,8 @@ describe('review', () => {
 
   test('a wrong answer four days later relearns', async () => {
     const scheduler = await createScheduler();
-    const first = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
-    const { state } = review(scheduler, first, 'wrong', NOW + 4 * DAY);
+    const first = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
+    const { state } = review(scheduler, 'L01:i1', first, 'wrong', NOW + 4 * DAY);
     expect(state).toMatchObject({
       state: 3,
       scheduleStatus: 'learning',
@@ -67,16 +66,23 @@ describe('review', () => {
     expect(state.difficulty).toBeCloseTo(8.76766248, 8);
   });
 
-  test.each(['typo', 'hint'] as const)('%s rates Hard', async (outcome) => {
+  test('typo rates Hard', async () => {
     const scheduler = await createScheduler();
-    const { state } = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), outcome, NOW);
+    const { state } = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'typo', NOW);
     expect(state.stability).toBeCloseTo(2.2395, 4);
     expect(state.difficulty).toBeCloseTo(5.26127831, 8);
   });
 
+  test('hint rates Again', async () => {
+    const scheduler = await createScheduler();
+    const { state } = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'hint', NOW);
+    expect(state.stability).toBeCloseTo(0.1104, 4);
+    expect(state.difficulty).toBeCloseTo(6.1686, 4);
+  });
+
   test('returns the record core', async () => {
     const scheduler = await createScheduler();
-    const { record } = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW);
+    const { record } = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW);
     expect(record).toEqual({ k: 'L01:i1', t: NOW, g: 3, o: 'correct' });
   });
 
@@ -85,7 +91,7 @@ describe('review', () => {
     const outcomes: Outcome[] = ['correct', 'typo', 'wrong', 'alt', 'hint', 'skip', 'correct', 'wrong', 'typo'];
     let state = newEntry(scheduler, 'L01:i1', NOW);
     outcomes.forEach((outcome, index) => {
-      state = review(scheduler, state, outcome, NOW + index * DAY).state;
+      state = review(scheduler, 'L01:i1', state, outcome, NOW + index * DAY).state;
     });
     expect(state.recent).toHaveLength(8);
     expect(state.recent[0]).toEqual({ t: NOW + DAY, o: 'typo' });
@@ -96,16 +102,16 @@ describe('review', () => {
     const scheduler = await createScheduler();
     const hard = { state: 'hard', at: NOW - DAY, auto: false } as const;
     const start = { ...newEntry(scheduler, 'L01:i1', NOW), hard };
-    const { state } = review(scheduler, start, 'correct', NOW);
+    const { state } = review(scheduler, 'L01:i1', start, 'correct', NOW);
     expect(state.v).toBe(1);
     expect(state.hard).toEqual(hard);
   });
 
   test('accepts a state read back as JSON', async () => {
     const scheduler = await createScheduler();
-    const first = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
+    const first = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
     const fromJson: EntryState = JSON.parse(JSON.stringify(first));
-    expect(review(scheduler, fromJson, 'correct', NOW + 6 * DAY)).toEqual(review(scheduler, first, 'correct', NOW + 6 * DAY));
+    expect(review(scheduler, 'L01:i1', fromJson, 'correct', NOW + 6 * DAY)).toEqual(review(scheduler, 'L01:i1', first, 'correct', NOW + 6 * DAY));
   });
 
   test.each([
@@ -113,9 +119,9 @@ describe('review', () => {
     ['one day', DAY],
   ])('does not throw when now is %s before the last review', async (_name, skew) => {
     const scheduler = await createScheduler();
-    const first = review(scheduler, newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
+    const first = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'correct', NOW).state;
     for (const outcome of ['correct', 'wrong'] as const) {
-      const { state, record } = review(scheduler, first, outcome, NOW - skew);
+      const { state, record } = review(scheduler, 'L01:i1', first, outcome, NOW - skew);
       expect(record.t).toBe(NOW - skew);
       expect(state.recent.at(-1)).toEqual({ t: NOW - skew, o: outcome });
     }
@@ -123,7 +129,7 @@ describe('review', () => {
 
   test('fuzz is fixed per key', async () => {
     const scheduler = await createScheduler();
-    const due = (key: string) => review(scheduler, reviewState(key, 7), 'correct', NOW).state.dueAt;
+    const due = (key: string) => review(scheduler, key, reviewState(7), 'correct', NOW).state.dueAt;
     expect(due('L01:i3')).toBe(Date.parse('2026-12-15T10:00:00Z'));
     expect(due('L01:i4')).toBe(Date.parse('2026-12-18T10:00:00Z'));
     expect(due('L01:i3')).toBe(Date.parse('2026-12-15T10:00:00Z'));

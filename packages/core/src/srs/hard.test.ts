@@ -8,7 +8,6 @@ const NOW = Date.parse('2026-11-16T10:00:00Z');
 const DAY = 86_400_000;
 
 const reviewState = (patch: Partial<EntryState> = {}): EntryState => ({
-  cardId: 'L01:i2',
   state: 2,
   scheduleStatus: 'review',
   stability: 35,
@@ -31,29 +30,29 @@ const answers = (...entries: [Outcome, number][]) => entries.map(([o, t]) => ({ 
 describe('review with the hard cap', () => {
   test('caps a hard entry at seven days', async () => {
     const scheduler = await createScheduler();
-    const { state } = review(scheduler, reviewState({ hard: { state: 'hard', at: NOW - DAY, auto: false } }), 'correct', NOW);
+    const { state } = review(scheduler, 'L01:i2', reviewState({ hard: { state: 'hard', at: NOW - DAY, auto: false } }), 'correct', NOW);
     expect(state.dueAt).toBe(NOW + 7 * DAY);
     expect(state.scheduledDays).toBe(7);
   });
 
   test('leaves an entry without the flag uncapped', async () => {
     const scheduler = await createScheduler();
-    const { state } = review(scheduler, reviewState(), 'correct', NOW);
+    const { state } = review(scheduler, 'L01:i2', reviewState(), 'correct', NOW);
     expect(state.dueAt).toBe(Date.parse('2027-04-20T10:00:00Z'));
     expect(state.scheduledDays).toBe(155);
   });
 
   test('leaves an off flag uncapped', async () => {
     const scheduler = await createScheduler();
-    const { state } = review(scheduler, reviewState({ hard: { state: 'off', at: NOW - DAY, auto: true } }), 'correct', NOW);
+    const { state } = review(scheduler, 'L01:i2', reviewState({ hard: { state: 'off', at: NOW - DAY, auto: true } }), 'correct', NOW);
     expect(state.dueAt).toBe(Date.parse('2027-04-20T10:00:00Z'));
     expect(state.scheduledDays).toBe(155);
   });
 
   test('never raises a due date', async () => {
     const scheduler = await createScheduler();
-    const plain = review(scheduler, reviewState(), 'wrong', NOW).state;
-    const { state } = review(scheduler, reviewState({ hard: { state: 'hard', at: NOW - DAY, auto: false } }), 'wrong', NOW);
+    const plain = review(scheduler, 'L01:i2', reviewState(), 'wrong', NOW).state;
+    const { state } = review(scheduler, 'L01:i2', reviewState({ hard: { state: 'hard', at: NOW - DAY, auto: false } }), 'wrong', NOW);
     expect(state.dueAt).toBe(plain.dueAt);
     expect(state.dueAt).toBeLessThan(NOW + 7 * DAY);
     expect(state.scheduledDays).toBe(plain.scheduledDays);
