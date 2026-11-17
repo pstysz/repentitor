@@ -188,7 +188,6 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Health shows recent errors, failed syncs, model failures and the status of Anthropic, Docs API and FCM calls.
   - A list of all reports with their outcome.
   - Block an account, account deletion, per-learner limit override, a global switch for model features, model per task class.
-  - The admin recovery script of [Roles](architecture.md#roles).
   - Lesson regeneration after a prompt change, per [Prompt versions](architecture.md#prompt-versions).
   - Full App Check, uptime check, maintenance mode, budget hard stop.
   - The Pub/Sub topic for Google Cloud budget notifications.
@@ -254,7 +253,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 - Goal: CI blocks a change that breaks a main path, accessibility, installability or load time.
 - Scope:
-  - Playwright smoke paths against the PR preview.
+  - Playwright smoke paths against the Firebase emulators, per [Environments](architecture.md#environments).
   - axe checks in the Playwright paths.
   - An installability check in the Playwright paths: a valid web app manifest and an active service worker.
   - Lighthouse CI with performance budgets.

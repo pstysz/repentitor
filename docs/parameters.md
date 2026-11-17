@@ -29,7 +29,7 @@ List prices in USD.
 | Firestore PITR data | 0.17 USD per GiB a month, no free usage | 2026-11-05 | https://cloud.google.com/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
 | Firestore backup data | 0.035 USD per GiB a month, no free usage | 2026-11-05 | https://cloud.google.com/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
 | Firestore restore | 0.23 USD per GiB, no free usage | 2026-11-05 | https://cloud.google.com/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
-| Cloud Scheduler jobs | 3 free jobs per billing account, then 0.10 USD per job per 31 days. Paused jobs and jobs of other projects on the account count. | 2026-11-05 | https://cloud.google.com/scheduler/pricing | [0003](adr/0003-firebase-hosting-and-functions-on-blaze.md) | table edit |
+| Cloud Scheduler jobs | 3 free jobs per billing account, then 0.10 USD per job per 31 days. Paused jobs and jobs of other projects on the account count. | 2026-11-05 | https://cloud.google.com/scheduler/pricing | [0013](adr/0013-platform-firebase-on-blaze.md) | table edit |
 | Identity Platform, tier 1 providers | free up to 50,000 monthly active users | 2026-11-05 | https://cloud.google.com/identity-platform/pricing | [0006](adr/0006-auth-open-signup-and-admin.md) | table edit |
 | Claude Haiku 5.5 | 0.10 USD per million input tokens and 0.50 USD per million output tokens, for prompts up to 100,000 tokens. Longer prompts pay higher prices. | 2026-11-05 | https://platform.claude.com/docs/en/about-claude/pricing | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Claude Sonnet 5.5 | 2 USD per million input tokens and 10 USD per million output tokens | 2026-11-05 | https://platform.claude.com/docs/en/about-claude/pricing | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
@@ -117,9 +117,9 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | First import size | the 20 most recent sections | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import pool | 5 USD a day, shared by all first imports | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Open reports per learner | at most 5 | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| Google Cloud budget | 20 USD a month. `maintenance` at 80% and `hardStop` at 100%. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0003](adr/0003-firebase-hosting-and-functions-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Google Cloud budget | 20 USD a month. `maintenance` at 80% and `hardStop` at 100%. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0013](adr/0013-platform-firebase-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Sync check schedule | every 6 hours | 2026-11-05 | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | table edit |
-| Scheduled jobs | 4: sync, reminders, the daily platform sum and the daily retry of `limited` reports | 2026-11-05 | [0003](adr/0003-firebase-hosting-and-functions-on-blaze.md) | [0003](adr/0003-firebase-hosting-and-functions-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Scheduled jobs | 4: sync, reminders, the daily platform sum and the daily retry of `limited` reports | 2026-11-05 | [0013](adr/0013-platform-firebase-on-blaze.md) | [0013](adr/0013-platform-firebase-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Word page | at most 200 words of one month | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Platform totals cutoff | answers synced after 7 days stay out of the daily sum | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore scheduled backups | daily, each kept 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
@@ -147,8 +147,9 @@ The model figure at 100 learners is uncapped demand. Learner calls stop at the l
 | Backups a month, 30 daily, one-year learner | about 0.16 USD | about 0.60 USD | about 0.80 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | PITR a month, one-year learner | about 0.03 USD | about 0.10 USD | about 0.13 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore a month, active one-year learner | about 0.19 USD | about 0.70 USD | about 1.12 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
+| Full starts instead of delta starts, active one-year learner with the inputs of the [Data stage spec](specs/data.md#budget-arithmetic) | 9,720 reads a day, egress within the free quota | 36,450 reads a day, about 0.87 USD of egress | 48,600 reads a day, about 1.57 USD of egress | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | Model spend a month, typical learner | about 10 USD | about 39 USD | about 52 USD of uncapped demand | [Prices](#prices), [Measured sizes](#measured-sizes) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | reCAPTCHA assessments a month, learner with 2 a day | about 1,200 | about 4,600 | about 6,100 | [Prices](#prices), [Measured sizes](#measured-sizes) | [0010](adr/0010-app-check-and-consent.md) | table edit |
 
-Reads and egress stay inside the free quota at all three counts.
+With delta starts, reads and egress stay inside the free quota at all three counts.
 Compare the Firestore figures with the Google Cloud budget, and the model figures with the learner share and the registration close, in [Project limits](#project-limits).
