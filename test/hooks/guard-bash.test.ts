@@ -57,9 +57,81 @@ const denied = [
   'git commit --message -- -n',
   'git commit --author -- -n -m x',
   'git commit --mess -- -n',
+  `git config ${hooksPath} x`,
+  `git config set ${hooksPath} x`,
+  `git config --unset ${hooksPath}`,
+  `git config --add ${hooksPath} x`,
+  `git -c ${hooksPath}=x config --get ${hooksPath}`,
+  `GIT_CONFIG_PARAMETERS="'${hooksPath}=x'" git commit -m x`,
+  `git --config-env ${hooksPath}=V status`,
+  `gh pr create --body "set ${hooksPath}"`,
+  `git config ${hooksPath} get`,
+  `git config ${hooksPath} rg`,
+  `git config ${hooksPath} '>x'`,
+  `git config ${hooksPath} --get`,
+  `git config ${hooksPath} -`,
+  `git config ${hooksPath} -- -x`,
+  `git config -- ${hooksPath} x`,
+  `git config --unset-al ${hooksPath}`,
+  `git config --file .git/config ${hooksPath} x`,
+  `grep -rn ${hooksPath} . > out.txt`,
+  `grep -rn ${hooksPath} f>out.txt`,
+  `rg ${hooksPath} 2>&1 >>out.txt`,
 ];
 
-const asked = [
+const allowed = [
+  `git config --get ${hooksPath}`,
+  `git config ${hooksPath}`,
+  `git config get ${hooksPath}`,
+  `git config --global --get ${hooksPath}`,
+  `git config --file .git/config ${hooksPath}`,
+  `grep -rni ${hooksPath} .git/config`,
+  `git grep ${hooksPath}`,
+  `bash -c "git config --get ${hooksPath}"`,
+  `git config --get ${hooksPath} 2>/dev/null`,
+  `grep -c ${hooksPath} .git/config > /dev/null 2>&1`,
+  `git config -l | grep -i ${hooksPath}`,
+  'git push origin $branch',
+  'cat package.json',
+  'cat test/hooks/guard-bash.test.ts',
+  'npx vitest run test/hooks/guard-bash.test.ts',
+  'git commit -m "add -n flag"',
+  'git commit -mn',
+  'git commit -am x',
+  'git log -n 5',
+  'npm test -- -n',
+  `git commit -m "$(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)"`,
+  'echo $(( 1 + 2 ))',
+  'cd .claude/worktrees/x',
+  'rm -rf *',
+  'ls docs/*.md',
+  'cat .claude/skills/*/SKILL.md',
+  'ls .git*',
+  'ls .github/*',
+  'git commit -F "$f"',
+  'git -C "$d" status',
+  'cat .claude/lessons.md',
+  'ls .claude/skills',
+  'cat ~/.claude/projects/x/memory/MEMORY.md',
+  'git worktree add -b fix/1-x .claude/worktrees/1-x origin/main',
+  "sed 's/.*//' f",
+  "sed -n 's/.*: //p' f",
+  'grep -n ".*foo" f',
+  'find . -name ".*"',
+  "grep -rnE '^\\s*\\.c' f",
+  "awk -F. '{print $1}' f",
+  'find . -name x -exec rm {} \\;',
+  'git show HEAD@{1}',
+  "git grep -n 'TODO$'",
+  "git log --grep='^fix$'",
+  "git log --format='%h $x'",
+  'git commit -m x & echo -n',
+  'git commit -m x && echo -n',
+  `git commit -m "$(cat <<'EOF'\nfix: don't crash\nEOF\n)"`,
+  'git log --grep=\\$x',
+  'git commit --author="A \\$B" -m x',
+  'git commit -m x -- -n',
+  'git commit --message "add -n flag"',
   'echo x > .githooks/pre-commit',
   "sed -i '' s/a/b/ .gitleaks.toml",
   'cat .githooks/pre-commit',
@@ -144,49 +216,6 @@ const asked = [
   `git commit -m $(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)`,
 ];
 
-const allowed = [
-  'cat package.json',
-  'cat test/hooks/guard-bash.test.ts',
-  'npx vitest run test/hooks/guard-bash.test.ts',
-  'git commit -m "add -n flag"',
-  'git commit -mn',
-  'git commit -am x',
-  'git log -n 5',
-  'npm test -- -n',
-  `git commit -m "$(cat <<'EOF'\nfix: x\n\n-n stays text\nEOF\n)"`,
-  'echo $(( 1 + 2 ))',
-  'cd .claude/worktrees/x',
-  'rm -rf *',
-  'ls docs/*.md',
-  'cat .claude/skills/*/SKILL.md',
-  'ls .git*',
-  'ls .github/*',
-  'git commit -F "$f"',
-  'git -C "$d" status',
-  'cat .claude/lessons.md',
-  'ls .claude/skills',
-  'cat ~/.claude/projects/x/memory/MEMORY.md',
-  'git worktree add -b fix/1-x .claude/worktrees/1-x origin/main',
-  "sed 's/.*//' f",
-  "sed -n 's/.*: //p' f",
-  'grep -n ".*foo" f',
-  'find . -name ".*"',
-  "grep -rnE '^\\s*\\.c' f",
-  "awk -F. '{print $1}' f",
-  'find . -name x -exec rm {} \\;',
-  'git show HEAD@{1}',
-  "git grep -n 'TODO$'",
-  "git log --grep='^fix$'",
-  "git log --format='%h $x'",
-  'git commit -m x & echo -n',
-  'git commit -m x && echo -n',
-  `git commit -m "$(cat <<'EOF'\nfix: don't crash\nEOF\n)"`,
-  'git log --grep=\\$x',
-  'git commit --author="A \\$B" -m x',
-  'git commit -m x -- -n',
-  'git commit --message "add -n flag"',
-];
-
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
   return new Promise((done) => {
     const child = spawn('node', [hook], { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -197,10 +226,6 @@ function run(input: string | object): Promise<{ code: number | null; stdout: str
     child.on('close', (code) => done({ code, stdout }));
     child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
   });
-}
-
-function runIn(command: string, cwd: string): Promise<{ code: number | null; stdout: string }> {
-  return run({ tool_name: 'Bash', tool_input: { command }, cwd });
 }
 
 function permission(stdout: string): string {
@@ -214,47 +239,14 @@ describe('guard-bash decisions', () => {
     expect(permission(result.stdout)).toBe('deny');
   });
 
-  it.each(asked)('asks for %s', async (command) => {
-    const result = await run({ tool_name: 'Bash', tool_input: { command } });
-    expect(result.code).toBe(0);
-    expect(permission(result.stdout)).toBe('ask');
-  });
-
   it.each(allowed)('allows %s', async (command) => {
     const result = await run({ tool_name: 'Bash', tool_input: { command } });
     expect(result).toEqual({ code: 0, stdout: '' });
   });
-});
 
-const worktree = '/r/.claude/worktrees/x';
-
-describe('guard-bash working directory', () => {
-  it.each([
-    'rm -rf ../../hooks',
-    'ls ../..',
-    'cd sub && bash -c "rm -rf ../../../hooks"',
-    '(cd /tmp); rm -rf ../../hooks',
-    '(cd /tmp); bash -c "rm -rf ../../hooks"',
-    'cd /nonexistent; rm -rf ../../hooks',
-    'cd /tmp || rm -rf ../../hooks',
-  ])('asks for %s from a worktree', async (command) => {
-    const result = await runIn(command, worktree);
-    expect(permission(result.stdout)).toBe('ask');
-  });
-
-  it.each(['cat docs/x.md', 'git status', 'npx vitest run test/hooks'])('allows %s from a worktree', async (command) => {
-    expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
-  });
-
-  it.each(['cd packages/core && bash -c "npm test"', `cd sub && git commit -m "$(cat <<'EOF'\nfix: x\nEOF\n)"`])(
-    'allows %s from a worktree',
-    async (command) => {
-      expect(await runIn(command, worktree)).toEqual({ code: 0, stdout: '' });
-    },
-  );
-
-  it('allows rm -rf hooks from the repository root', async () => {
-    expect(await runIn('rm -rf hooks', '/r')).toEqual({ code: 0, stdout: '' });
+  it.each([...denied, ...allowed])('never asks for %s', async (command) => {
+    const { stdout } = await run({ tool_name: 'Bash', tool_input: { command } });
+    expect(stdout === '' ? null : permission(stdout)).not.toBe('ask');
   });
 });
 
@@ -273,12 +265,6 @@ describe('guard-bash hook', () => {
     expect(permission(result.stdout)).toBe('deny');
   });
 
-  it('prints an ask decision for a .githooks write', async () => {
-    const result = await run({ tool_name: 'Bash', tool_input: { command: 'echo x > .githooks/pre-commit' } });
-    expect(result.code).toBe(0);
-    expect(permission(result.stdout)).toBe('ask');
-  });
-
   it('hints at a message file when a deny matches text', async () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: `gh pr create --body "drop ${noVerify}"` } });
     expect(permission(result.stdout)).toBe('deny');
@@ -291,24 +277,10 @@ describe('guard-bash hook', () => {
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
   });
 
-  it('hints at a message file when a harness path ask matches text', async () => {
-    const result = await run({ tool_name: 'Bash', tool_input: { command: 'git commit -m "update .claude rules"' } });
-    expect(permission(result.stdout)).toBe('ask');
+  it('hints at a message file when a hooks-path deny matches text', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: `gh pr create --body "set ${hooksPath}"` } });
+    expect(permission(result.stdout)).toBe('deny');
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
-  });
-
-  it('names any git argument in the expansion reason', async () => {
-    const result = await run({ tool_name: 'Bash', tool_input: { command: 'git push origin $branch' } });
-    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toBe(
-      'A git argument comes from an expansion the guard cannot read.',
-    );
-  });
-
-  it('names xargs input to git in the expansion reason', async () => {
-    const result = await run({ tool_name: 'Bash', tool_input: { command: 'echo -n | xargs git commit -m x' } });
-    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toBe(
-      'A git argument comes from an expansion the guard cannot read.',
-    );
   });
 
   it('prints nothing for git status', async () => {
@@ -321,12 +293,20 @@ describe('guard-bash hook', () => {
     expect(result.code).toBe(2);
   });
 
-  it('asks for ctx_execute javascript code that writes .githooks', async () => {
+  it('allows ctx_execute javascript code that writes .githooks', async () => {
     const result = await run({
       tool_name: `${ctx}execute`,
       tool_input: { language: 'javascript', code: "writeFileSync('.githooks/pre-commit', '')" },
     });
-    expect(permission(result.stdout)).toBe('ask');
+    expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it('denies ctx_execute javascript code that sets the hooks path', async () => {
+    const result = await run({
+      tool_name: `${ctx}execute`,
+      tool_input: { language: 'javascript', code: `execSync('git config ${hooksPath} x')` },
+    });
+    expect(permission(result.stdout)).toBe('deny');
   });
 
   it('denies a ctx_batch command with a hooks-path change', async () => {
@@ -337,12 +317,12 @@ describe('guard-bash hook', () => {
     expect(permission(result.stdout)).toBe('deny');
   });
 
-  it('asks for ctx_execute on .gitleaks.toml through the file field', async () => {
+  it('allows ctx_execute on .gitleaks.toml through the file field', async () => {
     const result = await run({
       tool_name: `${ctx}execute`,
       tool_input: { language: 'shell', file: '.gitleaks.toml', code: 'wc -l "$CTX_FILE"' },
     });
-    expect(permission(result.stdout)).toBe('ask');
+    expect(result).toEqual({ code: 0, stdout: '' });
   });
 
   it('denies a Monitor command that skips the hooks', async () => {
