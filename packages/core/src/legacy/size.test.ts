@@ -1,14 +1,10 @@
 import { expect, test } from 'vitest';
-import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
 import { placeOf } from '../entry/key.ts';
-import { createScheduler, importLegacyEntry } from '../index.ts';
 import type { Outcome } from '../srs/outcome.ts';
 import { review } from '../srs/review.ts';
-import type { Scheduler } from '../srs/scheduler.ts';
-import type { LegacyHard, LegacySrs } from './map.ts';
-
-const srsMap: Record<string, LegacySrs> = fixture.srs;
-const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
+import { createScheduler, type Scheduler } from '../srs/scheduler.ts';
+import { hardMap, srsMap } from '../test-support.ts';
+import { importLegacyEntry, type LegacyHard, type LegacySrs } from './map.ts';
 
 const ENTRY_BYTES_BOUND = 450;
 const FULL_ENTRY = 'H01:ex:H01-e02';
@@ -43,6 +39,5 @@ test.each([FULL_ENTRY, LONG_ID_ENTRY])('the worst realistic entry fits the entry
   if (legacy === undefined) throw new Error(`missing fixture entry ${FULL_ENTRY}`);
   const history = Array.from({ length: 8 }, (_, i) => ({ t: 1790136000000 + i, o: 'correct' }));
   const worst = reviewedEntry(scheduler, key, { ...legacy, history }, hardMap[FULL_ENTRY] ?? null, 'correct');
-  console.info(`worst case entry: ${worst} bytes`);
   expect(worst).toBeLessThanOrEqual(ENTRY_BYTES_BOUND);
 });

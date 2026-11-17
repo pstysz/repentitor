@@ -1,27 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { createScheduler, type EntryState, newEntry } from '../index.ts';
+import { NOW, reviewState } from '../test-support.ts';
 import { type Outcome, ratingOf } from './outcome.ts';
 import { review } from './review.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
-const DAY = 86_400_000;
-
-const reviewState = (stability: number): EntryState => ({
-  state: 2,
-  scheduleStatus: 'review',
-  stability,
-  stabilityFast: stability,
-  difficulty: 5,
-  scheduledDays: stability,
-  learningStep: 0,
-  reps: 4,
-  lapses: 1,
-  lastReviewAt: NOW - stability * DAY,
-  dueAt: NOW,
-  v: 1,
-  recent: [],
-  hard: null,
-});
+import { createScheduler } from './scheduler.ts';
+import { type EntryState, newEntry } from './state.ts';
+import { DAY } from './time.ts';
 
 describe('ratingOf', () => {
   test.each([

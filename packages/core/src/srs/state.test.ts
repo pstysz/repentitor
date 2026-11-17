@@ -1,8 +1,8 @@
 import type { DefaultSchedulerCard } from 'ts-fsrs';
 import { describe, expect, expectTypeOf, test } from 'vitest';
-import { createScheduler, type EntryState, newEntry } from '../index.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
+import { NOW } from '../test-support.ts';
+import { createScheduler } from './scheduler.ts';
+import { type EntryState, newEntry } from './state.ts';
 
 describe('newEntry', () => {
   test('holds every card field except cardId and the entry fields', async () => {

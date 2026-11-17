@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import homework from '../../../../seed/H01.json' with { type: 'json' };
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
 import { checkAnswer } from '../answer/check.ts';
-import { type Lesson, lessonSchema, lessonShape } from '../index.ts';
+import { type Lesson, lessonSchema, lessonShape } from './schema.ts';
 
 type Path = (string | number)[];
 type Change = [Path, unknown];

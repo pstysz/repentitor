@@ -141,22 +141,6 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - The lesson's JSON is under 100,000 UTF-8 bytes.
 - Tests parse the seed lessons and break each rule once.
 
-## Crossword
-
-- `buildCrossword(words, seed)` places crossword words on a grid. The app picks them in a later stage.
-- A crossword word is `{id, answer, clue}`. Its `id` names the card it comes from.
-- The answer becomes upper case. Spaces, hyphens and apostrophes are dropped.
-- `enumeration` holds the letter count of each part between spaces and hyphens. `wake up` gives `[4, 2]`.
-- A word is skipped when its answer keeps a character outside A to Z.
-- A word is also skipped below 2 or above 15 letters, when it repeats an earlier answer, or when no place fits.
-- Words go in order of letter count, longest first. The seed breaks ties. The same words and seed give the same grid.
-- The first word runs across. Each next word crosses a placed word at a shared letter.
-- A place fits when no letter conflicts, no word touches another outside a crossing and the grid stays within 15 by 15 cells.
-- Among fitting places the most crossings win, then the smallest grid area, then the first in placement order.
-- The result holds `width`, `height`, `cells`, the numbered `entries` and the `skipped` words with their reason.
-- Numbers follow reading order. An across and a down entry that start on one cell share its number.
-- Tests use the vocabulary of the seed lessons and synthetic word lists.
-
 ## Stats
 
 - The day counters `n`, `ok`, `typo`, `wrong`, `hint`, `ms` and `cat` match legacy on the synthetic fixtures.

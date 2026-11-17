@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import source from '../../../../seed/source.json' with { type: 'json' };
-import { hashSection, splitSections } from '../index.ts';
+import { hashSection } from './hash.ts';
+import { splitSections } from './split.ts';
 
 const { sections } = splitSections(source.lines.join('\n'));
 

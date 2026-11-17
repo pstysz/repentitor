@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import { NOW } from '../test-support.ts';
 import { liveRecords, type ReviewLogRecord } from './record.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
 
 const record = (patch: Partial<ReviewLogRecord> = {}): ReviewLogRecord => ({
   k: 'L01:i1',

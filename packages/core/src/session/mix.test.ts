@@ -1,24 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import h01 from '../../../../seed/H01.json' with { type: 'json' };
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
-import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
 import { exerciseKey, itemKey } from '../entry/key.ts';
-import { buildMix, createScheduler, type EntryState, importLegacyEntry, newEntry } from '../index.ts';
-import type { LegacyHard, LegacySrs } from '../legacy/map.ts';
-import type { CardType, MixCard } from './mix.ts';
+import { createScheduler } from '../srs/scheduler.ts';
+import { type EntryState, newEntry } from '../srs/state.ts';
+import { importFixture, NOW, srsMap } from '../test-support.ts';
+import { buildMix, type CardType, type MixCard } from './mix.ts';
 
-const NOW = Date.parse('2026-11-16T10:00:00Z');
 const SEQ = [0.1, 0.9, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.0];
-
-const srsMap: Record<string, LegacySrs> = fixture.srs;
-const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
 
 const lessons = [l01, h01];
 
 const stateOf = async (key: string): Promise<EntryState | null> => {
   const legacy = srsMap[key];
   if (legacy === undefined) return null;
-  return (await importLegacyEntry(await createScheduler(), key, legacy, hardMap[key] ?? null)).state;
+  return (await importFixture(await createScheduler(), key, legacy)).state;
 };
 
 const fixtureCards = async (): Promise<{ items: MixCard[]; exercises: MixCard[] }> => {

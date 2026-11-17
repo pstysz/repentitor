@@ -1,31 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { createScheduler, type EntryState } from '../index.ts';
 import { liveRecords } from '../log/record.ts';
+import { NOW, reviewState } from '../test-support.ts';
 import { overrideAnswer, reviewAnswer } from './answer.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
-const DAY = 86_400_000;
-
-const reviewState = (patch: Partial<EntryState> = {}): EntryState => ({
-  state: 2,
-  scheduleStatus: 'review',
-  stability: 7,
-  stabilityFast: 7,
-  difficulty: 5,
-  scheduledDays: 7,
-  learningStep: 0,
-  reps: 4,
-  lapses: 1,
-  lastReviewAt: NOW - 7 * DAY,
-  dueAt: NOW,
-  v: 1,
-  recent: [],
-  hard: null,
-  ...patch,
-});
+import { createScheduler } from './scheduler.ts';
+import type { EntryState } from './state.ts';
+import { DAY } from './time.ts';
 
 const removable = (): EntryState =>
-  reviewState({
+  reviewState(7, {
     recent: [
       { t: NOW - 6 * DAY, o: 'correct' },
       { t: NOW - 3 * DAY, o: 'correct' },
@@ -124,7 +106,7 @@ describe('duplicate keys', () => {
 
 describe('overrideAnswer', () => {
   const keys = ['L01:ex:L01-e01', 'L01:L01-c01'] as const;
-  const before = keys.map(() => reviewState());
+  const before = keys.map(() => reviewState(7));
   const wrong = (scheduler: Awaited<ReturnType<typeof createScheduler>>) =>
     reviewAnswer(scheduler, {
       targets: [

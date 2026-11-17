@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { addCounters, answerCounters, dayKey, dayWrites, emptyCounters, overrideCounters, overrideWrites } from '../index.ts';
-import type { Category } from './day.ts';
-import type { FieldWrite, StoredDay } from './flush.ts';
+import { BERLIN, NOW } from '../test-support.ts';
+import { addCounters, answerCounters, type Category, emptyCounters, overrideCounters } from './day.ts';
+import { dayKey, dayWrites, type FieldWrite, overrideWrites, type StoredDay } from './flush.ts';
 import type { Buckets } from './interval.ts';
 
-const NOW = Date.parse('2026-11-16T10:00:00Z');
-const BERLIN = 'Europe/Berlin';
 const BUCKETS: Buckets = [2, 0, 0, 0, 0, 1, 1];
 
 const answer = (category: Category, outcome: 'correct' | 'alt' | 'hint' | 'wrong' | 'skip', hinted: boolean, ms: number) =>
