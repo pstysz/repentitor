@@ -6,9 +6,7 @@
 - Mechanism and tool detail lives in the stage spec or in the file the stage links to.
 - A stage spec links to the stage's exit criteria and does not copy them.
 - Scope and exit criteria live only in this file.
-- Each stage has one spec, `docs/specs/<subject>.md`, approved before any code. It stays as the design record of the stage.
-  Two stages may share one spec.
-- A task plan lives in its GitHub issue or in the gitignored `.superpowers/` folder. It is never committed.
+- Each stage has one spec, `docs/specs/<subject>.md`, approved before any code. It stays as the design record of the stage.- A task plan lives in its GitHub issue or in the gitignored `.superpowers/` folder. It is never committed.
 - Each stage has one GitHub milestone `Stage N: <name>` from the start of the plan. Its work ships in as many PRs as it needs.
 - A stage number is a stable id, not a position. A split keeps the number on one part, and the other part takes the next free number.
 - Harness work has no stage milestone.
@@ -24,7 +22,7 @@ A stage starts when its dependencies are done, so stages without a dependency be
 - Release A, the operator's cutover from the legacy app: stages 2, 3, 4, 5, 6, 7, 8, 13, 14 and 15, then stage 10.
   Registration stays closed to all but the operator.
 - Release B, other learners: stages 9 and 11.
-  Registration is open to everyone from its start, with the protections of [ADR 0006](adr/0006-auth-open-signup-and-admin.md) and [ADR 0008](adr/0008-claude-api-cost-guards.md).
+  Registration opens to everyone when it ships, with the protections of [ADR 0006](adr/0006-auth-open-signup-and-admin.md) and [ADR 0008](adr/0008-claude-api-cost-guards.md).
 - Stage 12 follows Release A and belongs to neither.
 
 The "Pipeline spike" stage tests the prompts on real notes before the lesson pipeline is built upon.
@@ -46,7 +44,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 2: Pipeline spike
 
-- Goal: the prompts and the lesson schema are proven on real notes before other stages depend on them.
+- Goal: the prompts and the lesson schema are proven on real notes before the lesson pipeline is built on them.
 - Scope:
   - A CLI that runs real notes through the prompts and reports the output and the cost.
   - The Doc flatten, built and tested against one real Doc export.
@@ -57,11 +55,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - A refusal stop reason, handled as a sync failure class.
   - The sync cost of a learner who stops training, and a proposed number of inactive days after which sync pauses.
 - Exit criteria: the CLI processes the real export end to end.
-  Each section's output passes the zod lesson schema, or the failure is recorded.
-  The report gives tokens, thinking tokens and cost per section, per model and per effort setting, compared with the estimate of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#context).
+  Each section's output passes the zod lesson schema, or its failure is recorded with the cause.
+  The report gives tokens, thinking tokens and cost per section, per task class, per model and per effort setting, compared with the estimate of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#context).
   The report gives the cost of the same run through the Batch API and with prompt caching.
   A response with a refusal stop reason is reported as a sync failure, not as a lesson.
-  Findings that change the lesson schema or a prompt are recorded before the "Lesson pipeline" stage starts.
+  The report proposes the number of inactive days after which sync pauses, with the cost the pause saves.
+  Findings that change the lesson schema or a prompt are recorded.
 - Dependencies: the "Setup" and "Core logic" stages.
 
 ## Stage 3: Data
@@ -79,7 +78,8 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - `.claude/rules/data.md` for `firestore.rules`, `functions/**` and `tools/**`. It links to the stage spec.
 - Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
   The trial import runs twice with the same result. The import accepts the export script's output.
-- Dependencies: the "Core logic" stage. It runs in parallel with the "Pipeline spike" stage.
+  The lesson schema holds every schema change the "Pipeline spike" stage recorded.
+- Dependencies: the "Core logic" stage. It runs in parallel with the "Pipeline spike" stage and closes after it.
 
 ## Stage 4: App MVP
 
@@ -87,7 +87,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Scope:
   - Sign-up, onboarding, profile, `en` and `pl` UI, lessons, training and progress.
   - Identity Platform with Google sign-in.
-  - Closed registration through the blocking sign-up function of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision). Only the operator's account signs up.
+  - The blocking sign-up function of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision), with registration closed.
   - The `tools/` script of ADR 0006 that sets the `admin` claim on the operator's account.
   - App Check with reCAPTCHA Enterprise in monitor mode, per the [ADR 0010 follow-up](adr/0010-app-check-and-consent.md#consequences).
     Enforcement follows in the "Platform" stage as "Full App Check".
@@ -99,19 +99,20 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The offline follow-ups of [ADR 0004](adr/0004-react-vite-pwa.md#consequences): the count of unsynced answers, a sign-out warning with pending writes, a persistent storage request and the iOS instruction to add the app to the Home Screen.
   - Telemetry counters: the onboarding funnel, sessions by training mode, answers by exercise type and outcome.
     They also count hint use, "ask Claude" use and reports.
-  - Seeded content with a sync stub until the "Claude integration" stage.
+  - Seeded content with a sync stub until the "Automation" stage.
   - README screenshots and CI badge.
   - The cookie and storage inventory of [ADR 0010](adr/0010-app-check-and-consent.md#consequences), with App Check and Performance Monitoring loaded.
 - Exit criteria: the owner approved the mockups, and `DESIGN.md` exists.
   The cookie inventory is recorded, and it feeds issue #15.
   It settles the [ADR 0010 follow-up](adr/0010-app-check-and-consent.md#consequences) before App Check and Performance Monitoring ship.
   On the emulator, a Playwright path takes a fresh account that registration admits to a first exercise at phone width.
-  A sign-up from any account other than the operator's is rejected.
+  With registration closed, a new sign-up is rejected, and the operator's account signs in.
   Offline training queues writes that sync on reconnect.
   Sign-out with a queued write shows the warning before any data is cleared.
+  The operator's account holds the `admin` claim.
   A Playwright test with CPU throttling shows a card meeting the reaction time of [Non-functional requirements](architecture.md#non-functional-requirements).
   The final `/impeccable audit` leaves no open P0 or P1 finding.
-- Dependencies: the "Data" stage.
+- Dependencies: the "Data" and "Delivery" stages.
 
 ## Stage 5: Delivery
 
@@ -134,7 +135,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 - Goal: the remaining learner tools of the legacy app.
 - Scope:
-  - My words, hard items, progress charts, export, settings and the report form.
+  - My words, hard entries, progress charts, export, settings and the report form.
   - Push reminders in the learner's timezone.
 - Exit criteria: component tests check each tool against its behaviour in [legacy-app.md](legacy-app.md).
   The export holds every collection of the account.
@@ -152,7 +153,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The level suggestion.
   - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](specs/claude-integration.md#cost-guard).
 - Exit criteria: golden tests pass for each allowlisted model.
-  The Doc link proof passes. If it fails, the [fallback of ADR 0009](adr/0009-google-doc-access.md#fallback) applies.
+  The Doc link proof passes, or the [fallback of ADR 0009](adr/0009-google-doc-access.md#fallback) passes an emulator test.
   Each interactive feature returns a schema-valid answer in an emulator test.
   The level suggestion never overwrites the learner's level.
   A request over a limit is rejected and logged.
@@ -162,14 +163,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 - Goal: sync and backups run without the operator.
 - Scope:
-  - Scheduled sync per learner with the lease and the dead-letter path of [Sync runs](architecture.md#sync-runs).
-  - The sync pause for inactive learners, with the number of days the "Pipeline spike" stage proposed.
+  - Sync per learner, on a schedule, on "Refresh" and after a Doc link, with the lease and the dead-letter path of [Sync runs](architecture.md#sync-runs).
   - The Firestore backup schedule of [ADR 0007](adr/0007-data-model.md#bounds).
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.
   - A check of what the Docs API returns after the share with `doc-sync` is revoked.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
-  A learner past the inactive days gets no scheduled run until the learner trains again.
   A test raises the silent failure alert for each of its three cases.
   The Docs API response to a revoked share is recorded, and that response raises the alert.
   A source that reaches the failure limit of [Sync runs](architecture.md#sync-runs) appears in the dead-letter list and leaves the schedule.
@@ -192,7 +191,10 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Full App Check, uptime check, maintenance mode, budget hard stop.
   - The Pub/Sub topic for Google Cloud budget notifications.
   - The design of the items [Open until the Platform stage spec](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) of ADR 0008.
+  - The sign-up guards of [Registration and imports](adr/0008-claude-api-cost-guards.md#registration-and-imports): the registration close, the daily account cap and the shared pool of first imports.
 - Exit criteria: every admin action writes an audit entry.
+  An emulator test rejects a sign-up over the daily account cap.
+  An emulator test defers a first import when the shared pool is drained.
   Emulator tests cover each open cost accounting item of ADR 0008.
   A blocked account loses sessions but keeps data.
   After the second pass, a deleted account leaves no document with its uid.
@@ -223,12 +225,9 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The legal check of the reCAPTCHA cookie, issue #15.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration and cost monitoring.
-  - The sign-up guards of [Registration and imports](adr/0008-claude-api-cost-guards.md#registration-and-imports): the registration close at the learner budget share, the daily account cap, the week-one cap and the shared pool of first imports.
   - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
     The same consent screen serves Google sign-in and the Picker.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.
-  An emulator test rejects a sign-up over the daily account cap and an interactive call over the week-one cap.
-  An emulator test defers a first import when the shared pool is drained.
   The Google OAuth consent screen is in production status.
   The operator has reviewed the privacy policy and the terms.
   The operator has accepted the Google and Anthropic data processing terms.
@@ -251,14 +250,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 13: Quality gates
 
-- Goal: CI blocks a change that breaks a main path, accessibility or the PWA criteria.
+- Goal: CI blocks a change that breaks a main path, accessibility, installability or load time.
 - Scope:
   - Playwright smoke paths against the PR preview.
   - axe checks in the Playwright paths.
-  - Lighthouse CI with a PWA assertion.
-- Exit criteria: smoke paths and axe checks pass in CI, and a PR that breaks one fails its checks.
-  Lighthouse CI asserts the PWA criteria.
-  On a 4G profile, it asserts the returning load time of [Non-functional requirements](architecture.md#non-functional-requirements) on a run that keeps the storage of a previous run.
+  - An installability check in the Playwright paths: a valid web app manifest and an active service worker.
+  - Lighthouse CI with performance budgets.
+- Exit criteria: smoke paths, axe checks and the installability check pass in CI, and a PR that breaks one fails its checks.
+  On a 4G profile, Lighthouse CI asserts the returning load time of [Non-functional requirements](architecture.md#non-functional-requirements) on a run that keeps the storage of a previous run.
 - Dependencies: the "App MVP" and "Delivery" stages.
 
 ## Stage 14: Lesson pipeline
@@ -266,7 +265,6 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: the lesson pipeline turns a source into schema-valid lessons, run from the CLI.
 - Scope:
   - The pipeline library and CLI, built from the spike, with structured outputs.
-    The [Claude integration stage spec](specs/claude-integration.md) holds its mechanisms.
   - Profile-aware prompts as versioned files and the import cap.
   - A zod schema per model output. Golden tests on recorded responses.
 - Exit criteria: golden tests pass for each allowlisted model.
@@ -276,11 +274,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 15: Error reports
 
-- Goal: a learner's report gets a content fix or reaches the admin, as the legacy reports job does.
+- Goal: a learner's report gets a content fix or reaches the admin.
 - Scope:
   - The reports trigger and the approval queue for reports that need a code fix, per [Error reports](architecture.md#error-reports).
   - The daily retry of reports held over a limit, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
   - Until the admin panel exists in the "Platform" stage, the admin approves or rejects a queued report with a `tools/` script.
-- Exit criteria: a report gets a content patch, or a code-fix report lands in the approval queue.
+- Exit criteria: a content report gets a patch, and a code-fix report lands in the approval queue.
+  The `tools/` script approves and rejects a queued report.
   A report over a limit stays open as `limited`, and the daily retry patches it once the limit allows.
 - Dependencies: the "App complete" and "Claude integration" stages.
