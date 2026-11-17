@@ -2,13 +2,12 @@
 
 ## Stage rules
 
-- A stage holds its goal, scope as a list of deliverables, exit criteria, dependencies and deferred items.
+- A stage holds its goal, scope as a list of deliverables, exit criteria and dependencies.
 - Mechanism and tool detail lives in the stage spec or in the file the stage links to.
 - A stage spec links to the stage's exit criteria and does not copy them.
 - Scope and exit criteria live only in this file.
-- "Deferred" lists work that is out of the stage and picked up by a later stage.
 - Each stage has one spec, `docs/superpowers/specs/stage-N-<slug>.md`, approved before any code. It stays as the design record of the stage.
-- A task plan in `docs/superpowers/plans/` is removed in the PR that finishes the task.
+- A task plan lives in its GitHub issue or in the gitignored `.superpowers/` folder. It is never committed.
 - Each stage has one GitHub milestone `Stage N: <name>` from the start of the plan. Its work ships in as many PRs as it needs.
 - Progress lives in the GitHub milestones, not here. This file changes only when the plan changes.
 - A closed stage shrinks to its outcome and links to where its results are recorded.
@@ -29,29 +28,11 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 
 ## Stage 1: Core logic
 
-- Goal: pure, tested logic in `packages/core` and the repository tooling.
-- Scope:
-  - The repetition algorithm ADR, [ADR 0012](adr/0012-repetition-algorithm.md), as the first task.
-  - The mapping of legacy review states to the new entry state, with its test.
-  - Answer checking, the FSRS scheduler, the review log record, session mix and stats.
-    The session mix follows the model-graded exercise rule of [Cost guards](architecture.md#cost-guards).
-  - `mergeProgress` per ADR 0007, with the test of the [Data stage spec](superpowers/specs/stage-3-data.md#tests).
-  - Split, hash, the zod lesson schema and the `crossword` builder.
-  - Vitest, coverage, basic CI and `npm run check`.
-  - CI checks of the PR title and the PR body.
-  - Dependabot and an `npm audit` workflow.
-  - Biome rules, strict `tsconfig.base.json` flags, knip, and the editor and Node version files.
-  - A docs link check.
-  - Hook tests and an agent format hook.
-  - A branch review with a verdict per acceptance criterion.
-  - The tool settings are in the [Core logic stage spec](superpowers/specs/stage-1-core-logic.md).
-- Exit criteria: `npm run check` passes locally and in CI.
-  Answer checking and the stats counters match the legacy app on the synthetic fixtures.
-  The legacy review-state mapping test passes on the synthetic legacy review-state fixture.
-  The same test shows that every mapped entry keeps its legacy due date.
-  ADR 0012 is accepted.
-- Dependencies: none.
-- Deferred: none.
+- Done: `packages/core` holds tested answer checking, the FSRS scheduler, the legacy mapping, stats, the session mix and `mergeProgress`.
+  It also holds the lesson split, hash, schema and crossword builder.
+  `npm run check`, CI, Dependabot and hook tests guard the repository.
+- Recorded results: the algorithm in [ADR 0012](adr/0012-repetition-algorithm.md), the mechanisms in the [Core logic stage spec](superpowers/specs/stage-1-core-logic.md).
+  The PRs and the exit criteria review are in the milestone [Stage 1: Core logic](https://github.com/pstysz/repentitor/milestone/2?closed=1).
 
 ## Stage 2: Pipeline spike
 
@@ -66,7 +47,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   The report gives tokens and cost per section and per model, compared with the estimate of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#context).
   Findings that change the lesson schema or a prompt are recorded before the "Data" stage.
 - Dependencies: the "Setup" and "Core logic" stages.
-- Deferred: none.
 
 ## Stage 3: Data
 
@@ -83,7 +63,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
   The trial import runs twice with the same result. The import accepts the export script's output.
 - Dependencies: the "Core logic" and "Pipeline spike" stages.
-- Deferred: none.
 
 ## Stage 4: App MVP
 
@@ -111,7 +90,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   A component test shows a card meeting the reaction time of [Non-functional requirements](architecture.md#non-functional-requirements).
   `/impeccable audit` ran once at the end.
 - Dependencies: the "Data" stage.
-- Deferred: none.
 
 ## Stage 5: Delivery
 
@@ -128,7 +106,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   Lighthouse CI asserts the PWA criteria and the returning load time of [Non-functional requirements](architecture.md#non-functional-requirements) on a 4G profile.
   Merging the release PR tags a version, writes the changelog and deploys production.
 - Dependencies: the "Setup" and "App MVP" stages.
-- Deferred: none.
 
 ## Stage 6: App complete
 
@@ -140,7 +117,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   The export holds every collection of the account.
   A reminder arrives at the set time on Android and on an iOS Home Screen app.
 - Dependencies: the "App MVP" and "Delivery" stages.
-- Deferred: none.
 
 ## Stage 7: Claude integration
 
@@ -164,7 +140,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   A request over a limit is rejected and logged.
   A golden test shows that the pipeline prompt drops personal content, per [ADR 0011](adr/0011-privacy-and-data-rights.md#people-named-in-the-notes).
 - Dependencies: the "Setup", "Pipeline spike", "Data" and "App MVP" stages.
-- Deferred: none.
 
 ## Stage 8: Automation
 
@@ -184,7 +159,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   A restore test rebuilds progress from one scheduled backup.
   An injected function error sends an alert email. Logs follow the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 - Dependencies: the "Claude integration" and "App complete" stages.
-- Deferred: none.
 
 ## Stage 9: Platform
 
@@ -211,7 +185,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   On a scratch project, a budget message triggers maintenance mode, the hard stop and a restore.
   The `hardStop` emulator test of the [ADR 0008](adr/0008-claude-api-cost-guards.md#consequences) follow-ups passes.
 - Dependencies: the "Automation" and "App complete" stages.
-- Deferred: none.
 
 ## Stage 10: Cutover
 
@@ -224,7 +197,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
 - Cleanup issues: one for step 7 of [Cutover](migration.md#cutover).
   One that removes `app/index.html` and `sync/*.md` when the [Rollback](migration.md#rollback) window ends.
 - Dependencies: the "Automation" and "Delivery" stages.
-- Deferred: none.
 
 ## Stage 11: Public launch
 
@@ -242,7 +214,6 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   The operator has accepted the Google and Anthropic data processing terms.
   A test model call shows the same cost in the admin panel and in the Anthropic console.
 - Dependencies: the "Platform", "Cutover" and "Delivery" stages.
-- Deferred: none.
 
 ## Stage 12: Publish the repository
 
@@ -256,4 +227,3 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   - The owner switches the repository visibility to public.
 - Exit criteria: every issue of the milestone is closed and the repository is public.
 - Dependencies: the "Public launch" stage.
-- Deferred: none.
