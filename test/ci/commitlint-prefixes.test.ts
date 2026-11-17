@@ -28,9 +28,9 @@ describe('commitlint with the Dependabot prefixes', { timeout: 20_000 }, () => {
     expect(lint(title).code).toBe(0);
   });
 
-  it('accepts a 73-character Dependabot actions title', () => {
-    const title = 'ci(deps): bump actions/checkout from 7.0.1 to 8.10.0 in the actions group';
-    expect(title).toHaveLength(73);
+  it('accepts an 80-character Dependabot actions title', () => {
+    const title = 'ci(deps): bump actions/checkout from 7.0.1 to 8.10.0 in the github-actions group';
+    expect(title).toHaveLength(80);
     expect(lint(title).code).toBe(0);
   });
 
