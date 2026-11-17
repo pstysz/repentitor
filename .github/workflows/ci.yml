@@ -12,9 +12,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  GITLEAKS_VERSION: 8.30.1
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -22,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -30,8 +26,6 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: ./.github/actions/install-gitleaks
-        with:
-          version: ${{ env.GITLEAKS_VERSION }}
       - run: npm run check
 
   secrets:
@@ -43,7 +37,5 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/install-gitleaks
-        with:
-          version: ${{ env.GITLEAKS_VERSION }}
       - name: Scan the full history
         run: gitleaks git --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml .
