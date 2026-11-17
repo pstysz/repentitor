@@ -178,7 +178,7 @@ describe('command line', () => {
     const head = commit({ 'a.ts': 'a\n' }, { parents: [base] });
     const result = spawnSync(process.execPath, [script, `${base}..${head}`], { cwd: root, encoding: 'utf8' });
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('1');
+    expect(result.stdout.trim()).toBe('checked 1 commits');
   });
 
   it('prints each problem and exits 1', () => {
