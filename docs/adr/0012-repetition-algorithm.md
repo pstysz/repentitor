@@ -83,8 +83,10 @@ The log keeps the outcome, so a later re-rating stays possible.
 - Each answer appends one record per entry it reviews to the learner's review log.
 - Records never change. A correction appends a record that names the corrected one.
 - The app never reads the log at start. Export, deletion and restore cover it.
-- Replaying the log rebuilds the entry state after a model or weights change.
-- A mapped entry replays from its mapped start state, because the log holds only its last 8 legacy answers.
+- Replaying the log rebuilds the memory state of an entry after a model or weights change: stability, difficulty, reps and lapses.
+- The replay does not reproduce fuzzed due dates or the hard flag.
+- The log of a mapped entry starts at the import, because it holds only the last 8 legacy answers.
+- A model change re-runs the legacy mapping on the final legacy export of the cutover. It then replays only the records written after the import. The imported records are skipped.
 - The layout and the write rules are in [ADR 0007](0007-data-model.md#layout).
 
 ### Stats
@@ -95,7 +97,7 @@ The log keeps the outcome, so a later re-rating stays possible.
 - Positive: intervals follow each entry's memory state, and retention is one setting.
 - Positive: the cutover due-count check of [migration.md](../migration.md#cutover) still holds, because due dates survive the mapping.
 - Positive: the log allows weight training later without a data model change.
-- Positive: one package owns the scheduler, so a model change touches only `packages/core` and the stored entry states, which the replay rebuilds.
+- Positive: one package owns the scheduler, so a model change touches only `packages/core` and the memory state of the stored entries, which the replay rebuilds.
 - Negative: the review log adds 100 writes a day per active learner and about 3.2 MiB per one-year learner. The totals are in the [bounds of ADR 0007](0007-data-model.md#bounds).
 - Negative: at the [design capacity](0008-claude-api-cost-guards.md#capacity) of about 75 learners, writes reach 19,500 a day, near the free 20,000.
 - Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again.
