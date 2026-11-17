@@ -12,7 +12,7 @@ description: Use when a branch is ready for a pull request. Rebases, runs the ch
 3. Run the review set below. Fix the findings.
 4. Rebase again if `main` moved.
 5. Write the description to a file. It follows the `commit-changes` skill.
-6. `gitleaks stdin --config .gitleaks.toml < <file>` passes.
+6. `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < <file>` passes. `<cfg>` is the config the git hooks pick: `private/gitleaks.toml` of the main checkout when it exists, else `.gitleaks.toml`.
 7. `git push -u origin <branch>`.
 8. `gh pr create --title "<title>" --body-file <file>`.
 9. Post verification evidence and the review record as one PR comment.
