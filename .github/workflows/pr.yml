@@ -34,3 +34,17 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: printf '%s\n\n%s' "$PR_TITLE" "$PR_BODY" | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml
+
+  commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check the commit emails and private paths
+        run: node tools/check-pr-commits.mjs HEAD^1..HEAD^2
