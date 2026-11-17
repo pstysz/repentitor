@@ -5,7 +5,8 @@
 <!-- Short list of changes. -->
 
 ## Decisions
-- [ ] ADR added or updated
+<!-- Use "ADR: NNNN" when an ADR is added or changed. -->
+ADR: none
 
 <!-- Verification evidence and the review record go into one PR comment, not here. -->
 

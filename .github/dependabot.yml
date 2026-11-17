@@ -8,6 +8,7 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    labels: ["dependencies"]
     groups:
       npm:
         patterns: ["*"]
@@ -22,6 +23,7 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    labels: ["dependencies", "ci"]
     groups:
       github-actions:
         patterns: ["*"]

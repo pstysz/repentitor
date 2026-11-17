@@ -4,7 +4,8 @@ description: Downloads a gitleaks release, verifies its checksum and adds it to 
 inputs:
   version:
     description: The gitleaks version without the leading v.
-    required: true
+    required: false
+    default: 8.30.1
 
 runs:
   using: composite
