@@ -11,3 +11,4 @@ paths:
 - Reuse existing code and the standard library before writing new code.
 - Delete dead code instead of keeping it for later.
 - Keep each change inside the files the task names.
+- Tests and fixtures use the `Europe/Berlin` time zone.

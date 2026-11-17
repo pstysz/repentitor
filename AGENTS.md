@@ -36,7 +36,7 @@ Read a file when the task touches its subject.
 - Docs, commits and PRs: short sentences with one idea each, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
 - Work in stages from `docs/roadmap.md`. Each PR has its own branch. Plan first, then code.
-- A `feat` or `fix` PR closes an issue. A `docs`, `chore`, `ci` or `build` PR of up to about 20 lines needs no issue.
+- A `feat` or `fix` PR closes an issue. A `docs`, `chore`, `ci` or `build` PR of up to about 20 lines needs no issue, unless it is a harness change.
 - A PR covers one spec section. A PR that grows past one section splits.
 - A task plan lives where the [Stage rules](docs/roadmap.md#stage-rules) say. It is never committed.
 - A harness change has its own issue, PR and session, never mixed with product work. After #62 closes, a harness change needs an issue with an observed failure.

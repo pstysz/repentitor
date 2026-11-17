@@ -22,11 +22,14 @@ describe('the PR path check', () => {
     expect(result.output).toContain('app/main.ts');
   });
 
-  it.each(['seed/lessons/x.json', 'firestore.rules', 'firestore.indexes.json', 'firebase.json'])('rejects %s mixed with a harness path', (path) => {
-    const result = check(['.claude/settings.json', path]);
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(path);
-  });
+  it.each(['seed/lessons/x.json', 'sync/PROMPT.md', 'firestore.rules', 'firestore.indexes.json', 'firebase.json'])(
+    'rejects %s mixed with a harness path',
+    (path) => {
+      const result = check(['.claude/settings.json', path]);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(path);
+    },
+  );
 
   it('accepts harness paths only', () => {
     expect(check(['.claude/settings.json', '.githooks/pre-commit']).code).toBe(0);
@@ -39,6 +42,7 @@ describe('the PR path check', () => {
         'app/main.ts',
         'functions/index.ts',
         'seed/lessons/x.json',
+        'sync/PROMPT.md',
         'firestore.rules',
         'firestore.indexes.json',
         'firebase.json',
