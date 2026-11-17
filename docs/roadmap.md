@@ -32,7 +32,7 @@ The "Cutover" stage follows the "Automation" stage, so sync runs automatically f
   It also holds the lesson split, hash, schema and crossword builder.
   `npm run check`, CI, Dependabot and hook tests guard the repository.
 - Recorded results: the algorithm in [ADR 0012](adr/0012-repetition-algorithm.md), the mechanisms in the [Core logic stage spec](superpowers/specs/stage-1-core-logic.md).
-  The PRs and the exit criteria review are in the milestone [Stage 1: Core logic](https://github.com/pstysz/repentitor/milestone/2?closed=1).
+  The exit criteria review is in [PR #86](https://github.com/pstysz/repentitor/pull/86). The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/2?closed=1).
 
 ## Stage 2: Pipeline spike
 
