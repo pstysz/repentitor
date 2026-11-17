@@ -22,26 +22,68 @@ The legacy app runs on its own database. Its data becomes the operator's account
    Any other section is new to the first sync, which regenerates it at admin cost.
    This is a one-time operator event.
    The import writes a source document with the seeded hashes and no Doc link.
+9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
+   The legacy data grows until cutover, so a new failure can appear in any stage.
+   The run records only the counts and kinds of failures.
+   Each new kind of failure becomes an issue.
+10. The import drops a legacy entry whose item or exercise is not in its lesson.
+    The legacy app never trains such an entry or counts it as due or hard.
+    The dry run reports how many entries it dropped.
+    The day rebuild of step 6 above still reads their answers, as the legacy stats do.
+11. Point-in-time recovery and the daily backup schedule of [ADR 0007](adr/0007-data-model.md#bounds) are on early enough that a scheduled backup exists on the cutover day.
+12. A replay function in core rebuilds the memory state from the review log, per [ADR 0012](adr/0012-repetition-algorithm.md#review-log).
+    A test covers it.
+13. The import has a verify mode. Step 3 of [Cutover](#cutover) runs it.
 
 ## Cutover
 All steps run on one day.
-1. Take a final export of the legacy data.
+
+0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
+1. Take a final export of the legacy data. From then on the operator does not answer in the legacy app.
 2. Import that export into production. The import also writes the seeded source document.
-3. Right after the import, compare the due counts of both apps on that same export.
-4. Verify a few spaced repetition records.
+3. Right after the import, run the verify mode of the import on that same export.
+   It compares every entry of the export with what the import stored, not with a second run of the mapping.
+   It compares the due date, the hard flag, the day totals from 2026-11-02 on and the counts per collection.
+   The days before 2026-11-02 are rebuilt, so it checks only that each of them carries `approx`.
+   Own words and the entries that step 10 of [Before cutover](#before-cutover) drops count as expected drops, not as differences.
+   The [data spec](specs/data.md#word-pages-hard-flags-and-level) states that the import brings no own words.
+   The step ends when the verify mode reports zero differences.
+4. Compare the due count both apps show on that same export. This check runs outside the import code.
+   The legacy count includes due own words, so they are subtracted from it first.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
    So the first sync skips every seeded section.
 6. Run the first sync. Check that it generates only the sections the tutor changed after the export.
-7. If the due counts match and the sync generated only those sections, cut over the same day.
-   Disable the legacy scheduled jobs and the legacy artifact.
+7. If step 3 reports zero differences, the due counts of step 4 match and the sync generated only those sections, cut over the same day.
+   Disable the legacy scheduled jobs.
+   The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
 
-The single comparison on one snapshot replaces a dual run.
+Steps 3 and 4 compare one snapshot. This one comparison replaces a dual run.
 Both apps read the same data, so a mismatch points at the import or the port, not at later answers.
 A dual run would need the operator to answer every card in two apps.
 
 ## Rollback
 Rollback is possible only within the first day after cutover.
-It restores the legacy data from the final export of step 1 and re-enables the legacy jobs and artifact.
+It restores the legacy data from the final export of step 1 and re-enables the legacy jobs. The operator answers in the legacy app again.
 Answers given in the new app after cutover are lost, so a later rollback costs more than it saves.
 After the first day the new app is the only source of truth.
+
+### Final export
+The final legacy export of step 1 is kept for good, outside the repository.
+It has two private copies: a local copy and one on the operator's cloud drive.
+It is the base of the forward fix.
+It is the operator's own file outside the service.
+So the [retention table](adr/0011-privacy-and-data-rights.md#retention) of ADR 0011 does not cover it.
+
+### Forward fix
+After the first day, a mapping fault is fixed forward.
+The corrected mapping runs again on the final export.
+Then the review log records written after the import are replayed.
+The fix rewrites only the memory state of each entry. Hard flags, own words and stats written after cutover stay.
+The limits of the replay are in [ADR 0012](adr/0012-repetition-algorithm.md#review-log).
+
+### Read-only legacy app
+The legacy app stays read-only for 30 days after cutover.
+Its scheduled jobs are off.
+The operator opens it only to compare schedules, never to answer.
+Then it retires.
