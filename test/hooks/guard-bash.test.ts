@@ -85,6 +85,9 @@ const denied = [
   'git config rename-section CORE x',
   'git config --remove-sec Core',
   'git -C /tmp/r config --file .git/config --rename-sec core x',
+  'git push -uf origin x',
+  'git push -fu origin x',
+  'git -C /tmp/r push -vf origin x',
 ];
 
 const allowed = [
@@ -225,6 +228,10 @@ const allowed = [
   'git config --remove-section alias',
   'grep "$(echo x)" f',
   'grep "$(pwd)" f',
+  'git push -u origin fix/56-x',
+  'git push -o ci.skip origin x',
+  'git push -ofoo origin x',
+  'git push origin x -- -f',
 ];
 
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {

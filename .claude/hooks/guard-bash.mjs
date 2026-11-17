@@ -1,6 +1,6 @@
 // PreToolUse guard for agent shell commands: Bash, Monitor and the context-mode code tools.
-// It only denies, and only four things: --no-verify and its abbreviations anywhere in the text,
-// git commit -n in any short flag cluster, a word that names the hooks path key outside a read,
+// It only denies, and only five things: --no-verify and its abbreviations anywhere in the text,
+// git commit -n and git push -f in any short flag cluster, a word that names the hooks path key outside a read,
 // and a git config call that removes or renames the core section.
 // A read is a git config read form, or grep, rg and git grep without an output redirection.
 // It also denies quoted shell code nested too deeply to inspect.
@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 
 /** @typedef {{ single: string | undefined, double: string | undefined, escaped: string | undefined, plain: string | undefined }} Piece */
 /** @typedef {{ segments: string[][], substitutions: string[] }} Words */
+/** @typedef {{ target: string, valued: string, optional: string }} ShortFlags */
 
 const maxDepth = 8;
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
@@ -31,6 +32,10 @@ const longOptionsWithValue = [
   '--git-dir',
   '--work-tree',
 ];
+/** @type {ShortFlags} */
+const commitSkip = { target: 'n', valued: 'mFCct', optional: 'Su' };
+/** @type {ShortFlags} */
+const pushForce = { target: 'f', valued: 'o', optional: '' };
 const configOptionsWithValue = new Set(['-f', '--file', '--blob', '--type']);
 const configWrites = new Set([
   'set',
@@ -208,29 +213,31 @@ function subcommandArgs(segment, gitAt, name) {
 
 /**
  * @param {string} cluster
- * @returns {'n' | 'value' | 'none'}
+ * @param {ShortFlags} flags
+ * @returns {'target' | 'value' | 'none'}
  */
-function scanCluster(cluster) {
+function scanCluster(cluster, { target, valued, optional }) {
   for (let k = 0; k < cluster.length; k++) {
     const flag = cluster.charAt(k);
-    if (flag === 'n') return 'n';
-    if ('mFCct'.includes(flag)) return k === cluster.length - 1 ? 'value' : 'none';
-    if ('Su'.includes(flag)) return 'none';
+    if (flag === target) return 'target';
+    if (valued.includes(flag)) return k === cluster.length - 1 ? 'value' : 'none';
+    if (optional.includes(flag)) return 'none';
   }
   return 'none';
 }
 
 /**
  * @param {string[]} args
+ * @param {ShortFlags} flags
  * @returns {boolean}
  */
-function hasShortN(args) {
+function hasShort(args, flags) {
   for (let j = 0; j < args.length && args[j] !== '--'; j++) {
     const arg = args[j] ?? '';
     if (takesLongValue(arg)) j++;
     if (!/^-[^-]/.test(arg)) continue;
-    const found = scanCluster(arg.slice(1));
-    if (found === 'n') return true;
+    const found = scanCluster(arg.slice(1), flags);
+    if (found === 'target') return true;
     if (found === 'value') j++;
   }
   return false;
@@ -370,7 +377,10 @@ function decide(command, depth = 0) {
   const views = [command, segments.map((segment) => segment.join(' ')).join('\n')];
   if (segments.some(changesHooksPath)) return `Changing the git hooks path is blocked. ${messageHint}`;
   if (views.some((view) => view.includes('--no-veri'))) return `Skipping git hooks is blocked. ${messageHint}`;
-  if (segments.some((segment) => gitWith(segment, 'commit', hasShortN))) return `git commit -n skips the hooks and is blocked. ${messageHint}`;
+  if (segments.some((segment) => gitWith(segment, 'commit', (args) => hasShort(args, commitSkip))))
+    return `git commit -n skips the hooks and is blocked. ${messageHint}`;
+  if (segments.some((segment) => gitWith(segment, 'push', (args) => hasShort(args, pushForce))))
+    return `git push -f force-pushes and is blocked. ${messageHint}`;
   const nested = [...segments.flat().filter((token) => nestedCode.test(token)), ...substitutions];
   for (const text of nested) {
     const reason = decide(text, depth + 1);
