@@ -25,12 +25,15 @@ Values are as of the `Date:` line, and current values are in [Measured sizes](..
 - Loss: more upfront work.
 
 ### Option 3: One Messages API call per whole Doc, without splitting
-- Cost: every sync sends the whole Doc. Each section takes about 5k input and 4k output tokens, at the section price in [ADR 0008](0008-claude-api-cost-guards.md#model-prices-and-provider-limits).
+- Cost: one call carries every section of the Doc on each sync.
+  A Doc of N sections takes about N times the per-section tokens of the Context, at the prices in [ADR 0008](0008-claude-api-cost-guards.md#model-prices-and-provider-limits).
+  On Haiku, a long Doc passes the prompt length above which ADR 0008 lists higher prices.
 - Gain: no split or hash code to write.
 - Loss: tokens and cost grow with the Doc, not with the change. An unchanged section is processed and paid for again.
 
 ## Decision
 Use option 2 with structured outputs (`output_config.format` with a JSON schema).
+Option 3 pays again for every unchanged section, while option 2 sends only changed sections to the model.
 A scheduled check runs every 6 hours. The "Refresh" button starts a sync on demand.
 The input is a versioned prompt, the learner profile, the section text and the previous JSON.
 The previous JSON keeps item ids stable.

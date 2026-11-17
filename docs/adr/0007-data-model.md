@@ -113,6 +113,7 @@ Firestore facts for the Standard edition at `europe-west4`, the location of ADR 
 ## Decision
 Use option 3 for review state, option 6 for loading and option 9 for platform counters.
 Use option 12 with PITR for backups, and option 15 for the profile.
+Option 14 makes every profile change wait on the admin, while option 15 keeps personal data out of the repository and needs no admin step.
 The app uses the `(default)` database of ADR 0002.
 The [Data stage spec](../superpowers/specs/stage-3-data.md) holds the mechanisms, field rules and tests.
 
