@@ -49,8 +49,7 @@ const exerciseBase = {
   prompt: z.string(),
   explain: z.string(),
   itemId: z.string().exactOptional(),
-  strictPunct: z.boolean().exactOptional(),
-  strictSpelling: z.boolean().exactOptional(),
+  ...flags,
 };
 
 const exercise = z.discriminatedUnion('type', [

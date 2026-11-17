@@ -112,7 +112,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 - The stage that first calls the model converts `lessonShape` to the JSON schema of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) and tests it.
 - `lessonSchema` adds the value rules and the cross-field rules to `lessonShape`.
 - Objects are strict, so an unknown key fails.
-- The import of [migration.md](../migration.md#before-cutover) first maps the legacy `pl` fields to `native`. It then parses the export with `lessonSchema`.
+- The import of [migration.md](../migration.md#before-cutover) maps the legacy export, then parses it with `lessonSchema`.
 - The stored fields of [`lessons/{lessonId}`](data.md#fields-per-document), such as `promptVersion`, are outside it.
 
 | Object | Required | Optional |

@@ -64,6 +64,14 @@ describe('lessonSchema', () => {
     ['a source outside the enum', [[['items', 0, 'source'], 'teacher']], 'items.0.source'],
     ['an empty native', [[['items', 0, 'native'], '']], 'items.0.native'],
     ['a legacy pl key on an item', [[['items', 0, 'pl'], 'NATIVE: to wake up']], 'items.0'],
+    [
+      'a translate exercise with pl instead of native',
+      [
+        [['exercises', 3, 'pl'], 'NATIVE: I wake up at seven.'],
+        [['exercises', 3, 'native'], undefined],
+      ],
+      'exercises.3',
+    ],
     ['a non-boolean strictSpelling on an exercise', [[['exercises', 0, 'strictSpelling'], 'yes']], 'exercises.0.strictSpelling'],
     ['an empty accept entry', [[['items', 0, 'accept', 0], '']], 'items.0.accept.0'],
     ['an empty accept', [[['items', 0, 'accept'], []]], 'items.0.accept'],

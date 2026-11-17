@@ -1,6 +1,6 @@
 {
   "settings": {
-    "timezone": "UTC",
+    "timezone": "Europe/Berlin",
     "uiLanguage": "en",
     "reminders": {
       "time": "19:00",
