@@ -1,3 +1,4 @@
+import { parseKey } from '../entry/key.ts';
 import type { EntryState } from '../srs/state.ts';
 import { addCounters, answerCounters, categoryOf, type DayCounters, emptyCounters, type ItemKind } from './day.ts';
 import { dayKey, type StoredDay } from './flush.ts';
@@ -14,11 +15,11 @@ export const rebuildDays = (input: {
 }): Record<string, RebuiltDay | StoredDay> => {
   const { entries, stored, timeZone, kinds } = input;
   const exerciseSeconds = new Set(
-    Object.entries(entries).flatMap(([key, { recent }]) => (key.includes(':ex:') ? recent.map(({ t }) => second(t)) : [])),
+    Object.entries(entries).flatMap(([key, { recent }]) => (parseKey(key).kind === 'exercise' ? recent.map(({ t }) => second(t)) : [])),
   );
   const days: Record<string, DayCounters> = {};
   for (const [key, { recent }] of Object.entries(entries)) {
-    const isExercise = key.includes(':ex:');
+    const isExercise = parseKey(key).kind === 'exercise';
     const category = categoryOf(key, kinds[key]);
     for (const { t, o } of recent) {
       const s = second(t);

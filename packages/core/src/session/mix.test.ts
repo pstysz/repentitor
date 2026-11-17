@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import h01 from '../../../../seed/H01.json' with { type: 'json' };
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
 import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
+import { exerciseKey, itemKey } from '../entry/key.ts';
 import { buildMix, createScheduler, type EntryState, importLegacyEntry, newEntry } from '../index.ts';
 import type { LegacyHard, LegacySrs } from '../legacy/map.ts';
 import type { CardType, MixCard } from './mix.ts';
@@ -24,7 +25,7 @@ const fixtureCards = async (): Promise<{ items: MixCard[]; exercises: MixCard[] 
   const items = await Promise.all(
     lessons.flatMap((lesson) =>
       lesson.items.map(async (item): Promise<MixCard> => {
-        const key = `${lesson.id}:${item.id}`;
+        const key = itemKey(lesson.id, item.id);
         return { key, type: item.kind === 'vocab' ? 'vocab' : 'cloze', state: await stateOf(key) };
       }),
     ),
@@ -32,7 +33,7 @@ const fixtureCards = async (): Promise<{ items: MixCard[]; exercises: MixCard[] 
   const exercises = await Promise.all(
     lessons.flatMap((lesson) =>
       lesson.exercises.map(async (exercise): Promise<MixCard> => {
-        const key = `${lesson.id}:ex:${exercise.id}`;
+        const key = exerciseKey(lesson.id, exercise.id);
         return { key, type: exercise.type as CardType, state: await stateOf(key) };
       }),
     ),

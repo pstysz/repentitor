@@ -15,6 +15,19 @@ Vendor facts without a source here come from the sources of ADR 0007.
 - The `docLinks` key is a hash of the Doc id, so a transaction finds the entry by Doc id.
 - The hash gives a fixed key, not secrecy. The raw id stays in the source document.
 
+## Entry keys
+
+- Grammar: `key = lessonId ":" id | lessonId ":ex:" id | "own:" id`.
+- `lessonId` is `[LH]` followed by 2 or more digits. It never equals `own`, so a key parses one way only.
+- `id` matches `^[A-Za-z0-9_-]{1,32}$`.
+- An item key is `{lessonId}:{id}`, for example `L01:L01-c01`.
+- An exercise key is `{lessonId}:ex:{id}`, for example `L01:ex:L01-e01`.
+- An own word key is `own:{id}`, for example `own:w1`.
+- An item entry lives in `progress/{lessonId}` under `items.{id}`.
+- An exercise entry lives in `progress/{lessonId}` under `exercises.{id}`.
+- An own word entry lives in `words/{pageId}` under `items.{id}`. The page comes from the word, not from the key.
+- `packages/core/src/entry/key.ts` builds and parses keys. It rejects any other string.
+
 ## Fields per document
 
 Learner writes may touch only the learner fields below.
@@ -76,7 +89,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 ## Word pages, hard flags and level
 
 - A full month opens page `{YYYY-MM}-2`.
-- The legacy import fills pages by creation date with the same cap.
+- The legacy import brings no own words.
 - Words, review state and explanations share the page, so one read loads all three.
 - The hard flag is the field `hard: {state, at, auto}` of an entry state.
 - A function writes the explanation of a hard lesson item into the lesson.

@@ -126,6 +126,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 | `translate` exercise | `id`, `type`, `prompt`, `pl`, `answer`, `accept`, `explain` | `alt`, `itemId`, `strictPunct` |
 
 - `id` matches `^[LH]\d{2,}$`. `L` goes with kind `lesson` and `H` with `homework`. The digits equal `number`, zero-padded to 2 digits, as the split builds them.
+- Item and exercise `id` match the id pattern of [Entry keys](data.md#entry-keys).
 - `date` is a calendar date `YYYY-MM-DD`. `order` is above 0.
 - `source` is `tutor`, `homework` or `claude`.
 - Strings are non-empty, except an item `note`, which may be empty. `accept` holds at least 1 entry, `options` at least 2 and `examples` at least 1.

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import h01 from '../../../../seed/H01.json' with { type: 'json' };
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
 import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
+import { itemKey } from '../entry/key.ts';
 import { createScheduler, dayKey, type EntryState, emptyCounters, importLegacyEntry, newEntry, rebuildDays } from '../index.ts';
 import type { LegacyHard, LegacySrs } from '../legacy/map.ts';
 import type { Outcome } from '../srs/outcome.ts';
@@ -15,7 +16,7 @@ const srsMap: Record<string, LegacySrs> = fixture.srs;
 const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
 
 const kinds: Record<string, ItemKind> = Object.fromEntries(
-  [l01, h01].flatMap((lesson) => lesson.items.map((item): [string, ItemKind] => [`${lesson.id}:${item.id}`, item.kind as ItemKind])),
+  [l01, h01].flatMap((lesson) => lesson.items.map((item): [string, ItemKind] => [itemKey(lesson.id, item.id), item.kind as ItemKind])),
 );
 
 const fixtureEntries = async (): Promise<Record<string, EntryState>> => {

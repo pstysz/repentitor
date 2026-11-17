@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { ENTRY_ID, LESSON_ID } from '../entry/key.ts';
 
 const source = z.enum(['tutor', 'homework', 'claude']);
 const strings = z.array(z.string());
 const flags = { strictPunct: z.boolean().exactOptional(), strictSpelling: z.boolean().exactOptional() };
 
 const vocab = z.strictObject({
-  id: z.string(),
+  id: z.string().regex(ENTRY_ID),
   kind: z.literal('vocab'),
   pl: z.string(),
   en: z.string(),
@@ -19,7 +20,7 @@ const vocab = z.strictObject({
 });
 
 const correction = z.strictObject({
-  id: z.string(),
+  id: z.string().regex(ENTRY_ID),
   kind: z.literal('correction'),
   pl: z.string(),
   full: z.string(),
@@ -44,7 +45,7 @@ const grammar = z.strictObject({
 });
 
 const exerciseBase = {
-  id: z.string(),
+  id: z.string().regex(ENTRY_ID),
   prompt: z.string(),
   explain: z.string(),
   itemId: z.string().exactOptional(),
@@ -129,10 +130,9 @@ const isCalendarDate = (date: string): boolean => {
 };
 
 const idProblem = (lesson: Shape): string | null => {
-  const match = /^([LH])(\d{2,})$/.exec(lesson.id);
-  if (match === null) return 'must match ^[LH]\\d{2,}$';
-  if (match[1] !== (lesson.kind === 'lesson' ? 'L' : 'H')) return 'letter must match kind';
-  return match[2] === String(lesson.number).padStart(2, '0') ? null : 'digits must equal number, zero-padded to 2 digits';
+  if (!LESSON_ID.test(lesson.id)) return 'must match ^[LH]\\d{2,}$';
+  if (lesson.id[0] !== (lesson.kind === 'lesson' ? 'L' : 'H')) return 'letter must match kind';
+  return lesson.id.slice(1) === String(lesson.number).padStart(2, '0') ? null : 'digits must equal number, zero-padded to 2 digits';
 };
 
 const headerProblems = (lesson: Shape): Problem[] => {

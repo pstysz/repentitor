@@ -73,6 +73,8 @@ describe('lessonSchema', () => {
     ['a choice answer that is no option', [[['exercises', 1, 'answer'], 'lived']], 'exercises.1.answer'],
     ['a gap sentence without a blank', [[['exercises', 0, 'sentence'], 'He drinks coffee.']], 'exercises.0.sentence'],
     ['an itemId that names no item', [[['exercises', 0, 'itemId'], 'L01-x99']], 'exercises.0.itemId'],
+    ['an item id with a colon', [[['items', 0, 'id'], 'L01:v01']], 'items.0.id'],
+    ['an exercise id of 33 characters', [[['exercises', 0, 'id'], 'e'.repeat(33)]], 'exercises.0.id'],
     ['a repeated item id', [[['items', 1, 'id'], 'L01-v01']], 'items.1.id'],
     ['a repeated grammar id', [[['grammar', 1], { ...secondGrammar }]], 'grammar.1.id'],
     ['a repeated exercise id', [[['exercises', 1, 'id'], 'L01-e01']], 'exercises.1.id'],
