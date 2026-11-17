@@ -234,6 +234,39 @@ const allowed = [
   'git push origin x -- -f',
 ];
 
+const deniedForImplementer = [
+  'git commit -m x',
+  'git -C /p commit -m x',
+  'cd a && git commit -m x',
+  'git push',
+  'git push -u origin b',
+  'git rebase main',
+  'git merge main',
+  'git cherry-pick abc',
+  'git revert HEAD',
+  'git am p.patch',
+  'git -c user.name=x commit -m x',
+  '/usr/bin/git commit -m x',
+  'bash -c "git commit -m x"',
+  'echo "$(git push)"',
+  'grep "$(git push)" f',
+  'git pull --rebase origin main',
+  'git reset --soft HEAD~1',
+];
+
+const allowedForImplementer = [
+  'git status',
+  'git diff',
+  'git log --grep=commit',
+  'git log --grep commit',
+  'git merge-base main HEAD',
+  'git show HEAD:commit',
+  "grep -rn 'git commit' docs",
+  'npm test',
+];
+
+const allowedForOthers = ['git commit -m x', 'git push', 'git rebase main'];
+
 function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
   return new Promise((done) => {
     const child = spawn('node', [hook], { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -265,6 +298,41 @@ describe('guard-bash decisions', () => {
   it.each([...denied, ...allowed])('never asks for %s', async (command) => {
     const { stdout } = await run({ tool_name: 'Bash', tool_input: { command } });
     expect(stdout === '' ? null : permission(stdout)).not.toBe('ask');
+  });
+});
+
+describe('guard-bash implementer decisions', () => {
+  it.each(deniedForImplementer)('denies %s for the implementer', async (command) => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'implementer', tool_input: { command } });
+    expect(result.code).toBe(0);
+    expect(permission(result.stdout)).toBe('deny');
+  });
+
+  it.each(allowedForImplementer)('allows %s for the implementer', async (command) => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'implementer', tool_input: { command } });
+    expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it.each(allowedForOthers)('allows %s for the main session', async (command) => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command } });
+    expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it.each(allowedForOthers)('allows %s for another agent', async (command) => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'Explore', tool_input: { command } });
+    expect(result).toEqual({ code: 0, stdout: '' });
+  });
+
+  it.each(allowedForOthers)('denies %s for the reviewer', async (command) => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'reviewer', tool_input: { command } });
+    expect(permission(result.stdout)).toBe('deny');
+  });
+
+  it('names the subcommand in the implementer deny reason', async () => {
+    const result = await run({ tool_name: 'Bash', agent_type: 'implementer', tool_input: { command: 'git push' } });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toBe(
+      'git push is blocked for the implementer agent. The main session commits.',
+    );
   });
 });
 
