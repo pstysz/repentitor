@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { type CheckTarget, checkAnswer, type Verdict } from '../../packages/core/src/answer/check.ts';
-import { chance, intIn, pick, type Random, seeded } from './random.ts';
+import { chance, intIn, pick, type Random, seeded } from '../support/random.ts';
 import { loadLegacy } from './source.ts';
 
 const SEEDS = [1, 2, 78, 20_261_117];
@@ -201,7 +201,7 @@ describe('checkAnswer against legacy checkText', () => {
     }
   });
 
-  test.each(SEEDS)('seed %i: every accept entry is correct for itself under both strict flags', (seed) => {
+  test.each(SEEDS)('seed %i: every accept entry is correct for itself under every flag combination', (seed) => {
     const random = seeded(seed);
     for (let i = 0; i < 300; i++) {
       const card = cardFor(random);

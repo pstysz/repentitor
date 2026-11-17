@@ -27,6 +27,7 @@ const indexOfOnce = (text: string, anchor: string, from: number): number => {
 const slice = (text: string, start: string, end: string | null): string => {
   const from = indexOfOnce(text, start, 0);
   const to = end === null ? text.indexOf('\n', from) : indexOfOnce(text, end, from);
+  if (to === -1) throw new Error(`legacy anchor has no line end: ${start}`);
   return text.slice(from, to);
 };
 

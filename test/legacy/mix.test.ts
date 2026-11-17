@@ -1,15 +1,14 @@
-import { beforeAll, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { importLegacyEntry } from '../../packages/core/src/legacy/map.ts';
 import { buildMix, type CardType, type MixCard } from '../../packages/core/src/session/mix.ts';
-import { createScheduler, type Scheduler } from '../../packages/core/src/srs/scheduler.ts';
 import { DAY } from '../../packages/core/src/srs/time.ts';
+import { NOW, scheduler } from '../support/core.ts';
+import { chance, intIn, pick, type Random, seeded } from '../support/random.ts';
 import { legacyHistory } from './history.ts';
-import { chance, intIn, pick, type Random, seeded } from './random.ts';
-import { type Legacy, type LegacyLesson, type LegacySrsState, type LegacyWorld, loadLegacy } from './source.ts';
+import { type LegacyLesson, type LegacySrsState, type LegacyWorld, loadLegacy } from './source.ts';
 
 const SEEDS = [1, 2, 3, 78, 20_261_117];
 const MINUTES = [5, 10, 15];
-const NOW = Date.parse('2026-11-17T09:00:00Z');
 const ITEM_KINDS: readonly [CardType, Record<string, unknown>][] = [
   ['vocab', { kind: 'vocab', en: 'deadline' }],
   ['cloze', { kind: 'correction', cloze: 'I ___ it', answer: 'did' }],
@@ -22,11 +21,6 @@ type Deck = { world: LegacyWorld; items: MixCard[]; exercises: MixCard[] };
 type Entry = { key: string; type: CardType; srs: LegacySrsState | null; hard: Hard | null };
 
 const legacy = loadLegacy();
-let scheduler: Scheduler;
-
-beforeAll(async () => {
-  scheduler = await createScheduler();
-});
 
 const hardFlag = (random: Random): Hard | null =>
   chance(random, 0.3) ? { state: pick(random, ['hard', 'hard', 'off']), at: NOW - intIn(random, 1, 90) * DAY, auto: false } : null;
@@ -82,12 +76,12 @@ const counted = (random: Random) => {
   return { counter, random: next };
 };
 
-const run = (legacyMix: Legacy, deck: Deck, minutes: number, random: () => Random) => {
+const run = (deck: Deck, minutes: number, random: () => Random) => {
   const left = counted(random());
-  legacyMix.env.random = left.random;
-  legacyMix.env.now = NOW;
-  legacyMix.env.world = deck.world;
-  const legacyResult = structuredClone(legacyMix.buildMix(minutes));
+  legacy.env.random = left.random;
+  legacy.env.now = NOW;
+  legacy.env.world = deck.world;
+  const legacyResult = structuredClone(legacy.buildMix(minutes));
   const right = counted(random());
   const portResult = buildMix({ items: deck.items, exercises: deck.exercises, minutes, now: NOW, modelGrading: deck.world.sample }, right.random);
   return {
@@ -107,7 +101,7 @@ describe('buildMix against legacy', () => {
         sample,
       );
       const drawSeed = intIn(random, 1, 2 ** 31);
-      const result = run(legacy, deck, minutes, () => seeded(drawSeed));
+      const result = run(deck, minutes, () => seeded(drawSeed));
       expect(result.port, `seed ${seed}, round ${round}, draw seed ${drawSeed}`).toEqual(result.legacy);
     }
   });
@@ -131,7 +125,7 @@ describe('buildMix against legacy', () => {
         ],
       },
     ];
-    const result = run(legacy, toDeck(lessons, true), 15, () => () => 0.5);
+    const result = run(toDeck(lessons, true), 15, () => () => 0.5);
     expect(result.legacy.keys).toEqual(['L01:ex:e1', 'L01:ex:e0']);
     expect(result.port.keys).toEqual(['L01:ex:e0', 'L01:ex:e1']);
   });
@@ -162,7 +156,7 @@ describe('buildMix against legacy', () => {
         ],
       },
     ];
-    const result = run(legacy, toDeck(lessons, false), 15, () => () => 0.5);
+    const result = run(toDeck(lessons, false), 15, () => () => 0.5);
     expect(result.legacy.keys).toEqual(['L01:i0', 'L01:ex:e0', 'L01:i1', 'L01:ex:e1']);
     expect(result.port.keys).toEqual(['L01:i1', 'L01:ex:e1', 'L01:i0', 'L01:ex:e0']);
   });
