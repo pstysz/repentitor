@@ -29,13 +29,23 @@ Read a file when the task touches its subject.
 - Docs and comments describe the system factually. Use no promotional or author-referential language.
 - Docs, commits and PRs: short sentences with one idea each, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
-- Work in stages from `docs/roadmap.md`. Each PR has its own branch and closes at least one issue. Plan first, then code.
+- Work in stages from `docs/roadmap.md`. Each PR has its own branch. Plan first, then code.
+- A `feat` or `fix` PR closes an issue. A `docs`, `chore`, `ci` or `build` PR of up to about 20 lines needs no issue.
+- A PR covers one spec section. A PR that grows past one section splits.
+- A task plan lives where the [Stage rules](docs/roadmap.md#stage-rules) say. It is never committed.
+- A harness change has its own issue, PR and session, never mixed with product work. After #62 closes, a harness change needs an issue with an observed failure.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 
 ## Main session
-- Commits, PRs, reviewer briefs, plans and lessons follow the `commit-changes` skill in `.claude/skills/`.
+- The skills in `.claude/skills/` hold the workflow steps: `start-issue`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
+- Merge gate: a PR merges only on the owner's approval, after green checks and the review set of `open-pr`.
 - Never give implementation work to a fork subagent.
 - Only the main session reads or writes the gitignored `private/` folder.
-- Branches: `<type>/<issue>-<slug>`. Work happens in a worktree, because the main checkout stays on `main`. `finishing-a-development-branch` takes the PR option, then removes the worktree and the local branch.
+- Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.
+- Branches: `<type>/<issue>-<slug>`.
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
 - A finding outside the stage's spec does not change the stage. It becomes an issue only when it is actionable and no document covers it.
+- A review finding that touches a decision of the owner is a question for the owner, never a fix.
+- Name work by its GitHub issue and PR numbers, never by a step, task or table row number.
+- A required skill the session did not load still runs. Read its `SKILL.md` from the plugin cache and follow it.
+- An owner correction goes to a rule, a skill or private memory. The repository has no lessons file.

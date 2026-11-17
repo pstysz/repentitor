@@ -1,9 +1,9 @@
-// SessionStart: prints the branch, the current stage milestone with its open issues and .claude/lessons.md.
+// SessionStart: prints the branch and the current stage milestone with its open issues.
 // Warns when the git hooks are not active, when node_modules is older than package-lock.json, when the
 // main checkout has uncommitted harness changes, when the git author email is not a GitHub noreply
 // address and when gitleaks is missing. Always exits 0, so a failed check never blocks a session.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /** @typedef {{ title: string, html_url: string }} Milestone */
@@ -105,13 +105,6 @@ try {
   }
 
   lines.push(currentStage());
-
-  try {
-    const lessons = readFileSync(join(root, '.claude/lessons.md'), 'utf8');
-    lines.push(`.claude/lessons.md:\n${lessons.trimEnd()}`);
-  } catch {
-    lines.push('.claude/lessons.md could not be read.');
-  }
 } catch {
   // A check that cannot run prints what it has.
 }
