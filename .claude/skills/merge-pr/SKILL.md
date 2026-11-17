@@ -7,7 +7,7 @@ description: Use when the owner approves the merge of a pull request. Merges it 
 
 ## Merge
 
-1. `gh pr checks <N>` shows every check green. Stop otherwise.
+1. Run `gh pr checks <N> --watch --fail-fast`. It waits for pending checks. Merge only when it exits 0 with every check green. Stop otherwise.
 2. `gh pr merge <N> --squash`. Never add `--delete-branch`. GitHub deletes the remote branch.
 3. A Dependabot PR gets a short `--body`. The PR body becomes the commit body and commitlint caps it.
 4. Never push to a merged branch.
