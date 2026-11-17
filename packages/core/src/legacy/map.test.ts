@@ -1,25 +1,16 @@
 import { describe, expect, test, vi } from 'vitest';
-import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
-import { createScheduler, importLegacyEntry } from '../index.ts';
 import { review } from '../srs/review.ts';
-import type { LegacyHard, LegacySrs } from './map.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
-
-const srsMap: Record<string, LegacySrs> = fixture.srs;
-const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
-
-const importKey = async (key: string) => {
-  const legacy = srsMap[key];
-  if (legacy === undefined) throw new Error(`missing fixture entry ${key}`);
-  return importLegacyEntry(await createScheduler(), key, legacy, hardMap[key] ?? null);
-};
+import { createScheduler } from '../srs/scheduler.ts';
+import { importFixture, NOW, srsMap } from '../test-support.ts';
+import { importLegacyEntry, type LegacySrs } from './map.ts';
 
 const legacyOf = (key: string): LegacySrs => {
   const legacy = srsMap[key];
   if (legacy === undefined) throw new Error(`missing fixture entry ${key}`);
   return legacy;
 };
+
+const importKey = async (key: string) => importFixture(await createScheduler(), key, legacyOf(key));
 
 describe('importLegacyEntry', () => {
   test('every mapped entry keeps its legacy due date', async () => {

@@ -6,6 +6,6 @@
     ".": {
       "entry": [".claude/hooks/*.mjs"]
     },
-    "packages/core": {}
+    "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] }
   }
 }

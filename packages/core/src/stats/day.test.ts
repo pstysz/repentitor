@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { addCounters, answerCounters, categoryOf, emptyCounters, overrideCounters } from '../index.ts';
 import type { Outcome } from '../srs/outcome.ts';
-import type { Category, DayCounters } from './day.ts';
+import { addCounters, answerCounters, type Category, categoryOf, type DayCounters, emptyCounters, overrideCounters } from './day.ts';
 
 const answer = (category: Category, outcome: Outcome, hinted: boolean, ms: number) => answerCounters({ outcome, hinted, ms, category });
 

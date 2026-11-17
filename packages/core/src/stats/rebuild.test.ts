@@ -1,19 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import h01 from '../../../../seed/H01.json' with { type: 'json' };
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
-import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
 import { itemKey } from '../entry/key.ts';
-import { createScheduler, dayKey, type EntryState, emptyCounters, importLegacyEntry, newEntry, rebuildDays } from '../index.ts';
-import type { LegacyHard, LegacySrs } from '../legacy/map.ts';
 import type { Outcome } from '../srs/outcome.ts';
-import type { Category, ItemKind } from './day.ts';
-import type { StoredDay } from './flush.ts';
+import { createScheduler } from '../srs/scheduler.ts';
+import { type EntryState, newEntry } from '../srs/state.ts';
+import { BERLIN, importFixture, srsMap } from '../test-support.ts';
+import { type Category, emptyCounters, type ItemKind } from './day.ts';
+import { dayKey, type StoredDay } from './flush.ts';
+import { rebuildDays } from './rebuild.ts';
 
-const BERLIN = 'Europe/Berlin';
 const T0 = 1_788_249_600_000;
-
-const srsMap: Record<string, LegacySrs> = fixture.srs;
-const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
 
 const kinds: Record<string, ItemKind> = Object.fromEntries(
   [l01, h01].flatMap((lesson) => lesson.items.map((item): [string, ItemKind] => [itemKey(lesson.id, item.id), item.kind as ItemKind])),
@@ -23,9 +20,7 @@ const fixtureEntries = async (): Promise<Record<string, EntryState>> => {
   const scheduler = await createScheduler();
   return Object.fromEntries(
     await Promise.all(
-      Object.entries(srsMap).map(
-        async ([key, legacy]): Promise<[string, EntryState]> => [key, (await importLegacyEntry(scheduler, key, legacy, hardMap[key] ?? null)).state],
-      ),
+      Object.entries(srsMap).map(async ([key, legacy]): Promise<[string, EntryState]> => [key, (await importFixture(scheduler, key, legacy)).state]),
     ),
   );
 };

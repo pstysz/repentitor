@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { createScheduler, type EntryState, emptyCounters, mergeProgress, newEntry } from '../index.ts';
 import type { ReviewLogRecord } from '../log/record.ts';
+import { createScheduler } from '../srs/scheduler.ts';
+import { type EntryState, newEntry } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
+import { emptyCounters } from '../stats/day.ts';
 import type { StoredDay } from '../stats/flush.ts';
 import type { Buckets } from '../stats/interval.ts';
-import type { ProgressCopy } from './merge.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
+import { NOW } from '../test-support.ts';
+import { mergeProgress, type ProgressCopy } from './merge.ts';
 
 const scheduler = await createScheduler();
 

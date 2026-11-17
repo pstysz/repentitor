@@ -1,19 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import fixture from '../../../../seed/legacy-review-state.json' with { type: 'json' };
-import { createScheduler, type EntryState, importLegacyEntry, intervalHistogram, masteredCount, newEntry } from '../index.ts';
-import type { LegacyHard, LegacySrs } from '../legacy/map.ts';
+import { createScheduler } from '../srs/scheduler.ts';
+import { type EntryState, newEntry } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
-import { intervalBucket } from './interval.ts';
-
-const NOW = Date.parse('2026-11-16T10:00:00Z');
-
-const srsMap: Record<string, LegacySrs> = fixture.srs;
-const hardMap: Record<string, LegacyHard | undefined> = fixture.hard;
+import { importFixture, NOW, srsMap } from '../test-support.ts';
+import { intervalBucket, intervalHistogram, masteredCount } from './interval.ts';
 
 const importKey = async (key: string): Promise<EntryState> => {
   const legacy = srsMap[key];
   if (legacy === undefined) throw new Error(`missing fixture entry ${key}`);
-  return (await importLegacyEntry(await createScheduler(), key, legacy, hardMap[key] ?? null)).state;
+  return (await importFixture(await createScheduler(), key, legacy)).state;
 };
 
 const reviewedAfter = async (dueInMs: number): Promise<EntryState> => ({
