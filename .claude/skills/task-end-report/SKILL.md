@@ -14,14 +14,20 @@ description: Use when the work of an issue or a branch is done and the owner dec
 
 The report is printed in the chat before every action question, in the owner's language. The question never appears without it. The reader knows neither the code nor the context. A file name or term appears only with a plain explanation.
 
-Each part has a `##` heading, in this order. Blank lines separate blocks, so each fact is easy to find.
+Layout:
 
-1. **What changes after the merge.** One `###` heading per area of the app, the data or the workflow. Under it, two separate paragraphs. The first starts with `**Before:**` and says how it works today. The second starts with `**After:**` and says how it works after the merge.
+- A `---` line separates the parts. Each part has a heading such as `## 1 · <name>`.
+- Inside a part, every item is a bullet. A blank line follows each bullet.
+- Labels such as Before, After, Defect and Reason are written in the owner's language.
+
+The parts, in this order:
+
+1. **What changes after the merge.** One bullet per area of the app, the data or the workflow, its name in bold. Under it, a `Before:` and an `After:` bullet. Each holds its text as a nested bullet. A blank line follows every bullet of this part.
 2. **Decisions.** One bullet per decision: the choice in bold, then its reason.
-3. **Gains and losses.** A table with the columns Gain, Loss, Risk.
-4. **Review.** A table with one row per finding: group (fixed, dropped, open, closed) and the one-line reason. Then the number of rounds and the reviewed head.
+3. **Gains and losses.** Three bullets: gain, loss, risk.
+4. **Review.** A first bullet with the rounds, the reviewed head and the open count. Then one bullet per group: fixed, dropped, open and closed. Dropped findings are grouped by reason. Each finding has a bold title and two nested bullets. The first says what was wrong, where and what breaks. The second gives the fix or the reason.
 5. **Out of scope.** One bullet per item and what follows from it.
-6. **Texts.** The exact PR title and description in a fenced block, as they will be published. The description becomes the commit body on `main`. When a PR exists, its link `<PR URL>/files`. Then the verification evidence that the PR comment will hold.
+6. **Texts.** The exact PR title, and the description in a fenced block as it will be published. The description becomes the commit body on `main`. When a PR exists, its link `<PR URL>/files`. Then the verification evidence that the PR comment will hold.
 
 ## Question
 
