@@ -75,6 +75,22 @@ The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../l
 
 A reader of the log drops every record that a later record names in `fix`.
 
+## Review log replay
+
+The reasons are in [Review log](../adr/0012-repetition-algorithm.md#review-log) of ADR 0012.
+
+- `replayEntry(scheduler, key, start, log)` rebuilds the review state of one entry from a start state and the review log.
+- It drops corrected records, as in [Review log record](#review-log-record).
+- It skips imported records. An imported record has `ms: null`.
+- It keeps only the records of the entry key.
+- It replays the records in order of `t`, then of `reviewId`.
+- It takes the rating from `o`, not from the stored `g`.
+- A `null` start is a new entry at the time of the first record, as on a first answer.
+- A `null` start with no record left to replay is an error.
+- The caller may trust `state`, `scheduleStatus`, `stability`, `stabilityFast`, `difficulty`, `reps`, `lapses`, `learningStep`, `lastReviewAt` and `recent`.
+- `dueAt`, `scheduledDays` and `hard` are not rebuilt.
+- The hard flag of the start passes through unchanged. The replay runs no auto-removal.
+
 ## Answer checking
 
 - The rules are in [Answer checking](../legacy-app.md#answer-checking) of legacy-app.md.
