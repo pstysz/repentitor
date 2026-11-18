@@ -97,7 +97,7 @@ describe('toItems', () => {
           ]),
         ],
         commits: [{ sha: 'abc123', message: 'feat: add thing' }],
-        runLogs: [{ id: 42, attempt: 2, log: 'step output' }],
+        runLogs: [{ id: 42, attempt: 2, workflowName: 'CI', log: 'step output' }],
       }),
     );
 
@@ -180,6 +180,26 @@ describe('toItems', () => {
     expect(byUrl['https://github.com/o/r/milestone/1']).toBe('Stage 1\n');
     expect(byUrl['https://github.com/o/r/issues/1 edit 2026-11-18T10:00:00Z']).toBe('');
   });
+
+  it('drops the logs of the Dependabot Updates workflow', () => {
+    const items = toItems(
+      data({
+        runLogs: [
+          { id: 1, attempt: 1, workflowName: 'CI', log: 'ci output' },
+          { id: 2, attempt: 3, workflowName: 'Dependabot Updates', log: 'dependabot output' },
+        ],
+      }),
+    );
+
+    expect(items.map((item) => item.source).filter((source) => source.startsWith('run '))).toEqual(['run 1 attempt 1']);
+  });
+
+  it('removes the timestamp of each log line', () => {
+    const log = 'build\tRun npm ci\t2026-11-18T10:05:07.1234567Z npm warn x\nbuild\tRun npm ci\tno timestamp';
+    const items = toItems(data({ runLogs: [{ id: 1, attempt: 1, workflowName: 'CI', log }] }));
+
+    expect(items.find((item) => item.source === 'run 1 attempt 1')?.text).toBe('build\tRun npm ci\tnpm warn x\nbuild\tRun npm ci\tno timestamp');
+  });
 });
 
 describe('scanItems', () => {
@@ -237,6 +257,16 @@ describe('scanItems', () => {
     scanItems([{ source: 'a', text: 'x canary-1234' }], config, dir);
 
     expect(scanEntries()).toEqual(before);
+  });
+
+  itGitleaks('the repository config allows the glob deprecation notice', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const config = join(root, '.gitleaks.toml');
+    const glob = [{ source: 'glob', text: 'npm warn deprecated glob@10.5.0: contact i@izs.me' }];
+    const personal = [{ source: 'personal', text: `contact jane.doe@${['gmail', 'com'].join('.')}` }];
+
+    expect(scanItems(glob, config, root)).toEqual([]);
+    expect(scanItems(personal, config, root)).toEqual(['personal-email personal line 1']);
   });
 });
 

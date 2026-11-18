@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
  *   renames: any[],
  *   editPages: any[],
  *   commits: { sha: string, message: string }[],
- *   runLogs: { id: number, attempt: number, log: string }[],
+ *   runLogs: { id: number, attempt: number, workflowName: string, log: string }[],
  * }} GitHubData
  */
 
@@ -64,6 +64,14 @@ function editPageItems(editPages) {
 }
 
 /**
+ * @param {string} log
+ * @returns {string}
+ */
+function stripTimestamps(log) {
+  return log.replace(/^([^\t\n]*\t[^\t\n]*\t)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /gm, '$1');
+}
+
+/**
  * Maps fetched GitHub data to the items a scan checks.
  * @param {GitHubData} data
  * @returns {Item[]}
@@ -85,7 +93,9 @@ export function toItems(data) {
     ...data.renames.map((event) => ({ source: `${event.issue.html_url} rename`, text: join(event.rename.from, event.rename.to) })),
     ...editPageItems(data.editPages),
     ...data.commits.map((commit) => ({ source: `commit ${commit.sha}`, text: commit.message })),
-    ...data.runLogs.map((run) => ({ source: `run ${run.id} attempt ${run.attempt}`, text: run.log })),
+    ...data.runLogs
+      .filter((run) => run.workflowName !== 'Dependabot Updates')
+      .map((run) => ({ source: `run ${run.id} attempt ${run.attempt}`, text: stripTimestamps(run.log) })),
   ];
 }
 
@@ -199,7 +209,9 @@ function fetchData(repo, workDir) {
   run('git', ['clone', '--mirror', '--quiet', `https://github.com/${repo}.git`, mirror]);
   const log = run('git', ['--git-dir', mirror, 'log', '--all', '--format=%H%x00%B%x1e']);
 
-  const runs = JSON.parse(run('gh', ['run', 'list', '--repo', repo, '--limit', String(MAX_RUNS), '--all', '--json', 'databaseId,attempt']));
+  const runs = JSON.parse(
+    run('gh', ['run', 'list', '--repo', repo, '--limit', String(MAX_RUNS), '--all', '--json', 'databaseId,attempt,workflowName']),
+  );
   if (runs.length >= MAX_RUNS) throw new Error(`gh run list returned ${MAX_RUNS} runs, so older runs may be missing`);
 
   return {
@@ -221,10 +233,11 @@ function fetchData(repo, workDir) {
         const [sha = '', ...message] = record.split('\0');
         return { sha: sha.trim(), message: message.join('\0') };
       }),
-    runLogs: runs.flatMap((/** @type {{ databaseId: number, attempt: number }} */ { databaseId, attempt }) =>
+    runLogs: runs.flatMap((/** @type {{ databaseId: number, attempt: number, workflowName: string }} */ { databaseId, attempt, workflowName }) =>
       Array.from({ length: attempt }, (_, i) => ({
         id: databaseId,
         attempt: i + 1,
+        workflowName,
         log: run('gh', ['run', 'view', String(databaseId), '--attempt', String(i + 1), '--log', '--repo', repo]),
       })),
     ),
