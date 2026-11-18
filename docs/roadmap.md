@@ -118,12 +118,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: every version reaches production at `<APP_DOMAIN>` through CI, with a preview per PR.
 - Scope:
   - Production deploy from CI, PR previews and release-please.
+    The [stage spec](specs/delivery.md) holds its mechanisms.
   - The CI deploy through Workload Identity Federation, see [Repository and delivery](architecture.md#repository-and-delivery).
   - release-please in manifest mode with one root package.
   - release-please PRs with a GitHub App token, see [Repository and delivery](architecture.md#repository-and-delivery).
   - The domain `<APP_DOMAIN>` on Firebase Hosting, so the PWA, its storage and push subscriptions start on their final origin.
   - The EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention), before the first function deploys.
-  - `SECURITY.md`.
 - Exit criteria: a PR gets a preview deploy.
   Merging the release PR tags a version, writes the changelog and deploys production.
   Production serves the app at `<APP_DOMAIN>` over HTTPS.
@@ -242,6 +242,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Rulesets and required checks protect `main`.
   - Secret scanning and push protection are on.
   - Keys are rotated.
+  - `SECURITY.md` points at private vulnerability reporting, which works only in a public repository.
   - `CONTRIBUTING.md` points at `AGENTS.md`.
   - The owner switches the repository visibility to public.
 - Exit criteria: every issue of the milestone is closed and the repository is public.

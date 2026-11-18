@@ -53,6 +53,7 @@ List prices in USD.
 | Firebase ID token validity | up to 1 hour | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Cloud Logging user-defined bucket retention | 1 to 3,650 days, default 30 days | 2026-11-05 | https://cloud.google.com/logging/quotas | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Cloud Logging `_Required` bucket retention | 400 days, not configurable | 2026-11-05 | https://cloud.google.com/logging/quotas | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
+| Hosting preview channel expiry | default 7 days, at most 30 days | 2026-11-18 | https://firebase.google.com/docs/hosting/manage-hosting-resources | [Delivery stage spec](specs/delivery.md#pr-previews) | table edit |
 | Anthropic API input and output retention | deleted within 30 days, longer when a Usage Policy check or the law requires it | 2026-11-05 | https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Firebase Authentication account data retention | until deletion, then out of live and backup systems within 180 days | 2026-11-05 | https://firebase.google.com/support/privacy | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Firebase Authentication logged IP addresses | a few weeks | 2026-11-05 | https://firebase.google.com/support/privacy | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
@@ -128,6 +129,8 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Minimum age | 16 | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | Recent sign-in for self-service deletion | within the last 5 minutes | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | Second deletion pass | one hour after the first | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
+| PR preview expiry | 7 days | 2026-11-18 | [Delivery stage spec](specs/delivery.md#pr-previews) | [Delivery stage spec](specs/delivery.md#pr-previews) | table edit |
+| Review channel expiry | 30 days, the Hosting maximum | 2026-11-18 | [Delivery stage spec](specs/delivery.md#review-channel) | [Delivery stage spec](specs/delivery.md#review-channel) | table edit |
 | Desired retention | 0.9 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
 | Hard-entry interval cap | at most 7 days | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
 | Answers kept in the entry state | the last 8 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
