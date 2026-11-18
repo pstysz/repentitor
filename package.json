@@ -20,7 +20,9 @@
     "test:emulator": "firebase emulators:exec --only firestore --project demo-repentitor \"vitest run --project emulator\"",
     "knip": "knip",
     "docs:links": "node tools/check-docs-links.mjs",
-    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links"
+    "rules:generate": "node tools/generate-rules.mjs",
+    "rules:check": "node tools/generate-rules.mjs --check",
+    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links && npm run rules:check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

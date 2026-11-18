@@ -1,0 +1,38 @@
+import type { z } from 'zod';
+import { progressSchema } from './progress.ts';
+import { reviewLogDaySchema } from './review-log.ts';
+import { statsMonthSchema, statsSummarySchema } from './stats.ts';
+import { ACCEPTED_SCHEMA_VERSIONS } from './version.ts';
+import { wordPageSchema } from './words.ts';
+import { learnerFields } from './writer.ts';
+
+const documents: [string, z.ZodObject][] = [
+  ['progress', progressSchema],
+  ['words', wordPageSchema],
+  ['statsMonth', statsMonthSchema],
+  ['statsSummary', statsSummarySchema],
+  ['reviewLog', reviewLogDaySchema],
+];
+
+const requiredFields = (schema: z.ZodObject): string[] =>
+  Object.entries(schema.shape)
+    .filter(([, field]) => field._zod.optin !== 'optional')
+    .map(([key]) => key);
+
+export type RuleConstants = {
+  fields: Record<string, string[]>;
+  lists: Record<string, string[] | number[]>;
+};
+
+export const ruleConstants = (): RuleConstants => ({
+  fields: Object.fromEntries(documents.map(([name, schema]) => [name, Object.keys(schema.shape)])),
+  lists: {
+    ...Object.fromEntries(
+      documents.flatMap(([name, schema]) => [
+        [`${name}:learner`, learnerFields(schema)],
+        [`${name}:required`, requiredFields(schema)],
+      ]),
+    ),
+    schemaVersions: ACCEPTED_SCHEMA_VERSIONS,
+  },
+});
