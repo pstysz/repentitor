@@ -24,7 +24,7 @@ bad=$(names | grep -E '(^|/)private/' | head -n 1)
 [ -n "$bad" ] && fail "staged private path: $bad"
 bad=$(names | grep -E '(^|/)\.env' | grep -vE '(^|/)\.env\.example$' | head -n 1)
 [ -n "$bad" ] && fail "staged env file: $bad"
-names | grep -qx 'app/index.html' && fail "app/index.html is the legacy app, do not extend it, Cutover removes it"
+names | grep -qx 'legacy/index.html' && fail "legacy/index.html is the legacy app, do not extend it, Cutover removes it"
 
 sa=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -r git --literal-pathspecs grep --cached -l -E \
   '"type"[[:space:]]*:[[:space:]]*"service_account"' -- | head -n 1)
