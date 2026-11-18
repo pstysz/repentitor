@@ -136,6 +136,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 ## Cost at scale
 
 Monthly figures at 20, 75 and 100 learners, computed on 2026-11-17 from the rows above.
+The full starts row takes its inputs from the Data stage spec and its prices from the rows above.
 Each row names its reference learner.
 The model figure at 100 learners is uncapped demand. Learner calls stop at the learner share.
 
@@ -147,7 +148,7 @@ The model figure at 100 learners is uncapped demand. Learner calls stop at the l
 | Backups a month, 30 daily, one-year learner | about 0.16 USD | about 0.60 USD | about 0.80 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | PITR a month, one-year learner | about 0.03 USD | about 0.10 USD | about 0.13 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore a month, active one-year learner | about 0.19 USD | about 0.70 USD | about 1.12 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
-| Full starts instead of delta starts, active one-year learner with the inputs of the [Data stage spec](specs/data.md#budget-arithmetic) | 9,720 reads a day, egress within the free quota | 36,450 reads a day, about 0.87 USD of egress | 48,600 reads a day, about 1.57 USD of egress | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
+| Full starts instead of delta starts, active one-year learner | 9,720 reads a day, egress within the free quota | 36,450 reads a day, about 0.87 USD of egress | 48,600 reads a day, about 1.57 USD of egress | [Budget arithmetic](specs/data.md#budget-arithmetic) for the inputs, [Prices](#prices) for the prices | [0007](adr/0007-data-model.md) | table edit |
 | Model spend a month, typical learner | about 10 USD | about 39 USD | about 52 USD of uncapped demand | [Prices](#prices), [Measured sizes](#measured-sizes) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | reCAPTCHA assessments a month, learner with 2 a day | about 1,200 | about 4,600 | about 6,100 | [Prices](#prices), [Measured sizes](#measured-sizes) | [0010](adr/0010-app-check-and-consent.md) | table edit |
 
