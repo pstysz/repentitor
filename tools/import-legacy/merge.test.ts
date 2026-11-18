@@ -117,7 +117,7 @@ describe('addBalance', () => {
       addBalance(balance, imported, undefined, mergeDoc(imported, undefined));
     }
     expect(balance).toEqual({
-      lessons: { added: 1, kept: 0, explanationsAdded: 0 },
+      lessons: { added: 1, kept: 0, keptDiffers: 0, explanationsAdded: 0 },
       progress: { ...none, added: 2 },
       reviewLog: { ...none, added: 1 },
       stats: { ...none, added: 2 },
@@ -148,10 +148,31 @@ describe('addBalance', () => {
     expect(balanceOf(imported, stored).stats).toEqual({ added: 1, replaced: 1, keptDiffers: 1, same: 1, storedOnly: 1 });
   });
 
-  test('lessons count a kept lesson and its added explanations', () => {
-    const imported = doc('lessons', { explanations: { items: { a: 'imported a', b: 'imported b' }, exercises: { e: 'imported e' } } });
-    const stored = { explanations: { items: { a: 'stored a' } } };
-    expect(balanceOf(imported, stored).lessons).toEqual({ added: 0, kept: 1, explanationsAdded: 2 });
+  test('lessons count an unchanged stored lesson as kept, apart from explanations and updatedAt, with its added explanations', () => {
+    const imported = doc('lessons', {
+      title: 'Lesson 1',
+      items: [{ id: 'a', en: 'wake up' }],
+      explanations: { items: { a: 'imported a', b: 'imported b' }, exercises: { e: 'imported e' } },
+      updatedAt: SERVER_TIME,
+    });
+    const stored = { title: 'Lesson 1', items: [{ id: 'a', en: 'wake up' }], explanations: { items: { a: 'stored a' } }, updatedAt: STORED_TIME };
+    expect(balanceOf(imported, stored).lessons).toEqual({ added: 0, kept: 1, keptDiffers: 0, explanationsAdded: 2 });
+  });
+
+  test('lessons do not count a stored lesson whose only difference is an explanation as keptDiffers', () => {
+    const imported = doc('lessons', { title: 'Lesson 1', explanations: { items: { a: 'imported a' } }, updatedAt: SERVER_TIME });
+    const stored = { title: 'Lesson 1', explanations: { items: { a: 'stored a' } }, updatedAt: STORED_TIME };
+    expect(balanceOf(imported, stored).lessons).toEqual({ added: 0, kept: 1, keptDiffers: 0, explanationsAdded: 0 });
+  });
+
+  test.each([
+    ['a changed title', { title: 'Lesson 1, fixed', items: [{ id: 'a', en: 'wake up' }] }],
+    ['a changed item field', { title: 'Lesson 1', items: [{ id: 'a', en: 'get up' }] }],
+  ])('lessons count a stored lesson with %s as keptDiffers', (_case, content) => {
+    const imported = doc('lessons', { ...content, updatedAt: SERVER_TIME });
+    const stored = { title: 'Lesson 1', items: [{ id: 'a', en: 'wake up' }], updatedAt: STORED_TIME };
+    expect(balanceOf(imported, stored).lessons).toEqual({ added: 0, kept: 0, keptDiffers: 1, explanationsAdded: 0 });
+    expect(mergeDoc(imported, stored).data).toBe(stored);
   });
 
   test('the balance holds only counts', () => {

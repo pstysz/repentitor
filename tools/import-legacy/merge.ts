@@ -10,7 +10,7 @@ type Json = Record<string, unknown>;
 type Counts = { added: number; replaced: number; keptDiffers: number; same: number; storedOnly: number };
 
 export type MergeBalance = {
-  readonly lessons: { added: number; kept: number; explanationsAdded: number };
+  readonly lessons: { added: number; kept: number; keptDiffers: number; explanationsAdded: number };
   readonly progress: Counts;
   readonly reviewLog: Counts;
   readonly stats: Counts;
@@ -68,7 +68,7 @@ export const mergeDoc = (doc: ImportDoc, stored: Json | undefined): ImportDoc =>
 const counts = (): Counts => ({ added: 0, replaced: 0, keptDiffers: 0, same: 0, storedOnly: 0 });
 
 export const emptyBalance = (): MergeBalance => ({
-  lessons: { added: 0, kept: 0, explanationsAdded: 0 },
+  lessons: { added: 0, kept: 0, keptDiffers: 0, explanationsAdded: 0 },
   progress: counts(),
   reviewLog: counts(),
   stats: counts(),
@@ -79,6 +79,8 @@ const MAPS: Readonly<Record<Exclude<Collection, 'lessons'>, readonly string[]>> 
   reviewLog: ['r'],
   stats: ['days'],
 };
+
+const lessonContent = ({ explanations: _explanations, updatedAt: _updatedAt, ...content }: Json): Json => content;
 
 const groupOf = (stored: Json, imported: Json, merged: Json, key: string): keyof Counts => {
   if (!Object.hasOwn(stored, key)) return 'added';
@@ -93,7 +95,8 @@ export const addBalance = (balance: MergeBalance, doc: ImportDoc, stored: Json |
       balance.lessons.added++;
       return;
     }
-    balance.lessons.kept++;
+    if (isDeepStrictEqual(lessonContent(stored), lessonContent(doc.data))) balance.lessons.kept++;
+    else balance.lessons.keptDiffers++;
     balance.lessons.explanationsAdded += explanationCount(mapOf(merged.data.explanations)) - explanationCount(mapOf(stored.explanations));
     return;
   }

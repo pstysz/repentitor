@@ -326,7 +326,7 @@ Input:
 Dry run:
 - A dry run maps the whole export and writes nothing.
 - It reports the counts per collection, the dropped entries, the dropped hard flags and the failures by kind.
-- It reads the stored documents and reports the merge balance per collection: `added`, `replaced`, `keptDiffers`, `same` and `storedOnly`, and for lessons `added`, `kept` and `explanationsAdded`.
+- It reads the stored documents and reports the merge balance per collection: `added`, `replaced`, `keptDiffers`, `same` and `storedOnly`, and for lessons `added`, `kept`, `keptDiffers` and `explanationsAdded`.
 - It counts the dropped `own:` entries apart from the drops of step 10 of [Before cutover](../migration.md#before-cutover).
 
 Repeated run:

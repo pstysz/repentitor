@@ -32,7 +32,7 @@ const learnerDocs = async (uid: string): Promise<Record<string, Record<string, u
 const none = { added: 0, replaced: 0, keptDiffers: 0, same: 0, storedOnly: 0 };
 
 const firstRunBalance = {
-  lessons: { added: 2, kept: 0, explanationsAdded: 0 },
+  lessons: { added: 2, kept: 0, keptDiffers: 0, explanationsAdded: 0 },
   progress: { ...none, added: 6 },
   reviewLog: { ...none, added: 10 },
   stats: { ...none, added: 5 },
@@ -52,7 +52,7 @@ describe('legacy import on the emulator', () => {
     expect(first.report.failures).toEqual({});
     expect(first.report.merge).toEqual(firstRunBalance);
     expect(second.report.merge).toEqual({
-      lessons: { added: 0, kept: 2, explanationsAdded: 0 },
+      lessons: { added: 0, kept: 2, keptDiffers: 0, explanationsAdded: 0 },
       progress: { ...none, same: 6 },
       reviewLog: { ...none, same: 10 },
       stats: { ...none, same: 5 },
