@@ -9,7 +9,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 
 1. `git status --porcelain` prints nothing. Uncommitted work gets a commit first, as in [Commits](#commits).
 2. `HEAD` is the reviewed head of the [record](#record) and no finding is open. Otherwise follow [Review](#review).
-3. Write the description to a file. It follows the `commit-changes` skill.
+3. Write the description to the file `pr-body.md` in the worktree's gitignored `.superpowers` folder. It follows the `commit-changes` skill.
 4. `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < <file>` passes. `<cfg>` is the config the git hooks pick: `private/gitleaks.toml` of the main checkout when it exists, else `.gitleaks.toml`.
 5. `git push origin <branch>`. Every later push of the branch takes the same form. The sandbox cannot write the upstream to the git config, so `-u` fails.
 6. `gh pr create --head <branch> --title "<title>" --body-file <file>`.
@@ -21,7 +21,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 - The main session commits branch work without asking. This covers the work, review fixes and fixes after a failed check. The text follows `commit-changes`.
 - The owner approves two things: opening the PR and the merge.
 - When a PR exists, a commit is pushed after its verify round, without asking. See [Review](#review).
-- When a commit makes the PR title or description wrong, the report of `task-end-report` is printed again with the new texts before the merge question.
+- When a commit makes the PR title or description wrong, update the description file of step 3 and the title in the [record](#record). Step 4 of [Steps](#steps) passes on the file. After the push of that commit, run `gh pr edit <N> --title "<title>" --body-file <file>`. Then the report of `task-end-report` is printed again with the new texts before the merge question.
 
 ## Rebase
 
@@ -82,7 +82,7 @@ In a verify round, an unresolved `fix` finding stays `fix`. Any other finding on
 
 ## Record
 
-The file `review.md` in the worktree's gitignored `.superpowers` folder is the record. It holds the reviewed head and each round with its two SHAs and its reviewers. Each finding has one line: source, verdict, reason and state. The judge's lines are copied as written. Owner answers go there too. A PR comment repeats the record at step 7 and at each later push. Without the file, the record in the last PR comment counts. Without both, no commit counts as reviewed.
+The file `review.md` in the worktree's gitignored `.superpowers` folder is the record. It holds the PR title, the reviewed head and each round with its two SHAs and its reviewers. Each finding has one line: source, verdict, reason and state. The judge's lines are copied as written. Owner answers go there too. A PR comment repeats the record at step 7 and at each later push. Without the file, the record in the last PR comment counts. Without both, no commit counts as reviewed.
 
 ## Reviewer brief
 

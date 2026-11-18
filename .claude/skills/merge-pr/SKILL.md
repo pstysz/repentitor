@@ -13,8 +13,9 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 
 1. `git fetch origin`. `git status --porcelain` prints nothing and no finding is open.
 2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head of the [record](../open-pr/SKILL.md#record) print one SHA.
-3. Otherwise the merge waits. Local work gets a commit, the verify round of [Review](../open-pr/SKILL.md#review), the owner questions and a push. Then this section runs again.
-4. A pushed commit that the worktree lacks, or a conflict with `main`, stops this skill and is an owner question.
+3. `gh pr view <N> --json title,body` prints the title of the record and the text of the description file of [open-pr](../open-pr/SKILL.md#steps) step 3. Trailing whitespace does not count. Otherwise the merge waits. The PR text is updated as in the [Commits](../open-pr/SKILL.md#commits) of `open-pr` and the merge question repeats. Without the file, this skill stops and is an owner question.
+4. When step 1 or 2 fails, the merge waits. Local work gets a commit, the verify round of [Review](../open-pr/SKILL.md#review), the owner questions and a push. Then this section runs again.
+5. A pushed commit that the worktree lacks, or a conflict with `main`, stops this skill and is an owner question.
 
 ## Merge
 
