@@ -194,17 +194,16 @@ describe('toItems', () => {
     expect(items.map((item) => item.source).filter((source) => source.startsWith('run '))).toEqual(['run 1 attempt 1']);
   });
 
-  it('removes the timestamp of each log line', () => {
+  it('keeps only the text of each log line', () => {
     const log = [
       'build\tRun npm ci\t2026-11-18T10:05:07.1234567Z npm warn x',
       'build\tRun npm ci\t2026-11-18T10:05:08.7654321Z',
       'build\tRun npm ci\tno timestamp',
+      'no tabs',
     ].join('\n');
     const items = toItems(data({ runLogs: [{ id: 1, attempt: 1, workflowName: 'CI', log }] }));
 
-    expect(items.find((item) => item.source === 'run 1 attempt 1')?.text).toBe(
-      'build\tRun npm ci\tnpm warn x\nbuild\tRun npm ci\t\nbuild\tRun npm ci\tno timestamp',
-    );
+    expect(items.find((item) => item.source === 'run 1 attempt 1')?.text).toBe('npm warn x\n\nno timestamp\nno tabs');
   });
 });
 
@@ -273,6 +272,15 @@ describe('scanItems', () => {
 
     expect(scanItems(glob, config, root)).toEqual([]);
     expect(scanItems(personal, config, root)).toEqual(['personal-email personal line 1']);
+  });
+
+  itGitleaks('the repository config ignores the runner commit line of the secrets job', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const config = join(root, '.gitleaks.toml');
+    const log = 'secrets\tSet up job\t2026-11-18T10:05:07.1234567Z Commit: 9f3c2a7d5e1b48a06c7d9e2f4b8a1c3d5e7f9a0b';
+    const items = toItems(data({ runLogs: [{ id: 1, attempt: 1, workflowName: 'CI', log }] }));
+
+    expect(scanItems(items, config, root)).toEqual([]);
   });
 });
 

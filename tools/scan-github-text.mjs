@@ -67,8 +67,8 @@ function editPageItems(editPages) {
  * @param {string} log
  * @returns {string}
  */
-function stripTimestamps(log) {
-  return log.replace(/^([^\t\n]*\t[^\t\n]*\t)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z(?: |$)/gm, '$1');
+function logText(log) {
+  return log.replace(/^[^\t\n]*\t[^\t\n]*\t(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z(?: |$))?/gm, '');
 }
 
 /**
@@ -95,7 +95,7 @@ export function toItems(data) {
     ...data.commits.map((commit) => ({ source: `commit ${commit.sha}`, text: commit.message })),
     ...data.runLogs
       .filter((run) => run.workflowName !== 'Dependabot Updates')
-      .map((run) => ({ source: `run ${run.id} attempt ${run.attempt}`, text: stripTimestamps(run.log) })),
+      .map((run) => ({ source: `run ${run.id} attempt ${run.attempt}`, text: logText(run.log) })),
   ];
 }
 
