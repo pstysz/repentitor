@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { toItems } from './scan-github-text.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { scanItems, toItems } from './scan-github-text.mjs';
+
+const skipGitleaks = spawnSync('gitleaks', ['version']).status !== 0 && !process.env.CI;
+const itGitleaks = it.skipIf(skipGitleaks);
 
 /**
  * @param {object} [overrides]
@@ -163,5 +170,49 @@ describe('toItems', () => {
     expect(byUrl['https://github.com/o/r/issues/1']).toBe('Title\n');
     expect(byUrl['https://github.com/o/r/milestone/1']).toBe('Stage 1\n');
     expect(byUrl['https://github.com/o/r/issues/1 edit 2026-11-18T10:00:00Z']).toBe('');
+  });
+});
+
+describe('scanItems', () => {
+  /** @type {string[]} */
+  const dirs = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** @returns {{ config: string, dir: string }} */
+  function canaryConfig() {
+    const dir = mkdtempSync(join(tmpdir(), 'scan-config-'));
+    dirs.push(dir);
+    const config = join(dir, 'gitleaks.toml');
+    writeFileSync(config, "[[rules]]\nid = 'canary'\nregex = '''canary-[0-9]{4}'''\n");
+    return { config, dir };
+  }
+
+  itGitleaks('reports each finding with the source of its item', () => {
+    const { config, dir } = canaryConfig();
+    const items = [
+      { source: 'a', text: 'x canary-1234' },
+      { source: 'b', text: 'clean' },
+      { source: 'c', text: 'first\nsecond canary-5678' },
+    ];
+
+    expect(scanItems(items, config, dir).sort()).toEqual(['canary a line 1', 'canary c line 2']);
+  });
+
+  itGitleaks('reports nothing for clean items', () => {
+    const { config, dir } = canaryConfig();
+
+    expect(scanItems([{ source: 'a', text: 'clean' }], config, dir)).toEqual([]);
+  });
+
+  itGitleaks('removes its temp folder', () => {
+    const { config, dir } = canaryConfig();
+    const before = readdirSync(tmpdir()).sort();
+
+    scanItems([{ source: 'a', text: 'x canary-1234' }], config, dir);
+
+    expect(readdirSync(tmpdir()).sort()).toEqual(before);
   });
 });

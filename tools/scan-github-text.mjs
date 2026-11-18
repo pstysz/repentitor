@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join as joinPath } from 'node:path';
+
 /**
  * @typedef {{ source: string, text: string }} Item
  * @typedef {{ totalCount: number, nodes: { editedAt: string, diff: string | null }[] }} Edits
@@ -81,4 +86,47 @@ export function toItems(data) {
     ...data.commits.map((commit) => ({ source: `commit ${commit.sha}`, text: commit.message })),
     ...data.runLogs.map((run) => ({ source: `run ${run.id}`, text: run.log })),
   ];
+}
+
+/**
+ * Scans each item with gitleaks and names the item of every finding.
+ * @param {Item[]} items
+ * @param {string} config
+ * @param {string} cwd
+ * @returns {string[]} one `<RuleID> <source> line <StartLine>` per finding
+ */
+export function scanItems(items, config, cwd) {
+  const dir = mkdtempSync(joinPath(tmpdir(), 'scan-github-text-'));
+  const report = `${dir}.json`;
+  try {
+    for (const [i, item] of items.entries()) writeFileSync(joinPath(dir, `${i}.txt`), item.text);
+    execFileSync(
+      'gitleaks',
+      [
+        'dir',
+        dir,
+        '--config',
+        config,
+        '--report-format',
+        'json',
+        '--report-path',
+        report,
+        '--redact',
+        '--no-banner',
+        '--ignore-gitleaks-allow',
+        '--exit-code',
+        '0',
+      ],
+      { cwd, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    /** @type {{ RuleID: string, File: string, StartLine: number }[]} */
+    const findings = JSON.parse(readFileSync(report, 'utf8'));
+    return findings.map((finding) => {
+      const item = /** @type {Item} */ (items[Number.parseInt(basename(finding.File), 10)]);
+      return `${finding.RuleID} ${item.source} line ${finding.StartLine}`;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(report, { force: true });
+  }
 }
