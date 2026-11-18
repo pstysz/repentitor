@@ -51,6 +51,8 @@ Read a file when the task touches its subject.
 ## Main session
 - The skills in `.claude/skills/` hold the workflow steps: `start-issue`, `task-end-report`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
 - Merge gate: a PR merges only on the owner's approval and under the conditions of `merge-pr`.
+- The main session commits branch work in a worktree without asking. The owner approves opening the PR and the merge.
+- The judge of `open-pr` gives the verdict on each review finding. The main session never rejects one.
 - Never give implementation work to a fork subagent.
 - Only the main session reads or writes the gitignored `private/` folder.
 - Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.
