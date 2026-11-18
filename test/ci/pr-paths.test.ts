@@ -22,7 +22,7 @@ describe('the PR path check', () => {
     expect(result.output).toContain('app/main.ts');
   });
 
-  it.each(['seed/lessons/x.json', 'sync/PROMPT.md', 'firestore.rules', 'firestore.indexes.json', 'firebase.json'])(
+  it.each(['seed/lessons/x.json', 'sync/PROMPT.md', 'legacy/index.html', 'firestore.rules', 'firestore.indexes.json', 'firebase.json'])(
     'rejects %s mixed with a harness path',
     (path) => {
       const result = check(['.claude/settings.json', path]);
@@ -43,6 +43,7 @@ describe('the PR path check', () => {
         'functions/index.ts',
         'seed/lessons/x.json',
         'sync/PROMPT.md',
+        'legacy/index.html',
         'firestore.rules',
         'firestore.indexes.json',
         'firebase.json',
@@ -62,9 +63,12 @@ describe('the PR path check', () => {
     expect(check(['docs/packages/x.md', 'my.claude/x', 'x.githooks/y', 'packages/core/src/a.ts']).code).toBe(0);
   });
 
-  it.each(['docs/firebase.json', 'firebase.json.bak', 'functions-old/x.ts', 'seeds/x'])('accepts the near miss %s with a harness path', (path) => {
-    expect(check(['.claude/settings.json', path]).code).toBe(0);
-  });
+  it.each(['docs/firebase.json', 'firebase.json.bak', 'functions-old/x.ts', 'seeds/x', 'legacy-old/x'])(
+    'accepts the near miss %s with a harness path',
+    (path) => {
+      expect(check(['.claude/settings.json', path]).code).toBe(0);
+    },
+  );
 
   it('accepts empty input', () => {
     expect(check([]).code).toBe(0);

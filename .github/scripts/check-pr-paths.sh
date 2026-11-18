@@ -3,7 +3,7 @@ set -euo pipefail
 
 paths=$(cat)
 harness=$(grep -E '^\.(claude|githooks)/' <<<"$paths" || true)
-product=$(grep -E '^((packages|app|functions|seed|sync)/|(firestore\.rules|firestore\.indexes\.json|firebase\.json)$)' <<<"$paths" || true)
+product=$(grep -E '^((packages|app|functions|seed|sync|legacy)/|(firestore\.rules|firestore\.indexes\.json|firebase\.json)$)' <<<"$paths" || true)
 
 if [[ -n "$harness" && -n "$product" ]]; then
   {

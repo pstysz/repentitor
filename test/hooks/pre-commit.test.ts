@@ -31,7 +31,7 @@ describe('pre-commit hook', { timeout: 20_000 }, () => {
     ['.env', 'staged env file: .env'],
     ['.env.local', 'staged env file: .env.local'],
     ['.envrc', 'staged env file: .envrc'],
-    ['app/index.html', 'app/index.html is the legacy app'],
+    ['legacy/index.html', 'legacy/index.html is the legacy app'],
   ])('blocks a staged %s', async (path, message) => {
     await repo.stage(path);
     const result = await repo.git('commit', '-m', 'chore: add file');
@@ -42,6 +42,12 @@ describe('pre-commit hook', { timeout: 20_000 }, () => {
   itGitleaks('allows a staged .env.example', async () => {
     await repo.stage('.env.example');
     const result = await repo.git('commit', '-m', 'chore: add example');
+    expect(result.code).toBe(0);
+  });
+
+  itGitleaks('allows a staged app/index.html', async () => {
+    await repo.stage('app/index.html');
+    const result = await repo.git('commit', '-m', 'chore: add app entry');
     expect(result.code).toBe(0);
   });
 
