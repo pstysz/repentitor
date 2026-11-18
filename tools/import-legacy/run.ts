@@ -49,9 +49,9 @@ export const runImport = async (
     scheduler: await createScheduler(),
     serverTime: FieldValue.serverTimestamp(),
   });
-  if (input.dryRun || Object.keys(report.failures).length > 0) return { report, written: 0 };
+  if (Object.keys(report.failures).length > 0) return { report, written: 0 };
   const merged = withFailures(report, await mergeFailures(db, docs));
-  if (Object.keys(merged.failures).length > 0) return { report: merged, written: 0 };
+  if (input.dryRun || Object.keys(merged.failures).length > 0) return { report: merged, written: 0 };
   for (const doc of docs) await writeMerged(db, doc);
   return { report, written: docs.length };
 };

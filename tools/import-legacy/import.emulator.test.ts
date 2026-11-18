@@ -101,6 +101,17 @@ describe('legacy import on the emulator', () => {
     expect(Object.keys(await learnerDocs(uid))).toEqual([statsPath]);
   });
 
+  test('a dry run reports a merged document outside its store schema and writes nothing', async () => {
+    const uid = 'import-merge-failure-dry-run';
+    const statsPath = `${learnerPath(uid)}/stats/2026-10`;
+    await seedAccount(uid);
+    await db.doc(statsPath).set({ schemaVersion: 1, stray: true });
+    const { report, written } = await runImport(db, { uid, data: fixture, dryRun: true });
+    expect(report.failures).toEqual({ 'stats: unrecognized_keys': 1 });
+    expect(written).toBe(0);
+    expect(await learnerDocs(uid)).toEqual({ [statsPath]: { schemaVersion: 1, stray: true } });
+  });
+
   test('a dry run writes nothing', async () => {
     const uid = 'import-dry-run';
     await seedAccount(uid);
