@@ -31,8 +31,8 @@ Otherwise every seeded hash of step 8 of [Before cutover](../migration.md#before
 1. The operator calls `documents.get` for the Doc in the Google APIs Explorer and saves the JSON body to `private/spike/`.
    The operator takes it right after a legacy sync run, with no Doc edit since, and saves a legacy backup at the same time.
 2. At the same moment the operator saves the Doc as the legacy job read it, as text from the Drive connector of the legacy app.
-   If that text cannot be saved, the operator saves the Drive `files.export` output as `text/markdown` and as `text/plain` instead.
-   The text whose hashes match the backup is the reference text.
+   The operator also saves the Drive `files.export` output as `text/markdown` and as `text/plain`.
+   The first of these three texts whose hashes match the backup is the reference text.
 3. The main session records the element inventory of the export in the implementation issue: element types and counts, no text.
 4. The flatten is built from that inventory.
 
@@ -44,8 +44,8 @@ Otherwise every seeded hash of step 8 of [Before cutover](../migration.md#before
 
 ### Hash oracle
 
-- The CLI first runs `splitSections` and `hashSection` on the reference text. Its hashes must equal the `sync.sections` entries of the legacy backup of the same moment.
-  A difference there means the reference text is not what the legacy job hashed. The step is repeated before the flatten is judged.
+- The CLI first runs `splitSections` and `hashSection` on each of the three saved texts. It compares the hashes with the `sync.sections` entries of the legacy backup of the same moment.
+- If no text matches, the oracle has no reference text. That is a recorded finding for the read path, and the flatten is then checked against the hashes alone.
 - The CLI then runs flatten, `splitSections` and `hashSection` on the real export and compares each hash with the backup.
 - No Doc edit lies between the legacy sync and the export, so every section must match.
 - A mismatch is a flatten defect. The CLI diffs the flattened section with the same section of the reference text, and the flatten is fixed until it matches.
@@ -78,7 +78,7 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
 - Measured on 2026-11-18, zod emits on `lessonShape` 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
 - So the conversion maps `oneOf` to `anyOf` and removes the rejected keywords. A unit test asserts that none remains.
-- The removed rules stay in `lessonSchema`, which parses every response. Examples: `options` with at least 2 entries, `order` above 0, the `cloze` or `wrong` rule.
+- `lessonSchema` parses every response. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
 - Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. The unit test asserts both counts, so a schema change that passes a limit fails in CI.
 - Patterns may not use backreferences, lookaround or word boundaries. The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.
 - A schema failure is recorded with the zod issue paths.
@@ -117,11 +117,12 @@ The report gives lesson sections and homework sections apart, because homework a
 
 ## Cache and Batch
 
-- The full run caches the prompt and profile prefix.
+- The full run caches the prompt and profile prefix with the 5-minute cache write.
+  The sections of one run start well within 5 minutes, and a single scheduled section gains nothing from the 1-hour write.
 - Its cost without cache follows from the same token counts at the base input price. A second uncached run adds no information.
 - The report gives the cost of two production shapes, at the [first import size and the sync check schedule](../parameters.md#project-limits).
   - A first import reads the cache from its second section on.
-  - One changed section on the scheduled check finds the cache cold, so it pays the write price and reads nothing.
+  - One changed section on the scheduled check finds the cache cold, so it pays the 5-minute write price and reads nothing.
 - A cache read count of 0 on the full run means the prefix is below the model's minimum. The report records it.
 - The Batch run sends the same requests through Message Batches, with the same cache breakpoint, as a scheduled sync would.
   Cache hits in a batch are best effort, so the report gives the cache tokens apart from the Batch discount.
@@ -166,7 +167,8 @@ The CLI reads `stop_reason` before it parses any content.
 
 A learner who stops training still pays for each changed section while the tutor keeps editing.
 
-- Saving per paused learner and month: the changed sections a month of the [typical learner](../adr/0008-claude-api-cost-guards.md#capacity) times the section cost of the full run.
+- Saving per paused learner and month: the changed sections a month of the "Typical learner, model cost" row of [Measured sizes](../parameters.md#measured-sizes), times the cost of one changed section.
+  That cost is the section cost of the Previous run, priced with a cold 5-minute cache write on its prefix.
 - The proposed number of inactive days lies above the longest gap between training days in the legacy data, rounded up to whole weeks.
   The legacy data holds the stored `days` and the answer dates per entry.
 - The report gives the monthly saving at the learner counts of [Cost at scale](../parameters.md#cost-at-scale) for each 10% of inactive learners. The share is a labelled sensitivity check.
@@ -193,7 +195,7 @@ Unit tests prove the mechanisms behind the [exit criteria of the Pipeline spike 
 - A stubbed response with `stop_reason` `max_tokens` yields the `truncated` class.
 - A stubbed response that breaks `lessonSchema` yields the `schema` class with its paths.
 - The ledger refuses a call whose reservation passes the ceiling, and the settled cost replaces the reservation.
-- The cost arithmetic matches a hand-computed case for input, output, cache write and cache read tokens, with and without the Batch discount.
+- The cost arithmetic matches a hand-computed case for input, output, 5-minute cache write and cache read tokens, with and without the Batch discount.
 - The price reader returns every Claude row of [Prices](../parameters.md#prices).
 
 The real-data runs are evidence for the stage close, not CI tests:
