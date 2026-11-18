@@ -55,6 +55,7 @@ Read a file when the task touches its subject.
 - Only the main session reads or writes the gitignored `private/` folder.
 - Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.
 - Branches: `<type>/<issue>-<slug>`, or `<type>/<slug>` for a PR without an issue.
+- Every "Depends on" item of a new or edited issue also gets a native "blocked by" link.
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
 - A finding outside the stage's spec does not change the stage. It becomes an issue only when it is actionable and no document covers it.
 - A review finding that touches a decision of the owner is a question for the owner, never a fix.

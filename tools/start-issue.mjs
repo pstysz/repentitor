@@ -26,6 +26,15 @@ export function claimProblem(issue, login) {
 }
 
 /**
+ * @param {{ state: string, html_url: string }[]} blockers
+ * @returns {string | null}
+ */
+export function blockerProblem(blockers) {
+  const open = blockers.filter((blocker) => blocker.state === 'open');
+  return open.length > 0 ? `blocked by open ${open.map((blocker) => blocker.html_url).join(', ')}` : null;
+}
+
+/**
  * @param {{ projects: { number: number, id: string, title: string }[] }} list
  * @param {string} title
  * @returns {{ number: number, id: string }}
@@ -133,6 +142,8 @@ function main(argv) {
   const state = readJson(['gh', 'issue', 'view', String(issue), '--json', 'state,assignees,url,projectItems']);
   const problem = claimProblem(state, read(['gh', 'api', 'user', '--jq', '.login']));
   if (problem) throw new Error(`${state.url}: ${problem}`);
+  const blockers = blockerProblem(readJson(['gh', 'api', `repos/${repo.nameWithOwner}/issues/${issue}/dependencies/blocked_by?per_page=100`]));
+  if (blockers) throw new Error(`${state.url}: ${blockers}`);
   write(dryRun, ['git', 'fetch', 'origin']);
   write(dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
   write(dryRun, ['npm', 'ci'], path);

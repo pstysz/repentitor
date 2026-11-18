@@ -7,7 +7,7 @@ description: Use when work on an issue starts. Checks dependencies, creates the 
 
 ## Steps
 
-1. Check that every item under "Depends on" in the issue is closed. Stop if one is open.
+1. The script of step 2 refuses an issue with an open native "blocked by" link and names the blocker.
 2. From the main checkout run `node tools/start-issue.mjs <type>/<issue>-<slug>`. Add `--dry-run` first when unsure. The run without `--dry-run` uses `dangerouslyDisableSandbox: true`, because `git worktree add` fails inside the sandbox.
 3. The script fetches `origin`, creates the worktree from `origin/main` under the worktrees folder of `.claude/` and runs `npm ci`.
 4. The script assigns the issue and sets its board Status to In Progress.
