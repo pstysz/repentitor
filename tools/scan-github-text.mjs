@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join as joinPath } from 'node:path';
+import { basename, join as joinPath, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * @typedef {{ source: string, text: string }} Item
@@ -129,4 +130,136 @@ export function scanItems(items, config, cwd) {
     rmSync(dir, { recursive: true, force: true });
     rmSync(report, { force: true });
   }
+}
+
+const MAX_BUFFER = 1024 ** 3;
+const MAX_RUNS = 1000;
+
+const EDITS = 'userContentEdits(first: 100) { totalCount nodes { editedAt diff } }';
+const QUERY = (/** @type {'issues' | 'pullRequests'} */ kind) => `
+query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    ${kind}(first: 40, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number
+        url
+        ${EDITS}
+        comments(first: 100) { totalCount nodes { url ${EDITS} } }
+      }
+    }
+  }
+}`;
+
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {{ cwd?: string }} [opts]
+ * @returns {string}
+ */
+export function run(cmd, args, opts) {
+  try {
+    return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: MAX_BUFFER, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+  } catch (error) {
+    const detail = String(/** @type {{ stderr?: unknown }} */ (error).stderr ?? '').trim() || String(error);
+    throw new Error(`${cmd} ${args.join(' ')} failed: ${detail}`, { cause: error });
+  }
+}
+
+/**
+ * @param {string} cwd
+ * @returns {string}
+ */
+export function privateConfigPath(cwd) {
+  const commonDir = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd }).trim();
+  return resolve(commonDir, '..', 'private', 'gitleaks.toml');
+}
+
+/**
+ * @param {string} repo
+ * @param {string} workDir
+ * @returns {GitHubData}
+ */
+function fetchData(repo, workDir) {
+  /**
+   * @param {string} path
+   * @returns {any[]}
+   */
+  const rest = (path) => JSON.parse(run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/${path}`])).flat();
+  const [owner, name] = /** @type {[string, string]} */ (repo.split('/'));
+  /**
+   * @param {'issues' | 'pullRequests'} kind
+   * @returns {any[]}
+   */
+  const editPages = (kind) =>
+    JSON.parse(run('gh', ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY(kind)}`, '-f', `owner=${owner}`, '-f', `name=${name}`]));
+
+  const pulls = rest('pulls?state=all&per_page=100');
+  const mirror = joinPath(workDir, 'mirror.git');
+  run('git', ['clone', '--mirror', '--quiet', `https://github.com/${repo}.git`, mirror]);
+  const log = run('git', ['--git-dir', mirror, 'log', '--all', '--format=%H%x00%B%x1e']);
+
+  const runs = JSON.parse(run('gh', ['run', 'list', '--repo', repo, '--limit', String(MAX_RUNS), '--json', 'databaseId']));
+  if (runs.length >= MAX_RUNS) throw new Error(`gh run list returned ${MAX_RUNS} runs, so older runs may be missing`);
+
+  return {
+    issues: rest('issues?state=all&per_page=100'),
+    pulls,
+    issueComments: rest('issues/comments?per_page=100'),
+    reviewComments: rest('pulls/comments?per_page=100'),
+    reviews: pulls.flatMap((pull) => rest(`pulls/${pull.number}/reviews?per_page=100`)),
+    commitComments: rest('comments?per_page=100'),
+    milestones: rest('milestones?state=all&per_page=100'),
+    labels: rest('labels?per_page=100'),
+    repo: JSON.parse(run('gh', ['api', `repos/${repo}`])),
+    renames: rest('issues/events?per_page=100').filter((event) => event.event === 'renamed'),
+    editPages: [...editPages('issues'), ...editPages('pullRequests')],
+    commits: log
+      .split('\x1e')
+      .filter((record) => record.includes('\0'))
+      .map((record) => {
+        const [sha = '', ...message] = record.split('\0');
+        return { sha: sha.trim(), message: message.join('\0') };
+      }),
+    runLogs: runs.map((/** @type {{ databaseId: number }} */ { databaseId }) => ({
+      id: databaseId,
+      log: run('gh', ['run', 'view', String(databaseId), '--log', '--repo', repo]),
+    })),
+  };
+}
+
+/** @returns {boolean} */
+function isMainModule() {
+  try {
+    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
+  if (process.argv.length !== 2) {
+    console.error('usage: node tools/scan-github-text.mjs');
+    process.exit(2);
+  }
+  /** @type {string | undefined} */
+  let workDir;
+  let code = 2;
+  try {
+    const root = run('git', ['rev-parse', '--show-toplevel']).trim();
+    const config = privateConfigPath(root);
+    if (!existsSync(config)) throw new Error(`private config not found: ${config}`);
+    const repo = JSON.parse(run('gh', ['repo', 'view', '--json', 'nameWithOwner'], { cwd: root })).nameWithOwner;
+    workDir = mkdtempSync(joinPath(tmpdir(), 'scan-github-text-'));
+    const items = toItems(fetchData(repo, workDir));
+    const findings = scanItems(items, config, root);
+    for (const finding of findings) console.error(finding);
+    console.log(`scanned ${items.length} items`);
+    code = findings.length > 0 ? 1 : 0;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+  } finally {
+    if (workDir) rmSync(workDir, { recursive: true, force: true });
+  }
+  process.exit(code);
 }

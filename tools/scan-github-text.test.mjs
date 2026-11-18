@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { scanItems, toItems } from './scan-github-text.mjs';
+import { privateConfigPath, run, scanItems, toItems } from './scan-github-text.mjs';
+
+const tool = fileURLToPath(new URL('./scan-github-text.mjs', import.meta.url));
 
 const skipGitleaks = spawnSync('gitleaks', ['version']).status !== 0 && !process.env.CI;
 const itGitleaks = it.skipIf(skipGitleaks);
@@ -201,6 +204,16 @@ describe('scanItems', () => {
     expect(scanItems(items, config, dir).sort()).toEqual(['canary a line 1', 'canary c line 2']);
   });
 
+  itGitleaks('maps the same secret in two items to each source', () => {
+    const { config, dir } = canaryConfig();
+    const items = [
+      { source: 'a', text: 'canary-1234' },
+      { source: 'b', text: 'canary-1234' },
+    ];
+
+    expect(scanItems(items, config, dir).sort()).toEqual(['canary a line 1', 'canary b line 1']);
+  });
+
   itGitleaks('reports nothing for clean items', () => {
     const { config, dir } = canaryConfig();
 
@@ -209,10 +222,57 @@ describe('scanItems', () => {
 
   itGitleaks('removes its temp folder', () => {
     const { config, dir } = canaryConfig();
-    const before = readdirSync(tmpdir()).sort();
+    const scanEntries = () =>
+      readdirSync(tmpdir())
+        .filter((entry) => entry.startsWith('scan-github-text-'))
+        .sort();
+    const before = scanEntries();
 
     scanItems([{ source: 'a', text: 'x canary-1234' }], config, dir);
 
-    expect(readdirSync(tmpdir()).sort()).toEqual(before);
+    expect(scanEntries()).toEqual(before);
+  });
+});
+
+describe('run', () => {
+  it('a failed command ends the run with its name', () => {
+    expect(() => run('node', ['-e', 'process.exit(3)'])).toThrow(/node/);
+  });
+});
+
+describe('private config and CLI', () => {
+  /** @type {string[]} */
+  const repos = [];
+
+  afterEach(() => {
+    for (const dir of repos.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** @returns {string} */
+  function tempRepo() {
+    const dir = mkdtempSync(join(tmpdir(), 'scan-repo-'));
+    repos.push(dir);
+    expect(spawnSync('git', ['init', '--quiet'], { cwd: dir }).status).toBe(0);
+    return dir;
+  }
+
+  it('privateConfigPath resolves private/gitleaks.toml next to the git common dir', () => {
+    const root = tempRepo();
+
+    expect(privateConfigPath(root)).toBe(join(realpathSync(root), 'private', 'gitleaks.toml'));
+  });
+
+  it('the CLI rejects an argument', () => {
+    const result = spawnSync('node', [tool, 'x'], { encoding: 'utf8' });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('usage');
+  });
+
+  it('the CLI stops when the private config is missing', () => {
+    const result = spawnSync('node', [tool], { cwd: tempRepo(), encoding: 'utf8' });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('private config not found');
   });
 });
