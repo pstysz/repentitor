@@ -76,7 +76,7 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 
 - Core converts `lessonShape` with zod 4 `z.toJSONSchema`. The CLI sends the result as `output_config.format`.
 - Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
-- On `lessonShape` at commit `c7ead8e`, zod emits 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
+- Measured on 2026-11-18, zod emits on `lessonShape` 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
 - So the conversion maps `oneOf` to `anyOf` and removes the rejected keywords. A unit test asserts that none remains.
 - The removed rules stay in `lessonSchema`, which parses every response. Examples: `options` with at least 2 entries, `order` above 0, the `cloze` or `wrong` rule.
 - Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. The unit test asserts both counts, so a schema change that passes a limit fails in CI.
