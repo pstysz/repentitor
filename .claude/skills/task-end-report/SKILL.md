@@ -17,12 +17,12 @@ The report is printed in the chat before every action question, in the owner's l
 Layout:
 
 - A `---` line separates the parts. Each part has a heading such as `## 1 · <name>`.
-- Inside a part, every item is a bullet. A blank line follows each bullet.
+- Inside parts 2 to 6, every item is a bullet. A blank line follows each bullet.
 - Labels such as Before, After, Defect and Reason are written in the owner's language.
 
 The parts, in this order:
 
-1. **What changes after the merge.** One bullet per area of the app, the data or the workflow, its name in bold. Under it, a `Before:` and an `After:` bullet. Each holds its text as a nested bullet. A blank line follows every bullet of this part.
+1. **What changes after the merge.** No bullets in this part. Each area of the app, the data or the workflow starts with its own line `**▸ <area>**`. A blank line, then a `Before:` line, then its text as a blockquote with one sentence per `>` line. A blank line, then an `After:` line and its blockquote the same way. A blank line before the next area.
 2. **Decisions.** One bullet per decision: the choice in bold, then its reason.
 3. **Gains and losses.** Three bullets: gain, loss, risk.
 4. **Review.** A first bullet with the rounds, the reviewed head and the open count. Then one bullet per group: fixed, dropped, open and closed. Dropped findings are grouped by reason. Each finding has a bold title and two nested bullets. The first says what was wrong, where and what breaks. The second gives the fix or the reason.
