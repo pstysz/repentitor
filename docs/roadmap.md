@@ -72,12 +72,10 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Rules for many learners and the `admin` claim, with emulator tests.
   - The trial import into the emulator, step 1 of [Before cutover](migration.md#before-cutover).
     The import script lives in `tools/import-legacy/`, because `.gitignore` ignores `tools/import/`.
-  - A JSON export script.
   - The onboarding batch of the [Data stage spec](specs/data.md#onboarding-and-consent).
   - A CI job on the Firestore emulator with Java and the emulator cache.
-  - `.claude/rules/data.md` for `firestore.rules`, `functions/**` and `tools/**`. It links to the stage spec.
 - Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
-  The trial import runs twice with the same result. The import accepts the export script's output.
+  The trial import runs twice with the same result. The import accepts the live legacy export, per step 5 of [Before cutover](migration.md#before-cutover).
   The lesson schema holds every schema change the "Pipeline spike" stage recorded.
 - Dependencies: the "Core logic" stage. It runs in parallel with the "Pipeline spike" stage and closes after it.
 

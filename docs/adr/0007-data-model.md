@@ -161,6 +161,7 @@ Month documents, the entry field `hard` and per-lesson progress replace the lega
 - So the client write layer enforces it, and its unit test covers it.
 - One answer writes one progress document and one review log document. No start reads the review log.
 - Day counters are `increment()` writes. `activeDays` grows with `arrayUnion()`.
+- The one-time legacy import sets progress, review log and day counters directly before the first answer, so a repeated run gives the same result.
 - Lessons, progress documents and word pages carry a server `updatedAt`. A removed lesson stays as a tombstone with `deletedAt`.
 - Progress documents, word pages, stats months, review log days and the summary carry `schemaVersion`, as lessons do.
 - A write must not lower `schemaVersion`. Rules require the new value to be at least the stored value.
