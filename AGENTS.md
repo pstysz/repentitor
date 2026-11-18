@@ -9,7 +9,7 @@ Read a file when the task touches its subject.
 - `docs/architecture.md`: target architecture and decisions. It is the source of truth.
 - `docs/roadmap.md`: the stages with their scope and exit criteria.
 - `docs/specs/`: the stage specs, named by subject. A new spec goes here, never in the default `superpowers` folder of a skill.
-- `docs/legacy-app.md`: features and data model of the current app. It is the port target.
+- `docs/legacy-app.md`: features and data model of the current app. It is a reference, not a copy target, per [Non-goals](docs/architecture.md#non-goals). The import of legacy progress is required.
 - `docs/migration.md`: cutover plan.
 - `docs/glossary.md`: project terms and the synonyms to avoid. Read it before writing any doc.
 - `docs/architecture.md#stack`: the only list of product technologies. Read it before adding a dependency. Agent and local tools are in [Tooling](#tooling).

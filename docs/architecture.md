@@ -26,7 +26,9 @@ The script never uses a key file.
 
 - Tutor accounts, tutor views and shared classes.
 - Payments, plans and subscriptions.
-- The legacy app's look. Its behaviour is the reference, and the visual design is new.
+- A 1:1 copy of the legacy app. Its features are a reference for similar behaviour, not a specification.
+  The new app may change legacy behaviour to fix or improve it. The visual design is new.
+  The import of legacy progress is required, per [migration.md](migration.md).
 
 ## Non-functional requirements
 

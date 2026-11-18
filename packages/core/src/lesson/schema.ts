@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ENTRY_ID, LESSON_ID } from '../entry/key.ts';
+import { isCalendarDate } from '../store/ids.ts';
 
 const source = z.enum(['tutor', 'homework', 'claude']);
 const strings = z.array(z.string());
@@ -118,15 +119,6 @@ const walkValues = (value: unknown, path: Problem['path']): Problem[] => {
     return Object.entries(value).flatMap(([key, entry]) => walkValues(entry, [...path, key]));
   }
   return [];
-};
-
-const isCalendarDate = (date: string): boolean => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (match === null) return false;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const parsed = new Date(0);
-  parsed.setUTCFullYear(year, month - 1, day);
-  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 };
 
 const idProblem = (lesson: Shape): string | null => {

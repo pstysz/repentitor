@@ -12,8 +12,11 @@ Vendor facts without a source here come from the sources of ADR 0007.
 - In the field table, the rows from `sources` to `reports` are subcollections of `learners/{uid}`.
 - Every other row of the field table is a full path from the database root.
 - The limit check reads `usage/{uid}` and `platform/usage`, per the [cost guard](claude-integration.md#cost-guard). A closed month moves to `months/{YYYY-MM}`.
-- The `docLinks` key is a hash of the Doc id, so a transaction finds the entry by Doc id.
+- The `docLinks` key is the lowercase hex SHA-256 of the Doc id, so a transaction finds the entry by Doc id.
 - The hash gives a fixed key, not secrecy. The raw id stays in the source document.
+- `packages/core/src/store/` holds the path builders and the document schemas.
+- Times set by a device are epoch milliseconds there.
+- Times set by the server, such as `updatedAt` and `createdAt`, keep their key there. The storage layer sets their type.
 
 ## Entry keys
 
@@ -38,16 +41,16 @@ Neither check needs a lookup read.
 
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
-| `accounts/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | functions remove a rejected push token |
-| `learners/{uid}` | profile: display name, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
+| `accounts/{uid}` | settings: `uiLanguage`, `timezone`, `reminders.on`, `reminders.time` and `reminders.days`. `pushTokens`, `consents` | `uiLanguage`, `timezone`, `reminders`, `pushTokens` | functions remove a rejected push token |
+| `learners/{uid}` | profile: `displayName`, `nativeLanguage`, `level`, `interests`, `levelSuggestion`, `openReports`, `reportSeq` | `displayName`, `nativeLanguage`, `level`, `interests`, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
 | `sources/{sourceId}` | Doc link, section hashes in `sections`, sync state, lease `{runId, at}` | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
 | `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
-| `stats/summary` | cache: `schemaVersion`, `at`, streak, last day, due and hard counts | all | last write wins. `schemaVersion` never drops |
+| `stats/summary` | cache: `schemaVersion`, `at`, `streak`, `lastDay`, `due` and `hard` counts | all | last write wins. `schemaVersion` never drops |
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
-| `reports/r{reportSeq}` | `key`, `lessonId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution` | all but `claudeVerdict` and `resolution` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses) |
+| `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution` | all but `claudeVerdict` and `resolution` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
@@ -61,6 +64,12 @@ Neither check needs a lookup read.
 
 The learner profile is the four profile fields of `learners/{uid}`: display name, native language, CEFR level and interests.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
+`uiLanguage` is optional. Without it the UI follows the browser, per [UI languages](../architecture.md#ui-languages).
+`uiLanguage` and `nativeLanguage` are language tags: a language with optional script and region subtags, such as `en`, `pl`, `pt-BR` and `zh-Hant`.
+`reminders.on` turns reminders on or off and keeps the chosen time and days.
+`reminders.days` holds ISO weekdays, 1 for Monday to 7 for Sunday.
+An own word `words.{id}` holds `native`, `en`, `example`, `note`, up to 3 `accept` variants and the creation time `at`.
+A lesson tombstone keeps its content and adds `deletedAt`.
 
 ## Read rules
 
@@ -103,6 +112,13 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 - That `getAfter()` read enforces the batch rule of [ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap).
 - The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
 - Offline batches apply in order, so a queued report over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
+
+### Report targets
+
+- A report on an item or an exercise holds `lessonId`, the lesson of its `key`.
+- A report on an own word holds `pageId`, the word page of the word, because the key does not name the page.
+- A report holds one of the two fields, never both.
+- A report filed without an answer, such as one from the lesson view, has `userAnswer` and `verdict` set to `null`. `snapshot` is `null` when the target is missing.
 
 ### Report statuses
 
@@ -186,6 +202,8 @@ Maps that no query filters are exempt from indexing.
 - The app stores the month of its last server read of stats with the watermarks.
 - A queued write into a stats month older than that stored month shows on another device after its next full read.
 - The watermark is the largest `updatedAt` of the last server read of that collection.
+- It keeps the stored server time. A number converted from it can lose precision and make an unchanged document come back at every start.
+- A cached document with a write the server has not confirmed has no server `updatedAt` yet. It never sets the watermark.
 - An unchanged collection costs one read and no document bytes.
 - Own writes come back once, because another device may have changed the same document.
 - The app stores the document count with the watermark. A cache with fewer documents triggers a full read.
