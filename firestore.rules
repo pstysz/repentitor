@@ -2,6 +2,83 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function createsOnly(fields, required) {
+      return request.resource.data.keys().hasOnly(fields) && request.resource.data.keys().hasAll(required);
+    }
+
+    function updatesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function versionOk() {
+      return request.resource.data.schemaVersion in [1]
+        && (resource == null || request.resource.data.schemaVersion >= resource.data.schemaVersion);
+    }
+
+    function stamped() {
+      return request.resource.data.updatedAt == request.time;
+    }
+
+    match /learners/{uid} {
+      match /progress/{lessonId} {
+        function fields() {
+          return ['items', 'exercises', 'schemaVersion', 'updatedAt'];
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(fields(), ['schemaVersion', 'updatedAt']) && versionOk() && stamped();
+        allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk() && stamped();
+      }
+
+      match /words/{pageId} {
+        function fields() {
+          return ['words', 'items', 'schemaVersion', 'updatedAt'];
+        }
+
+        function explanationsOk() {
+          let explanations = request.resource.data.get('explanations', {}).diff(resource.data.get('explanations', {}));
+          return explanations.addedKeys().size() == 0
+            && explanations.changedKeys().size() == 0
+            && explanations.removedKeys().intersection(request.resource.data.get('words', {}).keys().toSet()).size() == 0;
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(fields(), ['schemaVersion', 'updatedAt']) && versionOk() && stamped();
+        allow update: if signedInAs(uid) && updatesOnly(fields().concat(['explanations'])) && explanationsOk() && versionOk() && stamped();
+      }
+
+      match /stats/{docId} {
+        function fields() {
+          return docId == 'summary'
+            ? ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard']
+            : ['schemaVersion', 'activeDays', 'days'];
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(fields(), ['schemaVersion']) && versionOk();
+        allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk();
+      }
+
+      match /reviewLog/{day} {
+        function fields() {
+          return ['schemaVersion', 'r'];
+        }
+
+        function appendsOnly() {
+          let records = request.resource.data.r.diff(resource.data.r);
+          return records.changedKeys().size() == 0 && records.removedKeys().size() == 0;
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(fields(), fields()) && versionOk();
+        allow update: if signedInAs(uid) && updatesOnly(fields()) && appendsOnly() && versionOk();
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
