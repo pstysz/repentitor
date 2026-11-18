@@ -1,0 +1,22 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "progress", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "progress", "fieldPath": "exercises", "indexes": [] },
+    { "collectionGroup": "words", "fieldPath": "words", "indexes": [] },
+    { "collectionGroup": "words", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "words", "fieldPath": "explanations", "indexes": [] },
+    { "collectionGroup": "stats", "fieldPath": "days", "indexes": [] },
+    {
+      "collectionGroup": "stats",
+      "fieldPath": "activeDays",
+      "indexes": [{ "arrayConfig": "CONTAINS", "queryScope": "COLLECTION_GROUP" }]
+    },
+    { "collectionGroup": "reviewLog", "fieldPath": "r", "indexes": [] },
+    { "collectionGroup": "sources", "fieldPath": "sections", "indexes": [] },
+    { "collectionGroup": "lessons", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "lessons", "fieldPath": "grammar", "indexes": [] },
+    { "collectionGroup": "lessons", "fieldPath": "exercises", "indexes": [] },
+    { "collectionGroup": "lessons", "fieldPath": "explanations", "indexes": [] }
+  ]
+}

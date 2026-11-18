@@ -188,9 +188,10 @@ Maps that no query filters are exempt from indexing.
 
 - Deleting an own word removes its `words`, `items` and `explanations` entries with `deleteField()`.
 - Rules let the learner remove an `explanations` entry, never add or change one.
-- The removed `explanations` keys must be a subset of the removed `words` keys of the same write.
+- A removed `explanations` key must have no `words` entry after the write. So it goes with its word or after it.
 - A queued review from another device can recreate a state without its word.
 - The loader ignores such a state, and the next write to the page removes it.
+- That write also removes an `explanations` entry of the state.
 
 ## Delta loading
 
@@ -361,7 +362,7 @@ Emulator rule tests prove the [exit criteria of the Data stage](../roadmap.md#st
 - A report create with `createdAt` other than `request.time` is rejected.
 - A raise of `openReports` or `reportSeq` without a report create is rejected.
 - A learner write that lowers `openReports` is rejected.
-- A learner removal of an `explanations` entry without its `words` entry in the same write is rejected.
+- A learner removal of an `explanations` entry whose `words` entry stays is rejected.
 - A learner write to a function-only document or field is rejected.
 - A learner read of another account's documents is rejected.
 - The `admin` claim reads `platform/*` and `auditLog`. A learner read of them, except `platform/config`, is rejected.
