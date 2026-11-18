@@ -128,12 +128,12 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
   'Bash(* --rece*)': { match: ["git push --receive-pack='touch m' /tmp/r HEAD:x"], miss: ['git push -u origin fix/56-x'] },
   'Bash(* --exe*)': { match: ["git rebase --exec 'touch m' HEAD~2"], miss: ['git push -u origin fix/56-x'] },
   'Bash(git -c *)': {
-    match: ["git -c core.sshCommand='touch m' fetch ssh://h/r"],
+    match: ["git -c core.sshCommand='touch m' fetch ssh://h/r", `git -c ${hooksPath}=x commit`],
     miss: ['git config --list', 'git commit -m x'],
   },
-  'Bash(git * -c *)': {
+  'Bash(git -C * -c *)': {
     match: ["git -C /tmp/r -c core.sshCommand='touch m' fetch ssh://h/r"],
-    miss: ['git -C /tmp/r fetch origin'],
+    miss: ['git -C /tmp/r fetch origin', 'git show x | python3 -c y'],
   },
   'Bash(git *--config-env*)': {
     match: ['git --config-env=core.sshCommand=V fetch ssh://h/r'],
@@ -178,6 +178,8 @@ const unguardedCommands = [
   'gh api repos/o/r/pulls',
   'gh pr merge 5 --squash',
   'cat .claude/settings.json',
+  'git show x | python3 -c y',
+  'git switch -c x',
 ];
 
 const unguardedMainCheckoutPaths = ['.claude/worktrees/x/.claude/settings.json', '.claude/worktrees/x/.claude/hooks/a.mjs'];
