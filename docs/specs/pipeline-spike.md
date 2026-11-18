@@ -1,6 +1,6 @@
 # Stage spec: Pipeline spike
 
-Status: Draft. It holds the mechanisms of stage "Pipeline spike" in [roadmap.md](../roadmap.md#stage-2-pipeline-spike).
+Status: Approved. It holds the mechanisms of stage "Pipeline spike" in [roadmap.md](../roadmap.md#stage-2-pipeline-spike).
 
 [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md) and [ADR 0008](../adr/0008-claude-api-cost-guards.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
