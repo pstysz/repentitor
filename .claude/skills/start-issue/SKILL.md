@@ -11,7 +11,7 @@ The input is an issue number. The session runs in the main checkout.
 ## Steps
 
 1. Read the issue: `gh issue view <N> --json title,body,labels,milestone,comments`. Comments can add scope.
-2. Read the work in progress: `git worktree list` and `gh issue list --state open --assignee @me --json number,title,body`. Compare the "Owns" section of each with the "Owns" section of issue N. An overlap is an owner question that follows `ask-owner`. It recommends waiting.
+2. Read the work in progress: `git worktree list` and `gh issue list --state open --assignee @me --json number,title,body`. Compare the "Owns" section of each with the "Owns" section of issue N. An issue without an "Owns" section is compared by the paths its body names. An overlap is an owner question that follows `ask-owner`. It recommends waiting.
 3. Name the branch `<type>/<N>-<slug>`. The type is `feat` for a new capability, `fix` for a defect, `docs` for documents only and `chore` for harness and tools. The slug is 2 to 4 lower-case words from the title.
 4. Run `node tools/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`, because `git worktree add` fails inside the sandbox. Add `--dry-run` first when unsure.
 5. The script refuses the issue and names the cause when the issue is closed, another login holds it, an open native "blocked by" link exists, or a worktree, a local branch, an origin branch or the board status In Progress already carries it. A refusal goes to the owner as it is. Never work around it.

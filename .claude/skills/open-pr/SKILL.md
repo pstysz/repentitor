@@ -21,7 +21,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 - The main session commits branch work without asking. This covers the work, review fixes and fixes after a failed check. The text follows `commit-changes`.
 - The owner approves two things: opening the PR and the merge.
 - When a PR exists, a commit is pushed after its verify round, without asking. See [Review](#review).
-- When a commit makes the PR title or description wrong, the merge question shows the new text.
+- When a commit makes the PR title or description wrong, the report of `task-end-report` is printed again with the new texts before the merge question.
 
 ## Rebase
 

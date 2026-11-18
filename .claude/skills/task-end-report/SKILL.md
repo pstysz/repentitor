@@ -21,7 +21,7 @@ Each part has a `##` heading, in this order. Blank lines separate blocks, so eac
 3. **Gains and losses.** A table with the columns Gain, Loss, Risk.
 4. **Review.** A table with one row per finding: group (fixed, dropped, open, closed) and the one-line reason. Then the number of rounds and the reviewed head.
 5. **Out of scope.** One bullet per item and what follows from it.
-6. **Texts.** The exact PR title and description in a fenced block, as they will be published. The description becomes the commit body on `main`. When a PR exists, its link `<PR URL>/files`.
+6. **Texts.** The exact PR title and description in a fenced block, as they will be published. The description becomes the commit body on `main`. When a PR exists, its link `<PR URL>/files`. Then the verification evidence that the PR comment will hold.
 
 ## Question
 

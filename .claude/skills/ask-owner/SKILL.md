@@ -49,7 +49,7 @@ question: The database rules decide which fields of a document a learner may cha
   Today the rules file repeats these field lists by hand, next to the full field lists in core.
   #152 generates the rules from core. Which list says what a learner may write?
   It decides what happens when someone adds a field later. Until then #152 waits.
-header: Learner fields
+header: Field lists
 options:
   - label: Separate learner list (Recommended)
     description: Core lists the learner fields per document. A new field stays closed. Reason: a mistake breaks a feature loudly, never opens a write.
