@@ -71,6 +71,20 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 An own word `words.{id}` holds `native`, `en`, `example`, `note`, up to 3 `accept` variants and the creation time `at`.
 A lesson tombstone keeps its content and adds `deletedAt`.
 
+## Rule generation
+
+`firestore.rules` is generated. It is never edited by hand.
+The template `firestore.rules.tmpl` holds the rule logic. It holds no field name.
+Every field name in the rules comes from the schemas in `packages/core/src/store/`.
+A field reference such as `{{progress,words.updatedAt}}` names its documents and a field. Each named schema must have that field.
+Each field of the progress, words, stats and review log schemas has a writer tag: `learner` or `function`.
+A list such as `{{progress:learner}}` holds the learner fields of a document. `{{progress:required}}` holds its fields that are not optional.
+The accepted `schemaVersion` values come from `ACCEPTED_SCHEMA_VERSIONS` in core.
+`tools/generate-rules.mjs` fills the placeholders. `npm run rules:generate` writes `firestore.rules`.
+A field without a writer tag, a missing field, an unknown placeholder or an unused list stops the generation.
+`npm run rules:check` writes nothing. It fails when the committed `firestore.rules` differs from a fresh generation.
+`npm run check` runs it.
+
 ## Read rules
 
 - Rules let an account read `accounts/{uid}`, the `learners/{uid}` tree and `usage/{uid}` only when `request.auth.uid` equals `uid`, apart from the admin reads below.

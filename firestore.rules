@@ -1,3 +1,4 @@
+// Generated from firestore.rules.tmpl by `npm run rules:generate`. Do not edit.
 rules_version = '2';
 
 service cloud.firestore {
@@ -26,7 +27,7 @@ service cloud.firestore {
     match /learners/{uid} {
       match /progress/{lessonId} {
         function fields() {
-          return ['items', 'exercises', 'schemaVersion', 'updatedAt'];
+          return ['schemaVersion', 'updatedAt', 'items', 'exercises'];
         }
 
         allow read: if signedInAs(uid);
@@ -36,7 +37,7 @@ service cloud.firestore {
 
       match /words/{pageId} {
         function fields() {
-          return ['words', 'items', 'schemaVersion', 'updatedAt'];
+          return ['schemaVersion', 'updatedAt', 'words', 'items'];
         }
 
         function explanationsOk() {
@@ -59,8 +60,14 @@ service cloud.firestore {
             : ['schemaVersion', 'activeDays', 'days'];
         }
 
+        function required() {
+          return docId == 'summary'
+            ? ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard']
+            : ['schemaVersion'];
+        }
+
         allow read: if signedInAs(uid);
-        allow create: if signedInAs(uid) && createsOnly(fields(), ['schemaVersion']) && versionOk();
+        allow create: if signedInAs(uid) && createsOnly(fields(), required()) && versionOk();
         allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk();
       }
 
@@ -75,7 +82,7 @@ service cloud.firestore {
         }
 
         allow read: if signedInAs(uid);
-        allow create: if signedInAs(uid) && createsOnly(fields(), fields()) && versionOk();
+        allow create: if signedInAs(uid) && createsOnly(fields(), ['schemaVersion', 'r']) && versionOk();
         allow update: if signedInAs(uid) && updatesOnly(fields()) && appendsOnly() && versionOk();
       }
     }

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { ENTRY_ID } from '../entry/key.ts';
 import { entryStateSchema } from './entry.ts';
 import { epochMs, serverTime } from './ids.ts';
+import { SCHEMA_VERSION } from './version.ts';
+import { fn, learner } from './writer.ts';
 
 const wordId = z.string().regex(ENTRY_ID);
 
@@ -15,11 +17,11 @@ const word = z.strictObject({
 });
 
 export const wordPageSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  updatedAt: serverTime,
-  words: z.record(wordId, word).exactOptional(),
-  items: z.record(wordId, entryStateSchema).exactOptional(),
-  explanations: z.record(wordId, z.unknown()).exactOptional(),
+  schemaVersion: learner(z.literal(SCHEMA_VERSION)),
+  updatedAt: learner(serverTime),
+  words: learner(z.record(wordId, word).exactOptional()),
+  items: learner(z.record(wordId, entryStateSchema).exactOptional()),
+  explanations: fn(z.record(wordId, z.unknown()).exactOptional()),
 });
 
 export type WordPage = z.infer<typeof wordPageSchema>;
