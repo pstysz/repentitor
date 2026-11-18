@@ -30,8 +30,11 @@ Otherwise every seeded hash of step 8 of [Before cutover](../migration.md#before
 
 1. The operator calls `documents.get` for the Doc in the Google APIs Explorer and saves the JSON body to `private/spike/`.
    The operator takes it right after a legacy sync run, with no Doc edit since, and saves a legacy backup at the same time.
-2. The main session records the element inventory of the export in the implementation issue: element types and counts, no text.
-3. The flatten is built from that inventory.
+2. At the same moment the operator saves the Doc as the legacy job read it, as text from the Drive connector of the legacy app.
+   If that text cannot be saved, the operator saves the Drive `files.export` output as `text/markdown` and as `text/plain` instead.
+   The text whose hashes match the backup is the reference text.
+3. The main session records the element inventory of the export in the implementation issue: element types and counts, no text.
+4. The flatten is built from that inventory.
 
 - `flattenDoc(doc)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
 - Core defines the structural input type it reads. It adds no dependency.
@@ -41,11 +44,13 @@ Otherwise every seeded hash of step 8 of [Before cutover](../migration.md#before
 
 ### Hash oracle
 
-- The CLI runs flatten, `splitSections` and `hashSection` on the real export.
-- It compares each section's hash with the `sync.sections` entry of the legacy backup of the same moment.
+- The CLI first runs `splitSections` and `hashSection` on the reference text. Its hashes must equal the `sync.sections` entries of the legacy backup of the same moment.
+  A difference there means the reference text is not what the legacy job hashed. The step is repeated before the flatten is judged.
+- The CLI then runs flatten, `splitSections` and `hashSection` on the real export and compares each hash with the backup.
 - No Doc edit lies between the legacy sync and the export, so every section must match.
-- A mismatch is a flatten defect. The flatten is fixed until it matches.
-- A mismatch that no flatten rule can remove is a recorded finding for step 8 of [Before cutover](../migration.md#before-cutover).
+- A mismatch is a flatten defect. The CLI diffs the flattened section with the same section of the reference text, and the flatten is fixed until it matches.
+- A mismatch that no flatten rule can remove is a recorded finding.
+  It bears on step 8 of [Before cutover](../migration.md#before-cutover) and on the read path of [Sync access](../adr/0009-google-doc-access.md#sync-access).
 - A `chars` value that differs while the hash matches is recorded, not counted as a defect.
 - The report gives the count of matches. It holds no hash values.
 
@@ -71,10 +76,11 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 
 - Core converts `lessonShape` with zod 4 `z.toJSONSchema`. The CLI sends the result as `output_config.format`.
 - Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
-- zod emits `oneOf` for each discriminated union and `minimum` and `maximum` for each integer.
+- On `lessonShape` at commit `c7ead8e`, zod emits 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
 - So the conversion maps `oneOf` to `anyOf` and removes the rejected keywords. A unit test asserts that none remains.
 - The removed rules stay in `lessonSchema`, which parses every response. Examples: `options` with at least 2 entries, `order` above 0, the `cloze` or `wrong` rule.
-- The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.
+- Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. The unit test asserts both counts, so a schema change that passes a limit fails in CI.
+- Patterns may not use backreferences, lookaround or word boundaries. The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.
 - A schema failure is recorded with the zod issue paths.
 
 ## Model calls
@@ -117,7 +123,9 @@ The report gives lesson sections and homework sections apart, because homework a
   - A first import reads the cache from its second section on.
   - One changed section on the scheduled check finds the cache cold, so it pays the write price and reads nothing.
 - A cache read count of 0 on the full run means the prefix is below the model's minimum. The report records it.
-- The Batch run sends the same requests through Message Batches and reports the cost, the run time and any expired request.
+- The Batch run sends the same requests through Message Batches, with the same cache breakpoint, as a scheduled sync would.
+  Cache hits in a batch are best effort, so the report gives the cache tokens apart from the Batch discount.
+- It reports the cost, the run time and any expired request.
 
 ## Quality
 
@@ -195,11 +203,12 @@ The real-data runs are evidence for the stage close, not CI tests:
 ## Sources
 
 - https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (structured document body, APIs Explorer)
-- https://platform.claude.com/docs/en/build-with-claude/structured-outputs (`output_config.format`, unsupported schema keywords)
+- https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export (Doc export as text)
+- https://platform.claude.com/docs/en/build-with-claude/structured-outputs (`output_config.format`, unsupported keywords, pattern limits, 24 optional and 16 union properties, Batch support)
 - https://platform.claude.com/docs/en/build-with-claude/effort (effort levels and per-model defaults)
-- https://platform.claude.com/docs/en/build-with-claude/extended-thinking (`usage.output_tokens_details.thinking_tokens`)
-- https://platform.claude.com/docs/en/build-with-claude/prompt-caching (prefix order, minimum length)
-- https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour limit, unsupported parameters)
+- https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost (`usage.output_tokens_details.thinking_tokens`, thinking billed as output)
+- https://platform.claude.com/docs/en/build-with-claude/prompt-caching (prefix order, 512-token minimum, best-effort hits in batches)
+- https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour expiry, no `fallbacks`)
 - https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback (`refusal` stop reason, `stop_details`, server-side fallbacks)
-- https://platform.claude.com/docs/en/build-with-claude/token-counting (prompt tokens before a call)
-- https://zod.dev/json-schema (`z.toJSONSchema` output for unions and integers)
+- https://platform.claude.com/docs/en/build-with-claude/token-counting (free prompt token count before a call)
+- https://zod.dev/json-schema (`z.toJSONSchema` and its `override` option)
