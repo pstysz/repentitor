@@ -361,6 +361,21 @@ Repeated run:
 - That is the same result the [exit criteria of the Data stage](../roadmap.md#stage-3-data) ask for.
 - After the import the operator signs out once. Sign-out clears the cache, so the next start makes a full read and loads the imported stats months.
 
+Verify mode:
+- It reads the export and the stored documents of the uid and writes nothing.
+- It never runs the mapping or the merge of the import.
+- An expected entry is an `srs` key outside `own:` whose item or exercise is in its lesson of the export.
+- Every other `srs` key is an expected drop, per step 10 of [Before cutover](../migration.md#before-cutover).
+- Each expected entry has a stored state, and its `dueAt` equals the legacy `due`.
+- Its stored hard flag state equals the legacy `hard.state` when the entry has answers. An entry without answers has no flag.
+- Each legacy day from 2026-11-02 on has a stored day with equal `n`, `ok`, `typo`, `wrong`, `hint`, `ms` and `cat`. A missing legacy counter counts as 0.
+- The stored `buckets` of that day equal the legacy `boxes`.
+- Each stored day before 2026-11-02 carries `approx`.
+- It compares counts with the export: lesson documents, expected entries, review log records and days from 2026-11-02 on.
+- The expected review log records are the recent answers of each expected entry, per the [legacy mapping](core-logic.md#legacy-mapping).
+- It prints one line per difference with the key, the field and both values. It prints no lesson text and no `explain`.
+- It exits non-zero on any difference. So an entry the app answered after the export is a difference.
+
 ## Tests
 
 - The unit test `packages/core/src/progress/merge.test.ts` covers the same-entry conflict and disjoint entries.
