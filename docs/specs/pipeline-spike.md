@@ -149,6 +149,7 @@ The report gives lesson sections and homework sections apart, because homework a
 - A Batch run reserves the maximum cost of all its requests at the Batch prices before it is submitted.
 - The console spend limit of [ADR 0008](../adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits) is set when the key is created. It is the backstop.
 - No learner or admin call uses the key during the stage, so the admin reserve of ADR 0008 is not yet in use.
+- The ceiling and `max_tokens` are run settings of this stage. No other document relies on them, so they have no row in [parameters.md](../parameters.md).
 
 ## Failure classes
 
