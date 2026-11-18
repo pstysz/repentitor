@@ -1,12 +1,12 @@
 # Legacy app (claude.ai artifact) – port reference
 
-Source: `app/index.html` (single file, inline JS). Database: artifact DB (document API). Content comes from the tutor's Google Doc (`<GOOGLE_DOC_ID>`), sections `# Lesson N` / `# HOMEWORK N`, no dates.
+Source: `legacy/index.html` (single file, inline JS). Database: artifact DB (document API). Content comes from the tutor's Google Doc (`<GOOGLE_DOC_ID>`), sections `# Lesson N` / `# HOMEWORK N`, no dates.
 
 ## Notes
-- `app/index.html` and `sync/*.md` are sanitized references. Production runs its own copies, so they differ.
-- `app/index.html` and `sync/*.md` keep the legacy Polish text. They are the only files outside UI locale catalogs with non-English text. The removal of `app/index.html` is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
+- `legacy/index.html` and `sync/*.md` are sanitized references. Production runs its own copies, so they differ.
+- `legacy/index.html` and `sync/*.md` keep the legacy Polish text. They are the only files outside UI locale catalogs with non-English text. The removal of `legacy/index.html` is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
 - Learner runbook: iOS push works only for an app added to the Home Screen.
-- `app/index.html` is a sanitized copy of version 6 of 2026-11-02. Commit a24ffad of 2026-11-04 brought it to that version. It had not changed as of 2026-11-17.
+- `legacy/index.html` is a sanitized copy of version 6 of 2026-11-02. Commit a24ffad of 2026-11-04 brought it to that version. It had not changed as of 2026-11-17.
 
 ## Scheduled Claude jobs (current)
 - Sync – on a schedule set in the job; prompt `sync/PROMPT.md`.

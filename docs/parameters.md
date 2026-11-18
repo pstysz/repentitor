@@ -8,7 +8,7 @@ When the two differ, the value here is current.
 "Change by" follows the [lifecycle of ADR 0001](adr/0001-record-architecture-decisions.md#lifecycle).
 A `table edit` row changes here without an ADR.
 A `new ADR` row changes only through an ADR that supersedes the deciding one.
-Exact package versions are in [`package.json`](../package.json) and [`packages/core/package.json`](../packages/core/package.json).
+Exact package versions are in [`package.json`](../package.json) and in the `package.json` of each workspace.
 
 ## Prices
 

@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": "../.tsbuild/app",
+    "tsBuildInfoFile": "../.tsbuild/app/tsconfig.tsbuildinfo",
+    "rootDir": "src",
+    "types": []
+  },
+  "include": ["src"]
+}

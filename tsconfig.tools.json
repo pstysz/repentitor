@@ -11,5 +11,5 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["tools", ".claude/hooks", "vitest.config.ts"]
+  "include": ["tools/**/*.mjs", ".claude/hooks", "vitest.config.ts"]
 }

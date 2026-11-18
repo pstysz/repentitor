@@ -17,10 +17,11 @@ Read a file when the task touches its subject.
 ## Layout
 - `packages/core`: pure logic and types (answer checking, SRS, stats)
 - `app`: PWA
-- `functions` (planned): Cloud Functions (Claude API proxy, reminders, admin actions)
-- `firestore.rules`, `firestore.indexes.json`, `firebase.json` (planned)
+- `functions`: Cloud Functions (Claude API proxy, reminders, admin actions)
+- `firestore.rules`, `firebase.json`
+- `firestore.indexes.json` (planned)
 - `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
-- `app/index.html`: legacy artifact and reference only. Do not extend it. Its UI language is in [legacy-app.md](docs/legacy-app.md#notes). Its removal is in [Stage 10: Cutover](docs/roadmap.md#stage-10-cutover).
+- `legacy/index.html`: legacy artifact and reference only. Do not extend it. Its UI language is in [legacy-app.md](docs/legacy-app.md#notes). Its removal is in [Stage 10: Cutover](docs/roadmap.md#stage-10-cutover).
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched. A rule links to the doc that holds the fact and never copies it.
 - `.claude/`: Claude Code reads settings, rules and plugins from the main checkout. A branch change there applies after the merge.
 

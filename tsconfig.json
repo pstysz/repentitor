@@ -1,4 +1,11 @@
 {
   "files": [],
-  "references": [{ "path": "packages/core" }, { "path": "test" }, { "path": "tsconfig.tools.json" }]
+  "references": [
+    { "path": "packages/core" },
+    { "path": "app" },
+    { "path": "functions" },
+    { "path": "tools" },
+    { "path": "test" },
+    { "path": "tsconfig.tools.json" }
+  ]
 }

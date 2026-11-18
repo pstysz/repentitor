@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
@@ -18,8 +18,39 @@ export default defineConfig({
         test: {
           name: 'repo',
           include: ['test/**/*.test.ts', 'tools/**/*.test.mjs'],
+          exclude: [...configDefaults.exclude, 'test/rules/**', '**/*.emulator.test.*'],
         },
       },
+      {
+        test: {
+          name: 'app',
+          include: ['app/**/*.test.{ts,tsx}'],
+        },
+      },
+      {
+        test: {
+          name: 'functions',
+          include: ['functions/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'tools',
+          include: ['tools/**/*.test.ts'],
+          exclude: [...configDefaults.exclude, 'tools/**/*.emulator.test.ts'],
+        },
+      },
+      ...(process.env.FIRESTORE_EMULATOR_HOST
+        ? [
+            {
+              test: {
+                name: 'emulator',
+                include: ['test/rules/**/*.test.ts', 'tools/**/*.emulator.test.ts'],
+                fileParallelism: false,
+              },
+            },
+          ]
+        : []),
     ],
   },
 });

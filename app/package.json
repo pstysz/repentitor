@@ -1,0 +1,5 @@
+{
+  "name": "@repentitor/app",
+  "private": true,
+  "type": "module"
+}

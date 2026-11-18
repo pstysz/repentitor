@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "app",
+    "functions",
+    "tools"
   ],
   "engines": {
     "node": "^24.15.0"
@@ -14,6 +17,7 @@
     "lint": "biome check .",
     "typecheck": "tsc -b",
     "test": "vitest run",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-repentitor \"vitest run --project emulator\"",
     "knip": "knip",
     "docs:links": "node tools/check-docs-links.mjs",
     "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links"
@@ -22,8 +26,11 @@
     "@biomejs/biome": "2.6.7",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
+    "@firebase/rules-unit-testing": "6.0.0",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.1.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.36.0",
     "knip": "6.45.1",
     "typescript": "7.0.2",
     "vitest": "5.1.0"

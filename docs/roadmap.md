@@ -213,7 +213,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Exit criteria: every step of [Cutover](migration.md#cutover) is done, and the condition of its step 7 held.
   The milestone's cleanup issues are closed.
 - Cleanup issues: one for step 7 of [Cutover](migration.md#cutover).
-  One that removes `app/index.html` and `sync/*.md` when the [Rollback](migration.md#rollback) window ends.
+  One that removes `legacy/index.html` and `sync/*.md` when the [Rollback](migration.md#rollback) window ends.
 - Dependencies: the "Automation", "App complete", "Quality gates" and "Error reports" stages.
 
 ## Stage 11: Public launch
