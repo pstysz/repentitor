@@ -3,8 +3,14 @@ import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { privateConfigPath, run, scanItems, toItems } from './scan-github-text.mjs';
+
+beforeAll(() => {
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('GIT_')) delete process.env[key];
+  }
+});
 
 const tool = fileURLToPath(new URL('./scan-github-text.mjs', import.meta.url));
 
@@ -91,7 +97,7 @@ describe('toItems', () => {
           ]),
         ],
         commits: [{ sha: 'abc123', message: 'feat: add thing' }],
-        runLogs: [{ id: 42, log: 'step output' }],
+        runLogs: [{ id: 42, attempt: 2, log: 'step output' }],
       }),
     );
 
@@ -110,7 +116,7 @@ describe('toItems', () => {
         'https://github.com/o/r/issues/1 edit 2026-11-18T10:00:00Z',
         'https://github.com/o/r/issues/1#issuecomment-1 edit 2026-11-18T11:00:00Z',
         'commit abc123',
-        'run 42',
+        'run 42 attempt 2',
       ].sort(),
     );
     const text = (/** @type {string} */ source) => items.find((item) => item.source === source)?.text;
@@ -123,7 +129,7 @@ describe('toItems', () => {
     expect(text('https://github.com/o/r/issues/1 rename')).toContain('Old title');
     expect(text('https://github.com/o/r/issues/1 rename')).toContain('New title');
     expect(text('commit abc123')).toBe('feat: add thing');
-    expect(text('run 42')).toBe('step output');
+    expect(text('run 42 attempt 2')).toBe('step output');
   });
 
   it('reads edit pages of issues and pull requests', () => {
@@ -236,6 +242,7 @@ describe('scanItems', () => {
 
 describe('run', () => {
   it('a failed command ends the run with its name', () => {
+    expect(() => run('node', ['-e', 'process.exit(3)'])).toThrow(Error);
     expect(() => run('node', ['-e', 'process.exit(3)'])).toThrow(/node/);
   });
 });
@@ -270,9 +277,10 @@ describe('private config and CLI', () => {
   });
 
   it('the CLI stops when the private config is missing', () => {
-    const result = spawnSync('node', [tool], { cwd: tempRepo(), encoding: 'utf8' });
+    const root = tempRepo();
+    const result = spawnSync('node', [tool], { cwd: root, encoding: 'utf8' });
 
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain('private config not found');
+    expect(result.stderr).toContain(`private config not found: ${join(realpathSync(root), 'private', 'gitleaks.toml')}`);
   });
 });

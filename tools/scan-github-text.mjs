@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
  *   renames: any[],
  *   editPages: any[],
  *   commits: { sha: string, message: string }[],
- *   runLogs: { id: number, log: string }[],
+ *   runLogs: { id: number, attempt: number, log: string }[],
  * }} GitHubData
  */
 
@@ -85,7 +85,7 @@ export function toItems(data) {
     ...data.renames.map((event) => ({ source: `${event.issue.html_url} rename`, text: join(event.rename.from, event.rename.to) })),
     ...editPageItems(data.editPages),
     ...data.commits.map((commit) => ({ source: `commit ${commit.sha}`, text: commit.message })),
-    ...data.runLogs.map((run) => ({ source: `run ${run.id}`, text: run.log })),
+    ...data.runLogs.map((run) => ({ source: `run ${run.id} attempt ${run.attempt}`, text: run.log })),
   ];
 }
 
@@ -199,7 +199,7 @@ function fetchData(repo, workDir) {
   run('git', ['clone', '--mirror', '--quiet', `https://github.com/${repo}.git`, mirror]);
   const log = run('git', ['--git-dir', mirror, 'log', '--all', '--format=%H%x00%B%x1e']);
 
-  const runs = JSON.parse(run('gh', ['run', 'list', '--repo', repo, '--limit', String(MAX_RUNS), '--json', 'databaseId']));
+  const runs = JSON.parse(run('gh', ['run', 'list', '--repo', repo, '--limit', String(MAX_RUNS), '--all', '--json', 'databaseId,attempt']));
   if (runs.length >= MAX_RUNS) throw new Error(`gh run list returned ${MAX_RUNS} runs, so older runs may be missing`);
 
   return {
@@ -221,10 +221,13 @@ function fetchData(repo, workDir) {
         const [sha = '', ...message] = record.split('\0');
         return { sha: sha.trim(), message: message.join('\0') };
       }),
-    runLogs: runs.map((/** @type {{ databaseId: number }} */ { databaseId }) => ({
-      id: databaseId,
-      log: run('gh', ['run', 'view', String(databaseId), '--log', '--repo', repo]),
-    })),
+    runLogs: runs.flatMap((/** @type {{ databaseId: number, attempt: number }} */ { databaseId, attempt }) =>
+      Array.from({ length: attempt }, (_, i) => ({
+        id: databaseId,
+        attempt: i + 1,
+        log: run('gh', ['run', 'view', String(databaseId), '--attempt', String(i + 1), '--log', '--repo', repo]),
+      })),
+    ),
   };
 }
 
