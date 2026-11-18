@@ -47,6 +47,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: the prompts and the lesson schema are proven on real notes before the lesson pipeline is built on them.
 - Scope:
   - A CLI that runs real notes through the prompts and reports the output and the cost.
+    The [stage spec](specs/pipeline-spike.md) holds its mechanisms.
   - The Doc flatten, built and tested against one real Doc export.
   - Private fixtures in the gitignored `private/` folder. They never enter git.
   - The Anthropic API key and its console spend limit of [ADR 0008](adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits).
