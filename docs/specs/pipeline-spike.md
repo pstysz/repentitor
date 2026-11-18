@@ -14,58 +14,67 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 | `packages/core` | the Doc flatten and the conversion of `lessonShape` to a JSON schema | yes | kept. Sync in [Stage 8](../roadmap.md#stage-8-automation) uses both |
 | `tools/spike/` | the CLI, the lesson prompt, the judge rubric and their tests | yes | a cleanup issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone removes it after the pipeline library replaces it |
 | `seed/` | a synthetic `documents.get` fixture with its expected text | yes | kept |
-| `private/spike/` | the real Doc export, raw responses, judge scores and the cost ledger | no | until stage "Cutover" is done |
+| `private/spike/` | the real Doc export, the legacy backup of the same moment, raw responses, judge scores and the cost ledger | no | until stage "Cutover" is done |
 
 - Tests and builds run on `seed/` data and a stubbed model client. They need no key and no network.
 - Only the main session runs the CLI on real data and reads `private/`.
 - The CLI reads the key from `ANTHROPIC_API_KEY` in its environment. The key is never stored in the repository.
-- The CLI reads the model prices from [Prices](../parameters.md#prices), so prices have one home.
+- The CLI reads every model price from [Prices](../parameters.md#prices), so prices have one home.
 
 ## Doc flatten
 
-Sync reads the Doc through the Docs API as `doc-sync`, per [Sync access](../adr/0009-google-doc-access.md#sync-access) of ADR 0009.
+Sync reads the Doc through the Docs API, per [Sync access](../adr/0009-google-doc-access.md#sync-access) of ADR 0009.
 The legacy job hashed text from a different reader, the Drive connector of the legacy app.
 So the flatten must rebuild the text the legacy hashes were taken from.
 Otherwise every seeded hash of step 8 of [Before cutover](../migration.md#before-cutover) misses, and the first sync regenerates every section.
 
-- `flattenDoc(document)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
+1. The operator calls `documents.get` for the Doc in the Google APIs Explorer and saves the JSON body to `private/spike/`.
+   The operator takes it right after a legacy sync run, with no Doc edit since, and saves a legacy backup at the same time.
+2. The main session records the element inventory of the export in the implementation issue: element types and counts, no text.
+3. The flatten is built from that inventory.
+
+- `flattenDoc(doc)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
 - Core defines the structural input type it reads. It adds no dependency.
-- A CLI command saves the export to `private/spike/` with `documents.readonly`, as `doc-sync` through service account impersonation of the operator's credentials.
-- The first real export fixes the rules for each element it holds: paragraphs, heading styles, soft line breaks, lists, tables and inline objects.
+- The inventory fixes the rule for each element the export holds, such as paragraphs, heading styles, soft line breaks, lists, tables and inline objects.
 - The rules are written into this section, and the synthetic fixture holds one case of each.
+- Reading the Doc as `doc-sync` stays with [Stage 8](../roadmap.md#stage-8-automation).
 
 ### Hash oracle
 
 - The CLI runs flatten, `splitSections` and `hashSection` on the real export.
-- It compares each section's hash and `chars` with the `sync.sections` entry of the latest legacy backup.
-- A section edited after the last legacy sync differs for a known reason. The report lists it apart.
-- A mismatch on an unchanged section is a flatten defect. The flatten is fixed until it matches.
+- It compares each section's hash with the `sync.sections` entry of the legacy backup of the same moment.
+- No Doc edit lies between the legacy sync and the export, so every section must match.
+- A mismatch is a flatten defect. The flatten is fixed until it matches.
 - A mismatch that no flatten rule can remove is a recorded finding for step 8 of [Before cutover](../migration.md#before-cutover).
+- A `chars` value that differs while the hash matches is recorded, not counted as a defect.
 - The report gives the count of matches. It holds no hash values.
 
 ## Lesson prompt
 
 - One versioned prompt file in `tools/spike/`. It ports step 4 of `sync/PROMPT.md` and the [Prompt rules](../adr/0005-lesson-pipeline-code-and-claude-api.md#prompt-rules) of ADR 0005.
-- The prompt names no person. The learner profile supplies the names, languages and interests.
+- The prompt names no person. The profile sends only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model): first name, native language, CEFR level and interests.
 - The output uses the field names of the [lesson schema](core-logic.md#lesson-schema), such as `native`.
 - The request order is the prompt, then the profile, then the section text and the previous JSON. The stable part comes first, so it can be cached.
 - A cache breakpoint sits after the profile.
 - Values that change per call, such as the current date, go after the breakpoint.
+- One request sees one section. So code sets `id`, `kind`, `number`, `title` and `order` from the split and the section's place in the Doc. The report counts how often the model's values differed.
 
 Two modes run the same prompt:
 - New section: no previous JSON. This is the first import.
 - Changed section: the legacy lesson of the section, mapped per step 5 of [Before cutover](../migration.md#before-cutover), is the previous JSON.
   The estimate of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#context) assumes this mode.
+  The section text is unchanged, so the kept item ids are an upper bound for a real edit.
 
 ## JSON schema
 
 The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `lessonShape` to this stage, the first one that calls the model.
 
-- Core converts `lessonShape` with zod 4 `z.toJSONSchema` and sends it as `output_config.format`.
+- Core converts `lessonShape` with zod 4 `z.toJSONSchema`. The CLI sends the result as `output_config.format`.
 - Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
-- So the converted schema carries none of them. A unit test asserts it.
-- Those rules stay in `lessonSchema`, which parses every response. Examples: `options` with at least 2 entries, `order` above 0, the `cloze` or `wrong` rule.
-- The run records whether the API accepts the id and date patterns. A rejected pattern moves to `lessonSchema` too.
+- zod emits `oneOf` for each discriminated union and `minimum` and `maximum` for each integer.
+- So the conversion maps `oneOf` to `anyOf` and removes the rejected keywords. A unit test asserts that none remains.
+- The removed rules stay in `lessonSchema`, which parses every response. Examples: `options` with at least 2 entries, `order` above 0, the `cloze` or `wrong` rule.
+- The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.
 - A schema failure is recorded with the zod issue paths.
 
 ## Model calls
@@ -78,9 +87,9 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 
 ## Task classes
 
-The spike measures one task class of ADR 0008, the lesson pipeline.
+The spike measures the lesson pipeline, one task class of ADR 0008.
 Only its prompt exists before stage "Lesson pipeline".
-Interactive calls and error reports get their numbers from the golden tests of [Stage 7](../roadmap.md#stage-7-claude-integration) and [Stage 15](../roadmap.md#stage-15-error-reports).
+[Stage 7](../roadmap.md#stage-7-claude-integration) measures the interactive features and [Stage 15](../roadmap.md#stage-15-error-reports) the report patch, the same way.
 The report gives lesson sections and homework sections apart, because homework adds answer checking.
 
 ## Run matrix
@@ -90,21 +99,23 @@ The report gives lesson sections and homework sections apart, because homework a
 | Full | all | Sonnet | `high` | new | Messages, cache on | the end-to-end criterion, cache cost |
 | Batch | all | Sonnet | `high` | new | Batch | Batch cost |
 | Sweep | sample of 6 | Haiku, Sonnet, Opus | `low`, `medium`, `high` | new | Messages | cost and quality per model and effort |
-| Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, id retention |
+| Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item ids |
 | Judge | sweep outputs | Opus | `medium` | none | Messages | quality scores |
 
+- "All" means every section with text after its heading. An empty section is skipped and counted, as in legacy.
 - The sample holds 3 lesson and 3 homework sections: the shortest, the median and the longest of each kind by `chars`.
+- The sweep runs every model with every effort on every sample section, so it gives 54 outputs.
 - `high` on Sonnet is that model's default, so the full run measures an unconfigured production call.
 - `xhigh` and `max` stay out. They cost the most and target agentic work.
-- The runs go in the order of the table, so the criteria runs finish first.
+- The runs go in the order of the table. The judge runs last, so a reached ceiling stops it first.
 
 ## Cache and Batch
 
 - The full run caches the prompt and profile prefix.
 - Its cost without cache follows from the same token counts at the base input price. A second uncached run adds no information.
-- The report gives the cost of two production shapes.
-  - A first import of 20 sections in a row reads the cache from the second section on.
-  - One changed section on the 6-hour schedule finds the cache cold, so it pays the write premium and reads nothing.
+- The report gives the cost of two production shapes, at the [first import size and the sync check schedule](../parameters.md#project-limits).
+  - A first import reads the cache from its second section on.
+  - One changed section on the scheduled check finds the cache cold, so it pays the write price and reads nothing.
 - A cache read count of 0 on the full run means the prefix is below the model's minimum. The report records it.
 - The Batch run sends the same requests through Message Batches and reports the cost, the run time and any expired request.
 
@@ -120,12 +131,15 @@ The report gives lesson sections and homework sections apart, because homework a
 
 ## Spend ceiling
 
-- The stage spends at most 15 USD of model cost, the judge included.
-- The CLI keeps a ledger in `private/spike/` of the actual cost of every response.
-- Before each call it adds the call's maximum cost to the ledger: the prompt tokens plus `max_tokens`, at the model's prices.
-- A call that would pass the ceiling does not start. The CLI stops and reports the remaining runs.
-- A Batch run reserves the maximum cost of all its requests before it is submitted.
+- The stage spends at most 20 USD of model cost, the judge included. It stays below the first global alert of [Project limits](../parameters.md#project-limits).
+- The CLI keeps a ledger in `private/spike/` with an entry per call.
+- Before a call, the CLI counts its prompt tokens with the token counting endpoint.
+- It reserves the call's maximum cost: the prompt tokens plus `max_tokens`, at the model's prices.
+- After the call, the actual cost from `usage` replaces the reservation.
+- A call whose reservation would pass the ceiling does not start. The CLI stops and reports the remaining runs.
+- A Batch run reserves the maximum cost of all its requests at the Batch prices before it is submitted.
 - The console spend limit of [ADR 0008](../adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits) is set when the key is created. It is the backstop.
+- No learner or admin call uses the key during the stage, so the admin reserve of ADR 0008 is not yet in use.
 
 ## Failure classes
 
@@ -145,8 +159,9 @@ The CLI reads `stop_reason` before it parses any content.
 A learner who stops training still pays for each changed section while the tutor keeps editing.
 
 - Saving per paused learner and month: the changed sections a month of the [typical learner](../adr/0008-claude-api-cost-guards.md#capacity) times the section cost of the full run.
-- The proposed number of inactive days lies above the longest gap between training days in the legacy review history, rounded up to whole weeks.
-- The report gives the monthly saving at the learner counts of [Cost at scale](../parameters.md#cost-at-scale), for the inactive share the legacy history shows.
+- The proposed number of inactive days lies above the longest gap between training days in the legacy data, rounded up to whole weeks.
+  The legacy data holds the stored `days` and the answer dates per entry.
+- The report gives the monthly saving at the learner counts of [Cost at scale](../parameters.md#cost-at-scale) for each 10% of inactive learners. The share is a labelled sensitivity check.
 - The pause mechanism, its resume on app start and its tests belong to [Stage 8](../roadmap.md#stage-8-automation).
 
 ## Results
@@ -169,9 +184,9 @@ Unit tests prove the mechanisms behind the [exit criteria of the Pipeline spike 
 - A stubbed response with `stop_reason` `refusal` yields the `refusal` class and no lesson.
 - A stubbed response with `stop_reason` `max_tokens` yields the `truncated` class.
 - A stubbed response that breaks `lessonSchema` yields the `schema` class with its paths.
-- The ledger refuses a call whose maximum cost passes the ceiling.
-- The cost arithmetic matches a hand-computed case for input, output, cache write and cache read tokens.
-- The price reader returns the three model prices of [Prices](../parameters.md#prices).
+- The ledger refuses a call whose reservation passes the ceiling, and the settled cost replaces the reservation.
+- The cost arithmetic matches a hand-computed case for input, output, cache write and cache read tokens, with and without the Batch discount.
+- The price reader returns every Claude row of [Prices](../parameters.md#prices).
 
 The real-data runs are evidence for the stage close, not CI tests:
 - the hash oracle on the real export,
@@ -179,11 +194,12 @@ The real-data runs are evidence for the stage close, not CI tests:
 
 ## Sources
 
-- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (structured document body)
-- https://cloud.google.com/docs/authentication/use-service-account-impersonation (impersonation of a service account)
+- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (structured document body, APIs Explorer)
 - https://platform.claude.com/docs/en/build-with-claude/structured-outputs (`output_config.format`, unsupported schema keywords)
 - https://platform.claude.com/docs/en/build-with-claude/effort (effort levels and per-model defaults)
 - https://platform.claude.com/docs/en/build-with-claude/extended-thinking (`usage.output_tokens_details.thinking_tokens`)
-- https://platform.claude.com/docs/en/build-with-claude/prompt-caching (prefix order, minimum length, write and read prices)
-- https://platform.claude.com/docs/en/build-with-claude/batch-processing (50% price, 24-hour limit, unsupported parameters)
+- https://platform.claude.com/docs/en/build-with-claude/prompt-caching (prefix order, minimum length)
+- https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour limit, unsupported parameters)
 - https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback (`refusal` stop reason, `stop_details`, server-side fallbacks)
+- https://platform.claude.com/docs/en/build-with-claude/token-counting (prompt tokens before a call)
+- https://zod.dev/json-schema (`z.toJSONSchema` output for unions and integers)

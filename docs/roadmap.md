@@ -51,13 +51,13 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The Doc flatten, built and tested against one real Doc export.
   - Private fixtures in the gitignored `private/` folder. They never enter git.
   - The Anthropic API key and its console spend limit of [ADR 0008](adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits).
-  - Thinking tokens and an effort setting per task class, measured on the same notes.
+  - Thinking tokens and an effort setting for the lesson pipeline, measured on the same notes.
   - The Batch API and prompt caching, tested on the same notes.
   - A refusal stop reason, handled as a sync failure class.
   - The sync cost of a learner who stops training, and a proposed number of inactive days after which sync pauses.
 - Exit criteria: the CLI processes the real export end to end.
   Each section's output passes the zod lesson schema, or its failure is recorded with the cause.
-  The report gives tokens, thinking tokens and cost per section, per task class, per model and per effort setting, compared with the estimate of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#context).
+  The report gives tokens, thinking tokens and cost per section, per lesson and homework section, per model and per effort setting, compared with the estimate of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#context).
   The report gives the cost of the same run through the Batch API and with prompt caching.
   A response with a refusal stop reason is reported as a sync failure, not as a lesson.
   The report proposes the number of inactive days after which sync pauses, with the cost the pause saves.
@@ -150,6 +150,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The Doc link proof of the [ADR 0009 follow-up](adr/0009-google-doc-access.md#consequences), also on a Doc whose editors cannot share.
   - Interactive features: level 2 hints, "ask Claude", sentence grading, word suggestions, "Explain differently" and new sentences with hard entries.
     Each has a zod schema and golden tests, as in the "Lesson pipeline" stage.
+  - Thinking tokens and an effort setting per interactive feature, measured as in the [Pipeline spike stage spec](specs/pipeline-spike.md#model-calls).
   - The level suggestion.
   - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](specs/claude-integration.md#cost-guard).
 - Exit criteria: golden tests pass for each allowlisted model.
@@ -278,6 +279,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Scope:
   - The reports trigger and the approval queue for reports that need a code fix, per [Error reports](architecture.md#error-reports).
   - The daily retry of reports held over a limit, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
+  - Thinking tokens and an effort setting for the report patch, measured as in the [Pipeline spike stage spec](specs/pipeline-spike.md#model-calls).
   - Until the admin panel exists in the "Platform" stage, the admin approves or rejects a queued report with a `tools/` script.
   - The report answers indicator and the learner's report list with outcomes.
 - Exit criteria: a content report gets a patch, and a code-fix report lands in the approval queue.
