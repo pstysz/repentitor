@@ -35,6 +35,42 @@ export function blockerProblem(blockers) {
 }
 
 /**
+ * @param {number} issue
+ * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @returns {string | null}
+ */
+export function branchProblem(issue, { worktrees, local, remote }) {
+  const carries = (/** @type {string} */ name) => new RegExp(`^[a-z]+/${issue}-`).test(name.replace(/^origin\//, ''));
+  const prefix = 'branch refs/heads/';
+  const places = [
+    ...worktrees
+      .split('\n')
+      .filter((line) => line.startsWith(prefix))
+      .map((line) => line.slice(prefix.length))
+      .filter(carries)
+      .map((name) => `worktree ${name}`),
+    ...local
+      .split('\n')
+      .filter(carries)
+      .map((name) => `local branch ${name}`),
+    ...remote
+      .split('\n')
+      .filter(carries)
+      .map((name) => `origin branch ${name}`),
+  ];
+  return places.length > 0 ? `already carried by ${places.join(', ')}` : null;
+}
+
+/**
+ * @param {{ title: string, status?: { name: string } | null }[]} projectItems
+ * @returns {string | null}
+ */
+export function boardProblem(projectItems) {
+  const boards = projectItems.filter((item) => item.status?.name === 'In Progress').map((item) => item.title);
+  return boards.length > 0 ? `already In Progress on board ${boards.join(', ')}` : null;
+}
+
+/**
  * @param {{ projects: { number: number, id: string, title: string }[] }} list
  * @param {string} title
  * @returns {{ number: number, id: string }}
@@ -144,7 +180,16 @@ function main(argv) {
   if (problem) throw new Error(`${state.url}: ${problem}`);
   const blockers = blockerProblem(readJson(['gh', 'api', `repos/${repo.nameWithOwner}/issues/${issue}/dependencies/blocked_by?per_page=100`]));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
-  write(dryRun, ['git', 'fetch', 'origin']);
+  write(dryRun, ['git', 'fetch', '--prune', 'origin']);
+  const taken = [
+    branchProblem(issue, {
+      worktrees: read(['git', 'worktree', 'list', '--porcelain']),
+      local: read(['git', 'branch', '--format=%(refname:short)']),
+      remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
+    }),
+    boardProblem(state.projectItems),
+  ].filter(Boolean);
+  if (taken.length > 0) throw new Error(`${state.url}: ${taken.join('; ')}`);
   write(dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
   write(dryRun, ['npm', 'ci'], path);
   write(dryRun, ['gh', 'issue', 'edit', String(issue), '--add-assignee', '@me']);

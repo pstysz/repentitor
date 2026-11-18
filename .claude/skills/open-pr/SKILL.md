@@ -21,7 +21,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 - The main session commits branch work without asking. This covers the work, review fixes and fixes after a failed check. The text follows `commit-changes`.
 - The owner approves two things: opening the PR and the merge.
 - When a PR exists, a commit is pushed after its verify round, without asking. See [Review](#review).
-- When a commit makes the PR title or description wrong, the merge question shows the new text.
+- When a commit makes the PR title or description wrong, the report of `task-end-report` is printed again with the new texts before the merge question.
 
 ## Rebase
 
@@ -34,7 +34,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 
 ## Review set
 
-The full round runs these. Each starts in a fresh context.
+The full round runs these when the diff touches a code path. Each starts in a fresh context. A code path is any path outside `.claude/`, `.githooks/`, `.github/`, `docs/` and the root `*.md` files. A round on a diff without one runs the `reviewer` agent alone.
 
 - The `reviewer` agent, as itself.
 - The `code-review` skill.
@@ -75,7 +75,7 @@ In a verify round, an unresolved `fix` finding stays `fix`. Any other finding on
 
 1. Open findings are the `owner` verdicts and the `fix` verdicts that were not applied. The judge merges related ones into one question.
 2. They are asked once, after the rounds end and before the action question of `task-end-report`. Each call of `AskUserQuestion` holds up to 4.
-3. Each question has a recommendation and the answers keep the code, fix, or stop.
+3. Each question follows `ask-owner`. Its answers keep the code, fix, or stop.
 4. Keep the code closes the finding. Stop changes nothing and ends `open-pr` and `merge-pr`.
 5. All fix answers of one call become one commit. It gets one verify round, as in [Review](#review).
 6. A case this skill does not cover stops it and is one owner question.

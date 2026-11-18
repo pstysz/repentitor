@@ -1,18 +1,23 @@
 ---
 name: start-issue
-description: Use when work on an issue starts. Checks dependencies, creates the worktree and branch, sets the board status and holds the fact tags of a plan.
+description: Use when work on an issue starts, such as `/start-issue 112`. Checks the issue against work in progress, creates the worktree and branch, sets the board status and holds the fact tags of a plan.
+argument-hint: <issue number>
 ---
 
 # Start an issue
 
+The input is an issue number. The session runs in the main checkout.
+
 ## Steps
 
-1. The script of step 2 refuses an issue with an open native "blocked by" link and names the blocker.
-2. From the main checkout run `node tools/start-issue.mjs <type>/<issue>-<slug>`. Add `--dry-run` first when unsure. The run without `--dry-run` uses `dangerouslyDisableSandbox: true`, because `git worktree add` fails inside the sandbox.
-3. The script fetches `origin`, creates the worktree from `origin/main` under the worktrees folder of `.claude/` and runs `npm ci`.
-4. The script assigns the issue and sets its board Status to In Progress.
-5. Call `EnterWorktree` with `path` set to the printed path. `EnterWorktree` with `name` creates a branch named `worktree-...`, so use `path`.
-6. Write the plan in the issue or in the gitignored `.superpowers/` folder. It is never committed. See `docs/roadmap.md`.
+1. Read the issue: `gh issue view <N> --json title,body,labels,milestone,comments`. Comments can add scope.
+2. Read the work in progress: `git worktree list` and `gh issue list --state open --assignee @me --json number,title,body`. Compare the "Owns" section of each with the "Owns" section of issue N. An issue without an "Owns" section is compared by the paths its body names. An overlap is an owner question that follows `ask-owner`. It recommends waiting.
+3. Name the branch `<type>/<N>-<slug>`. The type is `feat` for a new capability, `fix` for a defect, `docs` for documents only and `chore` for harness and tools. The slug is 2 to 4 lower-case words from the title.
+4. Run `node tools/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`, because `git worktree add` fails inside the sandbox. Add `--dry-run` first when unsure.
+5. The script refuses the issue and names the cause when the issue is closed, another login holds it, an open native "blocked by" link exists, or a worktree, a local branch, an origin branch or the board status In Progress already carries it. A refusal goes to the owner as it is. Never work around it.
+6. Otherwise the script fetches `origin`, creates the worktree from `origin/main` under the worktrees folder of `.claude/`, runs `npm ci`, assigns the issue and sets its board Status to In Progress.
+7. Call `EnterWorktree` with `path` set to the printed path. `EnterWorktree` with `name` creates a branch named `worktree-...`, so use `path`.
+8. Start the work with `superpowers:brainstorming`. The plan goes in the issue or in the gitignored `.superpowers/` folder. It is never committed. See `docs/roadmap.md`.
 
 ## Plans
 

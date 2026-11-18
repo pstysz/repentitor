@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockerProblem, claimProblem, findItemId, findProject, findStatusOption, parseBranch } from './start-issue.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem, findItemId, findProject, findStatusOption, parseBranch } from './start-issue.mjs';
 
 describe('parseBranch', () => {
   it('returns the issue number and the worktree path', () => {
@@ -48,6 +48,63 @@ describe('blockerProblem', () => {
 
   it('accepts an issue without blockers', () => {
     expect(blockerProblem([])).toBeNull();
+  });
+});
+
+describe('branchProblem', () => {
+  const worktrees = [
+    'worktree /repo',
+    'HEAD abc',
+    'branch refs/heads/main',
+    '',
+    'worktree /repo/.claude/worktrees/feat+12-x',
+    'HEAD def',
+    'branch refs/heads/feat/12-x',
+    '',
+    'worktree /repo/.claude/worktrees/detached',
+    'HEAD 012',
+    'detached',
+  ].join('\n');
+
+  it('names the worktree of the issue', () => {
+    expect(branchProblem(12, { worktrees, local: '', remote: '' })).toContain('worktree feat/12-x');
+  });
+
+  it('names the local branch of the issue', () => {
+    expect(branchProblem(12, { worktrees: '', local: 'main\nfix/12-y', remote: '' })).toContain('local branch fix/12-y');
+  });
+
+  it('names the origin branch of the issue', () => {
+    expect(branchProblem(12, { worktrees: '', local: '', remote: 'origin\norigin/main\norigin/chore/12-z' })).toContain(
+      'origin branch origin/chore/12-z',
+    );
+  });
+
+  it('names every place that carries the issue', () => {
+    const problem = branchProblem(12, { worktrees, local: 'main\nfeat/12-x', remote: 'origin/feat/12-x' });
+    expect(problem).toContain('worktree feat/12-x');
+    expect(problem).toContain('local branch feat/12-x');
+    expect(problem).toContain('origin branch origin/feat/12-x');
+  });
+
+  it.each([1, 123])('does not match feat/12-x to issue %i', (issue) => {
+    expect(branchProblem(issue, { worktrees, local: 'feat/12-x', remote: 'origin/feat/12-x' })).toBeNull();
+  });
+
+  it('accepts empty output', () => {
+    expect(branchProblem(12, { worktrees: '', local: '', remote: '' })).toBeNull();
+  });
+});
+
+describe('boardProblem', () => {
+  it('rejects an issue In Progress on a board', () => {
+    expect(boardProblem([{ title: 'RepENtitor', status: { name: 'In Progress' } }])).toContain('RepENtitor');
+  });
+
+  it('accepts an issue in another status or without a status', () => {
+    expect(boardProblem([{ title: 'RepENtitor', status: { name: 'Todo' } }])).toBeNull();
+    expect(boardProblem([{ title: 'RepENtitor', status: null }, { title: 'Other' }])).toBeNull();
+    expect(boardProblem([])).toBeNull();
   });
 });
 
