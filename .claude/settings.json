@@ -1,22 +1,12 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(gh pr view *)",
-      "Bash(gh pr list *)",
-      "Bash(gh pr diff *)",
-      "Bash(gh pr checks *)",
-      "Bash(gh issue view *)",
-      "Bash(gh issue list *)",
-      "Bash(git fetch *)",
-      "Bash(git push *)"
-    ],
+    "allow": [],
     "ask": [
       "Bash(git clean *)",
       "Bash(git reset --hard*)",
       "Bash(git -c *)",
       "Bash(git * -c *)",
       "Bash(git *--config-env*)",
-      "Bash(gh pr merge *)",
       "Bash(gh issue delete *)",
       "Bash(gh release delete *)",
       "Bash(gh api *-X*)",
@@ -37,8 +27,7 @@
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
       "Edit(/.claude/hooks/**)",
-      "Edit(/.claude/marketplace/**)",
-      "Bash(dangerouslyDisableSandbox:true)"
+      "Edit(/.claude/marketplace/**)"
     ],
     "deny": [
       "Bash(* --upl*)",
@@ -53,6 +42,8 @@
       "Bash(gh *repo delete*)",
       "Bash(gh *repo edit*--visibility*)",
       "Bash(rm * private*)",
+      "Bash(* .env*)",
+      "Bash(*/.env*)",
       "Edit(/**/.gitleaksignore)",
       "Read(/.env*)",
       "Read(/**/.env*)"

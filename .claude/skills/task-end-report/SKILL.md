@@ -7,8 +7,12 @@ description: Use when the work of an issue or a branch is done and the owner dec
 
 ## Before the report
 
-1. `npm run check` passes.
-2. The review set of `open-pr` has run on the branch diff against `origin/main`, committed or not. Its fixes are applied.
+1. `git fetch origin`. Move the branch onto `origin/main`, so the end question approves the final text. Skip this when `git merge-base --is-ancestor origin/main HEAD` exits 0 or `git ls-remote --exit-code --heads origin <branch>` exits 0.
+   - No commits on the branch, so `git merge-base --is-ancestor HEAD origin/main` exits 0: `git merge --ff-only origin/main` with `dangerouslyDisableSandbox: true`. It refuses and changes nothing when uncommitted work touches a file that `main` changed.
+   - Commits and no uncommitted work: the [rebase](../open-pr/SKILL.md#rebase) of `open-pr`.
+   - Otherwise, or after a refusal, the report says that `main` moved. `open-pr` rebases after the commit.
+2. `npm run check` passes.
+3. The review set of `open-pr` has run on the branch diff against `origin/main`, committed or not. Its fixes are applied.
 
 ## Report
 

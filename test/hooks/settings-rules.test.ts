@@ -75,16 +75,13 @@ const mainCheckout = '/repo';
 const worktree = '/repo/.claude/worktrees/x';
 const otherWorktree = '/repo/.claude/worktrees/y';
 
-const sandboxBypassRule = 'Bash(dangerouslyDisableSandbox:true)';
-
-const guarded = [...settings.permissions.ask, ...settings.permissions.deny].filter((rule) => rule !== sandboxBypassRule);
+const guarded = [...settings.permissions.ask, ...settings.permissions.deny];
 const bashRules = guarded.filter((rule) => rule.startsWith('Bash('));
 const pathRules = guarded.filter((rule) => !rule.startsWith('Bash('));
 
 const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = {
   'Bash(git clean *)': { match: ['git clean', 'git clean -n'], miss: ['git cleanup', 'git status'] },
   'Bash(git reset --hard*)': { match: ['git reset --hard', 'git reset --hard HEAD~1'], miss: ['git reset --soft HEAD~1'] },
-  'Bash(gh pr merge *)': { match: ['gh pr merge', 'gh pr merge 5 --squash'], miss: ['gh pr view 5'] },
   'Bash(gh issue delete *)': { match: ['gh issue delete 5'], miss: ['gh issue view 5'] },
   'Bash(gh release delete *)': { match: ['gh release delete v1'], miss: ['gh release list'] },
   'Bash(gh api *-X*)': { match: ['gh api -X DELETE repos/o/r', 'gh api repos/o/r -X PATCH'], miss: ['gh api repos/o/r/pulls'] },
@@ -150,6 +147,8 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
     miss: ['gh repo edit o/r --description x'],
   },
   'Bash(rm * private*)': { match: ['rm -rf private', 'rm -f a private/x'], miss: ['rm -rf /private/tmp/x'] },
+  'Bash(* .env*)': { match: ['cat .env', 'source .env.local', 'cat .envrc'], miss: ['grep -rn process.env src', 'cat .gitignore'] },
+  'Bash(*/.env*)': { match: ['cat ./.env', 'cat app/.env.local'], miss: ['grep -rn process.env src', 'cat app/env.ts'] },
   'Edit(/.claude/settings.json)': {
     match: ['.claude/settings.json'],
     miss: ['.claude/worktrees/x/.claude/settings.json', '.claude/settings.local.json'],
@@ -177,6 +176,7 @@ const unguardedCommands = [
   'git push origin maintenance',
   'rm -rf /private/tmp/x',
   'gh api repos/o/r/pulls',
+  'gh pr merge 5 --squash',
   'cat .claude/settings.json',
 ];
 
@@ -229,8 +229,8 @@ it('asks before a harness edit', () => {
   expect(harnessRules.filter((rule) => !settings.permissions.ask.includes(rule))).toEqual([]);
 });
 
-it('asks before a command runs outside the sandbox', () => {
-  expect(settings.permissions.ask).toContain(sandboxBypassRule);
+it('has no rule that names the sandbox parameter', () => {
+  expect(guarded.filter((rule) => rule.includes('dangerouslyDisableSandbox'))).toEqual([]);
 });
 
 it('enables the sandbox and fails when it is unavailable', () => {
@@ -256,9 +256,8 @@ it.each(unguardedCommands)('no ask or deny rule matches the command %s', (comman
   expect(bashRules.filter((rule) => ruleMatcher(rule).test(command))).toEqual([]);
 });
 
-it.each(['git config core.sshCommand x push', 'git config core.sshCommand x push origin'])('no allow rule matches the command %s', (command) => {
-  const allowRules = settings.permissions.allow.filter((rule) => rule.startsWith('Bash('));
-  expect(allowRules.filter((rule) => ruleMatcher(rule).test(command))).toEqual([]);
+it('has no allow rule', () => {
+  expect(settings.permissions.allow).toEqual([]);
 });
 
 it.each(unguardedMainCheckoutPaths)('with the main checkout as anchor, no ask or deny rule matches the path %s', (path) => {

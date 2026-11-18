@@ -21,7 +21,7 @@ description: Use when a branch is ready for a pull request. Rebases, runs the ch
 ## Rebase
 
 - Skip it when `git merge-base --is-ancestor origin/main HEAD` exits 0.
-- Otherwise run `git rebase origin/main` with `dangerouslyDisableSandbox: true`. The owner approves the prompt.
+- Otherwise run `git rebase origin/main` with `dangerouslyDisableSandbox: true`.
 - After a conflict, `git rebase --continue`, `--skip` and `--abort` also run with `dangerouslyDisableSandbox: true`.
 - Never rebase inside the sandbox. See [Tooling](../../../AGENTS.md#tooling).
 
