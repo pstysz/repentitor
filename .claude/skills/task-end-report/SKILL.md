@@ -50,5 +50,5 @@ Each option's `description` is one line. The full texts are in the report.
 1. Actions run in the order `open-pr`, `merge-pr`. Their text follows `commit-changes`.
 2. A selection that lacks a step it depends on publishes nothing. The session names the missing step and asks again.
 3. `Merge when ready` is the merge approval. The merge happens only when `merge-pr` allows it.
-4. A later commit can make the PR title or description wrong. Then the approval lapses, the report is printed again with the new texts and the question repeats.
+4. A later commit can make the PR title or description wrong. Then the approval lapses. The [Commits](../open-pr/SKILL.md#commits) of `open-pr` update the PR text. The report is printed again with the new texts and the question repeats.
 5. After the selected actions finish, the question repeats with the actions not yet done. It does not repeat when the owner chose `Wait` or everything is done.
