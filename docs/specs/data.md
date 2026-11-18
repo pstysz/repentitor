@@ -77,11 +77,12 @@ A lesson tombstone keeps its content and adds `deletedAt`.
 The template `firestore.rules.tmpl` holds the rule logic. It holds no field name.
 Every field name in the rules comes from the schemas in `packages/core/src/store/`.
 A field reference such as `{{progress,words.updatedAt}}` names its documents and a field. Each named schema must have that field.
-Each field of the progress, words, stats and review log schemas has a writer tag: `learner` or `function`.
+Each field of a schema that feeds the rules has a writer tag: `learner` or `function`.
 A list such as `{{progress:learner}}` holds the learner fields of a document. `{{progress:required}}` holds its fields that are not optional.
-The accepted `schemaVersion` values come from `ACCEPTED_SCHEMA_VERSIONS` in core.
+`{{schemaVersions}}` holds `ACCEPTED_SCHEMA_VERSIONS` from core.
+The scalar `{{openReportCap}}` holds `OPEN_REPORT_CAP` from core.
 `tools/generate-rules.mjs` fills the placeholders. `npm run rules:generate` writes `firestore.rules`.
-A field without a writer tag, a missing field, an unknown placeholder or an unused list stops the generation.
+A field without a writer tag, a missing field, an unknown placeholder, an unused list or scalar stops the generation.
 `npm run rules:check` writes nothing. It fails when the committed `firestore.rules` differs from a fresh generation.
 `npm run check` runs it.
 

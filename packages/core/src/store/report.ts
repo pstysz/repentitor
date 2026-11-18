@@ -1,23 +1,26 @@
 import { z } from 'zod';
 import { LESSON_ID } from '../entry/key.ts';
 import { entryKey, PAGE_ID, serverTime } from './ids.ts';
+import { fn, learner } from './writer.ts';
+
+export const OPEN_REPORT_CAP = 5;
 
 export const reportSchema = z
   .strictObject({
-    key: entryKey,
-    lessonId: z.string().regex(LESSON_ID).exactOptional(),
-    pageId: z.string().regex(PAGE_ID).exactOptional(),
-    kind: z.string(),
-    targetId: z.string(),
-    reason: z.string(),
-    comment: z.string(),
-    userAnswer: z.string().nullable(),
-    verdict: z.enum(['empty', 'correct', 'alt', 'typo', 'wrong']).nullable(),
-    snapshot: z.record(z.string(), z.unknown()).nullable(),
-    createdAt: serverTime,
-    status: z.enum(['open', 'limited', 'needs-code', 'fixed', 'rejected', 'issued']),
-    claudeVerdict: z.unknown().exactOptional(),
-    resolution: z.unknown().exactOptional(),
+    key: learner(entryKey),
+    lessonId: learner(z.string().regex(LESSON_ID).exactOptional()),
+    pageId: learner(z.string().regex(PAGE_ID).exactOptional()),
+    kind: learner(z.string()),
+    targetId: learner(z.string()),
+    reason: learner(z.string()),
+    comment: learner(z.string()),
+    userAnswer: learner(z.string().nullable()),
+    verdict: learner(z.enum(['empty', 'correct', 'alt', 'typo', 'wrong']).nullable()),
+    snapshot: learner(z.record(z.string(), z.unknown()).nullable()),
+    createdAt: learner(serverTime),
+    status: learner(z.enum(['open', 'limited', 'needs-code', 'fixed', 'rejected', 'issued'])),
+    claudeVerdict: fn(z.unknown().exactOptional()),
+    resolution: fn(z.unknown().exactOptional()),
   })
   .superRefine((report, ctx) => {
     const own = report.key.startsWith('own:');

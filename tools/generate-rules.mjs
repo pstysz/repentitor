@@ -34,16 +34,17 @@ function renderField(name, fields) {
  * @param {RuleConstants} constants
  * @returns {string}
  */
-export function render(template, { fields, lists }) {
+export function render(template, { fields, lists, scalars }) {
   /** @type {Set<string>} */
   const used = new Set();
   const body = template.replace(/\{\{([^}]+)\}\}/g, (_match, /** @type {string} */ name) => {
     const list = Object.hasOwn(lists, name) ? lists[name] : undefined;
-    if (list === undefined) return renderField(name, fields);
+    const scalar = Object.hasOwn(scalars, name) ? scalars[name] : undefined;
+    if (list === undefined && scalar === undefined) return renderField(name, fields);
     used.add(name);
-    return renderList(list);
+    return list === undefined ? String(scalar) : renderList(list);
   });
-  const unused = Object.keys(lists).filter((name) => !used.has(name));
+  const unused = [...Object.keys(lists), ...Object.keys(scalars)].filter((name) => !used.has(name));
   if (unused.length > 0) throw new Error(`unused constant ${unused.join(', ')}`);
   return `${HEADER}\n${body}`;
 }

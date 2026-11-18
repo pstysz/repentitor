@@ -23,7 +23,55 @@ service cloud.firestore {
       return request.resource.data.{{progress,words.updatedAt}} == request.time;
     }
 
+    match /accounts/{uid} {
+      allow read: if signedInAs(uid);
+      allow create: if signedInAs(uid) && createsOnly({{account:learner}}, {{account:required}});
+      allow update: if signedInAs(uid) && updatesOnly({{account:learner}});
+    }
+
     match /learners/{uid} {
+      function learnerDoc() {
+        return /databases/$(database)/documents/learners/$(uid);
+      }
+
+      function countersKept() {
+        return request.resource.data.{{learner.openReports}} == resource.data.{{learner.openReports}}
+          && request.resource.data.{{learner.reportSeq}} == resource.data.{{learner.reportSeq}};
+      }
+
+      function reportFiled() {
+        let seq = request.resource.data.{{learner.reportSeq}};
+        let open = request.resource.data.{{learner.openReports}};
+        return seq == resource.data.{{learner.reportSeq}} + 1
+          && open == resource.data.{{learner.openReports}} + 1
+          && open <= {{openReportCap}}
+          && existsAfter(/databases/$(database)/documents/learners/$(uid)/reports/$('r' + string(seq)));
+      }
+
+      allow read: if signedInAs(uid);
+      allow create: if signedInAs(uid) && createsOnly({{learner:learner}}, {{learner:required}})
+        && request.resource.data.{{learner.openReports}} == 0
+        && request.resource.data.{{learner.reportSeq}} == 0;
+      allow update: if signedInAs(uid) && updatesOnly({{learner:learner}}) && (countersKept() || reportFiled());
+
+      match /reports/{reportId} {
+        function placed() {
+          return ('{{report.lessonId}}' in request.resource.data) != ('{{report.pageId}}' in request.resource.data);
+        }
+
+        function numbered() {
+          let seq = getAfter(learnerDoc()).data.{{learner.reportSeq}};
+          return reportId == 'r' + string(seq) && seq == get(learnerDoc()).data.{{learner.reportSeq}} + 1;
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly({{report:learner}}, {{report:required}})
+          && request.resource.data.{{report.status}} == 'open'
+          && request.resource.data.{{report.createdAt}} == request.time
+          && placed()
+          && numbered();
+      }
+
       match /progress/{lessonId} {
         function fields() {
           return {{progress:learner}};
