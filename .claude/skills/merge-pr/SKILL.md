@@ -7,11 +7,20 @@ description: Use when the owner approves the merge of a pull request. Merges it 
 
 The approval is any explicit owner approval, such as `Merge when ready` in `task-end-report`.
 
+## Reviewed head
+
+A Dependabot PR has no review and skips this section. It goes through CI only.
+
+1. `git fetch origin`. `git status --porcelain` prints nothing and no finding is open.
+2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head of the [record](../open-pr/SKILL.md#record) print one SHA.
+3. Otherwise the merge waits. Local work gets a commit, the verify round of [Review](../open-pr/SKILL.md#review), the owner questions and a push. Then this section runs again.
+4. A pushed commit that the worktree lacks, or a conflict with `main`, stops this skill and is an owner question.
+
 ## Merge
 
 1. Run `gh pr checks <N> --watch --fail-fast` with a Bash timeout of 600000 ms. It waits for pending checks. Merge only when it exits 0 with every check green. Stop otherwise.
-2. `gh pr merge <N> --squash`. Never add `--delete-branch`. GitHub deletes the remote branch.
-3. A Dependabot PR gets a short `--body`. The PR body becomes the commit body and commitlint caps it.
+2. `gh pr merge <N> --squash --match-head-commit <reviewed head>`. GitHub refuses the merge when the PR head is another commit. Never add `--delete-branch`. GitHub deletes the remote branch.
+3. A Dependabot PR gets a short `--body` and no `--match-head-commit`. The PR body becomes the commit body and commitlint caps it.
 4. Never push to a merged branch.
 
 ## Cleanup
