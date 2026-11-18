@@ -5,7 +5,7 @@
       "Bash(git clean *)",
       "Bash(git reset --hard*)",
       "Bash(git -c *)",
-      "Bash(git -C * -c *)",
+      "Bash(git -* -c *)",
       "Bash(git *--config-env*)",
       "Bash(gh issue delete *)",
       "Bash(gh release delete *)",
