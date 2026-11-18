@@ -4,7 +4,7 @@ import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
 import type { ReviewLogRecord } from '@repentitor/core/log/record';
 import type { Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
-import type { ItemKind } from '@repentitor/core/stats/day';
+import { emptyCounters, type ItemKind } from '@repentitor/core/stats/day';
 import { dayKey, type StoredDay } from '@repentitor/core/stats/flush';
 import { rebuildDays } from '@repentitor/core/stats/rebuild';
 import { entryStateSchema, reviewLogRecordSchema, storedDaySchema } from '@repentitor/core/store/entry';
@@ -30,12 +30,13 @@ const ENTRY_ERRORS: readonly (readonly [RegExp, string])[] = [
 type Json = Record<string, unknown>;
 type Issue = { readonly path: readonly PropertyKey[]; readonly code: string; readonly message: string };
 type Result = { readonly success: boolean; readonly error?: { readonly issues: readonly Issue[] } | undefined };
-type Collection = 'lessons' | 'progress' | 'reviewLog' | 'stats';
 type Split<T> = { items?: Record<string, T>; exercises?: Record<string, T> };
 type Lessons = { readonly valid: ReadonlyMap<string, Lesson>; readonly failed: ReadonlySet<string> };
 type LegacyExport = { readonly lessons: readonly unknown[]; readonly srs: Json; readonly hard: Json; readonly days: Json };
 
-export type ImportDoc = { readonly path: string; readonly data: Json };
+export type Collection = 'lessons' | 'progress' | 'reviewLog' | 'stats';
+
+export type ImportDoc = { readonly collection: Collection; readonly path: string; readonly data: Json };
 
 export type ImportReport = {
   readonly counts: Readonly<Record<Collection, number>>;
@@ -71,6 +72,15 @@ const kindsOf = (scope: string, issues: readonly Issue[], depth: number): string
       .join('.');
     return [`${scope}:`, path, issue.code === 'custom' ? issue.message : issue.code].filter((part) => part !== '').join(' ');
   });
+
+const SCHEMAS: Readonly<Record<Collection, { readonly safeParse: (value: unknown) => Result }>> = {
+  lessons: lessonDocSchema,
+  progress: progressSchema,
+  reviewLog: reviewLogDaySchema,
+  stats: statsMonthSchema,
+};
+
+export const docFailures = (doc: ImportDoc): string[] => kindsOf(doc.collection, SCHEMAS[doc.collection].safeParse(doc.data).error?.issues ?? [], 1);
 
 const passes = (ctx: Context, scope: string, result: Result, depth = Number.POSITIVE_INFINITY): boolean => {
   for (const kind of kindsOf(scope, result.error?.issues ?? [], depth)) ctx.fail(kind);
@@ -223,7 +233,7 @@ const countFlags = (ctx: Context, legacy: LegacyExport, lessons: Lessons): void 
 const copiedDay = (raw: unknown): unknown => {
   if (!isMap(raw)) return raw;
   const { boxes, updatedAt: _updatedAt, ...rest } = raw;
-  return boxes === undefined ? rest : { ...rest, buckets: boxes };
+  return { ...emptyCounters(), ...rest, ...(boxes === undefined ? {} : { buckets: boxes }) };
 };
 
 const daysOf = (ctx: Context, legacy: LegacyExport, entries: Entries, lessons: Lessons): [string, StoredDay][] => {
@@ -271,9 +281,10 @@ export const mapExport = (input: {
   };
   const docs: ImportDoc[] = [];
   const counts: Record<Collection, number> = { lessons: 0, progress: 0, reviewLog: 0, stats: 0 };
-  const add = (collection: Collection, path: string, data: Json, schema: { safeParse: (value: unknown) => Result }): void => {
-    passes(ctx, collection, schema.safeParse(data), 1);
-    docs.push({ path, data });
+  const add = (collection: Collection, path: string, data: Json): void => {
+    const doc = { collection, path, data };
+    for (const kind of docFailures(doc)) ctx.fail(kind);
+    docs.push(doc);
     counts[collection]++;
   };
   const legacy = exportOf(ctx, input.data);
@@ -284,18 +295,17 @@ export const mapExport = (input: {
     const days = daysOf(ctx, legacy, entries, lessons);
     for (const [id, lesson] of lessons.valid) {
       const explanations = entries.explanations.get(id);
-      add(
-        'lessons',
-        lessonPath(input.uid, id),
-        { ...lesson, ...(explanations === undefined ? {} : { explanations }), updatedAt: input.serverTime },
-        lessonDocSchema,
-      );
+      add('lessons', lessonPath(input.uid, id), {
+        ...lesson,
+        ...(explanations === undefined ? {} : { explanations }),
+        updatedAt: input.serverTime,
+      });
     }
     for (const [id, split] of entries.progress) {
-      add('progress', progressPath(input.uid, id), { schemaVersion: 1, updatedAt: input.serverTime, ...split }, progressSchema);
+      add('progress', progressPath(input.uid, id), { schemaVersion: 1, updatedAt: input.serverTime, ...split });
     }
-    for (const [day, r] of entries.records) add('reviewLog', reviewLogPath(input.uid, day), { schemaVersion: 1, r }, reviewLogDaySchema);
-    for (const [month, data] of monthsOf(days)) add('stats', statsMonthPath(input.uid, month), data, statsMonthSchema);
+    for (const [day, r] of entries.records) add('reviewLog', reviewLogPath(input.uid, day), { schemaVersion: 1, r });
+    for (const [month, data] of monthsOf(days)) add('stats', statsMonthPath(input.uid, month), data);
   }
   return {
     docs: docs.sort((a, b) => (a.path < b.path ? -1 : 1)),

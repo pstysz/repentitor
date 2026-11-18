@@ -315,6 +315,15 @@ describe('mapExport', () => {
     });
   });
 
+  test('fills the missing counters of a copied day', () => {
+    const data = withExport((each) => {
+      each.days['2026-11-03'] = { n: 2, ok: 2, boxes: [1, 2, 1, 1, 0, 0, 0] };
+    });
+    expect(docOf(data, 'stats/2026-11')).toMatchObject({
+      days: { '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {}, buckets: [1, 2, 1, 1, 0, 0, 0] } },
+    });
+  });
+
   test('keeps no rebuilt day from 2026-11-02 on', () => {
     const data = withExport((each) => {
       const entry = each.srs['H01:ex:H01-e01'];

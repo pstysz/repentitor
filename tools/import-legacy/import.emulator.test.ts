@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { accountPath, learnerPath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
-import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { runImport } from './run.ts';
 
@@ -38,7 +38,6 @@ describe('legacy import on the emulator', () => {
     await seedAccount(uid);
     const first = await runImport(db, { uid, data: fixture, dryRun: false });
     const afterFirst = await learnerDocs(uid);
-    await db.doc(`${learnerPath(uid)}/stats/2026-10`).update({ stray: true });
     const second = await runImport(db, { uid, data: fixture, dryRun: false });
     const afterSecond = await learnerDocs(uid);
     expect(first.report.failures).toEqual({});
@@ -49,6 +48,57 @@ describe('legacy import on the emulator', () => {
     for (const [path, data] of Object.entries(afterSecond)) {
       if (path.includes('/lessons/') || path.includes('/progress/')) expect(data.updatedAt).toBeInstanceOf(Timestamp);
     }
+  });
+
+  test('a second run keeps the data the app wrote after the first run', async () => {
+    const uid = 'import-merge';
+    const learner = learnerPath(uid);
+    await seedAccount(uid);
+    await runImport(db, { uid, data: fixture, dryRun: false });
+    const progress = (await db.doc(`${learner}/progress/L01`).get()).data();
+    const appState = { ...progress?.items['L01-v01'], lastReviewAt: 1795000000000, reps: 5 };
+    const appRecord = { k: 'L01:L01-v01', t: 1792540000000, g: 3, o: 'correct', ms: 4000, fix: null };
+    const appDay = { n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 30000, cat: { vocab: { n: 3, ok: 3 } }, buckets: [0, 1, 2, 1, 0, 0, 0] };
+    await db.doc(`${learner}/progress/L01`).update(new FieldPath('items', 'L01-v01'), appState);
+    await db.doc(`${learner}/reviewLog/2026-10-21`).update(new FieldPath('r', 'L01:L01-v01@1792540000000'), appRecord);
+    await db.doc(`${learner}/stats/2026-11`).update(new FieldPath('days', '20'), appDay, 'activeDays', FieldValue.arrayUnion('2026-11-20'));
+    const afterApp = await learnerDocs(uid);
+    const second = await runImport(db, { uid, data: fixture, dryRun: false });
+    const afterSecond = await learnerDocs(uid);
+    expect(second.report.failures).toEqual({});
+    expect(afterSecond[`${learner}/progress/L01`]).toMatchObject({ items: { 'L01-v01': appState } });
+    expect(afterSecond[`${learner}/reviewLog/2026-10-21`]).toMatchObject({ r: { 'L01:L01-v01@1792540000000': appRecord } });
+    expect(afterSecond[`${learner}/stats/2026-11`]).toMatchObject({
+      activeDays: ['2026-11-03', '2026-11-05', '2026-11-20'],
+      days: { '20': appDay },
+    });
+    expect(withoutUpdatedAt(afterSecond)).toEqual(withoutUpdatedAt(afterApp));
+  });
+
+  test('a stored lesson keeps its content and gets its missing explanations', async () => {
+    const uid = 'import-lesson';
+    const lessonPath = `${learnerPath(uid)}/lessons/L01`;
+    await seedAccount(uid);
+    await runImport(db, { uid, data: fixture, dryRun: false });
+    const imported = (await db.doc(lessonPath).get()).data();
+    await db.doc(lessonPath).update('title', 'Lesson 1, edited', new FieldPath('explanations', 'items', 'L01-c01'), FieldValue.delete());
+    await runImport(db, { uid, data: fixture, dryRun: false });
+    expect((await db.doc(lessonPath).get()).data()).toMatchObject({
+      title: 'Lesson 1, edited',
+      topic: imported?.topic,
+      explanations: imported?.explanations,
+    });
+  });
+
+  test('a merged document outside its store schema is a failure and nothing is written', async () => {
+    const uid = 'import-merge-failure';
+    const statsPath = `${learnerPath(uid)}/stats/2026-10`;
+    await seedAccount(uid);
+    await db.doc(statsPath).set({ schemaVersion: 1, stray: true });
+    const { report, written } = await runImport(db, { uid, data: fixture, dryRun: false });
+    expect(report.failures).toEqual({ 'stats: unrecognized_keys': 1 });
+    expect(written).toBe(0);
+    expect(Object.keys(await learnerDocs(uid))).toEqual([statsPath]);
   });
 
   test('a dry run writes nothing', async () => {
