@@ -16,7 +16,6 @@ function renderList(list) {
 }
 
 /**
- * Checks a field reference such as `progress,words.updatedAt` against each named document and returns the field name.
  * @param {string} name
  * @param {RuleConstants['fields']} fields
  * @returns {string}
@@ -31,7 +30,6 @@ function renderField(name, fields) {
 }
 
 /**
- * Fills each `{{list}}` placeholder with its list and each `{{documents.field}}` placeholder with its field name.
  * @param {string} template
  * @param {RuleConstants} constants
  * @returns {string}
@@ -51,7 +49,6 @@ export function render(template, { fields, lists }) {
 }
 
 /**
- * Writes the rules, or in check mode compares them with the file and writes nothing.
  * @param {{ templatePath: string, outputPath: string, check: boolean }} options
  * @returns {boolean} false when check mode finds a missing or differing file
  */

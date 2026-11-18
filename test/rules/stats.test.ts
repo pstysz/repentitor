@@ -50,6 +50,10 @@ describe('stats rules', () => {
     await assertSucceeds(setDoc(doc(owner(), summary), { ...summaryData, streak: 2 }));
   });
 
+  it('rejects a summary create without all summary fields', async () => {
+    await assertFails(setDoc(doc(owner(), summary), { schemaVersion: 1 }));
+  });
+
   it('rejects another account', async () => {
     await seeded();
     await assertFails(getDoc(doc(other(), month)));
