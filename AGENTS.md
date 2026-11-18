@@ -23,12 +23,13 @@ Read a file when the task touches its subject.
 - `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts. `sync/`: prompts of the Claude jobs.
 - `legacy/index.html`: legacy artifact and reference only. Do not extend it. Its UI language is in [legacy-app.md](docs/legacy-app.md#notes). Its removal is in [Stage 10: Cutover](docs/roadmap.md#stage-10-cutover).
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched. A rule links to the doc that holds the fact and never copies it.
-- `.claude/`: Claude Code reads settings, rules and plugins from the main checkout. A branch change there applies after the merge.
+- `.claude/`: Claude Code reads settings, rules and plugins from the main checkout. A branch change there applies after the merge and a restart of each open session.
 
 ## Tooling
 - Agent tooling: superpowers, code-review, Impeccable, ponytail.
 - The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
 - Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
+- gh 2.94.0 or newer, because blocker links use `gh issue create --blocked-by` and `gh issue edit --add-blocked-by`.
 - Claude Code 2.1.325 or newer, because the Bash sandbox fully protects worktree settings and hooks from that version.
 - The Bash sandbox is on. `git worktree add` and `remove`, `git branch -D`, `npm ci` and a git command that rewrites harness files fail inside it. They run with `dangerouslyDisableSandbox: true`. In auto mode the classifier reviews each such call.
 - Project settings hold no `allow` rule for Bash. Local settings must hold none either. Such a rule approves an unsandboxed call without the classifier.
@@ -60,7 +61,7 @@ Read a file when the task touches its subject.
 - Only the main session reads or writes the gitignored `private/` folder.
 - Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.
 - Branches: `<type>/<issue>-<slug>`, or `<type>/<slug>` for a PR without an issue.
-- Every "Depends on" item of a new or edited issue also gets a native "blocked by" link.
+- Every "Depends on" item of a new or edited issue also gets a native "blocked by" link. Add it with `gh issue create --blocked-by` or `gh issue edit --add-blocked-by`. Read blockers, the parent and sub-issues with `gh issue view N --json blockedBy,parent,subIssues`. The lists are under `.nodes`. Never use `gh api graphql` for them.
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
 - A finding outside the stage's spec does not change the stage. It becomes an issue only when it is actionable and no document covers it.
 - A review finding that touches a decision of the owner is a question for the owner, never a fix.
