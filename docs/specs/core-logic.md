@@ -84,6 +84,7 @@ The reasons are in [Review log](../adr/0012-repetition-algorithm.md#review-log) 
 - It skips imported records. An imported record has `ms: null`.
 - It keeps only the records of the entry key.
 - It replays the records in order of `t`, then of `reviewId`.
+- Records of one `t` follow the `reviewId` order. This order may differ from the answer order.
 - It takes the rating from `o`, not from the stored `g`.
 - A `null` start is a new entry at the time of the first record, as on a first answer.
 - A `null` start with no record left to replay is an error.

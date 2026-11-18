@@ -105,19 +105,26 @@ describe('replayEntry', () => {
     expect(replayEntry(scheduler, own, starts[own] ?? null, shuffled)).toEqual(replayEntry(scheduler, own, starts[own] ?? null, ordered));
   });
 
-  test('replays records of one time in reviewId order', async () => {
+  test('replays records of one time in reviewId order, not in answer order', async () => {
     const scheduler = await createScheduler({ fuzz: false });
     const key = 'L01:ex:L01-e04';
     const start = imported(scheduler, key).state;
     const live = answerAll(scheduler, key, start, [
-      { reviewId: 'r1', outcome: 'correct', now: NOW + DAY },
+      { reviewId: 'r3', outcome: 'correct', now: NOW + DAY },
       { reviewId: 'r2', outcome: 'wrong', now: NOW },
-      { reviewId: 'r3', outcome: 'typo', now: NOW - DAY },
+      { reviewId: 'r1', outcome: 'typo', now: NOW - DAY },
     ]);
     expect(new Set(Object.values(live.records).map(({ t }) => t)).size).toBe(1);
+    const idOrder = answerAll(scheduler, key, start, [
+      { reviewId: 'r1', outcome: 'typo', now: NOW + DAY },
+      { reviewId: 'r2', outcome: 'wrong', now: NOW },
+      { reviewId: 'r3', outcome: 'correct', now: NOW - DAY },
+    ]);
+    const replayed = replayEntry(scheduler, key, start, live.records);
+    expect(replayed).toEqual(idOrder.state);
+    expect(replayed).not.toEqual(live.state);
     const reversed = Object.fromEntries(Object.entries(live.records).reverse());
-    expect(replayEntry(scheduler, key, start, reversed)).toEqual(live.state);
-    expect(replayEntry(scheduler, key, start, live.records)).toEqual(live.state);
+    expect(replayEntry(scheduler, key, start, reversed)).toEqual(replayed);
   });
 
   test('a hard start and an unflagged start give equal trusted fields', async () => {
