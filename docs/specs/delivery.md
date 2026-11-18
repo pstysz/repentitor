@@ -28,8 +28,9 @@ The operator creates the bucket before the first function deploys, per step 1 of
 
 - `app` builds with Vite into `app/dist`. `npm run build -w app` runs the build.
 - The shell is one page that shows the version from the root `package.json`.
+- The build writes `app/dist/version.json`, which holds that version.
 - `firebase.json` gets a `hosting` block with `public` set to `app/dist`.
-- The "App MVP" stage replaces the page and keeps the build command and the folder.
+- The "App MVP" stage replaces the page and keeps the build command, the folder and `version.json`.
 
 ## Workload Identity Federation
 
@@ -85,14 +86,16 @@ The `review` channel is the one preview where sign-in works.
 - The owner signs in there with the operator's account, which holds the `admin` claim.
   That session reads and writes production data under the production rules.
 - A defect in the PR can damage the operator's own data.
-  The scheduled backups of [ADR 0007](../adr/0007-data-model.md) restore it, per [Backup and restore](data.md#backup-and-restore).
+  The scheduled backups of [ADR 0007](../adr/0007-data-model.md) restore it once the schedule of the [Automation stage](../roadmap.md#stage-8-automation) or step 11 of [Before cutover](../migration.md#before-cutover) is on.
+  Before that, nothing restores it.
+  Production holds no imported progress before cutover, per step 2 of [Cutover](../migration.md#cutover).
 
 ## Versions
 
 release-please runs in manifest mode with one root package.
 
-- `release-please-config.json`: package `.` with `release-type` `node`, `include-component-in-tag` `false` and `bump-minor-pre-major` `true`.
-- `.release-please-manifest.json` starts empty, so the first release PR proposes `0.1.0`, the default starting version for `node`.
+- `release-please-config.json`: package `.` with `release-type` `node`, `include-component-in-tag` `false`, `bump-minor-pre-major` `true` and `initial-version` `0.1.0`.
+- `.release-please-manifest.json` starts empty. `initial-version` makes the first release PR propose `0.1.0`, because release-please starts at `1.0.0` without it.
 - The first changelog collects the Conventional Commits of the whole history.
 - A tag is `v<version>`. The release PR title is `chore(main): release <version>`.
 - release-please updates `package.json`, `package-lock.json`, the manifest and `CHANGELOG.md`. Workspace packages keep no version.
@@ -113,7 +116,7 @@ Workflow `deploy` runs on every push to `main`.
 2. Job `production` runs only when `release_created` is `true`.
    It checks out the merge commit, which carries the tag, and runs `npm ci` and the build.
 3. It authenticates as the production account and runs `firebase deploy --only firestore,hosting --non-interactive --project <project id>`.
-4. It fetches `https://<project id>.web.app/` and fails unless the page shows the new version.
+4. It fetches `https://<project id>.web.app/version.json` and fails unless its content equals the new version.
    The default Hosting domain works before the operator connects `<APP_DOMAIN>`.
 
 - The Firebase CLI deploys in the order of the [Deploy order](../architecture.md#deploy-order).
@@ -172,6 +175,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://docs.cloud.google.com/logging/docs/default-settings (default location needs an organization or folder)
 - https://docs.github.com/en/actions/concepts/security/github_token (`GITHUB_TOKEN` events start no workflow)
 - https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments (no environments for private repositories on GitHub Free)
-- https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md (manifest config, starting version 0.1.0 for `node`)
+- https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md (manifest config)
+- https://github.com/googleapis/release-please/blob/v17.6.0/src/strategies/base.ts (`initialReleaseVersion` returns `1.0.0` unless `initial-version` is set). release-please-action v5.0.0 bundles release-please 17.6.0
 - `node_modules/firebase-tools/lib/commands/hosting-channel-deploy.js` of version 15.36.0, read on 2026-11-18 (`--expires` at most 30 days, default 7 days, `--no-authorized-domains`)
 - `node_modules/firebase-tools/lib/deploy/index.js` and `lib/deploy/firestore/` of version 15.36.0, read on 2026-11-18 (target order firestore, functions, hosting, ruleset and indexes in the deploy phase, rules release in the release phase)
