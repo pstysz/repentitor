@@ -10,6 +10,7 @@
     "./lesson/schema": "./src/lesson/schema.ts",
     "./lesson/split": "./src/lesson/split.ts",
     "./log/record": "./src/log/record.ts",
+    "./log/replay": "./src/log/replay.ts",
     "./progress/merge": "./src/progress/merge.ts",
     "./session/mix": "./src/session/mix.ts",
     "./srs/answer": "./src/srs/answer.ts",
