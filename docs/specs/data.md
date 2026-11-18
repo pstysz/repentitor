@@ -1,6 +1,6 @@
 # Stage spec: Data
 
-Status: Draft. It holds the mechanisms of stage "Data" in [roadmap.md](../roadmap.md#stage-3-data).
+Status: Approved. It holds the mechanisms of stage "Data" in [roadmap.md](../roadmap.md#stage-3-data).
 
 [ADR 0007](../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
@@ -11,7 +11,7 @@ Vendor facts without a source here come from the sources of ADR 0007.
 - Platform collections hang under fixed documents, because a document path has an even number of segments.
 - In the field table, the rows from `sources` to `reports` are subcollections of `learners/{uid}`.
 - Every other row of the field table is a full path from the database root.
-- The limit check reads one `usage/{uid}` document. A closed month moves to `months/{YYYY-MM}`.
+- The limit check reads `usage/{uid}` and `platform/usage`, per the [cost guard](claude-integration.md#cost-guard). A closed month moves to `months/{YYYY-MM}`.
 - The `docLinks` key is a hash of the Doc id, so a transaction finds the entry by Doc id.
 - The hash gives a fixed key, not secrecy. The raw id stays in the source document.
 
@@ -38,16 +38,16 @@ Neither check needs a lookup read.
 
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
-| `accounts/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | |
-| `learners/{uid}` | profile: display name, origin, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, origin, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
-| `sources/{sourceId}` | Doc link, section hashes in `sections`, sync state, lease `{runId, at}` | none | |
-| `lessons/{lessonId}` | content, `promptVersion`, `explanations.{itemId}` of hard items, `updatedAt`, `deletedAt` of a tombstone | none | |
+| `accounts/{uid}` | settings: UI language, timezone, reminder time and days. Push tokens, `consents` | UI language, timezone, reminder time and days, push tokens | functions remove a rejected push token |
+| `learners/{uid}` | profile: display name, native language, CEFR level, interests, `levelSuggestion`, `openReports`, `reportSeq` | display name, native language, CEFR level, interests, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
+| `sources/{sourceId}` | Doc link, section hashes in `sections`, sync state, lease `{runId, at}` | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
+| `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
 | `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
-| `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
+| `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | cache: `schemaVersion`, `at`, streak, last day, due and hard counts | all | last write wins. `schemaVersion` never drops |
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
-| `reports/r{reportSeq}` | the report fields | the report fields | create only, with status `open` and the id `r{new reportSeq}` |
+| `reports/r{reportSeq}` | `key`, `lessonId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution` | all but `claudeVerdict` and `resolution` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
@@ -55,12 +55,29 @@ Neither check needs a lookup read.
 | `platform/usage` | a global `current` block: cost, open reservations, import pool, sign-ups | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | none | |
-| `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports that are not final, with the `uid` | none | |
+| `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
 | `auditLog/{id}` | admin actions, `subjectUid` of the account acted on | none | |
 
-The learner profile is the five profile fields of `learners/{uid}`.
+The learner profile is the four profile fields of `learners/{uid}`: display name, native language, CEFR level and interests.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
+
+## Read rules
+
+- Rules let an account read `accounts/{uid}`, the `learners/{uid}` tree and `usage/{uid}` only when `request.auth.uid` equals `uid`, apart from the admin reads below.
+- Rules let every signed-in account read `platform/config`, with `request.auth != null`.
+- Onboarding reads it before `learners/{uid}` exists.
+- Rules let only an account with `request.auth.token.admin` read the rest of `platform/*` and `auditLog`.
+- The `admin` claim also reads single documents of any account by path. Rules allow it `get` there, never `list`.
+- No rule allows a client read of `docLinks`.
+- These rules implement the read [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+
+## Background functions
+
+- Background functions run the `learners/{uid}` presence check of the [Layout of ADR 0007](../adr/0007-data-model.md#layout).
+- The producer rule is in [Deletion](../adr/0011-privacy-and-data-rights.md#deletion) in ADR 0011.
+- The producers are in [Producers and devices](platform.md#producers-and-devices) of the Platform stage spec.
+
 ## Onboarding and consent
 
 - The app creates `accounts/{uid}` and `learners/{uid}` at onboarding, in one batch of learner writes.
@@ -70,6 +87,7 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 - So the learner create never meets a function-written field.
 - The callable records consent in `accounts/{uid}.consents.{policyVersion}_{termsVersion}`.
 - It checks the versions against `platform/config` and sets `acceptedAt` to the server time.
+- It never overwrites an existing key, so the [consent record](../adr/0011-privacy-and-data-rights.md#consent-record) stays append-only.
 - The rules for `openReports`, `reportSeq` and the report id are in [Report counters](#report-counters).
 
 ## Report counters
@@ -86,13 +104,26 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 - The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
 - Offline batches apply in order, so a queued report over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
 
+### Report statuses
+
+- A report starts as `open`.
+- Over a limit it stays open as `limited`, per [Error reports](../adr/0008-claude-api-cost-guards.md#error-reports) of ADR 0008.
+- A report that needs a code fix waits in the admin queue as `needs-code`. It stays open.
+- The final statuses are `fixed`, `rejected` and `issued`.
+- `issued` means the admin turned a `needs-code` report into a GitHub issue.
+
 ## Word pages, hard flags and level
 
-- A full month opens page `{YYYY-MM}-2`.
+- The first page of a month is `{YYYY-MM}`. The next pages are `{YYYY-MM}-2`, `{YYYY-MM}-3` and so on.
+- The month of a page comes from the account timezone, as day keys do.
+- The client counts the `words` of a page in its cache and opens the next page at the [cap of ADR 0007](../adr/0007-data-model.md#bounds).
+- Rules do not enforce the cap, because ADR 0007 allows an offline overshoot.
 - The legacy import brings no own words.
 - Words, review state and explanations share the page, so one read loads all three.
 - The hard flag is the field `hard: {state, at, auto}` of an entry state.
-- A function writes the explanation of a hard lesson item into the lesson.
+- A function writes the explanation of a hard lesson entry into the lesson.
+- It goes under `explanations.items.{id}` or `explanations.exercises.{id}`, as entries do in progress documents.
+- A word page keeps `explanations.{id}`.
 - A function suggests a level from imported lessons and homework.
 - A "Suggest my level" button repeats the estimate within the limits of ADR 0008.
 
@@ -141,12 +172,19 @@ Maps that no query filters are exempt from indexing.
 
 - Deleting an own word removes its `words`, `items` and `explanations` entries with `deleteField()`.
 - Rules let the learner remove an `explanations` entry, never add or change one.
+- The removed `explanations` keys must be a subset of the removed `words` keys of the same write.
 - A queued review from another device can recreate a state without its word.
 - The loader ignores such a state, and the next write to the page removes it.
 
 ## Delta loading
 
-- At start the app renders from the cache, then queries each collection for `updatedAt` after its watermark.
+- At start the app renders from the cache, then queries lessons, progress documents and word pages for `updatedAt` after the watermark of each collection.
+- Delta loading covers only these three collections, the ones that carry `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+- A start reads from the server the stats months from the month of the last server read through the current month.
+- That server read is usually 1 document, and 2 at a month change.
+- Older stats months come from the persistent cache.
+- The app stores the month of its last server read of stats with the watermarks.
+- A queued write into a stats month older than that stored month shows on another device after its next full read.
 - The watermark is the largest `updatedAt` of the last server read of that collection.
 - An unchanged collection costs one read and no document bytes.
 - Own writes come back once, because another device may have changed the same document.
@@ -154,6 +192,7 @@ Maps that no query filters are exempt from indexing.
 - The cache size is `CACHE_SIZE_UNLIMITED`, so the SDK never evicts these documents.
 - A new device, a reinstall or a cleared cache starts with one full read.
 - Listeners stay only on `accounts/{uid}`, the source document and `platform/config`.
+- The report list reads `reports` from the server when it opens. That read is outside the start.
 - A finished sync updates the source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
 
@@ -207,7 +246,7 @@ It states that reads and egress stay in the free quota with delta starts.
 Its full starts row holds the reads and egress with full starts instead.
 
 Review log inputs:
-- A record holds the entry key, the answer time, the rating, the outcome and the answer duration.
+- A record holds the fields of the [review log record](core-logic.md#review-log-record).
 - With its map key, a record stores about 90 bytes.
 - An exercise answer with a linked item writes 2 records.
 - The bound counts half the answers as such answers, so 150 records a day.
@@ -219,16 +258,21 @@ Review log inputs:
 ## Backup and restore
 
 - Firestore picks the time of day of the daily backup.
-- Daily and weekly backup schedules each keep backups up to 14 weeks.
-- So the daily schedule covers the backup retention of [ADR 0011](../adr/0011-privacy-and-data-rights.md#retention), and no weekly schedule is needed.
+- The daily schedule keeps each backup for the backup retention of [ADR 0011](../adr/0011-privacy-and-data-rights.md#retention).
+- That retention is within the schedule maximum of [Vendor limits](../parameters.md#vendor-limits), and no weekly schedule is needed.
+- PITR is turned on per the [bounds of ADR 0007](../adr/0007-data-model.md#bounds) and step 11 of [Before cutover](../migration.md#before-cutover).
+- Step 0 of [Cutover](../migration.md#cutover) checks it.
+- Within the PITR window, a stale read at a past minute restores single documents.
 - A restore goes to a new database, and its reads are billed.
 - For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
-- The merge rules are in [ADR 0007](../adr/0007-data-model.md#decision).
+- The restore scope is in [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps) in ADR 0011.
+- The merge rules are in the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 
 ## Schema versions
 
 - Each entry state also carries a shape version `v`, since an older build can write into a newer document.
 - Rules check only `schemaVersion`. Code validates `v` on read.
+- Rules accept only the current and the previous `schemaVersion`, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants). They reject any other value.
 - [ADR 0012](../adr/0012-repetition-algorithm.md) and the [Core logic stage spec](core-logic.md#entry-state) define the entry fields.
 - Code reads every known version and writes only the current one.
 - A field-path update leaves `schemaVersion` as stored, so it passes the no-drop check.
@@ -245,19 +289,74 @@ Review log inputs:
 - `platform/stats/days/{YYYY-MM-DD}` sums the learner-local days with that key.
 - The sum runs daily at 12:00 UTC, when every timezone has closed the previous day.
 - One `array-contains-any` query on `activeDays` finds the learners of the last 7 days.
+- `activeDays` holds full day keys `YYYY-MM-DD`, because those 7 days can span two months.
 - The sum rewrites those 7 days and caps each learner's day at plausible bounds.
+
+## Legacy import
+
+The steps are in [Before cutover](../migration.md#before-cutover). The verify mode is step 13 there.
+
+Input:
+- The input is the live legacy export, accepted per step 5 of [Before cutover](../migration.md#before-cutover).
+- The import also takes the target uid.
+- This section covers steps 3 to 7 and 10 of [Before cutover](../migration.md#before-cutover). Step 8 is outside it.
+- It reads the top-level JSON keys `lessons`, `srs`, `hard` and `days` of the export.
+- Step 5 checks the top-level key `schemaVersion`.
+- It drops the `own:` entries of `srs` and `hard`, since it imports no own words.
+- So it also drops the hard flag and the `explain` of an own word.
+
+Dry run:
+- A dry run maps the whole export and writes nothing.
+- It reports the counts per collection, the dropped entries, the dropped hard flags and the failures by kind.
+- It counts the dropped `own:` entries apart from the drops of step 10 of [Before cutover](../migration.md#before-cutover).
+
+Repeated run:
+- Document ids and map keys come from the legacy lesson ids, item ids and day keys.
+- Review log day ids are the exception. They come from the answer times, not from legacy day keys.
+- Rebuilt days and review log day ids use the timezone of `accounts/{uid}`.
+- Imported review log records take the `reviewId` of the [legacy mapping](core-logic.md#legacy-mapping).
+- Lessons and progress documents get the server time as `updatedAt`, so delta loading sees the import.
+- The import sets progress, review log and day counters directly, never with `increment()`, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+- So two runs on the same export give the same documents apart from `updatedAt`.
+- That is the same result the [exit criteria of the Data stage](../roadmap.md#stage-3-data) ask for.
+- After the import the operator signs out once. Sign-out clears the cache, so the next start makes a full read and loads the imported stats months.
 
 ## Tests
 
 - The unit test `packages/core/src/progress/merge.test.ts` covers the same-entry conflict and disjoint entries.
 - The same test covers the union of review log records from two copies.
+- It also covers the day rule of the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 - An emulator test rejects a write that changes or removes an existing review log record.
 - A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
+- A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema and another format id.
+- The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator job does not run it.
+- That test checks that the callable keeps an existing consent key.
+- The Stage 3 close compares the [lesson schema](core-logic.md#lesson-schema) with the schema changes the "Pipeline spike" stage recorded.
+
+Emulator rule tests prove the [exit criteria of the Data stage](../roadmap.md#stage-3-data):
+- A learner write outside the learner fields of each learner document is rejected.
+- An onboarding create passes only with both report counters at 0, no `levelSuggestion` and no `consents`.
+- A report create over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) is rejected.
+- A report create with an id other than `r{new reportSeq}` is rejected.
+- A report create with `createdAt` other than `request.time` is rejected.
+- A raise of `openReports` or `reportSeq` without a report create is rejected.
+- A learner write that lowers `openReports` is rejected.
+- A learner removal of an `explanations` entry without its `words` entry in the same write is rejected.
+- A learner write to a function-only document or field is rejected.
+- A learner read of another account's documents is rejected.
+- The `admin` claim reads `platform/*` and `auditLog`. A learner read of them, except `platform/config`, is rejected.
+- The `admin` claim reads a single document of any account by path. Its list query of a learner collection is rejected.
+- A client read of `docLinks` is rejected.
+- A `schemaVersion` other than the current or the previous value is rejected.
+- A progress or word page write with `updatedAt` other than `request.time`, a report create with a status other than `open` and a learner update or delete of a report are rejected.
 
 ## Sources
 
+- https://firebase.google.com/docs/reference/rules/rules.firestore (`getAfter()`)
+- https://firebase.google.com/docs/reference/rules/rules.MapDiff (`affectedKeys()`, `removedKeys()`)
+- https://firebase.google.com/docs/firestore/manage-data/transactions (batched writes are atomic)
 - https://firebase.google.com/docs/reference/js/firestore_.md (`updateDoc()` on a missing document, write promises)
 - https://firebase.google.com/docs/firestore/manage-data/enable-offline (web persistence, multi-tab manager, cache size)
 - https://firebase.google.com/docs/firestore/query-data/queries (`array-contains-any`)

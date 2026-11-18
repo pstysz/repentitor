@@ -52,7 +52,7 @@ The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../l
 | `seen`, `right` | difficulty from the error rate `(seen - right) / seen`, `reps` equal to `seen`, `lapses` equal to `seen - right` |
 | `history` | `recent`, and one review log record for each of the last 8 answers |
 | `hard/{key}` `state`, `at`, `auto` | `hard: {state, at, auto}`, due date unchanged. An entry with no answers drops the flag and gets `hard: null`. |
-| `hard/{key}` `explain` | the `explanations` entry of the lesson or word page |
+| `hard/{key}` `explain` | `explanations.items.{id}` or `explanations.exercises.{id}` of the lesson. The import brings no own words, so it drops their `explain`. |
 
 - Difficulty maps the error rate linearly onto the library range.
 - Below 3 answers difficulty is the library's initial difficulty for a first Good rating.
