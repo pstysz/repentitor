@@ -41,7 +41,8 @@ service cloud.firestore {
 
         function explanationsOk() {
           let explanations = request.resource.data.get('explanations', {}).diff(resource.data.get('explanations', {}));
-          return explanations.addedKeys().size() == 0
+          return ('explanations' in resource.data || !('explanations' in request.resource.data))
+            && explanations.addedKeys().size() == 0
             && explanations.changedKeys().size() == 0
             && explanations.removedKeys().intersection(request.resource.data.get('words', {}).keys().toSet()).size() == 0;
         }

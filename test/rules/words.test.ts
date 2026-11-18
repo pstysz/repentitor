@@ -141,6 +141,11 @@ describe('word page rules', () => {
     await assertFails(updateDoc(doc(owner(), path), new FieldPath('explanations', 'w3'), { text: 'c' }, 'updatedAt', serverTimestamp()));
   });
 
+  it('rejects adding an empty explanations map', async () => {
+    await seed(path, { schemaVersion: 1, updatedAt: serverTimestamp(), words: { w1: word }, items: { w1: state } });
+    await assertFails(updateDoc(doc(owner(), path), 'explanations', {}, 'updatedAt', serverTimestamp()));
+  });
+
   it('rejects changing an explanation', async () => {
     await seeded();
     await assertFails(updateDoc(doc(owner(), path), new FieldPath('explanations', 'w1'), { text: 'c' }, 'updatedAt', serverTimestamp()));
