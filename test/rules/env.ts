@@ -31,6 +31,7 @@ export function rulesEnv() {
     owner: () => env.authenticatedContext(OWNER).firestore(),
     other: () => env.authenticatedContext('u2').firestore(),
     anonymous: () => env.unauthenticatedContext().firestore(),
+    admin: (claim = true) => env.authenticatedContext('a1', { admin: claim }).firestore(),
     seed: (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data)),
   };
 }

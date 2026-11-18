@@ -6,6 +6,10 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return request.auth != null && request.auth.token.get('admin', false) == true;
+    }
+
     function createsOnly(fields, required) {
       return request.resource.data.keys().hasOnly(fields) && request.resource.data.keys().hasAll(required);
     }
@@ -25,6 +29,7 @@ service cloud.firestore {
 
     match /accounts/{uid} {
       allow read: if signedInAs(uid);
+      allow get: if isAdmin();
       allow create: if signedInAs(uid) && createsOnly({{account:learner}}, {{account:required}});
       allow update: if signedInAs(uid) && updatesOnly({{account:learner}});
     }
@@ -53,6 +58,18 @@ service cloud.firestore {
         && request.resource.data.{{learner.openReports}} == 0
         && request.resource.data.{{learner.reportSeq}} == 0;
       allow update: if signedInAs(uid) && updatesOnly({{learner:learner}}) && (countersKept() || reportFiled());
+
+      match /{path=**} {
+        allow get: if isAdmin();
+      }
+
+      match /sources/{sourceId} {
+        allow read: if signedInAs(uid);
+      }
+
+      match /lessons/{lessonId} {
+        allow read: if signedInAs(uid);
+      }
 
       match /reports/{reportId} {
         function placed() {
@@ -132,6 +149,26 @@ service cloud.firestore {
         allow create: if signedInAs(uid) && createsOnly(fields(), {{reviewLog:required}}) && versionOk();
         allow update: if signedInAs(uid) && updatesOnly(fields()) && appendsOnly() && versionOk();
       }
+    }
+
+    match /usage/{uid} {
+      allow read: if signedInAs(uid);
+
+      match /{path=**} {
+        allow get: if isAdmin();
+      }
+    }
+
+    match /platform/config {
+      allow read: if request.auth != null;
+    }
+
+    match /platform/{path=**} {
+      allow read: if isAdmin();
+    }
+
+    match /auditLog/{id} {
+      allow read: if isAdmin();
     }
 
     match /{document=**} {
