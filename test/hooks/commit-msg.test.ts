@@ -37,4 +37,11 @@ describe('commit-msg hook', { timeout: 20_000 }, () => {
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('gitleaks found');
   });
+
+  itGitleaks('accepts the Signed-off-by trailer of Dependabot', async () => {
+    const trailer = 'Signed-off-by: dependabot[bot] <support@github.com>';
+    const result = await repo.git('commit', '-m', 'build(deps): bump x', '-m', trailer);
+    expect(result.stderr).not.toContain('gitleaks found');
+    expect(result.code).toBe(0);
+  });
 });

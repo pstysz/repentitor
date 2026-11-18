@@ -54,6 +54,7 @@ keywords = ["@"]
 regexes = [
   '''@users\.noreply\.github\.com$''',
   '''^noreply@github\.com$''',
+  '''^support@github\.com$''',
   '''@example\.(?:com|org|net)$''',
   '''^git@github\.com$''',
 ]
