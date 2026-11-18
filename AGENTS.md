@@ -42,14 +42,17 @@ Read a file when the task touches its subject.
 - Docs, commits and PRs: short sentences with one idea each, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
 - Work in stages from `docs/roadmap.md`. Each PR has its own branch. Plan first, then code.
-- A `feat` or `fix` PR closes an issue. A `docs`, `chore`, `ci` or `build` PR of up to about 20 lines needs no issue, unless it is a harness change.
+- A `feat` or `fix` PR closes an issue. A `docs`, `chore`, `ci` or `build` PR of up to about 20 lines needs no issue.
 - A PR covers one spec section. A PR that grows past one section splits.
 - A task plan lives where the [Stage rules](docs/roadmap.md#stage-rules) say. It is never committed.
-- A harness change has its own issue, PR and session, never mixed with product work. After #62 closes, a harness change needs an issue with an observed failure.
+- A harness change is never mixed with product work. A new protection mechanism has its own issue with an observed failure.
+- Small process fixes from owner feedback share one PR without an issue. Its description names the observed problem of each fix.
+- A hook or rule that guards only a preference, not security or data, is removed.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 
 ## Main session
 - The skills in `.claude/skills/` hold the workflow steps: `start-issue`, `task-end-report`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
+- Every question to the owner follows `ask-owner`.
 - Merge gate: a PR merges only on the owner's approval and under the conditions of `merge-pr`.
 - The main session commits branch work in a worktree without asking. The owner approves opening the PR and the merge.
 - The judge of `open-pr` gives the verdict on each review finding. The main session never rejects one.

@@ -12,11 +12,16 @@ description: Use when the work of an issue or a branch is done and the owner dec
 
 ## Report
 
-Print the report as text before the question, in the owner's language. It has three parts in this order.
+The report is printed in the chat before every action question, in the owner's language. The question never appears without it. The reader knows neither the code nor the context. A file name or term appears only with a plain explanation.
 
-1. Summary of changes for a reader who knows neither the code nor the context. It says what the app, the data or the workflow now does differently, and why it matters. A file name or term appears only with a plain explanation.
-2. Review findings in four groups: fixed, dropped, open and closed. Each has a one-line reason. It states the number of rounds and the reviewed head.
-3. Extra information that helps the owner: risks, follow-ups, what stayed out of scope.
+Each part has a `##` heading, in this order. Blank lines separate blocks, so each fact is easy to find.
+
+1. **What changes after the merge.** One `###` heading per area of the app, the data or the workflow. Under it, two separate paragraphs. The first starts with `**Before:**` and says how it works today. The second starts with `**After:**` and says how it works after the merge.
+2. **Decisions.** One bullet per decision: the choice in bold, then its reason.
+3. **Gains and losses.** A table with the columns Gain, Loss, Risk.
+4. **Review.** A table with one row per finding: group (fixed, dropped, open, closed) and the one-line reason. Then the number of rounds and the reviewed head.
+5. **Out of scope.** One bullet per item and what follows from it.
+6. **Texts.** The exact PR title and description in a fenced block, as they will be published. The description becomes the commit body on `main`. When a PR exists, its link `<PR URL>/files`.
 
 ## Question
 
@@ -25,19 +30,19 @@ The [owner questions](../open-pr/SKILL.md#owner-questions) of the review come fi
 1. Ask one `AskUserQuestion` with `multiSelect: true` and the [options](#options) `Open PR` and `Merge when ready`.
 2. Offer only the actions not yet done. When only `Merge when ready` remains, the second option is `Wait`.
 3. Selecting `Wait` cancels every other selection.
-4. When a PR exists, the question text ends with the link `<PR URL>/files`.
 
 ## Options
 
-1. Each option's `description` holds the exact text that action publishes. `preview` is not used. It works only for single-select.
-2. `Open PR` shows the exact PR title, description and PR comment with the verification evidence and the review record, and the branch.
-3. `Merge when ready` shows the squash commit subject on `main`. It is the PR title followed by ` (#<PR>)`. Before the PR exists, `<PR>` stays a placeholder. The option also says what follows: the linked issue closes when there is one, the worktree and the branch are removed.
-4. The descriptions show the concrete text only. They never explain what a PR or a merge is.
+Each option's `description` is one line. The full texts are in the report.
+
+1. `Open PR`: the PR title and the branch.
+2. `Merge when ready`: the squash commit subject on `main`, which is the PR title followed by ` (#<PR>)`. Before the PR exists, `<PR>` stays a placeholder. Then what follows: the linked issue closes when there is one, and the worktree and the branch are removed.
+3. The descriptions never explain what a PR or a merge is.
 
 ## After the answer
 
 1. Actions run in the order `open-pr`, `merge-pr`. Their text follows `commit-changes`.
 2. A selection that lacks a step it depends on publishes nothing. The session names the missing step and asks again.
 3. `Merge when ready` is the merge approval. The merge happens only when `merge-pr` allows it.
-4. A later commit can make the PR title or description wrong. Then the approval lapses and the question repeats with the new text.
+4. A later commit can make the PR title or description wrong. Then the approval lapses, the report is printed again with the new texts and the question repeats.
 5. After the selected actions finish, the question repeats with the actions not yet done. It does not repeat when the owner chose `Wait` or everything is done.
