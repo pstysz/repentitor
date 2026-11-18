@@ -84,13 +84,18 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
   'Bash(git reset --hard*)': { match: ['git reset --hard', 'git reset --hard HEAD~1'], miss: ['git reset --soft HEAD~1'] },
   'Bash(gh issue delete *)': { match: ['gh issue delete 5'], miss: ['gh issue view 5'] },
   'Bash(gh release delete *)': { match: ['gh release delete v1'], miss: ['gh release list'] },
-  'Bash(gh api *-X*)': { match: ['gh api -X DELETE repos/o/r', 'gh api repos/o/r -X PATCH'], miss: ['gh api repos/o/r/pulls'] },
+  'Bash(gh api* -X*)': { match: ['gh api -X DELETE repos/o/r', 'gh api repos/o/r -X PATCH'], miss: ['gh api repos/o/r/pulls'] },
   'Bash(gh api *--method*)': { match: ['gh api --method PUT repos/o/r/topics'], miss: ['gh api repos/o/r/pulls'] },
-  'Bash(gh api *-f*)': {
-    match: ['gh api repos/o/r/issues -f title=x', 'gh api repos/o/r/issues --field title=x', 'gh api graphql --raw-field query=x'],
-    miss: ['gh api repos/o/r/pulls'],
+  'Bash(gh api* -f*)': {
+    match: ['gh api x -f a=b', 'gh api repos/o/r/issues -f title=x', 'gh api graphql -f query=x'],
+    miss: ['gh api repos/o/r/pulls', 'gh api x; git ls-files'],
   },
-  'Bash(gh api *-F*)': { match: ['gh api repos/o/r/issues -F body=@x.md'], miss: ['gh api repos/o/r/pulls'] },
+  'Bash(gh api* -F*)': { match: ['gh api repos/o/r/issues -F body=@x.md'], miss: ['gh api repos/o/r/pulls'] },
+  'Bash(gh api* --field*)': {
+    match: ['gh api repos/o/r/issues --field title=x'],
+    miss: ['gh api repos/o/r/pulls', 'gh api repos/o/r --jq .fields'],
+  },
+  'Bash(gh api* --raw-field*)': { match: ['gh api graphql --raw-field query=x'], miss: ['gh api repos/o/r/pulls'] },
   'Bash(gh api *--input*)': { match: ['gh api repos/o/r/rulesets --input r.json'], miss: ['gh api repos/o/r/pulls'] },
   'Bash(firebase deploy *)': { match: ['firebase deploy', 'firebase deploy --only hosting'], miss: ['firebase emulators:start'] },
   'Bash(firebase functions:secrets:set *)': {
@@ -176,6 +181,7 @@ const unguardedCommands = [
   'git push origin maintenance',
   'rm -rf /private/tmp/x',
   'gh api repos/o/r/pulls',
+  'gh api x; git ls-files',
   'gh pr merge 5 --squash',
   'cat .claude/settings.json',
   'git show x | python3 -c y',
