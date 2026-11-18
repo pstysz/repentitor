@@ -23,7 +23,7 @@ import {
 } from '../../packages/core/src/store/paths.ts';
 import { OWNER, rulesEnv } from './env.ts';
 
-const { owner, other, admin, notAdmin, seed } = rulesEnv();
+const { owner, other, admin, seed } = rulesEnv();
 
 const platform: [string, string][] = [
   ['platform', platformUsagePath()],
@@ -86,7 +86,7 @@ describe('admin rules', () => {
 
   it.each([auditLogPath('x1'), accountPath(OWNER)])('rejects a false and a missing admin claim for %s', async (path) => {
     await seed(path, { a: 1 });
-    await assertFails(getDoc(doc(notAdmin(), path)));
+    await assertFails(getDoc(doc(admin(false), path)));
     await assertFails(getDoc(doc(other(), path)));
   });
 });

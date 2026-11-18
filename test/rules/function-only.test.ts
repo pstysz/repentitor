@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, Timestamp, where } from 'firebase/firestore';
 import { describe, it } from 'vitest';
 import {
   adminReportPath,
@@ -45,6 +45,14 @@ describe('function-only rules', () => {
   it.each(functionOnly)('rejects an owner and an admin write of %s', async (path) => {
     await assertFails(setDoc(doc(owner(), path), { a: 1 }));
     await assertFails(setDoc(doc(admin(), path), { a: 1 }));
+  });
+
+  it.each(functionOnly)('rejects an owner and an admin update and delete of an existing %s', async (path) => {
+    await seed(path, { a: 1 });
+    await assertFails(setDoc(doc(owner(), path), { a: 2 }));
+    await assertFails(deleteDoc(doc(owner(), path)));
+    await assertFails(setDoc(doc(admin(), path), { a: 2 }));
+    await assertFails(deleteDoc(doc(admin(), path)));
   });
 
   it.each([source, lesson, usage])('lets the owner get %s', async (path) => {
