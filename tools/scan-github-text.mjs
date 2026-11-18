@@ -68,7 +68,7 @@ function editPageItems(editPages) {
  * @returns {string}
  */
 function stripTimestamps(log) {
-  return log.replace(/^([^\t\n]*\t[^\t\n]*\t)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /gm, '$1');
+  return log.replace(/^([^\t\n]*\t[^\t\n]*\t)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z(?: |$)/gm, '$1');
 }
 
 /**

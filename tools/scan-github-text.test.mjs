@@ -195,10 +195,16 @@ describe('toItems', () => {
   });
 
   it('removes the timestamp of each log line', () => {
-    const log = 'build\tRun npm ci\t2026-11-18T10:05:07.1234567Z npm warn x\nbuild\tRun npm ci\tno timestamp';
+    const log = [
+      'build\tRun npm ci\t2026-11-18T10:05:07.1234567Z npm warn x',
+      'build\tRun npm ci\t2026-11-18T10:05:08.7654321Z',
+      'build\tRun npm ci\tno timestamp',
+    ].join('\n');
     const items = toItems(data({ runLogs: [{ id: 1, attempt: 1, workflowName: 'CI', log }] }));
 
-    expect(items.find((item) => item.source === 'run 1 attempt 1')?.text).toBe('build\tRun npm ci\tnpm warn x\nbuild\tRun npm ci\tno timestamp');
+    expect(items.find((item) => item.source === 'run 1 attempt 1')?.text).toBe(
+      'build\tRun npm ci\tnpm warn x\nbuild\tRun npm ci\t\nbuild\tRun npm ci\tno timestamp',
+    );
   });
 });
 
