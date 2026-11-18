@@ -29,6 +29,15 @@ const learnerDocs = async (uid: string): Promise<Record<string, Record<string, u
   return Object.fromEntries(snapshots.flatMap(({ docs }) => docs.map((doc) => [doc.ref.path, doc.data()])));
 };
 
+const none = { added: 0, replaced: 0, keptDiffers: 0, same: 0, storedOnly: 0 };
+
+const firstRunBalance = {
+  lessons: { added: 2, kept: 0, explanationsAdded: 0 },
+  progress: { ...none, added: 6 },
+  reviewLog: { ...none, added: 10 },
+  stats: { ...none, added: 5 },
+};
+
 const withoutUpdatedAt = (docs: Record<string, Record<string, unknown>>) =>
   Object.fromEntries(Object.entries(docs).map(([path, { updatedAt: _updatedAt, ...rest }]) => [path, rest]));
 
@@ -41,6 +50,13 @@ describe('legacy import on the emulator', () => {
     const second = await runImport(db, { uid, data: fixture, dryRun: false });
     const afterSecond = await learnerDocs(uid);
     expect(first.report.failures).toEqual({});
+    expect(first.report.merge).toEqual(firstRunBalance);
+    expect(second.report.merge).toEqual({
+      lessons: { added: 0, kept: 2, explanationsAdded: 0 },
+      progress: { ...none, same: 6 },
+      reviewLog: { ...none, same: 10 },
+      stats: { ...none, same: 5 },
+    });
     expect(first.written).toBe(11);
     expect(second.written).toBe(11);
     expect(Object.keys(afterFirst)).toHaveLength(11);
@@ -73,6 +89,24 @@ describe('legacy import on the emulator', () => {
       days: { '20': appDay },
     });
     expect(withoutUpdatedAt(afterSecond)).toEqual(withoutUpdatedAt(afterApp));
+  });
+
+  test('a dry run counts a changed import entry on a tie as keptDiffers and an app entry as storedOnly', async () => {
+    const uid = 'import-balance';
+    const learner = learnerPath(uid);
+    await seedAccount(uid);
+    await runImport(db, { uid, data: fixture, dryRun: false });
+    const progress = (await db.doc(`${learner}/progress/L01`).get()).data();
+    await db
+      .doc(`${learner}/progress/L01`)
+      .update(new FieldPath('items', 'L01-app01'), { ...progress?.items['L01-v01'], lastReviewAt: 1795000000000 });
+    const changed = structuredClone(fixture) as { srs: Record<string, { right: number }> };
+    const entry = changed.srs['H01:H01-v01'];
+    if (entry === undefined) throw new Error('missing fixture entry');
+    entry.right = 1;
+    const { report, written } = await runImport(db, { uid, data: changed, dryRun: true });
+    expect(written).toBe(0);
+    expect(report.merge?.progress).toEqual({ ...none, keptDiffers: 1, same: 5, storedOnly: 1 });
   });
 
   test('a stored lesson keeps its content and gets its missing explanations', async () => {
@@ -117,6 +151,7 @@ describe('legacy import on the emulator', () => {
     await seedAccount(uid);
     const { report, written } = await runImport(db, { uid, data: fixture, dryRun: true });
     expect(report.counts).toEqual({ lessons: 2, progress: 2, reviewLog: 5, stats: 2 });
+    expect(report.merge).toEqual(firstRunBalance);
     expect(written).toBe(0);
     expect(await learnerDocs(uid)).toEqual({});
   });
