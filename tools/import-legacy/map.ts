@@ -15,7 +15,7 @@ import { progressSchema } from '@repentitor/core/store/progress';
 import { reviewLogDaySchema } from '@repentitor/core/store/review-log';
 import { statsMonthSchema } from '@repentitor/core/store/stats';
 
-const STORED_DAYS_FROM = '2026-11-02';
+export const STORED_DAYS_FROM = '2026-11-02';
 const OWN = 'own:';
 const LAST_ANSWER_TIME = Date.UTC(9999, 11, 31);
 const SOURCES = new Set(['tutor', 'homework', 'claude']);
