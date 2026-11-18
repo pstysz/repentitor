@@ -1,0 +1,225 @@
+{
+  "format": "repentitor-backup-legacy",
+  "schemaVersion": 1,
+  "exportedAt": "2026-11-16T10:00:00.000Z",
+  "studentId": "student-1",
+  "student": { "name": "Synthetic learner" },
+  "lessons": [
+    {
+      "schemaVersion": 1,
+      "id": "L01",
+      "kind": "lesson",
+      "number": 1,
+      "title": "Lesson 1",
+      "topic": "Daily routines",
+      "date": "2026-10-19",
+      "dateApprox": false,
+      "order": 1,
+      "items": [
+        {
+          "id": "L01-v01",
+          "kind": "vocab",
+          "pl": "NATIVE: to wake up",
+          "en": "wake up",
+          "accept": ["wake up"],
+          "alt": [],
+          "context": "I wake up at seven.",
+          "note": "",
+          "tags": ["vocab"],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-c01",
+          "kind": "correction",
+          "pl": "NATIVE: She works in an office.",
+          "cloze": "She ___ in an office.",
+          "answer": "works",
+          "full": "She WORKS in an office.",
+          "accept": ["works"],
+          "alt": [],
+          "note": "Third person singular takes -s.",
+          "tags": ["grammar"],
+          "source": "notes"
+        }
+      ],
+      "grammar": [
+        {
+          "id": "L01-g01",
+          "title": "Present Simple, third person",
+          "rule": "The verb takes -s or -es in the third person singular.",
+          "examples": [{ "en": "He plays tennis.", "ok": true }],
+          "source": "lesson"
+        }
+      ],
+      "exercises": [
+        {
+          "id": "L01-e01",
+          "type": "gap",
+          "prompt": "Fill in the gap.",
+          "sentence": "He ___ coffee every morning.",
+          "answer": "drinks",
+          "accept": ["drinks"],
+          "alt": [],
+          "explain": "After he, she or it the verb takes -s.",
+          "itemId": "L01-c01"
+        },
+        {
+          "id": "L01-e02",
+          "type": "translate",
+          "prompt": "Translate the sentence.",
+          "pl": "NATIVE: I wake up early.",
+          "answer": "I wake up early.",
+          "accept": ["I wake up early."],
+          "explain": "Wake up is a phrasal verb.",
+          "itemId": "L01-v01"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "H01",
+      "kind": "homework",
+      "number": 1,
+      "title": "Homework 1",
+      "topic": "Travel",
+      "date": "2026-11-02",
+      "dateApprox": true,
+      "order": 1.5,
+      "items": [
+        {
+          "id": "H01-v01",
+          "kind": "vocab",
+          "pl": "NATIVE: luggage",
+          "en": "luggage",
+          "accept": ["luggage", "baggage"],
+          "alt": [],
+          "context": "My luggage is heavy.",
+          "note": "Uncountable noun.",
+          "tags": ["travel"],
+          "source": "homework"
+        }
+      ],
+      "grammar": [],
+      "exercises": [
+        {
+          "id": "H01-e01",
+          "type": "choice",
+          "prompt": "Choose the right word.",
+          "sentence": "I have too much ___.",
+          "options": ["luggage", "luggages"],
+          "answer": "luggage",
+          "explain": "Luggage has no plural form."
+        }
+      ]
+    }
+  ],
+  "words": [{ "id": "3f2a9c1e-7b4d-4e8a-9c6f-1a2b3c4d5e6f", "en": "umbrella", "pl": "NATIVE: umbrella" }],
+  "srs": {
+    "L01:L01-v01": {
+      "box": 3,
+      "due": 1794301200000,
+      "seen": 4,
+      "right": 3,
+      "history": [
+        { "t": 1792483200000, "o": "correct" },
+        { "t": 1792535400000, "o": "wrong" },
+        { "t": 1793091600000, "o": "correct" },
+        { "t": 1793700000000, "o": "correct" }
+      ],
+      "updatedAt": 1793700000000
+    },
+    "L01:L01-c01": {
+      "box": 0,
+      "due": 1793091660000,
+      "seen": 2,
+      "right": 0,
+      "history": [
+        { "t": 1792483260000, "o": "typo" },
+        { "t": 1793091660000, "o": "wrong" }
+      ],
+      "updatedAt": 1793091660000
+    },
+    "L01:ex:L01-e01": {
+      "box": 1,
+      "due": 1792618320000,
+      "seen": 1,
+      "right": 1,
+      "history": [{ "t": 1792535520000, "o": "correct" }],
+      "updatedAt": 1792535520000
+    },
+    "L01:ex:L01-e02": {
+      "box": 0,
+      "due": 1792483200000,
+      "seen": 0,
+      "right": 0,
+      "history": [],
+      "updatedAt": 1792483200000
+    },
+    "H01:H01-v01": {
+      "box": 2,
+      "due": 1794128460000,
+      "seen": 2,
+      "right": 2,
+      "history": [
+        { "t": 1793700060000, "o": "correct" },
+        { "t": 1793872860000, "o": "correct" }
+      ],
+      "updatedAt": 1793872860000
+    },
+    "H01:ex:H01-e01": {
+      "box": 1,
+      "due": 1793955720000,
+      "seen": 1,
+      "right": 1,
+      "history": [{ "t": 1793872920000, "o": "correct" }],
+      "updatedAt": 1793872920000
+    },
+    "L01:L01-gone01": {
+      "box": 1,
+      "due": 1792566180000,
+      "seen": 1,
+      "right": 1,
+      "history": [{ "t": 1792483380000.5, "o": "correct" }],
+      "updatedAt": 1792483380000.5
+    },
+    "own:3f2a9c1e-7b4d-4e8a-9c6f-1a2b3c4d5e6f": {
+      "box": 1,
+      "due": 1792566240000,
+      "seen": 1,
+      "right": 1,
+      "history": [{ "t": 1792483440000, "o": "correct" }],
+      "updatedAt": 1792483440000
+    }
+  },
+  "hard": {
+    "L01:L01-c01": { "state": "hard", "at": 1793091660000, "auto": true, "explain": { "memo": "Add -s after he, she or it." } },
+    "L01:ex:L01-e01": { "state": "off", "at": 1792535520000, "auto": false, "explain": { "examples": ["He drinks tea.", "She drinks milk."] } },
+    "L01:ex:L01-e02": { "state": "hard", "at": 1792483200000, "auto": false, "explain": { "memo": "Wake up takes no object here." } },
+    "own:3f2a9c1e-7b4d-4e8a-9c6f-1a2b3c4d5e6f": { "state": "hard", "at": 1792483440000, "auto": false, "explain": { "memo": "An umbrella keeps the rain off." } }
+  },
+  "days": {
+    "2026-10-27": { "n": 9, "ok": 9, "typo": 0, "wrong": 0, "hint": 0, "ms": 90000, "cat": { "vocab": { "n": 9, "ok": 9 } } },
+    "2026-11-03": {
+      "n": 2,
+      "ok": 2,
+      "typo": 0,
+      "wrong": 0,
+      "hint": 0,
+      "ms": 15000,
+      "cat": { "vocab": { "n": 2, "ok": 2 } },
+      "boxes": [1, 2, 1, 1, 0, 0, 0],
+      "updatedAt": 1793700070000
+    },
+    "2026-11-05": {
+      "n": 2,
+      "ok": 2,
+      "typo": 0,
+      "wrong": 0,
+      "hint": 1,
+      "ms": 21000,
+      "cat": { "vocab": { "n": 1, "ok": 1 }, "gram": { "n": 1, "ok": 1 } },
+      "boxes": [1, 1, 2, 1, 0, 0, 0],
+      "updatedAt": 1793872930000
+    }
+  }
+}

@@ -327,6 +327,7 @@ Input:
 Dry run:
 - A dry run maps the whole export and writes nothing.
 - It reports the counts per collection, the dropped entries, the dropped hard flags and the failures by kind.
+- It reads the stored documents and reports the merge balance per collection: `added`, `replaced`, `keptDiffers`, `same` and `storedOnly`, and for lessons `added`, `kept`, `keptDiffers` and `explanationsAdded`.
 - It counts the dropped `own:` entries apart from the drops of step 10 of [Before cutover](../migration.md#before-cutover).
 
 Repeated run:
@@ -336,6 +337,11 @@ Repeated run:
 - Imported review log records take the `reviewId` of the [legacy mapping](core-logic.md#legacy-mapping).
 - Lessons and progress documents get the server time as `updatedAt`, so delta loading sees the import.
 - The import sets progress, review log and day counters directly, never with `increment()`, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+- It merges each target document with the stored one through `mergeProgress` of `packages/core/src/progress/merge.ts`.
+- A stored entry with a later answer, every stored review log record and a stored day with more answers stay.
+- `activeDays` holds the union of the stored and the imported day keys.
+- A stored lesson stays. The import adds only its missing `explanations` entries.
+- So a run after the first answer in the app removes nothing the app wrote.
 - So two runs on the same export give the same documents apart from `updatedAt`.
 - That is the same result the [exit criteria of the Data stage](../roadmap.md#stage-3-data) ask for.
 - After the import the operator signs out once. Sign-out clears the cache, so the next start makes a full read and loads the imported stats months.

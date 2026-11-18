@@ -8,6 +8,8 @@ The legacy app runs on its own database. Its data becomes the operator's account
 2. Test the app on the migrated data.
 3. Write an import script in `tools/` that uses the Admin SDK.
 4. Make the import idempotent and give it a dry-run mode. An idempotent import can run again after a fix.
+   A rerun keeps the stored copy on a tie, so a mapping fix shows up as `keptDiffers` in the dry run.
+   Then the rerun starts after the imported documents of the account are deleted or restored with point-in-time recovery.
 5. The import accepts the live legacy export by `schemaVersion` and shape, not by its format id.
    It maps an item or grammar `source` outside the [lesson schema](specs/core-logic.md#lesson-schema) values to `tutor`.
    It renames the `pl` field of items and `translate` exercises to the `native` field of the [lesson schema](specs/core-logic.md#lesson-schema).
