@@ -1,0 +1,168 @@
+# Stage spec: Delivery
+
+Status: Draft. It holds the mechanisms of stage "Delivery" in [roadmap.md](../roadmap.md#stage-5-delivery).
+
+[Repository and delivery](../architecture.md#repository-and-delivery) holds the decisions: Workload Identity Federation, release-please with a GitHub App token, the [Environments](../architecture.md#environments) and the [Deploy order](../architecture.md#deploy-order).
+[ADR 0011](../adr/0011-privacy-and-data-rights.md#data-locations-and-processors) holds the EU log location, and [ADR 0013](../adr/0013-platform-firebase-on-blaze.md) the platform.
+This file holds the mechanisms behind them.
+Current values are in [parameters.md](../parameters.md).
+Each section below ships in its own PR.
+
+## Log bucket
+
+The operator creates the bucket before the first function deploys, per step 1 of the [Deploy order](../architecture.md#deploy-order).
+
+1. `gcloud logging buckets create default-eu --location=europe-west4 --retention-days=<days>`.
+   The days are the Cloud Logging EU bucket retention of [Project limits](../parameters.md#project-limits).
+   The location is the Firestore region of [ADR 0002](../adr/0002-firestore-location.md#decision).
+2. `gcloud logging sinks update _Default logging.googleapis.com/projects/<project>/locations/europe-west4/buckets/default-eu`.
+   The sink keeps its filter, which leaves out the `_Required` logs.
+
+- Logs written after step 2 go to `default-eu`. The `_Default` bucket keeps its older logs until they expire.
+- The `_Required` bucket stays in the `global` location. A bucket cannot move, and a default storage location needs a Google Cloud organization. The project has none.
+- #167 records what reaches `_Required` and writes the ADR that supersedes the log location of ADR 0011.
+
+## Placeholder shell
+
+- `app` builds with Vite into `app/dist`. `npm run build -w app` runs the build.
+- The shell is one page that shows the version from the root `package.json`.
+- `firebase.json` gets a `hosting` block with `public` set to `app/dist`.
+- The "App MVP" stage replaces the page and keeps the build command and the folder.
+
+## Workload Identity Federation
+
+The operator creates these once.
+
+| Resource | Setting |
+|---|---|
+| Pool | `github` |
+| Provider | OIDC, issuer `https://token.actions.githubusercontent.com/` |
+| Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
+| Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
+| Preview service account | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
+| Release service account | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
+
+- The condition uses the numeric repository id, because a repository name can be claimed again.
+- Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
+- GitHub Free has no environments for a private repository, so this condition is the only gate.
+- Each service account grants `roles/iam.workloadIdentityUser` to `principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/github/attribute.workflow/<name>`.
+  The preview account uses the workflow name `preview`, the release account `release`.
+- CI impersonates the service account through `google-github-actions/auth`. Cloud Run, which runs functions 2nd gen, has no direct federated access.
+- No Hosting role allows preview channels without the live channel. Custom roles do not cover Hosting.
+- The stage that deploys the first function adds its roles to the release account: the functions role and `roles/iam.serviceAccountUser` on the runtime account.
+- Repository variables hold the provider name, both service account emails and the project id. They never enter git, per [Rules](../../AGENTS.md#rules).
+
+## PR previews
+
+Two workflows keep PR code away from the token.
+
+1. Workflow `preview-build` runs on `pull_request`. It has `contents: read` only.
+   It runs `npm ci` and the build, and uploads `app/dist` as an artifact.
+2. Workflow `preview` runs on `workflow_run` after `preview-build` succeeds. GitHub runs it from `main`.
+   It downloads the artifact into `app/dist` and runs `firebase hosting:channel:deploy pr-<n> --expires <days> --no-authorized-domains`.
+3. It posts the channel URL as one PR comment and updates that comment on later runs.
+
+- The deploy uses the `firebase.json` of `main`. It runs no code from the artifact.
+- A run whose head repository is not this repository deploys nothing.
+- Dependabot PRs get a preview like other PRs, because the build needs no token.
+- A channel expires after the PR preview expiry of [Project limits](../parameters.md#project-limits). No workflow deletes channels.
+- `--no-authorized-domains` keeps the list of sign-in domains unchanged, so the preview account needs no Auth role.
+  Sign-in fails on a `pr-<n>` channel.
+
+## Review channel
+
+The `review` channel is the one preview where sign-in works.
+
+- `preview` also deploys each build to channel `review` with the review channel expiry of [Project limits](../parameters.md#project-limits).
+- The newest build wins. A concurrency group `review` keeps one deploy at a time.
+- The operator adds the `review` domain to the Auth authorized domains once, in the Firebase console.
+- The owner signs in there with the operator's account, which holds the `admin` claim.
+  That session reads and writes production data under the production rules.
+- A defect in the PR can damage the operator's own data.
+  The scheduled backups of [ADR 0007](../adr/0007-data-model.md) restore it, per [Backup and restore](data.md#backup-and-restore).
+
+## Versions
+
+release-please runs in manifest mode with one root package.
+
+- `release-please-config.json`: package `.` with `release-type` `node`, `include-component-in-tag` `false` and `bump-minor-pre-major` `true`.
+- `.release-please-manifest.json` starts at `0.0.0`. The root `package.json` gets `"version": "0.0.0"`.
+- The first version is `0.1.0`. A tag is `v<version>`. The release PR title is `chore(main): release <version>`.
+- release-please updates `package.json`, `package-lock.json`, the manifest and `CHANGELOG.md`. Workspace packages keep no version.
+- The PR checks apply to the release PR: commitlint on the title, the commit email and path checks, and `npm run check`.
+- The owner squash-merges the release PR like any other PR.
+
+The owner creates the GitHub App once.
+
+- Repository permissions: Contents, Pull requests and Issues, each read and write. Issues covers the release labels.
+- No webhook. Installed on this repository only.
+- Repository variable `RELEASE_APP_CLIENT_ID`. Repository secret `RELEASE_APP_PRIVATE_KEY`.
+
+## Production deploy
+
+Workflow `release` runs on every push to `main`.
+
+1. Job `release-please` makes an App token with `actions/create-github-app-token` and runs release-please.
+2. Job `deploy` runs only when `release_created` is `true`.
+   It checks out the merge commit, which carries the tag, and runs `npm ci` and the build.
+3. It authenticates as the release account and runs `firebase deploy --only firestore,hosting --non-interactive`.
+4. It fetches `https://<APP_DOMAIN>/` and fails unless the page shows the new version.
+
+- The Firebase CLI deploys in the order of the [Deploy order](../architecture.md#deploy-order): indexes, then the rules release, then functions, then the Hosting release.
+- The stage that ships the first function adds `functions` to `--only`.
+- A failure stops the deploy. Earlier steps stay live. Rules accept the previous `schemaVersion`, so the old client keeps working, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+- "Re-run failed jobs" repeats the deploy. Each step is idempotent.
+- A concurrency group `release` without cancel keeps one deploy at a time.
+- Repository variable `APP_DOMAIN` holds the domain.
+
+## Domain
+
+The operator connects the domain once, after the first live deploy.
+
+1. Firebase console, Hosting, "Add custom domain".
+2. The TXT record proves ownership and stays in DNS.
+3. A records point at Hosting. Existing AAAA records go.
+4. Hosting provisions the certificate, usually within a few hours and at most 24 hours.
+
+- `firebase.json` holds no domain. The domain never enters git.
+
+## Exit checks
+
+Each [exit criterion](../roadmap.md#stage-5-delivery) has one check.
+
+| Criterion | Check |
+|---|---|
+| Preview deploy | The stage's next PR gets the `preview` comment with a `pr-<n>` URL that loads. |
+| Version, changelog and production deploy | The merged release PR leaves tag `v0.1.0`, `CHANGELOG.md` on `main` and a green `deploy` job. |
+| HTTPS at the domain | `curl --fail --head https://<APP_DOMAIN>/` returns 200. |
+| Default sink | `gcloud logging sinks describe _Default --format='value(destination)'` names `default-eu`. |
+
+## Open checks
+
+Each fact below is unconfirmed. The PR that first depends on it runs the check.
+
+| Fact | Check | Fallback |
+|---|---|---|
+| The Firebase CLI accepts impersonated federated credentials | The first `preview` run | An owner question |
+| A `workflow_run` token carries `refs/heads/main` | The first `preview` run | The condition tests `assertion.event_name` and `assertion.job_workflow_ref` |
+| A recreated `review` channel keeps its domain | Delete and redeploy `review` before the operator adds the domain | A second Hosting site whose live channel serves review builds |
+| A redeploy with `--expires` resets the expiry | `firebase hosting:channel:list` before and after | An owner question |
+| The release account roles cover the deploy | The first `deploy` run | Add the role that the error names |
+| The App permissions cover release-please | The first `release-please` run | Add the permission that the error names |
+| release-please commits pass `tools/check-pr-commits.mjs` | The first release PR | An owner question |
+| release-please output passes Biome | The first release PR | Exclude the manifest from Biome |
+
+## Sources
+
+- https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines (pool, provider, attribute condition, numeric ids)
+- https://docs.cloud.google.com/iam/docs/federated-identity-supported-services (Cloud Run needs impersonation)
+- https://firebase.google.com/docs/projects/iam/permissions (no custom roles for Hosting)
+- https://firebase.google.com/docs/hosting/manage-hosting-resources (channel expiry, channel delete)
+- https://firebase.google.com/docs/hosting/custom-domain (TXT and A records, certificate time)
+- https://docs.cloud.google.com/logging/docs/regionalized-logs (regional bucket, `_Default` sink update)
+- https://docs.cloud.google.com/logging/docs/default-settings (default location needs an organization or folder)
+- https://docs.github.com/en/actions/concepts/security/github_token (`GITHUB_TOKEN` events start no workflow)
+- https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments (no environments for private repositories on GitHub Free)
+- https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md (manifest config)
+- `node_modules/firebase-tools/lib/commands/hosting-channel-deploy.js` of version 15.36.0, read on 2026-11-18 (`--expires` at most 30 days, default 7 days, `--no-authorized-domains`)
+- `node_modules/firebase-tools/lib/deploy/index.js` of version 15.36.0, read on 2026-11-18 (target order firestore, functions, hosting)
