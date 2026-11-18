@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claimProblem, findItemId, findProject, findStatusOption, parseBranch } from './start-issue.mjs';
+import { blockerProblem, claimProblem, findItemId, findProject, findStatusOption, parseBranch } from './start-issue.mjs';
 
 describe('parseBranch', () => {
   it('returns the issue number and the worktree path', () => {
@@ -29,6 +29,25 @@ describe('claimProblem', () => {
 
   it('rejects an issue claimed by another login', () => {
     expect(claimProblem({ state: 'OPEN', assignees: [{ login: 'me' }, { login: 'other' }] }, 'me')).toContain('other');
+  });
+});
+
+describe('blockerProblem', () => {
+  const repository_url = 'https://api.github.com/repos/pstysz/repentitor';
+  const closed126 = { number: 126, state: 'closed', html_url: 'https://github.com/pstysz/repentitor/issues/126', repository_url };
+  const closed127 = { number: 127, state: 'closed', html_url: 'https://github.com/pstysz/repentitor/issues/127', repository_url };
+  const open131 = { number: 131, state: 'open', html_url: 'https://github.com/pstysz/repentitor/issues/131', repository_url };
+
+  it('rejects an issue with an open blocker', () => {
+    expect(blockerProblem([closed126, open131])).toContain('https://github.com/pstysz/repentitor/issues/131');
+  });
+
+  it('accepts an issue with only closed blockers', () => {
+    expect(blockerProblem([closed126, closed127])).toBeNull();
+  });
+
+  it('accepts an issue without blockers', () => {
+    expect(blockerProblem([])).toBeNull();
   });
 });
 
