@@ -6,6 +6,7 @@
     ".": {
       "entry": [".claude/hooks/*.mjs"]
     },
-    "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] }
+    "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
+    "tools": { "ignoreDependencies": ["firebase-admin"] }
   }
 }

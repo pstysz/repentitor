@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 
-const LEGACY_HTML = resolve(dirname(fileURLToPath(import.meta.url)), '../../app/index.html');
+const LEGACY_HTML = resolve(dirname(fileURLToPath(import.meta.url)), '../../legacy/index.html');
 
 const SLICES: readonly (readonly [string, string | null])[] = [
   ['const BOX_DAYS = ', null],
