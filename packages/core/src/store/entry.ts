@@ -1,0 +1,61 @@
+import { z } from 'zod';
+import { ratingOf } from '../srs/outcome.ts';
+import { RECENT_LIMIT } from '../srs/review.ts';
+import { entryKey, epochMs } from './ids.ts';
+
+const outcome = z.enum(['correct', 'alt', 'typo', 'hint', 'wrong', 'skip']);
+const count = z.int().nonnegative();
+
+export const entryStateSchema = z.strictObject({
+  state: z.literal([0, 1, 2, 3]),
+  scheduleStatus: z.enum(['new', 'learning', 'review']),
+  stability: z.number(),
+  stabilityFast: z.number(),
+  difficulty: z.number(),
+  dueAt: epochMs,
+  lastReviewAt: epochMs.nullable(),
+  reps: count,
+  lapses: count,
+  scheduledDays: z.number(),
+  learningStep: count,
+  v: z.literal(1),
+  recent: z
+    .array(z.strictObject({ t: epochMs, o: outcome }).readonly())
+    .max(RECENT_LIMIT)
+    .readonly(),
+  hard: z
+    .strictObject({ state: z.enum(['hard', 'off']), at: epochMs, auto: z.boolean() })
+    .readonly()
+    .nullable(),
+});
+
+export const reviewLogRecordSchema = z
+  .strictObject({
+    k: entryKey,
+    t: epochMs,
+    g: z.literal([1, 2, 3]),
+    o: outcome,
+    ms: z.number().nullable(),
+    fix: z.string().nullable(),
+  })
+  .refine((record) => record.g === ratingOf(record.o), { path: ['g'], message: 'must equal the rating of o' })
+  .readonly();
+
+const categoryCounters = z.strictObject({ n: z.int(), ok: z.int() }).readonly();
+
+export const storedDaySchema = z
+  .strictObject({
+    n: z.int().exactOptional(),
+    ok: z.int().exactOptional(),
+    typo: z.int().exactOptional(),
+    wrong: z.int().exactOptional(),
+    hint: z.int().exactOptional(),
+    ms: z.number().exactOptional(),
+    cat: z
+      .partialRecord(z.enum(['vocab', 'corr', 'gram']), categoryCounters)
+      .readonly()
+      .exactOptional(),
+    buckets: z.tuple([count, count, count, count, count, count, count]).readonly().exactOptional(),
+    approx: z.literal(true).exactOptional(),
+  })
+  .readonly();

@@ -136,7 +136,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Scope:
   - My words, hard entries, progress charts, export, the Anki export, settings and the report form.
   - Push reminders in the learner's timezone.
-- Exit criteria: component tests check each tool against its behaviour in [legacy-app.md](legacy-app.md).
+- Exit criteria: component tests check each tool against its row of the [Parity table](legacy-app.md#parity).
   The export holds every collection of the account.
   A reminder arrives at the set time on Android and on an iOS Home Screen app.
 - Dependencies: the "App MVP" and "Delivery" stages.

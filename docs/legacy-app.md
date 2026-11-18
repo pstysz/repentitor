@@ -1,5 +1,7 @@
 # Legacy app (claude.ai artifact) – port reference
 
+The new app takes these features as a reference, not as a 1:1 specification, per [Non-goals](architecture.md#non-goals).
+
 Source: `legacy/index.html` (single file, inline JS). Database: artifact DB (document API). Content comes from the tutor's Google Doc (`<GOOGLE_DOC_ID>`), sections `# Lesson N` / `# HOMEWORK N`, no dates.
 
 ## Notes
