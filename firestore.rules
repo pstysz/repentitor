@@ -24,7 +24,55 @@ service cloud.firestore {
       return request.resource.data.updatedAt == request.time;
     }
 
+    match /accounts/{uid} {
+      allow read: if signedInAs(uid);
+      allow create: if signedInAs(uid) && createsOnly(['uiLanguage', 'timezone', 'reminders', 'pushTokens'], ['timezone', 'reminders', 'pushTokens']);
+      allow update: if signedInAs(uid) && updatesOnly(['uiLanguage', 'timezone', 'reminders', 'pushTokens']);
+    }
+
     match /learners/{uid} {
+      function learnerDoc() {
+        return /databases/$(database)/documents/learners/$(uid);
+      }
+
+      function countersKept() {
+        return request.resource.data.openReports == resource.data.openReports
+          && request.resource.data.reportSeq == resource.data.reportSeq;
+      }
+
+      function reportFiled() {
+        let seq = request.resource.data.reportSeq;
+        let open = request.resource.data.openReports;
+        return seq == resource.data.reportSeq + 1
+          && open == resource.data.openReports + 1
+          && open <= 5
+          && existsAfter(/databases/$(database)/documents/learners/$(uid)/reports/$('r' + string(seq)));
+      }
+
+      allow read: if signedInAs(uid);
+      allow create: if signedInAs(uid) && createsOnly(['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq'], ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq'])
+        && request.resource.data.openReports == 0
+        && request.resource.data.reportSeq == 0;
+      allow update: if signedInAs(uid) && updatesOnly(['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq']) && (countersKept() || reportFiled());
+
+      match /reports/{reportId} {
+        function placed() {
+          return ('lessonId' in request.resource.data) != ('pageId' in request.resource.data);
+        }
+
+        function numbered() {
+          let seq = getAfter(learnerDoc()).data.reportSeq;
+          return reportId == 'r' + string(seq) && seq == get(learnerDoc()).data.reportSeq + 1;
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(['key', 'lessonId', 'pageId', 'kind', 'targetId', 'reason', 'comment', 'userAnswer', 'verdict', 'snapshot', 'createdAt', 'status'], ['key', 'kind', 'targetId', 'reason', 'comment', 'userAnswer', 'verdict', 'snapshot', 'createdAt', 'status'])
+          && request.resource.data.status == 'open'
+          && request.resource.data.createdAt == request.time
+          && placed()
+          && numbered();
+      }
+
       match /progress/{lessonId} {
         function fields() {
           return ['schemaVersion', 'updatedAt', 'items', 'exercises'];

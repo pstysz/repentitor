@@ -15,7 +15,13 @@ let outputPath;
 const constants = {
   fields: { a: ['schemaVersion', 'items'], b: ['schemaVersion', 'r'] },
   lists: { 'a:learner': ['items', 'schemaVersion'], versions: [1, 2] },
+  scalars: {},
 };
+
+const withCap = { ...constants, scalars: { cap: 5 } };
+
+/** @param {import('@repentitor/core/store/rules').RuleConstants} ruleSet */
+const constantNames = (ruleSet) => [...Object.keys(ruleSet.lists), ...Object.keys(ruleSet.scalars)];
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'generate-rules-'));
@@ -23,7 +29,7 @@ beforeEach(() => {
   outputPath = join(root, 'firestore.rules');
   writeFileSync(
     templatePath,
-    `${Object.keys(ruleConstants().lists)
+    `${constantNames(ruleConstants())
       .map((name) => `{{${name}}}`)
       .join('\n')}\n`,
   );
@@ -64,13 +70,23 @@ describe('render', () => {
     expect(() => render('{{a:learner}}', constants)).toThrow('unused constant versions');
   });
 
-  it('renders the required list of a document from core', () => {
-    const template = Object.keys(ruleConstants().lists)
+  it('renders a scalar as the bare number', () => {
+    const output = render('{{a:learner}} {{versions}} open <= {{cap}}', withCap);
+    expect(output).toBe(`${HEADER}\n['items', 'schemaVersion'] [1, 2] open <= 5`);
+  });
+
+  it('throws on an unused scalar with its name', () => {
+    expect(() => render('{{a:learner}} {{versions}}', withCap)).toThrow('unused constant cap');
+  });
+
+  it('renders the required list of a document and the report cap from core', () => {
+    const template = constantNames(ruleConstants())
       .map((name) => `${name} {{${name}}}\n`)
       .join('');
     const output = render(template, ruleConstants());
     expect(output).toContain("progress:required ['schemaVersion', 'updatedAt']\n");
     expect(output).toContain("statsSummary:required ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard']\n");
+    expect(output).toContain('openReportCap 5\n');
   });
 });
 

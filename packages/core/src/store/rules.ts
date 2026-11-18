@@ -1,5 +1,8 @@
 import type { z } from 'zod';
+import { accountSchema } from './account.ts';
+import { learnerSchema } from './learner.ts';
 import { progressSchema } from './progress.ts';
+import { OPEN_REPORT_CAP, reportSchema } from './report.ts';
 import { reviewLogDaySchema } from './review-log.ts';
 import { statsMonthSchema, statsSummarySchema } from './stats.ts';
 import { ACCEPTED_SCHEMA_VERSIONS } from './version.ts';
@@ -12,6 +15,9 @@ const documents: [string, z.ZodObject][] = [
   ['statsMonth', statsMonthSchema],
   ['statsSummary', statsSummarySchema],
   ['reviewLog', reviewLogDaySchema],
+  ['account', accountSchema],
+  ['learner', learnerSchema],
+  ['report', reportSchema],
 ];
 
 const requiredFields = (schema: z.ZodObject): string[] =>
@@ -22,6 +28,7 @@ const requiredFields = (schema: z.ZodObject): string[] =>
 export type RuleConstants = {
   fields: Record<string, string[]>;
   lists: Record<string, string[] | number[]>;
+  scalars: Record<string, number>;
 };
 
 export const ruleConstants = (): RuleConstants => ({
@@ -35,4 +42,5 @@ export const ruleConstants = (): RuleConstants => ({
     ),
     schemaVersions: ACCEPTED_SCHEMA_VERSIONS,
   },
+  scalars: { openReportCap: OPEN_REPORT_CAP },
 });

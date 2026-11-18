@@ -1,6 +1,21 @@
 import { describe, expect, test } from 'vitest';
 import { ruleConstants } from './rules.ts';
 
+const reportFields = [
+  'key',
+  'lessonId',
+  'pageId',
+  'kind',
+  'targetId',
+  'reason',
+  'comment',
+  'userAnswer',
+  'verdict',
+  'snapshot',
+  'createdAt',
+  'status',
+];
+
 describe('ruleConstants', () => {
   test('lists every field of each learner document', () => {
     expect(ruleConstants().fields).toEqual({
@@ -9,6 +24,9 @@ describe('ruleConstants', () => {
       statsMonth: ['schemaVersion', 'activeDays', 'days'],
       statsSummary: ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard'],
       reviewLog: ['schemaVersion', 'r'],
+      account: ['uiLanguage', 'timezone', 'reminders', 'pushTokens', 'consents'],
+      learner: ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq', 'levelSuggestion'],
+      report: [...reportFields, 'claudeVerdict', 'resolution'],
     });
   });
 
@@ -24,7 +42,17 @@ describe('ruleConstants', () => {
       'statsSummary:required': ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard'],
       'reviewLog:learner': ['schemaVersion', 'r'],
       'reviewLog:required': ['schemaVersion', 'r'],
+      'account:learner': ['uiLanguage', 'timezone', 'reminders', 'pushTokens'],
+      'account:required': ['timezone', 'reminders', 'pushTokens'],
+      'learner:learner': ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq'],
+      'learner:required': ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq'],
+      'report:learner': reportFields,
+      'report:required': ['key', 'kind', 'targetId', 'reason', 'comment', 'userAnswer', 'verdict', 'snapshot', 'createdAt', 'status'],
       schemaVersions: [1],
     });
+  });
+
+  test('holds the open report cap as a scalar', () => {
+    expect(ruleConstants().scalars).toEqual({ openReportCap: 5 });
   });
 });
