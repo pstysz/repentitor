@@ -136,8 +136,13 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
     match: ["git -c core.sshCommand='touch m' fetch ssh://h/r", `git -c ${hooksPath}=x commit`],
     miss: ['git config --list', 'git commit -m x'],
   },
-  'Bash(git -C * -c *)': {
-    match: ["git -C /tmp/r -c core.sshCommand='touch m' fetch ssh://h/r"],
+  'Bash(git -* -c *)': {
+    match: [
+      "git -C /tmp/r -c core.sshCommand='touch m' fetch ssh://h/r",
+      `git --no-pager -c ${hooksPath}=x commit`,
+      `git -P -c ${hooksPath}=x commit`,
+      `git --git-dir=.git -c ${hooksPath}=x commit`,
+    ],
     miss: ['git -C /tmp/r fetch origin', 'git show x | python3 -c y'],
   },
   'Bash(git *--config-env*)': {
