@@ -132,6 +132,14 @@ describe('verifyExport', () => {
     expect(lines.filter((line) => line.includes(SENTINEL))).toEqual([]);
   });
 
+  test('skips an srs key that is not an entry key', () => {
+    const data = withExport((each) => {
+      each.srs['X1:foo'] = { seen: 0, right: 0, box: 0, history: [] };
+    });
+    const lines = [...verifyExport(data, empty()), ...verifyExport(data, imported(data))];
+    expect(lines.filter((line) => line.includes('X1:foo'))).toEqual([]);
+  });
+
   test('rejects an export without the lessons, srs, hard and days shape', () => {
     expect(() => verifyExport({ schemaVersion: 1, lessons: {}, srs: {}, hard: {}, days: {} }, empty())).toThrow(
       'the export has no lessons, srs, hard and days',

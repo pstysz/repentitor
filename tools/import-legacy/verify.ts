@@ -1,13 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import { parseKey } from '@repentitor/core/entry/key';
 import { RECENT_LIMIT } from '@repentitor/core/srs/review';
-import { MONTH_KEY } from '@repentitor/core/store/ids';
+import { entryKey, MONTH_KEY } from '@repentitor/core/store/ids';
 import { learnerPath } from '@repentitor/core/store/paths';
 import type { Firestore } from 'firebase-admin/firestore';
-import { type Collection, STORED_DAYS_FROM } from './map.ts';
+import { type Collection, isMap, type LegacyExport, OWN, STORED_DAYS_FROM } from './map.ts';
 
 type Json = Record<string, unknown>;
-type LegacyExport = { readonly lessons: readonly unknown[]; readonly srs: Json; readonly hard: Json; readonly days: Json };
 type Expected = { readonly key: string; readonly srs: Json; readonly lessonId: string; readonly map: 'items' | 'exercises'; readonly id: string };
 type Members = ReadonlyMap<string, Readonly<Record<'items' | 'exercises', ReadonlySet<unknown>>>>;
 
@@ -15,8 +14,6 @@ export type StoredDocs = Readonly<Record<Collection, Readonly<Record<string, Jso
 
 const COLLECTIONS: readonly Collection[] = ['lessons', 'progress', 'reviewLog', 'stats'];
 const COUNTERS = ['n', 'ok', 'typo', 'wrong', 'hint', 'ms'] as const;
-
-const isMap = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const mapOf = (value: unknown): Json => (isMap(value) ? value : {});
 
@@ -82,7 +79,7 @@ const dayLines = (day: string, legacy: Json, stored: Json | undefined): string[]
 const expectedOf = (legacy: LegacyExport): Expected[] => {
   const members = membersOf(legacy.lessons);
   return Object.entries(legacy.srs).flatMap(([key, srs]): Expected[] => {
-    if (key.startsWith('own:')) return [];
+    if (key.startsWith(OWN) || !entryKey.safeParse(key).success) return [];
     const entry = parseKey(key);
     if (entry.kind === 'own') return [];
     const map = entry.kind === 'item' ? 'items' : 'exercises';

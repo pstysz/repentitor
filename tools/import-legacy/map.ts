@@ -16,7 +16,7 @@ import { reviewLogDaySchema } from '@repentitor/core/store/review-log';
 import { statsMonthSchema } from '@repentitor/core/store/stats';
 
 export const STORED_DAYS_FROM = '2026-11-02';
-const OWN = 'own:';
+export const OWN = 'own:';
 const LAST_ANSWER_TIME = Date.UTC(9999, 11, 31);
 const SOURCES = new Set(['tutor', 'homework', 'claude']);
 const ENTRY_ERRORS: readonly (readonly [RegExp, string])[] = [
@@ -32,7 +32,7 @@ type Issue = { readonly path: readonly PropertyKey[]; readonly code: string; rea
 type Result = { readonly success: boolean; readonly error?: { readonly issues: readonly Issue[] } | undefined };
 type Split<T> = { items?: Record<string, T>; exercises?: Record<string, T> };
 type Lessons = { readonly valid: ReadonlyMap<string, Lesson>; readonly failed: ReadonlySet<string> };
-type LegacyExport = { readonly lessons: readonly unknown[]; readonly srs: Json; readonly hard: Json; readonly days: Json };
+export type LegacyExport = { readonly lessons: readonly unknown[]; readonly srs: Json; readonly hard: Json; readonly days: Json };
 
 export type Collection = 'lessons' | 'progress' | 'reviewLog' | 'stats';
 
@@ -60,7 +60,7 @@ type Entries = {
   readonly records: Map<string, Record<string, ReviewLogRecord>>;
 };
 
-const isMap = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isMap = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const sorted = (map: Json): [string, unknown][] => Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1));
 
