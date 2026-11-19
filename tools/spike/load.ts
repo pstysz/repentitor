@@ -7,7 +7,7 @@ import { legacyLesson } from '../import-legacy/map.ts';
 import type { LegacyActivity } from './inactive.ts';
 import { type LearnerProfile, loadPrompt, toProfile } from './request.ts';
 
-type SpikeSection = ReturnType<typeof splitSections>['sections'][number];
+export type SpikeSection = ReturnType<typeof splitSections>['sections'][number];
 
 export type Inputs = {
   sections: SpikeSection[];
