@@ -18,7 +18,7 @@ Current values are in [parameters.md](../parameters.md).
 
 ## Order of work
 
-Each section below ships in one PR, in this order.
+Each section below that has repository files ships in one PR, in this order.
 
 1. Design. No view code merges before the owner approves the mockups and `DESIGN.md` is on `main`.
 2. App shell, then Message catalogs.
@@ -30,7 +30,7 @@ Each section below ships in one PR, in this order.
 8. Playwright paths, then README, then Exit checks.
 
 - A section that grows past one PR splits into issues, each with its own part of the section.
-- Operator steps have no repository files. Each section names its own.
+- Operator steps have no repository files. Each section names its own. Production entry holds only operator steps, so it has no PR.
 
 ## Design
 
@@ -296,7 +296,8 @@ The training session needs one lesson in production. The PR adds the production 
 
 ## Playwright paths
 
-This section writes the Playwright paths of the [Exit checks](#exit-checks) table.
+This section writes the Playwright paths of the [Exit checks](#exit-checks) table, apart from the Closed registration path.
+The Sign-in and registration PR writes that path, because two of the [Open checks](#open-checks) run it.
 Playwright paths run on the Auth, Firestore and Functions emulators through `npm run test:e2e`.
 The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate.
 
