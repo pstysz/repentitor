@@ -86,6 +86,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: a learner signs up, onboards and trains on seeded content in the PWA.
 - Scope:
   - Sign-up, onboarding, profile, `en` and `pl` UI, lessons, training and progress.
+    The [stage spec](specs/app-mvp.md) holds its mechanisms.
   - Lesson search and the level 1 hint.
   - Identity Platform with Google sign-in.
   - The blocking sign-up function of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision), with registration closed.

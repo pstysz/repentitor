@@ -135,6 +135,10 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Second deletion pass | one hour after the first | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | PR preview expiry | 7 days | 2026-11-18 | [Delivery stage spec](specs/delivery.md#pr-previews) | [Delivery stage spec](specs/delivery.md#pr-previews) | table edit |
 | Review channel expiry | 30 days, the Hosting maximum | 2026-11-18 | [Delivery stage spec](specs/delivery.md#review-channel) | [Delivery stage spec](specs/delivery.md#review-channel) | table edit |
+| `beforeUserCreated` limits | timeout 7 s, at most 2 instances | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#sign-in-and-registration) | [App MVP stage spec](specs/app-mvp.md#sign-in-and-registration) | table edit |
+| `clientError` limits | timeout 10 s, at most 2 instances | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
+| Client error rate limit | 20 calls per account per hour in each instance | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
+| Client errors per page load | at most 5 | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Desired retention | 0.9 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
 | Hard-entry interval cap | at most 7 days | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
 | Answers kept in the entry state | the last 8 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
