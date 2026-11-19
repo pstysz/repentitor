@@ -1,10 +1,22 @@
 import { readFileSync } from 'node:fs';
+import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
 import { describe, expect, test } from 'vitest';
-import { applyCodeFields, type CodeFields, codeFields } from './request.ts';
+import {
+  applyCodeFields,
+  buildRequest,
+  type CodeFields,
+  codeFields,
+  type LearnerProfile,
+  loadPrompt,
+  type RequestInput,
+  toProfile,
+} from './request.ts';
+
+const readSeed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
 
 const seedSections = () => {
-  const { lines } = JSON.parse(readFileSync(new URL('../../seed/source.json', import.meta.url), 'utf8')) as { lines: string[] };
+  const { lines } = readSeed('source.json') as { lines: string[] };
   return splitSections(lines.join('\n')).sections;
 };
 
@@ -66,5 +78,68 @@ describe('applyCodeFields', () => {
     const output = { ...fields, number: '1' };
     applyCodeFields(output, fields);
     expect(output).toStrictEqual({ ...fields, number: '1' });
+  });
+});
+
+describe('loadPrompt', () => {
+  const prompt = loadPrompt(readFileSync(new URL('./lesson-prompt.md', import.meta.url), 'utf8'));
+
+  test('loadPrompt reads version 1 and strips the front matter of the lesson prompt', () => {
+    expect(prompt.version).toBe(1);
+    expect(prompt.body.startsWith('---')).toBe(false);
+  });
+
+  test('loadPrompt keeps a lesson prompt that names the native field and no fixed language', () => {
+    expect(prompt.body).toContain('native');
+    expect(prompt.body).not.toContain('Polish');
+    expect(prompt.body).not.toContain('"pl"');
+  });
+
+  test('loadPrompt throws without front matter', () => {
+    expect(() => loadPrompt('no front matter')).toThrow();
+  });
+});
+
+describe('toProfile', () => {
+  test('toProfile keeps only the four model fields of the seed learner', () => {
+    const { learner } = readSeed('profile.json') as { learner: Parameters<typeof toProfile>[0] };
+    const profile = toProfile(learner);
+    expect(profile).toStrictEqual({ firstName: 'Learner', nativeLanguage: 'pl', level: 'B1', interests: ['cooking', 'music'] });
+    expect(profile).not.toHaveProperty('origin');
+  });
+});
+
+describe('buildRequest', () => {
+  const profile: LearnerProfile = { firstName: 'Learner', nativeLanguage: 'pl', level: 'B1', interests: ['cooking', 'music'] };
+  const section = seedSections()[0];
+  if (section === undefined) throw new Error('seed has no first section');
+  const input: RequestInput = { prompt: 'PROMPT BODY', profile, date: '2026-01-12', section };
+
+  test('buildRequest puts the prompt and the cached profile in system', () => {
+    expect(buildRequest(input).system).toStrictEqual([
+      { type: 'text', text: 'PROMPT BODY' },
+      { type: 'text', text: JSON.stringify(profile), cache_control: { type: 'ephemeral' } },
+    ]);
+  });
+
+  test('buildRequest sends the date and the section in one user message without a breakpoint', () => {
+    const { messages } = buildRequest(input);
+    expect(messages).toHaveLength(1);
+    const [message] = messages;
+    expect(message?.role).toBe('user');
+    const blocks = message?.content as { type: string; text: string; cache_control?: unknown }[];
+    expect(blocks).toHaveLength(2);
+    expect(blocks.map((block) => block.type)).toStrictEqual(['text', 'text']);
+    expect(blocks[0]?.text).toContain('2026-01-12');
+    expect(blocks[1]?.text).toContain(section.text);
+    expect(blocks.some((block) => 'cache_control' in block)).toBe(false);
+  });
+
+  test('buildRequest adds the previous JSON in changed mode', () => {
+    const previous = readSeed('L01.json') as Lesson;
+    const blocks = buildRequest({ ...input, previous }).messages[0]?.content as { text: string; cache_control?: unknown }[];
+    expect(blocks).toHaveLength(3);
+    expect(blocks[2]?.text).toContain(JSON.stringify(previous));
+    expect(blocks.some((block) => 'cache_control' in block)).toBe(false);
   });
 });
