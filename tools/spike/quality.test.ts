@@ -5,6 +5,7 @@ import legacyExport from '../../seed/legacy-export.json' with { type: 'json' };
 import { capitalPhrases, compareWithLegacy, countLesson, keptIds, type LessonLike } from './quality.ts';
 
 const section = `# Lesson 3
+## WARM UP
 She GO to work. → She GOES to work.
 I think A LOT. Hi, I am here.
 **I WENT**, then ŁÓDŹ.
