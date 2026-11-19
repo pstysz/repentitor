@@ -94,6 +94,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
 - When a previous JSON is present, update that lesson from the section text.
 - Keep the same item ids and exercise ids for entries that still exist. Progress is keyed by those ids.
 - Give new ids only to new entries.
+- Keep `date` and `dateApprox` from the previous JSON. Today's date applies only to a new section.
 
 ## Validation
 
