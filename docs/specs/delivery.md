@@ -171,7 +171,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | A `workflow_run` token carries `refs/heads/main` | The first `preview` run | The condition tests `assertion.event_name` and `assertion.job_workflow_ref` |
 | A recreated `review` channel keeps its domain | Delete and redeploy `review` before the operator adds the domain | A second Hosting site whose live channel serves review builds |
 | A redeploy with `--expires` resets the expiry | `firebase hosting:channel:list` before and after | An owner question |
-| The production account roles cover the deploy | The first `production` run | Add the role that the error names |
 | The App permissions cover release-please | The first `release-please` run | Add the permission that the error names |
 | release-please commits pass `tools/check-pr-commits.mjs` | The first release PR | An owner question |
 
