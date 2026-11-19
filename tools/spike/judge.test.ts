@@ -112,16 +112,18 @@ describe('buildJudgeRequest', () => {
     expect(homework.properties.scores.required).toStrictEqual(criteriaFor('homework'));
   });
 
-  test('buildJudgeRequest format holds no rejected keyword', () => {
+  test('buildJudgeRequest format makes every score an enum of 1 to 5 in a closed object', () => {
     const format = buildJudgeRequest(homeworkInput).format;
     expect(format?.type).toBe('json_schema');
     const all = nodes(format?.schema);
-    for (const node of all) {
-      for (const key of ['$schema', 'oneOf', 'minimum', 'maximum', 'minLength', 'maxLength']) expect(node).not.toHaveProperty(key);
-      if ('minItems' in node) expect(node.minItems).toBeLessThanOrEqual(1);
-      if (node.type === 'object') expect(node.additionalProperties).toBe(false);
-    }
-    expect(all.filter((node) => node.type === 'object').length).toBeGreaterThan(2);
+    const objects = all.filter((node) => node.type === 'object');
+    for (const node of objects) expect(node.additionalProperties).toBe(false);
+    expect(objects.length).toBeGreaterThan(2);
+    const scores = all.flatMap((node) =>
+      node.properties !== null && typeof node.properties === 'object' && 'score' in node.properties ? [node.properties.score] : [],
+    );
+    expect(scores).toHaveLength(CRITERIA.length);
+    for (const score of scores) expect(score).toHaveProperty('enum', [1, 2, 3, 4, 5]);
   });
 });
 

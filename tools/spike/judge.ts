@@ -1,3 +1,4 @@
+import { toStructuredSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { z } from 'zod';
 import type { ModelCall } from './client.ts';
@@ -39,7 +40,6 @@ const scoreSchema = (kind: SectionKind) =>
   z.strictObject({ scores: z.strictObject(Object.fromEntries(criteriaFor(kind).map((id) => [id, scoreEntry]))) });
 
 export const buildJudgeRequest = ({ rubric, firstName, nativeLanguage, section, legacy, candidate }: JudgeInput): ModelCall => {
-  const { $schema: _, ...schema } = z.toJSONSchema(scoreSchema(section.kind));
   return {
     model: 'claude-opus-5-5',
     effort: 'medium',
@@ -57,7 +57,7 @@ export const buildJudgeRequest = ({ rubric, firstName, nativeLanguage, section, 
         ],
       },
     ],
-    format: { type: 'json_schema', schema },
+    format: { type: 'json_schema', schema: toStructuredSchema(scoreSchema(section.kind)) },
   };
 };
 
