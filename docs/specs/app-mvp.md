@@ -47,7 +47,7 @@ The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups
 
 ## App shell
 
-The shell replaces the placeholder page of the [Delivery stage spec](delivery.md#placeholder-shell). It keeps `npm run build -w app`, `app/dist` and `version.json`.
+The shell replaces the placeholder page of the [Delivery stage spec](delivery.md#placeholder-shell).
 
 - The PR picks the styling, router and accessible primitives libraries, after the mockups.
   The primitives library is headless and unstyled, because [ADR 0004](../adr/0004-react-vite-pwa.md#decision) allows no component kit. The message catalog library is picked in Message catalogs.
@@ -84,7 +84,7 @@ The app signs in with `signInWithPopup` and the Google provider. The sign-in vie
 
 - It reads `platform/config` with the Admin SDK.
 - It admits a sign-up only when `switches.registration` is `open` and `serviceState` is `normal`.
-- A missing document, a missing field or a failed read counts as closed.
+- A missing `serviceState` counts as `normal`. A missing document, a missing `switches.registration` or a failed read counts as closed.
 - A refused sign-up throws `HttpsError` with code `permission-denied` and the message `REGISTRATION_CLOSED`.
 - The client receives it wrapped as `auth/internal-error`. The app shows the catalog message for closed registration when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
 - `firebase deploy` registers the trigger with Identity Platform. No console step is needed.
@@ -97,7 +97,7 @@ The app signs in with `signInWithPopup` and the Google provider. The sign-in vie
 - It merges the one field and prints the new value.
 - The registration switch of the [Platform stage](../roadmap.md#stage-9-platform) takes over the same field.
 
-The release that ships the first function adds what the [Delivery stage spec](delivery.md#workload-identity-federation) hands to that stage.
+The version that ships the first function adds what the [Delivery stage spec](delivery.md#workload-identity-federation) hands to that stage.
 
 - `functions` joins `--only` in the `production` job.
 - The production account gets the functions role and `roles/iam.serviceAccountUser` on the runtime account.
@@ -125,7 +125,8 @@ Before a run, the operator calls `gcloud auth application-default login --impers
 - It prints no email, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules). The email never enters git.
 - The claim reaches the app at the next ID token refresh. The operator signs in again or waits up to the [ID token validity](../parameters.md#vendor-limits).
 - This answers the claim script row of [Risks and open questions](../architecture.md#risks-and-open-questions).
-  The operator's Google account is also the project owner. Its loss cuts off the project and the claim together, so recovery is the Google account recovery.
+  The operator's Google account also holds the Owner role of the Google Cloud project. Its loss cuts off the project and the claim together, so recovery is the Google account recovery.
+- The Admin claim script PR updates the claim script rows of [Threats](../architecture.md#threats) and [Risks and open questions](../architecture.md#risks-and-open-questions).
 
 The operator's account enters production once:
 
@@ -141,10 +142,10 @@ A signed-in account without `learners/{uid}` opens onboarding.
 - The form asks for the display name, the native language, the CEFR level and the interests. The display name starts as the first word of the Google profile name.
 - It also offers the UI language. A choice that differs from the browser language sets `uiLanguage`.
 - A required checkbox confirms the [minimum age](../parameters.md#project-limits). Submit stays disabled without it.
-- The confirmation is not stored. The consent record of [ADR 0011](../adr/0011-privacy-and-data-rights.md#consent-record) arrives with the [Public launch stage](../roadmap.md#stage-11-public-launch).
+- The confirmation is not stored. The consent callable of the [consent record](../adr/0011-privacy-and-data-rights.md#consent-record) has no stage yet, per [Risks and open questions](../architecture.md#risks-and-open-questions).
 - Submit commits the onboarding batch of the [Data stage spec](data.md#onboarding-and-consent). The consent callable is not part of this stage.
 - `timezone` comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`.
-- `reminders` starts as `on: false`, `time: "19:00"` and every weekday. `pushTokens` starts empty.
+- `reminders` starts as `on: false`, `time: "19:00"` and `days` 1 to 7. `pushTokens` starts empty.
 
 The profile view edits the four profile fields and the UI language.
 It holds the Performance Monitoring opt-in of [Client errors and performance](#client-errors-and-performance) and the sign-out of [Offline follow-ups](#offline-follow-ups).
@@ -211,11 +212,11 @@ This stage defines every counter of the scope. A counter of a later feature star
 | `ask` | "ask Claude" calls | the [Claude integration stage](../roadmap.md#stage-7-claude-integration) |
 | `reports` | reports created | the [App complete stage](../roadmap.md#stage-6-app-complete) |
 
-- A session counts when it ends by End or by its last card. A route change that ends it does not count.
+- A session with at least one answer counts when it ends by End or by its last card. A route change that ends it does not count.
 - Writes are `increment()` in the flush of [Day counters and summary](data.md#day-counters-and-summary).
 - The funnel steps are the Auth sign-up time, the existence of `learners/{uid}`, the first day with answers and the first finished session.
 - No counter is written before the first answer, so a day without answers never enters `activeDays` or the streak.
-- `storedDaySchema` in `packages/core/src/store/entry.ts` gains the `telemetry` map. `npm run rules:generate` updates the rules.
+- `storedDaySchema` in `packages/core/src/store/entry.ts` gains the `telemetry` map. The rules do not change, because they name only top-level fields.
 - `schemaVersion` stays 1, because no client build has written stats yet.
 - The daily platform sum and the Telemetry tab are outside this stage, per [Functions](../architecture.md#functions).
 
@@ -271,11 +272,11 @@ The training session needs one lesson in production. The PR adds the production 
 2. The operator runs the training session of the inventory, waits until the unsynced answers count is 0 and signs out.
    A write still queued in the browser could recreate a removed document.
 3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
-   It also deletes the review log day and the stats day of the session.
-4. `--check` reports that none of these documents remain.
+   It also deletes the review log day of the session, and `days.{DD}` and its `activeDays` entry in `stats/{YYYY-MM}`.
+4. `--check` reports that none of these documents and fields remain.
 
 - `--check` is the gate. The verify step of [Cutover](../migration.md#cutover) is a second net for a leftover entry, review log record or day, because it compares their counts.
-- A cleanup issue in the stage milestone removes both modes after the inventory.
+- A cleanup issue in the stage milestone removes the three production flags after the clean `--check`.
 - It records every cookie, local storage key, session storage key, IndexedDB database, Cache Storage cache and service worker, with its domain.
 - Each row names what sets it, its purpose and whether it is strictly necessary.
 - The table goes into this section. The same PR updates the status of ADR 0010, per its follow-up.
@@ -299,7 +300,7 @@ The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI 
 |---|---|
 | Mockups and `DESIGN.md` | The owner's approval comment on the design issue and `DESIGN.md` on `main`. |
 | Cookie inventory | The table in [Storage inventory](#storage-inventory), the comment on issue #15 and a clean `--check` of the seed script. |
-| ADR 0010 follow-up | ADR 0010 has its new status before the release that ships App Check or Performance Monitoring. |
+| ADR 0010 follow-up | ADR 0010 has its new status before the version that ships App Check or Performance Monitoring. |
 | Fresh account to a first exercise | Playwright at 375 px: the test opens registration in the emulator, signs up, onboards, runs the seed script and answers a first exercise. |
 | Closed registration | Playwright: with the field absent, a new sign-up shows the closed message. An account created before signs in. |
 | Offline queue | Playwright: offline, answer 3 cards, reconnect. The Admin SDK reads every review log record and entry state the 3 answers wrote. An exercise with a linked item writes 2 records. |
