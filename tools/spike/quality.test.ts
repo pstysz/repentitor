@@ -19,6 +19,10 @@ describe('capitalPhrases', () => {
   test('capitalPhrases skips headings and single capitals', () => {
     expect(capitalPhrases(section)).toStrictEqual(['GO', 'GOES', 'A LOT', 'I WENT', 'ŁÓDŹ', 'I DIDN’T', 'I DIDN’T']);
   });
+
+  test('capitalPhrases skips headings inside a list', () => {
+    expect(capitalPhrases('# Lesson 3\n- ## WARM UP\n  - # GRAMMAR FOCUS\n- She GOES home\nok')).toStrictEqual(['GOES']);
+  });
 });
 
 describe('countLesson', () => {
@@ -30,6 +34,13 @@ describe('countLesson', () => {
   test('countLesson reaches a phrase found in a correction full', () => {
     const lesson = lessonOf([correction('c1', 'She GOES to work.'), correction('c2', "I DIDN'T know.")]);
     expect(countLesson(section, lesson).capitals).toStrictEqual({ reached: 3, total: 7 });
+  });
+
+  test('countLesson reaches a phrase in closing quotes', () => {
+    expect(countLesson('He said ‘I GO’ → ‘I WENT’.', lessonOf([correction('c1', 'He said I WENT.')])).capitals).toStrictEqual({
+      reached: 1,
+      total: 2,
+    });
   });
 
   test('countLesson does not reach a phrase inside a longer word', () => {

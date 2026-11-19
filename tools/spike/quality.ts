@@ -10,14 +10,14 @@ export type Counts = {
   capitals: { reached: number; total: number };
 };
 
-const run = /(?<!\p{L})\p{Lu}[\p{Lu}'’]*(?: \p{Lu}[\p{Lu}'’]*)*(?!\p{L})/gu;
+const run = /(?<!\p{L})\p{Lu}+(?:['’]\p{Lu}+)*(?: \p{Lu}+(?:['’]\p{Lu}+)*)*(?!\p{L})/gu;
 const isLetter = (char: string | undefined) => char !== undefined && /\p{L}/u.test(char);
 const straighten = (text: string) => text.replaceAll('’', "'");
 
 export const capitalPhrases = (text: string): string[] =>
   text
     .split('\n')
-    .filter((line) => !line.startsWith('#'))
+    .filter((line) => !/^(?: *- )?#/.test(line))
     .flatMap((line) => line.match(run) ?? [])
     .filter((phrase) => (phrase.match(/\p{Lu}/gu) ?? []).length >= 2);
 

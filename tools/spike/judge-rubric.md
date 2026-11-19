@@ -40,10 +40,10 @@ A `wrong` field or a quoted learner answer must appear in the section.
 
 ## nativeExplanations
 
-Notes and `native` fields are correct and in the learner's native language.
+Explanations and `native` fields are correct and in the learner's native language.
 The English target words and sentences stay in English.
 
-- 5: every explanation (`note`, `rule`, `explain`) and every `native` field is correct and in the native language.
+- 5: every explanation (`topic`, `note`, grammar `rule`, exercise `prompt`, `explain`) and every `native` field is correct and in the native language.
 - 3: a few fields are wrong, unclear or in another language.
 - 1: many fields are wrong, or most are not in the native language.
 
