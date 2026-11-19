@@ -1,4 +1,6 @@
+import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
+import type { z } from 'zod';
 
 export type CallResult = {
   message: {
@@ -10,11 +12,11 @@ export type CallResult = {
 };
 
 export type Outcome =
-  | { kind: 'lesson'; lesson: Lesson }
+  | { kind: 'lesson'; lesson: Lesson; cleaned: boolean }
   | { kind: 'refusal'; category: string | null }
   | { kind: 'truncated'; outputTokens: number; thinkingTokens: number | null }
   | { kind: 'stopped'; stopReason: string | null }
-  | { kind: 'schema'; paths: string[] }
+  | { kind: 'schema'; paths: string[]; rawPaths?: string[] }
   | { kind: 'api'; type: string };
 
 export const readJson = (content: CallResult['message']['content']): unknown => {
@@ -36,13 +38,18 @@ export const stopFailure = ({ message, usage }: CallResult): StopFailure | null 
   return null;
 };
 
+const pathsOf = (error: z.ZodError): string[] => error.issues.map((issue) => issue.path.join('.'));
+
 export const classifyResponse = (result: CallResult): Outcome => {
   const failure = stopFailure(result);
   if (failure !== null) return failure;
-  const parsed = lessonSchema.safeParse(readJson(result.message.content));
+  const json = readJson(result.message.content);
+  const raw = lessonSchema.safeParse(json);
+  if (raw.success) return { kind: 'lesson', lesson: raw.data, cleaned: false };
+  const parsed = lessonSchema.safeParse(cleanStructuredLesson(json));
   return parsed.success
-    ? { kind: 'lesson', lesson: parsed.data }
-    : { kind: 'schema', paths: parsed.error.issues.map((issue) => issue.path.join('.')) };
+    ? { kind: 'lesson', lesson: parsed.data, cleaned: true }
+    : { kind: 'schema', paths: pathsOf(parsed.error), rawPaths: pathsOf(raw.error) };
 };
 
 export const apiFailure = (error: { name: string; type: string | null }): Outcome => ({ kind: 'api', type: error.type ?? error.name });

@@ -77,10 +77,11 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Measured on 2026-11-18, zod emits on `lessonShape` 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
 - So the conversion maps `oneOf` to `anyOf`, sets `additionalProperties` to `false` and removes the other rejected keywords. A union of tagged objects merges into one object with the tag as an enum, because the API rejected the unions on 2026-11-19 with "The compiled grammar is too large". A unit test asserts that no rejected keyword remains.
 - `lessonSchema` enforces the per-kind fields on parse.
-- `lessonSchema` parses every response. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
-- Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. The unit test asserts both counts, so a schema change that passes a limit fails in CI.
+- The CLI cleans each response before `lessonSchema`. It drops the keys of another kind and the empty optional values. The report counts cleaned responses apart.
+- `lessonSchema` parses each response, and the cleaned response when the raw one fails. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
+- Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. Every property of the converted schema is required, because the models skipped optional kind fields. The Full run of 2026-11-19 gave 0 lessons in 25. The unit test asserts 0 optional properties and at most 16 union types, so a schema change that passes a limit fails in CI.
 - Patterns may not use backreferences, lookaround or word boundaries. The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.
-- A schema failure is recorded with the zod issue paths.
+- A schema failure is recorded with the zod issue paths of the cleaned and of the raw response.
 
 ## Model calls
 
@@ -163,7 +164,7 @@ The CLI reads `stop_reason` before it parses any content.
 | `refusal` | `stop_reason` is `refusal` | the `stop_details` category. The content is never parsed as a lesson |
 | `truncated` | `stop_reason` is `max_tokens` | output and thinking tokens |
 | `stopped` | any other `stop_reason` except `end_turn` | the stop reason. The content is never parsed |
-| `schema` | the response fails `lessonSchema` | the zod issue paths |
+| `schema` | the cleaned response fails `lessonSchema` | the zod issue paths of the cleaned and of the raw response |
 | `api` | an API error or an expired Batch request | the error type |
 
 - These classes are a proposal for the sync failure mirror of the [Data stage spec](data.md#admin-mirrors). Stage 8 writes them.

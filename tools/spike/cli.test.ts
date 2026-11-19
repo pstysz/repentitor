@@ -211,7 +211,7 @@ describe('main', () => {
       promptVersion: 1,
       usage: null,
       cost: 0,
-      outcome: { kind: 'lesson', lesson: { ...lessonSeed, title: 'Lesson One' } as never },
+      outcome: { kind: 'lesson', lesson: { ...lessonSeed, title: 'Lesson One' } as never, cleaned: false },
     });
     const { api, create } = stub();
     expect((await run(['judge', '--dir', dir, ...KEY], { api })).code).toBe(0);

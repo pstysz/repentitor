@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
-import { lessonJsonSchema, toStructuredSchema } from './json-schema.ts';
+import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
+import { cleanStructuredLesson, lessonJsonSchema, toStructuredSchema } from './json-schema.ts';
+import { lessonSchema } from './schema.ts';
 
 type SchemaNode = Record<string, unknown>;
 
@@ -81,7 +83,7 @@ describe('toStructuredSchema', () => {
     expect(choice?.additionalProperties).toBe(false);
     expect(propertyOf(choice, 'kind')).toEqual({ type: 'string', enum: ['a', 'b', 'c'] });
     expect(Object.keys((choice as { properties: object }).properties).sort()).toEqual(['kind', 'onlyA', 'onlyB', 'shared']);
-    expect((choice as { required: string[] }).required).toEqual(['kind']);
+    expect((choice as { required: string[] }).required.sort()).toEqual(['kind', 'onlyA', 'onlyB', 'shared']);
   });
 
   test('a union that is not of tagged objects stays an anyOf', () => {
@@ -99,6 +101,12 @@ describe('lessonJsonSchema', () => {
     expectNoRejectedKeyword(lessonJsonSchema);
   });
 
+  test('every property of lessonJsonSchema is required', () => {
+    const objects = nodesOf(lessonJsonSchema).filter((node) => isNode(node.properties));
+    expect(objects.length).toBeGreaterThan(1);
+    for (const node of objects) expect(node.required).toEqual(Object.keys(node.properties as SchemaNode));
+  });
+
   test('lesson schema stays inside the structured output limits', () => {
     const nodes = nodesOf(lessonJsonSchema);
     const optional = nodes.reduce((sum, node) => {
@@ -106,7 +114,53 @@ describe('lessonJsonSchema', () => {
       return sum + Object.keys(isNode(node.properties) ? node.properties : {}).filter((key) => !required.includes(key)).length;
     }, 0);
     const unions = nodes.filter((node) => 'anyOf' in node || Array.isArray(node.type)).length;
-    expect(optional).toBeLessThanOrEqual(24);
+    expect(optional).toBe(0);
     expect(unions).toBeLessThanOrEqual(16);
+  });
+});
+
+const at = lessonSeed.items.findIndex((item) => item.kind === 'correction');
+
+const withCorrection = (patch: Record<string, unknown>) => ({
+  ...lessonSeed,
+  items: lessonSeed.items.map((item, index) => (index === at ? { ...item, ...patch } : item)),
+});
+
+describe('cleanStructuredLesson', () => {
+  test('cleanStructuredLesson drops keys of another kind and empty optional values', () => {
+    const raw = withCorrection({ en: '', context: '', wrong: '', cloze: 'She ___ in an office.', answer: 'works' });
+    expect(lessonSchema.safeParse(raw).success).toBe(false);
+    const cleaned = cleanStructuredLesson(raw) as typeof raw;
+    expect(cleaned.items[at]).not.toHaveProperty('en');
+    expect(cleaned.items[at]).not.toHaveProperty('context');
+    expect(cleaned.items[at]).not.toHaveProperty('wrong');
+    expect(cleaned.items[at]).toMatchObject({ cloze: 'She ___ in an office.', answer: 'works' });
+    expect(lessonSchema.safeParse(cleaned).success).toBe(true);
+    expect(raw.items[at]).toHaveProperty('en', '');
+  });
+
+  test('cleanStructuredLesson keeps a required empty value', () => {
+    const raw = withCorrection({ answer: '', wrong: '' });
+    const cleaned = cleanStructuredLesson(raw) as typeof raw;
+    expect(cleaned.items[at]).toHaveProperty('answer', '');
+    const parsed = lessonSchema.safeParse(cleaned);
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path.join('.'))).toEqual([`items.${at}.answer`]);
+  });
+
+  test('cleanStructuredLesson drops keys of another exercise type and empty optional exercise values', () => {
+    const gap = lessonSeed.exercises.find((entry) => entry.type === 'gap');
+    const raw = { ...lessonSeed, exercises: [{ ...gap, options: [], native: '', itemId: '' }] };
+    const cleaned = cleanStructuredLesson(raw) as typeof raw;
+    expect(cleaned.exercises[0]).not.toHaveProperty('itemId');
+    expect(cleaned).toEqual({ ...lessonSeed, exercises: [{ ...gap, itemId: undefined }] });
+  });
+
+  test('cleanStructuredLesson leaves an element with an unknown tag and a non-object input unchanged', () => {
+    const raw = withCorrection({ kind: 'nope', en: '' });
+    expect((cleanStructuredLesson(raw) as typeof raw).items[at]).toBe(raw.items[at]);
+    expect(cleanStructuredLesson('not json')).toBe('not json');
+    expect(cleanStructuredLesson(null)).toBeNull();
+    expect(cleanStructuredLesson([1])).toEqual([1]);
   });
 });

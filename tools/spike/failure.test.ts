@@ -1,3 +1,4 @@
+import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import lessonSeed from '../../seed/L01.json' with { type: 'json' };
@@ -13,7 +14,7 @@ const result = (message: Partial<CallResult['message']> = {}, usage: Partial<Cal
 
 describe('classifyResponse', () => {
   test('classifyResponse returns the lesson after a thinking block', () => {
-    expect(classifyResponse(result())).toStrictEqual({ kind: 'lesson', lesson: lessonSchema.parse(lessonSeed) });
+    expect(classifyResponse(result())).toStrictEqual({ kind: 'lesson', lesson: lessonSchema.parse(lessonSeed), cleaned: false });
   });
 
   test('classifyResponse reports a refusal with its category and no lesson', () => {
@@ -52,12 +53,43 @@ describe('classifyResponse', () => {
     expect(outcome.kind === 'schema' && outcome.paths).toContain('items.0.kind');
   });
 
+  const at = lessonSeed.items.findIndex((item) => item.kind === 'correction');
+
+  const withCorrection = (patch: Record<string, unknown>) => ({
+    ...lessonSeed,
+    items: lessonSeed.items.map((item, index) => (index === at ? { ...item, ...patch } : item)),
+  });
+
+  const pathsOf = (value: unknown): string[] => lessonSchema.safeParse(value).error?.issues.map((issue) => issue.path.join('.')) ?? [];
+
+  test('a response that passes only after cleanup is a cleaned lesson', () => {
+    const raw = withCorrection({ en: '', context: '', wrong: '' });
+    expect(lessonSchema.safeParse(raw).success).toBe(false);
+    expect(classifyResponse(result({ content: [text(raw)] }))).toStrictEqual({
+      kind: 'lesson',
+      lesson: lessonSchema.parse(cleanStructuredLesson(raw)),
+      cleaned: true,
+    });
+  });
+
+  test('a schema failure keeps the raw paths', () => {
+    const raw = withCorrection({ answer: '', wrong: '', en: '' });
+    const outcome = classifyResponse(result({ content: [text(raw)] }));
+    expect(outcome).toStrictEqual({ kind: 'schema', paths: [`items.${at}.answer`], rawPaths: pathsOf(raw) });
+    expect(pathsOf(raw)).toContain(`items.${at}.answer`);
+    expect(pathsOf(raw).length).toBeGreaterThan(1);
+  });
+
   test('classifyResponse reports non-JSON text as a root schema issue', () => {
-    expect(classifyResponse(result({ content: [{ type: 'text', text: 'not json' }] }))).toStrictEqual({ kind: 'schema', paths: [''] });
+    expect(classifyResponse(result({ content: [{ type: 'text', text: 'not json' }] }))).toStrictEqual({
+      kind: 'schema',
+      paths: [''],
+      rawPaths: [''],
+    });
   });
 
   test('classifyResponse reports a response without text as a root schema issue', () => {
-    expect(classifyResponse(result({ content: [{ type: 'thinking' }] }))).toStrictEqual({ kind: 'schema', paths: [''] });
+    expect(classifyResponse(result({ content: [{ type: 'thinking' }] }))).toStrictEqual({ kind: 'schema', paths: [''], rawPaths: [''] });
   });
 });
 

@@ -54,7 +54,7 @@ const record = (patch: Partial<CallRecord> & Pick<CallRecord, 'id'>): CallRecord
     promptVersion: 1,
     usage: tokens,
     cost: tokens === null ? 0 : sonnetCost(tokens),
-    outcome: { kind: 'lesson', lesson: legacyOf(patch.sectionId === 'H01' ? 'H01' : 'L01') },
+    outcome: { kind: 'lesson', lesson: legacyOf(patch.sectionId === 'H01' ? 'H01' : 'L01'), cleaned: false },
     ...patch,
   };
 };
@@ -317,10 +317,38 @@ describe('buildReport', () => {
     expect(report.rows.every((row) => row.quality === null && row.kept === null)).toBe(true);
   });
 
+  test('the report counts cleaned lessons apart', () => {
+    const cleaned = { kind: 'lesson', lesson: legacyOf('L01'), cleaned: true } as const;
+    const records = [
+      record({ id: 'full-A' }),
+      record({ id: 'full-B', outcome: cleaned }),
+      record({ id: 'full-C', outcome: { kind: 'schema', paths: ['items.0.answer'], rawPaths: ['items.0', 'items.0.answer'] } }),
+      record({ id: 'full-D', outcome: { kind: 'api', type: 'expired' }, usage: null }),
+      record({ id: 'previous-L01', run: 'previous', outcome: cleaned }),
+      record({ id: 'judge-x', run: 'judge', judged: 'full-A', outcome: { kind: 'scores', scores: {} } }),
+    ];
+    const report = build(records);
+    expect(report.passes).toEqual([
+      { run: 'full', raw: 1, cleaned: 1, failed: 2 },
+      { run: 'previous', raw: 0, cleaned: 1, failed: 0 },
+    ]);
+    expect(report.rows.find((row) => row.id === 'full-B')).toMatchObject({ failure: null, quality: expect.any(Object) });
+    expect(report.aggregates.map((group) => [group.run, group.cleaned])).toEqual([
+      ['full', 1],
+      ['previous', 1],
+      ['judge', 0],
+    ]);
+    const text = renderReport(report);
+    expect(text).toContain('| run | raw pass | pass after cleanup | fail |');
+    expect(text).toContain('| full | 1 | 1 | 2 |');
+    expect(text).toContain('| previous | 0 | 1 | 0 |');
+    expect(text).toContain('| mean cost (cold cache) | ADR 0005 cost | cleaned |');
+  });
+
   test('a lesson has quality counts against its legacy lesson and no failure class', () => {
     const legacy = legacyOf('L01');
     const candidate: Lesson = { ...legacy, items: legacy.items.slice(1) };
-    const [row] = build([record({ id: 'full-L01', outcome: { kind: 'lesson', lesson: candidate } })]).rows;
+    const [row] = build([record({ id: 'full-L01', outcome: { kind: 'lesson', lesson: candidate, cleaned: false } })]).rows;
     expect(row?.failure).toBeNull();
     expect(row?.quality?.legacy.items).toBe(legacy.items.length);
     expect(row?.quality?.candidate.items).toBe(legacy.items.length - 1);
@@ -330,7 +358,7 @@ describe('buildReport', () => {
   test('a previous lesson counts the kept ids', () => {
     const legacy = legacyOf('L01');
     const candidate: Lesson = { ...legacy, items: legacy.items.slice(1), exercises: [] };
-    const [row] = build([record({ id: 'previous-L01', run: 'previous', outcome: { kind: 'lesson', lesson: candidate } })]).rows;
+    const [row] = build([record({ id: 'previous-L01', run: 'previous', outcome: { kind: 'lesson', lesson: candidate, cleaned: false } })]).rows;
     expect(row?.kept).toEqual({
       items: { kept: legacy.items.length - 1, previous: legacy.items.length },
       exercises: { kept: 0, previous: legacy.exercises.length },

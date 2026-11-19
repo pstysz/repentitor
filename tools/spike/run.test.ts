@@ -102,7 +102,7 @@ describe('runCalls', () => {
         promptVersion: 1,
         usage: { input: 1000, output: 2000, cacheWrite: 3000, cacheRead: 4000, thinking: 700 },
         cost: expect.closeTo(SONNET_COST, 12),
-        outcome: { kind: 'lesson', lesson: lessonSchema.parse({ ...lessonSeed, title: 'Lesson One' }) },
+        outcome: { kind: 'lesson', lesson: lessonSchema.parse({ ...lessonSeed, title: 'Lesson One' }), cleaned: false },
         differed: ['title'],
       },
     ]);

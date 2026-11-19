@@ -42,6 +42,7 @@ type Group = {
   meanThinking: number | null;
   meanCost: number;
   coldCache: boolean;
+  cleaned: number;
   estimate: Estimate | null;
   judge: { scored: number; means: Partial<Record<CriterionId, number>> } | null;
 };
@@ -56,6 +57,7 @@ type Report = {
   largestOutput: { id: string; output: number; thinking: number | null } | null;
   codeFields: Record<string, number>;
   failures: Record<string, number>;
+  passes: { run: Run; raw: number; cleaned: number; failed: number }[];
   apiErrors: Pick<ErrorRecord, 'id' | 'attempt' | 'status' | 'type' | 'reserved'>[];
   cache: { fullRecords: number; fullCacheRead: number; cacheReadZero: boolean; fullCost: number; fullUncachedCost: number };
   shapes: {
@@ -90,6 +92,18 @@ const promptTokens = (usage: TokenUsage): number => usage.input + usage.cacheWri
 
 const failureOf = (record: CallRecord): string | null =>
   record.outcome.kind === 'lesson' || record.outcome.kind === 'scores' ? null : record.outcome.kind;
+
+const isCleaned = ({ outcome }: CallRecord): boolean => outcome.kind === 'lesson' && outcome.cleaned === true;
+
+const passesOf = (records: readonly CallRecord[]): Report['passes'] => {
+  const runs = [...new Set(records.map((record) => record.run))].filter((run) => run !== 'judge');
+  return runs.map((run) => {
+    const members = records.filter((record) => record.run === run);
+    const failed = members.filter((record) => failureOf(record) !== null).length;
+    const cleaned = members.filter(isCleaned).length;
+    return { run, raw: members.length - failed - cleaned, cleaned, failed };
+  });
+};
 
 const causeOf = ({ outcome }: CallRecord): string | null => {
   switch (outcome.kind) {
@@ -191,6 +205,7 @@ const aggregate = (records: readonly CallRecord[], scores: ReturnType<typeof sco
       meanThinking: meanOrNull(usages.flatMap(({ thinking }) => (thinking === null ? [] : [thinking]))),
       meanCost: coldCache ? mean(usages.map((usage) => costOf(first.model, cold(usage), prices))) : mean(members.map((member) => member.cost)),
       coldCache,
+      cleaned: members.filter(isCleaned).length,
       estimate: first.run === 'judge' || cost === undefined ? null : { ...ADR_TOKENS, cost },
       judge: first.run === 'sweep' ? judgeMeans(members.flatMap(({ id }) => scores.get(id) ?? [])) : null,
     };
@@ -239,6 +254,7 @@ export const buildReport = (input: {
     largestOutput: largest(records),
     codeFields: count(records.flatMap((record) => record.differed ?? [])),
     failures: count(records.flatMap((record) => failureOf(record) ?? [])),
+    passes: passesOf(records),
     apiErrors: input.errors.map(({ id, attempt, status, type, reserved }) => ({ id, attempt, status, type, reserved })),
     cache: {
       fullRecords: fullRuns.length,
@@ -358,6 +374,7 @@ export const renderReport = (report: Report): string => {
         'mean cost',
         'mean cost (cold cache)',
         'ADR 0005 cost',
+        'cleaned',
       ],
       report.aggregates.map((group) => [
         group.run,
@@ -371,6 +388,7 @@ export const renderReport = (report: Report): string => {
         group.coldCache ? null : usd(group.meanCost),
         group.coldCache ? usd(group.meanCost) : null,
         usd(group.estimate?.cost ?? null),
+        group.cleaned,
       ]),
     ),
     '## Judge means',
@@ -392,6 +410,10 @@ export const renderReport = (report: Report): string => {
     ...table(['field', 'records'], entries(report.codeFields)),
     '## Failures',
     '',
+    ...table(
+      ['run', 'raw pass', 'pass after cleanup', 'fail'],
+      report.passes.map((pass) => [pass.run, pass.raw, pass.cleaned, pass.failed]),
+    ),
     ...table(['class', 'records'], entries(report.failures)),
     ...table(
       ['id', 'class', 'cause'],
