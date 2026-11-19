@@ -18,6 +18,7 @@ const legacyOf = (id: string) => {
 
 const lessonInput: JudgeInput = {
   rubric,
+  firstName: 'Learner',
   nativeLanguage: 'Polish',
   section: { kind: 'lesson', text: '# Lesson 1\nShe GO to work. → She GOES to work.' },
   legacy: legacyOf('L01'),
@@ -77,7 +78,7 @@ describe('buildJudgeRequest', () => {
 
   test('buildJudgeRequest orders rubric, language, section, legacy, candidate', () => {
     const request = buildJudgeRequest(lessonInput);
-    expect(textBlocks(request.system)).toStrictEqual([rubric, 'Native language: Polish']);
+    expect(textBlocks(request.system)).toStrictEqual([rubric, 'Learner first name: Learner\nNative language: Polish']);
     expect(request.messages).toHaveLength(1);
     expect(request.messages[0]?.role).toBe('user');
     expect(textBlocks(request.messages[0]?.content ?? [])).toStrictEqual([

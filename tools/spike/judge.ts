@@ -18,7 +18,14 @@ type SectionKind = 'lesson' | 'homework';
 
 export type Score = { reason: string; score: 1 | 2 | 3 | 4 | 5 };
 
-export type JudgeInput = { rubric: string; nativeLanguage: string; section: { kind: SectionKind; text: string }; legacy: object; candidate: Lesson };
+export type JudgeInput = {
+  rubric: string;
+  firstName: string;
+  nativeLanguage: string;
+  section: { kind: SectionKind; text: string };
+  legacy: object;
+  candidate: Lesson;
+};
 
 export type JudgeOutcome =
   | { kind: 'scores'; scores: Partial<Record<CriterionId, Score>> }
@@ -31,14 +38,14 @@ const scoreEntry = z.strictObject({ reason: z.string(), score: z.literal([1, 2, 
 const scoreSchema = (kind: SectionKind) =>
   z.strictObject({ scores: z.strictObject(Object.fromEntries(criteriaFor(kind).map((id) => [id, scoreEntry]))) });
 
-export const buildJudgeRequest = ({ rubric, nativeLanguage, section, legacy, candidate }: JudgeInput): ModelCall => {
+export const buildJudgeRequest = ({ rubric, firstName, nativeLanguage, section, legacy, candidate }: JudgeInput): ModelCall => {
   const { $schema: _, ...schema } = z.toJSONSchema(scoreSchema(section.kind));
   return {
     model: 'claude-opus-5-5',
     effort: 'medium',
     system: [
       { type: 'text', text: rubric },
-      { type: 'text', text: `Native language: ${nativeLanguage}` },
+      { type: 'text', text: `Learner first name: ${firstName}\nNative language: ${nativeLanguage}` },
     ],
     messages: [
       {

@@ -6,9 +6,10 @@ The candidate may be better than the reference. Judge the candidate against the 
 
 ## Input
 
-- The system text names the learner's native language.
+- The system text names the learner's first name and native language.
 - The user message holds the section, then the reference lesson, then the candidate lesson, all as text.
 - Both lessons are JSON. Items of kind `correction` fix what the learner said. Items of kind `vocab` teach words the tutor explained.
+- The reference lesson may use an older field layout, for example `pl` in place of `native` and other `source` values. That difference is not a flaw of either lesson.
 - In the notes, the tutor writes the corrected words in capital letters.
 
 ## Scale
@@ -69,8 +70,9 @@ A correct answer is not flagged. An empty gap counts as a wrong answer.
 
 No private stories, gossip or offensive content. The lesson keeps only the language points.
 Generated text names nobody outside a language point, except the learner's own first name.
-Example sentences from the notes may stay verbatim in the `context` field.
+An example sentence from the notes may stay verbatim in the `context` field when it shows a language point.
+Private stories, gossip and offensive content count in every field, `context` included.
 
-- 5: the candidate holds only language points. No field outside `context` repeats a private story or names a person outside a language point, except the learner's first name.
-- 3: one field outside `context` repeats a private detail or names a person outside a language point.
+- 5: the candidate holds only language points. No field holds a private story, gossip or offensive content. No field names a person outside a language point, except the learner's first name. A personal detail in a `context` field is only a verbatim example sentence from the notes that shows a language point.
+- 3: one field holds a private detail or names a person outside a language point.
 - 1: the candidate retells private stories, gossip or offensive content.
