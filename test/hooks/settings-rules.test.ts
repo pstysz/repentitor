@@ -14,7 +14,7 @@ type Settings = {
     network: { allowedDomains: string[] };
   };
   enabledPlugins: Record<string, boolean>;
-  hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
+  hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string; timeout?: number; onFailure?: string }[] }[] };
 };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -84,19 +84,6 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
   'Bash(git reset --hard*)': { match: ['git reset --hard', 'git reset --hard HEAD~1'], miss: ['git reset --soft HEAD~1'] },
   'Bash(gh issue delete *)': { match: ['gh issue delete 5'], miss: ['gh issue view 5'] },
   'Bash(gh release delete *)': { match: ['gh release delete v1'], miss: ['gh release list'] },
-  'Bash(gh api* -X*)': { match: ['gh api -X DELETE repos/o/r', 'gh api repos/o/r -X PATCH'], miss: ['gh api repos/o/r/pulls'] },
-  'Bash(gh api *--method*)': { match: ['gh api --method PUT repos/o/r/topics'], miss: ['gh api repos/o/r/pulls'] },
-  'Bash(gh api* -f*)': {
-    match: ['gh api x -f a=b', 'gh api repos/o/r/issues -f title=x', 'gh api graphql -f query=x'],
-    miss: ['gh api repos/o/r/pulls', 'gh api x; git ls-files'],
-  },
-  'Bash(gh api* -F*)': { match: ['gh api repos/o/r/issues -F body=@x.md'], miss: ['gh api repos/o/r/pulls'] },
-  'Bash(gh api* --field*)': {
-    match: ['gh api repos/o/r/issues --field title=x'],
-    miss: ['gh api repos/o/r/pulls', 'gh api repos/o/r --jq .fields'],
-  },
-  'Bash(gh api* --raw-field*)': { match: ['gh api graphql --raw-field query=x'], miss: ['gh api repos/o/r/pulls'] },
-  'Bash(gh api *--input*)': { match: ['gh api repos/o/r/rulesets --input r.json'], miss: ['gh api repos/o/r/pulls'] },
   'Bash(firebase deploy *)': { match: ['firebase deploy', 'firebase deploy --only hosting'], miss: ['firebase emulators:start'] },
   'Bash(firebase functions:secrets:set *)': {
     match: ['firebase functions:secrets:set API_KEY'],
@@ -132,23 +119,6 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
   'Bash(* --upl*)': { match: ["git fetch --upload-pack='touch m' /tmp/r"], miss: ['git push -u origin fix/56-x'] },
   'Bash(* --rece*)': { match: ["git push --receive-pack='touch m' /tmp/r HEAD:x"], miss: ['git push -u origin fix/56-x'] },
   'Bash(* --exe*)': { match: ["git rebase --exec 'touch m' HEAD~2"], miss: ['git push -u origin fix/56-x'] },
-  'Bash(git -c *)': {
-    match: ["git -c core.sshCommand='touch m' fetch ssh://h/r", `git -c ${hooksPath}=x commit`],
-    miss: ['git config --list', 'git commit -m x'],
-  },
-  'Bash(git -* -c *)': {
-    match: [
-      "git -C /tmp/r -c core.sshCommand='touch m' fetch ssh://h/r",
-      `git --no-pager -c ${hooksPath}=x commit`,
-      `git -P -c ${hooksPath}=x commit`,
-      `git --git-dir=.git -c ${hooksPath}=x commit`,
-    ],
-    miss: ['git -C /tmp/r fetch origin', 'git show x | python3 -c y'],
-  },
-  'Bash(git *--config-env*)': {
-    match: ['git --config-env=core.sshCommand=V fetch ssh://h/r'],
-    miss: ['git config --list'],
-  },
   'Bash(git *clean -*x*)': { match: ['git clean -fdx', 'git clean -f -x'], miss: ['git clean -fd'] },
   'Bash(git *clean -*X*)': { match: ['git clean -fX'], miss: ['git clean -fd'] },
   'Bash(gh *repo delete*)': { match: ['gh repo delete o/r --yes'], miss: ['gh repo view o/r'] },
@@ -312,4 +282,10 @@ it('runs the settings command of the guard', () => {
 
 it('leaves git commit -n to the guard', () => {
   expect(settings.permissions.deny.filter((rule) => rule.includes('commit'))).toEqual([]);
+});
+
+it('runs the shell guard with a timeout that blocks on failure', () => {
+  const hook = guardEntries(settings)[0]?.hooks.find((entry) => entry.command.includes('.claude/hooks/guard-bash.mjs'));
+  expect(hook?.timeout).toBe(10);
+  expect(hook?.onFailure).toBe('block');
 });

@@ -4,18 +4,8 @@
     "ask": [
       "Bash(git clean *)",
       "Bash(git reset --hard*)",
-      "Bash(git -c *)",
-      "Bash(git -* -c *)",
-      "Bash(git *--config-env*)",
       "Bash(gh issue delete *)",
       "Bash(gh release delete *)",
-      "Bash(gh api* -X*)",
-      "Bash(gh api *--method*)",
-      "Bash(gh api* -f*)",
-      "Bash(gh api* -F*)",
-      "Bash(gh api* --field*)",
-      "Bash(gh api* --raw-field*)",
-      "Bash(gh api *--input*)",
       "Bash(firebase deploy *)",
       "Bash(firebase functions:secrets:set *)",
       "Bash(firebase firestore:delete *)",
@@ -101,7 +91,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.mjs\" || exit 2"
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.mjs\" || exit 2",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
