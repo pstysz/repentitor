@@ -1,6 +1,6 @@
 # Stage spec: App MVP
 
-Status: Draft. It holds the mechanisms of stage "App MVP" in [roadmap.md](../roadmap.md#stage-4-app-mvp).
+Status: Approved. It holds the mechanisms of stage "App MVP" in [roadmap.md](../roadmap.md#stage-4-app-mvp).
 
 The decisions live elsewhere. This file holds the mechanisms behind them.
 
@@ -23,11 +23,11 @@ Each section below ships in one PR, in this order.
 1. Design. No view code merges before the owner approves the mockups and `DESIGN.md` is on `main`.
 2. App shell, then Message catalogs.
 3. Sign-in and registration, then Admin claim script.
-4. Onboarding and profile, then Seeded content.
+4. Onboarding and profile, then Production entry, then Seeded content.
 5. Lessons and search, then Training.
 6. Offline follow-ups, Telemetry counters, Client errors and performance, App Check. These four have no order between them.
 7. Storage inventory, after App Check and the Performance Monitoring opt-in.
-8. README, then Exit checks.
+8. Playwright paths, then README, then Exit checks.
 
 - A section that grows past one PR splits into issues, each with its own part of the section.
 - Operator steps have no repository files. Each section names its own.
@@ -128,13 +128,6 @@ Before a run, the operator calls `gcloud auth application-default login --impers
   The operator's Google account also holds the Owner role of the Google Cloud project. Its loss cuts off the project and the claim together, so recovery is the Google account recovery.
 - The Admin claim script PR updates the claim script rows of [Threats](../architecture.md#threats) and [Risks and open questions](../architecture.md#risks-and-open-questions).
 
-The operator's account enters production once:
-
-1. `tools/registration.ts open`.
-2. The operator signs in at `<APP_DOMAIN>` and onboards.
-3. `tools/registration.ts closed`.
-4. `tools/set-admin.ts` with the operator's email, then `--check`.
-
 ## Onboarding and profile
 
 A signed-in account without `learners/{uid}` opens onboarding.
@@ -150,6 +143,18 @@ A signed-in account without `learners/{uid}` opens onboarding.
 The profile view edits the four profile fields and the UI language.
 It holds the Performance Monitoring opt-in of [Client errors and performance](#client-errors-and-performance) and the sign-out of [Offline follow-ups](#offline-follow-ups).
 The settings view of the [App complete stage](../roadmap.md#stage-6-app-complete) takes over the opt-in.
+
+## Production entry
+
+This section needs a version with the onboarding view in production.
+It also needs the app domain of the [Delivery stage spec](delivery.md#domain).
+
+The operator's account enters production once:
+
+1. `tools/registration.ts open`.
+2. The operator signs in at `<APP_DOMAIN>` and onboards.
+3. `tools/registration.ts closed`.
+4. `tools/set-admin.ts` with the operator's email, then `--check`.
 
 ## Seeded content
 
@@ -273,7 +278,7 @@ The inventory is the follow-up of [ADR 0010](../adr/0010-app-check-and-consent.m
 
 The training session needs one lesson in production. The PR adds the production flags `--inventory`, `--remove` and `--check` to the seed script:
 
-1. `--inventory --project <id> --uid <uid>` writes `seed/L01.json` to the operator's account.
+1. `--inventory --project <id> --uid <uid>` writes `seed/L01.json` to the operator's account of [Production entry](#production-entry).
 2. The operator runs the training session of the inventory, waits until the unsynced answers count is 0 and signs out.
    A write still queued in the browser could recreate a removed document.
 3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
@@ -289,17 +294,22 @@ The training session needs one lesson in production. The PR adds the production 
 - This PR deletes the `VITE_TARGET=production` switch of [App Check](#app-check). The next version then ships both to production.
   Release PRs merge as usual before it.
 
+## Playwright paths
+
+This section writes the Playwright paths of the [Exit checks](#exit-checks) table.
+Playwright paths run on the Auth, Firestore and Functions emulators through `npm run test:e2e`.
+The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate.
+
 ## README
 
-- Screenshots come from the Playwright paths on the emulator with seeded content, at phone width.
+- Screenshots come from the [Playwright paths](#playwright-paths) on the emulator with seeded content, at phone width.
 - They live in `docs/screenshots/` and show synthetic data only, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
 - The badge shows the `CI` workflow on `main`.
 
 ## Exit checks
 
 Each [exit criterion](../roadmap.md#stage-4-app-mvp) has one check.
-Playwright paths run on the Auth, Firestore and Functions emulators through `npm run test:e2e`.
-The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate.
+This section runs the [Playwright paths](#playwright-paths) and records the results.
 
 | Criterion | Check |
 |---|---|
@@ -310,7 +320,7 @@ The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI 
 | Closed registration | Playwright: with the field absent, a new sign-up shows the closed message. An account created before signs in. |
 | Offline queue | Playwright: offline, answer 3 cards, reconnect. The Admin SDK reads every review log record and entry state the 3 answers wrote. An exercise with a linked item writes 2 records. |
 | Sign-out warning | Playwright: offline, answer 1 card, sign out. The dialog shows the count, and "Stay" keeps the cache. |
-| `admin` claim | `tools/set-admin.ts --check` on production prints `admin: true` for the operator's account. |
+| `admin` claim | After [Production entry](#production-entry), `tools/set-admin.ts --check` on production prints `admin: true` for the operator's account. |
 | Card reaction time | Playwright with CPU throttling 4 times slower: from the answer key to the verdict render, under the time of [Non-functional requirements](../architecture.md#non-functional-requirements). |
 | Impeccable audit | The final `/impeccable audit` output lists no open P0 or P1 finding. |
 
