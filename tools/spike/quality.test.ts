@@ -1,0 +1,71 @@
+import { lessonSchema } from '@repentitor/core/lesson/schema';
+import { describe, expect, test } from 'vitest';
+import lessonSeed from '../../seed/L01.json' with { type: 'json' };
+import legacyExport from '../../seed/legacy-export.json' with { type: 'json' };
+import { capitalPhrases, compareWithLegacy, countLesson, keptIds, type LessonLike } from './quality.ts';
+
+const section = `# Lesson 3
+She GO to work. → She GOES to work.
+I think A LOT. Hi, I am here.
+**I WENT**, then ŁÓDŹ.
+I DIDN’T know. I DIDN’T know.`;
+
+const vocab = (id: string, full?: string) => ({ id, kind: 'vocab', ...(full === undefined ? {} : { full }) });
+const correction = (id: string, full: string) => ({ id, kind: 'correction', full });
+const lessonOf = (items: LessonLike['items'], exercises: LessonLike['exercises'] = []): LessonLike => ({ items, exercises });
+
+describe('capitalPhrases', () => {
+  test('capitalPhrases skips headings and single capitals', () => {
+    expect(capitalPhrases(section)).toStrictEqual(['GO', 'GOES', 'A LOT', 'I WENT', 'ŁÓDŹ', 'I DIDN’T', 'I DIDN’T']);
+  });
+});
+
+describe('countLesson', () => {
+  test('countLesson counts items, corrections and exercises', () => {
+    const lesson = lessonOf([vocab('v1'), vocab('v2'), correction('c1', 'x'), correction('c2', 'y')], [{ id: 'e1' }, { id: 'e2' }, { id: 'e3' }]);
+    expect(countLesson(section, lesson)).toStrictEqual({ items: 4, corrections: 2, exercises: 3, capitals: { reached: 0, total: 7 } });
+  });
+
+  test('countLesson reaches a phrase found in a correction full', () => {
+    const lesson = lessonOf([correction('c1', 'She GOES to work.'), correction('c2', "I DIDN'T know.")]);
+    expect(countLesson(section, lesson).capitals).toStrictEqual({ reached: 3, total: 7 });
+  });
+
+  test('countLesson does not reach a phrase inside a longer word', () => {
+    const lesson = lessonOf([correction('c1', 'She GOES to work.')]);
+    expect(countLesson(section, lesson).capitals).toStrictEqual({ reached: 1, total: 7 });
+  });
+
+  test('countLesson is case-sensitive', () => {
+    const lesson = lessonOf([correction('c1', 'She goes to work.')]);
+    expect(countLesson(section, lesson).capitals.reached).toBe(0);
+  });
+
+  test('countLesson ignores full on vocab items', () => {
+    const lesson = lessonOf([vocab('v1', 'She GOES to work.')]);
+    expect(countLesson(section, lesson).capitals.reached).toBe(0);
+  });
+
+  test('countLesson gives zeros for an empty lesson', () => {
+    expect(countLesson(section, lessonOf([]))).toStrictEqual({ items: 0, corrections: 0, exercises: 0, capitals: { reached: 0, total: 7 } });
+  });
+});
+
+describe('compareWithLegacy', () => {
+  test('compareWithLegacy counts both lessons on the same text', () => {
+    const legacy = legacyExport.lessons.find((lesson) => lesson.id === 'L01') as LessonLike;
+    const candidate = lessonSchema.parse(lessonSeed);
+    expect(compareWithLegacy(section, candidate, legacy)).toStrictEqual({
+      candidate: countLesson(section, candidate),
+      legacy: countLesson(section, legacy),
+    });
+  });
+});
+
+describe('keptIds', () => {
+  test('keptIds counts candidate ids found in the previous lesson', () => {
+    const previous = lessonOf([vocab('a'), vocab('b'), vocab('c')], [{ id: 'x' }, { id: 'y' }]);
+    const candidate = lessonOf([vocab('a'), vocab('c'), vocab('d')], [{ id: 'y' }]);
+    expect(keptIds(previous, candidate)).toStrictEqual({ items: { kept: 2, previous: 3 }, exercises: { kept: 1, previous: 2 } });
+  });
+});
