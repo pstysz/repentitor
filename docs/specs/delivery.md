@@ -35,7 +35,7 @@ The operator creates the bucket before the first function deploys, per step 1 of
 ## Workload Identity Federation
 
 The operator creates these once.
-The APIs `iam`, `iamcredentials`, `sts` and `cloudresourcemanager` are enabled first.
+The operator first enables the APIs `iam`, `iamcredentials`, `sts` and `cloudresourcemanager`.
 
 | Resource | Setting |
 |---|---|
@@ -55,7 +55,7 @@ The APIs `iam`, `iamcredentials`, `sts` and `cloudresourcemanager` are enabled f
 - No Hosting role allows preview channels without the live channel. Custom roles do not cover Hosting.
 - The stage that deploys the first function adds its roles to the production account: the functions role and `roles/iam.serviceAccountUser` on the runtime account.
 - The first function deploy changes the project IAM policy for the Pub/Sub and compute service agents. The operator runs it once by hand, or that stage grants the needed IAM role.
-- Repository variables hold the values. They never enter git, per [Rules](../../AGENTS.md#rules).
+- The repository variables below hold the values CI reads. The values never enter git, per [Rules](../../AGENTS.md#rules).
 
 | Variable | Value |
 |---|---|
