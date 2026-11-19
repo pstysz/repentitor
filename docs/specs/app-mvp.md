@@ -107,15 +107,19 @@ The release that ships the first function adds what the [Delivery stage spec](de
 
 `tools/set-admin.ts --email <email> --project <id>` sets the `admin` claim of [ADR 0006](../adr/0006-auth-open-signup-and-admin.md#decision).
 
+Firebase Authentication rejects user credentials made with the default gcloud OAuth client. So the scripts act as a service account through impersonation.
+
 The operator sets up the credentials once:
 
-1. Create an OAuth client of type "Desktop app" in the project. Firebase Authentication rejects user credentials made with the default gcloud OAuth client.
-2. Keep its client file in the gitignored `private/` folder. It is an app identity, not a service account key.
-3. `gcloud auth application-default login --client-id-file=<file>`.
-4. `gcloud auth application-default set-quota-project <id>`.
+1. Create the service account `admin-tools` with no key.
+2. Grant it `roles/firebaseauth.admin` and `roles/datastore.user` on the project.
+3. Grant the operator's account `roles/iam.serviceAccountTokenCreator` on `admin-tools`.
 
-- It runs with these Application Default Credentials of the operator. It never reads a service account key file, per [Roles](../architecture.md#roles).
-- It passes the project id to the Admin SDK, which needs it for user credentials.
+Before a run, the operator calls `gcloud auth application-default login --impersonate-service-account=<admin-tools email>`.
+
+- The scripts run with these Application Default Credentials. No key file exists, per [Roles](../architecture.md#roles).
+- Both scripts pass the project id to the Admin SDK.
+- Impersonation needs the operator's Google account, so recovery is unchanged.
 - It merges `admin: true` into the existing claims. A second run changes nothing.
 - `--check` prints the uid and the claims and changes nothing.
 - It prints no email, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules). The email never enters git.
@@ -312,7 +316,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 |---|---|---|
 | An account the Admin SDK creates skips blocking functions | The Closed registration path creates the earlier account that way | The test creates it while registration is open |
 | The `REGISTRATION_CLOSED` message reaches the client inside `auth/internal-error` | The Closed registration path | The app shows the closed message for every `auth/internal-error` at sign-up |
-| The Admin SDK accepts the Desktop client credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
+| The Admin SDK accepts impersonated Application Default Credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
 | `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the `review` channel | `signInWithRedirect` |
 | Repository variables reach the `preview-build` workflow | The first preview of the App shell PR | An owner question |
 | The functions role of the production account covers the deploy | The first `production` run with `functions` | Add the role that the error names |
@@ -326,8 +330,8 @@ Read on 2026-11-19.
 - https://github.com/firebase/firebase-tools/blob/main/src/emulator/auth/operations.ts (the Auth emulator runs `beforeCreate`, not for Admin SDK calls)
 - https://firebase.google.com/docs/emulator-suite/connect_auth (the Auth emulator works with the other emulators)
 - https://firebase.google.com/docs/auth/admin/custom-claims (claims arrive at sign-in, token refresh or forced refresh)
-- https://firebase.google.com/docs/admin/setup (gcloud user credentials need an own Desktop client and the project id)
-- https://docs.cloud.google.com/docs/authentication/troubleshoot-adc (quota project for user credentials)
+- https://firebase.google.com/docs/admin/setup (Firebase Authentication rejects user credentials of the default gcloud OAuth client)
+- https://docs.cloud.google.com/docs/authentication/use-service-account-impersonation (Application Default Credentials through impersonation, Token Creator role)
 - https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider (no rejection before enforcement)
 - https://firebase.google.com/docs/app-check/enable-enforcement (enforcement per product in the console)
 - https://firebase.google.com/docs/app-check/cloud-functions (`enforceAppCheck` in function code)
