@@ -24,13 +24,7 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 ## Doc flatten
 
 Sync reads the Doc through the Docs API, per [Sync access](../adr/0009-google-doc-access.md#sync-access) of ADR 0009.
-The legacy job hashed Markdown from a different reader, the Drive connector of the legacy app.
-On 2026-11-19 the main session compared that text with a real `documents.get` export of the same Doc state.
-The text escapes Markdown characters and numbers some lists.
-The export gives 68 lists an unspecified glyph type and no other field that sets their kind.
-The connector shows 28 of them numbered and 40 as bullets.
-So at most 12 of 25 legacy hashes can match.
-The flatten defines its own text instead, and the import seeds hashes from it, per step 8 of [Before cutover](../migration.md#before-cutover).
+The flatten defines its own text. The import seeds hashes from it, per step 8 of [Before cutover](../migration.md#before-cutover).
 
 - `flattenDoc(doc)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
 - Core defines the structural input type it reads. It adds no dependency.
@@ -210,7 +204,6 @@ The real-data runs are evidence for the stage close, not CI tests:
 ## Sources
 
 - https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (structured document body, APIs Explorer)
-- https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export (Doc export as text)
 - https://platform.claude.com/docs/en/build-with-claude/structured-outputs (`output_config.format`, unsupported keywords, pattern limits, 24 optional and 16 union properties, Batch support)
 - https://platform.claude.com/docs/en/build-with-claude/effort (effort levels and per-model defaults)
 - https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost (`usage.output_tokens_details.thinking_tokens`, thinking billed as output)

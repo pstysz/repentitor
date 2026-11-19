@@ -22,7 +22,10 @@ The legacy app runs on its own database. Its data becomes the operator's account
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
    The import seeds hashes only when the Doc's Drive `modifiedTime` lies before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
    Then each mapped section gets the hash of its flattened text.
-   The legacy hashes are not compared. The flatten cannot rebuild their text, per [Doc flatten](specs/pipeline-spike.md#doc-flatten).
+   The legacy hashes are not compared, because `documents.get` cannot rebuild their text.
+   The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
+   On 2026-11-19 a real `documents.get` export gave 68 lists an unspecified glyph type and start number 1, with no field that sets their kind.
+   The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
    Without seeded hashes, every section is new to the first sync, which regenerates it at admin cost.
    This is a one-time operator event.
    The import writes a source document with the seeded hashes and no Doc link.
@@ -60,7 +63,7 @@ All steps run on one day.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
    So the first sync skips every seeded section.
-6. Run the first sync. Check that it generates only the sections the tutor changed after the export.
+6. Run the first sync. Check that it generates only the sections without a seeded hash and the sections the tutor changed after the export.
 7. If step 3 reports zero differences, the due counts of step 4 match and the sync generated only those sections, cut over the same day.
    Disable the legacy scheduled jobs.
    The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
