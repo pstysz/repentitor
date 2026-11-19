@@ -55,8 +55,10 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
-          result=$(npx --no-install firebase hosting:channel:deploy "pr-$PR_NUMBER" --expires 7d --no-authorized-domains --project "$PROJECT_ID" --json)
+          status=0
+          result=$(npx --no-install firebase hosting:channel:deploy "pr-$PR_NUMBER" --expires 7d --no-authorized-domains --project "$PROJECT_ID" --json) || status=$?
           printf '%s\n' "$result"
+          [ "$status" -eq 0 ] || exit "$status"
           url=$(jq -r '.result[].url' <<< "$result")
           if [ -z "$url" ] || [ "$url" = null ]; then
             echo "::error::The deploy printed no channel URL."
