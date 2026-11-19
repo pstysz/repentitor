@@ -7,7 +7,7 @@ import { legacyLesson } from '../import-legacy/map.ts';
 import { checkSections, loadInputs } from './load.ts';
 import { toProfile } from './request.ts';
 
-const seed = (name: string): any => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
+const seed = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8')) as T;
 
 const titleParagraph = (text: string) => ({
   paragraph: {
@@ -20,9 +20,9 @@ type Backup = { lessons: Record<string, unknown>[] };
 
 const workDir = (change: { extraTitles?: string[]; backup?: (backup: Backup) => void } = {}): string => {
   const dir = mkdtempSync(join(tmpdir(), 'load-'));
-  const { doc } = seed('doc-flatten.json');
+  const { doc } = seed<{ doc: { body: { content: unknown[] } } }>('doc-flatten.json');
   doc.body.content.push(...(change.extraTitles ?? []).map(titleParagraph));
-  const backup = seed('legacy-export.json');
+  const backup = seed<Backup>('legacy-export.json');
   change.backup?.(backup);
   writeFileSync(join(dir, 'doc-export.json'), JSON.stringify(doc));
   writeFileSync(join(dir, 'backup.json'), JSON.stringify(backup));
@@ -32,8 +32,8 @@ const workDir = (change: { extraTitles?: string[]; backup?: (backup: Backup) => 
 describe('loadInputs', () => {
   test('loadInputs reads the seed export', () => {
     const inputs = loadInputs(workDir());
-    expect(inputs.sections.map((section) => section.id)).toEqual(seed('legacy-export.json').lessons.map((lesson: { id: string }) => lesson.id));
-    expect(inputs.profile).toEqual(toProfile(seed('profile.json').learner));
+    expect(inputs.sections.map((section) => section.id)).toEqual(seed<Backup>('legacy-export.json').lessons.map((lesson) => lesson.id));
+    expect(inputs.profile).toEqual(toProfile(seed<{ learner: Parameters<typeof toProfile>[0] }>('profile.json').learner));
     expect(inputs.prompt.version).toBe(1);
     expect(inputs.prompt.body.length).toBeGreaterThan(0);
     expect(inputs.rubric.length).toBeGreaterThan(0);
@@ -53,7 +53,7 @@ describe('loadInputs', () => {
     const inputs = loadInputs(workDir());
     expect([...inputs.legacy.keys()]).toEqual(['L01', 'H01']);
     expect(inputs.legacyFailures).toEqual([]);
-    for (const raw of seed('legacy-export.json').lessons) expect(lessonSchema.safeParse(legacyLesson(raw)).success).toBe(true);
+    for (const raw of seed<Backup>('legacy-export.json').lessons) expect(lessonSchema.safeParse(legacyLesson(raw)).success).toBe(true);
   });
 
   test('a backup lesson that fails lessonSchema is listed and left out of legacy', () => {

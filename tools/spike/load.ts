@@ -23,16 +23,18 @@ export type Inputs = {
   rubric: string;
 };
 
-const readJson = (path: string): any => JSON.parse(readFileSync(path, 'utf8'));
+type Backup = LegacyActivity & { lessons: { id: string }[] };
+
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
 const readText = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8');
 
 export function loadInputs(dir: string): Inputs {
   const split = splitSections(flattenDoc(readJson(join(dir, 'doc-export.json')) as GoogleDoc));
-  const backup = readJson(join(dir, 'backup.json'));
+  const backup = readJson(join(dir, 'backup.json')) as Backup;
   const legacy = new Map<string, Lesson>();
   const legacyFailures: string[] = [];
-  for (const raw of backup.lessons as { id: string }[]) {
+  for (const raw of backup.lessons) {
     const result = lessonSchema.safeParse(legacyLesson(raw));
     if (result.success) legacy.set(result.data.id, result.data);
     else legacyFailures.push(raw.id);
@@ -44,9 +46,9 @@ export function loadInputs(dir: string): Inputs {
     duplicates: split.duplicates,
     legacy,
     legacyFailures,
-    backup: backup as LegacyActivity,
-    backupIds: (backup.lessons as { id: string }[]).map((lesson) => lesson.id),
-    profile: toProfile(JSON.parse(readText('../../seed/profile.json')).learner),
+    backup,
+    backupIds: backup.lessons.map((lesson) => lesson.id),
+    profile: toProfile((JSON.parse(readText('../../seed/profile.json')) as { learner: Parameters<typeof toProfile>[0] }).learner),
     prompt: loadPrompt(readText('./lesson-prompt.md')),
     rubric: readText('./judge-rubric.md'),
   };
