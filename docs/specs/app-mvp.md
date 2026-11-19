@@ -74,8 +74,9 @@ The shell replaces the placeholder page of the [Delivery stage spec](delivery.md
 The operator sets up Auth once:
 
 1. Upgrade Firebase Authentication to Identity Platform in the Firebase console.
-2. Enable the Google provider.
-3. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-channel) and add `<APP_DOMAIN>`.
+2. Deploy `beforeUserCreated` with the first function deploy below. A missing switch keeps registration closed.
+3. Enable the Google provider, only after step 2. The `review` channel is public and uses production Auth, so an earlier provider would admit anyone.
+4. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-channel) and add `<APP_DOMAIN>`.
 
 The app signs in with `signInWithPopup` and the Google provider. The sign-in view shows the reCAPTCHA branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
 
@@ -260,15 +261,16 @@ The inventory is the follow-up of [ADR 0010](../adr/0010-app-check-and-consent.m
 - It runs on the `review` channel of the [Delivery stage spec](delivery.md#review-channel), in a fresh Chromium profile.
 - It covers the first load, sign-in, the Performance Monitoring opt-in and one training session, with App Check loaded.
 
-The training session needs one lesson in production. The PR adds two production modes to the seed script:
+The training session needs one lesson in production. The PR adds the production flags `--inventory`, `--remove` and `--check` to the seed script:
 
 1. `--inventory --project <id> --uid <uid>` writes `seed/L01.json` to the operator's account.
-2. The operator runs the training session of the inventory.
+2. The operator runs the training session of the inventory, waits until the unsynced answers count is 0 and signs out.
+   A write still queued in the browser could recreate a removed document.
 3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
    It also deletes the review log day and the stats day of the session.
 4. `--check` reports that none of these documents remain.
 
-- The verify step of [Cutover](../migration.md#cutover) catches a leftover document, because it compares the counts per collection.
+- `--check` is the gate. The verify step of [Cutover](../migration.md#cutover) is a second net for a leftover entry, review log record or day, because it compares their counts.
 - A cleanup issue in the stage milestone removes both modes after the inventory.
 - It records every cookie, local storage key, session storage key, IndexedDB database, Cache Storage cache and service worker, with its domain.
 - Each row names what sets it, its purpose and whether it is strictly necessary.
