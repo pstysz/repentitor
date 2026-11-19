@@ -24,35 +24,33 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 ## Doc flatten
 
 Sync reads the Doc through the Docs API, per [Sync access](../adr/0009-google-doc-access.md#sync-access) of ADR 0009.
-The legacy job hashed text from a different reader, the Drive connector of the legacy app.
-So the flatten must rebuild the text the legacy hashes were taken from.
-Otherwise every seeded hash of step 8 of [Before cutover](../migration.md#before-cutover) misses, and the first sync regenerates every section.
-
-1. The operator calls `documents.get` for the Doc in the Google APIs Explorer and saves the JSON body to `private/spike/`.
-   The operator takes it right after a legacy sync run, with no Doc edit since, and saves a legacy backup at the same time.
-2. At the same moment the operator saves the Doc as the legacy job read it, as text from the Drive connector of the legacy app.
-   The operator also saves the Drive `files.export` output as `text/markdown` and as `text/plain`.
-   The first of these three texts whose hashes match the backup is the reference text.
-3. The main session records the element inventory of the export in the implementation issue: element types and counts, no text.
-4. The flatten is built from that inventory.
+The flatten defines its own text. The import seeds hashes from it, per step 8 of [Before cutover](../migration.md#before-cutover).
 
 - `flattenDoc(doc)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
 - Core defines the structural input type it reads. It adds no dependency.
-- The inventory fixes the rule for each element the export holds, such as paragraphs, heading styles, soft line breaks, lists, tables and inline objects.
-- The rules are written into this section, and the synthetic fixture holds one case of each.
+- Each element of the real export has a rule below. The synthetic fixture in `seed/` holds one case of each.
 - Reading the Doc as `doc-sync` stays with [Stage 8](../roadmap.md#stage-8-automation).
 
-### Hash oracle
+| Element | Rule |
+|---|---|
+| body | the blocks of `body.content` in order. A section break gives nothing |
+| paragraph | one line that ends with `\n`. The final `\n` of its text is dropped |
+| empty paragraph | an empty line with no prefix, also for a heading style or a list paragraph |
+| text run | its `content` |
+| soft line break `\u000b` | `\n` |
+| tab | kept |
+| `TITLE`, `HEADING_1` | `# ` before the text |
+| `HEADING_2` to `HEADING_6` | as many `#` as the level, then a space |
+| other named styles | no prefix |
+| list paragraph | two spaces per `nestingLevel`, then `- `, then any heading prefix. Every glyph type gives `- ` |
+| bold | outside headings, each line of adjacent bold text is wrapped in `**`. Its leading and trailing whitespace stays outside. Bold whitespace stays plain |
+| other text styles | ignored. A link gives its text |
+| horizontal rule | `---` |
+| inline object | nothing |
+| table | one line per row: `\| `, the cells joined by ` \| `, then ` \|`. A cell is its flattened content without the final `\n`, with each other `\n` replaced by a space |
+| other elements | nothing |
 
-- The CLI first runs `splitSections` and `hashSection` on each of the three saved texts. It compares the hashes with the `sync.sections` entries of the legacy backup of the same moment.
-- If no text matches, the oracle has no reference text. That is a recorded finding for the read path, and the flatten is then checked against the hashes alone.
-- The CLI then runs flatten, `splitSections` and `hashSection` on the real export and compares each hash with the backup.
-- No Doc edit lies between the legacy sync and the export, so every section must match.
-- A mismatch is a flatten defect. The CLI diffs the flattened section with the same section of the reference text, and the flatten is fixed until it matches.
-- A mismatch that no flatten rule can remove is a recorded finding.
-  It bears on step 8 of [Before cutover](../migration.md#before-cutover) and on the read path of [Sync access](../adr/0009-google-doc-access.md#sync-access).
-- A `chars` value that differs while the hash matches is recorded, not counted as a defect.
-- The report gives the count of matches. It holds no hash values.
+- The check on the real export: the flattened text splits into the 25 section ids of the legacy backup, with no duplicate.
 
 ## Lesson prompt
 
@@ -202,13 +200,12 @@ Unit tests prove the mechanisms behind the [exit criteria of the Pipeline spike 
 - The price reader returns every Claude row of [Prices](../parameters.md#prices).
 
 The real-data runs are evidence for the stage close, not CI tests:
-- the hash oracle on the real export,
+- the section id check of the flatten on the real export,
 - each run of the [run matrix](#run-matrix) with its report.
 
 ## Sources
 
 - https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (structured document body, APIs Explorer)
-- https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export (Doc export as text)
 - https://platform.claude.com/docs/en/build-with-claude/structured-outputs (`output_config.format`, unsupported keywords, pattern limits, 24 optional and 16 union properties, Batch support)
 - https://platform.claude.com/docs/en/build-with-claude/effort (effort levels and per-model defaults)
 - https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost (`usage.output_tokens_details.thinking_tokens`, thinking billed as output)

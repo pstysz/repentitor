@@ -17,11 +17,17 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
-8. The import splits the operator's Doc with the core splitter and hashes each section.
+8. The import reads the operator's Doc with `documents.get`, flattens it with `flattenDoc` and splits it with the core splitter.
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
-   The import seeds a hash only for a section whose current Doc text matches the imported lesson's source text.
-   Any other section is new to the first sync, which regenerates it at admin cost.
+   The import seeds hashes only when the Doc's Drive `modifiedTime` lies at least 1 hour before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
+   The legacy job reads the Doc minutes before it writes `sync.lastSyncAt`, so the margin covers an edit during that run.
+   Then each mapped section gets the hash of its flattened text.
+   The legacy hashes are not compared, because `documents.get` cannot rebuild their text.
+   The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
+   On 2026-11-19 a real `documents.get` export gave 68 lists an unspecified glyph type and start number 1, with no field that sets their kind.
+   The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
+   Without seeded hashes, every section is new to the first sync, which regenerates it at admin cost.
    This is a one-time operator event.
    The import writes a source document with the seeded hashes and no Doc link.
 9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
@@ -58,7 +64,7 @@ All steps run on one day.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
    So the first sync skips every seeded section.
-6. Run the first sync. Check that it generates only the sections the tutor changed after the export.
+6. Run the first sync. Check that it generates only the sections without a seeded hash and the sections the tutor changed after the export.
 7. If step 3 reports zero differences, the due counts of step 4 match and the sync generated only those sections, cut over the same day.
    Disable the legacy scheduled jobs.
    The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
