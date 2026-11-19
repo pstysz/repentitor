@@ -46,8 +46,9 @@ The Firebase terms can be accepted only in the console.
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
 | Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer` |
 
+- `firebase deploy` checks that the Firestore API is enabled before it deploys. `roles/serviceusage.serviceUsageConsumer` allows that check.
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
 - GitHub Free has no environments for a private repository, so this condition is the only gate.
