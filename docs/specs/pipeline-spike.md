@@ -18,7 +18,7 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 
 - Tests and builds run on `seed/` data and a stubbed model client. They need no key and no network.
 - Only the main session runs the CLI on real data and reads `private/`.
-- The CLI reads the key from `ANTHROPIC_API_KEY` in its environment. The key is never stored in the repository.
+- The CLI reads the key from the file that `--key-file` names. The file lives in `private/spike/` and is never stored in the repository.
 - The CLI reads every model price from [Prices](../parameters.md#prices), so prices have one home.
 
 ## Doc flatten
