@@ -1,6 +1,6 @@
 # Stage spec: Delivery
 
-Status: Draft. It holds the mechanisms of stage "Delivery" in [roadmap.md](../roadmap.md#stage-5-delivery).
+Status: Approved. It holds the mechanisms of stage "Delivery" in [roadmap.md](../roadmap.md#stage-5-delivery).
 
 [Repository and delivery](../architecture.md#repository-and-delivery) holds the decisions: Workload Identity Federation, release-please with a GitHub App token, the [Environments](../architecture.md#environments) and the [Deploy order](../architecture.md#deploy-order).
 [ADR 0011](../adr/0011-privacy-and-data-rights.md#data-locations-and-processors) holds the EU log location, and [ADR 0013](../adr/0013-platform-firebase-on-blaze.md) the platform.
