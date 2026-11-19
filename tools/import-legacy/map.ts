@@ -112,7 +112,7 @@ const withSource = (entry: Json): Json => ({ ...entry, source: SOURCES.has(Strin
 const mapList = (list: unknown, mapEntry: (entry: Json) => Json): unknown =>
   Array.isArray(list) ? list.map((entry) => (isMap(entry) ? mapEntry(entry) : entry)) : list;
 
-const legacyLesson = (raw: unknown): unknown =>
+export const legacyLesson = (raw: unknown): unknown =>
   isMap(raw)
     ? {
         ...raw,
