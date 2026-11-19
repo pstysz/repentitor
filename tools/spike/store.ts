@@ -38,14 +38,18 @@ const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).co
 export const writeRaw = (dir: string, id: string, raw: Anthropic.Message | Anthropic.Messages.MessageBatchResult): void =>
   writeJson(rawPath(dir, id), raw);
 
-export const readRaw = (dir: string, id: string): Anthropic.Message | null => {
+const readJson = <T>(path: string): T | null => {
   try {
-    return JSON.parse(readFileSync(rawPath(dir, id), 'utf8')) as Anthropic.Message;
+    return JSON.parse(readFileSync(path, 'utf8')) as T;
   } catch (error) {
     if (missing(error)) return null;
     throw error;
   }
 };
+
+export const readRaw = (dir: string, id: string): Anthropic.Message | null => readJson(rawPath(dir, id));
+
+export const readBatchRaw = (dir: string, id: string): Anthropic.Messages.MessageBatchResult | null => readJson(rawPath(dir, id));
 
 export const writeRecord = (dir: string, record: CallRecord): void => writeJson(recordPath(dir, record.id), record);
 

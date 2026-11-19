@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
@@ -11,7 +11,7 @@ import type { MessagesApi } from './client.ts';
 import { readLedger } from './ledger.ts';
 import { MODELS, type PlannedCall } from './plan.ts';
 import { readPrices } from './prices.ts';
-import { rawPath, readRecords } from './store.ts';
+import { rawPath, readRecords, recordPath } from './store.ts';
 
 const prices = readPrices();
 
@@ -126,14 +126,32 @@ describe('submitPlanned', () => {
     const dir = tempDir();
     const { batches, create } = stubBatches();
     create.mockRejectedValueOnce(new Error('connection reset'));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-19T09:30:00Z'));
     const { run, log } = submit(dir, { batches });
     await expect(run).rejects.toThrow('connection reset');
+    vi.useRealTimers();
     expect(existsSync(batchFile(dir))).toBe(false);
     const logged = log.mock.calls.map(([line]) => String(line)).join('\n');
+    expect(logged).toContain('2026-11-19T09:30:00.000Z');
     expect(logged).toContain('batch-list');
-    expect(logged).toContain('collect');
+    expect(logged).toContain('batch-collect --batch-id');
     expect(logged).toContain('batch-*');
     expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(2);
+  });
+
+  test('a failed batch.json write logs the batch id and the recovery steps', async () => {
+    const dir = tempDir();
+    const { batches, create } = stubBatches();
+    create.mockImplementationOnce(async () => {
+      mkdirSync(batchFile(dir));
+      return { id: 'msgbatch_1' };
+    });
+    const { run, log } = submit(dir, { batches });
+    await expect(run).rejects.toThrow();
+    const logged = log.mock.calls.map(([line]) => String(line));
+    expect(logged[0]).toContain('msgbatch_1');
+    expect(logged.join('\n')).toContain('batch-collect --batch-id msgbatch_1');
   });
 
   test('a failure before the reservation logs no recovery steps', async () => {
@@ -151,7 +169,7 @@ describe('submitPlanned', () => {
     const dir = tempDir();
     writeFileSync(batchFile(dir), '{"batchId":"msgbatch_0","submittedAt":"2026-11-19T10:00:00.000Z"}\n');
     const { batches, create } = stubBatches();
-    await expect(submit(dir, { batches }).run).rejects.toThrow('msgbatch_0');
+    await expect(submit(dir, { batches }).run).rejects.toThrow(/msgbatch_0.*Remove .*batch\.json/);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -233,10 +251,37 @@ describe('collectPlanned', () => {
     await expect(collect(tempDir(), stubBatches().batches)).rejects.toThrow('batch.json');
   });
 
-  test('collect throws for a result without a planned call', async () => {
+  test('collect throws for a result without a planned call before it saves the ledger', async () => {
     const { dir, batches } = await submitted([succeeded('L01'), succeeded('L02')]);
     const run = collectPlanned({ dir, calls: [planned('L01')], batches, prices, wait: async () => {}, log: () => {} });
     await expect(run).rejects.toThrow('L02');
+    expect(readLedger(join(dir, 'ledger.json')).filter(({ actual }) => actual !== undefined)).toEqual([]);
+    expect(readRecords(dir)).toEqual([]);
+    expect(existsSync(join(dir, 'batch-report.json'))).toBe(false);
+    await expect(collect(dir, batches)).resolves.toMatchObject({ expired: [] });
+    expect(readRecords(dir)).toHaveLength(2);
+  });
+
+  test('a collect rerun after a settled ledger rebuilds the records and the report from raw files', async () => {
+    const { dir, batches } = await submitted([succeeded('L01'), expired('L02')]);
+    const first = await collect(dir, batches);
+    const ledger = readLedger(join(dir, 'ledger.json'));
+    unlinkSync(recordPath(dir, 'batch-L02'));
+    unlinkSync(join(dir, 'batch-report.json'));
+    const rerun = await collect(dir, batches);
+    expect(rerun).toEqual(first);
+    expect(batches.results).toHaveBeenCalledTimes(1);
+    expect(readRecords(dir)).toHaveLength(2);
+    expect(JSON.parse(readFileSync(join(dir, 'batch-report.json'), 'utf8'))).toEqual(first);
+    expect(readLedger(join(dir, 'ledger.json'))).toEqual(ledger);
+  });
+
+  test('collect with an explicit batch id works without batch.json', async () => {
+    const { dir, batches } = await submitted([succeeded('L01'), succeeded('L02')]);
+    unlinkSync(batchFile(dir));
+    const report = await collectPlanned({ dir, calls, batches, prices, batchId: 'msgbatch_1', wait: async () => {}, log: () => {} });
+    expect(report.results).toHaveLength(2);
+    expect(JSON.parse(readFileSync(batchFile(dir), 'utf8'))).toEqual({ batchId: 'msgbatch_1', submittedAt: CREATED });
   });
 });
 

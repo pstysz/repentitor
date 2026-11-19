@@ -5,7 +5,7 @@ import { type Ledger, reserve, settle } from './ledger.ts';
 
 export type BatchesApi = Pick<Anthropic['messages']['batches'], 'create' | 'retrieve' | 'results' | 'list'>;
 export type BatchRequest = { id: string; call: ModelCall };
-type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number };
+export type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number };
 export type BatchReport = {
   results: BatchResult[];
   expired: string[];
@@ -48,7 +48,7 @@ export const submitBatch = async (input: {
   return { ok: true, batchId: batch.id, ledger: reservation.ledger };
 };
 
-const readResult = (
+export const readResult = (
   result: Anthropic.Messages.MessageBatchResult,
   model: string,
   cost: (model: string, usage: TokenUsage) => number,
@@ -59,6 +59,18 @@ const readResult = (
   }
   const type = result.type === 'errored' ? result.error.error.type : null;
   return { outcome: apiFailure({ name: result.type, type }), usage: null, cost: 0 };
+};
+
+export const buildReport = (results: BatchResult[], expired: string[], batch: { created_at: string; ended_at: string }): BatchReport => {
+  const usages = results.flatMap(({ usage }) => (usage === null ? [] : [usage]));
+  return {
+    results,
+    expired,
+    runTimeMs: Date.parse(batch.ended_at) - Date.parse(batch.created_at),
+    cost: sum(results.map((item) => item.cost)),
+    cacheWriteTokens: sum(usages.map((usage) => usage.cacheWrite)),
+    cacheReadTokens: sum(usages.map((usage) => usage.cacheRead)),
+  };
 };
 
 export const collectBatch = async (input: {
@@ -91,16 +103,5 @@ export const collectBatch = async (input: {
     if (result.type === 'expired') expired.push(custom_id);
   }
   input.save(ledger);
-  const usages = results.flatMap(({ usage }) => (usage === null ? [] : [usage]));
-  return {
-    ledger,
-    report: {
-      results,
-      expired,
-      runTimeMs: Date.parse(batch.ended_at) - Date.parse(batch.created_at),
-      cost: sum(results.map((item) => item.cost)),
-      cacheWriteTokens: sum(usages.map((usage) => usage.cacheWrite)),
-      cacheReadTokens: sum(usages.map((usage) => usage.cacheRead)),
-    },
-  };
+  return { ledger, report: buildReport(results, expired, { created_at: batch.created_at, ended_at: batch.ended_at }) };
 };
