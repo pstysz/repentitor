@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { lessonShape } from './schema.ts';
 
-const REMOVED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf'] as const;
+const REMOVED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern'] as const;
 
 export const toStructuredSchema = (schema: z.ZodType) =>
   z.toJSONSchema(schema, {

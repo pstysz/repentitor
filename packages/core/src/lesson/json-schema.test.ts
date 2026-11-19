@@ -19,7 +19,7 @@ function* schemaNodes(node: SchemaNode): Generator<SchemaNode> {
   for (const child of children) if (isNode(child)) yield* schemaNodes(child);
 }
 
-const REJECTED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'oneOf'];
+const REJECTED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern', 'oneOf'];
 
 const synthetic = z.strictObject({
   text: z.string().min(1).max(5),
@@ -63,7 +63,6 @@ describe('toStructuredSchema', () => {
   test('keeps what the API accepts', () => {
     const converted = toStructuredSchema(synthetic);
     expect(propertyOf(converted, 'one')?.minItems).toBe(1);
-    expect(propertyOf(converted, 'word')?.pattern).toBe('^[a-z]+$');
     expect(propertyOf(converted, 'choice')?.anyOf).toHaveLength(2);
   });
 });
