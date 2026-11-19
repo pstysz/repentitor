@@ -75,7 +75,8 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Core converts `lessonShape` with zod 4 `z.toJSONSchema`. The CLI sends the result as `output_config.format`.
 - Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
 - Measured on 2026-11-18, zod emits on `lessonShape` 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
-- So the conversion maps `oneOf` to `anyOf`, sets `additionalProperties` to `false` and removes the other rejected keywords. A unit test asserts that none remains.
+- So the conversion maps `oneOf` to `anyOf`, sets `additionalProperties` to `false` and removes the other rejected keywords. A union of tagged objects merges into one object with the tag as an enum, because the API rejected the unions on 2026-11-19 with "The compiled grammar is too large". A unit test asserts that no rejected keyword remains.
+- `lessonSchema` enforces the per-kind fields on parse.
 - `lessonSchema` parses every response. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
 - Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. The unit test asserts both counts, so a schema change that passes a limit fails in CI.
 - Patterns may not use backreferences, lookaround or word boundaries. The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.

@@ -19,7 +19,7 @@ function* schemaNodes(node: SchemaNode): Generator<SchemaNode> {
   for (const child of children) if (isNode(child)) yield* schemaNodes(child);
 }
 
-const REJECTED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern', 'oneOf'];
+const REJECTED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'oneOf'];
 
 const synthetic = z.strictObject({
   text: z.string().min(1).max(5),
@@ -63,11 +63,38 @@ describe('toStructuredSchema', () => {
   test('keeps what the API accepts', () => {
     const converted = toStructuredSchema(synthetic);
     expect(propertyOf(converted, 'one')?.minItems).toBe(1);
-    expect(propertyOf(converted, 'choice')?.anyOf).toHaveLength(2);
+    expect(propertyOf(converted, 'word')?.pattern).toBe('^[a-z]+$');
+  });
+
+  test('a union of tagged objects merges into one object with the tag as enum', () => {
+    const converted = toStructuredSchema(
+      z.strictObject({
+        choice: z.discriminatedUnion('kind', [
+          z.strictObject({ kind: z.literal('a'), shared: z.string(), onlyA: z.string() }),
+          z.strictObject({ kind: z.literal('b'), shared: z.string(), onlyB: z.int().optional() }),
+          z.strictObject({ kind: z.literal('c'), shared: z.string().optional() }),
+        ]),
+      }),
+    );
+    const choice = propertyOf(converted, 'choice');
+    expect(choice).not.toHaveProperty('anyOf');
+    expect(choice?.additionalProperties).toBe(false);
+    expect(propertyOf(choice, 'kind')).toEqual({ type: 'string', enum: ['a', 'b', 'c'] });
+    expect(Object.keys((choice as { properties: object }).properties).sort()).toEqual(['kind', 'onlyA', 'onlyB', 'shared']);
+    expect((choice as { required: string[] }).required).toEqual(['kind']);
+  });
+
+  test('a union that is not of tagged objects stays an anyOf', () => {
+    const converted = toStructuredSchema(z.strictObject({ either: z.union([z.string(), z.strictObject({ a: z.string() })]) }));
+    expect(propertyOf(converted, 'either')?.anyOf).toHaveLength(2);
   });
 });
 
 describe('lessonJsonSchema', () => {
+  test('lesson schema has no anyOf', () => {
+    expect(keysOf(nodesOf(lessonJsonSchema))).not.toContain('anyOf');
+  });
+
   test('lesson schema holds no rejected keyword', () => {
     expectNoRejectedKeyword(lessonJsonSchema);
   });
