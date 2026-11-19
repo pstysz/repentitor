@@ -99,8 +99,8 @@ release-please runs in manifest mode with one root package.
 - The first changelog collects the Conventional Commits of the whole history.
 - A tag is `v<version>`. The release PR title is `chore(main): release <version>`.
 - release-please updates `package.json`, `package-lock.json`, the manifest and `CHANGELOG.md`. Workspace packages keep no version.
-- `package.json` holds `version` `0.0.0` before the first release. release-please would append a missing `version` as the last key.
-- The manifest stays outside Biome. release-please writes the empty manifest back on one line, which fails the Biome format check.
+- `package.json` holds `version` `0.0.0` until the first release PR merges. release-please would append a missing `version` as the last key.
+- The manifest stays outside Biome. `{}` has no indent to keep, so release-please writes the updated manifest as `{".":"0.1.0"}` without spaces. That fails the Biome format check.
 - The PR checks apply to the release PR: commitlint on the title, the commit email and path checks, and `npm run check`.
 - The owner squash-merges the release PR like any other PR.
 
@@ -178,6 +178,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md (manifest config)
 - https://github.com/googleapis/release-please/blob/v17.6.0/src/strategies/base.ts (`initialReleaseVersion` returns `1.0.0` unless `initial-version` is set). release-please-action v5.0.0 bundles release-please 17.6.0
 - https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/node/package-json.ts (sets `version` without a check, so a missing key lands last)
-- https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/release-please-manifest.ts (keeps the indent of the old content, so `{}` becomes one line)
+- https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/release-please-manifest.ts (keeps the indent of the old content. `{}` has none, so the updated manifest has no spaces)
 - `node_modules/firebase-tools/lib/commands/hosting-channel-deploy.js` of version 15.36.0, read on 2026-11-18 (`--expires` at most 30 days, default 7 days, `--no-authorized-domains`)
 - `node_modules/firebase-tools/lib/deploy/index.js` and `lib/deploy/firestore/` of version 15.36.0, read on 2026-11-18 (target order firestore, functions, hosting, ruleset and indexes in the deploy phase, rules release in the release phase)
