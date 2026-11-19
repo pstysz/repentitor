@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
  *   repo: any,
  *   renames: any[],
  *   editPages: any[],
+ *   commentEdits: { url: string, userContentEdits: Edits }[],
  *   commits: { sha: string, message: string }[],
  *   runLogs: { id: number, attempt: number, workflowName: string, log: string }[],
  * }} GitHubData
@@ -92,6 +93,7 @@ export function toItems(data) {
     { source: 'repository', text: join(data.repo.description, data.repo.homepage, ...(data.repo.topics ?? [])) },
     ...data.renames.map((event) => ({ source: `${event.issue.html_url} rename`, text: join(event.rename.from, event.rename.to) })),
     ...editPageItems(data.editPages),
+    ...data.commentEdits.flatMap((node) => editItems(node.url, node.userContentEdits)),
     ...data.commits.map((commit) => ({ source: `commit ${commit.sha}`, text: commit.message })),
     ...data.runLogs
       .filter((run) => run.workflowName !== 'Dependabot Updates')
@@ -143,7 +145,7 @@ export function scanItems(items, config, cwd) {
 }
 
 const MAX_BUFFER = 1024 ** 3;
-const MAX_RUNS = 1000;
+const MAX_RUNS = 10000;
 
 const EDITS = 'userContentEdits(first: 100) { totalCount nodes { editedAt diff } }';
 const QUERY = (/** @type {'issues' | 'pullRequests'} */ kind) => `
@@ -160,6 +162,15 @@ query($owner: String!, $name: String!, $endCursor: String) {
     }
   }
 }`;
+const NODES_QUERY = `
+query($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequestReview { url ${EDITS} }
+    ... on PullRequestReviewComment { url ${EDITS} }
+    ... on CommitComment { url ${EDITS} }
+  }
+}`;
+const NODES_BATCH = 100;
 
 /**
  * @param {string} cmd
@@ -204,28 +215,47 @@ function fetchData(repo, workDir) {
   const editPages = (kind) =>
     JSON.parse(run('gh', ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY(kind)}`, '-f', `owner=${owner}`, '-f', `name=${name}`]));
 
+  /**
+   * @param {string[]} ids
+   * @returns {any[]}
+   */
+  const commentEdits = (ids) => {
+    const nodes = [];
+    for (let i = 0; i < ids.length; i += NODES_BATCH) {
+      const args = ids.slice(i, i + NODES_BATCH).flatMap((id) => ['-f', `ids[]=${id}`]);
+      nodes.push(...JSON.parse(run('gh', ['api', 'graphql', '-f', `query=${NODES_QUERY}`, ...args])).data.nodes);
+    }
+    return nodes.filter((node) => node);
+  };
+
   const pulls = rest('pulls?state=all&per_page=100');
   const mirror = joinPath(workDir, 'mirror.git');
   run('git', ['clone', '--mirror', '--quiet', `https://github.com/${repo}.git`, mirror]);
   const log = run('git', ['--git-dir', mirror, 'log', '--all', '--format=%H%x00%B%x1e']);
 
+  const { total_count: totalRuns } = JSON.parse(run('gh', ['api', `repos/${repo}/actions/runs?per_page=1`]));
   const runs = JSON.parse(
     run('gh', ['run', 'list', '--repo', repo, '--limit', String(MAX_RUNS), '--all', '--json', 'databaseId,attempt,workflowName']),
   );
-  if (runs.length >= MAX_RUNS) throw new Error(`gh run list returned ${MAX_RUNS} runs, so older runs may be missing`);
+  if (runs.length < totalRuns) throw new Error(`gh run list returned ${runs.length} of ${totalRuns} runs, so older runs may be missing`);
+
+  const reviewComments = rest('pulls/comments?per_page=100');
+  const reviews = pulls.flatMap((pull) => rest(`pulls/${pull.number}/reviews?per_page=100`));
+  const commitComments = rest('comments?per_page=100');
 
   return {
     issues: rest('issues?state=all&per_page=100'),
     pulls,
     issueComments: rest('issues/comments?per_page=100'),
-    reviewComments: rest('pulls/comments?per_page=100'),
-    reviews: pulls.flatMap((pull) => rest(`pulls/${pull.number}/reviews?per_page=100`)),
-    commitComments: rest('comments?per_page=100'),
+    reviewComments,
+    reviews,
+    commitComments,
     milestones: rest('milestones?state=all&per_page=100'),
     labels: rest('labels?per_page=100'),
     repo: JSON.parse(run('gh', ['api', `repos/${repo}`])),
     renames: rest('issues/events?per_page=100').filter((event) => event.event === 'renamed'),
     editPages: [...editPages('issues'), ...editPages('pullRequests')],
+    commentEdits: commentEdits([...reviewComments, ...reviews, ...commitComments].map((entry) => entry.node_id)),
     commits: log
       .split('\x1e')
       .filter((record) => record.includes('\0'))

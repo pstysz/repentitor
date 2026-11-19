@@ -34,6 +34,7 @@ function data(overrides = {}) {
     repo: { description: null, homepage: null, topics: [] },
     renames: [],
     editPages: [],
+    commentEdits: [],
     commits: [],
     runLogs: [],
     ...overrides,
@@ -157,6 +158,39 @@ describe('toItems', () => {
     const edits = { totalCount: 101, nodes: Array.from({ length: 100 }, (_, i) => ({ editedAt: `t${i}`, diff: 'x' })) };
 
     expect(() => toItems(data({ editPages: [page([node({ userContentEdits: edits })])] }))).toThrow('https://github.com/o/r/issues/1');
+  });
+
+  it('reads the edits of reviews, review comments and commit comments', () => {
+    const commentEdits = [
+      {
+        url: 'https://github.com/o/r/pull/2#pullrequestreview-1',
+        userContentEdits: { totalCount: 1, nodes: [{ editedAt: '2026-11-18T13:00:00Z', diff: 'Review edit' }] },
+      },
+      {
+        url: 'https://github.com/o/r/commit/abc#commitcomment-1',
+        userContentEdits: {
+          totalCount: 2,
+          nodes: [
+            { editedAt: '2026-11-18T14:00:00Z', diff: 'First' },
+            { editedAt: '2026-11-18T15:00:00Z', diff: null },
+          ],
+        },
+      },
+    ];
+    const items = toItems(data({ commentEdits }));
+
+    expect(items.filter((item) => item.source !== 'repository')).toEqual([
+      { source: 'https://github.com/o/r/pull/2#pullrequestreview-1 edit 2026-11-18T13:00:00Z', text: 'Review edit' },
+      { source: 'https://github.com/o/r/commit/abc#commitcomment-1 edit 2026-11-18T14:00:00Z', text: 'First' },
+      { source: 'https://github.com/o/r/commit/abc#commitcomment-1 edit 2026-11-18T15:00:00Z', text: '' },
+    ]);
+  });
+
+  it('throws when a review comment has more edits than were fetched', () => {
+    const edits = { totalCount: 101, nodes: Array.from({ length: 100 }, (_, i) => ({ editedAt: `t${i}`, diff: 'x' })) };
+    const commentEdits = [{ url: 'https://github.com/o/r/pull/2#discussion_r1', userContentEdits: edits }];
+
+    expect(() => toItems(data({ commentEdits }))).toThrow('https://github.com/o/r/pull/2#discussion_r1');
   });
 
   it('throws when a comment has more edits than were fetched', () => {
