@@ -1,5 +1,11 @@
 {
   "name": "@repentitor/app",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  }
 }
