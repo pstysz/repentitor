@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCommand, formatLine, issueNumberFromUrl, orderDrafts, planRun, renderBody, validateDrafts } from './create-issues.mjs';
+import { createCommand, issueNumberFromUrl, orderDrafts, planRun, renderBody, renderPreview, runPlan, validateDrafts } from './create-issues.mjs';
 
 /**
  * @param {Partial<import('./create-issues.mjs').Draft>} overrides
@@ -188,15 +188,21 @@ describe('renderBody', () => {
   it('throws for a key without a number', () => {
     expect(() => renderBody(draft({ dependsOn: ['design'] }), new Map())).toThrow(/design/);
   });
+
+  it('renders a key without a number as new in a preview', () => {
+    expect(renderBody(draft({ dependsOn: ['design', 'nav', 193] }), new Map([['nav', 220]]), true)).toContain(
+      '## Depends on\n- design (new)\n- #220\n- #193\n',
+    );
+  });
 });
 
-describe('planRun', () => {
-  const issues = [
-    draft({ key: 'shell', title: 'Add the app shell', dependsOn: ['design', 193] }),
-    draft({ key: 'design', title: 'Design the app' }),
-    draft({ key: 'nav', title: 'Add the nav', dependsOn: ['shell'] }),
-  ];
+const issues = [
+  draft({ key: 'shell', title: 'Add the app shell', dependsOn: ['design', 193] }),
+  draft({ key: 'design', title: 'Design the app' }),
+  draft({ key: 'nav', title: 'Add the nav', dependsOn: ['shell'] }),
+];
 
+describe('planRun', () => {
   it('plans every draft as new in topological order', () => {
     expect(planRun(file(issues), []).map(({ draft, number, blockedBy }) => [draft.key, number, blockedBy])).toEqual([
       ['design', null, []],
@@ -222,13 +228,60 @@ describe('planRun', () => {
   });
 });
 
-describe('formatLine', () => {
-  it('prints an existing issue with its blockers', () => {
-    expect(formatLine(301, 'shell', 'Add the app shell', [220, 'design'])).toBe('#301 shell Add the app shell | blocked by #220, design');
+describe('renderPreview', () => {
+  it('renders a heading, the labels and the body per issue', () => {
+    const preview = renderPreview(planRun(file(issues), [{ number: 301, title: 'Design the app' }]));
+    expect(preview).toContain('# #301 design: Design the app\n\nLabels: app\n\n## Context\n');
+    expect(preview).toContain('# new shell: Add the app shell\n\nLabels: app\n\n## Context\n');
+    expect(preview).toContain('# new nav: Add the nav\n');
+    expect(preview).toContain('## Depends on\n- #301\n- #193\n');
+    expect(preview).toContain('## Depends on\n- shell (new)\n');
+  });
+});
+
+describe('runPlan', () => {
+  it('creates nothing and keeps unresolved keys without a creator', () => {
+    /** @type {string[]} */
+    const lines = [];
+    runPlan(planRun(file(issues), []), null, (line) => lines.push(line));
+    expect(lines).toEqual([
+      'new design Design the app | blocked by none',
+      'new shell Add the app shell | blocked by design, #193',
+      'new nav Add the nav | blocked by shell',
+    ]);
   });
 
-  it('prints a new issue without blockers', () => {
-    expect(formatLine(null, 'design', 'Design the app', [])).toBe('new design Design the app | blocked by none');
+  it('creates new issues in order and resolves later blockers', () => {
+    /** @type {string[]} */
+    const lines = [];
+    /** @type {string[]} */
+    const created = [];
+    const create = (/** @type {import('./create-issues.mjs').PlannedIssue} */ { draft }, /** @type {Map<string, number>} */ numbers) => {
+      created.push(`${draft.key} ${[...numbers.values()].join(',')}`);
+      return 400 + created.length;
+    };
+    runPlan(planRun(file(issues), [{ number: 301, title: 'Design the app' }]), create, (line) => lines.push(line));
+    expect(created).toEqual(['shell 301', 'nav 301,401']);
+    expect(lines).toEqual([
+      '#301 design Design the app | blocked by none',
+      '#401 shell Add the app shell | blocked by #301, #193',
+      '#402 nav Add the nav | blocked by #401',
+    ]);
+  });
+
+  it('stops at the first failed create and names its key', () => {
+    /** @type {string[]} */
+    const lines = [];
+    /** @type {string[]} */
+    const created = [];
+    const create = (/** @type {import('./create-issues.mjs').PlannedIssue} */ { draft }) => {
+      created.push(draft.key);
+      if (draft.key === 'shell') throw new Error('HTTP 502');
+      return 401;
+    };
+    expect(() => runPlan(planRun(file(issues), []), create, (line) => lines.push(line))).toThrow('shell: gh issue create failed: HTTP 502');
+    expect(created).toEqual(['design', 'shell']);
+    expect(lines).toEqual(['#401 design Design the app | blocked by none']);
   });
 });
 
