@@ -46,8 +46,9 @@ The Firebase terms can be accepted only in the console.
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
 | Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer` |
 
+- `firebase deploy` checks that the Firestore API is enabled before it deploys. `roles/serviceusage.serviceUsageConsumer` allows that check.
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
 - GitHub Free has no environments for a private repository, so this condition is the only gate.
@@ -170,7 +171,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | A `workflow_run` token carries `refs/heads/main` | The first `preview` run | The condition tests `assertion.event_name` and `assertion.job_workflow_ref` |
 | A recreated `review` channel keeps its domain | Delete and redeploy `review` before the operator adds the domain | A second Hosting site whose live channel serves review builds |
 | A redeploy with `--expires` resets the expiry | `firebase hosting:channel:list` before and after | An owner question |
-| The production account roles cover the deploy | The first `production` run | Add the role that the error names |
 | The App permissions cover release-please | The first `release-please` run | Add the permission that the error names |
 | release-please commits pass `tools/check-pr-commits.mjs` | The first release PR | An owner question |
 
