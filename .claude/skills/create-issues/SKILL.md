@@ -10,7 +10,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
 
 ## Steps
 
-1. Run `git fetch origin`. Read every repository file from `origin/main` with `git show origin/main:<path>`.
+1. Run `git fetch origin`. Read the roadmap, the spec, the glossary and the template from `origin/main` with `git show origin/main:<path>`. The script runs from the working tree.
 2. Find the heading `## Stage <N>: <name>` in `docs/roadmap.md`. The heading text after `## ` is the milestone title. The stage section links its stage spec.
 3. Check that a milestone with that exact title exists: `gh api "repos/{owner}/{repo}/milestones?state=all&per_page=100" --jq '.[].title'`. A missing heading, spec link or milestone goes to the owner as it is. Never guess.
 4. Read the spec, the stage section, `docs/glossary.md`, `.github/ISSUE_TEMPLATE/task.md` and `gh label list`. Read the milestone issues: `gh issue list --milestone "<m>" --state all --json number,title,body`. A section that an existing issue already covers gets no draft.
@@ -22,14 +22,18 @@ The input is a stage number. The session runs in the main checkout or any worktr
    - `outOfScope`: what the neighbouring sections own.
    - `owns`: the paths or resources the section names.
    - `doneWhen`: checks. It holds "`npm run check` passes." when code changes, and the operator steps of the section when it has them.
-   - `labels`: one repo label per area the issue changes.
-   - A row of the spec's "Open checks" table goes to the issue of the section its Check column names. The "Exit checks" issue gets one `doneWhen` line per row of its table.
+   - `labels`: one repo label per area the issue changes. An issue that changes no repository area gets `chore`.
+   - Work that a section assigns to another section, such as "The X PR also adds Y", goes into the X draft.
+   - A row of the spec's "Open checks" table goes to the issue of the section its Check column names. A row that names no section goes to the first section that uses the fact. That placement is a judgment call.
+   - The "Exit checks" issue gets one `doneWhen` line per row of its table.
    - A placeholder such as `<APP_DOMAIN>` stays inside backticks.
 8. `dependsOn` holds only the edges that "Order of work" states, plus issue numbers the spec names literally.
    - An item depends on its direct predecessor only. In "X, then Y", Y depends on X only.
-   - The first item of a step depends on the last item of the previous step.
-   - Each item of an unordered group depends on the step before it. The step after the group depends on every item of the group, unless the spec names fewer, such as "after X and Y".
-9. Every other dependency is an open point with a proposed edge, never a draft edge. This covers a cross-stage dependency from a link to another stage's spec, a section that needs a later section, a sibling a section needs without the order saying so, a two-way dependency with an open issue of another stage, and a blocker for an existing issue outside the drafts, such as an issue the spec says gets a comment.
+   - The first item of a step, and each item of an unordered group, depends on the last item of the previous step.
+   - The step after a group depends on every item of the group, unless the spec names fewer, such as "after X and Y".
+   - An item without repository files, with operator steps only, gets an issue but is no link in the chain. The next item depends on the item before it. An item that needs the operator-only item is an open point.
+   - An edge that other edges already imply is left out.
+9. Every other dependency is an open point with a proposed edge, never a draft edge. This covers a cross-stage dependency from a link to another stage's spec, a section that needs a later section, a sibling a section needs without the order saying so, a two-way dependency with an open issue of another stage, and a blocker for an existing issue outside the drafts, such as an issue the spec says gets a comment. A dependency on another stage whose milestone has no open issue needs no edge.
 10. A section that needs a later section to finish is a spec defect. It is an open point that proposes a fix in a separate docs PR. The drafts never reorder the spec.
 11. A one-time artifact is something the spec says is removed or replaced later. It gets a cleanup issue. Something another stage takes over unchanged is not one-time. One cleanup issue also goes to each spec line that asks for one. It goes in the milestone that triggers the removal, per `AGENTS.md`, and depends on the issue that produces the trigger. A cleanup issue of another milestone goes in that milestone's drafts file.
 12. Write the drafts to `.superpowers/issues/<milestone-slug>.json`, such as `stage-4-app-mvp.json`. The folder is gitignored. `dependsOn` holds draft keys or existing issue numbers. The script renders "Depends on" from it, so a draft holds no "Depends on" text.
@@ -38,7 +42,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
     {
       "milestone": "Stage 4: App MVP",
       "issues": [
-        { "key": "app-shell", "title": "Add the app shell", "labels": ["app"], "dependsOn": ["design", 193],
+        { "key": "app-shell", "title": "Add the app shell", "labels": ["app"], "dependsOn": ["design"],
           "context": "Why, naming the spec section.", "scope": ["item"], "outOfScope": ["item"],
           "owns": ["`app/src/`"], "doneWhen": ["`npm run check` passes."] }
       ]
@@ -47,7 +51,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
 
 13. Run `node tools/create-issues.mjs <file> --dry-run`. Fix every problem it prints. Repeat until it prints none.
 14. The dry run writes the rendered bodies to `<file without .json>.preview.md`. Read it and check each body against the Rules below.
-15. Show the owner a table: key, title, labels, blocked by. Under it, list "Existing, not drafted": the milestone issues that cover no section. Then list the open points: each proposed edge, each spec defect, an order the spec leaves ambiguous, a spec status other than approved and each draft that needed a judgment call. Give the path of the preview file. The approval question follows `ask-owner`. Never create an issue before approval.
+15. Show the owner a table: key, title, labels, blocked by. Under it, list "Existing, not drafted": the milestone issues that cover no section. Then list the open points: each proposed edge, with an edge on an existing issue as "#N blocked by <key>", each spec defect, an order the spec leaves ambiguous, a spec status other than approved and each draft that needed a judgment call. Give the path of the preview file. The approval question follows `ask-owner`. Never create an issue before approval.
 16. Add each approved edge to `dependsOn` and repeat steps 13 and 14.
 17. After approval, run `node tools/create-issues.mjs <file>`. A second run skips each issue whose title already exists, so an interrupted run is repeated as it is.
 18. Add each approved link on an existing issue with `gh issue edit <N> --add-blocked-by <M>`.
