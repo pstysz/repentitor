@@ -77,6 +77,8 @@ const asked = [
   'gh api repos/o/r -f visibility=public',
   'gh api -X PATCH https://api.github.com/repos/o/r -f private=false',
   'gh api -X POST repos/o/r/transfer -f new_owner=x',
+  'gh api -X post repos/o/r/transfer -f new_owner=x',
+  'gh api --method=post repos/o/r/transfer -f new_owner=x',
   'gh api -X PUT repos/o/r/actions/permissions -F enabled=false',
   'gh api -X PUT repos/o/r/branches/feat/x/protection --input p.json',
   'gh api --method PUT repos/{owner}/{repo}/rulesets/1 --input r.json',
