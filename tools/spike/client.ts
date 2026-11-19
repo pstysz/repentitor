@@ -1,0 +1,47 @@
+import Anthropic from '@anthropic-ai/sdk';
+
+export type ModelCall = {
+  model: string;
+  effort: 'low' | 'medium' | 'high';
+  system: string | Anthropic.TextBlockParam[];
+  messages: Anthropic.MessageParam[];
+  format?: Anthropic.JSONOutputFormat;
+};
+
+export type MessagesApi = Pick<Anthropic['messages'], 'create' | 'countTokens'>;
+
+export type TokenUsage = { input: number; output: number; cacheWrite: number; cacheRead: number; thinking: number | null };
+
+export const buildParams = (call: ModelCall): Anthropic.MessageCreateParamsNonStreaming => ({
+  model: call.model,
+  max_tokens: 16000,
+  thinking: { type: 'adaptive' },
+  output_config: call.format === undefined ? { effort: call.effort } : { effort: call.effort, format: call.format },
+  system: call.system,
+  messages: call.messages,
+});
+
+export const readUsage = (usage: Anthropic.Usage): TokenUsage => ({
+  input: usage.input_tokens,
+  output: usage.output_tokens,
+  cacheWrite: usage.cache_creation_input_tokens ?? 0,
+  cacheRead: usage.cache_read_input_tokens ?? 0,
+  thinking: usage.output_tokens_details?.thinking_tokens ?? null,
+});
+
+export const countPromptTokens = async (api: MessagesApi, call: ModelCall): Promise<number> => {
+  const { max_tokens: _, ...params } = buildParams(call);
+  const result = await api.countTokens(params);
+  return result.input_tokens;
+};
+
+export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message: Anthropic.Message; usage: TokenUsage }> => {
+  const message = await api.create(buildParams(call));
+  return { message, usage: readUsage(message.usage) };
+};
+
+export const createSdk = (env: NodeJS.ProcessEnv): Anthropic => {
+  const apiKey = env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
+  return new Anthropic({ apiKey });
+};
