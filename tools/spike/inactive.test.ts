@@ -17,7 +17,7 @@ describe('trainingDays', () => {
   });
 
   test('takes the calendar date of an answer in the given zone', () => {
-    const legacy: LegacyActivity = { srs: { 'L01:L01-v01': answered('2026-11-03T23:30:00+01:00') }, days: {} };
+    const legacy: LegacyActivity = { srs: { 'L01:L01-v01': answered('2026-11-03T00:30:00+01:00') }, days: {} };
     expect(trainingDays(legacy, BERLIN)).toEqual(['2026-11-03']);
   });
 
