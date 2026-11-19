@@ -9,8 +9,18 @@ const hook = join(root, '.claude/hooks/guard-bash.mjs');
 const noVerify = ['--no', 'verify'].join('-');
 const noVeri = ['--no', 'veri'].join('-');
 const noVerif = ['--no', 'verif'].join('-');
+const hooksPath = ['core', 'hooksPath'].join('.');
 
 const denied = [
+  `git -c ${hooksPath}=/dev/null commit -m x`,
+  `git -c CORE.HOOKSPATH=x commit -m x`,
+  'GIT_CONFIG_GLOBAL=/tmp/g git commit -m x',
+  'export GIT_CONFIG_SYSTEM=/tmp/g',
+  `git --config-env=${hooksPath}=H commit -m x`,
+  `bash -lc 'git -c ${hooksPath}=x commit -m x'`,
+  `GIT_CONFIG_COUNT=1 git commit -m x`,
+  `GIT_CONFIG_PARAMETERS="'${hooksPath}=x'" git commit -m x`,
+  'export GIT_CONFIG_PARAMETERS',
   'git commit -anm x',
   'git commit -an -m x',
   'git -C /tmp/r commit -an -m x',
@@ -57,7 +67,38 @@ const denied = [
   'git -C "/a b" commit -an -m x',
 ];
 
+const asked = [
+  'gh api -X DELETE repos/o/r/milestones/3',
+  'gh api repos/o/r/milestones/3 -X delete',
+  'gh api --method=DELETE repos/o/r/git/refs/heads/x',
+  'gh api x -iX DELETE',
+  'gh -X DELETE api repos/o/r/milestones/3',
+  'gh api -X PATCH repos/o/r -f visibility=public',
+  'gh api repos/o/r -f visibility=public',
+  'gh api -X PATCH https://api.github.com/repos/o/r -f private=false',
+  'gh api -X POST repos/o/r/transfer -f new_owner=x',
+  'gh api -X PUT repos/o/r/actions/permissions -F enabled=false',
+  'gh api -X PUT repos/o/r/branches/feat/x/protection --input p.json',
+  'gh api --method PUT repos/{owner}/{repo}/rulesets/1 --input r.json',
+  'gh api -X PATCH repositories/123 -f visibility=public',
+  'gh api -X $M repos/o/r/issues',
+  'for m in 1 2; do gh api -X DELETE repos/o/r/milestones/$m; done',
+  'id=$(gh api -X DELETE repos/o/r/milestones/3)',
+];
+
 const allowed = [
+  `git config --get ${hooksPath}`,
+  'git -c core.quotePath=false status',
+  'git -c user.name=t -c user.email=t@x commit -m x',
+  'git -C repo log | sort | uniq -c',
+  'gh api repos/o/r',
+  'gh api -X GET repos/o/r --jq .visibility',
+  'gh api -X POST repos/o/r/issues -f title=x',
+  'gh api -X PATCH repos/o/r/issues/comments/1 -f body=x',
+  'gh api -X POST repos/o/r/issues/54/sub_issues -F sub_issue_id=1',
+  'gh api -X PATCH repos/o/r/milestones/1 -f state=closed',
+  "gh api graphql -f query='mutation { addComment(input:{}) { clientMutationId } }'",
+  'gh api markdown -F text=@- -f mode=gfm',
   'git push origin $branch',
   'cat package.json',
   'cat test/hooks/guard-bash.test.ts',
@@ -191,6 +232,12 @@ describe('guard-bash decisions', () => {
     expect(permission(result.stdout)).toBe('deny');
   });
 
+  it.each(asked)('asks on %s', async (command) => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command } });
+    expect(result.code).toBe(0);
+    expect(permission(result.stdout)).toBe('ask');
+  });
+
   it.each(allowed)('allows %s', async (command) => {
     const result = await run({ tool_name: 'Bash', tool_input: { command } });
     expect(result).toEqual({ code: 0, stdout: '' });
@@ -243,6 +290,21 @@ describe('guard-bash hook', () => {
     const result = await run({ tool_name: 'Bash', tool_input: { command: 'gh pr create --title x --body "the guard blocks git commit -an"' } });
     expect(permission(result.stdout)).toBe('deny');
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('--body-file');
+  });
+
+  it('names the secret scan in the hook-skip deny reason', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: `git -c ${hooksPath}=x commit -m x` } });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('secret scan');
+  });
+
+  it('names the gh api call in the ask reason', async () => {
+    const result = await run({ tool_name: 'Bash', tool_input: { command: 'gh api -X DELETE repos/o/r/milestones/3' } });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason).toContain('gh api');
+  });
+
+  it('asks on a Monitor command', async () => {
+    const result = await run({ tool_name: 'Monitor', tool_input: { command: 'gh api -X DELETE repos/o/r/milestones/3' } });
+    expect(permission(result.stdout)).toBe('ask');
   });
 
   it('prints nothing for git status', async () => {

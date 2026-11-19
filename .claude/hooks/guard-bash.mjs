@@ -1,7 +1,8 @@
 // PreToolUse guard for agent shell commands: Bash and Monitor.
-// It only denies, and only three things: --no-verify and its abbreviations anywhere in the text,
-// git commit -n in a short flag cluster, and for the implementer and reviewer agents
-// a git commit, merge, rebase, cherry-pick, revert, am, pull, reset or push.
+// It denies --no-verify and its abbreviations anywhere in the text,
+// git commit -n in a short flag cluster, and any text that switches off the git hooks through git config.
+// For the implementer and reviewer agents it also denies a git commit, merge, rebase, cherry-pick, revert, am, pull, reset or push.
+// It asks the owner before a gh api call that deletes data or changes repository settings.
 // The checks are literal regular expressions over the raw text, so they have false positives and misses.
 // The Bash sandbox protects the hooks and the settings. This guard is feedback, not a boundary.
 // The scan is static text, so deliberate obfuscation can pass.
@@ -16,6 +17,13 @@ const commandEnd = /;|\||\n|&&|(?<![<>])&(?!>)/;
 const shortFlags = /(?:^|\s)-([^\s-]\S*)/g;
 const flagsWithValue = 'mFCctSu';
 const historyAgents = new Set(['implementer', 'reviewer']);
+const hookSkip = /hookspath\s*=|GIT_CONFIG_(?:COUNT|PARAMETERS|GLOBAL|SYSTEM)/i;
+const ghApi = /(?:^|[^\w./-])(?:[\w./-]*\/)?gh\s(?:.*\s)?api\s/;
+const method = /(?:\s-[a-zA-Z]*X\s*=?\s*|\s--method[\s=]+)["']?([\w$]+)/i;
+const body = /\s(?:-[a-zA-Z]*[fF]|--field|--raw-field|--input)(?:[\s=]|$)/;
+const protectedPath =
+  /(?:^|[\s"'/])(?:repos\/[^/\s"']+\/[^/\s"'?]+(?:\/(?:transfer|rulesets|actions\/permissions|branches\/\S*\/protection)\S*)?(?=[\s"'?]|$)|repositories\/|\S*\/\.\.(?:[\s/"']|$))/;
+const readMethods = new Set(['GET', 'HEAD']);
 
 /**
  * @param {string} cluster
@@ -42,25 +50,58 @@ function commitSkipsHooks(text) {
 }
 
 /**
+ * @param {string} segment
+ * @returns {string | null}
+ */
+function riskyMethod(segment) {
+  if (!ghApi.test(segment)) return null;
+  const given = method.exec(segment)?.[1]?.toUpperCase();
+  const verb = given ?? 'POST';
+  if (verb === 'DELETE' || verb.startsWith('$')) return verb;
+  const write = given ? !readMethods.has(given) : body.test(segment);
+  return write && protectedPath.test(segment) ? verb : null;
+}
+
+/**
+ * @param {string} text
+ * @returns {string | null}
+ */
+function riskyGhApi(text) {
+  for (const segment of text.split(commandEnd)) {
+    const verb = riskyMethod(segment);
+    if (verb) return `gh api ${verb} can delete data or change repository settings.`;
+  }
+  return null;
+}
+
+/**
  * @param {string} command
  * @param {unknown} agent
- * @returns {string | null}
+ * @returns {{ decision: 'deny' | 'ask', reason: string } | null}
  */
 function decide(command, agent) {
   const text = command.replace(/\\\n/g, '');
-  if ([text, text.replace(/['"\\]/g, '')].some((view) => view.includes('--no-veri'))) return `Skipping git hooks is blocked. ${messageHint}`;
-  if (commitSkipsHooks(text)) return `git commit -n skips the hooks and is blocked. ${messageHint}`;
+  const views = [text, text.replace(/['"\\]/g, '')];
+  if (views.some((view) => view.includes('--no-veri'))) return { decision: 'deny', reason: `Skipping git hooks is blocked. ${messageHint}` };
+  if (views.some((view) => hookSkip.test(view))) {
+    return {
+      decision: 'deny',
+      reason: `Switching off the git hooks is blocked. The secret scan is mandatory. Commit with the hooks on. ${messageHint}`,
+    };
+  }
+  if (commitSkipsHooks(text)) return { decision: 'deny', reason: `git commit -n skips the hooks and is blocked. ${messageHint}` };
   const blocked = historyAgents.has(String(agent)) ? historyWrite.exec(text)?.[1] : undefined;
-  if (blocked) return `git ${blocked} is blocked for the ${agent} agent. The main session commits.`;
-  return null;
+  if (blocked) return { decision: 'deny', reason: `git ${blocked} is blocked for the ${agent} agent. The main session commits.` };
+  const risky = riskyGhApi(text);
+  return risky ? { decision: 'ask', reason: risky } : null;
 }
 
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
   const command = event?.tool_input?.command;
-  const reason = typeof command === 'string' ? decide(command, event?.agent_type) : null;
-  if (reason) {
-    const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason };
+  const result = typeof command === 'string' ? decide(command, event?.agent_type) : null;
+  if (result) {
+    const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: result.decision, permissionDecisionReason: result.reason };
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`);
   }
 } catch (error) {
