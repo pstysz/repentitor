@@ -6,7 +6,8 @@
 - Mechanism and tool detail lives in the stage spec or in the file the stage links to.
 - A stage spec links to the stage's exit criteria and does not copy them.
 - Scope and exit criteria live only in this file.
-- Each stage has one spec, `docs/specs/<subject>.md`, approved before any code. It stays as the design record of the stage.- A task plan lives in its GitHub issue or in the gitignored `.superpowers/` folder. It is never committed.
+- Each stage has one spec, `docs/specs/<subject>.md`, approved before any code. It stays as the design record of the stage.
+- A task plan lives in its GitHub issue or in the gitignored `.superpowers/` folder. It is never committed.
 - Each stage has one GitHub milestone `Stage N: <name>` from the start of the plan. Its work ships in as many PRs as it needs.
 - A stage number is a stable id, not a position. A split keeps the number on one part, and the other part takes the next free number.
 - Harness work has no stage milestone.
