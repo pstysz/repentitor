@@ -49,7 +49,8 @@ The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups
 
 The shell replaces the placeholder page of the [Delivery stage spec](delivery.md#placeholder-shell). It keeps `npm run build -w app`, `app/dist` and `version.json`.
 
-- The PR picks the styling, router and accessible primitives libraries, after the mockups. The message catalog library is picked in Message catalogs.
+- The PR picks the styling, router and accessible primitives libraries, after the mockups.
+  The primitives library is headless and unstyled, because [ADR 0004](../adr/0004-react-vite-pwa.md#decision) allows no component kit. The message catalog library is picked in Message catalogs.
 - Each pick takes the newest stable version that supports the React and Vite versions of the app.
 - Each pick goes into [Stack](../architecture.md#stack) in the same PR, with its major version in [parameters.md](../parameters.md#models-and-versions).
 - `vite-plugin-pwa` writes the web app manifest and a Workbox service worker that precaches the shell.
@@ -83,7 +84,9 @@ The app signs in with `signInWithPopup` and the Google provider. The sign-in vie
 - It reads `platform/config` with the Admin SDK.
 - It admits a sign-up only when `switches.registration` is `open` and `serviceState` is `normal`.
 - A missing document, a missing field or a failed read counts as closed.
-- A refused sign-up throws `HttpsError` with code `permission-denied`. The app shows the catalog message for closed registration.
+- A refused sign-up throws `HttpsError` with code `permission-denied` and the message `REGISTRATION_CLOSED`.
+- The client receives it wrapped as `auth/internal-error`. The app shows the catalog message for closed registration when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
+- `firebase deploy` registers the trigger with Identity Platform. No console step is needed.
 - Its timeout and instance limit are in [Project limits](../parameters.md#project-limits).
 - `packages/core/src/store/` gets the `platform/config` schema with `serviceState` and `switches.registration`. Both are function fields.
 
@@ -103,7 +106,15 @@ The release that ships the first function adds what the [Delivery stage spec](de
 
 `tools/set-admin.ts --email <email> --project <id>` sets the `admin` claim of [ADR 0006](../adr/0006-auth-open-signup-and-admin.md#decision).
 
-- It runs with Application Default Credentials from `gcloud auth application-default login` of the operator. It never reads a key file, per [Roles](../architecture.md#roles).
+The operator sets up the credentials once:
+
+1. Create an OAuth client of type "Desktop app" in the project. Firebase Authentication rejects user credentials made with the default gcloud OAuth client.
+2. Keep its client file in the gitignored `private/` folder. It is an app identity, not a service account key.
+3. `gcloud auth application-default login --client-id-file=<file>`.
+4. `gcloud auth application-default set-quota-project <id>`.
+
+- It runs with these Application Default Credentials of the operator. It never reads a service account key file, per [Roles](../architecture.md#roles).
+- It passes the project id to the Admin SDK, which needs it for user credentials.
 - It merges `admin: true` into the existing claims. A second run changes nothing.
 - `--check` prints the uid and the claims and changes nothing.
 - It prints no email, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules). The email never enters git.
@@ -129,7 +140,6 @@ A signed-in account without `learners/{uid}` opens onboarding.
 - Submit commits the onboarding batch of the [Data stage spec](data.md#onboarding-and-consent). The consent callable is not part of this stage.
 - `timezone` comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`.
 - `reminders` starts as `on: false`, `time: "19:00"` and every weekday. `pushTokens` starts empty.
-- The same batch writes the `onboarded` counter of [Telemetry counters](#telemetry-counters).
 
 The profile view edits the four profile fields and the UI language.
 It holds the Performance Monitoring opt-in of [Client errors and performance](#client-errors-and-performance) and the sign-out of [Offline follow-ups](#offline-follow-ups).
@@ -142,10 +152,10 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - `tools/seed-content.ts --uid <uid>` writes `seed/L01.json` and `seed/H01.json` to `learners/{uid}/lessons/{lessonId}`.
 - It parses each lesson with the [lesson schema](core-logic.md#lesson-schema) first.
 - It writes with the Admin SDK and sets `updatedAt` to the server time, as sync will. So [Delta loading](data.md#delta-loading) picks the lessons up.
-- It refuses to run unless `FIRESTORE_EMULATOR_HOST` is set. Production gets no seeded lessons.
+- It refuses to run unless `FIRESTORE_EMULATOR_HOST` is set. Production gets no seeded lessons, apart from the one lesson of [Storage inventory](#storage-inventory).
 - A second run writes the same documents.
 - It writes no source document. The source fields arrive with the Doc link of the [Claude integration stage](../roadmap.md#stage-7-claude-integration).
-- The Playwright paths and the README screenshots use it.
+- The Playwright paths and the README screenshots use it. A path reloads the app after the seed, so the start runs a delta read.
 - Before the first lesson, the home view shows the empty state of the [Parity table](../legacy-app.md#parity).
 
 ## Lessons and search
@@ -172,7 +182,9 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - The count is kept in local storage. After a reload the app shows the stored count until `waitForPendingWrites()` resolves, then 0.
 - Sign-out with pending writes: sign-out first awaits `waitForPendingWrites()` for at most 2 s.
   If it has not resolved, a dialog names the count. "Stay" is the default. "Sign out anyway" goes on.
-- Sign-out then terminates Firestore, clears the persistent cache and signs out, per the [Offline cache](data.md#offline-cache).
+- Sign-out then calls `terminate()`, `clearIndexedDbPersistence()` and `signOut()`, in that order, per the [Offline cache](data.md#offline-cache).
+  The clear works only on a terminated instance, and it deletes the pending writes.
+- Sign-out also removes the app's local storage keys, so the next account on the device starts with the Performance Monitoring opt-in off.
 - Persistent storage: after onboarding the app calls `navigator.storage.persist()` once if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
   The reasons are the 7-day storage deletion and push. Its dismissal is kept in local storage.
@@ -183,9 +195,10 @@ The counters follow option 9 of [ADR 0007](../adr/0007-data-model.md#decision). 
 
 They live in `stats/{YYYY-MM}` under `days.{DD}.telemetry`:
 
+This stage defines every counter of the scope. A counter of a later feature starts counting when its feature ships.
+
 | Counter | Counts | Written by |
 |---|---|---|
-| `onboarded` | 1 on the onboarding day | this stage |
 | `sessions.{mode}` | finished sessions. `mode` is `quick`, `review`, `random`, `lesson` or `redo` | this stage |
 | `answers.{cardType}.{outcome}` | answers. `cardType` and `outcome` are the core `CardType` and `Outcome` values | this stage |
 | `hints.l1` | level 1 hints shown | this stage |
@@ -195,7 +208,8 @@ They live in `stats/{YYYY-MM}` under `days.{DD}.telemetry`:
 
 - A session counts when it ends by End or by its last card. A route change that ends it does not count.
 - Writes are `increment()` in the flush of [Day counters and summary](data.md#day-counters-and-summary).
-- The funnel steps are the Auth sign-up time, `onboarded`, the first day with answers and the first finished session.
+- The funnel steps are the Auth sign-up time, the existence of `learners/{uid}`, the first day with answers and the first finished session.
+- No counter is written before the first answer, so a day without answers never enters `activeDays` or the streak.
 - `storedDaySchema` in `packages/core/src/store/entry.ts` gains the `telemetry` map. `npm run rules:generate` updates the rules.
 - `schemaVersion` stays 1, because no client build has written stats yet.
 - The daily platform sum and the Telemetry tab are outside this stage, per [Functions](../architecture.md#functions).
@@ -205,9 +219,10 @@ They live in `stats/{YYYY-MM}` under `days.{DD}.telemetry`:
 The client handler follows [Observability](../architecture.md#observability).
 
 - `window.onerror`, `unhandledrejection` and a React error boundary feed one handler.
-- It sends the message, the stack, the route without its query and the version to the callable `clientError`.
-- It sends no profile value and no lesson or answer text, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
-- It sends at most the client errors per page load of [Project limits](../parameters.md#project-limits), each distinct message once.
+- It sends the error name, the stack frames, the route without its query and the version to the callable `clientError`.
+- It drops the error message and the message line of the stack, because a message can quote profile, lesson or answer text.
+  Function logs then carry ids and code locations only, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
+- It sends at most the client errors per page load of [Project limits](../parameters.md#project-limits), each distinct stack once.
 - `clientError` needs a signed-in account. An error before sign-in stays in the browser console.
 - It writes one structured log entry that Error Reporting groups as an error event.
 - It counts calls per uid in instance memory. Over the client error rate limit it returns without a log entry.
@@ -217,8 +232,8 @@ The client handler follows [Observability](../architecture.md#observability).
 The Performance Monitoring opt-in follows [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
 
 - The profile toggle is off by default. Its value is kept in local storage on the device.
-- Turning it on imports `firebase/performance` dynamically and initializes it.
-- Turning it off disables data collection at once. The SDK stops loading at the next start.
+- Turning it on imports `firebase/performance` dynamically and calls `initializePerformance()` once.
+- Turning it off sets `instrumentationEnabled` and `dataCollectionEnabled` to false at once. The SDK stops loading at the next start.
 
 ## App Check
 
@@ -226,10 +241,12 @@ App Check runs in monitor mode, per the [ADR 0010 follow-up](../adr/0010-app-che
 
 The operator sets it up once:
 
-1. Create a score-based reCAPTCHA Enterprise key for `<APP_DOMAIN>` and the default Hosting domains.
+1. Create a score-based reCAPTCHA Enterprise key for `<APP_DOMAIN>`, the default Hosting domains and the host of the `review` channel.
+   A channel host is not a subdomain of the default domain, so it is listed on its own.
 2. Register the web app in App Check with that key and the [App Check token TTL](../parameters.md#project-limits).
-3. Leave enforcement off for Firestore and Cloud Functions.
+3. Leave enforcement off for Firestore in the console.
 
+- `clientError` sets `enforceAppCheck: false`. Functions enforcement is set in code.
 - The site key reaches the build from a repository variable.
 - The app calls `initializeAppCheck` with `ReCaptchaEnterpriseProvider` and token auto-refresh, before it uses Firestore or Functions.
 - The App Check metrics in the Firebase console show the share of verified requests.
@@ -241,13 +258,24 @@ The operator sets it up once:
 The inventory is the follow-up of [ADR 0010](../adr/0010-app-check-and-consent.md#consequences).
 
 - It runs on the `review` channel of the [Delivery stage spec](delivery.md#review-channel), in a fresh Chromium profile.
-- It covers the first load, sign-in, the Performance Monitoring opt-in and one training session.
-- Production has no seeded lessons, so the training session part runs on the emulator build. Both runs use the same app build.
+- It covers the first load, sign-in, the Performance Monitoring opt-in and one training session, with App Check loaded.
+
+The training session needs one lesson in production. The PR adds two production modes to the seed script:
+
+1. `--inventory --project <id> --uid <uid>` writes `seed/L01.json` to the operator's account.
+2. The operator runs the training session of the inventory.
+3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
+   It also deletes the review log day and the stats day of the session.
+4. `--check` reports that none of these documents remain.
+
+- The verify step of [Cutover](../migration.md#cutover) catches a leftover document, because it compares the counts per collection.
+- A cleanup issue in the stage milestone removes both modes after the inventory.
 - It records every cookie, local storage key, session storage key, IndexedDB database, Cache Storage cache and service worker, with its domain.
 - Each row names what sets it, its purpose and whether it is strictly necessary.
 - The table goes into this section. The same PR updates the status of ADR 0010, per its follow-up.
 - A comment on issue #15 links the table.
 - The release PR that first ships App Check or Performance Monitoring to production merges after this PR.
+  release-please collects every merge, so no release PR merges between the App Check PR and this PR.
 
 ## README
 
@@ -264,11 +292,11 @@ The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI 
 | Criterion | Check |
 |---|---|
 | Mockups and `DESIGN.md` | The owner's approval comment on the design issue and `DESIGN.md` on `main`. |
-| Cookie inventory | The table in [Storage inventory](#storage-inventory) and the comment on issue #15. |
+| Cookie inventory | The table in [Storage inventory](#storage-inventory), the comment on issue #15 and a clean `--check` of the seed script. |
 | ADR 0010 follow-up | ADR 0010 has its new status before the release that ships App Check or Performance Monitoring. |
 | Fresh account to a first exercise | Playwright at 375 px: the test opens registration in the emulator, signs up, onboards, runs the seed script and answers a first exercise. |
 | Closed registration | Playwright: with the field absent, a new sign-up shows the closed message. An account created before signs in. |
-| Offline queue | Playwright: offline, answer 3 cards, reconnect. The Admin SDK reads 3 review log records and the entry states. |
+| Offline queue | Playwright: offline, answer 3 cards, reconnect. The Admin SDK reads every review log record and entry state the 3 answers wrote. An exercise with a linked item writes 2 records. |
 | Sign-out warning | Playwright: offline, answer 1 card, sign out. The dialog shows the count, and "Stay" keeps the cache. |
 | `admin` claim | `tools/set-admin.ts --check` on production prints `admin: true` for the operator's account. |
 | Card reaction time | Playwright with CPU throttling 4 times slower: from the answer key to the verdict render, under the time of [Non-functional requirements](../architecture.md#non-functional-requirements). |
@@ -280,21 +308,32 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 
 | Fact | Check | Fallback |
 |---|---|---|
-| The Auth emulator runs `beforeUserCreated` | The Closed registration path | An emulator test calls the handler directly |
 | An account the Admin SDK creates skips blocking functions | The Closed registration path creates the earlier account that way | The test creates it while registration is open |
-| `firebase deploy` registers the blocking function with Identity Platform | The first function deploy | The operator registers it in the console |
-| Admin SDK Auth calls work with user ADC | The first `tools/set-admin.ts --check` | Set a quota project with `gcloud auth application-default set-quota-project` |
+| The `REGISTRATION_CLOSED` message reaches the client inside `auth/internal-error` | The Closed registration path | The app shows the closed message for every `auth/internal-error` at sign-up |
+| The Admin SDK accepts the Desktop client credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
 | `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the `review` channel | `signInWithRedirect` |
 | Repository variables reach the `preview-build` workflow | The first preview of the App shell PR | An owner question |
 | The functions role of the production account covers the deploy | The first `production` run with `functions` | Add the role that the error names |
 
 ## Sources
 
-- https://firebase.google.com/docs/auth/extend-with-blocking-functions (blocking functions, Identity Platform)
-- https://firebase.google.com/docs/auth/admin/custom-claims (claim propagation)
-- https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider (provider setup)
-- https://firebase.google.com/docs/app-check/monitor-metrics (metrics before enforcement)
-- https://firebase.google.com/docs/reference/js/firestore_.md#waitforpendingwrites (pending writes)
-- https://firebase.google.com/docs/perf-mon/disable-sdk (opt-in)
-- https://vite-pwa-org.netlify.app/guide/ (manifest, Workbox precache, update prompt)
-- https://playwright.dev/docs/api/class-cdpsession (CPU throttling through CDP)
+Read on 2026-11-19.
+
+- https://firebase.google.com/docs/auth/extend-with-blocking-functions (7-second response limit, Identity Platform needed, errors reach the client as `auth/internal-error`)
+- https://github.com/firebase/firebase-tools/blob/main/src/deploy/functions/services/auth.ts (deploy registers the blocking trigger)
+- https://github.com/firebase/firebase-tools/blob/main/src/emulator/auth/operations.ts (the Auth emulator runs `beforeCreate`, not for Admin SDK calls)
+- https://firebase.google.com/docs/emulator-suite/connect_auth (the Auth emulator works with the other emulators)
+- https://firebase.google.com/docs/auth/admin/custom-claims (claims arrive at sign-in, token refresh or forced refresh)
+- https://firebase.google.com/docs/admin/setup (gcloud user credentials need an own Desktop client and the project id)
+- https://docs.cloud.google.com/docs/authentication/troubleshoot-adc (quota project for user credentials)
+- https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider (no rejection before enforcement)
+- https://firebase.google.com/docs/app-check/enable-enforcement (enforcement per product in the console)
+- https://firebase.google.com/docs/app-check/cloud-functions (`enforceAppCheck` in function code)
+- https://docs.cloud.google.com/recaptcha/docs/create-key-website (a listed domain covers its subdomains)
+- https://firebase.google.com/docs/hosting/test-preview-deploy (channel host format)
+- https://firebase.google.com/docs/reference/js/firestore_.md (`waitForPendingWrites()`, `terminate()`, `clearIndexedDbPersistence()`, no pending write count)
+- https://firebase.google.com/docs/reference/js/performance.performancesettings.md (`instrumentationEnabled`, `dataCollectionEnabled`)
+- https://webkit.org/blog/14403/updates-to-storage-policy/ (persistence granted by heuristics)
+- https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/How_to/Create_a_standalone_app (`display-mode: standalone`)
+- https://vite-pwa-org.netlify.app/guide/prompt-for-update.html (`prompt` is the default `registerType`)
+- https://playwright.dev/docs/api/class-cdpsession (CDP sessions only on Chromium)
