@@ -20,7 +20,8 @@ The legacy app runs on its own database. Its data becomes the operator's account
 8. The import reads the operator's Doc with `documents.get`, flattens it with `flattenDoc` and splits it with the core splitter.
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
-   The import seeds hashes only when the Doc's Drive `modifiedTime` lies before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
+   The import seeds hashes only when the Doc's Drive `modifiedTime` lies at least 1 hour before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
+   The legacy job reads the Doc minutes before it writes `sync.lastSyncAt`, so the margin covers an edit during that run.
    Then each mapped section gets the hash of its flattened text.
    The legacy hashes are not compared, because `documents.get` cannot rebuild their text.
    The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
