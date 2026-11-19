@@ -36,6 +36,8 @@ The operator creates the bucket before the first function deploys, per step 1 of
 
 The operator creates these once.
 The operator first enables the APIs `iam`, `iamcredentials`, `sts` and `cloudresourcemanager`.
+The operator adds Firebase to the project in the Firebase console, without Google Analytics. This enables the APIs `firebase` and `firebasehosting` and creates the default Hosting site.
+The Firebase terms can be accepted only in the console.
 
 | Resource | Setting |
 |---|---|
