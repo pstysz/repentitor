@@ -66,7 +66,7 @@ Two modes run the same prompt:
 - New section: no previous JSON. This is the first import.
 - Changed section: the legacy lesson of the section, mapped per step 5 of [Before cutover](../migration.md#before-cutover), is the previous JSON.
   The estimate of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#context) assumes this mode.
-  The section text is unchanged, so the kept item ids are an upper bound for a real edit.
+  The section text is unchanged, so the kept item and exercise ids are an upper bound for a real edit.
 
 ## JSON schema
 
@@ -103,7 +103,7 @@ The report gives lesson sections and homework sections apart, because homework a
 | Full | all | Sonnet | `high` | new | Messages, cache on | the end-to-end criterion, cache cost |
 | Batch | all | Sonnet | `high` | new | Batch | Batch cost |
 | Sweep | sample of 6 | Haiku, Sonnet, Opus | `low`, `medium`, `high` | new | Messages | cost and quality per model and effort |
-| Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item ids |
+| Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item and exercise ids |
 | Judge | sweep outputs | Opus | `medium` | none | Messages | quality scores |
 
 - "All" means every section with text after its heading. An empty section is skipped and counted, as in legacy.
