@@ -35,15 +35,16 @@ The operator creates the bucket before the first function deploys, per step 1 of
 ## Workload Identity Federation
 
 The operator creates these once.
+The operator first enables the APIs `iam`, `iamcredentials`, `sts` and `cloudresourcemanager`.
 
 | Resource | Setting |
 |---|---|
 | Pool | `github` |
-| Provider | OIDC, issuer `https://token.actions.githubusercontent.com/` |
+| Provider | `github-actions`, OIDC, issuer `https://token.actions.githubusercontent.com/` |
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
-| Preview service account | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
+| Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
 
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
@@ -54,7 +55,14 @@ The operator creates these once.
 - No Hosting role allows preview channels without the live channel. Custom roles do not cover Hosting.
 - The stage that deploys the first function adds its roles to the production account: the functions role and `roles/iam.serviceAccountUser` on the runtime account.
 - The first function deploy changes the project IAM policy for the Pub/Sub and compute service agents. The operator runs it once by hand, or that stage grants the needed IAM role.
-- Repository variables hold the provider name, both service account emails and the project id. They never enter git, per [Rules](../../AGENTS.md#rules).
+- The repository variables below hold the values CI reads. The values never enter git, per [Rules](../../AGENTS.md#rules).
+
+| Variable | Value |
+|---|---|
+| `GCP_WIF_PROVIDER` | Provider resource name |
+| `GCP_PREVIEW_SA` | Preview service account email |
+| `GCP_DEPLOY_SA` | Production service account email |
+| `GCP_PROJECT_ID` | Project id |
 
 ## PR previews
 
