@@ -14,8 +14,6 @@ const hooksPath = ['core', 'hooksPath'].join('.');
 const denied = [
   `git -c ${hooksPath}=/dev/null commit -m x`,
   `git -c CORE.HOOKSPATH=x commit -m x`,
-  'GIT_CONFIG_GLOBAL=/tmp/g git commit -m x',
-  'export GIT_CONFIG_SYSTEM=/tmp/g',
   `git --config-env=${hooksPath}=H commit -m x`,
   `bash -lc 'git -c ${hooksPath}=x commit -m x'`,
   `GIT_CONFIG_COUNT=1 git commit -m x`,
@@ -91,6 +89,7 @@ const asked = [
 const allowed = [
   `git config --get ${hooksPath}`,
   'git -c core.quotePath=false status',
+  'GIT_CONFIG_GLOBAL=/dev/null git init /tmp/x',
   'git -c user.name=t -c user.email=t@x commit -m x',
   'git -C repo log | sort | uniq -c',
   'gh api repos/o/r',

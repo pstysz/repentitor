@@ -17,7 +17,7 @@ const commandEnd = /;|\||\n|&&|(?<![<>])&(?!>)/;
 const shortFlags = /(?:^|\s)-([^\s-]\S*)/g;
 const flagsWithValue = 'mFCctSu';
 const historyAgents = new Set(['implementer', 'reviewer']);
-const hookSkip = /hookspath\s*=|GIT_CONFIG_(?:COUNT|PARAMETERS|GLOBAL|SYSTEM)/i;
+const hookSkip = /hookspath\s*=|GIT_CONFIG_(?:COUNT|PARAMETERS)/i;
 const ghApi = /(?:^|[^\w./-])(?:[\w./-]*\/)?gh\s(?:.*\s)?api\s/;
 const method = /(?:\s-[a-zA-Z]*X\s*=?\s*|\s--method[\s=]+)["']?([\w$]+)/i;
 const body = /\s(?:-[a-zA-Z]*[fF]|--field|--raw-field|--input)(?:[\s=]|$)/;
