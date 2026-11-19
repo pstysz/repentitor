@@ -35,7 +35,8 @@ const writeJson = (path: string, value: unknown): void => {
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
-export const writeRaw = (dir: string, id: string, message: Anthropic.Message): void => writeJson(rawPath(dir, id), message);
+export const writeRaw = (dir: string, id: string, raw: Anthropic.Message | Anthropic.Messages.MessageBatchResult): void =>
+  writeJson(rawPath(dir, id), raw);
 
 export const readRaw = (dir: string, id: string): Anthropic.Message | null => {
   try {

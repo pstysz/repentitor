@@ -3,7 +3,7 @@ import { buildParams, countPromptTokens, type MessagesApi, type ModelCall, readU
 import { apiFailure, classifyResponse, type Outcome } from './failure.ts';
 import { type Ledger, reserve, settle } from './ledger.ts';
 
-export type BatchesApi = Pick<Anthropic['messages']['batches'], 'create' | 'retrieve' | 'results'>;
+export type BatchesApi = Pick<Anthropic['messages']['batches'], 'create' | 'retrieve' | 'results' | 'list'>;
 export type BatchRequest = { id: string; call: ModelCall };
 type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number };
 export type BatchReport = {
@@ -68,6 +68,7 @@ export const collectBatch = async (input: {
   cost: (model: string, usage: TokenUsage) => number;
   wait: () => Promise<void>;
   save: (ledger: Ledger) => void;
+  saveRaw: (customId: string, result: Anthropic.Messages.MessageBatchResult) => void;
 }): Promise<{ ledger: Ledger; report: BatchReport }> => {
   const { batches, batchId } = input;
   let batch = await batches.retrieve(batchId);
@@ -80,6 +81,7 @@ export const collectBatch = async (input: {
   const results: BatchResult[] = [];
   const expired: string[] = [];
   for await (const { custom_id, result } of await batches.results(batchId)) {
+    input.saveRaw(custom_id, result);
     const id = ledgerId(custom_id);
     const entry = ledger.find((candidate) => candidate.id === id);
     if (entry === undefined) throw new Error(`the ledger holds no id "${id}"`);
