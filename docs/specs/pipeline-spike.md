@@ -66,7 +66,7 @@ Two modes run the same prompt:
 - New section: no previous JSON. This is the first import.
 - Changed section: the legacy lesson of the section, mapped per step 5 of [Before cutover](../migration.md#before-cutover), is the previous JSON.
   The estimate of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#context) assumes this mode.
-  The section text is unchanged, so the kept item ids are an upper bound for a real edit.
+  The section text is unchanged, so the kept item and exercise ids are an upper bound for a real edit.
 
 ## JSON schema
 
@@ -103,7 +103,7 @@ The report gives lesson sections and homework sections apart, because homework a
 | Full | all | Sonnet | `high` | new | Messages, cache on | the end-to-end criterion, cache cost |
 | Batch | all | Sonnet | `high` | new | Batch | Batch cost |
 | Sweep | sample of 6 | Haiku, Sonnet, Opus | `low`, `medium`, `high` | new | Messages | cost and quality per model and effort |
-| Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item ids |
+| Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item and exercise ids |
 | Judge | sweep outputs | Opus | `medium` | none | Messages | quality scores |
 
 - "All" means every section with text after its heading. An empty section is skipped and counted, as in legacy.
@@ -130,10 +130,14 @@ The report gives lesson sections and homework sections apart, because homework a
 
 - Code compares each output with the legacy lesson of its section.
 - It counts items, corrections and exercises. It counts the tutor's capitalised phrases that reach a correction.
-- In the changed mode it counts the item ids kept from the previous JSON. Progress is keyed by these ids.
+- A capital phrase is a run of uppercase words with at least 2 capitals, outside headings. It reaches a correction when the correction's `full` holds it as whole words, with `’` read as `'`.
+- In the changed mode it counts the item and exercise ids kept from the previous JSON, apart. Progress is keyed by these ids.
 - The judge scores each sweep output against a rubric in `tools/spike/`. It returns a structured score per criterion.
 - The criteria: corrections follow the tutor's capitals, no invented learner text, correct explanations in the native language, new sentences in exercises, homework answers checked, and no personal content, per [ADR 0011](../adr/0011-privacy-and-data-rights.md#people-named-in-the-notes).
+- Each criterion gets a score from 1 to 5 and a one-sentence reason. Structured outputs reject numeric bounds, so the score is an enum.
 - The judge sees the section, the legacy lesson as reference and the candidate without its model or effort.
+- It also sees the learner's first name and native language, so a generated sentence with the first name is no personal content, per ADR 0011.
+- The rubric, the section and the legacy lesson come before a cache breakpoint, and the candidate after it. The sweep outputs of one section are judged in a row.
 - Opus also produces sweep outputs. The report names this possible bias next to the scores.
 
 ## Spend ceiling

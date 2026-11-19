@@ -17,7 +17,7 @@ export type Outcome =
   | { kind: 'schema'; paths: string[] }
   | { kind: 'api'; type: string };
 
-const readJson = (content: CallResult['message']['content']): unknown => {
+export const readJson = (content: CallResult['message']['content']): unknown => {
   const blocks = content.filter((block) => block.type === 'text');
   const raw = blocks.map((block) => block.text ?? '').join('');
   try {
@@ -27,11 +27,19 @@ const readJson = (content: CallResult['message']['content']): unknown => {
   }
 };
 
-export const classifyResponse = ({ message, usage }: CallResult): Outcome => {
+type StopFailure = Extract<Outcome, { kind: 'refusal' | 'truncated' | 'stopped' }>;
+
+export const stopFailure = ({ message, usage }: CallResult): StopFailure | null => {
   if (message.stop_reason === 'refusal') return { kind: 'refusal', category: message.stop_details?.category ?? null };
   if (message.stop_reason === 'max_tokens') return { kind: 'truncated', outputTokens: usage.output, thinkingTokens: usage.thinking };
   if (message.stop_reason !== 'end_turn') return { kind: 'stopped', stopReason: message.stop_reason };
-  const parsed = lessonSchema.safeParse(readJson(message.content));
+  return null;
+};
+
+export const classifyResponse = (result: CallResult): Outcome => {
+  const failure = stopFailure(result);
+  if (failure !== null) return failure;
+  const parsed = lessonSchema.safeParse(readJson(result.message.content));
   return parsed.success
     ? { kind: 'lesson', lesson: parsed.data }
     : { kind: 'schema', paths: parsed.error.issues.map((issue) => issue.path.join('.')) };
