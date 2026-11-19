@@ -240,6 +240,8 @@ The Performance Monitoring opt-in follows [ADR 0010](../adr/0010-app-check-and-c
 - The profile toggle is off by default. Its value is kept in local storage on the device.
 - Turning it on imports `firebase/performance` dynamically and calls `initializePerformance()` once.
 - Turning it off sets `instrumentationEnabled` and `dataCollectionEnabled` to false at once. The SDK stops loading at the next start.
+- Until the [Storage inventory](#storage-inventory) PR, a build with the `VITE_TARGET=production` switch of [App Check](#app-check) hides the toggle and never imports `firebase/performance`.
+  The first of this PR and the App Check PR to merge sets the variable in the `production` job.
 
 ## App Check
 
