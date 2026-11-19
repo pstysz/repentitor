@@ -159,6 +159,7 @@ The CLI reads `stop_reason` before it parses any content.
 |---|---|---|
 | `refusal` | `stop_reason` is `refusal` | the `stop_details` category. The content is never parsed as a lesson |
 | `truncated` | `stop_reason` is `max_tokens` | output and thinking tokens |
+| `stopped` | any other `stop_reason` except `end_turn` | the stop reason. The content is never parsed |
 | `schema` | the response fails `lessonSchema` | the zod issue paths |
 | `api` | an API error or an expired Batch request | the error type |
 
@@ -194,6 +195,7 @@ Unit tests prove the mechanisms behind the [exit criteria of the Pipeline spike 
 - The converted lesson JSON schema holds no keyword that structured outputs reject.
 - A stubbed response with `stop_reason` `refusal` yields the `refusal` class and no lesson.
 - A stubbed response with `stop_reason` `max_tokens` yields the `truncated` class.
+- A stubbed response with any other `stop_reason` except `end_turn` yields the `stopped` class.
 - A stubbed response that breaks `lessonSchema` yields the `schema` class with its paths.
 - The ledger refuses a call whose reservation passes the ceiling, and the settled cost replaces the reservation.
 - The cost arithmetic matches a hand-computed case for input, output, 5-minute cache write and cache read tokens, with and without the Batch discount.

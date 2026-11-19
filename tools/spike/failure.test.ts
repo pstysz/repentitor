@@ -1,0 +1,75 @@
+import { lessonSchema } from '@repentitor/core/lesson/schema';
+import { describe, expect, expectTypeOf, test } from 'vitest';
+import lessonSeed from '../../seed/L01.json' with { type: 'json' };
+import type { send } from './client.ts';
+import { apiFailure, type CallResult, classifyResponse } from './failure.ts';
+
+const text = (value: unknown) => ({ type: 'text', text: JSON.stringify(value) });
+
+const result = (message: Partial<CallResult['message']> = {}, usage: Partial<CallResult['usage']> = {}): CallResult => ({
+  message: { stop_reason: 'end_turn', stop_details: null, content: [{ type: 'thinking' }, text(lessonSeed)], ...message },
+  usage: { output: 900, thinking: 400, ...usage },
+});
+
+describe('classifyResponse', () => {
+  test('classifyResponse returns the lesson after a thinking block', () => {
+    expect(classifyResponse(result())).toStrictEqual({ kind: 'lesson', lesson: lessonSchema.parse(lessonSeed) });
+  });
+
+  test('classifyResponse reports a refusal with its category and no lesson', () => {
+    expect(classifyResponse(result({ stop_reason: 'refusal', stop_details: { category: 'cyber' } }))).toStrictEqual({
+      kind: 'refusal',
+      category: 'cyber',
+    });
+  });
+
+  test('classifyResponse reports a refusal without stop details as category null', () => {
+    expect(classifyResponse(result({ stop_reason: 'refusal', stop_details: null }))).toStrictEqual({ kind: 'refusal', category: null });
+    expect(classifyResponse(result({ stop_reason: 'refusal', stop_details: { category: null } }))).toStrictEqual({
+      kind: 'refusal',
+      category: null,
+    });
+  });
+
+  test('classifyResponse reports max_tokens as truncated with its tokens', () => {
+    expect(classifyResponse(result({ stop_reason: 'max_tokens' }))).toStrictEqual({ kind: 'truncated', outputTokens: 900, thinkingTokens: 400 });
+    expect(classifyResponse(result({ stop_reason: 'max_tokens' }, { thinking: null }))).toStrictEqual({
+      kind: 'truncated',
+      outputTokens: 900,
+      thinkingTokens: null,
+    });
+  });
+
+  test('classifyResponse reports another stop reason as stopped', () => {
+    expect(classifyResponse(result({ stop_reason: 'pause_turn' }))).toStrictEqual({ kind: 'stopped', stopReason: 'pause_turn' });
+    expect(classifyResponse(result({ stop_reason: null }))).toStrictEqual({ kind: 'stopped', stopReason: null });
+  });
+
+  test('classifyResponse reports the zod issue paths of a broken lesson', () => {
+    const broken = { ...lessonSeed, items: lessonSeed.items.map((item, index) => (index === 0 ? { ...item, kind: 'nope' } : item)) };
+    const outcome = classifyResponse(result({ content: [{ type: 'thinking' }, text(broken)] }));
+    expect(outcome.kind).toBe('schema');
+    expect(outcome.kind === 'schema' && outcome.paths).toContain('items.0.kind');
+  });
+
+  test('classifyResponse reports non-JSON text as a root schema issue', () => {
+    expect(classifyResponse(result({ content: [{ type: 'text', text: 'not json' }] }))).toStrictEqual({ kind: 'schema', paths: [''] });
+  });
+
+  test('classifyResponse reports a response without text as a root schema issue', () => {
+    expect(classifyResponse(result({ content: [{ type: 'thinking' }] }))).toStrictEqual({ kind: 'schema', paths: [''] });
+  });
+});
+
+describe('apiFailure', () => {
+  test('apiFailure uses the error type, else the error name', () => {
+    expect(apiFailure({ name: 'RateLimitError', type: 'rate_limit_error' })).toStrictEqual({ kind: 'api', type: 'rate_limit_error' });
+    expect(apiFailure({ name: 'APIConnectionError', type: null })).toStrictEqual({ kind: 'api', type: 'APIConnectionError' });
+  });
+});
+
+describe('CallResult', () => {
+  test('the send result assigns to CallResult', () => {
+    expectTypeOf<Awaited<ReturnType<typeof send>>>().toExtend<CallResult>();
+  });
+});
