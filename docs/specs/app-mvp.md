@@ -240,6 +240,8 @@ The Performance Monitoring opt-in follows [ADR 0010](../adr/0010-app-check-and-c
 - The profile toggle is off by default. Its value is kept in local storage on the device.
 - Turning it on imports `firebase/performance` dynamically and calls `initializePerformance()` once.
 - Turning it off sets `instrumentationEnabled` and `dataCollectionEnabled` to false at once. The SDK stops loading at the next start.
+- Until the [Storage inventory](#storage-inventory) PR, a build with the `VITE_TARGET=production` switch of [App Check](#app-check) hides the toggle and never imports `firebase/performance`.
+  The first of this PR and the App Check PR to merge sets the variable in the `production` job.
 
 ## App Check
 
@@ -258,6 +260,9 @@ The operator sets it up once:
 - The App Check metrics in the Firebase console show the share of verified requests.
 - Enforcement is the "Full App Check" of the [Platform stage](../roadmap.md#stage-9-platform).
 - Emulator builds skip App Check.
+- The `production` job of the [Delivery stage spec](delivery.md#production-deploy) builds with `VITE_TARGET=production`.
+  Until the [Storage inventory](#storage-inventory) PR, such a build loads neither App Check nor Performance Monitoring and hides the opt-in.
+  Preview builds load both, so the inventory runs on the `review` channel.
 
 ## Storage inventory
 
@@ -281,8 +286,8 @@ The training session needs one lesson in production. The PR adds the production 
 - Each row names what sets it, its purpose and whether it is strictly necessary.
 - The table goes into this section. The same PR updates the status of ADR 0010, per its follow-up.
 - A comment on issue #15 links the table.
-- The release PR that first ships App Check or Performance Monitoring to production merges after this PR.
-  release-please collects every merge, so no release PR merges between the App Check PR and this PR.
+- This PR deletes the `VITE_TARGET=production` switch of [App Check](#app-check). The next version then ships both to production.
+  Release PRs merge as usual before it.
 
 ## README
 
