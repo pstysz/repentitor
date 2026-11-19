@@ -6,6 +6,7 @@
     "./answer/check": "./src/answer/check.ts",
     "./entry/key": "./src/entry/key.ts",
     "./legacy/map": "./src/legacy/map.ts",
+    "./lesson/flatten": "./src/lesson/flatten.ts",
     "./lesson/hash": "./src/lesson/hash.ts",
     "./lesson/schema": "./src/lesson/schema.ts",
     "./lesson/split": "./src/lesson/split.ts",

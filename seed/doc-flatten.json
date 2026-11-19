@@ -1,0 +1,277 @@
+{
+  "doc": {
+    "documentId": "synthetic-doc",
+    "title": "Synthetic notes",
+    "body": {
+      "content": [
+        { "endIndex": 1, "sectionBreak": { "sectionStyle": { "sectionType": "CONTINUOUS" } } },
+        {
+          "startIndex": 1,
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Notes for Alex, a fictional learner.\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT", "direction": "LEFT_TO_RIGHT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "Lesson ", "textStyle": { "bold": true } } },
+              { "textRun": { "content": "1\n", "textStyle": { "bold": true } } }
+            ],
+            "paragraphStyle": { "namedStyleType": "TITLE" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Vocabulary\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "HEADING_2" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "I ", "textStyle": {} } },
+              { "textRun": { "content": "wake", "textStyle": { "bold": true } } },
+              { "textRun": { "content": " up", "textStyle": { "bold": true } } },
+              { "textRun": { "content": " at ", "textStyle": {} } },
+              { "textRun": { "content": "seven", "textStyle": { "italic": true } } },
+              { "textRun": { "content": " ", "textStyle": {} } },
+              { "textRun": { "content": "every day", "textStyle": { "underline": true } } },
+              { "textRun": { "content": ". See ", "textStyle": {} } },
+              { "textRun": { "content": "the dictionary", "textStyle": { "link": { "url": "https://example.com/dictionary" }, "underline": true } } },
+              { "textRun": { "content": ".\n", "textStyle": {} } }
+            ],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "word\tmeaning\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "Remember:\u000b", "textStyle": { "bold": true } } },
+              { "textRun": { "content": "Say it twice.\n", "textStyle": {} } }
+            ],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "The meeting is", "textStyle": {} } },
+              { "textRun": { "content": " on ", "textStyle": { "bold": true } } },
+              { "textRun": { "content": "Friday.\n", "textStyle": {} } }
+            ],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "Two", "textStyle": {} } },
+              { "textRun": { "content": "  ", "textStyle": { "bold": true } } },
+              { "textRun": { "content": "spaces.\n", "textStyle": {} } }
+            ],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Phrases\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "HEADING_3" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Good morning\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" },
+            "bullet": { "listId": "kix.list1", "textStyle": {} }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "How are you?\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" },
+            "bullet": { "listId": "kix.list1", "nestingLevel": 1, "textStyle": {} }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Fine, thanks.\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" },
+            "bullet": { "listId": "kix.list1", "nestingLevel": 2, "textStyle": {} }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" },
+            "bullet": { "listId": "kix.list1", "nestingLevel": 1, "textStyle": {} }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Greetings\n", "textStyle": { "bold": true } } }],
+            "paragraphStyle": { "namedStyleType": "HEADING_2" },
+            "bullet": { "listId": "kix.list2", "textStyle": {} }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "horizontalRule": { "textStyle": {} } }, { "textRun": { "content": "\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "A picture", "textStyle": {} } },
+              { "inlineObjectElement": { "inlineObjectId": "kix.object1", "textStyle": {} } },
+              { "textRun": { "content": " of a cafe.\n", "textStyle": {} } }
+            ],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              { "textRun": { "content": "See the note", "textStyle": {} } },
+              { "footnoteReference": { "footnoteId": "kix.note1", "footnoteNumber": "1", "textStyle": {} } },
+              { "pageBreak": { "textStyle": {} } },
+              { "textRun": { "content": ".\n", "textStyle": {} } }
+            ],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        {
+          "table": {
+            "rows": 2,
+            "columns": 2,
+            "tableRows": [
+              {
+                "tableCells": [
+                  {
+                    "content": [
+                      {
+                        "paragraph": {
+                          "elements": [{ "textRun": { "content": "Word\n", "textStyle": { "bold": true } } }],
+                          "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "content": [
+                      {
+                        "paragraph": {
+                          "elements": [{ "textRun": { "content": "Meaning\n", "textStyle": {} } }],
+                          "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tableCells": [
+                  {
+                    "content": [
+                      {
+                        "paragraph": {
+                          "elements": [{ "textRun": { "content": "commute\n", "textStyle": {} } }],
+                          "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "content": [
+                      {
+                        "paragraph": {
+                          "elements": [{ "textRun": { "content": "travel to work\n", "textStyle": {} } }],
+                          "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                        }
+                      },
+                      {
+                        "paragraph": {
+                          "elements": [{ "textRun": { "content": "every day\n", "textStyle": {} } }],
+                          "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        },
+        { "sectionBreak": { "sectionStyle": { "sectionType": "NEXT_PAGE" } } },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "HOMEWORK 1\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "HEADING_1" }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Due on Monday\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "SUBTITLE" }
+          }
+        },
+        { "tableOfContents": { "content": [] } },
+        {
+          "paragraph": {
+            "elements": [{ "textRun": { "content": "Write three sentences about your morning.\n", "textStyle": {} } }],
+            "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+          }
+        }
+      ]
+    },
+    "lists": { "kix.list1": { "listProperties": { "nestingLevels": [{ "glyphType": "GLYPH_TYPE_UNSPECIFIED" }] } } }
+  },
+  "sections": ["L01", "H01"],
+  "text": [
+    "Notes for Alex, a fictional learner.",
+    "",
+    "# Lesson 1",
+    "## Vocabulary",
+    "I **wake up** at seven every day. See the dictionary.",
+    "word\tmeaning",
+    "**Remember:**",
+    "Say it twice.",
+    "The meeting is **on** Friday.",
+    "Two  spaces.",
+    "### Phrases",
+    "- Good morning",
+    "  - How are you?",
+    "    - Fine, thanks.",
+    "",
+    "- ## Greetings",
+    "---",
+    "A picture of a cafe.",
+    "See the note.",
+    "| **Word** | Meaning |",
+    "| commute | travel to work every day |",
+    "",
+    "# HOMEWORK 1",
+    "Due on Monday",
+    "Write three sentences about your morning.",
+    ""
+  ]
+}

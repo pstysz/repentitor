@@ -17,11 +17,13 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
-8. The import splits the operator's Doc with the core splitter and hashes each section.
+8. The import reads the operator's Doc with `documents.get`, flattens it with `flattenDoc` and splits it with the core splitter.
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
-   The import seeds a hash only for a section whose current Doc text matches the imported lesson's source text.
-   Any other section is new to the first sync, which regenerates it at admin cost.
+   The import seeds hashes only when the Doc's Drive `modifiedTime` lies before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
+   Then each mapped section gets the hash of its flattened text.
+   The legacy hashes are not compared. The flatten cannot rebuild their text, per [Doc flatten](specs/pipeline-spike.md#doc-flatten).
+   Without seeded hashes, every section is new to the first sync, which regenerates it at admin cost.
    This is a one-time operator event.
    The import writes a source document with the seeded hashes and no Doc link.
 9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
