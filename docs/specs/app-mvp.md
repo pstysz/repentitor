@@ -298,6 +298,7 @@ The training session needs one lesson in production. The PR adds the production 
 
 This section writes the Playwright paths of the [Exit checks](#exit-checks) table, apart from the Closed registration path.
 The Sign-in and registration PR writes that path, because two of the [Open checks](#open-checks) run it.
+That PR also adds Playwright and the `test:e2e` script, because it writes the first path.
 Playwright paths run on the Auth, Firestore and Functions emulators through `npm run test:e2e`.
 The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate.
 
