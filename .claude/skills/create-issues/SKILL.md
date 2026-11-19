@@ -53,7 +53,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
 14. The dry run writes the rendered bodies to `<file without .json>.preview.md`. Read it and check each body against the Rules below.
 15. Show the owner a table: key, title, labels, blocked by. Under it, list "Existing, not drafted": the milestone issues that cover no section. Then list the open points: each proposed edge, with an edge on an existing issue as "#N blocked by <key>", each spec defect, an order the spec leaves ambiguous, a spec status other than approved and each draft that needed a judgment call. Give the path of the preview file. The approval question follows `ask-owner`. Never create an issue before approval.
 16. Add each approved edge to `dependsOn` and repeat steps 13 and 14.
-17. After approval, run `node tools/create-issues.mjs <file>`. A second run skips each issue whose title already exists, so an interrupted run is repeated as it is.
+17. After approval, run `node tools/create-issues.mjs <file>`. A second run skips each issue whose title already exists and adds its missing blocker links, so an interrupted run is repeated as it is.
 18. Add each approved link on an existing issue with `gh issue edit <N> --add-blocked-by <M>`.
 19. Verify one created issue with `gh issue view <N> --json blockedBy`. Report each issue as "title (#N)".
 
