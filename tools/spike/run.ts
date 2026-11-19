@@ -31,7 +31,8 @@ export const costOf = (model: string, usage: TokenUsage, prices: Prices, batch =
     batch ? prices.batchFactor : 1,
   );
 
-const attempts = (ledger: Ledger, id: string): Entry[] => ledger.filter((entry) => entry.id.slice(0, entry.id.lastIndexOf('@')) === id);
+const attempts = (ledger: Ledger, id: string): Entry[] =>
+  ledger.filter((entry) => entry.id.includes('@') && entry.id.slice(0, entry.id.lastIndexOf('@')) === id);
 
 const openEntry = (ledger: Ledger, id: string): Entry | undefined => {
   const latest = attempts(ledger, id).at(-1);
@@ -41,8 +42,13 @@ const openEntry = (ledger: Ledger, id: string): Entry | undefined => {
 const reserved = (id: string, cause?: unknown): Error =>
   new Error(`the call "${id}" stays reserved. Check the console usage before you release it by hand`, { cause });
 
+const MAY_BE_BILLED = [408, 499];
+
 const notBilled = (error: unknown): error is APIError =>
-  error instanceof APIError && typeof error.status === 'number' && (error.status < 500 || error.status === 529);
+  error instanceof APIError &&
+  typeof error.status === 'number' &&
+  !MAY_BE_BILLED.includes(error.status) &&
+  (error.status < 500 || error.status === 529);
 
 const toRecord = (planned: PlannedCall, message: Anthropic.Message, prices: Prices): CallRecord => {
   const usage = readUsage(message.usage);

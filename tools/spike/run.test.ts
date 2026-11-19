@@ -173,6 +173,25 @@ describe('runCalls', () => {
     expect(ledgerOf(server)[0]?.actual).toBeUndefined();
   });
 
+  test('a 408 error keeps the reservation and throws with the id', async () => {
+    for (const status of [408, 499]) {
+      const dir = tempDir();
+      const { api } = stub(async () => Promise.reject(apiError(status, 'timeout_error')));
+      await expect(run(dir, api, [planned('full-L01')])).rejects.toThrow(
+        'the call "full-L01" stays reserved. Check the console usage before you release it by hand',
+      );
+      expect(ledgerOf(dir)).toEqual([{ id: 'full-L01@1', model: MODELS.sonnet, batch: false, reserved: expect.any(Number) }]);
+    }
+  });
+
+  test('a batch ledger entry is not counted as an attempt', async () => {
+    const dir = tempDir();
+    const batch = (id: string) => ({ id, model: MODELS.sonnet, batch: true, reserved: 1 });
+    writeLedger(join(dir, 'ledger.json'), [batch('batch-L01'), batch('full-L01x')]);
+    await expect(run(dir, stub().api, [planned('full-L01')])).resolves.toEqual({ done: 1, skipped: 0, stopped: [] });
+    expect(ledgerOf(dir).map((entry) => entry.id)).toEqual(['batch-L01', 'full-L01x', 'full-L01@1']);
+  });
+
   test('a connection error keeps the reservation and throws with the id', async () => {
     const dir = tempDir();
     const { api } = stub(async () => Promise.reject(new APIConnectionError({ message: 'Connection error.' })));
