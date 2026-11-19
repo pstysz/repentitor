@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { APIError } from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, readUsage, send, type TokenUsage } from './client.ts';
@@ -9,7 +8,7 @@ import { type Entry, type Ledger, readLedger, reserve, settle, writeLedger } fro
 import { MODELS, type PlannedCall } from './plan.ts';
 import type { ModelPrices, Prices } from './prices.ts';
 import { applyCodeFields } from './request.ts';
-import { type CallRecord, readRaw, readRecords, writeRaw, writeRecord } from './store.ts';
+import { appendError, type CallRecord, type ErrorRecord, ledgerPath, readRaw, readRecords, writeRaw, writeRecord } from './store.ts';
 
 const PRICE_ROWS: Record<string, string> = {
   [MODELS.haiku]: 'Claude Haiku 5.5',
@@ -39,8 +38,21 @@ const openEntry = (ledger: Ledger, id: string): Entry | undefined => {
   return latest?.actual === undefined ? latest : undefined;
 };
 
-const reserved = (id: string, cause?: unknown): Error =>
-  new Error(`the call "${id}" stays reserved. Check the console usage before you release it by hand`, { cause });
+type CallError = Pick<ErrorRecord, 'status' | 'type' | 'message'>;
+
+const describeError = (error: unknown): CallError => {
+  if (error instanceof APIError) return { status: error.status ?? null, type: error.type ?? error.name, message: error.apiMessage ?? error.message };
+  if (error instanceof Error) return { status: null, type: error.name, message: error.message };
+  return { status: null, type: typeof error, message: String(error) };
+};
+
+const errorText = ({ status, type, message }: CallError): string => `HTTP ${status ?? 'none'} ${type}: ${message}`;
+
+const reserved = (id: string, entryId: string, path: string, cause?: { error: unknown; text: string }): Error =>
+  new Error(
+    `the call "${id}" stays reserved${cause === undefined ? '' : ` (${cause.text})`}. To release it, check the console usage, then set "actual" on the entry "${entryId}" in ${path} to the cost the console shows, or to 0`,
+    { cause: cause?.error },
+  );
 
 const MAY_BE_BILLED = [408, 499];
 
@@ -50,7 +62,18 @@ const notBilled = (error: unknown): error is APIError =>
   !MAY_BE_BILLED.includes(error.status) &&
   (error.status < 500 || error.status === 529);
 
-const toRecord = (planned: PlannedCall, message: Anthropic.Message, prices: Prices): CallRecord => {
+const callFailure = (input: { dir: string; id: string; entryId: string; ledger: Ledger; error: unknown }): Error => {
+  const { dir, id, entryId, error } = input;
+  const path = ledgerPath(dir);
+  const described = describeError(error);
+  const billed = !notBilled(error);
+  if (!billed) writeLedger(path, settle(input.ledger, entryId, 0));
+  appendError(dir, { id, attempt: attempts(input.ledger, id).length, ...described, reserved: billed, at: new Date().toISOString() });
+  if (billed) return reserved(id, entryId, path, { error, text: errorText(described) });
+  return new Error(`the call "${id}" failed (${errorText(described)})`, { cause: error });
+};
+
+const toRecord = (planned: PlannedCall, message: Anthropic.Message, prices: Prices, promptVersion: number): CallRecord => {
   const usage = readUsage(message.usage);
   const result = { message, usage };
   const base = {
@@ -60,6 +83,7 @@ const toRecord = (planned: PlannedCall, message: Anthropic.Message, prices: Pric
     kind: planned.kind,
     model: planned.model,
     effort: planned.effort,
+    promptVersion,
     usage,
     cost: costOf(planned.model, usage, prices),
     ...(planned.judged === undefined ? {} : { judged: planned.judged }),
@@ -86,16 +110,17 @@ export const runCalls = async (input: {
   api: MessagesApi;
   prices: Prices;
   ceiling: number;
+  promptVersion: number;
   log: (line: string) => void;
 }): Promise<{ done: number; skipped: number; stopped: string[] }> => {
   const { dir, calls, api, prices, ceiling, log } = input;
-  const path = join(dir, 'ledger.json');
+  const path = ledgerPath(dir);
   let ledger = readLedger(path);
   const recorded = new Set(readRecords(dir).map((record) => record.id));
   let done = 0;
   let skipped = 0;
   const finish = (planned: PlannedCall, message: Anthropic.Message, entryId: string | undefined): void => {
-    const record = toRecord(planned, message, prices);
+    const record = toRecord(planned, message, prices, input.promptVersion);
     if (entryId !== undefined) {
       ledger = settle(ledger, entryId, record.cost);
       writeLedger(path, ledger);
@@ -117,7 +142,7 @@ export const runCalls = async (input: {
       finish(planned, raw, open?.id);
       continue;
     }
-    if (open !== undefined) throw reserved(id);
+    if (open !== undefined) throw reserved(id, open.id, path);
     const entry = await nextEntry(api, planned, ledger, prices);
     const reservation = reserve(ledger, [entry], ceiling);
     if (!reservation.ok) {
@@ -131,10 +156,7 @@ export const runCalls = async (input: {
     try {
       ({ message } = await send(api, planned.call));
     } catch (error) {
-      if (!notBilled(error)) throw reserved(id, error);
-      ledger = settle(ledger, entry.id, 0);
-      writeLedger(path, ledger);
-      throw new Error(`the call "${id}" failed with ${error.type ?? error.name}`, { cause: error });
+      throw callFailure({ dir, id, entryId: entry.id, ledger, error });
     }
     writeRaw(dir, id, message);
     finish(planned, message, entry.id);

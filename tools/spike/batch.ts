@@ -17,7 +17,7 @@ export type BatchReport = {
 
 const customId = /^[a-zA-Z0-9_-]{1,64}$/;
 
-const ledgerId = (id: string): string => `batch-${id}`;
+export const batchEntryId = (id: string): string => `batch-${id}`;
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -35,7 +35,7 @@ export const submitBatch = async (input: {
   if (invalid !== undefined) throw new Error(`the custom id "${invalid.id}" does not match ${customId}`);
   const entries = await Promise.all(
     requests.map(async ({ id, call }) => ({
-      id: ledgerId(id),
+      id: batchEntryId(id),
       model: call.model,
       batch: true,
       reserved: maxCost(call.model, await countPromptTokens(messages, call), buildParams(call).max_tokens),
@@ -76,7 +76,7 @@ export const buildReport = (results: BatchResult[], expired: string[], batch: { 
 export const collectBatch = async (input: {
   batches: BatchesApi;
   batchId: string;
-  ledger: Ledger;
+  load: () => Ledger;
   cost: (model: string, usage: TokenUsage) => number;
   wait: () => Promise<void>;
   save: (ledger: Ledger) => void;
@@ -89,12 +89,12 @@ export const collectBatch = async (input: {
     batch = await batches.retrieve(batchId);
   }
   if (batch.ended_at === null) throw new Error(`the batch "${batchId}" has ended without an end time`);
-  let ledger = input.ledger;
+  let ledger = input.load();
   const results: BatchResult[] = [];
   const expired: string[] = [];
   for await (const { custom_id, result } of await batches.results(batchId)) {
     input.saveRaw(custom_id, result);
-    const id = ledgerId(custom_id);
+    const id = batchEntryId(custom_id);
     const entry = ledger.find((candidate) => candidate.id === id);
     if (entry === undefined) throw new Error(`the ledger holds no id "${id}"`);
     const read = readResult(result, entry.model, input.cost);

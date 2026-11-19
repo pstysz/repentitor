@@ -11,8 +11,8 @@ import { MODELS } from './plan.ts';
 import { readPrices } from './prices.ts';
 import { buildReport, renderReport } from './report.ts';
 import { costOf } from './run.ts';
-import { changedSectionCost, firstImportCost } from './shapes.ts';
-import type { CallRecord } from './store.ts';
+import { changedSectionCost, cold, firstImportCost } from './shapes.ts';
+import type { CallRecord, ErrorRecord } from './store.ts';
 
 const BERLIN = 'Europe/Berlin';
 const prices = readPrices();
@@ -51,6 +51,7 @@ const record = (patch: Partial<CallRecord> & Pick<CallRecord, 'id'>): CallRecord
     kind: 'lesson',
     model: MODELS.sonnet,
     effort: 'high',
+    promptVersion: 1,
     usage: tokens,
     cost: tokens === null ? 0 : sonnetCost(tokens),
     outcome: { kind: 'lesson', lesson: legacyOf(patch.sectionId === 'H01' ? 'H01' : 'L01') },
@@ -60,8 +61,8 @@ const record = (patch: Partial<CallRecord> & Pick<CallRecord, 'id'>): CallRecord
 
 const ledger = [{ id: 'a', model: MODELS.sonnet, batch: false, reserved: 1, actual: 0.5 }];
 
-const build = (records: CallRecord[], batch: BatchReport | null = null) =>
-  buildReport({ records, batch, inputs, prices, timeZone: BERLIN, promptVersion: 1, ledger });
+const build = (records: CallRecord[], batch: BatchReport | null = null, patch: { errors?: ErrorRecord[]; inputs?: Inputs } = {}) =>
+  buildReport({ records, batch, inputs, prices, timeZone: BERLIN, ledger, errors: [], previousPlanned: 2, ...patch });
 
 const fullRecords = (): CallRecord[] => [
   record({ id: 'full-L01', sectionId: 'L01', kind: 'lesson', usage: usage({ input: 1000, output: 4000, cacheWrite: 4000, thinking: 1000 }) }),
@@ -129,7 +130,179 @@ describe('buildReport', () => {
 
   test('the first import prices the full run usages', () => {
     const records = fullRecords();
-    expect(build(records).shapes.firstImport).toBeCloseTo(firstImportCost(usagesOf(records), sonnetCost), 12);
+    const { shapes } = build(records);
+    expect(shapes.firstImport).toBeCloseTo(firstImportCost([...usagesOf(records)].reverse(), sonnetCost), 12);
+    expect(shapes.firstImportSections).toBe(2);
+  });
+
+  test('the first import prices the 20 full lessons with the highest order', () => {
+    const sections = Array.from({ length: 12 }, (_, index) => index + 1).flatMap((number) =>
+      (['lesson', 'homework'] as const).map((kind) => ({ id: `${kind === 'lesson' ? 'L' : 'H'}${number}`, kind, number, text: 'x', chars: 1 })),
+    );
+    const many: Inputs = { ...inputs, sections, allSections: sections };
+    const records = sections.map((section, index) =>
+      record({
+        id: `full-${section.id}`,
+        sectionId: section.id,
+        kind: section.kind,
+        usage: usage({ input: 100 * (index + 1), cacheWrite: 0, cacheRead: 4000 + 100 * index }),
+        ...(section.id === 'H12' ? { outcome: { kind: 'schema', paths: ['items'] } as const } : {}),
+      }),
+    );
+    const expected = records
+      .filter((entry) => entry.sectionId !== 'H12')
+      .reverse()
+      .slice(0, 20);
+    const report = build(records, null, { inputs: many });
+    expect(expected.map((entry) => entry.sectionId).slice(0, 3)).toEqual(['L12', 'H11', 'L11']);
+    expect(report.shapes.firstImportSections).toBe(20);
+    expect(report.shapes.firstImport).toBeCloseTo(firstImportCost(usagesOf(expected), sonnetCost), 12);
+    expect(renderReport(report)).toContain('from 20 of 20 sections');
+  });
+
+  test('the full run gives its total and its uncached cost', () => {
+    const records = [...fullRecords(), record({ id: 'full-X', outcome: { kind: 'api', type: 'expired' }, usage: null })];
+    const uncached = usagesOf(records)
+      .map((value) => sonnetCost({ ...value, input: value.input + value.cacheWrite + value.cacheRead, cacheWrite: 0, cacheRead: 0 }))
+      .reduce((sum, value) => sum + value, 0);
+    const { cache } = build(records);
+    expect(cache.fullCost).toBeCloseTo(
+      records.reduce((sum, entry) => sum + entry.cost, 0),
+      12,
+    );
+    expect(cache.fullUncachedCost).toBeCloseTo(uncached, 12);
+    expect(cache.fullUncachedCost).not.toBeCloseTo(cache.fullCost, 6);
+    const text = renderReport(build(records));
+    expect(text).toContain(`Full run cost: ${cache.fullCost.toFixed(4)} USD. Without cache: ${cache.fullUncachedCost.toFixed(4)} USD.`);
+  });
+
+  test('a sweep group gives the mean judge score per criterion and the scored count', () => {
+    const judge = (judged: string, capitals: 1 | 2 | 3 | 4 | 5, extra = {}): CallRecord =>
+      record({
+        id: `judge-${judged}`,
+        run: 'judge',
+        model: MODELS.opus,
+        effort: 'medium',
+        judged,
+        outcome: { kind: 'scores', scores: { capitals: { reason: 'r', score: capitals }, ...extra } },
+      });
+    const records = [
+      record({ id: 'sweep-L01-opus-low', run: 'sweep', model: MODELS.opus, effort: 'low' }),
+      record({ id: 'sweep-L01b-opus-low', run: 'sweep', model: MODELS.opus, effort: 'low' }),
+      record({ id: 'sweep-L01c-opus-low', run: 'sweep', model: MODELS.opus, effort: 'low' }),
+      record({ id: 'sweep-L01-haiku-low', run: 'sweep', model: MODELS.haiku, effort: 'low' }),
+      judge('sweep-L01-opus-low', 4, { noPersonalContent: { reason: 'r', score: 5 } }),
+      judge('sweep-L01b-opus-low', 2),
+    ];
+    const groups = build(records).aggregates;
+    const opus = groups.find((group) => group.run === 'sweep' && group.model === MODELS.opus);
+    expect(opus?.judge).toEqual({ scored: 2, means: { capitals: 3, noPersonalContent: 5 } });
+    expect(groups.find((group) => group.run === 'sweep' && group.model === MODELS.haiku)?.judge).toEqual({ scored: 0, means: {} });
+    expect(groups.find((group) => group.run === 'judge')?.judge).toBeNull();
+    const text = renderReport(build(records));
+    expect(text).toContain(`| lesson | ${MODELS.opus} | low | 2 | 3.0 | - | - | - | - | 5.0 |`);
+  });
+
+  test('sweep and previous groups price a cold cache, full and batch keep the actual cost', () => {
+    const warm = usage({ cacheWrite: 0, cacheRead: 4000 });
+    const records = [
+      record({ id: 'sweep-L01-sonnet-low', run: 'sweep', effort: 'low', usage: warm }),
+      record({ id: 'previous-L01', run: 'previous', usage: warm }),
+      record({ id: 'full-L01', usage: warm, cost: 0.123 }),
+      record({ id: 'batch-L01', run: 'batch', usage: warm, cost: 0.045 }),
+    ];
+    const groups = build(records).aggregates;
+    const of = (run: string) => groups.find((group) => group.run === run);
+    expect(of('sweep')).toMatchObject({ meanCost: expect.closeTo(sonnetCost(cold(warm)), 12), coldCache: true });
+    expect(of('previous')).toMatchObject({ meanCost: expect.closeTo(sonnetCost(cold(warm)), 12), coldCache: true });
+    expect(of('full')).toMatchObject({ meanCost: 0.123, coldCache: false });
+    expect(of('batch')).toMatchObject({ meanCost: 0.045, coldCache: false });
+    const text = renderReport(build(records));
+    expect(text).toContain('| mean cost | mean cost (cold cache) |');
+    expect(text).toContain(`| batch | lesson | ${MODELS.sonnet} | high | 1 | 5000 | 3000 | 500 | 0.0450 USD | - |`);
+    expect(text).toContain(`| sweep | lesson | ${MODELS.sonnet} | low | 1 | 5000 | 3000 | 500 | - | ${sonnetCost(cold(warm)).toFixed(4)} USD |`);
+  });
+
+  test('the changed section mean and the inactive estimate name the Previous record count', () => {
+    const previous = [
+      record({ id: 'previous-L01', run: 'previous' }),
+      record({ id: 'previous-H01', run: 'previous', sectionId: 'H01', outcome: { kind: 'schema', paths: ['items'] } }),
+    ];
+    const report = build(previous);
+    expect(report.shapes).toMatchObject({ previousRecords: 1, previousPlanned: 2 });
+    const text = renderReport(report);
+    expect(text).toMatch(/One changed section on a cold cache at Sonnet prices: [\d.]+ USD, from 1 of 2 Previous lesson records\./);
+    expect(text).toContain('The estimate uses 1 of 2 Previous lesson records.');
+  });
+
+  test('the report lists the prompt versions and warns on more than one', () => {
+    const one = build(fullRecords());
+    expect(one.promptVersions).toEqual([1]);
+    expect(renderReport(one)).toContain('Prompt versions: 1.');
+    expect(renderReport(one)).not.toContain('Warning');
+    const mixed = build([...fullRecords(), record({ id: 'previous-L01', run: 'previous', promptVersion: 2 })]);
+    expect(mixed.promptVersions).toEqual([1, 2]);
+    expect(renderReport(mixed)).toContain('Prompt versions: 1, 2. Warning: the records come from more than one prompt version.');
+  });
+
+  test('a failure row gives its cause and the failures table lists it', () => {
+    const records = [
+      record({ id: 'full-L01', outcome: { kind: 'refusal', category: 'cyber' } }),
+      record({ id: 'full-L02', outcome: { kind: 'stopped', stopReason: 'pause_turn' } }),
+      record({ id: 'full-L03', outcome: { kind: 'schema', paths: ['items.0.id', 'title'] } }),
+      record({ id: 'full-L04', outcome: { kind: 'truncated', outputTokens: 16000, thinkingTokens: 9000 } }),
+      record({ id: 'full-L05', outcome: { kind: 'api', type: 'overloaded_error' }, usage: null }),
+      record({ id: 'full-L06', outcome: { kind: 'refusal', category: null } }),
+      record({ id: 'full-L07' }),
+    ];
+    const report = build(records);
+    expect(report.rows.map((row) => row.cause)).toEqual([
+      'category cyber',
+      'stop reason pause_turn',
+      'paths items.0.id, title',
+      'output 16000, thinking 9000',
+      'type overloaded_error',
+      'category -',
+      null,
+    ]);
+    const text = renderReport(report);
+    expect(text).toContain('| id | class | cause |');
+    expect(text).toContain('| full-L03 | schema | paths items.0.id, title |');
+    expect(text).toContain('| full-L04 | truncated | output 16000, thinking 9000 |');
+  });
+
+  test('the API errors are listed without their message', () => {
+    const errors: ErrorRecord[] = [
+      {
+        id: 'full-L01',
+        attempt: 1,
+        status: 400,
+        type: 'invalid_request_error',
+        message: 'SECRET MESSAGE',
+        reserved: false,
+        at: '2026-11-19T09:00:00.000Z',
+      },
+      {
+        id: 'full-L02',
+        attempt: 2,
+        status: null,
+        type: 'APIConnectionError',
+        message: 'SECRET MESSAGE',
+        reserved: true,
+        at: '2026-11-19T09:01:00.000Z',
+      },
+    ];
+    const report = build([], null, { errors });
+    expect(report.apiErrors).toEqual([
+      { id: 'full-L01', attempt: 1, status: 400, type: 'invalid_request_error', reserved: false },
+      { id: 'full-L02', attempt: 2, status: null, type: 'APIConnectionError', reserved: true },
+    ]);
+    const text = renderReport(report);
+    expect(text).toContain('| id | attempt | status | type | reserved |');
+    expect(text).toContain('| full-L01 | 1 | 400 | invalid_request_error | no |');
+    expect(text).toContain('| full-L02 | 2 | - | APIConnectionError | yes |');
+    expect(text).not.toContain('SECRET MESSAGE');
+    expect(JSON.stringify(report)).not.toContain('SECRET MESSAGE');
   });
 
   test('a failure class is counted and has no quality counts', () => {
@@ -188,7 +361,7 @@ describe('buildReport', () => {
   });
 
   test('the cache read total of the full run is flagged when it is zero', () => {
-    expect(build(fullRecords()).cache).toEqual({ fullRecords: 2, fullCacheRead: 4000, cacheReadZero: false });
+    expect(build(fullRecords()).cache).toMatchObject({ fullRecords: 2, fullCacheRead: 4000, cacheReadZero: false });
     const cold = [record({ id: 'full-L01', usage: usage({ cacheRead: 0 }) })];
     expect(build(cold).cache.cacheReadZero).toBe(true);
     expect(build([]).cache.cacheReadZero).toBe(false);
@@ -219,7 +392,6 @@ describe('buildReport', () => {
     expect(report.batch).toEqual({ cost: 0.4, runTimeMs: 120000, expired: ['L02'], cacheWriteTokens: 10, cacheReadTokens: 20 });
     expect(build([]).batch).toBeNull();
     expect(report.spend).toBe(0.5);
-    expect(report.promptVersion).toBe(1);
   });
 
   test('the inactive estimate uses the mean changed section cost and is null without a Previous lesson', () => {
@@ -246,6 +418,10 @@ describe('renderReport', () => {
       record({ id: 'previous-L01', run: 'previous' }),
       record({ id: 'sweep-L01-opus-low', run: 'sweep', model: MODELS.opus, effort: 'low' }),
       record({ id: 'full-X', outcome: { kind: 'truncated', outputTokens: 16000, thinkingTokens: null } }),
+      record({ id: 'full-R', outcome: { kind: 'refusal', category: 'cyber' } }),
+      record({ id: 'full-S', outcome: { kind: 'stopped', stopReason: 'pause_turn' } }),
+      record({ id: 'full-P', outcome: { kind: 'schema', paths: ['items.0.id'] } }),
+      record({ id: 'full-A', outcome: { kind: 'api', type: 'expired' }, usage: null }),
       record({
         id: 'judge-sweep-L01-opus-low',
         run: 'judge',
@@ -255,7 +431,12 @@ describe('renderReport', () => {
         outcome: { kind: 'scores', scores: { capitals: { reason: 'a reason', score: 3 } } },
       }),
     ];
-    return renderReport(build(records, { results: [], expired: [], runTimeMs: 60000, cost: 0.3, cacheWriteTokens: 1, cacheReadTokens: 2 }));
+    const errors: ErrorRecord[] = [
+      { id: 'full-L01', attempt: 1, status: 400, type: 'invalid_request_error', message: 'stub', reserved: false, at: '2026-11-19T09:00:00.000Z' },
+    ];
+    return renderReport(
+      build(records, { results: [], expired: [], runTimeMs: 60000, cost: 0.3, cacheWriteTokens: 1, cacheReadTokens: 2 }, { errors }),
+    );
   };
 
   test('the report holds no section text', () => {
@@ -278,5 +459,7 @@ describe('renderReport', () => {
     expect(text).toContain('| id | run |');
     expect(text).toContain('Opus judges Opus');
     expect(text).toContain('USD');
+    expect(text).toContain('The ADR 0005 estimate is 5000 input and 4000 output tokens a lesson section.');
+    expect(text).toContain('## API errors');
   });
 });

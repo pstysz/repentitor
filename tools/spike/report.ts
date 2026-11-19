@@ -7,9 +7,10 @@ import type { Inputs } from './load.ts';
 import { MODELS, type Run } from './plan.ts';
 import type { Prices } from './prices.ts';
 import { type Counts, compareWithLegacy, keptIds } from './quality.ts';
+import { codeFields } from './request.ts';
 import { costOf } from './run.ts';
-import { changedSectionCost, firstImportCost } from './shapes.ts';
-import type { CallRecord } from './store.ts';
+import { changedSectionCost, cold, firstImportCost } from './shapes.ts';
+import type { CallRecord, ErrorRecord } from './store.ts';
 
 type Kept = ReturnType<typeof keptIds>;
 type Estimate = { input: number; output: number; cost: number };
@@ -24,6 +25,7 @@ type Row = {
   tokens: TokenUsage | null;
   cost: number;
   failure: string | null;
+  cause: string | null;
   quality: { candidate: Counts; legacy: Counts } | null;
   kept: Kept | null;
   scores: Partial<Record<CriterionId, number>> | null;
@@ -39,21 +41,30 @@ type Group = {
   meanOutput: number;
   meanThinking: number | null;
   meanCost: number;
+  coldCache: boolean;
   estimate: Estimate | null;
+  judge: { scored: number; means: Partial<Record<CriterionId, number>> } | null;
 };
 
 type Inactive = ReturnType<typeof estimateInactive>;
 
 type Report = {
-  promptVersion: number;
+  promptVersions: number[];
   spend: number;
   rows: Row[];
   aggregates: Group[];
   largestOutput: { id: string; output: number; thinking: number | null } | null;
   codeFields: Record<string, number>;
   failures: Record<string, number>;
-  cache: { fullRecords: number; fullCacheRead: number; cacheReadZero: boolean };
-  shapes: { firstImport: number | null; changedSectionMean: number | null };
+  apiErrors: Pick<ErrorRecord, 'id' | 'attempt' | 'status' | 'type' | 'reserved'>[];
+  cache: { fullRecords: number; fullCacheRead: number; cacheReadZero: boolean; fullCost: number; fullUncachedCost: number };
+  shapes: {
+    firstImport: number | null;
+    firstImportSections: number;
+    changedSectionMean: number | null;
+    previousRecords: number;
+    previousPlanned: number;
+  };
   batch: Pick<BatchReport, 'cost' | 'runTimeMs' | 'expired' | 'cacheWriteTokens' | 'cacheReadTokens'> | null;
   inactive: Inactive | null;
   judgeBias: string;
@@ -63,9 +74,15 @@ const ADR_TOKENS = { input: 5000, output: 4000 };
 
 const ADR_COSTS: Record<string, number> = { [MODELS.haiku]: 0.003, [MODELS.sonnet]: 0.05, [MODELS.opus]: 0.1 };
 
+const FIRST_IMPORT_SECTIONS = 20;
+
+const COLD_CACHE_RUNS: readonly Run[] = ['sweep', 'previous'];
+
 const JUDGE_BIAS = 'Opus judges Opus outputs, so its scores of the Opus sweep outputs may be biased.';
 
-const mean = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0) / values.length;
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+const mean = (values: readonly number[]): number => sum(values) / values.length;
 
 const meanOrNull = (values: readonly number[]): number | null => (values.length === 0 ? null : mean(values));
 
@@ -73,6 +90,30 @@ const promptTokens = (usage: TokenUsage): number => usage.input + usage.cacheWri
 
 const failureOf = (record: CallRecord): string | null =>
   record.outcome.kind === 'lesson' || record.outcome.kind === 'scores' ? null : record.outcome.kind;
+
+const causeOf = ({ outcome }: CallRecord): string | null => {
+  switch (outcome.kind) {
+    case 'refusal':
+      return `category ${outcome.category ?? '-'}`;
+    case 'truncated':
+      return `output ${outcome.outputTokens}, thinking ${outcome.thinkingTokens ?? '-'}`;
+    case 'stopped':
+      return `stop reason ${outcome.stopReason ?? '-'}`;
+    case 'schema':
+      return `paths ${outcome.paths.join(', ')}`;
+    case 'api':
+      return `type ${outcome.type}`;
+    default:
+      return null;
+  }
+};
+
+const uncached = (usage: TokenUsage): TokenUsage => ({
+  ...usage,
+  input: usage.input + usage.cacheWrite + usage.cacheRead,
+  cacheWrite: 0,
+  cacheRead: 0,
+});
 
 const usagesOf = (records: readonly CallRecord[]): TokenUsage[] => records.flatMap(({ usage }) => (usage === null ? [] : [usage]));
 
@@ -111,13 +152,23 @@ const rowOf = (record: CallRecord, input: Inputs, scores: ReturnType<typeof scor
     tokens: record.usage,
     cost: record.cost,
     failure: failureOf(record),
+    cause: causeOf(record),
     quality: lesson === null ? null : compareWithLegacy(section.text, lesson.candidate, lesson.legacy),
     kept: lesson !== null && record.run === 'previous' ? keptIds(lesson.legacy, lesson.candidate) : null,
     scores: record.run === 'sweep' ? (scores.get(record.id) ?? null) : null,
   };
 };
 
-const aggregate = (records: readonly CallRecord[]): Group[] => {
+const judgeMeans = (given: readonly Partial<Record<CriterionId, number>>[]): NonNullable<Group['judge']> => {
+  const means: Partial<Record<CriterionId, number>> = {};
+  for (const id of CRITERIA) {
+    const found = meanOrNull(given.flatMap((scores) => scores[id] ?? []));
+    if (found !== null) means[id] = found;
+  }
+  return { scored: given.length, means };
+};
+
+const aggregate = (records: readonly CallRecord[], scores: ReturnType<typeof scoresOf>, prices: Prices): Group[] => {
   const groups = new Map<string, CallRecord[]>();
   for (const record of records) {
     if (record.usage === null) continue;
@@ -128,6 +179,7 @@ const aggregate = (records: readonly CallRecord[]): Group[] => {
     const [first] = members as [CallRecord];
     const usages = usagesOf(members);
     const cost = ADR_COSTS[first.model];
+    const coldCache = COLD_CACHE_RUNS.includes(first.run);
     return {
       run: first.run,
       kind: first.kind,
@@ -137,8 +189,10 @@ const aggregate = (records: readonly CallRecord[]): Group[] => {
       meanInput: mean(usages.map(promptTokens)),
       meanOutput: mean(usages.map(({ output }) => output)),
       meanThinking: meanOrNull(usages.flatMap(({ thinking }) => (thinking === null ? [] : [thinking]))),
-      meanCost: mean(members.map((member) => member.cost)),
+      meanCost: coldCache ? mean(usages.map((usage) => costOf(first.model, cold(usage), prices))) : mean(members.map((member) => member.cost)),
+      coldCache,
       estimate: first.run === 'judge' || cost === undefined ? null : { ...ADR_TOKENS, cost },
+      judge: first.run === 'sweep' ? judgeMeans(members.flatMap(({ id }) => scores.get(id) ?? [])) : null,
     };
   });
 };
@@ -158,28 +212,48 @@ export const buildReport = (input: {
   inputs: Inputs;
   prices: Prices;
   timeZone: string;
-  promptVersion: number;
   ledger: Ledger;
+  errors: ErrorRecord[];
+  previousPlanned: number;
 }): Report => {
   const { records, batch, inputs, prices } = input;
   const sonnet = (usage: TokenUsage): number => costOf(MODELS.sonnet, usage, prices);
   const scores = scoresOf(records);
-  const withLesson = (run: Run): TokenUsage[] => usagesOf(records.filter((record) => record.run === run && record.outcome.kind === 'lesson'));
-  const full = withLesson('full');
-  const changed = withLesson('previous').map((usage) => changedSectionCost(usage, sonnet));
+  const withLesson = (run: Run): CallRecord[] => records.filter((record) => record.run === run && record.outcome.kind === 'lesson');
+  const order = new Map(inputs.allSections.map((section, index) => [section.id, codeFields(inputs.allSections, index).order]));
+  const recent = usagesOf(
+    withLesson('full')
+      .sort((a, b) => (order.get(b.sectionId) ?? 0) - (order.get(a.sectionId) ?? 0))
+      .slice(0, FIRST_IMPORT_SECTIONS),
+  );
+  const changed = usagesOf(withLesson('previous')).map((usage) => changedSectionCost(usage, sonnet));
   const changedSectionMean = meanOrNull(changed);
   const fullRuns = records.filter((record) => record.run === 'full');
-  const fullCacheRead = usagesOf(fullRuns).reduce((total, usage) => total + usage.cacheRead, 0);
+  const fullUsages = usagesOf(fullRuns);
+  const fullCacheRead = sum(fullUsages.map((usage) => usage.cacheRead));
   return {
-    promptVersion: input.promptVersion,
+    promptVersions: [...new Set(records.map((record) => record.promptVersion))].sort((a, b) => a - b),
     spend: spent(input.ledger),
     rows: records.map((record) => rowOf(record, inputs, scores)),
-    aggregates: aggregate(records),
+    aggregates: aggregate(records, scores, prices),
     largestOutput: largest(records),
     codeFields: count(records.flatMap((record) => record.differed ?? [])),
     failures: count(records.flatMap((record) => failureOf(record) ?? [])),
-    cache: { fullRecords: fullRuns.length, fullCacheRead, cacheReadZero: fullRuns.length > 0 && fullCacheRead === 0 },
-    shapes: { firstImport: full.length === 0 ? null : firstImportCost(full, sonnet), changedSectionMean },
+    apiErrors: input.errors.map(({ id, attempt, status, type, reserved }) => ({ id, attempt, status, type, reserved })),
+    cache: {
+      fullRecords: fullRuns.length,
+      fullCacheRead,
+      cacheReadZero: fullRuns.length > 0 && fullCacheRead === 0,
+      fullCost: sum(fullRuns.map((record) => record.cost)),
+      fullUncachedCost: sum(fullRuns.flatMap((record) => (record.usage === null ? [] : [costOf(record.model, uncached(record.usage), prices)]))),
+    },
+    shapes: {
+      firstImport: recent.length === 0 ? null : firstImportCost(recent, sonnet),
+      firstImportSections: recent.length,
+      changedSectionMean,
+      previousRecords: changed.length,
+      previousPlanned: input.previousPlanned,
+    },
     batch:
       batch === null
         ? null
@@ -215,17 +289,21 @@ const keptText = (kept: Kept): string =>
 
 const entries = (record: Record<string, number>): [string, number][] => Object.entries(record);
 
+const versionsText = (versions: readonly number[]): string =>
+  `Prompt versions: ${versions.join(', ') || '-'}.${versions.length > 1 ? ' Warning: the records come from more than one prompt version.' : ''}`;
+
 export const renderReport = (report: Report): string => {
   const { shapes, cache, batch, inactive } = report;
+  const previousCount = `${shapes.previousRecords} of ${shapes.previousPlanned} Previous lesson records`;
   const lines: string[] = [
     '# Pipeline spike report',
     '',
-    `Prompt version: ${report.promptVersion}. Total spend: ${usd(report.spend)}.`,
+    `${versionsText(report.promptVersions)} Total spend: ${usd(report.spend)}.`,
     '',
     '## Calls',
     '',
     ...table(
-      ['id', 'run', 'section', 'kind', 'model', 'effort', 'input', 'output', 'thinking', 'cache write', 'cache read', 'cost', 'failure'],
+      ['id', 'run', 'section', 'kind', 'model', 'effort', 'input', 'output', 'thinking', 'cache write', 'cache read', 'cost', 'failure', 'cause'],
       report.rows.map((row) => [
         row.id,
         row.run,
@@ -240,6 +318,7 @@ export const renderReport = (report: Report): string => {
         row.tokens?.cacheRead ?? null,
         usd(row.cost),
         row.failure,
+        row.cause,
       ]),
     ),
     '## Quality',
@@ -264,10 +343,22 @@ export const renderReport = (report: Report): string => {
     '',
     '## Aggregates',
     '',
-    'Input holds every prompt token. The ADR 0005 estimate is 5000 input and 4000 output tokens a lesson section.',
+    `Input holds every prompt token. The ADR 0005 estimate is ${ADR_TOKENS.input} input and ${ADR_TOKENS.output} output tokens a lesson section.`,
     '',
     ...table(
-      ['run', 'kind', 'model', 'effort', 'calls', 'mean input', 'mean output', 'mean thinking', 'mean cost', 'ADR 0005 cost'],
+      [
+        'run',
+        'kind',
+        'model',
+        'effort',
+        'calls',
+        'mean input',
+        'mean output',
+        'mean thinking',
+        'mean cost',
+        'mean cost (cold cache)',
+        'ADR 0005 cost',
+      ],
       report.aggregates.map((group) => [
         group.run,
         group.kind,
@@ -277,9 +368,18 @@ export const renderReport = (report: Report): string => {
         cell(group.meanInput),
         cell(group.meanOutput),
         cell(group.meanThinking),
-        usd(group.meanCost),
+        group.coldCache ? null : usd(group.meanCost),
+        group.coldCache ? usd(group.meanCost) : null,
         usd(group.estimate?.cost ?? null),
       ]),
+    ),
+    '## Judge means',
+    '',
+    ...table(
+      ['kind', 'model', 'effort', 'scored', ...CRITERIA],
+      report.aggregates.flatMap(({ kind, model, effort, judge }) =>
+        judge === null ? [] : [[kind, model, effort, judge.scored, ...CRITERIA.map((id) => cell(judge.means[id] ?? null, 1))]],
+      ),
     ),
     '## Largest output',
     '',
@@ -293,15 +393,26 @@ export const renderReport = (report: Report): string => {
     '## Failures',
     '',
     ...table(['class', 'records'], entries(report.failures)),
+    ...table(
+      ['id', 'class', 'cause'],
+      report.rows.flatMap((row) => (row.failure === null ? [] : [[row.id, row.failure, row.cause]])),
+    ),
+    '## API errors',
+    '',
+    ...table(
+      ['id', 'attempt', 'status', 'type', 'reserved'],
+      report.apiErrors.map((error) => [error.id, error.attempt, error.status, error.type, error.reserved ? 'yes' : 'no']),
+    ),
     '## Cache',
     '',
+    `Full run cost: ${usd(cache.fullCost)}. Without cache: ${usd(cache.fullUncachedCost)}.`,
     `Full run cache read: ${cache.fullCacheRead} tokens over ${cache.fullRecords} records.`,
     ...(cache.cacheReadZero ? ['The cache read is 0, so the prefix is below the minimum of the model.'] : []),
     '',
     '## Production shapes',
     '',
-    `First import at Sonnet prices: ${usd(shapes.firstImport)}.`,
-    `One changed section on a cold cache at Sonnet prices: ${usd(shapes.changedSectionMean)}.`,
+    `First import at Sonnet prices: ${usd(shapes.firstImport)}, from ${shapes.firstImportSections} of ${FIRST_IMPORT_SECTIONS} sections.`,
+    `One changed section on a cold cache at Sonnet prices: ${usd(shapes.changedSectionMean)}, from ${previousCount}.`,
     '',
     '## Batch',
     '',
@@ -318,6 +429,7 @@ export const renderReport = (report: Report): string => {
     ...(inactive === null
       ? ['No Previous lesson, so no estimate.']
       : [
+          `The estimate uses ${previousCount}.`,
           `Longest gap: ${inactive.longestGap} days. Proposed inactive days: ${inactive.inactiveDays}.`,
           `Saving per paused learner and month: ${usd(inactive.savingPerLearner)}.`,
           '',

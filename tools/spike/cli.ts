@@ -4,9 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { APIError } from '@anthropic-ai/sdk';
 import type { Lesson } from '@repentitor/core/lesson/schema';
-import type { BatchesApi, BatchReport } from './batch.ts';
+import { type BatchesApi, type BatchReport, batchEntryId } from './batch.ts';
 import { collectPlanned, listBatches, submitPlanned } from './batch-run.ts';
-import { countPromptTokens, createSdk, type MessagesApi, readKey } from './client.ts';
+import { buildParams, countPromptTokens, createSdk, type MessagesApi, readKey } from './client.ts';
 import { maxCost } from './cost.ts';
 import { readLedger, spent } from './ledger.ts';
 import { checkSections, type Inputs, loadInputs } from './load.ts';
@@ -14,7 +14,7 @@ import { type PlannedCall, planBatch, planFull, planJudge, planPrevious, planSwe
 import { type Prices, readPrices } from './prices.ts';
 import { buildReport, renderReport } from './report.ts';
 import { priceOf, runCalls } from './run.ts';
-import { type CallRecord, readRecords } from './store.ts';
+import { type CallRecord, ledgerPath, readErrors, readRecords } from './store.ts';
 
 export type Deps = { api?: MessagesApi; batches?: BatchesApi; log: (line: string) => void; now?: () => Date };
 
@@ -32,7 +32,6 @@ type Context = {
 const USAGE =
   'usage: node tools/spike/cli.ts <check|probe|project|full|sweep|previous|judge|batch-submit|batch-collect|batch-list|report> --dir <path> [--key-file <path>] [--time-zone <IANA zone>] [--ceiling <USD>] [--batch-id <id>]';
 
-const MAX_OUTPUT = 16000;
 const MAX_CEILING = 20;
 const POLL_MS = 60_000;
 const RUNS: readonly Run[] = ['full', 'batch', 'sweep', 'previous', 'judge'];
@@ -42,13 +41,17 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 
 const usd = (value: number): string => `${value.toFixed(4)} USD`;
 
-const execute = async (context: Context, calls: PlannedCall[]): Promise<number> => {
+const maxOutput = (call: PlannedCall): number => buildParams(call.call).max_tokens;
+
+const execute = async (context: Context, plan: (inputs: Inputs) => PlannedCall[]): Promise<number> => {
+  const inputs = loadInputs(context.dir);
   const { done, skipped, stopped } = await runCalls({
     dir: context.dir,
-    calls,
+    calls: plan(inputs),
     api: context.api(),
     prices: readPrices(),
     ceiling: context.ceiling,
+    promptVersion: inputs.prompt.version,
     log: context.log,
   });
   context.log(`done ${done}, skipped ${skipped}, stopped ${stopped.length}`);
@@ -87,7 +90,7 @@ const printProjection = (input: {
   prices: Prices;
   counted: { call: PlannedCall; prompt: number }[];
   stored: Map<string, number>;
-  output: (model: string) => number;
+  output: (call: PlannedCall) => number;
   estimateLabel: string;
   ledgerSpent: number;
 }): void => {
@@ -95,8 +98,8 @@ const printProjection = (input: {
   const price = (item: { call: PlannedCall; prompt: number }, output: number): number =>
     input.stored.get(item.call.id) ??
     maxCost(priceOf(item.call.model, prices), item.prompt, output, item.call.run === 'batch' ? prices.batchFactor : 1);
-  const bound = (item: { call: PlannedCall; prompt: number }): number => price(item, MAX_OUTPUT);
-  const estimate = (item: { call: PlannedCall; prompt: number }): number => price(item, input.output(item.call.model));
+  const bound = (item: { call: PlannedCall; prompt: number }): number => price(item, maxOutput(item.call));
+  const estimate = (item: { call: PlannedCall; prompt: number }): number => price(item, input.output(item.call));
   for (const run of RUNS) {
     const items = counted.filter((item) => item.call.run === run);
     log(`${run.padEnd(9)}bound: ${usd(sum(items.map(bound)))}, ${input.estimateLabel}: ${usd(sum(items.map(estimate)))}`);
@@ -115,7 +118,15 @@ const probe = async (context: Context): Promise<number> => {
   const calls = planSweep(inputs, date).filter((call) => call.sectionId === shortest.id && call.effort === 'low');
   let stopped: string[];
   try {
-    ({ stopped } = await runCalls({ dir, calls, api: context.api(), prices: readPrices(), ceiling: context.ceiling, log }));
+    ({ stopped } = await runCalls({
+      dir,
+      calls,
+      api: context.api(),
+      prices: readPrices(),
+      ceiling: context.ceiling,
+      promptVersion: inputs.prompt.version,
+      log,
+    }));
   } catch (error) {
     const cause = (error as Error).cause;
     if (cause instanceof APIError && cause.status === 400) {
@@ -136,9 +147,9 @@ const probe = async (context: Context): Promise<number> => {
     prices,
     counted,
     stored: new Map(),
-    output: (model) => outputs.get(model) ?? MAX_OUTPUT,
+    output: (call) => outputs.get(call.model) ?? maxOutput(call),
     estimateLabel: 'estimate (floor: low effort, shortest lesson)',
-    ledgerSpent: spent(readLedger(join(dir, 'ledger.json'))),
+    ledgerSpent: spent(readLedger(ledgerPath(dir))),
   });
   log('Run project after full for a projection from measured outputs.');
   return 0;
@@ -154,29 +165,31 @@ const project = async (context: Context): Promise<number> => {
   const costs = new Map(records.map((record) => [record.id, record.cost]));
   const stored = new Map(
     counted.flatMap(({ call }) => {
-      const found = costs.get(call.run === 'batch' ? `batch-${call.id}` : call.id);
+      const found = costs.get(call.run === 'batch' ? batchEntryId(call.id) : call.id);
       return found === undefined ? [] : [[call.id, found] as const];
     }),
   );
   const outputs = records.flatMap((record) => (record.usage === null ? [] : [{ model: record.model, output: record.usage.output }]));
-  const output = (model: string): number => {
-    const same = outputs.filter((item) => item.model === model).map((item) => item.output);
-    return same.length === 0 ? MAX_OUTPUT : sum(same) / same.length;
+  const output = (call: PlannedCall): number => {
+    const same = outputs.filter((item) => item.model === call.model).map((item) => item.output);
+    return same.length === 0 ? maxOutput(call) : sum(same) / same.length;
   };
-  printProjection({ log, prices, counted, stored, output, estimateLabel: 'estimate', ledgerSpent: spent(readLedger(join(dir, 'ledger.json'))) });
+  printProjection({ log, prices, counted, stored, output, estimateLabel: 'estimate', ledgerSpent: spent(readLedger(ledgerPath(dir))) });
   return 0;
 };
 
 const check = (context: Context): number => {
   const inputs = loadInputs(context.dir);
   const result = checkSections(inputs);
-  context.log(result.ok ? 'ok' : 'not ok');
+  const ok = result.ok && inputs.legacyFailures.length === 0;
+  context.log(ok ? 'ok' : 'not ok');
   context.log(`sections: ${inputs.sections.length}`);
   context.log(`skipped: ${inputs.skipped.join(', ') || '-'}`);
   context.log(`missing: ${result.missing.join(', ') || '-'}`);
   context.log(`extra: ${result.extra.join(', ') || '-'}`);
   context.log(`duplicates: ${result.duplicates.join(', ') || '-'}`);
-  return result.ok ? 0 : 1;
+  context.log(`legacy failures: ${inputs.legacyFailures.join(', ') || '-'}`);
+  return ok ? 0 : 1;
 };
 
 const submit = async (context: Context): Promise<number> => {
@@ -193,12 +206,14 @@ const submit = async (context: Context): Promise<number> => {
 };
 
 const collect = async (context: Context): Promise<number> => {
+  const inputs = loadInputs(context.dir);
   const report = await collectPlanned({
     dir: context.dir,
-    calls: planBatch(loadInputs(context.dir), context.date),
+    calls: planBatch(inputs, context.date),
     batches: context.batches(),
     prices: readPrices(),
     ...(context.batchId === undefined ? {} : { batchId: context.batchId }),
+    promptVersion: inputs.prompt.version,
     wait: () => new Promise((resolve) => setTimeout(resolve, POLL_MS)),
     log: context.log,
   });
@@ -222,8 +237,9 @@ const report = (context: Context): number => {
     inputs,
     prices: readPrices(),
     timeZone,
-    promptVersion: inputs.prompt.version,
-    ledger: readLedger(join(dir, 'ledger.json')),
+    ledger: readLedger(ledgerPath(dir)),
+    errors: readErrors(dir),
+    previousPlanned: planPrevious(inputs, context.date).length,
   });
   writeFileSync(join(dir, 'report.md'), renderReport(built));
   writeFileSync(join(dir, 'report.json'), `${JSON.stringify(built, null, 2)}\n`);
@@ -235,10 +251,10 @@ const commands: Record<string, (context: Context) => number | Promise<number>> =
   check,
   probe,
   project,
-  full: (context) => execute(context, planFull(loadInputs(context.dir), context.date)),
-  sweep: (context) => execute(context, planSweep(loadInputs(context.dir), context.date)),
-  previous: (context) => execute(context, planPrevious(loadInputs(context.dir), context.date)),
-  judge: (context) => execute(context, planJudge(loadInputs(context.dir), sweepLessons(readRecords(context.dir)))),
+  full: (context) => execute(context, (inputs) => planFull(inputs, context.date)),
+  sweep: (context) => execute(context, (inputs) => planSweep(inputs, context.date)),
+  previous: (context) => execute(context, (inputs) => planPrevious(inputs, context.date)),
+  judge: (context) => execute(context, (inputs) => planJudge(inputs, sweepLessons(readRecords(context.dir)))),
   'batch-submit': submit,
   'batch-collect': collect,
   'batch-list': list,

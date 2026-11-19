@@ -8,7 +8,7 @@ import lessonSeed from '../../seed/L01.json' with { type: 'json' };
 import type { BatchesApi } from './batch.ts';
 import { collectPlanned, listBatches, submitPlanned } from './batch-run.ts';
 import type { MessagesApi } from './client.ts';
-import { readLedger } from './ledger.ts';
+import { readLedger, writeLedger } from './ledger.ts';
 import { MODELS, type PlannedCall } from './plan.ts';
 import { readPrices } from './prices.ts';
 import { rawPath, readRecords, recordPath } from './store.ts';
@@ -98,7 +98,8 @@ const submit = (dir: string, patch: { ceiling?: number; messages?: MessagesApi; 
 
 const batchFile = (dir: string): string => join(dir, 'batch.json');
 
-const collect = (dir: string, batches: BatchesApi) => collectPlanned({ dir, calls, batches, prices, wait: async () => {}, log: () => {} });
+const collect = (dir: string, batches: BatchesApi) =>
+  collectPlanned({ dir, calls, batches, prices, promptVersion: 1, wait: async () => {}, log: () => {} });
 
 describe('submitPlanned', () => {
   test('submit writes the batch id after create', async () => {
@@ -204,6 +205,7 @@ describe('collectPlanned', () => {
         kind: 'lesson',
         model: MODELS.sonnet,
         effort: 'high',
+        promptVersion: 1,
         usage: { input: 1000, output: 2000, cacheWrite: 3000, cacheRead: 4000, thinking: 700 },
         cost: expect.closeTo(SONNET_BATCH_COST, 12),
         outcome: { kind: 'lesson', lesson: lessonSchema.parse({ ...lessonSeed, title: 'Lesson One' }) },
@@ -241,10 +243,28 @@ describe('collectPlanned', () => {
       kind: 'lesson',
       model: MODELS.sonnet,
       effort: 'high',
+      promptVersion: 1,
       usage: null,
       cost: 0,
       outcome: { kind: 'api', type: 'expired' },
     });
+  });
+
+  test('a ledger entry written during the batch wait survives collect', async () => {
+    const { dir, batches } = await submitted([succeeded('L01'), succeeded('L02')]);
+    vi.mocked(batches.retrieve).mockResolvedValueOnce({
+      id: 'msgbatch_1',
+      processing_status: 'in_progress',
+      created_at: CREATED,
+      ended_at: null,
+    } as unknown as Anthropic.Messages.MessageBatch);
+    const other = { id: 'full-L01@1', model: MODELS.sonnet, batch: false, reserved: 0.2, actual: 0.1 };
+    const wait = async (): Promise<void> => writeLedger(join(dir, 'ledger.json'), [...readLedger(join(dir, 'ledger.json')), other]);
+    await collectPlanned({ dir, calls, batches, prices, promptVersion: 1, wait, log: () => {} });
+    const ledger = readLedger(join(dir, 'ledger.json'));
+    expect(ledger.map(({ id }) => id)).toEqual(['batch-L01', 'batch-L02', 'full-L01@1']);
+    expect(ledger.find(({ id }) => id === 'full-L01@1')).toEqual(other);
+    expect(ledger.every(({ actual }) => actual !== undefined)).toBe(true);
   });
 
   test('collect throws when no batch was submitted', async () => {
@@ -253,7 +273,7 @@ describe('collectPlanned', () => {
 
   test('collect throws for a result without a planned call before it saves the ledger', async () => {
     const { dir, batches } = await submitted([succeeded('L01'), succeeded('L02')]);
-    const run = collectPlanned({ dir, calls: [planned('L01')], batches, prices, wait: async () => {}, log: () => {} });
+    const run = collectPlanned({ dir, calls: [planned('L01')], batches, prices, promptVersion: 1, wait: async () => {}, log: () => {} });
     await expect(run).rejects.toThrow('L02');
     expect(readLedger(join(dir, 'ledger.json')).filter(({ actual }) => actual !== undefined)).toEqual([]);
     expect(readRecords(dir)).toEqual([]);
@@ -279,9 +299,26 @@ describe('collectPlanned', () => {
   test('collect with an explicit batch id works without batch.json', async () => {
     const { dir, batches } = await submitted([succeeded('L01'), succeeded('L02')]);
     unlinkSync(batchFile(dir));
-    const report = await collectPlanned({ dir, calls, batches, prices, batchId: 'msgbatch_1', wait: async () => {}, log: () => {} });
+    const report = await collectPlanned({
+      dir,
+      calls,
+      batches,
+      prices,
+      batchId: 'msgbatch_1',
+      promptVersion: 1,
+      wait: async () => {},
+      log: () => {},
+    });
     expect(report.results).toHaveLength(2);
     expect(JSON.parse(readFileSync(batchFile(dir), 'utf8'))).toEqual({ batchId: 'msgbatch_1', submittedAt: CREATED });
+  });
+
+  test('collect with a batch id whose results are not in the plan writes no batch.json', async () => {
+    const dir = tempDir();
+    const { batches } = stubBatches([succeeded('X01')]);
+    const run = collectPlanned({ dir, calls, batches, prices, batchId: 'msgbatch_9', promptVersion: 1, wait: async () => {}, log: () => {} });
+    await expect(run).rejects.toThrow('X01');
+    expect(existsSync(batchFile(dir))).toBe(false);
   });
 });
 

@@ -20,7 +20,6 @@ export type PlannedCall = {
   effort: (typeof EFFORTS)[number];
   call: ModelCall;
   fields?: CodeFields;
-  previous?: Lesson;
   judged?: string;
 };
 
@@ -64,7 +63,6 @@ const lessonCall = (
     format: { type: 'json_schema', schema: lessonJsonSchema },
   },
   fields: codeFields(inputs.allSections, inputs.allSections.indexOf(section)),
-  ...(previous === undefined ? {} : { previous }),
 });
 
 export const planFull = (inputs: Inputs, date: string): PlannedCall[] =>

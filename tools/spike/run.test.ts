@@ -10,7 +10,7 @@ import { type Ledger, readLedger, writeLedger } from './ledger.ts';
 import { MODELS, type PlannedCall } from './plan.ts';
 import { readPrices } from './prices.ts';
 import { costOf, priceOf, runCalls } from './run.ts';
-import { rawPath, readRaw, readRecords, recordPath, writeRaw } from './store.ts';
+import { rawPath, readErrors, readRaw, readRecords, recordPath, writeRaw } from './store.ts';
 
 const prices = readPrices();
 
@@ -57,7 +57,8 @@ const tempDir = (): string => mkdtempSync(join(tmpdir(), 'run-'));
 
 const ledgerOf = (dir: string): Ledger => readLedger(join(dir, 'ledger.json'));
 
-const run = (dir: string, api: MessagesApi, calls: PlannedCall[], ceiling = 20) => runCalls({ dir, calls, api, prices, ceiling, log: () => {} });
+const run = (dir: string, api: MessagesApi, calls: PlannedCall[], ceiling = 20) =>
+  runCalls({ dir, calls, api, prices, ceiling, promptVersion: 1, log: () => {} });
 
 const apiError = (status: number, type: string): APIError =>
   APIError.generate(status, { type: 'error', error: { type, message: 'stub error' } }, undefined, new Headers());
@@ -98,6 +99,7 @@ describe('runCalls', () => {
         kind: 'lesson',
         model: MODELS.sonnet,
         effort: 'high',
+        promptVersion: 1,
         usage: { input: 1000, output: 2000, cacheWrite: 3000, cacheRead: 4000, thinking: 700 },
         cost: expect.closeTo(SONNET_COST, 12),
         outcome: { kind: 'lesson', lesson: lessonSchema.parse({ ...lessonSeed, title: 'Lesson One' }) },
@@ -168,7 +170,7 @@ describe('runCalls', () => {
     expect(ledgerOf(overloaded)[0]?.actual).toBe(0);
     const server = tempDir();
     await expect(run(server, stub(async () => Promise.reject(apiError(500, 'api_error'))).api, [planned('x')])).rejects.toThrow(
-      'the call "x" stays reserved. Check the console usage before you release it by hand',
+      'the call "x" stays reserved (HTTP 500 api_error: stub error). To release it, check the console usage, then set "actual" on the entry "x@1"',
     );
     expect(ledgerOf(server)[0]?.actual).toBeUndefined();
   });
@@ -178,7 +180,7 @@ describe('runCalls', () => {
       const dir = tempDir();
       const { api } = stub(async () => Promise.reject(apiError(status, 'timeout_error')));
       await expect(run(dir, api, [planned('full-L01')])).rejects.toThrow(
-        'the call "full-L01" stays reserved. Check the console usage before you release it by hand',
+        `the call "full-L01" stays reserved (HTTP ${status} timeout_error: stub error)`,
       );
       expect(ledgerOf(dir)).toEqual([{ id: 'full-L01@1', model: MODELS.sonnet, batch: false, reserved: expect.any(Number) }]);
     }
@@ -192,12 +194,42 @@ describe('runCalls', () => {
     expect(ledgerOf(dir).map((entry) => entry.id)).toEqual(['batch-L01', 'full-L01x', 'full-L01@1']);
   });
 
-  test('a connection error keeps the reservation and throws with the id', async () => {
+  test('a 400 error is appended to errors.jsonl with its status and message', async () => {
+    const dir = tempDir();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-19T10:00:00+01:00'));
+    const { api } = stub(async () => Promise.reject(apiError(400, 'invalid_request_error')));
+    await expect(run(dir, api, [planned('full-L01')])).rejects.toThrow('the call "full-L01" failed (HTTP 400 invalid_request_error: stub error)');
+    vi.useRealTimers();
+    expect(readErrors(dir)).toEqual([
+      {
+        id: 'full-L01',
+        attempt: 1,
+        status: 400,
+        type: 'invalid_request_error',
+        message: 'stub error',
+        reserved: false,
+        at: '2026-11-19T09:00:00.000Z',
+      },
+    ]);
+  });
+
+  test('a connection error is appended with reserved true', async () => {
     const dir = tempDir();
     const { api } = stub(async () => Promise.reject(new APIConnectionError({ message: 'Connection error.' })));
     await expect(run(dir, api, [planned('full-L01')])).rejects.toThrow(
-      'the call "full-L01" stays reserved. Check the console usage before you release it by hand',
+      `the call "full-L01" stays reserved (HTTP none APIConnectionError: Connection error.). To release it, check the console usage, then set "actual" on the entry "full-L01@1" in ${join(dir, 'ledger.json')} to the cost the console shows, or to 0`,
     );
+    expect(readErrors(dir)).toEqual([
+      expect.objectContaining({ id: 'full-L01', attempt: 1, status: null, type: 'APIConnectionError', message: 'Connection error.', reserved: true }),
+    ]);
+    expect(Object.keys(readErrors(dir)[0] ?? {}).sort()).toEqual(['at', 'attempt', 'id', 'message', 'reserved', 'status', 'type']);
+  });
+
+  test('a connection error keeps the reservation and throws with the id', async () => {
+    const dir = tempDir();
+    const { api } = stub(async () => Promise.reject(new APIConnectionError({ message: 'Connection error.' })));
+    await expect(run(dir, api, [planned('full-L01')])).rejects.toThrow('the call "full-L01" stays reserved (HTTP none APIConnectionError');
     expect(ledgerOf(dir)).toEqual([{ id: 'full-L01@1', model: MODELS.sonnet, batch: false, reserved: expect.any(Number) }]);
     expect(readRaw(dir, 'full-L01')).toBeNull();
     expect(readRecords(dir)).toEqual([]);
@@ -212,8 +244,9 @@ describe('runCalls', () => {
     ]);
     const { api, create, countTokens } = stub();
     await expect(run(dir, api, [planned('full-L01')])).rejects.toThrow(
-      'the call "full-L01" stays reserved. Check the console usage before you release it by hand',
+      `the call "full-L01" stays reserved. To release it, check the console usage, then set "actual" on the entry "full-L01@2" in ${join(dir, 'ledger.json')}`,
     );
+    expect(readErrors(dir)).toEqual([]);
     expect(create).not.toHaveBeenCalled();
     expect(countTokens).not.toHaveBeenCalled();
   });

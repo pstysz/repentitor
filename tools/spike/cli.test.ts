@@ -9,6 +9,7 @@ import type { BatchesApi } from './batch.ts';
 import { main } from './cli.ts';
 import type { MessagesApi } from './client.ts';
 import { readLedger } from './ledger.ts';
+import { loadInputs } from './load.ts';
 import { MODELS } from './plan.ts';
 import { readRecords, writeRecord } from './store.ts';
 
@@ -76,6 +77,17 @@ describe('main', () => {
     expect(out).toContain('L99');
   });
 
+  test('check exits 1 and names a backup lesson that fails the schema', async () => {
+    const dir = seedDir();
+    const backup = seed('legacy-export.json') as { lessons: { id: string }[] };
+    const [first, ...rest] = backup.lessons;
+    writeFileSync(join(dir, 'backup.json'), JSON.stringify({ ...backup, lessons: [{ ...first, items: 'broken' }, ...rest] }));
+    const { code, out } = await run(['check', '--dir', dir]);
+    expect(code).toBe(1);
+    expect(out).toContain('legacy failures: L01');
+    expect(out).toContain('missing: -');
+  });
+
   test('a paid command without --key-file exits 1 before any call', async () => {
     const { api, create, countTokens } = stub();
     const { code, out } = await run(['full', '--dir', seedDir()], { api });
@@ -130,6 +142,31 @@ describe('main', () => {
     ).toEqual(['full-H01', 'full-L01']);
   });
 
+  test('full and batch-collect fill the prompt version of the lesson prompt', async () => {
+    const dir = seedDir();
+    const { api } = stub();
+    await run(['full', '--dir', dir, ...KEY], { api });
+    const items = ['L01', 'H01'].map((custom_id) => ({ custom_id, result: { type: 'succeeded', message: message() } }));
+    const batches = {
+      ...stubBatches().batches,
+      retrieve: vi.fn(async () => ({ id: 'msgbatch_1', processing_status: 'ended', created_at: NOW().toISOString(), ended_at: NOW().toISOString() })),
+      results: vi.fn(async () =>
+        (async function* () {
+          yield* items;
+        })(),
+      ),
+    } as unknown as BatchesApi;
+    expect((await run(['batch-submit', '--dir', dir, ...KEY], { api, batches })).code).toBe(0);
+    expect((await run(['batch-collect', '--dir', dir, ...KEY], { api, batches })).code).toBe(0);
+    const { version } = loadInputs(dir).prompt;
+    expect(readRecords(dir).map(({ id, promptVersion }) => [id, promptVersion])).toEqual([
+      ['batch-H01', version],
+      ['batch-L01', version],
+      ['full-H01', version],
+      ['full-L01', version],
+    ]);
+  });
+
   test('full exits 2 when the ceiling stops the run', async () => {
     const dir = seedDir();
     const { api, create } = stub();
@@ -171,6 +208,7 @@ describe('main', () => {
       kind: 'lesson',
       model: MODELS.haiku,
       effort: 'low',
+      promptVersion: 1,
       usage: null,
       cost: 0,
       outcome: { kind: 'lesson', lesson: { ...lessonSeed, title: 'Lesson One' } as never },
@@ -276,9 +314,16 @@ describe('main', () => {
     const dir = seedDir();
     const { api } = stub();
     await run(['full', '--dir', dir, ...KEY], { api });
+    const failing = stub(async () => {
+      throw new APIError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'bad' } }, undefined, new Headers());
+    });
+    expect((await run(['previous', '--dir', dir, ...KEY], { api: failing.api })).code).toBe(1);
     const { code } = await run(['report', '--dir', dir, '--time-zone', 'Europe/Berlin']);
     expect(code).toBe(0);
-    expect(readFileSync(join(dir, 'report.md'), 'utf8')).toContain('# Pipeline spike report');
+    const text = readFileSync(join(dir, 'report.md'), 'utf8');
+    expect(text).toContain('# Pipeline spike report');
+    expect(text).toMatch(/\| previous-\w+ \| 1 \| 400 \| invalid_request_error \| no \|/);
+    expect(text).toContain('from 0 of 2 Previous lesson records');
     expect(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))).toHaveProperty('rows');
   });
 

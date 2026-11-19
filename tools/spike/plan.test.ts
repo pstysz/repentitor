@@ -111,7 +111,6 @@ describe('plans', () => {
     expect(previous.length).toBeGreaterThan(0);
     for (const planned of previous) {
       expect(userTexts(planned)).toContain(`Previous JSON:\n${JSON.stringify(inputs.legacy.get(planned.sectionId))}`);
-      expect(planned.previous).toEqual(inputs.legacy.get(planned.sectionId));
     }
   });
 

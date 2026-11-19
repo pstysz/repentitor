@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type BatchesApi, type BatchReport, buildReport, collectBatch, readResult, submitBatch } from './batch.ts';
+import { type BatchesApi, type BatchReport, batchEntryId, buildReport, collectBatch, readResult, submitBatch } from './batch.ts';
 import type { MessagesApi, TokenUsage } from './client.ts';
 import { maxCost } from './cost.ts';
 import { type Ledger, readLedger, writeLedger } from './ledger.ts';
@@ -8,15 +8,11 @@ import type { PlannedCall } from './plan.ts';
 import type { Prices } from './prices.ts';
 import { applyCodeFields } from './request.ts';
 import { costOf, priceOf } from './run.ts';
-import { type CallRecord, readBatchRaw, writeRaw, writeRecord } from './store.ts';
+import { type CallRecord, ledgerPath, readBatchRaw, writeRaw, writeRecord } from './store.ts';
 
 type Submitted = { batchId: string; submittedAt: string };
 
 const batchPath = (dir: string): string => join(dir, 'batch.json');
-
-const ledgerPath = (dir: string): string => join(dir, 'ledger.json');
-
-const storeId = (id: string): string => `batch-${id}`;
 
 const writeJson = (path: string, value: unknown): void => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 
@@ -96,7 +92,7 @@ const rebuildReport = async (input: {
   const results: BatchReport['results'] = [];
   const expired: string[] = [];
   for (const planned of input.calls) {
-    const result = readBatchRaw(input.dir, storeId(planned.id));
+    const result = readBatchRaw(input.dir, batchEntryId(planned.id));
     if (result === null) throw new Error(`the raw result of "${planned.id}" is missing`);
     results.push({ id: planned.id, ...readResult(result, planned.model, input.cost) });
     if (result.type === 'expired') expired.push(planned.id);
@@ -105,7 +101,7 @@ const rebuildReport = async (input: {
 };
 
 const isSettled = (ledger: Ledger, calls: PlannedCall[]): boolean =>
-  calls.every(({ id }) => ledger.find((entry) => entry.id === storeId(id))?.actual !== undefined);
+  calls.every(({ id }) => ledger.find((entry) => entry.id === batchEntryId(id))?.actual !== undefined);
 
 export const collectPlanned = async (input: {
   dir: string;
@@ -113,46 +109,48 @@ export const collectPlanned = async (input: {
   batches: BatchesApi;
   prices: Prices;
   batchId?: string;
+  promptVersion: number;
   wait: () => Promise<void>;
   log: (line: string) => void;
 }): Promise<BatchReport> => {
   const { dir, calls, batches, prices, log } = input;
   let batchId = input.batchId;
+  let given: Submitted | null = null;
   if (batchId === undefined) {
     const submitted = readSubmitted(dir);
     if (submitted === null) throw new Error(`no batch is submitted, ${batchPath(dir)} is missing`);
     batchId = submitted.batchId;
   } else {
-    const { created_at } = await batches.retrieve(batchId);
-    writeJson(batchPath(dir), { batchId, submittedAt: created_at } satisfies Submitted);
+    given = { batchId, submittedAt: (await batches.retrieve(batchId)).created_at };
   }
   const cost = (model: string, usage: TokenUsage): number => costOf(model, usage, prices, true);
-  const ledger = readLedger(ledgerPath(dir));
-  const report = isSettled(ledger, calls)
+  const report = isSettled(readLedger(ledgerPath(dir)), calls)
     ? await rebuildReport({ dir, calls, batches, batchId, cost })
     : (
         await collectBatch({
           batches,
           batchId,
-          ledger,
+          load: () => readLedger(ledgerPath(dir)),
           cost,
           wait: input.wait,
           save: (settled) => writeLedger(ledgerPath(dir), settled),
           saveRaw: (customId, result) => {
             if (!calls.some(({ id }) => id === customId)) throw new Error(`the plan holds no call "${customId}"`);
-            writeRaw(dir, storeId(customId), result);
+            writeRaw(dir, batchEntryId(customId), result);
           },
         })
       ).report;
+  if (given !== null) writeJson(batchPath(dir), given);
   for (const { id, outcome, usage, cost } of report.results) {
     const planned = calls.find((call) => call.id === id) as PlannedCall;
     const record: CallRecord = {
-      id: storeId(id),
+      id: batchEntryId(id),
       run: 'batch',
       sectionId: planned.sectionId,
       kind: planned.kind,
       model: planned.model,
       effort: planned.effort,
+      promptVersion: input.promptVersion,
       usage,
       cost,
       outcome,

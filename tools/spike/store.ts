@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { TokenUsage } from './client.ts';
@@ -13,6 +13,7 @@ export type CallRecord = {
   kind: 'lesson' | 'homework';
   model: string;
   effort: string;
+  promptVersion: number;
   usage: TokenUsage | null;
   cost: number;
   outcome: Outcome | JudgeOutcome;
@@ -20,7 +21,21 @@ export type CallRecord = {
   judged?: string;
 };
 
+export type ErrorRecord = {
+  id: string;
+  attempt: number;
+  status: number | null;
+  type: string;
+  message: string;
+  reserved: boolean;
+  at: string;
+};
+
 const RAW = '.raw.json';
+
+export const ledgerPath = (dir: string): string => join(dir, 'ledger.json');
+
+const errorsPath = (dir: string): string => join(dir, 'errors.jsonl');
 
 const callsDir = (dir: string): string => join(dir, 'calls');
 
@@ -38,13 +53,18 @@ const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).co
 export const writeRaw = (dir: string, id: string, raw: Anthropic.Message | Anthropic.Messages.MessageBatchResult): void =>
   writeJson(rawPath(dir, id), raw);
 
-const readJson = <T>(path: string): T | null => {
+const readText = (path: string): string | null => {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as T;
+    return readFileSync(path, 'utf8');
   } catch (error) {
     if (missing(error)) return null;
     throw error;
   }
+};
+
+const readJson = <T>(path: string): T | null => {
+  const text = readText(path);
+  return text === null ? null : (JSON.parse(text) as T);
 };
 
 export const readRaw = (dir: string, id: string): Anthropic.Message | null => readJson(rawPath(dir, id));
@@ -63,5 +83,14 @@ export const readRecords = (dir: string): CallRecord[] => {
   }
   return names
     .filter((name) => name.endsWith('.json') && !name.endsWith(RAW))
-    .map((name) => JSON.parse(readFileSync(join(callsDir(dir), name), 'utf8')) as CallRecord);
+    .map((name) => JSON.parse(readFileSync(join(callsDir(dir), name), 'utf8')) as CallRecord)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 };
+
+export const appendError = (dir: string, error: ErrorRecord): void => appendFileSync(errorsPath(dir), `${JSON.stringify(error)}\n`);
+
+export const readErrors = (dir: string): ErrorRecord[] =>
+  (readText(errorsPath(dir)) ?? '')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as ErrorRecord);
