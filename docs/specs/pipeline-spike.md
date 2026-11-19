@@ -136,6 +136,7 @@ The report gives lesson sections and homework sections apart, because homework a
 - The criteria: corrections follow the tutor's capitals, no invented learner text, correct explanations in the native language, new sentences in exercises, homework answers checked, and no personal content, per [ADR 0011](../adr/0011-privacy-and-data-rights.md#people-named-in-the-notes).
 - Each criterion gets a score from 1 to 5 and a one-sentence reason. Structured outputs reject numeric bounds, so the score is an enum.
 - The judge sees the section, the legacy lesson as reference and the candidate without its model or effort.
+- It also sees the learner's first name and native language, so a generated sentence with the first name is no personal content, per ADR 0011.
 - The rubric, the section and the legacy lesson come before a cache breakpoint, and the candidate after it. The sweep outputs of one section are judged in a row.
 - Opus also produces sweep outputs. The report names this possible bias next to the scores.
 
