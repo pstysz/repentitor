@@ -52,7 +52,7 @@ Read a file when the task touches its subject.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 
 ## Main session
-- The skills in `.claude/skills/` hold the workflow steps: `start-issue`, `task-end-report`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
+- The skills in `.claude/skills/` hold the workflow steps: `create-issues`, `start-issue`, `task-end-report`, `open-pr`, `merge-pr` and `close-stage`. Commit and PR text follows `commit-changes`.
 - Every question to the owner follows `ask-owner`, except the action question of `task-end-report`.
 - Merge gate: a PR merges only on the owner's approval and under the conditions of `merge-pr`.
 - The main session commits branch work in a worktree without asking. The owner approves opening the PR and the merge.
