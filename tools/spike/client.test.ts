@@ -111,6 +111,10 @@ describe('createSdk', () => {
     expect(createSdk('test-key').maxRetries).toBe(0);
   });
 
+  test('createSdk pins the base URL', () => {
+    expect(createSdk('test-key').baseURL).toBe('https://api.anthropic.com');
+  });
+
   test('createSdk passes the key', () => {
     expect(createSdk('test-key').apiKey).toBe('test-key');
   });
@@ -129,5 +133,11 @@ describe('readKey', () => {
 
   test('readKey throws on an empty file', () => {
     expect(() => readKey(keyFile(' \n'))).toThrow('the key file is empty');
+  });
+
+  test('readKey rejects a key with an inner line break', () => {
+    const read = (): string => readKey(keyFile('fake-key-123\nfake-key-456\n'));
+    expect(read).toThrow('the key file holds whitespace or control characters inside the key');
+    expect(read).not.toThrow(/fake-key/);
   });
 });

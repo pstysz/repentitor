@@ -33,6 +33,7 @@ const USAGE =
   'usage: node tools/spike/cli.ts <check|probe|project|full|sweep|previous|judge|batch-submit|batch-collect|batch-list|report> --dir <path> [--key-file <path>] [--time-zone <IANA zone>] [--ceiling <USD>] [--batch-id <id>]';
 
 const MAX_OUTPUT = 16000;
+const MAX_CEILING = 20;
 const POLL_MS = 60_000;
 const RUNS: readonly Run[] = ['full', 'batch', 'sweep', 'previous', 'judge'];
 const PAID = ['probe', 'project', 'full', 'sweep', 'previous', 'judge', 'batch-submit', 'batch-collect', 'batch-list'];
@@ -87,6 +88,7 @@ const printProjection = (input: {
   counted: { call: PlannedCall; prompt: number }[];
   stored: Map<string, number>;
   output: (model: string) => number;
+  estimateLabel: string;
   ledgerSpent: number;
 }): void => {
   const { log, prices, counted } = input;
@@ -97,9 +99,9 @@ const printProjection = (input: {
   const estimate = (item: { call: PlannedCall; prompt: number }): number => price(item, input.output(item.call.model));
   for (const run of RUNS) {
     const items = counted.filter((item) => item.call.run === run);
-    log(`${run.padEnd(9)}bound: ${usd(sum(items.map(bound)))}, estimate: ${usd(sum(items.map(estimate)))}`);
+    log(`${run.padEnd(9)}bound: ${usd(sum(items.map(bound)))}, ${input.estimateLabel}: ${usd(sum(items.map(estimate)))}`);
   }
-  log(`${'total'.padEnd(9)}bound: ${usd(sum(counted.map(bound)))}, estimate: ${usd(sum(counted.map(estimate)))}`);
+  log(`${'total'.padEnd(9)}bound: ${usd(sum(counted.map(bound)))}, ${input.estimateLabel}: ${usd(sum(counted.map(estimate)))}`);
   log(`spent(ledger): ${usd(input.ledgerSpent)}`);
 };
 
@@ -135,8 +137,10 @@ const probe = async (context: Context): Promise<number> => {
     counted,
     stored: new Map(),
     output: (model) => outputs.get(model) ?? MAX_OUTPUT,
+    estimateLabel: 'estimate (floor: low effort, shortest lesson)',
     ledgerSpent: spent(readLedger(join(dir, 'ledger.json'))),
   });
+  log('Run project after full for a projection from measured outputs.');
   return 0;
 };
 
@@ -159,7 +163,7 @@ const project = async (context: Context): Promise<number> => {
     const same = outputs.filter((item) => item.model === model).map((item) => item.output);
     return same.length === 0 ? MAX_OUTPUT : sum(same) / same.length;
   };
-  printProjection({ log, prices, counted, stored, output, ledgerSpent: spent(readLedger(join(dir, 'ledger.json'))) });
+  printProjection({ log, prices, counted, stored, output, estimateLabel: 'estimate', ledgerSpent: spent(readLedger(join(dir, 'ledger.json'))) });
   return 0;
 };
 
@@ -257,8 +261,9 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     const [command, ...extra] = positionals;
     const run = command !== undefined && Object.hasOwn(commands, command) ? commands[command] : undefined;
     if (command === undefined || run === undefined || extra.length > 0 || values.dir === undefined) throw new Error(USAGE);
-    const ceiling = values.ceiling === undefined ? 20 : Number(values.ceiling);
+    const ceiling = values.ceiling === undefined ? MAX_CEILING : Number(values.ceiling);
     if (!Number.isFinite(ceiling) || ceiling <= 0) throw new Error('--ceiling must be a positive number');
+    if (ceiling > MAX_CEILING) throw new Error('the ceiling is at most 20 USD per docs/specs/pipeline-spike.md');
     const keyFile = values['key-file'];
     if (PAID.includes(command) && keyFile === undefined) throw new Error(`${command} needs --key-file`);
     let sdk: ReturnType<typeof createSdk> | undefined;
@@ -278,7 +283,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
       batches: () => deps.batches ?? client().messages.batches,
     });
   } catch (error) {
-    deps.log((error as Error).message);
+    deps.log(error instanceof Error ? error.message : String(error));
     return 1;
   }
 }

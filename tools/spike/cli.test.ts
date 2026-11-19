@@ -98,6 +98,25 @@ describe('main', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  test('a ceiling above 20 exits 1 before any call', async () => {
+    const { api, create, countTokens } = stub();
+    const { code, out } = await run(['full', '--dir', seedDir(), ...KEY, '--ceiling', '21'], { api });
+    expect(code).toBe(1);
+    expect(out).toContain('the ceiling is at most 20 USD per docs/specs/pipeline-spike.md');
+    expect(create).not.toHaveBeenCalled();
+    expect(countTokens).not.toHaveBeenCalled();
+  });
+
+  test('a thrown value that is not an Error is logged as text', async () => {
+    const lines: string[] = [];
+    const now = (): Date => {
+      throw 'plain text';
+    };
+    const code = await main(['check', '--dir', seedDir()], { log: (line) => lines.push(line), now });
+    expect(code).toBe(1);
+    expect(lines).toEqual(['plain text']);
+  });
+
   test('full on the seed export with a stub api writes one record per section', async () => {
     const dir = seedDir();
     const { api, create } = stub();
@@ -181,7 +200,8 @@ describe('main', () => {
     ).toEqual(['sweep-L01-haiku-low', 'sweep-L01-opus-low', 'sweep-L01-sonnet-low']);
     expect(out).toContain('schema accepted');
     expect(out).toMatch(/bound: \d+\.\d{4} USD/);
-    expect(out).toMatch(/estimate: \d+\.\d{4} USD/);
+    expect(out).toMatch(/estimate \(floor: low effort, shortest lesson\): \d+\.\d{4} USD/);
+    expect(out).toContain('Run project after full for a projection from measured outputs.');
     for (const name of ['full', 'batch', 'sweep', 'previous', 'judge', 'total']) expect(out).toContain(`${name} `);
     expect(countTokens.mock.calls.length).toBeGreaterThanOrEqual(2 + 2 + 18 + 2 + 18);
     expect(readLedger(join(dir, 'ledger.json')).length).toBe(3);
