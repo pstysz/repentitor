@@ -7,8 +7,8 @@ import type { Ledger } from './ledger.ts';
 
 const SONNET = 'claude-sonnet-test';
 const OPUS = 'claude-opus-test';
-const CREATED = '2026-11-19T10:00:00Z';
-const ENDED = '2026-11-19T10:42:00Z';
+const CREATED = '2026-11-19T10:00:00+01:00';
+const ENDED = '2026-11-19T10:42:00+01:00';
 
 const call = (model: string, text: string): ModelCall => ({
   model,
