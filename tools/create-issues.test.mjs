@@ -1,0 +1,269 @@
+import { describe, expect, it } from 'vitest';
+import { createCommand, formatLine, issueNumberFromUrl, orderDrafts, planRun, renderBody, validateDrafts } from './create-issues.mjs';
+
+/**
+ * @param {Partial<import('./create-issues.mjs').Draft>} overrides
+ * @returns {import('./create-issues.mjs').Draft}
+ */
+function draft(overrides) {
+  return {
+    key: 'shell',
+    title: 'Add the app shell',
+    labels: ['app'],
+    dependsOn: [],
+    context: 'The app needs a shell.',
+    scope: ['Add the shell.'],
+    outOfScope: ['Routing.'],
+    owns: ['`app/src/`'],
+    doneWhen: ['`npm run check` passes.'],
+    ...overrides,
+  };
+}
+
+const known = { labels: ['app', 'docs'], milestones: ['Stage 4: App MVP', 'Stage 3: Pipeline'] };
+
+/**
+ * @param {import('./create-issues.mjs').Draft[]} issues
+ */
+function file(issues) {
+  return { milestone: 'Stage 4: App MVP', issues };
+}
+
+describe('validateDrafts', () => {
+  it('accepts a valid file', () => {
+    const issues = [draft({ key: 'design', title: 'Design' }), draft({ dependsOn: ['design', 193] })];
+    expect(validateDrafts(file(issues), known)).toEqual([]);
+  });
+
+  it('rejects a file without an issues array', () => {
+    expect(validateDrafts({ milestone: 'Stage 4: App MVP' }, known)).toEqual(['issues must be an array']);
+  });
+
+  it('rejects an unknown milestone', () => {
+    expect(validateDrafts({ milestone: 'Stage 9', issues: [draft({})] }, known)).toEqual(['milestone Stage 9 does not exist']);
+  });
+
+  it('rejects a missing key and title', () => {
+    expect(validateDrafts(file([draft({ key: '', title: ' ' })]), known)).toEqual([
+      'issue 1: key must be a non-empty string',
+      'issue 1: title must be a non-empty string',
+    ]);
+  });
+
+  it('rejects a duplicate key', () => {
+    const issues = [draft({ title: 'One' }), draft({ title: 'Two' })];
+    expect(validateDrafts(file(issues), known)).toEqual(['shell: key is not unique']);
+  });
+
+  it('rejects a duplicate title', () => {
+    const issues = [draft({ key: 'one' }), draft({ key: 'two' })];
+    expect(validateDrafts(file(issues), known)).toEqual(['two: title Add the app shell is not unique']);
+  });
+
+  it('rejects a missing label and an empty label list', () => {
+    const issues = [draft({ key: 'one', title: 'One', labels: ['app', 'ui'] }), draft({ key: 'two', title: 'Two', labels: [] })];
+    expect(validateDrafts(file(issues), known)).toEqual(['one: label ui does not exist', 'two: labels must hold at least one label']);
+  });
+
+  it('rejects an empty context', () => {
+    expect(validateDrafts(file([draft({ context: '  ' })]), known)).toEqual(['shell: context must be a non-empty string']);
+  });
+
+  it.each(['scope', 'outOfScope', 'owns', 'doneWhen'])('rejects an empty %s array', (section) => {
+    expect(validateDrafts(file([draft({ [section]: [] })]), known)).toEqual([`shell: ${section} must be a non-empty array`]);
+  });
+
+  it.each(['scope', 'outOfScope', 'owns', 'doneWhen'])('rejects an empty string item in %s', (section) => {
+    expect(validateDrafts(file([draft({ [section]: ['Fine.', ''] })]), known)).toEqual([`shell: ${section} item 2 must be a non-empty string`]);
+  });
+
+  it('rejects a section that is not an array', () => {
+    expect(validateDrafts({ milestone: 'Stage 4: App MVP', issues: [{ ...draft({}), scope: 'text' }] }, known)).toEqual([
+      'shell: scope must be a non-empty array',
+    ]);
+  });
+
+  it('rejects a dependsOn that is not an array', () => {
+    expect(validateDrafts({ milestone: 'Stage 4: App MVP', issues: [{ ...draft({}), dependsOn: 'design' }] }, known)).toEqual([
+      'shell: dependsOn must be an array',
+    ]);
+  });
+
+  it('rejects an unknown dependency key and names it', () => {
+    expect(validateDrafts(file([draft({ dependsOn: ['design'] })]), known)).toEqual(['shell: dependsOn has unknown key design']);
+  });
+
+  it.each([0, -3, 1.5])('rejects the dependency %s', (dependency) => {
+    expect(validateDrafts(file([draft({ dependsOn: [dependency] })]), known)).toEqual([
+      `shell: dependsOn item ${dependency} must be a draft key or a positive issue number`,
+    ]);
+  });
+
+  it('rejects a cycle and names its keys', () => {
+    const issues = [
+      draft({ key: 'a', title: 'A', dependsOn: ['c'] }),
+      draft({ key: 'b', title: 'B', dependsOn: ['a'] }),
+      draft({ key: 'c', title: 'C', dependsOn: ['b'] }),
+    ];
+    expect(validateDrafts(file(issues), known)).toEqual(['cycle: a -> c -> b -> a']);
+  });
+
+  it('rejects a self-dependency as a cycle', () => {
+    expect(validateDrafts(file([draft({ dependsOn: ['shell'] })]), known)).toEqual(['cycle: shell -> shell']);
+  });
+
+  it('reports every problem at once', () => {
+    const issues = [draft({ labels: ['ui'], dependsOn: ['missing'] })];
+    expect(validateDrafts({ milestone: 'Stage 9', issues }, known)).toEqual([
+      'milestone Stage 9 does not exist',
+      'shell: label ui does not exist',
+      'shell: dependsOn has unknown key missing',
+    ]);
+  });
+});
+
+describe('orderDrafts', () => {
+  it('keeps file order when nothing depends on a later draft', () => {
+    const issues = [draft({ key: 'a' }), draft({ key: 'b' }), draft({ key: 'c' })];
+    expect(orderDrafts(issues).map((issue) => issue.key)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('moves a dependency before its dependent and keeps the rest stable', () => {
+    const issues = [
+      draft({ key: 'c', dependsOn: ['b'] }),
+      draft({ key: 'x' }),
+      draft({ key: 'b', dependsOn: ['a', 12] }),
+      draft({ key: 'a' }),
+      draft({ key: 'y' }),
+    ];
+    expect(orderDrafts(issues).map((issue) => issue.key)).toEqual(['x', 'a', 'b', 'c', 'y']);
+  });
+
+  it('throws on a cycle', () => {
+    expect(() => orderDrafts([draft({ key: 'a', dependsOn: ['b'] }), draft({ key: 'b', dependsOn: ['a'] })])).toThrow(/cycle among a, b/);
+  });
+});
+
+describe('renderBody', () => {
+  it('renders the six sections in template order', () => {
+    const body = renderBody(
+      draft({
+        context: 'Line one.\nLine two.',
+        scope: ['Add the shell.', 'Add the nav.'],
+        dependsOn: ['design', 193],
+      }),
+      new Map([['design', 220]]),
+    );
+    expect(body).toBe(
+      [
+        '## Context',
+        'Line one.',
+        'Line two.',
+        '',
+        '## Scope',
+        '- Add the shell.',
+        '- Add the nav.',
+        '',
+        '## Out of scope',
+        '- Routing.',
+        '',
+        '## Depends on',
+        '- #220',
+        '- #193',
+        '',
+        '## Owns',
+        '- `app/src/`',
+        '',
+        '## Done when',
+        '- `npm run check` passes.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('renders none without dependencies', () => {
+    expect(renderBody(draft({}), new Map())).toContain('## Depends on\nnone\n\n## Owns');
+  });
+
+  it('throws for a key without a number', () => {
+    expect(() => renderBody(draft({ dependsOn: ['design'] }), new Map())).toThrow(/design/);
+  });
+});
+
+describe('planRun', () => {
+  const issues = [
+    draft({ key: 'shell', title: 'Add the app shell', dependsOn: ['design', 193] }),
+    draft({ key: 'design', title: 'Design the app' }),
+    draft({ key: 'nav', title: 'Add the nav', dependsOn: ['shell'] }),
+  ];
+
+  it('plans every draft as new in topological order', () => {
+    expect(planRun(file(issues), []).map(({ draft, number, blockedBy }) => [draft.key, number, blockedBy])).toEqual([
+      ['design', null, []],
+      ['shell', null, ['design', 193]],
+      ['nav', null, ['shell']],
+    ]);
+  });
+
+  it('skips an existing title and uses its number for dependents', () => {
+    const existing = [
+      { number: 301, title: 'Design the app' },
+      { number: 302, title: 'Unrelated' },
+    ];
+    expect(planRun(file(issues), existing).map(({ draft, number, blockedBy }) => [draft.key, number, blockedBy])).toEqual([
+      ['design', 301, []],
+      ['shell', null, [301, 193]],
+      ['nav', null, ['shell']],
+    ]);
+  });
+
+  it('matches titles exactly', () => {
+    expect(planRun(file(issues), [{ number: 301, title: 'design the app' }])[0]?.number).toBeNull();
+  });
+});
+
+describe('formatLine', () => {
+  it('prints an existing issue with its blockers', () => {
+    expect(formatLine(301, 'shell', 'Add the app shell', [220, 'design'])).toBe('#301 shell Add the app shell | blocked by #220, design');
+  });
+
+  it('prints a new issue without blockers', () => {
+    expect(formatLine(null, 'design', 'Design the app', [])).toBe('new design Design the app | blocked by none');
+  });
+});
+
+describe('createCommand', () => {
+  const base = ['gh', 'issue', 'create', '--title', 'Add the app shell', '--milestone', 'Stage 4: App MVP'];
+
+  it('passes one label flag per label and the blockers as a list', () => {
+    expect(createCommand(draft({ labels: ['app', 'docs'] }), 'Stage 4: App MVP', '/tmp/shell.md', [301, 193])).toEqual([
+      ...base,
+      '--label',
+      'app',
+      '--label',
+      'docs',
+      '--body-file',
+      '/tmp/shell.md',
+      '--blocked-by',
+      '301,193',
+    ]);
+  });
+
+  it('leaves out the blocked-by flag without blockers', () => {
+    expect(createCommand(draft({}), 'Stage 4: App MVP', '/tmp/shell.md', [])).toEqual([...base, '--label', 'app', '--body-file', '/tmp/shell.md']);
+  });
+
+  it('passes each blocker once', () => {
+    expect(createCommand(draft({}), 'Stage 4: App MVP', '/tmp/shell.md', [193, 301, 193]).at(-1)).toBe('193,301');
+  });
+});
+
+describe('issueNumberFromUrl', () => {
+  it('reads the number from the printed issue URL', () => {
+    expect(issueNumberFromUrl('Creating issue\nhttps://github.com/o/r/issues/231\n')).toBe(231);
+  });
+
+  it('throws without an issue URL', () => {
+    expect(() => issueNumberFromUrl('error')).toThrow(/issue URL/);
+  });
+});
