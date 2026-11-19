@@ -19,7 +19,6 @@ export type Outcome =
 
 const readJson = (content: CallResult['message']['content']): unknown => {
   const blocks = content.filter((block) => block.type === 'text');
-  if (blocks.length === 0) return undefined;
   const raw = blocks.map((block) => block.text ?? '').join('');
   try {
     return JSON.parse(raw);
