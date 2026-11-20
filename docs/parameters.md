@@ -110,7 +110,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
 | Per-learner model requests | 200 a day | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| Per-learner model cost | 3 USD a month | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Per-learner model cost | 4 USD a month | 2026-11-20 | [0008](adr/0008-claude-api-cost-guards.md#amendments) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Burst limit | 10 model requests per learner per minute | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Week-one cap | 1 USD of interactive calls in the first 7 days | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Global model limit | 50 USD a month, the spend limit in the Anthropic console | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
@@ -118,9 +118,10 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Admin reserve | 10 USD of the global limit | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Learner share | 40 USD a month | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Registration close | 80% of the learner share, 32 USD | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| New accounts | at most 20 a day | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| New accounts | at most 5 a day | 2026-11-20 | [0008](adr/0008-claude-api-cost-guards.md#amendments) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import size | the 20 most recent sections | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import pool | 5 USD a day, shared by all first imports | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Lesson pipeline `max_tokens` | 32,000 tokens | 2026-11-20 | [Pipeline spike](specs/pipeline-spike.md#results) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Open reports per learner | at most 5 | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Google Cloud budget | 20 USD a month. `maintenance` at 80% and `hardStop` at 100%. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0013](adr/0013-platform-firebase-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Sync check schedule | every 6 hours | 2026-11-05 | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | table edit |
