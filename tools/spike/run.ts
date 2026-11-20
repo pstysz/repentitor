@@ -7,7 +7,6 @@ import { scoreResponse } from './judge.ts';
 import { type Entry, type Ledger, readLedger, reserve, settle, writeLedger } from './ledger.ts';
 import { MODELS, type PlannedCall } from './plan.ts';
 import type { ModelPrices, Prices } from './prices.ts';
-import { applyCodeFields } from './request.ts';
 import { appendError, type CallRecord, type ErrorRecord, ledgerPath, readRaw, readRecords, writeRaw, writeRecord } from './store.ts';
 
 const PRICE_ROWS: Record<string, string> = {
@@ -89,9 +88,8 @@ const toRecord = (planned: PlannedCall, message: Anthropic.Message, prices: Pric
     ...(planned.judged === undefined ? {} : { judged: planned.judged }),
   };
   if (planned.run === 'judge') return { ...base, outcome: scoreResponse(result, planned.kind) };
-  const outcome = classifyResponse(result);
-  if (outcome.kind !== 'lesson' || planned.fields === undefined) return { ...base, outcome };
-  return { ...base, outcome, differed: applyCodeFields(outcome.lesson, planned.fields).differed };
+  const { outcome, differed } = classifyResponse(result, planned.fields);
+  return { ...base, outcome, ...(differed === undefined ? {} : { differed }) };
 };
 
 const nextEntry = async (api: MessagesApi, planned: PlannedCall, ledger: Ledger, prices: Prices): Promise<Omit<Entry, 'actual'>> => {

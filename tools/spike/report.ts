@@ -125,7 +125,7 @@ const causeOf = ({ outcome }: CallRecord): string | null => {
     case 'stopped':
       return `stop reason ${outcome.stopReason ?? '-'}`;
     case 'schema':
-      return `paths ${outcome.paths.join(', ')}`;
+      return `paths ${outcome.paths.join(', ')}${outcome.rawPaths === undefined ? '' : `. raw paths ${outcome.rawPaths.join(', ')}`}`;
     case 'api':
       return `type ${outcome.type}`;
     default:
@@ -245,17 +245,14 @@ export const buildReport = (input: {
   const { records, batch, inputs, prices } = input;
   const sonnet = (usage: TokenUsage): number => costOf(MODELS.sonnet, usage, prices);
   const scores = scoresOf(records);
-  const withLesson = (run: Run): CallRecord[] => records.filter((record) => record.run === run && record.outcome.kind === 'lesson');
   const order = new Map(inputs.allSections.map((section, index) => [section.id, codeFields(inputs.allSections, index).order]));
+  const byOrder = (a: string, b: string): number => (order.get(b) ?? 0) - (order.get(a) ?? 0);
   const firstImportLimit = readFirstImportSections();
-  const recent = usagesOf(
-    withLesson('full')
-      .sort((a, b) => (order.get(b.sectionId) ?? 0) - (order.get(a.sectionId) ?? 0))
-      .slice(0, firstImportLimit),
-  );
-  const changed = usagesOf(withLesson('previous')).map((usage) => changedSectionCost(usage, sonnet));
-  const changedSectionMean = meanOrNull(changed);
+  const top = new Set([...order.keys()].sort(byOrder).slice(0, firstImportLimit));
   const fullRuns = records.filter((record) => record.run === 'full');
+  const recent = usagesOf(fullRuns.filter((record) => top.has(record.sectionId)).sort((a, b) => byOrder(a.sectionId, b.sectionId)));
+  const changed = usagesOf(records.filter((record) => record.run === 'previous')).map((usage) => changedSectionCost(usage, sonnet));
+  const changedSectionMean = meanOrNull(changed);
   const fullUsages = usagesOf(fullRuns);
   const fullCacheRead = sum(fullUsages.map((usage) => usage.cacheRead));
   return {
@@ -323,7 +320,7 @@ const versionsText = (versions: readonly number[]): string =>
 
 export const renderReport = (report: Report): string => {
   const { shapes, cache, batch, inactive } = report;
-  const previousCount = `${shapes.previousRecords} of ${shapes.previousPlanned} Previous lesson records`;
+  const previousCount = `${shapes.previousRecords} of ${shapes.previousPlanned} Previous records`;
   const lines: string[] = [
     '# Pipeline spike report',
     '',
@@ -446,7 +443,7 @@ export const renderReport = (report: Report): string => {
     '',
     '## Production shapes',
     '',
-    `First import at Sonnet prices: ${usd(shapes.firstImport)}, from ${shapes.firstImportSections} of ${shapes.firstImportLimit} sections.`,
+    `First import at Sonnet prices: ${usd(shapes.firstImport)}, measured on ${shapes.firstImportSections} of ${shapes.firstImportLimit} sections.`,
     `One changed section on a cold cache at Sonnet prices: ${usd(shapes.changedSectionMean)}, from ${previousCount}.`,
     '',
     '## Batch',

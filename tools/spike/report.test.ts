@@ -135,7 +135,7 @@ describe('buildReport', () => {
     expect(shapes.firstImportSections).toBe(2);
   });
 
-  test('the first import prices the 20 full lessons with the highest order', () => {
+  test('the first import prices every billed full record of the 20 sections with the highest order', () => {
     const sections = Array.from({ length: 12 }, (_, index) => index + 1).flatMap((number) =>
       (['lesson', 'homework'] as const).map((kind) => ({ id: `${kind === 'lesson' ? 'L' : 'H'}${number}`, kind, number, text: 'x', chars: 1 })),
     );
@@ -145,19 +145,21 @@ describe('buildReport', () => {
         id: `full-${section.id}`,
         sectionId: section.id,
         kind: section.kind,
-        usage: usage({ input: 100 * (index + 1), cacheWrite: 0, cacheRead: 4000 + 100 * index }),
-        ...(section.id === 'H12' ? { outcome: { kind: 'schema', paths: ['items'] } as const } : {}),
+        usage: section.id === 'L11' ? null : usage({ input: 100 * (index + 1), cacheWrite: 0, cacheRead: 4000 + 100 * index }),
+        ...(section.id === 'H12' ? { outcome: { kind: 'truncated', outputTokens: 16000, thinkingTokens: null } as const } : {}),
+        ...(section.id === 'L11' ? { outcome: { kind: 'api', type: 'overloaded_error' } as const } : {}),
       }),
     );
-    const expected = records
-      .filter((entry) => entry.sectionId !== 'H12')
+    const expected = [...records]
       .reverse()
-      .slice(0, 20);
+      .slice(0, 20)
+      .filter((entry) => entry.usage !== null);
     const report = build(records, null, { inputs: many });
-    expect(expected.map((entry) => entry.sectionId).slice(0, 3)).toEqual(['L12', 'H11', 'L11']);
-    expect(report.shapes.firstImportSections).toBe(20);
+    expect(expected.map((entry) => entry.sectionId).slice(0, 3)).toEqual(['H12', 'L12', 'H11']);
+    expect(expected.map((entry) => entry.sectionId)).not.toContain('H2');
+    expect(report.shapes.firstImportSections).toBe(19);
     expect(report.shapes.firstImport).toBeCloseTo(firstImportCost(usagesOf(expected), sonnetCost), 12);
-    expect(renderReport(report)).toContain('from 20 of 20 sections');
+    expect(renderReport(report)).toContain('measured on 19 of 20 sections');
   });
 
   test('the full run gives its total and its uncached cost', () => {
@@ -223,16 +225,20 @@ describe('buildReport', () => {
     expect(text).toContain(`| sweep | lesson | ${MODELS.sonnet} | low | 1 | 5000 | 3000 | 500 | - | ${sonnetCost(cold(warm)).toFixed(4)} USD |`);
   });
 
-  test('the changed section mean and the inactive estimate name the Previous record count', () => {
+  test('the changed section mean and the inactive estimate use every billed Previous record', () => {
+    const truncated = { kind: 'truncated', outputTokens: 16000, thinkingTokens: null } as const;
     const previous = [
       record({ id: 'previous-L01', run: 'previous' }),
-      record({ id: 'previous-H01', run: 'previous', sectionId: 'H01', outcome: { kind: 'schema', paths: ['items'] } }),
+      record({ id: 'previous-H01', run: 'previous', sectionId: 'H01', usage: usage({ output: 16000 }), outcome: truncated }),
+      record({ id: 'previous-L02', run: 'previous', outcome: { kind: 'api', type: 'overloaded_error' }, usage: null }),
     ];
     const report = build(previous);
-    expect(report.shapes).toMatchObject({ previousRecords: 1, previousPlanned: 2 });
+    const costs = usagesOf(previous).map((value) => changedSectionCost(value, sonnetCost));
+    expect(report.shapes).toMatchObject({ previousRecords: 2, previousPlanned: 2 });
+    expect(report.shapes.changedSectionMean).toBeCloseTo(costs.reduce((sum, value) => sum + value, 0) / 2, 12);
     const text = renderReport(report);
-    expect(text).toMatch(/One changed section on a cold cache at Sonnet prices: [\d.]+ USD, from 1 of 2 Previous lesson records\./);
-    expect(text).toContain('The estimate uses 1 of 2 Previous lesson records.');
+    expect(text).toMatch(/One changed section on a cold cache at Sonnet prices: [\d.]+ USD, from 2 of 2 Previous records\./);
+    expect(text).toContain('The estimate uses 2 of 2 Previous records.');
   });
 
   test('the report lists the prompt versions and warns on more than one', () => {
@@ -269,6 +275,14 @@ describe('buildReport', () => {
     expect(text).toContain('| id | class | cause |');
     expect(text).toContain('| full-L03 | schema | paths items.0.id, title |');
     expect(text).toContain('| full-L04 | truncated | output 16000, thinking 9000 |');
+  });
+
+  test('a schema cause gives the paths and the raw paths', () => {
+    const report = build([
+      record({ id: 'full-L01', outcome: { kind: 'schema', paths: ['items.0.answer'], rawPaths: ['items.0.en', 'items.0.answer'] } }),
+    ]);
+    expect(report.rows[0]?.cause).toBe('paths items.0.answer. raw paths items.0.en, items.0.answer');
+    expect(renderReport(report)).toContain('| full-L01 | schema | paths items.0.answer. raw paths items.0.en, items.0.answer |');
   });
 
   test('the API errors are listed without their message', () => {

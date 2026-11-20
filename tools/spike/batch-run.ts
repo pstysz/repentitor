@@ -6,7 +6,6 @@ import { maxCost } from './cost.ts';
 import { type Ledger, readLedger, writeLedger } from './ledger.ts';
 import type { PlannedCall } from './plan.ts';
 import type { Prices } from './prices.ts';
-import { applyCodeFields } from './request.ts';
 import { costOf, priceOf } from './run.ts';
 import { type CallRecord, ledgerPath, readBatchRaw, writeRaw, writeRecord } from './store.ts';
 
@@ -94,7 +93,7 @@ const rebuildReport = async (input: {
   for (const planned of input.calls) {
     const result = readBatchRaw(input.dir, batchEntryId(planned.id));
     if (result === null) throw new Error(`the raw result of "${planned.id}" is missing`);
-    results.push({ id: planned.id, ...readResult(result, planned.model, input.cost) });
+    results.push({ id: planned.id, ...readResult(result, planned.model, input.cost, planned.fields) });
     if (result.type === 'expired') expired.push(planned.id);
   }
   return buildReport(results, expired, { created_at: batch.created_at, ended_at: batch.ended_at });
@@ -132,6 +131,7 @@ export const collectPlanned = async (input: {
           batchId,
           load: () => readLedger(ledgerPath(dir)),
           cost,
+          fields: (customId) => calls.find(({ id }) => id === customId)?.fields,
           wait: input.wait,
           save: (settled) => writeLedger(ledgerPath(dir), settled),
           saveRaw: (customId, result) => {
@@ -141,7 +141,7 @@ export const collectPlanned = async (input: {
         })
       ).report;
   if (given !== null) writeJson(batchPath(dir), given);
-  for (const { id, outcome, usage, cost } of report.results) {
+  for (const { id, outcome, usage, cost, differed } of report.results) {
     const planned = calls.find((call) => call.id === id) as PlannedCall;
     const record: CallRecord = {
       id: batchEntryId(id),
@@ -154,7 +154,7 @@ export const collectPlanned = async (input: {
       usage,
       cost,
       outcome,
-      ...(outcome.kind === 'lesson' && planned.fields !== undefined ? { differed: applyCodeFields(outcome.lesson, planned.fields).differed } : {}),
+      ...(differed === undefined ? {} : { differed }),
     };
     writeRecord(dir, record);
     log(`${record.id}: ${outcome.kind}, ${cost.toFixed(4)} USD`);

@@ -323,7 +323,7 @@ describe('main', () => {
     const text = readFileSync(join(dir, 'report.md'), 'utf8');
     expect(text).toContain('# Pipeline spike report');
     expect(text).toMatch(/\| previous-\w+ \| 1 \| 400 \| invalid_request_error \| no \|/);
-    expect(text).toContain('from 0 of 2 Previous lesson records');
+    expect(text).toContain('from 0 of 2 Previous records');
     expect(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))).toHaveProperty('rows');
   });
 

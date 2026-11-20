@@ -2,10 +2,11 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, type ModelCall, readUsage, type TokenUsage } from './client.ts';
 import { apiFailure, classifyResponse, type Outcome } from './failure.ts';
 import { type Ledger, reserve, settle } from './ledger.ts';
+import type { CodeFields } from './request.ts';
 
 export type BatchesApi = Pick<Anthropic['messages']['batches'], 'create' | 'retrieve' | 'results' | 'list'>;
 export type BatchRequest = { id: string; call: ModelCall };
-export type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number };
+export type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number; differed?: string[] };
 export type BatchReport = {
   results: BatchResult[];
   expired: string[];
@@ -52,10 +53,12 @@ export const readResult = (
   result: Anthropic.Messages.MessageBatchResult,
   model: string,
   cost: (model: string, usage: TokenUsage) => number,
+  fields?: CodeFields,
 ): Omit<BatchResult, 'id'> => {
   if (result.type === 'succeeded') {
     const usage = readUsage(result.message.usage);
-    return { outcome: classifyResponse({ message: result.message, usage }), usage, cost: cost(model, usage) };
+    const { outcome, differed } = classifyResponse({ message: result.message, usage }, fields);
+    return { outcome, usage, cost: cost(model, usage), ...(differed === undefined ? {} : { differed }) };
   }
   const type = result.type === 'errored' ? result.error.error.type : null;
   return { outcome: apiFailure({ name: result.type, type }), usage: null, cost: 0 };
@@ -78,6 +81,7 @@ export const collectBatch = async (input: {
   batchId: string;
   load: () => Ledger;
   cost: (model: string, usage: TokenUsage) => number;
+  fields: (customId: string) => CodeFields | undefined;
   wait: () => Promise<void>;
   save: (ledger: Ledger) => void;
   saveRaw: (customId: string, result: Anthropic.Messages.MessageBatchResult) => void;
@@ -97,7 +101,7 @@ export const collectBatch = async (input: {
     const id = batchEntryId(custom_id);
     const entry = ledger.find((candidate) => candidate.id === id);
     if (entry === undefined) throw new Error(`the ledger holds no id "${id}"`);
-    const read = readResult(result, entry.model, input.cost);
+    const read = readResult(result, entry.model, input.cost, input.fields(custom_id));
     ledger = settle(ledger, id, read.cost);
     results.push({ id: custom_id, ...read });
     if (result.type === 'expired') expired.push(custom_id);

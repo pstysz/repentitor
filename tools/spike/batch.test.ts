@@ -116,7 +116,7 @@ const collect = (items: Anthropic.Messages.MessageBatchIndividualResponse[], sta
   const wait = vi.fn(async () => {});
   const save = vi.fn();
   const saveRaw = vi.fn();
-  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, wait, save, saveRaw });
+  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, fields: () => undefined, wait, save, saveRaw });
   return { run, retrieve, cost, wait, save, saveRaw };
 };
 

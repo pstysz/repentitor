@@ -102,7 +102,7 @@ describe('runCalls', () => {
         promptVersion: 1,
         usage: { input: 1000, output: 2000, cacheWrite: 3000, cacheRead: 4000, thinking: 700 },
         cost: expect.closeTo(SONNET_COST, 12),
-        outcome: { kind: 'lesson', lesson: lessonSchema.parse({ ...lessonSeed, title: 'Lesson One' }), cleaned: false },
+        outcome: { kind: 'lesson', lesson: lessonSchema.parse(lessonSeed), cleaned: false },
         differed: ['title'],
       },
     ]);
@@ -267,6 +267,16 @@ describe('runCalls', () => {
     const [record] = readRecords(dir);
     expect(record?.outcome).toStrictEqual({ kind: 'refusal', category: 'cyber' });
     expect(record).not.toHaveProperty('differed');
+  });
+
+  test('a run record applies the planned code fields and keeps differed on a schema failure', async () => {
+    const dir = tempDir();
+    const broken = { ...lessonSeed, order: 0, title: 'Lesson One', topic: 7 };
+    const { api } = stub(async () => message({}, broken));
+    await run(dir, api, [planned('full-L01')]);
+    const [record] = readRecords(dir);
+    expect(record?.outcome).toMatchObject({ kind: 'schema', paths: ['topic'] });
+    expect(record?.differed).toStrictEqual(['title', 'order']);
   });
 
   test('a judge call records scores', async () => {

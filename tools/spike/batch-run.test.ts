@@ -208,7 +208,7 @@ describe('collectPlanned', () => {
         promptVersion: 1,
         usage: { input: 1000, output: 2000, cacheWrite: 3000, cacheRead: 4000, thinking: 700 },
         cost: expect.closeTo(SONNET_BATCH_COST, 12),
-        outcome: { kind: 'lesson', lesson: lessonSchema.parse({ ...lessonSeed, title: 'Lesson One' }), cleaned: false },
+        outcome: { kind: 'lesson', lesson: lessonSchema.parse(lessonSeed), cleaned: false },
         differed: ['title'],
       },
       expect.objectContaining({ id: 'batch-L02', sectionId: 'L02', run: 'batch' }),
