@@ -87,11 +87,11 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
-| Lesson section with previous JSON | about 5k input and 4k output tokens | 2026-11-05 | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| Model cost of a lesson section | about 0.003 USD on Haiku, 0.05 USD on Sonnet and 0.10 USD on Opus | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Lesson section with previous JSON | about 13k input and 10k output tokens, thinking included | 2026-11-19 | [Pipeline spike](specs/pipeline-spike.md#results) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Model cost of a lesson section | about 0.009 USD on Haiku, 0.11 USD on Sonnet and 0.30 USD on Opus, at effort `high` on a cold cache | 2026-11-19 | [Pipeline spike](specs/pipeline-spike.md#results) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Model cost of an interactive call | about 0.0004 USD on Haiku | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Model cost of an error report patch | about 0.02 USD on Sonnet | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| Typical learner, model cost | about 0.12 USD a month of interactive calls on Haiku and 8 new or changed sections a month on Sonnet, about 0.40 USD. About 0.52 USD a month in total. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Typical learner, model cost | about 0.12 USD a month of interactive calls on Haiku and 8 new or changed sections a month on Sonnet, about 0.86 USD. About 0.98 USD a month in total. | 2026-11-19 | [Pipeline spike](specs/pipeline-spike.md#results) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Active learner | 2 app starts, 100 cards and 10 model calls a day | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | One-year learner | 100 lessons, 200 own words in 12 pages and 250 training days | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Lesson document | about 20 KB | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
@@ -146,7 +146,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 
 ## Cost at scale
 
-Monthly figures at 20, 75 and 100 learners, computed on 2026-11-17 from the rows above.
+Monthly figures at 20, 75 and 100 learners, computed on 2026-11-17 from the rows above. The model row was recomputed on 2026-11-19.
 The full starts row takes its inputs from the Data stage spec and its prices from the rows above.
 Each row names its reference learner.
 The model figure at 100 learners is uncapped demand. Learner calls stop at the learner share.
@@ -160,7 +160,7 @@ The model figure at 100 learners is uncapped demand. Learner calls stop at the l
 | PITR a month, one-year learner | about 0.03 USD | about 0.10 USD | about 0.13 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore a month, active one-year learner | about 0.19 USD | about 0.70 USD | about 1.12 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | Full starts instead of delta starts, active one-year learner | 9,720 reads a day, egress within the free quota | 36,450 reads a day, about 0.87 USD of egress | 48,600 reads a day, about 1.57 USD of egress | [Budget arithmetic](specs/data.md#budget-arithmetic) for the inputs, [Prices](#prices) for the prices | [0007](adr/0007-data-model.md) | table edit |
-| Model spend a month, typical learner | about 10 USD | about 39 USD | about 52 USD of uncapped demand | [Prices](#prices), [Measured sizes](#measured-sizes) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Model spend a month, typical learner | about 20 USD | about 74 USD | about 98 USD of uncapped demand | [Prices](#prices), [Measured sizes](#measured-sizes) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | reCAPTCHA assessments a month, learner with 2 a day | about 1,200 | about 4,600 | about 6,100 | [Prices](#prices), [Measured sizes](#measured-sizes) | [0010](adr/0010-app-check-and-consent.md) | table edit |
 
 With delta starts, reads and egress stay inside the free quota at all three counts.

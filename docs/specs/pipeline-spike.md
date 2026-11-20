@@ -76,9 +76,8 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
 - Measured on 2026-11-18, zod emits on `lessonShape` 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
 - So the conversion maps `oneOf` to `anyOf`, sets `additionalProperties` to `false` and removes the other rejected keywords. A union of tagged objects merges into one object with the tag as an enum, because the API rejected the unions on 2026-11-19 with "The compiled grammar is too large". A unit test asserts that no rejected keyword remains.
-- `lessonSchema` enforces the per-kind fields on parse.
-- The CLI cleans each response before `lessonSchema`. It drops the keys of another kind and the empty optional values. The report counts cleaned responses apart.
-- `lessonSchema` parses each response, and the cleaned response when the raw one fails. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
+- `lessonSchema` parses each response raw first and enforces the per-kind fields. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
+- When the raw response fails, the CLI cleans it and parses again. It drops the keys of another kind and the empty optional values. The report counts cleaned responses apart.
 - Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. Every property of the converted schema is required, because the models skipped optional kind fields. The Full run of 2026-11-19 gave 0 lessons in 25. The unit test asserts 0 optional properties and at most 16 union types, so a schema change that passes a limit fails in CI.
 - Patterns may not use backreferences, lookaround or word boundaries. The run records whether the API accepts the entry id patterns. A rejected pattern is removed the same way.
 - A schema failure is recorded with the zod issue paths of the cleaned and of the raw response.
@@ -182,15 +181,76 @@ A learner who stops training still pays for each changed section while the tutor
 
 ## Results
 
-The report and every finding are recorded when the stage closes.
+The per-section report with tokens, costs, failure causes and judge scores lives in `private/spike/report.md` and is not committed.
+This section holds the aggregates of the runs of 2026-11-19 on the real notes and links each finding.
 
-- Per section id: tokens, thinking tokens, cache tokens, cost, failure class, quality counts and judge scores. No note text and no hash.
-- Aggregates per kind, model and effort, compared with the estimate of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#context).
-- This section holds the aggregates and links each finding.
-- The rows "Lesson section with previous JSON" and "Model cost of a lesson section" of [Measured sizes](../parameters.md#measured-sizes) take the measured values.
-- A lesson schema change becomes an issue in the [Stage 3](../roadmap.md#stage-3-data) milestone, which the [Data stage spec](data.md#tests) compares at its close.
-- A prompt change becomes an issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone.
-- ADR 0005 moves to Accepted, per its [follow-up](../adr/0005-lesson-pipeline-code-and-claude-api.md#consequences).
+Runs, all on the 25 sections of the real export, prompt version 1:
+
+| Run | Calls | Lessons | `schema` | `truncated` | Cost |
+|---|---|---|---|---|---|
+| Full, Sonnet `high`, cache on | 25 | 18 | 6 | 1 | 2.99 USD |
+| Batch, Sonnet `high` | 25 | 17 | 7 | 1 | 1.45 USD |
+| Sweep, 6 sections, 3 models, 3 efforts | 54 | 27 | 15 | 12 | 5.90 USD |
+| Previous, 6 sections, Sonnet `high` | 6 | 5 | 0 | 1 | 0.69 USD |
+| Judge, Opus `medium` | 27 | 27 scored | 0 | 0 | 1.79 USD |
+
+- No response had a `refusal` or `stopped` class. No API error passed the token count, except two `400` rejections of the first schema, settled at 0.
+- Total model cost of the stage: 15.94 USD of the 20 USD ceiling. It includes 3.13 USD of a first Full run, a schema bisection and a trial of the schema variants below.
+
+Schema, linked to #248:
+- The API rejected the converted `lessonShape` with "The compiled grammar is too large". The cause is the unions of item kinds and exercise types. One union alone was rejected too.
+- Merging each union into one object with the tag as an enum was accepted. With the kind fields optional, the models skipped them, and 0 of 25 Full sections passed `lessonSchema`. 148 of 149 corrections had no `answer`.
+- With every property required and a cleanup before `lessonSchema`, 18 of 25 Full sections passed. No response passed `lessonSchema` before the cleanup.
+
+Tokens and cost against the estimate of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#context), mean per section, Sonnet `high`:
+
+| Run | Kind | Input | Output | Thinking | Cost |
+|---|---|---|---|---|---|
+| Full | lesson | 6,558 | 11,066 | 3,633 | 0.116 USD |
+| Full | homework | 6,126 | 11,906 | 5,032 | 0.124 USD |
+| Batch | lesson | 6,558 | 10,480 | 3,592 | 0.055 USD |
+| Batch | homework | 6,126 | 11,773 | 4,765 | 0.061 USD |
+| Previous, cold cache | lesson | 11,984 | 9,098 | 1,540 | 0.117 USD |
+| Previous, cold cache | homework | 13,750 | 10,137 | 5,184 | 0.131 USD |
+
+- The ADR 0005 estimate is 5k input and 4k output tokens, and 0.05 USD on Sonnet. Output includes thinking, which is billed as output.
+
+Sweep, mean cost per section on a cold cache, lesson and homework:
+
+| Model | `low` | `medium` | `high` |
+|---|---|---|---|
+| Haiku | 0.004 to 0.005 USD | 0.007 to 0.008 USD | 0.009 USD |
+| Sonnet | 0.055 to 0.082 USD | 0.081 to 0.107 USD | 0.108 to 0.151 USD |
+| Opus | 0.155 to 0.176 USD | 0.245 to 0.274 USD | 0.297 to 0.304 USD |
+
+- 12 sweep outputs hit the 16,000 `max_tokens`: Haiku `high` 6, Haiku `medium` 3, Opus `high` 2, Sonnet `high` 1. Haiku `high` produced no lesson. Linked to #249.
+- One long homework section passed 16,000 output tokens in Full, Batch and Previous. The largest output is 16,000 tokens.
+
+Cache and Batch:
+- The Full run read 102,250 cache tokens over 25 calls. Without cache it would cost 3.18 USD instead of 2.99 USD.
+- The Batch run cost 1.45 USD, took 424 s and had no expired request. It read 98,160 cache tokens and wrote 4,090.
+
+Production shapes, Sonnet prices:
+- A first import of 20 sections costs about 2.13 USD, measured on 18 of 20.
+- One changed section on a cold cache costs about 0.107 USD, measured on 5 of 6 Previous sections.
+
+Quality:
+- Capital phrases that reached a correction, same 18 Full sections: 70 in the candidates, 84 in legacy.
+- Previous kept 73 of 73 item ids and 51 of 51 exercise ids. The section text was unchanged, so this is an upper bound.
+- The model's `order` differed from the code value in 23 records. Code sets it. Linked to #250.
+- The most common `schema` failure is an empty `accept` in `gap` and `fix` exercises. Linked to #250.
+- Judge means, 1 to 5, on 27 sweep outputs with 1 to 3 per group: Opus and Sonnet score 4 or more on most criteria. Haiku scores 2 to 3.5 on native explanations. Opus judged its own outputs too.
+
+Inactive learners:
+- The longest gap between training days in the legacy data is 5 days. The proposed number of inactive days is 7.
+- A paused learner saves about 0.86 USD a month: 8 changed sections at 0.107 USD.
+- At 75 learners and 10% inactive, the monthly saving is about 6.4 USD. This share is a sensitivity check.
+
+Findings: #248 (lesson schema, Stage 3), #250 (lesson prompt, Stage 14), #249 (cost guard numbers, Stage 7).
+A lesson schema change becomes an issue in the [Stage 3](../roadmap.md#stage-3-data) milestone, which the [Data stage spec](data.md#tests) compares at its close.
+A prompt change becomes an issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone.
+The rows "Lesson section with previous JSON" and "Model cost of a lesson section" of [Measured sizes](../parameters.md#measured-sizes) hold the measured values.
+ADR 0005 is Accepted, per its [follow-up](../adr/0005-lesson-pipeline-code-and-claude-api.md#consequences).
 
 ## Tests
 
