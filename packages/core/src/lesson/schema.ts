@@ -4,6 +4,7 @@ import { isCalendarDate } from '../store/ids.ts';
 
 const source = z.enum(['tutor', 'homework', 'claude']);
 const strings = z.array(z.string());
+const accepts = strings.min(1);
 const flags = { strictPunct: z.boolean().exactOptional(), strictSpelling: z.boolean().exactOptional() };
 
 const vocab = z.strictObject({
@@ -11,7 +12,7 @@ const vocab = z.strictObject({
   kind: z.literal('vocab'),
   native: z.string(),
   en: z.string(),
-  accept: strings,
+  accept: accepts,
   alt: strings,
   context: z.string(),
   note: z.string(),
@@ -26,7 +27,7 @@ const correction = z.strictObject({
   native: z.string(),
   full: z.string(),
   answer: z.string(),
-  accept: strings,
+  accept: accepts,
   alt: strings,
   note: z.string(),
   tags: strings,
@@ -59,7 +60,7 @@ const exercise = z.discriminatedUnion('type', [
     type: z.enum(['gap', 'fix']),
     sentence: z.string(),
     answer: z.string(),
-    accept: strings,
+    accept: accepts,
     alt: strings,
   }),
   z.strictObject({
@@ -68,7 +69,7 @@ const exercise = z.discriminatedUnion('type', [
     sentence: z.string(),
     options: strings,
     answer: z.string(),
-    accept: strings.exactOptional(),
+    accept: accepts.exactOptional(),
     alt: strings.exactOptional(),
   }),
   z.strictObject({
@@ -76,7 +77,7 @@ const exercise = z.discriminatedUnion('type', [
     type: z.literal('translate'),
     native: z.string(),
     answer: z.string(),
-    accept: strings,
+    accept: accepts,
     alt: strings.exactOptional(),
   }),
 ]);
@@ -101,7 +102,6 @@ type Problem = { path: (string | number)[]; message: string };
 
 const MAX_BYTES = 100_000;
 const MIN_LENGTH = new Map([
-  ['accept', 1],
   ['options', 2],
   ['examples', 1],
 ]);

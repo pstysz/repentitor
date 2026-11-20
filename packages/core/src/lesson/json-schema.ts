@@ -59,7 +59,22 @@ export const toStructuredSchema = (schema: z.ZodType) =>
     },
   });
 
-export const lessonJsonSchema = toStructuredSchema(lessonShape);
+const MODEL_OMITTED: Record<string, string[]> = {
+  items: ['strictPunct', 'strictSpelling'],
+  exercises: ['strictSpelling'],
+};
+
+const withoutKeys = (schema: Node, omitted: Record<string, string[]>): Node => {
+  const properties = { ...propertiesOf(schema) };
+  for (const [list, keys] of Object.entries(omitted)) {
+    const property = properties[list] as { items: Node };
+    const kept = Object.fromEntries(Object.entries(propertiesOf(property.items)).filter(([key]) => !keys.includes(key)));
+    properties[list] = { ...property, items: { ...property.items, properties: kept, required: Object.keys(kept) } };
+  }
+  return { ...schema, properties };
+};
+
+export const lessonJsonSchema = withoutKeys(toStructuredSchema(lessonShape), MODEL_OMITTED);
 
 type Branch = { values: unknown[]; properties: Node; required: string[] };
 type TaggedList = { tag: string; branches: Branch[] };

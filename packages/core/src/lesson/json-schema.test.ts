@@ -114,6 +114,22 @@ describe('lessonJsonSchema', () => {
     expect(propertyOf(exercises, 'type')).toEqual({ type: 'string', enum: ['gap', 'fix', 'choice', 'translate'] });
   });
 
+  test('the merged accept of items and exercises needs at least 1 entry', () => {
+    const items = (propertyOf(lessonJsonSchema, 'items') as { items: SchemaNode }).items;
+    const exercises = (propertyOf(lessonJsonSchema, 'exercises') as { items: SchemaNode }).items;
+    expect(propertyOf(items, 'accept')?.minItems).toBe(1);
+    expect(propertyOf(exercises, 'accept')?.minItems).toBe(1);
+  });
+
+  test('the model sets strictPunct on exercises only', () => {
+    const items = (propertyOf(lessonJsonSchema, 'items') as { items: SchemaNode }).items;
+    const exercises = (propertyOf(lessonJsonSchema, 'exercises') as { items: SchemaNode }).items;
+    expect(Object.keys(items.properties as SchemaNode)).not.toContain('strictPunct');
+    expect(Object.keys(items.properties as SchemaNode)).not.toContain('strictSpelling');
+    expect(Object.keys(exercises.properties as SchemaNode)).toContain('strictPunct');
+    expect(Object.keys(exercises.properties as SchemaNode)).not.toContain('strictSpelling');
+  });
+
   test('lesson schema stays inside the structured output limits', () => {
     const nodes = nodesOf(lessonJsonSchema);
     const optional = nodes.reduce((sum, node) => {
@@ -161,6 +177,22 @@ describe('cleanStructuredLesson', () => {
     const cleaned = cleanStructuredLesson(raw) as typeof raw;
     expect(cleaned.exercises[0]).not.toHaveProperty('itemId');
     expect(cleaned).toEqual({ ...lessonSeed, exercises: [{ ...gap, itemId: undefined }] });
+  });
+
+  test('cleanStructuredLesson keeps a choice accept', () => {
+    const choice = lessonSeed.exercises.find((entry) => entry.type === 'choice');
+    const raw = { ...lessonSeed, exercises: [choice] };
+    const cleaned = cleanStructuredLesson(raw) as typeof raw;
+    expect(cleaned.exercises[0]?.accept).toEqual(['lives']);
+    expect(lessonSchema.safeParse(cleaned).success).toBe(true);
+  });
+
+  test('an exercise strictPunct false passes lessonSchema', () => {
+    const gap = lessonSeed.exercises.find((entry) => entry.type === 'gap');
+    const raw = { ...lessonSeed, exercises: [{ ...gap, strictPunct: false }] };
+    const cleaned = cleanStructuredLesson(raw) as typeof raw;
+    expect(cleaned.exercises[0]).toHaveProperty('strictPunct', false);
+    expect(lessonSchema.safeParse(cleaned).success).toBe(true);
   });
 
   test('cleanStructuredLesson leaves an element with an unknown tag and a non-object input unchanged', () => {

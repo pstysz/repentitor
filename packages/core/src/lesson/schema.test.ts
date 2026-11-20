@@ -142,11 +142,15 @@ describe('lessonSchema', () => {
 describe('lessonShape', () => {
   test('accepts what only the value rules reject', () => {
     const zeroOrder = edited([['order'], 0]);
-    const noAccept = edited([['items', 0, 'accept'], []]);
-    for (const input of [zeroOrder, noAccept]) {
+    const noExamples = edited([['grammar', 0, 'examples'], []]);
+    for (const input of [zeroOrder, noExamples]) {
       expect(lessonShape.safeParse(input).success).toBe(true);
       expect(lessonSchema.safeParse(input).success).toBe(false);
     }
+  });
+
+  test('lessonShape rejects an empty accept', () => {
+    expect(lessonShape.safeParse(edited([['items', 0, 'accept'], []])).success).toBe(false);
   });
 
   test('rejects an item id outside the id pattern', () => {

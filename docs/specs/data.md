@@ -389,6 +389,7 @@ Verify mode:
 - The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator job does not run it.
 - That test checks that the callable keeps an existing consent key.
 - The Stage 3 close compares the [lesson schema](core-logic.md#lesson-schema) with the schema changes the "Pipeline spike" stage recorded.
+- The spike's schema changes are in the [structured output schema](core-logic.md#structured-output-schema).
 
 Emulator rule tests prove the [exit criteria of the Data stage](../roadmap.md#stage-3-data):
 - A learner write outside the learner fields of each learner document is rejected.
