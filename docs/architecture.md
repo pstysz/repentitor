@@ -405,7 +405,6 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 
 | Item | Kind | Home | Resolved by |
 |---|---|---|---|
-| ADR 0005 stays Proposed until the spike meets its exit criteria | open question | [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#consequences) | [Stage 2](roadmap.md#stage-2-pipeline-spike) |
 | The Doc link proof | unverified | [ADR 0009](adr/0009-google-doc-access.md#consequences) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | The cookie inventory and the `_GRECAPTCHA` legal question | open question | [ADR 0010](adr/0010-app-check-and-consent.md#consequences) | the inventory in [Stage 4](roadmap.md#stage-4-app-mvp), issue #15 in [Stage 11](roadmap.md#stage-11-public-launch) |
 | Identity Platform events in the `_Required` bucket | unverified | [ADR 0011](adr/0011-privacy-and-data-rights.md#retention) | none yet |

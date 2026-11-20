@@ -45,25 +45,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 2: Pipeline spike
 
-- Goal: the prompts and the lesson schema are proven on real notes before the lesson pipeline is built on them.
-- Scope:
-  - A CLI that runs real notes through the prompts and reports the output and the cost.
-    The [stage spec](specs/pipeline-spike.md) holds its mechanisms.
-  - The Doc flatten, built and tested against one real Doc export.
-  - Private fixtures in the gitignored `private/` folder. They never enter git.
-  - The Anthropic API key and its console spend limit of [ADR 0008](adr/0008-claude-api-cost-guards.md#per-learner-and-global-limits).
-  - Thinking tokens and an effort setting for the lesson pipeline, measured on the same notes.
-  - The Batch API and prompt caching, tested on the same notes.
-  - A refusal stop reason, handled as a sync failure class.
-  - The sync cost of a learner who stops training, and a proposed number of inactive days after which sync pauses.
-- Exit criteria: the CLI processes the real export end to end.
-  Each section's output passes the zod lesson schema, or its failure is recorded with the cause.
-  The report gives tokens, thinking tokens and cost per section, per lesson and homework section, per model and per effort setting, compared with the estimate of [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#context).
-  The report gives the cost of the same run through the Batch API and with prompt caching.
-  A response with a refusal stop reason is reported as a sync failure, not as a lesson.
-  The report proposes the number of inactive days after which sync pauses, with the cost the pause saves.
-  Findings that change the lesson schema or a prompt are recorded.
-- Dependencies: the "Setup" and "Core logic" stages.
+- Done: `flattenDoc` in `packages/core` splits the real Doc export into its sections.
+  The spike CLI in `tools/spike/` ran the real notes through the lesson prompt on three models and three effort settings, with the Batch API and prompt caching.
+  [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md) is Accepted.
+- Recorded results: the measured values in the [stage spec Results](specs/pipeline-spike.md#results) and in [parameters.md](parameters.md).
+  The findings are #248 for the lesson schema, #249 for the cost guards and #250 for the lesson prompt.
+  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/24?closed=1).
 
 ## Stage 3: Data
 
