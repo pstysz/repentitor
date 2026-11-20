@@ -45,8 +45,9 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 2: Pipeline spike
 
-- Done: `flattenDoc` in `packages/core` splits the real Doc export into its sections.
-  The spike CLI in `tools/spike/` ran the real notes through the lesson prompt on three models and three effort settings, with the Batch API and prompt caching.
+- Done: `flattenDoc` in `packages/core` turns the real Doc export into the text that the lesson split reads.
+  The spike CLI in `tools/spike/` ran the real notes through the lesson prompt, with the Batch API and prompt caching.
+  It ran a sample of the sections on three models and three effort settings.
   [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md) is Accepted.
 - Recorded results: the measured values in the [stage spec Results](specs/pipeline-spike.md#results) and in [parameters.md](parameters.md).
   The findings are #248 for the lesson schema, #249 for the cost guards and #250 for the lesson prompt.
