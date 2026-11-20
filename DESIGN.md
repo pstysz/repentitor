@@ -313,7 +313,7 @@ The system rejects two looks. One is the grey flashcard app with one blue accent
 **Key Characteristics:**
 - One primary action per screen.
 - Line colour as wayfinding: items blue, grammar violet, translations amber.
-- Green and red belong to verdicts.
+- Green and red belong to verdicts, success and errors.
 - A prompt that owns the screen, in a frame that never moves between cards.
 - Heavy type at 800 weight for prompts, headings and buttons.
 - Mobile first, with one breakpoint at 1024 px.
