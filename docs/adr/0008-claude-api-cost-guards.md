@@ -245,7 +245,7 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - One changed section on a cold cache costs about 0.124 USD, failed and truncated calls included. The estimate of this ADR was 0.05 USD.
   - A first import of 20 sections costs about 2.43 USD. This ADR stated about 1 USD.
   - A typical learner costs about 1.11 USD a month: 0.12 USD of interactive calls on Haiku plus 8 changed sections at 0.124 USD.
-  - The largest output reached the 16,000 `max_tokens` of the spike. One long homework section hit it in every run, so its full size is unknown. The largest finished output was just under 16,000 tokens.
+  - The largest output reached the 16,000 `max_tokens` of the spike. One long homework section hit it in the Full, Batch and Previous runs, so its full size is unknown. The largest finished output was just under 16,000 tokens.
   - The global limit stays 50 USD, the admin reserve 10 USD, the learner share 40 USD and the registration close 32 USD.
   - The design capacity is about 36 typical learners (40 / 1.11). Registration closes at about 29 typical learners (32 / 1.11).
   - The per-learner model cost limit is 4 USD a month, up from 3 USD. In the worst case every learner reaches 4 USD, so the learner share carries 10 learners.
