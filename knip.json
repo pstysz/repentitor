@@ -7,6 +7,6 @@
       "entry": [".claude/hooks/*.mjs"]
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
-    "tools": { "entry": ["import-legacy/cli.ts"] }
+    "tools": { "entry": ["import-legacy/cli.ts", "spike/cli.ts"] }
   }
 }

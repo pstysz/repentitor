@@ -145,7 +145,7 @@ describe('scoreResponse', () => {
       const result = reply(valid, message);
       const outcome = scoreResponse(result, 'homework');
       expect(outcome.kind).toBe(kind);
-      expect(outcome).toStrictEqual(classifyResponse(result));
+      expect(outcome).toStrictEqual(classifyResponse(result).outcome);
     }
     expect(scoreResponse(reply(valid, { stop_reason: 'refusal', stop_details: { category: 'cyber' } }), 'homework')).toStrictEqual({
       kind: 'refusal',

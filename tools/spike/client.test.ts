@@ -1,6 +1,9 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import { buildParams, countPromptTokens, createSdk, type MessagesApi, type ModelCall, readUsage, send } from './client.ts';
+import { buildParams, countPromptTokens, createSdk, type MessagesApi, type ModelCall, readKey, readUsage, send } from './client.ts';
 
 const MODEL = 'claude-sonnet-test';
 
@@ -104,12 +107,37 @@ describe('errors', () => {
 });
 
 describe('createSdk', () => {
-  test('createSdk throws when ANTHROPIC_API_KEY is missing or empty', () => {
-    expect(() => createSdk({})).toThrow(/ANTHROPIC_API_KEY/);
-    expect(() => createSdk({ ANTHROPIC_API_KEY: '' })).toThrow(/ANTHROPIC_API_KEY/);
+  test('createSdk sets maxRetries to 0', () => {
+    expect(createSdk('test-key').maxRetries).toBe(0);
   });
 
-  test('createSdk passes the key from the environment', () => {
-    expect(createSdk({ ANTHROPIC_API_KEY: 'test-key' }).apiKey).toBe('test-key');
+  test('createSdk pins the base URL', () => {
+    expect(createSdk('test-key').baseURL).toBe('https://api.anthropic.com');
+  });
+
+  test('createSdk passes the key', () => {
+    expect(createSdk('test-key').apiKey).toBe('test-key');
+  });
+});
+
+describe('readKey', () => {
+  const keyFile = (content: string): string => {
+    const path = join(mkdtempSync(join(tmpdir(), 'key-')), 'api-key.txt');
+    writeFileSync(path, content);
+    return path;
+  };
+
+  test('readKey trims the key file', () => {
+    expect(readKey(keyFile('  fake-key-123\n'))).toBe('fake-key-123');
+  });
+
+  test('readKey throws on an empty file', () => {
+    expect(() => readKey(keyFile(' \n'))).toThrow('the key file is empty');
+  });
+
+  test('readKey rejects a key with an inner line break', () => {
+    const read = (): string => readKey(keyFile('fake-key-123\nfake-key-456\n'));
+    expect(read).toThrow('the key file holds whitespace or control characters inside the key');
+    expect(read).not.toThrow(/fake-key/);
   });
 });

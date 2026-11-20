@@ -115,8 +115,9 @@ const collect = (items: Anthropic.Messages.MessageBatchIndividualResponse[], sta
   const cost = vi.fn((model: string, _usage: TokenUsage) => prices[model] ?? Number.NaN);
   const wait = vi.fn(async () => {});
   const save = vi.fn();
-  const run = collectBatch({ batches, batchId: 'msgbatch_1', ledger: openLedger, cost, wait, save });
-  return { run, retrieve, cost, wait, save };
+  const saveRaw = vi.fn();
+  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, fields: () => undefined, wait, save, saveRaw });
+  return { run, retrieve, cost, wait, save, saveRaw };
 };
 
 describe('submitBatch', () => {
@@ -214,6 +215,14 @@ describe('collectBatch', () => {
       { kind: 'api', type: 'canceled' },
     ]);
     expect(report.expired).toStrictEqual([]);
+  });
+
+  test('collectBatch saves each raw result before it saves the ledger', async () => {
+    const items = [succeeded('L01'), failed('H01', 'expired')];
+    const { run, save, saveRaw } = collect(items);
+    await run;
+    expect(saveRaw.mock.calls).toStrictEqual(items.map(({ custom_id, result }) => [custom_id, result]));
+    expect(saveRaw.mock.invocationCallOrder.at(-1)).toBeLessThan(save.mock.invocationCallOrder[0] ?? 0);
   });
 
   test('collectBatch settles every entry and saves the ledger once', async () => {

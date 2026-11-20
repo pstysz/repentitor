@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 
 export type ModelCall = {
@@ -40,8 +41,11 @@ export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message
   return { message, usage: readUsage(message.usage) };
 };
 
-export const createSdk = (env: NodeJS.ProcessEnv): Anthropic => {
-  const apiKey = env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
-  return new Anthropic({ apiKey });
+export const createSdk = (apiKey: string): Anthropic => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', maxRetries: 0 });
+
+export const readKey = (path: string): string => {
+  const key = readFileSync(path, 'utf8').trim();
+  if (key === '') throw new Error('the key file is empty');
+  if (/[\s\p{Cc}]/u.test(key)) throw new Error('the key file holds whitespace or control characters inside the key');
+  return key;
 };

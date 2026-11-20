@@ -1,7 +1,7 @@
 # 0005. Lesson pipeline as code plus the Claude API
 
 ## Status
-Proposed
+Accepted
 
 Date: 2026-11-05
 

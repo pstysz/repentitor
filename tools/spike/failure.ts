@@ -1,4 +1,7 @@
+import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
+import type { z } from 'zod';
+import { applyCodeFields, type CodeFields } from './request.ts';
 
 export type CallResult = {
   message: {
@@ -10,11 +13,11 @@ export type CallResult = {
 };
 
 export type Outcome =
-  | { kind: 'lesson'; lesson: Lesson }
+  | { kind: 'lesson'; lesson: Lesson; cleaned: boolean }
   | { kind: 'refusal'; category: string | null }
   | { kind: 'truncated'; outputTokens: number; thinkingTokens: number | null }
   | { kind: 'stopped'; stopReason: string | null }
-  | { kind: 'schema'; paths: string[] }
+  | { kind: 'schema'; paths: string[]; rawPaths?: string[] }
   | { kind: 'api'; type: string };
 
 export const readJson = (content: CallResult['message']['content']): unknown => {
@@ -36,13 +39,27 @@ export const stopFailure = ({ message, usage }: CallResult): StopFailure | null 
   return null;
 };
 
-export const classifyResponse = (result: CallResult): Outcome => {
-  const failure = stopFailure(result);
-  if (failure !== null) return failure;
-  const parsed = lessonSchema.safeParse(readJson(result.message.content));
+const pathsOf = (error: z.ZodError): string[] => error.issues.map((issue) => issue.path.join('.'));
+
+const parseLesson = (json: unknown): Outcome => {
+  const raw = lessonSchema.safeParse(json);
+  if (raw.success) return { kind: 'lesson', lesson: raw.data, cleaned: false };
+  const parsed = lessonSchema.safeParse(cleanStructuredLesson(json));
   return parsed.success
-    ? { kind: 'lesson', lesson: parsed.data }
-    : { kind: 'schema', paths: parsed.error.issues.map((issue) => issue.path.join('.')) };
+    ? { kind: 'lesson', lesson: parsed.data, cleaned: true }
+    : { kind: 'schema', paths: pathsOf(parsed.error), rawPaths: pathsOf(raw.error) };
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export const classifyResponse = (result: CallResult, fields?: CodeFields): { outcome: Outcome; differed?: (keyof CodeFields)[] } => {
+  const failure = stopFailure(result);
+  if (failure !== null) return { outcome: failure };
+  const json = readJson(result.message.content);
+  if (fields === undefined) return { outcome: parseLesson(json) };
+  if (!isObject(json)) return { outcome: parseLesson(json), differed: applyCodeFields({}, fields).differed };
+  const { lesson, differed } = applyCodeFields(json, fields);
+  return { outcome: parseLesson(lesson), differed };
 };
 
 export const apiFailure = (error: { name: string; type: string | null }): Outcome => ({ kind: 'api', type: error.type ?? error.name });
