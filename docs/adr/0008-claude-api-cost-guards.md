@@ -238,3 +238,21 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - https://cloud.google.com/billing/docs/how-to/disable-billing-with-notifications (risk of detaching billing)
 - https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps (spend cap enforcement, Preview, scope and manual lift)
 - https://cloud.google.com/recaptcha/pricing
+
+## Amendments
+
+- 2026-11-20: The [pipeline spike](../specs/pipeline-spike.md#results) measured the section cost on Sonnet 5.5 at effort `high`. New limit values apply from the same day. Current values are in [Project limits](../parameters.md#project-limits).
+  - One changed section on a cold cache costs about 0.124 USD, failed and truncated calls included. The estimate of this ADR was 0.05 USD.
+  - A first import of 20 sections costs about 2.43 USD. This ADR stated about 1 USD.
+  - A typical learner costs about 1.11 USD a month: 0.12 USD of interactive calls on Haiku plus 8 changed sections at 0.124 USD.
+  - The largest output reached the 16,000 `max_tokens` of the spike. One long homework section hit it in the Full, Batch and Previous runs, so its full size is unknown. The largest finished output was just under 16,000 tokens.
+  - The global limit stays 50 USD, the admin reserve 10 USD, the learner share 40 USD and the registration close 32 USD.
+  - The design capacity is about 36 typical learners (40 / 1.11). Registration closes at about 29 typical learners (32 / 1.11).
+  - The per-learner model cost limit is 4 USD a month, up from 3 USD. In the worst case every learner reaches 4 USD, so the learner share carries 10 learners.
+  - 200 Haiku calls a day for 30 days cost about 2.4 USD, so the 4 USD limit binds only with sync cost.
+  - The first import still counts toward the learner's month. In the sign-up month about 1.45 USD remains after the first import and the interactive calls (4 - 2.43 - 0.12).
+  - At most 5 new accounts a day are allowed, down from 20. The first import pool stays 5 USD a day. It covers 2 first imports a day.
+  - A full day of 5 sign-ups queues about 12 USD of first imports. Its last import runs on the third day. Consecutive full days grow the backlog by 3 imports a day.
+  - The lesson pipeline `max_tokens` cap is 32,000 tokens, twice the spike cap.
+  - The cost guard reserves about 0.35 USD per section on Sonnet: about 13,000 prompt tokens plus 32,000 output tokens. That is also the bound on the global overshoot of one run.
+  - The [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) re-measures the cap on the revised lesson prompt. The [Claude integration stage](../roadmap.md#stage-7-claude-integration) sets the cap of interactive calls.
