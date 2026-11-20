@@ -498,7 +498,7 @@ The session drawn as a metro line, one station per card, under the band.
 - **Done station**: a filled ink circle on an ink track.
 - **Current station**: a 22 px ring in the line colour with an ink centre.
 - **Position label**: "7 of 18" in Small above the current station. It is the only count on a training card.
-- **Station mark**: a 6 px square under the station. Green for a passing rating: correct, alternative, typo, or first letters only. Red for Again: wrong, more letters, or Describe. No mark for a skip.
+- **Station mark**: a 6 px square under the station. Green for a passing rating: correct, alternative, typo, or first letters only. Red for Again: wrong, more letters, or Describe. No mark for a skip. The marks of hinted answers follow the rating of #260. The missing skip mark follows #259.
 - **Current mark**: the current station gets its mark only after its verdict.
 
 The session summary repeats the finished line above its tally.
@@ -531,12 +531,12 @@ The action row is pinned to the bottom edge. The content scrolls under it with a
 
 A Hint button sits in the action row of every card except choice. Its label follows the ladder.
 
-| Step | Label | PL label | Shows |
-|---|---|---|---|
-| Before the first tap | Hint | Podpowiedź | Nothing yet. |
-| Letters | Next letter | Następna litera | Blanks and the first letter of each word, then one more letter per tap. |
-| At 50 percent of the letters | Describe | Opisz | A description with the answer masked. Stage 7. |
-| End | No more hints (disabled) | Brak podpowiedzi | Nothing more. |
+| Step | Label | Shows |
+|---|---|---|
+| Before the first tap | Hint | Nothing yet. |
+| Letters | Next letter | Blanks and the first letter of each word, then one more letter per tap. |
+| At 50 percent of the letters | Describe | A description with the answer masked. Stage 7. |
+| End | No more hints (disabled) | Nothing more. |
 
 Hints show as rows under the field, a label in `ink-2` and a pattern of letter slots. A blank slot has a 3 px underline. The ladder replaces the single hint. Its logic lands in #260. Before stage 7 it ends at 50 percent of the letters.
 

@@ -36,7 +36,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups.
 
-- Mockups cover sign-in, onboarding, the home view with the latest lesson card and its empty state, the tab bar and the rail.
+- Mockups cover sign-in, onboarding, the Training view with the latest lesson card and its empty state, the tab bar and the rail.
 - They also cover the lesson view with its tabs, a training card of each card type with its verdict panel, the session summary, the review view and the profile.
 - They also cover the sign-out warning, the iOS Home Screen instruction and the unsynced answers count.
 - Each mockup shows 375 px and desktop width, in the light and the dark theme.
@@ -167,7 +167,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - A second run writes the same documents.
 - It writes no source document. The source fields arrive with the Doc link of the [Claude integration stage](../roadmap.md#stage-7-claude-integration).
 - The Playwright paths and the README screenshots use it. A path reloads the app after the seed, so the start runs a delta read.
-- Before the first lesson, the home view shows the empty state of the [Parity table](../legacy-app.md#parity).
+- Before the first lesson, the Training view shows the empty state of the [Parity table](../legacy-app.md#parity).
 
 ## Lessons and search
 
