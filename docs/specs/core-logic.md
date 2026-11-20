@@ -167,6 +167,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Every property is required. `cleanStructuredLesson` removes keys of another kind and empty optional values before `lessonSchema`.
 - The model schema requires at least 1 `accept` entry. A merged object takes the first branch's `accept`, so a `choice` exercise also gets 1 entry.
 - The model sets `strictPunct` on exercises only. The item strict flags come from the legacy import. The legacy export holds no exercise `strictSpelling`.
+- A regenerated section keeps the strict flags the model schema leaves out. The pipeline copies them from the previous JSON to the entry with the same id.
 - The per-kind rules live only in `lessonSchema`.
 
 ## Stats
