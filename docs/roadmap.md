@@ -58,10 +58,11 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Done: `packages/core/src/store/` holds the document paths and schemas of [ADR 0007](adr/0007-data-model.md).
   `firestore.rules` holds the rules for many learners, the onboarding batch and the `admin` claim.
   The CI job `emulator` runs their rule tests on the Firestore emulator.
-  `tools/import-legacy/` imports the legacy export. Two trial runs on the real copy gave the same documents.
+  `tools/import-legacy/` imports the legacy export.
+  Two trial runs on the real legacy export gave the same documents apart from `updatedAt`.
   The lesson schema holds the schema changes of the "Pipeline spike" stage.
 - Recorded results: the mechanisms and tests in the [Data stage spec](specs/data.md).
-  The trial import on the real copy is in #132.
+  The trial import on the real legacy export is in #132.
   The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/23?closed=1).
 
 ## Stage 4: App MVP

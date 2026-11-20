@@ -249,7 +249,7 @@ Inactive learners:
 - At 75 learners and 10% inactive, the monthly saving is about 7.4 USD. This share is a sensitivity check.
 
 Findings: #248 (lesson schema, Stage 3), #250 (lesson prompt, Stage 14), #249 (cost guard numbers, Stage 7).
-A lesson schema change becomes an issue in the [Stage 3](../roadmap.md#stage-3-data) milestone, which the [Data stage spec](data.md#tests) compares at its close.
+A lesson schema change became an issue in the [Stage 3](../roadmap.md#stage-3-data) milestone. The [Data stage spec](data.md#tests) records that the lesson schema holds it.
 A prompt change becomes an issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone.
 The rows "Lesson section with previous JSON" and "Model cost of a lesson section" of [Measured sizes](../parameters.md#measured-sizes) hold the measured values.
 ADR 0005 is Accepted, per its [follow-up](../adr/0005-lesson-pipeline-code-and-claude-api.md#consequences).

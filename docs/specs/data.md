@@ -329,6 +329,7 @@ Review log inputs:
 ## Legacy import
 
 The steps are in [Before cutover](../migration.md#before-cutover). The verify mode is step 13 there.
+The import script lives in `tools/import-legacy/`, because `.gitignore` ignores `tools/import/`.
 
 Input:
 - The input is the live legacy export, accepted per step 5 of [Before cutover](../migration.md#before-cutover).
