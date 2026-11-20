@@ -1,10 +1,10 @@
 # Stage spec: Pipeline spike
 
-Status: Approved. It holds the mechanisms of stage "Pipeline spike" in [roadmap.md](../roadmap.md#stage-2-pipeline-spike).
+Status: Accepted. It holds the mechanisms of stage "Pipeline spike" in [roadmap.md](../roadmap.md#stage-2-pipeline-spike).
 
 [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md) and [ADR 0008](../adr/0008-claude-api-cost-guards.md) hold the decisions, the invariants and the bounds.
-The roadmap holds the scope and the exit criteria.
-This file holds the mechanisms behind them and the tests that prove them.
+The roadmap holds the outcome of the stage.
+This file holds the mechanisms of the stage and the tests that prove them.
 Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 
 ## Layout
@@ -256,7 +256,7 @@ ADR 0005 is Accepted, per its [follow-up](../adr/0005-lesson-pipeline-code-and-c
 
 ## Tests
 
-Unit tests prove the mechanisms behind the [exit criteria of the Pipeline spike stage](../roadmap.md#stage-2-pipeline-spike):
+Unit tests prove the mechanisms of the [Pipeline spike stage](../roadmap.md#stage-2-pipeline-spike):
 - `flattenDoc` returns the expected text of the synthetic fixture, one case per element rule.
 - The converted lesson JSON schema holds no keyword that structured outputs reject.
 - A stubbed response with `stop_reason` `refusal` yields the `refusal` class and no lesson.
