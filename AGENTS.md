@@ -63,6 +63,7 @@ Read a file when the task touches its subject.
 - A `create-issues` session changes no tracked file, so it needs no worktree.
 - Branches: `<type>/<issue>-<slug>`, or `<type>/<slug>` for a PR without an issue.
 - Every "Depends on" item of a new or edited issue also gets a native "blocked by" link. Add it with `gh issue create --blocked-by` or `gh issue edit --add-blocked-by`. Read blockers, the parent and sub-issues with `gh issue view N --json blockedBy,parent,subIssues`. The lists are under `.nodes`. Never use `gh api graphql` for them.
+- A "Depends on" item with no issue yet gets the `waiting` label on the issue instead of a link. The label goes when the link is added.
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
 - A finding outside the stage's spec does not change the stage. It becomes an issue only when it is actionable and no document covers it.
 - A review finding that touches a decision of the owner is a question for the owner, never a fix.
