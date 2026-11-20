@@ -1,6 +1,6 @@
 ---
 name: merge-pr
-description: Use when the owner approves the merge of a pull request. Merges it and removes the worktree and the local branch.
+description: Use when the owner approves the merge of a pull request. Merges it, removes the worktree and the local branch, and offers the next issues.
 ---
 
 # Merge a pull request
@@ -34,3 +34,12 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 6. Run `npm ci` when `git diff --name-only ORIG_HEAD HEAD -- package-lock.json` prints a path.
 
 Steps 3 to 6 run with `dangerouslyDisableSandbox: true`. The sandbox keeps the worktree list, the git config and the npm cache read-only. A pull that changes harness files fails with `unable to unlink old`.
+
+## Next work
+
+1. Run `node tools/next-issues.mjs`. Never offer an issue it does not print.
+2. Drop an issue whose stage cannot start yet, per [Releases](../../../docs/roadmap.md#releases).
+3. Run `ListAgents`. Ask every other session that works on this repository which issue it works on and which comes next. Drop those issues.
+4. Wait for every answer. A session that does not answer is named to the owner.
+5. Offer up to 3 issues in one question that follows `ask-owner`.
+6. Start nothing after the choice. Give `/clear <N>-<slug>` with the chosen issue, then `/start-issue <N>`.
