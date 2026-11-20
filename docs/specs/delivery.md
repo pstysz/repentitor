@@ -91,7 +91,8 @@ The `review` channel is the one preview where sign-in works.
 
 - `preview` also deploys each build to channel `review` with the review channel expiry of [Project limits](../parameters.md#project-limits) and `--no-authorized-domains`.
 - Without that flag the CLI would remove expired channel domains from the sign-in list.
-- A run whose actor is `dependabot[bot]` skips `review`, because a new library would run where the admin account signs in.
+- A run skips `review` when its actor is `dependabot[bot]` or its branch starts with `dependabot/`, because a new library would run where the admin account signs in.
+- The branch test covers a re-run by the owner, whose actor is the owner.
 - The newest build wins. A concurrency group `review` keeps one deploy at a time.
 - The operator adds the `review` domain to the Auth authorized domains once, in the Firebase console.
 - The owner signs in there with the operator's account, which holds the `admin` claim.
