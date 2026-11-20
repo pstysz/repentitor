@@ -55,19 +55,16 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 3: Data
 
-- Goal: the database model and rules for many learners, proven on the emulator.
-- Scope:
-  - The data model with per-lesson progress, per [ADR 0007](adr/0007-data-model.md).
-    The [stage spec](specs/data.md) holds its mechanisms.
-  - Rules for many learners and the `admin` claim, with emulator tests.
-  - The trial import into the emulator, step 1 of [Before cutover](migration.md#before-cutover).
-    The import script lives in `tools/import-legacy/`, because `.gitignore` ignores `tools/import/`.
-  - The onboarding batch of the [Data stage spec](specs/data.md#onboarding-and-consent).
-  - A CI job on the Firestore emulator with Java and the emulator cache.
-- Exit criteria: emulator rule tests pass for learner writes, function-only content, uid-keyed content reads and the `admin` claim.
-  The trial import runs twice with the same result. The import accepts the live legacy export, per step 5 of [Before cutover](migration.md#before-cutover).
-  The lesson schema holds every schema change the "Pipeline spike" stage recorded.
-- Dependencies: the "Core logic" stage. It runs in parallel with the "Pipeline spike" stage and closes after it.
+- Done: `packages/core/src/store/` holds the path builders for every document of [ADR 0007](adr/0007-data-model.md).
+  It holds the schemas of the documents a learner writes and of lessons.
+  `firestore.rules` holds the rules for many learners, the onboarding batch and the `admin` claim.
+  The CI job `emulator` runs their rule tests on the Firestore emulator.
+  `tools/import-legacy/` imports the legacy export.
+  Two trial runs on the real legacy export gave the same documents apart from `updatedAt`.
+  The lesson schema holds the schema changes of the "Pipeline spike" stage.
+- Recorded results: the mechanisms and tests in the [Data stage spec](specs/data.md).
+  The trial import on the real legacy export is in #132.
+  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/23?closed=1).
 
 ## Stage 4: App MVP
 
