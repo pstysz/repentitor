@@ -62,14 +62,14 @@ A row of stage 1 is done, so its release is `done`.
 | Feature | Release | Stage | Port | Reason or record |
 |---|---|---|---|---|
 | Routes for training, review, own words, hard entries, progress, export, sync and each lesson. An unknown route opens Quick training. A route change ends the session and resets the lesson tab. | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Side menu with the current route highlighted, the due badge on Review and the own word and hard entry counters | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Lesson search: a side menu filter by lesson id, title, topic and item text | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
+| Side menu with the current route highlighted, the due badge on Review and the own word and hard entry counters | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | A bottom tab bar below 1024 px and a narrow left rail from 1024 px replace it. The stage 4 tabs are Training, Review, Library and Profile. Stage 6 adds Progress. Navigation follows `DESIGN.md`. |
+| Lesson search: a side menu filter by lesson id, title, topic and item text | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | Search filters the lesson list of the Library view. Navigation follows `DESIGN.md`. |
 | Lesson list: newest first, homework labelled, current lesson highlighted | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Side menu footer: last sync time, failure mark and a link to the sync view | A | [8: Automation](roadmap.md#stage-8-automation) | ported | |
+| Side menu footer: last sync time, failure mark and a link to the sync view | A | [8: Automation](roadmap.md#stage-8-automation) | changed | The sync status sits in the Data section of Profile. Navigation follows `DESIGN.md`. |
 | Loading placeholder and boot error notice | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Flash notice of 4 s and toast of 6 s | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | A background data update does not re-render a field with typed text | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Visual design: layout, palette, dark theme from the system setting with no toggle, mobile drawer below 860 px | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The look is new, per [Non-goals](architecture.md#non-goals). The dark theme and the drawer follow `DESIGN.md` of the stage. |
+| Visual design: layout, palette, dark theme from the system setting with no toggle, mobile drawer below 860 px | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The look is new, per [Non-goals](architecture.md#non-goals). The dark theme follows `DESIGN.md` of the stage. The tab bar and the rail replace the drawer, per `DESIGN.md`. |
 | UI language | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The UI has `en` and `pl` catalogs, per [UI languages](architecture.md#ui-languages). The legacy UI is Polish only. |
 | Artifact platform messages: the access-revoked notice and the errors of the scheduled job connector | none | none | dropped | They report claude.ai artifact permissions and connectors. The new app is a PWA, per [Context](architecture.md#context). |
 | Quick training of 5, 10 or 15 min with an estimated card count | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |

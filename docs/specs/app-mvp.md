@@ -36,13 +36,13 @@ Each section below that has repository files ships in one PR, in this order.
 
 The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups.
 
-- Mockups cover sign-in, onboarding, the home view with the latest lesson card and its empty state, the side menu and the drawer.
+- Mockups cover sign-in, onboarding, the home view with the latest lesson card and its empty state, the tab bar and the rail.
 - They also cover the lesson view with its tabs, a training card of each card type with its verdict panel, the session summary, the review view and the profile.
 - They also cover the sign-out warning, the iOS Home Screen instruction and the unsynced answers count.
 - Each mockup shows 375 px and desktop width, in the light and the dark theme.
 - The owner reviews them. The approval is a comment on the design issue.
 - Mockup files are not committed. A private link never enters git, per [Rules](../../AGENTS.md#rules).
-- `DESIGN.md` at the repository root holds the palette, the type scale, the spacing scale, the drawer breakpoint and named anti-patterns.
+- `DESIGN.md` at the repository root holds the palette, the type scale, the spacing scale, the navigation breakpoint and named anti-patterns.
 - The dark theme follows the system setting with no toggle, per the visual design row of the [Parity table](../legacy-app.md#parity).
 
 ## App shell
@@ -173,7 +173,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 
 - The lesson list, the lesson view, its tabs, practice, grammar cards, source chips and CAPS highlighting follow their stage 4 rows of the [Parity table](../legacy-app.md#parity).
 - Lessons come from the persistent cache and [Delta loading](data.md#delta-loading).
-- Search filters the side menu on the cached lessons. It matches the lesson id, title, topic and item text, case-insensitive. It sends no query to the server.
+- Search filters the lesson list of the Library view on the cached lessons. It matches the lesson id, title, topic and item text, case-insensitive. It sends no query to the server.
 
 ## Training
 
@@ -189,7 +189,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 
 The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 
-- Unsynced answers count: the app counts answer writes whose promise has not resolved. The side menu shows the count when it is above 0.
+- Unsynced answers count: the app counts answer writes whose promise has not resolved. The Training view and the Profile view above Sign out show the count when it is above 0.
 - The count is kept in local storage. After a reload the app shows the stored count until `waitForPendingWrites()` resolves, then 0.
 - Sign-out with pending writes: sign-out first awaits `waitForPendingWrites()` for at most 2 s.
   If it has not resolved, a dialog names the count. "Stay" is the default. "Sign out anyway" goes on.

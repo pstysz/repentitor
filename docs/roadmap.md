@@ -159,7 +159,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.
   - A check of what the Docs API returns after the share with `doc-sync` is revoked.
-  - The sync view and the sync status in the side menu.
+  - The sync view and the sync status in the Data section of Profile.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
   A test raises the silent failure alert for each of its three cases.
   The Docs API response to a revoked share is recorded, and that response raises the alert.
