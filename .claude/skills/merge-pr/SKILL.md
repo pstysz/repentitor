@@ -41,5 +41,5 @@ Steps 3 to 6 run with `dangerouslyDisableSandbox: true`. The sandbox keeps the w
 2. Drop an issue whose stage cannot start yet, per [Releases](../../../docs/roadmap.md#releases).
 3. Run `ListAgents`. Ask every other session that works on this repository which issue it works on and which comes next. Drop those issues.
 4. Send each question with `notify_when_idle: true`. The wait for a session ends at its answer or at its idle or expiry notice. A session without an answer is named to the owner.
-5. Offer up to 3 issues in one question that follows `ask-owner`. Fewer issues left give fewer choices. With none left, offer up to 3 stages of `docs/roadmap.md` that have no milestone yet and whose dependencies have closed milestones.
-6. Start nothing after the choice. For an issue give `/clear <N>-<slug>`, then `/start-issue <N>`. For a stage give `/clear stage-<N>-spec`, then a prompt to write the spec of stage N.
+5. Offer up to 3 issues in one question that follows `ask-owner`. Fewer issues left give fewer choices. With none left, offer up to 3 stages of `docs/roadmap.md` whose milestone holds no issues and whose dependencies have closed milestones.
+6. Start nothing after the choice. For an issue give `/clear <N>-<slug>`, then `/start-issue <N>`. For a stage without a spec in `docs/specs/` give `/clear stage-<N>-spec`, then a prompt to write the spec of stage N. For a stage with a spec give `/clear stage-<N>-issues`, then `/create-issues <N>`.
