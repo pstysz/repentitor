@@ -127,7 +127,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 ## Lesson schema
 
 - `lessonSchema` is a zod 4 schema of the lesson content of `schemaVersion` 1.
-- `lessonShape` holds the structure: types, enums, literals, id patterns, required keys and strict objects.
+- `lessonShape` holds the structure: types, enums, literals, id patterns, required keys, strict objects and the minimum of 1 `accept` entry.
 - The stage that first calls the model converts `lessonShape` to the JSON schema of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) and tests it.
 - `lessonSchema` adds the value rules and the cross-field rules to `lessonShape`.
 - Objects are strict, so an unknown key fails.
@@ -149,7 +149,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 - Item and exercise `id` match the id pattern of [Entry keys](data.md#entry-keys).
 - `date` is a calendar date `YYYY-MM-DD`. `order` is above 0.
 - `source` is `tutor`, `homework` or `claude`.
-- Strings are non-empty, except an item `note`, which may be empty. `accept` holds at least 1 entry, `options` at least 2 and `examples` at least 1.
+- Strings are non-empty, except an item `note`, which may be empty. `options` holds at least 2 entries and `examples` at least 1.
 
 The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
@@ -159,6 +159,15 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - A `choice` answer is one of its `options`. A `gap` sentence and a `correction` `cloze` contain `___`.
 - The lesson's JSON is under 100,000 UTF-8 bytes.
 - Tests parse the seed lessons and break each rule once.
+
+### Structured output schema
+
+- `lessonJsonSchema` is the schema the model gets. `toStructuredSchema` builds it from `lessonShape`.
+- Each union of tagged objects merges into one object with the tag as an enum. The API rejected the unions, per [Results](pipeline-spike.md#results).
+- Every property is required. `cleanStructuredLesson` removes keys of another kind and empty optional values before `lessonSchema`.
+- The grammar enforces 1 `accept` entry. A merged object takes the first branch's `accept`, so a `choice` exercise also gets 1 entry.
+- The model sets `strictPunct` on exercises only. Other strict flags come from the legacy import.
+- The per-kind rules live only in `lessonSchema`.
 
 ## Stats
 
