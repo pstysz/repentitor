@@ -55,7 +55,8 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 3: Data
 
-- Done: `packages/core/src/store/` holds the document paths and schemas of [ADR 0007](adr/0007-data-model.md).
+- Done: `packages/core/src/store/` holds the path builders for every document of [ADR 0007](adr/0007-data-model.md).
+  It holds the schemas of the documents a learner writes and of lessons.
   `firestore.rules` holds the rules for many learners, the onboarding batch and the `admin` claim.
   The CI job `emulator` runs their rule tests on the Firestore emulator.
   `tools/import-legacy/` imports the legacy export.
