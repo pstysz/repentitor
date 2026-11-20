@@ -9,7 +9,7 @@ import { estimateInactive, readSavingInputs } from './inactive.ts';
 import { type Inputs, loadInputs } from './load.ts';
 import { MODELS } from './plan.ts';
 import { readPrices } from './prices.ts';
-import { buildReport, renderReport } from './report.ts';
+import { buildReport, parseFirstImportSections, readFirstImportSections, renderReport } from './report.ts';
 import { costOf } from './run.ts';
 import { changedSectionCost, cold, firstImportCost } from './shapes.ts';
 import type { CallRecord, ErrorRecord } from './store.ts';
@@ -436,6 +436,18 @@ describe('buildReport', () => {
 
   test('a record of a section outside the split is rejected', () => {
     expect(() => build([record({ id: 'full-L99', sectionId: 'L99' })])).toThrow('L99');
+  });
+});
+
+describe('first import size', () => {
+  test('the first import size is read from parameters.md', () => {
+    expect(readFirstImportSections()).toBe(20);
+    expect(parseFirstImportSections('| First import size | the 7 most recent sections | 2026-11-05 |')).toBe(7);
+  });
+
+  test('a missing or unreadable first import row throws', () => {
+    expect(() => parseFirstImportSections('| Other row | the 7 most recent sections |')).toThrow('First import size');
+    expect(() => parseFirstImportSections('| First import size | every section |')).toThrow('First import size');
   });
 });
 

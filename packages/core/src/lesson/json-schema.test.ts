@@ -107,6 +107,13 @@ describe('lessonJsonSchema', () => {
     for (const node of objects) expect(node.required).toEqual(Object.keys(node.properties as SchemaNode));
   });
 
+  test('lessonJsonSchema merges items on kind and exercises on type', () => {
+    const items = (propertyOf(lessonJsonSchema, 'items') as { items: SchemaNode }).items;
+    const exercises = (propertyOf(lessonJsonSchema, 'exercises') as { items: SchemaNode }).items;
+    expect(propertyOf(items, 'kind')).toEqual({ type: 'string', enum: ['vocab', 'correction'] });
+    expect(propertyOf(exercises, 'type')).toEqual({ type: 'string', enum: ['gap', 'fix', 'choice', 'translate'] });
+  });
+
   test('lesson schema stays inside the structured output limits', () => {
     const nodes = nodesOf(lessonJsonSchema);
     const optional = nodes.reduce((sum, node) => {

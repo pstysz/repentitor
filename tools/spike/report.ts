@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { BatchReport } from './batch.ts';
 import type { TokenUsage } from './client.ts';
 import { estimateInactive, readSavingInputs } from './inactive.ts';
@@ -63,6 +64,7 @@ type Report = {
   shapes: {
     firstImport: number | null;
     firstImportSections: number;
+    firstImportLimit: number;
     changedSectionMean: number | null;
     previousRecords: number;
     previousPlanned: number;
@@ -76,11 +78,20 @@ const ADR_TOKENS = { input: 5000, output: 4000 };
 
 const ADR_COSTS: Record<string, number> = { [MODELS.haiku]: 0.003, [MODELS.sonnet]: 0.05, [MODELS.opus]: 0.1 };
 
-const FIRST_IMPORT_SECTIONS = 20;
+const firstImportPattern = /^\|\s*First import size\s*\|\s*the (\d+) most recent sections\s*\|/m;
 
 const COLD_CACHE_RUNS: readonly Run[] = ['sweep', 'previous'];
 
 const JUDGE_BIAS = 'Opus judges Opus outputs, so its scores of the Opus sweep outputs may be biased.';
+
+export const parseFirstImportSections = (markdown: string): number => {
+  const found = firstImportPattern.exec(markdown);
+  if (found === null) throw new Error('cannot read the "First import size" row of docs/parameters.md');
+  return Number(found[1]);
+};
+
+export const readFirstImportSections = (): number =>
+  parseFirstImportSections(readFileSync(new URL('../../docs/parameters.md', import.meta.url), 'utf8'));
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -236,10 +247,11 @@ export const buildReport = (input: {
   const scores = scoresOf(records);
   const withLesson = (run: Run): CallRecord[] => records.filter((record) => record.run === run && record.outcome.kind === 'lesson');
   const order = new Map(inputs.allSections.map((section, index) => [section.id, codeFields(inputs.allSections, index).order]));
+  const firstImportLimit = readFirstImportSections();
   const recent = usagesOf(
     withLesson('full')
       .sort((a, b) => (order.get(b.sectionId) ?? 0) - (order.get(a.sectionId) ?? 0))
-      .slice(0, FIRST_IMPORT_SECTIONS),
+      .slice(0, firstImportLimit),
   );
   const changed = usagesOf(withLesson('previous')).map((usage) => changedSectionCost(usage, sonnet));
   const changedSectionMean = meanOrNull(changed);
@@ -266,6 +278,7 @@ export const buildReport = (input: {
     shapes: {
       firstImport: recent.length === 0 ? null : firstImportCost(recent, sonnet),
       firstImportSections: recent.length,
+      firstImportLimit,
       changedSectionMean,
       previousRecords: changed.length,
       previousPlanned: input.previousPlanned,
@@ -433,7 +446,7 @@ export const renderReport = (report: Report): string => {
     '',
     '## Production shapes',
     '',
-    `First import at Sonnet prices: ${usd(shapes.firstImport)}, from ${shapes.firstImportSections} of ${FIRST_IMPORT_SECTIONS} sections.`,
+    `First import at Sonnet prices: ${usd(shapes.firstImport)}, from ${shapes.firstImportSections} of ${shapes.firstImportLimit} sections.`,
     `One changed section on a cold cache at Sonnet prices: ${usd(shapes.changedSectionMean)}, from ${previousCount}.`,
     '',
     '## Batch',
