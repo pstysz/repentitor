@@ -65,12 +65,13 @@ const MODEL_OMITTED: Record<string, string[]> = {
 };
 
 const withoutKeys = (schema: Node, omitted: Record<string, string[]>): Node => {
+  const properties = { ...propertiesOf(schema) };
   for (const [list, keys] of Object.entries(omitted)) {
-    const element = (propertiesOf(schema)[list] as { items: Node }).items;
-    for (const key of keys) delete propertiesOf(element)[key];
-    element.required = Object.keys(propertiesOf(element));
+    const property = properties[list] as { items: Node };
+    const kept = Object.fromEntries(Object.entries(propertiesOf(property.items)).filter(([key]) => !keys.includes(key)));
+    properties[list] = { ...property, items: { ...property.items, properties: kept, required: Object.keys(kept) } };
   }
-  return schema;
+  return { ...schema, properties };
 };
 
 export const lessonJsonSchema = withoutKeys(toStructuredSchema(lessonShape), MODEL_OMITTED);
