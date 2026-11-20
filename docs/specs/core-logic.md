@@ -166,7 +166,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Each union of tagged objects merges into one object with the tag as an enum. The API rejected the unions, per [Results](pipeline-spike.md#results).
 - Every property is required. `cleanStructuredLesson` removes keys of another kind and empty optional values before `lessonSchema`.
 - The model schema requires at least 1 `accept` entry. A merged object takes the first branch's `accept`, so a `choice` exercise also gets 1 entry.
-- The model sets `strictPunct` on exercises only. Other strict flags come from the legacy import.
+- The model sets `strictPunct` on exercises only. The item strict flags come from the legacy import. The legacy export holds no exercise `strictSpelling`.
 - The per-kind rules live only in `lessonSchema`.
 
 ## Stats
