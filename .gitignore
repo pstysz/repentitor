@@ -12,5 +12,6 @@ serviceAccount*.json
 CLAUDE.local.md
 private/
 .superpowers/
+.impeccable/
 .tsbuild/
 coverage/

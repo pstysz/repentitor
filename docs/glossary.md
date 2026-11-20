@@ -34,13 +34,14 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
 - **Exercise**: a task of a lesson. It may point to an item.
 - **Card**: one item, exercise or own word shown for an answer in a training session.
   Avoid: card for the stored content.
+- **Library**: the app tab that holds the lesson list. From stage 6 it also holds own words and hard entries.
 
 ## Progress
 
 - **Entry**: one item, exercise or own word that has a review state. Its key identifies it in progress, the review log and reports.
 - **Own word**: a word or phrase the learner adds outside the lessons.
   Avoid: item.
-- **Hard entry**: an entry marked hard. It comes back within 7 days. The rules are in [ADR 0012](adr/0012-repetition-algorithm.md).
+- **Hard entry**: an entry marked hard. It comes back within 7 days. The rules are in [ADR 0012](adr/0012-repetition-algorithm.md). Its UI label is "Tricky".
   Avoid: hard item, and Hard, which is a rating.
 - **Review state**: the spaced repetition state of one entry.
   Avoid: SRS record.
