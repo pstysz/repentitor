@@ -1,6 +1,6 @@
 # Stage spec: Data
 
-Status: Approved. It holds the mechanisms of stage "Data" in [roadmap.md](../roadmap.md#stage-3-data).
+Status: Accepted. It holds the mechanisms of stage "Data" in [roadmap.md](../roadmap.md#stage-3-data).
 
 [ADR 0007](../adr/0007-data-model.md) holds the decision, the invariants and the bounds.
 This file holds the mechanisms behind them and the tests that prove them.
@@ -358,7 +358,6 @@ Repeated run:
 - A stored lesson stays. The import adds only its missing `explanations` entries.
 - So a run after the first answer in the app removes nothing the app wrote.
 - So two runs on the same export give the same documents apart from `updatedAt`.
-- That is the same result the [exit criteria of the Data stage](../roadmap.md#stage-3-data) ask for.
 - After the import the operator signs out once. Sign-out clears the cache, so the next start makes a full read and loads the imported stats months.
 
 Verify mode:
@@ -388,10 +387,10 @@ Verify mode:
 - A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema and another format id.
 - The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator job does not run it.
 - That test checks that the callable keeps an existing consent key.
-- The Stage 3 close compares the [lesson schema](core-logic.md#lesson-schema) with the schema changes the "Pipeline spike" stage recorded.
-- The spike's schema changes are in the [structured output schema](core-logic.md#structured-output-schema).
+- The [lesson schema](core-logic.md#lesson-schema) holds the schema changes the "Pipeline spike" stage recorded.
+- Those changes are in the [structured output schema](core-logic.md#structured-output-schema).
 
-Emulator rule tests prove the [exit criteria of the Data stage](../roadmap.md#stage-3-data):
+Emulator rule tests prove the rules of the [Data stage](../roadmap.md#stage-3-data):
 - A learner write outside the learner fields of each learner document is rejected.
 - An onboarding create passes only with both report counters at 0, no `levelSuggestion` and no `consents`.
 - A report create over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) is rejected.
