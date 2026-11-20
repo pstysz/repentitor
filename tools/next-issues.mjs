@@ -1,0 +1,91 @@
+import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
+
+/**
+ * @typedef {{
+ *   number: number,
+ *   title: string,
+ *   state: string,
+ *   milestone: { title: string } | null,
+ *   assignees: { login: string }[],
+ *   blockedBy: { nodes: { state: string, url: string }[] },
+ *   projectItems: { title: string, status?: { name: string } | null }[],
+ *   subIssuesSummary: { total: number },
+ * }} Issue
+ */
+
+/**
+ * @param {Issue[]} issues
+ * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @returns {Issue[]}
+ */
+export function startable(issues, refs) {
+  return issues.filter(
+    (issue) =>
+      issue.subIssuesSummary.total === 0 &&
+      claimProblem(issue, '') === null &&
+      blockerProblem(issue.blockedBy.nodes.map((node) => ({ state: node.state.toLowerCase(), html_url: node.url }))) === null &&
+      branchProblem(issue.number, refs) === null &&
+      boardProblem(issue.projectItems) === null,
+  );
+}
+
+/**
+ * @param {Issue} issue
+ * @returns {string}
+ */
+export function formatIssue(issue) {
+  return `#${issue.number} [${issue.milestone?.title ?? 'no milestone'}] ${issue.title}`;
+}
+
+/**
+ * @param {string[]} command
+ * @returns {string}
+ */
+function read(command) {
+  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
+  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+}
+
+function main() {
+  execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
+  const issues = JSON.parse(
+    read([
+      'gh',
+      'issue',
+      'list',
+      '--state',
+      'open',
+      '--limit',
+      '500',
+      '--json',
+      'number,title,state,milestone,assignees,blockedBy,projectItems,subIssuesSummary',
+    ]),
+  );
+  const refs = {
+    worktrees: read(['git', 'worktree', 'list', '--porcelain']),
+    local: read(['git', 'branch', '--format=%(refname:short)']),
+    remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
+  };
+  for (const issue of startable(issues, refs)) console.log(formatIssue(issue));
+}
+
+/** @returns {boolean} */
+function isMainModule() {
+  try {
+    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}

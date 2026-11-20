@@ -1,6 +1,6 @@
 ---
 name: merge-pr
-description: Use when the owner approves the merge of a pull request. Merges it and removes the worktree and the local branch.
+description: Use when the owner approves the merge of a pull request. Merges it, removes the worktree and the local branch, and offers the next issues.
 ---
 
 # Merge a pull request
@@ -34,3 +34,12 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 6. Run `npm ci` when `git diff --name-only ORIG_HEAD HEAD -- package-lock.json` prints a path.
 
 Steps 3 to 6 run with `dangerouslyDisableSandbox: true`. The sandbox keeps the worktree list, the git config and the npm cache read-only. A pull that changes harness files fails with `unable to unlink old`.
+
+## Next work
+
+1. Run `node tools/next-issues.mjs`. Never offer an issue it does not print.
+2. Drop an issue whose stage cannot start yet, per [Releases](../../../docs/roadmap.md#releases).
+3. Run `ListAgents`. Ask every other session that works on this repository which issue it works on and which comes next. Drop those issues.
+4. Send each question with `notify_when_idle: true`. The wait for a session ends at its answer or at its idle or expiry notice. A session without an answer is named to the owner.
+5. Offer up to 3 issues in one question that follows `ask-owner`. Fewer issues left give fewer choices. With none left, offer up to 3 stages of `docs/roadmap.md` whose milestone holds no issues and whose dependencies have closed milestones.
+6. Start nothing after the choice. For an issue give `/clear <N>-<slug>`, then `/start-issue <N>`. For a stage without a spec in `docs/specs/` give `/clear stage-<N>-spec`, then a prompt to write the spec of stage N. For a stage with a spec give `/clear stage-<N>-issues`, then `/create-issues <N>`.
