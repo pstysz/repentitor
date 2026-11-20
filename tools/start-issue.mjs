@@ -35,6 +35,14 @@ export function blockerProblem(blockers) {
 }
 
 /**
+ * @param {{ name: string }[]} labels
+ * @returns {string | null}
+ */
+export function waitingProblem(labels) {
+  return labels.some((label) => label.name === 'waiting') ? 'issue waits: label waiting' : null;
+}
+
+/**
  * @param {number} issue
  * @param {{ worktrees: string, local: string, remote: string }} refs
  * @returns {string | null}
@@ -175,9 +183,11 @@ function main(argv) {
   const mainRoot = dirname(read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']));
   const { issue, path } = parseBranch(branch, mainRoot);
   const repo = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner']);
-  const state = readJson(['gh', 'issue', 'view', String(issue), '--json', 'state,assignees,url,projectItems']);
+  const state = readJson(['gh', 'issue', 'view', String(issue), '--json', 'state,assignees,labels,url,projectItems']);
   const problem = claimProblem(state, read(['gh', 'api', 'user', '--jq', '.login']));
   if (problem) throw new Error(`${state.url}: ${problem}`);
+  const waiting = waitingProblem(state.labels);
+  if (waiting) throw new Error(`${state.url}: ${waiting}`);
   const blockers = blockerProblem(readJson(['gh', 'api', `repos/${repo.nameWithOwner}/issues/${issue}/dependencies/blocked_by?per_page=100`]));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
   write(dryRun, ['git', 'fetch', '--prune', 'origin']);

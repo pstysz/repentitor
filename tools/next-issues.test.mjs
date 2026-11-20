@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIssue, startable } from './next-issues.mjs';
+import { formatIssue, startable, waitingIssues } from './next-issues.mjs';
 
 /**
  * @param {Partial<import('./next-issues.mjs').Issue>} [overrides]
@@ -12,6 +12,7 @@ function issue(overrides = {}) {
     state: 'OPEN',
     milestone: { title: 'Stage 5: Delivery' },
     assignees: [],
+    labels: [],
     blockedBy: { nodes: [] },
     projectItems: [{ title: 'RepENtitor', status: { name: 'Todo' } }],
     subIssuesSummary: { total: 0 },
@@ -64,6 +65,17 @@ describe('startable', () => {
 
   it('excludes a parent issue', () => {
     expect(startable([issue({ subIssuesSummary: { total: 2 } })], noRefs)).toEqual([]);
+  });
+
+  it('excludes an issue with the waiting label', () => {
+    expect(startable([issue({ labels: [{ name: 'waiting' }] })], noRefs)).toEqual([]);
+  });
+});
+
+describe('waitingIssues', () => {
+  it('returns only issues with the waiting label, whatever else blocks them', () => {
+    const waiting = issue({ number: 13, labels: [{ name: 'waiting' }], assignees: [{ login: 'me' }] });
+    expect(waitingIssues([issue(), waiting])).toEqual([waiting]);
   });
 });
 
