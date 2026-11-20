@@ -201,6 +201,7 @@ Schema, linked to #248:
 - The API rejected the converted `lessonShape` with "The compiled grammar is too large". The cause is the unions of item kinds and exercise types. One union alone was rejected too.
 - Merging each union into one object with the tag as an enum was accepted. With the kind fields optional, the models skipped them, and 0 of 25 Full sections passed `lessonSchema`. 148 of 149 corrections had no `answer`.
 - With every property required and a cleanup before `lessonSchema`, 18 of 25 Full sections passed. No response passed `lessonSchema` before the cleanup.
+- The API accepted the 2 entry id `pattern` keywords of the merged schema.
 
 Tokens and cost against the estimate of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#context), mean per section, Sonnet `high`:
 
@@ -231,20 +232,21 @@ Cache and Batch:
 - The Batch run cost 1.45 USD, took 424 s and had no expired request. It read 98,160 cache tokens and wrote 4,090.
 
 Production shapes, Sonnet prices:
-- A first import of 20 sections costs about 2.13 USD, measured on 18 of 20.
-- One changed section on a cold cache costs about 0.107 USD, measured on 5 of 6 Previous sections.
+- A first import of 20 sections costs about 2.43 USD, measured on 20 of 20.
+- One changed section on a cold cache costs about 0.124 USD, measured on 6 of 6 Previous sections, the truncated one included.
+- Both shapes price every billed call, failed and truncated calls included.
 
 Quality:
 - Capital phrases that reached a correction, same 18 Full sections: 70 in the candidates, 84 in legacy.
 - Previous kept 73 of 73 item ids and 51 of 51 exercise ids. The section text was unchanged, so this is an upper bound.
-- The model's `order` differed from the code value in 23 records. Code sets it. Linked to #250.
+- The model's `order` differed from the code value in 41 records, and `id`, `number` and `title` in 1 each. Code sets these fields before `lessonSchema`. Linked to #250.
 - The most common `schema` failure is an empty `accept` in `gap` and `fix` exercises. Linked to #250.
 - Judge means, 1 to 5, on 27 sweep outputs with 1 to 3 per group: Opus and Sonnet score 4 or more on most criteria. Haiku scores 2 to 3.5 on native explanations. Opus judged its own outputs too.
 
 Inactive learners:
 - The longest gap between training days in the legacy data is 5 days. The proposed number of inactive days is 7.
-- A paused learner saves about 0.86 USD a month: 8 changed sections at 0.107 USD.
-- At 75 learners and 10% inactive, the monthly saving is about 6.4 USD. This share is a sensitivity check.
+- A paused learner saves about 0.99 USD a month: 8 changed sections at 0.124 USD.
+- At 75 learners and 10% inactive, the monthly saving is about 7.4 USD. This share is a sensitivity check.
 
 Findings: #248 (lesson schema, Stage 3), #250 (lesson prompt, Stage 14), #249 (cost guard numbers, Stage 7).
 A lesson schema change becomes an issue in the [Stage 3](../roadmap.md#stage-3-data) milestone, which the [Data stage spec](data.md#tests) compares at its close.
