@@ -326,7 +326,7 @@ The dark theme follows the system setting. The app has no theme toggle.
 
 **The Thin Accent Rule.** A base line colour, `ok`, `bad` and `warn` are thin accents: rings, underlines, marks, borders and text. A filled surface uses the matching `-plate` token, with its `-on` token as text. In dark, the plates are deep and muted with light text.
 
-**The Verdict Colour Rule.** Green and red mean a verdict and nothing else. The only red fill is the wrong verdict plate. Tints of `ok-bg` and `bad-bg` mark an answered option, a chip or a notice.
+**The Verdict Colour Rule.** Green means a correct answer or a success. Red means a wrong answer or an error. The only red fill is the wrong verdict plate. Tints of `ok-bg` and `bad-bg` mark an answered option, a chip or a notice.
 
 **The Amber Reserve Rule.** Translations amber is reserved for the translate cards of stage 7. Warn orange stays clearly apart from it.
 
@@ -617,7 +617,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** use gamified devices: mascots, flames, confetti, or a streak as the lead figure.
 - **Don't** fill a large surface with a bright line colour in dark. Use its plate.
 - **Don't** use a red fill outside the wrong verdict plate. Destructive actions are outlined, never filled red.
-- **Don't** use green or red for anything but verdicts.
+- **Don't** use green or red for anything but verdicts, success and errors.
 - **Don't** build a grey screen with one accent colour.
 - **Don't** use a cream or tinted ground. The ground is white in light and deep navy in dark.
 - **Don't** add a theme toggle. The theme follows the system setting.
