@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './start-issue.mjs';
 
 /**
  * @typedef {{
@@ -10,6 +10,7 @@ import { blockerProblem, boardProblem, branchProblem, claimProblem } from './sta
  *   state: string,
  *   milestone: { title: string } | null,
  *   assignees: { login: string }[],
+ *   labels: { name: string }[],
  *   blockedBy: { nodes: { state: string, url: string }[] },
  *   projectItems: { title: string, status?: { name: string } | null }[],
  *   subIssuesSummary: { total: number },
@@ -26,10 +27,19 @@ export function startable(issues, refs) {
     (issue) =>
       issue.subIssuesSummary.total === 0 &&
       claimProblem(issue, '') === null &&
+      waitingProblem(issue.labels) === null &&
       blockerProblem(issue.blockedBy.nodes.map((node) => ({ state: node.state.toLowerCase(), html_url: node.url }))) === null &&
       branchProblem(issue.number, refs) === null &&
       boardProblem(issue.projectItems) === null,
   );
+}
+
+/**
+ * @param {Issue[]} issues
+ * @returns {Issue[]}
+ */
+export function waitingIssues(issues) {
+  return issues.filter((issue) => waitingProblem(issue.labels) !== null);
 }
 
 /**
@@ -61,7 +71,7 @@ function main() {
       '--limit',
       '500',
       '--json',
-      'number,title,state,milestone,assignees,blockedBy,projectItems,subIssuesSummary',
+      'number,title,state,milestone,assignees,labels,blockedBy,projectItems,subIssuesSummary',
     ]),
   );
   const refs = {
@@ -70,6 +80,11 @@ function main() {
     remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
   };
   for (const issue of startable(issues, refs)) console.log(formatIssue(issue));
+  const waiting = waitingIssues(issues);
+  if (waiting.length > 0) {
+    console.log('waiting:');
+    for (const issue of waiting) console.log(formatIssue(issue));
+  }
 }
 
 /** @returns {boolean} */

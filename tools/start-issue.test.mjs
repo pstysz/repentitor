@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { blockerProblem, boardProblem, branchProblem, claimProblem, findItemId, findProject, findStatusOption, parseBranch } from './start-issue.mjs';
+import {
+  blockerProblem,
+  boardProblem,
+  branchProblem,
+  claimProblem,
+  findItemId,
+  findProject,
+  findStatusOption,
+  parseBranch,
+  waitingProblem,
+} from './start-issue.mjs';
 
 describe('parseBranch', () => {
   it('returns the issue number and the worktree path', () => {
@@ -48,6 +58,20 @@ describe('blockerProblem', () => {
 
   it('accepts an issue without blockers', () => {
     expect(blockerProblem([])).toBeNull();
+  });
+});
+
+describe('waitingProblem', () => {
+  it('passes an issue without labels', () => {
+    expect(waitingProblem([])).toBeNull();
+  });
+
+  it('names the waiting label', () => {
+    expect(waitingProblem([{ name: 'tools' }, { name: 'waiting' }])).toContain('waiting');
+  });
+
+  it('matches the label name exactly', () => {
+    expect(waitingProblem([{ name: 'waiting-x' }, { name: 'Waiting' }])).toBeNull();
   });
 });
 
