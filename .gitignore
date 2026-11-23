@@ -16,3 +16,5 @@ private/
 .impeccable/
 .tsbuild/
 coverage/
+test-results/
+playwright-report/

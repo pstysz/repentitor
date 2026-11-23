@@ -22,6 +22,8 @@
     "app/src/theme/tokens.generated.ts",
     "app/src/i18n/en.json",
     "app/src/i18n/pl.json",
-    "app/src/i18n/language.ts"
+    "app/src/i18n/language.ts",
+    "playwright.config.ts",
+    "e2e/**/*.ts"
   ]
 }
