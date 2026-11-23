@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { Redirect, Route, Router, Switch } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import * as frame from './frame/frame.css.ts';
-import { t } from './i18n/t.ts';
+import { useT } from './i18n/LanguageProvider.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
@@ -28,6 +28,7 @@ function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
 }
 
 export function AppRoutes(): JSX.Element {
+  const t = useT();
   return (
     <Router hook={useHashLocation} parser={parseRoute}>
       <div className={frame.shell}>

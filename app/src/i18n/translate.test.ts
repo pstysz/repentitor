@@ -32,5 +32,5 @@ test('numbers and dates format with the chosen language', () => {
   const catalog = { [key]: '{n, number} {d, date, long}' };
   const d = new Date(Date.UTC(2026, 10, 23, 12));
   expect(createTranslate('en', catalog)(key, { n: 12345.5, d })).toBe('12,345.5 November 23, 2026');
-  expect(createTranslate('pl', catalog)(key, { n: 12345.5, d })).toBe('12 345,5 23 listopada 2026');
+  expect(createTranslate('pl', catalog)(key, { n: 12345.5, d })).toBe('12\u00a0345,5 23 listopada 2026');
 });
