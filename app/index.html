@@ -8,20 +8,20 @@
     <style>
       body {
         margin: 0;
-        background: #ffffff;
-        color: #0b1626;
-        font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+        background: %TOKEN_LIGHT_BG%;
+        color: %TOKEN_LIGHT_INK%;
+        font-family: %TOKEN_BODY_FONT%;
       }
       @media (prefers-color-scheme: dark) {
         body {
-          background: #0d1420;
-          color: #eef2f8;
+          background: %TOKEN_DARK_BG%;
+          color: %TOKEN_DARK_INK%;
         }
       }
     </style>
   </head>
   <body>
-    <div id="root"><p role="status" style="margin: 0; padding: 16px">Loading…</p></div>
+    <div id="root"><p role="status" style="margin: 0; padding: %TOKEN_SPACE_4%">Loading…</p></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

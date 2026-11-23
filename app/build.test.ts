@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { beforeAll, expect, test } from 'vitest';
+import { tokens } from './src/theme/tokens.generated.ts';
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
@@ -39,4 +40,11 @@ test('the page holds the loading placeholder before any script runs', () => {
 
 test('the build writes version.json with the root package version', () => {
   expect(JSON.parse(assetSource(output, 'version.json'))).toEqual({ version });
+});
+
+test('the loading placeholder takes its colours from the tokens', () => {
+  const html = assetSource(output, 'index.html');
+  expect(html).toContain(tokens.colors.light.bg);
+  expect(html).toContain(tokens.colors.dark.bg);
+  expect(html).not.toMatch(/%[A-Z0-9_]+%/);
 });
