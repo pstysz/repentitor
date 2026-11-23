@@ -89,10 +89,10 @@ A row of stage 1 is done, so its release is `done`.
 | Session summary and Redo wrong | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Answer time logged and capped at 120 s | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Review state update per answer: the exercise and its linked item, a generated card writes to its original entry | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | FSRS replaces the Leitner boxes, per [ADR 0014](adr/0014-repetition-algorithm.md). The mechanisms are in [Scheduler](specs/core-logic.md#scheduler). |
-| Correct answer after a hint | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | It maps to the rating Again. Legacy saved it as `typo` and kept the box. See [Rating](adr/0014-repetition-algorithm.md#rating). |
-| Level 1 hint: letter pattern, for `fix` the words to change or add | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
+| Correct answer after a hint | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | See [Rating](adr/0014-repetition-algorithm.md#rating). |
+| Hint ladder: letter steps in place of the level 1 hint, for `fix` the words to change or add | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | [Hint ladder](specs/core-logic.md#hint-ladder) |
 | No hints on choice cards or after an answer | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Level 2 hint: a model description in English with the answer words masked, cached per card | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | |
+| Describe step, the level 2 hint: a model description in English with the answer words masked, cached per card | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | [Hint ladder](specs/core-logic.md#hint-ladder) |
 | Ask Claude "Is my version OK too?" on a wrong or alt verdict, with the verdict box, explanation, correction, loading and error states | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | |
 | Override "count my answer": outcome acceptable, fixes stats, day log and review state, removes the relearn copy | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | changed | The override also recomputes the exercise entry. Legacy recomputed only the linked item. See [Scheduler](specs/core-logic.md#scheduler). |
 | Hard entry toggle on session cards, lesson corrections, vocabulary details and exercises | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Stage 6 offers the toggle only on an entry with answers. Legacy also flagged an entry with no answers. The parity test `test/legacy/mix.test.ts` pins this divergence. |

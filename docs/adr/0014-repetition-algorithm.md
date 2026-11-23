@@ -62,8 +62,8 @@ The [Core logic stage spec](../specs/core-logic.md#scheduler) holds the mechanis
 ### Rating
 | Answer outcome | Rating |
 |---|---|
-| wrong, or any accepted answer after a hint | Again |
-| typo without a hint | Hard |
+| wrong, or an accepted answer after more letters or Describe | Again |
+| typo without a hint, or an accepted answer after the first letters only | Hard |
 | correct, including an accepted alternative, without a hint | Good |
 
 Easy is not used, because a typed answer gives no signal for it.
@@ -72,7 +72,9 @@ A skip is not a review. It leaves the entry state unchanged. The log keeps a ski
 
 FSRS has no rating that keeps the state.
 Hard is a passing rating and raises stability. A typo without a hint is unaided recall with a spelling slip, so it stays Hard.
-A hinted answer is not unaided recall, so it rates as a lapse, even with a typo.
+First letters within half the letters leave the recall to the learner, so an accepted answer after them stays Hard, even with a typo.
+First letters above half the letters count as more letters.
+An answer after more letters or Describe is not unaided recall, so it rates as a lapse, even with a typo.
 Hinted entries return sooner than in the legacy app, where the box stayed.
 The log keeps the outcome, so a later re-rating stays possible.
 

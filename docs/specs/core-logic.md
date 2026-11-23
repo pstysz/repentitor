@@ -37,7 +37,7 @@ The decision and its bounds are in [ADR 0014](../adr/0014-repetition-algorithm.m
 - Every field is present in every state, per the [Data stage spec](data.md#writes-across-devices).
 - The hard-entry suggestion and auto-removal port the legacy rules and read `recent`.
 - The auto-removal gap is 3 days minus 3 hours, as in the legacy code.
-- Those rules count `alt` as correct and `hint` as typo, as the legacy outcome did. A skip never enters `recent`.
+- Those rules count `alt` as correct and `initials` and `hint` as typo, as the legacy outcome did. A skip never enters `recent`.
 - ADR 0007 sizes a progress entry at about 440 bytes. The scheduler PR measures a full entry on the fixture.
 - A larger entry re-estimates the [bounds of ADR 0007](../adr/0007-data-model.md#bounds) in the same PR.
 
@@ -71,7 +71,7 @@ The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../l
 | `k` | entry key |
 | `t` | answer time, epoch milliseconds |
 | `g` | rating, 1 to 3, or `null` for a skip |
-| `o` | outcome: `correct`, `alt`, `typo`, `hint`, `wrong` or `skip` |
+| `o` | outcome: `correct`, `alt`, `typo`, `initials`, `hint`, `wrong` or `skip` |
 | `ms` | answer duration, or `null` for an imported record |
 | `fix` | the `reviewId` this record corrects, or `null` |
 
@@ -172,6 +172,19 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - The model sets `strictPunct` on exercises only. The item strict flags come from the legacy import. The legacy export holds no exercise `strictSpelling`.
 - A regenerated section keeps the strict flags the model schema leaves out. The pipeline copies them from the previous JSON to the entry with the same id.
 - The per-kind rules live only in `lessonSchema`.
+
+## Hint ladder
+
+- `hintLadder` of `packages/core/src/hint/` returns the steps of one card. Each step has a letter pattern and a `hints` value, `initials` or `more`.
+- Letters are letters and digits. Spaces and punctuation always show.
+- Step 1 shows the first letter of each word. Each later step shows one more letter.
+- The reveal order is fixed per card and seeded by the entry key.
+- The ladder stops at half the letters, rounded down.
+- When the first letters exceed that half, step 1 counts as `more`. `in` is `initials`. `a` and `I am` are `more`.
+- Vocab drops a leading `to`, `a` or `an`. A choice card gets an empty ladder.
+- A `fix` card hints only the answer words missing from the wrong sentence. With none, the ladder is empty and the app shows a note.
+- Describe is the level 2 hint of the [Claude integration stage](../roadmap.md#stage-7-claude-integration). Before it the ladder ends at its last letter step.
+- `outcomeOf` maps an accepted answer after `initials` to the outcome `initials`. After `more` or Describe it maps to `hint`. The ratings are in [Rating](../adr/0014-repetition-algorithm.md#rating).
 
 ## Stats
 
