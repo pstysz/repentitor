@@ -49,6 +49,10 @@ describe('suggestHard', () => {
     expect(suggestHard(reviewState(35, { recent: answers(['wrong', 1], ['hint', 2], ['wrong', 3]) }))).toBe(false);
   });
 
+  test('does not count initials as wrong', () => {
+    expect(suggestHard(reviewState(35, { recent: answers(['wrong', 1], ['initials', 2], ['wrong', 3]) }))).toBe(false);
+  });
+
   test('counts only answers after the last flag change', () => {
     const state = reviewState(35, {
       recent: answers(['wrong', 1], ['wrong', 2], ['wrong', 3]),
