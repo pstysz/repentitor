@@ -145,12 +145,14 @@ Workflow `deploy` runs on every push to `main`.
 
 The operator connects the domain once, after the first live deploy.
 
-1. Firebase console, Hosting, "Add custom domain".
-2. The TXT record proves ownership and stays in DNS.
-3. A records point at Hosting. Existing AAAA records go.
+1. Firebase console, Hosting, "Add custom domain", Quick setup.
+2. A subdomain gets one CNAME record to the default Hosting domain.
+   An apex domain gets A records and a TXT record. The TXT record stays in DNS.
+3. Existing A, AAAA and CNAME records of another provider go.
 4. Hosting provisions the certificate, usually within a few hours and at most 24 hours.
 
 - `firebase.json` holds no domain. The domain never enters git.
+- The DNS zone is on Cloudflare. The record stays "DNS only", because a proxied name resolves to Cloudflare addresses, not to Hosting.
 
 ## Exit checks
 
