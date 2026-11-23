@@ -38,10 +38,11 @@ export const content = style({
 
 export const title = style({
   margin: 0,
-  fontFamily: vars.type.label.fontFamily,
-  fontSize: vars.type.label.fontSize,
-  fontWeight: vars.type.label.fontWeight,
-  lineHeight: vars.type.label.lineHeight,
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
 });
 
 export const text = style({

@@ -2,6 +2,7 @@ import { type JSX, useEffect, useState } from 'react';
 import { t } from '../i18n/t.ts';
 import { Notice } from '../notices/Notice.tsx';
 import { useSession } from '../session.tsx';
+import { secondary } from '../theme/button.css.ts';
 import * as styles from './reload.css.ts';
 import type { Updater } from './update.ts';
 
@@ -25,7 +26,7 @@ export function ReloadNotice({ updater, setSessionActive }: ReloadNoticeProps): 
           tone="info"
           title={t('update.ready')}
           actions={
-            <button type="button" onClick={() => updater.accept()}>
+            <button type="button" className={secondary} onClick={() => updater.accept()}>
               {t('update.reload')}
             </button>
           }

@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, hairline, railTabHeight, tabPillWidth } from '../theme/constants.ts';
+import { focusRing, hairline, railTabHeight, tabPillWidth } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -50,7 +50,7 @@ export const tab = style({
   fontSize: vars.type.small.fontSize,
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
-  ':focus-visible': { outline: `${controlBorder} solid ${vars.color.focus}`, outlineOffset: `-${controlBorder}` },
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
   selectors: {
     '&[aria-current="page"]': { color: vars.color['line-items'] },
   },

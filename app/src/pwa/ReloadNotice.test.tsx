@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import { navigate } from 'wouter/use-hash-location';
 import { SessionProvider, useSession } from '../session.tsx';
 import { fakeWorkbox } from './fake-workbox.ts';
 import { ReloadNotice } from './ReloadNotice.tsx';
@@ -61,6 +62,16 @@ test('a takeover during a session reloads once the session ends', () => {
   fake.emit('controlling', true);
   expect(reloads()).toBe(0);
   act(() => setActive?.(false));
+  expect(reloads()).toBe(1);
+});
+
+test('a takeover during a session reloads after a route change', () => {
+  history.replaceState(null, '', '#/training');
+  const { fake, reloads } = setup();
+  act(() => setActive?.(true));
+  fake.emit('controlling', true);
+  expect(reloads()).toBe(0);
+  act(() => navigate('/review'));
   expect(reloads()).toBe(1);
 });
 

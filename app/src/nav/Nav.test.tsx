@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from '../App.tsx';
 import { AppRoutes } from '../routes.tsx';
@@ -45,4 +45,20 @@ test('navigation hides during a session', () => {
   expect(screen.getByRole('navigation')).toBeDefined();
   act(() => session?.setActive(true));
   expect(screen.queryByRole('navigation')).toBeNull();
+});
+
+test('a route change ends the session and shows navigation again', () => {
+  history.replaceState(null, '', '#/lesson/3');
+  render(
+    <SessionProvider>
+      <Probe />
+      <AppRoutes />
+    </SessionProvider>,
+  );
+  act(() => session?.setActive(true));
+  expect(screen.queryByRole('navigation')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }));
+  expect(screen.getByRole('heading', { name: 'Library' })).toBeDefined();
+  expect(screen.getByRole('navigation')).toBeDefined();
+  expect(session?.active).toBe(false);
 });

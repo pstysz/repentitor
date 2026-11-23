@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { bandTitleWeight, controlBorder } from '../theme/constants.ts';
+import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -69,7 +69,9 @@ export const back = style({
   fontFamily: vars.type.label.fontFamily,
   fontSize: vars.type.label.fontSize,
   fontWeight: vars.type.label.fontWeight,
-  ':focus-visible': { outline: `${controlBorder} solid ${vars.color['line-items-on']}` },
+  ':hover': { background: `color-mix(in srgb, ${vars.color['line-items-on']} ${hoverTint}, transparent)` },
+  ':active': { transform: `translateY(${pressShift})` },
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color['line-items-on']}`, outlineOffset: focusOffset },
 });
 
 export const column = style({

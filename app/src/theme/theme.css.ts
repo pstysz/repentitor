@@ -23,6 +23,7 @@ export const vars = createGlobalThemeContract(theme, (_value, path) => path.join
 createGlobalTheme(':root', vars, theme);
 
 globalStyle(':root', {
+  colorScheme: 'light dark',
   '@media': {
     '(prefers-color-scheme: dark)': { vars: assignVars(vars.color, tokens.colors.dark) },
   },
