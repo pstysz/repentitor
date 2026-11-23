@@ -57,6 +57,8 @@ The [Parity](#parity) table states which of them the port keeps.
 Each legacy feature, its release and stage, and how it ports.
 Port is `ported`, `changed` or `dropped`. A `changed` or `dropped` row gives the reason or links where the decision is recorded.
 A dropped row has no release and no stage.
+`ported` means the feature exists in the new app. Its behaviour may differ in detail, per [Non-goals](architecture.md#non-goals).
+`changed` marks a feature whose shape or scope changes.
 A row of stage 1 is done, so its release is `done`.
 
 | Feature | Release | Stage | Port | Reason or record |
@@ -83,8 +85,8 @@ A row of stage 1 is done, so its release is `done`.
 | Training card controls: Check, Skip, Next, End, the keys Enter, Shift+Enter and Esc. A blank answer is ignored. | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | Skip opens a dialog. "Skip in this session" leaves the review state unchanged, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy rated a skip as wrong. |
 | Session header with a progress bar and a lesson chip | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Verdict panel with every outcome, the answer reveal, the explanation and the full sentence with CAPS | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Relearn: a wrong card comes back once in the session | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | A skipped card gets no relearn copy, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as wrong. |
-| Session summary and Redo wrong | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | A skipped card has no place in the summary tally and no Redo wrong, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as wrong. |
+| Relearn: a wrong card comes back once in the session | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
+| Session summary and Redo wrong | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Answer time logged and capped at 120 s | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Review state update per answer: the exercise and its linked item, a generated card writes to its original entry | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | FSRS replaces the Leitner boxes, per [ADR 0014](adr/0014-repetition-algorithm.md). The mechanisms are in [Scheduler](specs/core-logic.md#scheduler). |
 | Correct answer after a hint | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | It maps to the rating Again. Legacy saved it as `typo` and kept the box. See [Rating](adr/0014-repetition-algorithm.md#rating). |
@@ -94,10 +96,10 @@ A row of stage 1 is done, so its release is `done`.
 | Ask Claude "Is my version OK too?" on a wrong or alt verdict, with the verdict box, explanation, correction, loading and error states | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | |
 | Override "count my answer": outcome acceptable, fixes stats, day log and review state, removes the relearn copy | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | changed | The override also recomputes the exercise entry. Legacy recomputed only the linked item. See [Scheduler](specs/core-logic.md#scheduler). |
 | Hard entry toggle on session cards, lesson corrections, vocabulary details and exercises | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Stage 6 offers the toggle only on an entry with answers. Legacy also flagged an entry with no answers. The parity test `test/legacy/mix.test.ts` pins this divergence. |
-| Hard entry suggestion after 3 or more mistakes, with Not now | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | The rule is in [Entry state](specs/core-logic.md#entry-state). Its prompt ships with the hard entries of stage 6. A skip is no mistake, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as wrong. |
+| Hard entry suggestion after 3 or more mistakes, with Not now | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | The rule is in [Entry state](specs/core-logic.md#entry-state). Its prompt ships with the hard entries of stage 6. |
 | Hard entry interval cap | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | The cap applies to the FSRS interval instead of box 3. See [Scheduler](adr/0014-repetition-algorithm.md#scheduler) and [Project limits](parameters.md#project-limits). |
-| Hard entry auto-removal after 3 correct answers at least 3 days minus 3 hours apart, with a toast | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | The rule is in [Entry state](specs/core-logic.md#entry-state). Its toast ships with the hard entries of stage 6. A skip does not break the run of correct answers, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as wrong. |
-| Hard entries view: Practise hard, the list by marked time, the mistake counter, remove | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | The counter reads the last 8 answers of the entry. A skip is no answer there, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as a mistake. |
+| Hard entry auto-removal after 3 correct answers at least 3 days minus 3 hours apart, with a toast | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | The rule is in [Entry state](specs/core-logic.md#entry-state). Its toast ships with the hard entries of stage 6. |
+| Hard entries view: Practise hard, the list by marked time, the mistake counter, remove | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | Often confused section with up to 12 suggestions | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | "Explain differently": a memo, a comparison and 3 examples, saved, with Explain once more | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | Stored in `explanations`, per [ADR 0007](adr/0007-data-model.md#layout) and [Word pages, hard flags and level](specs/data.md#word-pages-hard-flags-and-level). |
 | New sentences with hard entries: up to 8 hard entries become gap cards. A generated card has a label and no report flag. | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | |
@@ -111,8 +113,8 @@ A row of stage 1 is done, so its release is `done`.
 | Grammar rule cards with correct and wrong examples, exercise status chips last wrong and done | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Source chips and CAPS highlighting | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Review view: due count, Start with at most 25 due, Random 20, box distribution | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The box distribution becomes an interval histogram, per [ADR 0014](adr/0014-repetition-algorithm.md#stats). |
-| Progress KPIs: streak, today, 7-day accuracy, minutes this week, mastered, hard entries | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Mastered counts entries by the interval threshold of [Project limits](parameters.md#project-limits), with rounding. See [Stats](specs/core-logic.md#stats). A skip does not lower accuracy. A day with only skips is no active day, per [Telemetry counters](specs/app-mvp.md#telemetry-counters). Legacy counted a skip as wrong. |
-| Progress charts: activity calendar of 18 weeks, weekly accuracy, 7-day forecast with the count not yet practised, minutes per week | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | A skip does not lower weekly accuracy, per [Stats](specs/core-logic.md#stats). Legacy counted a skip as wrong. |
+| Progress KPIs: streak, today, 7-day accuracy, minutes this week, mastered, hard entries | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Mastered counts entries by the interval threshold of [Project limits](parameters.md#project-limits), with rounding. See [Stats](specs/core-logic.md#stats). |
+| Progress charts: activity calendar of 18 weeks, weekly accuracy, 7-day forecast with the count not yet practised, minutes per week | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | Retention chart from the box snapshots | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | It reads the stored interval buckets of each day. See [Stats](specs/core-logic.md#stats). |
 | Weakest lessons and tags with practise | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | Approximate days note and chart tooltips | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
