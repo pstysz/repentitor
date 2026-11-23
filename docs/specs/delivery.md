@@ -148,7 +148,7 @@ The operator connects the domain once, after the first live deploy.
 1. Firebase console, Hosting, "Add custom domain", Quick setup.
 2. A subdomain gets one CNAME record to the default Hosting domain.
    An apex domain gets A records and a TXT record. The TXT record stays in DNS.
-3. Existing A, AAAA and CNAME records of another provider go.
+3. Existing AAAA records go. Existing A and CNAME records of another provider go.
 4. Hosting provisions the certificate, usually within a few hours and at most 24 hours.
 
 - `firebase.json` holds no domain. The domain never enters git.
