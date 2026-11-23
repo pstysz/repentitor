@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type CheckTarget, checkAnswer, outcomeOf, type Verdict } from './check.ts';
+import { type CheckTarget, checkAnswer, type HintUse, outcomeOf, type Verdict } from './check.ts';
 
 const target = (accept: string[], patch: Partial<CheckTarget> = {}): CheckTarget => ({
   accept,
@@ -54,16 +54,23 @@ describe('checkAnswer', () => {
 
 describe('outcomeOf', () => {
   test.each([
-    ['skip', false, 'skip'],
-    ['wrong', true, 'wrong'],
-    ['correct', true, 'hint'],
-    ['alt', true, 'hint'],
-    ['typo', true, 'hint'],
-    ['alt', false, 'alt'],
-    ['typo', false, 'typo'],
-    ['correct', false, 'correct'],
-    ['wrong', false, 'wrong'],
-  ] as const)('derives the outcome of %s with hint %s', (verdict, hinted, outcome) => {
-    expect(outcomeOf(verdict, hinted)).toBe(outcome);
-  });
+    ['skip', 'none', 'skip'],
+    ['wrong', 'initials', 'wrong'],
+    ['wrong', 'more', 'wrong'],
+    ['correct', 'initials', 'initials'],
+    ['alt', 'initials', 'initials'],
+    ['typo', 'initials', 'initials'],
+    ['correct', 'more', 'hint'],
+    ['alt', 'more', 'hint'],
+    ['typo', 'more', 'hint'],
+    ['correct', 'none', 'correct'],
+    ['alt', 'none', 'alt'],
+    ['typo', 'none', 'typo'],
+    ['wrong', 'none', 'wrong'],
+  ] as const satisfies readonly (readonly [Exclude<Verdict, 'empty'> | 'skip', HintUse, string])[])(
+    'derives the outcome of %s with hints %s',
+    (verdict, hints, outcome) => {
+      expect(outcomeOf(verdict, hints)).toBe(outcome);
+    },
+  );
 });

@@ -7,7 +7,7 @@ Date: 2026-11-23
 
 ## Context
 This ADR supersedes [ADR 0012](0012-repetition-algorithm.md).
-It changes only the skip rule. The owner decided in the #220 mockup review that a skip has no penalty.
+It changes the skip rule and, through #260, the hint rows. The owner decided in the #220 mockup review that a skip has no penalty.
 It stays Proposed until the [Stage 4](../roadmap.md#stage-4-app-mvp) exit, because #260 revises the hint rows in place.
 
 The repetition algorithm decides when each item, exercise and own word comes back.
@@ -62,8 +62,8 @@ The [Core logic stage spec](../specs/core-logic.md#scheduler) holds the mechanis
 ### Rating
 | Answer outcome | Rating |
 |---|---|
-| wrong, or any accepted answer after a hint | Again |
-| typo without a hint | Hard |
+| wrong, or an accepted answer after more letters or Describe | Again |
+| typo without a hint, or an accepted answer after the first letters only | Hard |
 | correct, including an accepted alternative, without a hint | Good |
 
 Easy is not used, because a typed answer gives no signal for it.
@@ -72,8 +72,10 @@ A skip is not a review. It leaves the entry state unchanged. The log keeps a ski
 
 FSRS has no rating that keeps the state.
 Hard is a passing rating and raises stability. A typo without a hint is unaided recall with a spelling slip, so it stays Hard.
-A hinted answer is not unaided recall, so it rates as a lapse, even with a typo.
-Hinted entries return sooner than in the legacy app, where the box stayed.
+First letters within half the letters leave the recall to the learner, so an accepted answer after them stays Hard, even with a typo.
+First letters above half the letters count as more letters.
+An answer after more letters or Describe is not unaided recall, so it rates as a lapse, even with a typo.
+Entries hinted with more letters or Describe return sooner than in the legacy app, where the box stayed.
 The log keeps the outcome, so a later re-rating stays possible.
 
 ### Legacy mapping

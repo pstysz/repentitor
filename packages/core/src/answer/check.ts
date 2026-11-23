@@ -138,8 +138,11 @@ export const checkAnswer = (input: string, target: CheckTarget): Verdict => {
   return 'wrong';
 };
 
-export const outcomeOf = (verdict: Exclude<Verdict, 'empty'> | 'skip', hinted: boolean): Outcome => {
+export type HintUse = 'none' | 'initials' | 'more';
+
+export const outcomeOf = (verdict: Exclude<Verdict, 'empty'> | 'skip', hints: HintUse): Outcome => {
   if (verdict === 'skip') return 'skip';
   if (verdict === 'wrong') return 'wrong';
-  return hinted ? 'hint' : verdict;
+  if (hints === 'none') return verdict;
+  return hints === 'initials' ? 'initials' : 'hint';
 };

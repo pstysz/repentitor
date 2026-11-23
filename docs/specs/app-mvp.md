@@ -182,8 +182,9 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - `buildMix` of the [Session mix](core-logic.md#session-mix) builds the session. `translate` cards stay out until the [Claude integration stage](../roadmap.md#stage-7-claude-integration), per [Cost guards](../architecture.md#cost-guards).
 - Core checks each answer and updates the review state, per the [answered card sequence](../architecture.md#one-answered-card). The verdict never waits for a write.
 - Writes follow [Writes across devices](data.md#writes-across-devices). Day counters follow [Day counters and summary](data.md#day-counters-and-summary).
-- `packages/core/src/hint/` builds the level 1 hint. It is a letter pattern such as `l____ e___`. For `fix` it shows only the words to change or add.
-- Choice cards and answered cards offer no hint. A correct answer after a hint has the outcome `hint`, per [Rating](../adr/0014-repetition-algorithm.md#rating).
+- `packages/core/src/hint/` builds the ladder per [Hint ladder](core-logic.md#hint-ladder). Labels follow `DESIGN.md`.
+- Before stage 7 the ladder ends at the last letter step. Choice cards and answered cards offer no hint.
+- The outcome after a hint follows [Rating](../adr/0014-repetition-algorithm.md#rating).
 - Skip opens the skip dialog of `DESIGN.md`. "Skip in this session" calls `skipAnswer` and takes the card out of the session. The app writes no entry state.
 - "Remove this task" shows from stage 6, per #261. Until then the dialog holds "Skip in this session" and Cancel.
 - A skipped card gets no station mark. Redo wrong does not bring it back. The session summary shows no skip count.

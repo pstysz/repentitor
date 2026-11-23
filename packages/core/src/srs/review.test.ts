@@ -11,6 +11,7 @@ describe('ratingOf', () => {
     ['correct', 3],
     ['alt', 3],
     ['typo', 2],
+    ['initials', 2],
     ['hint', 1],
     ['wrong', 1],
   ] as const)('maps %s to rating %i', (outcome, rating) => {
@@ -27,6 +28,10 @@ describe('classOf', () => {
 
   test('puts hint in the typo class', () => {
     expect(classOf('hint')).toBe('typo');
+  });
+
+  test('puts initials in the typo class', () => {
+    expect(classOf('initials')).toBe('typo');
   });
 });
 
@@ -65,6 +70,15 @@ describe('review', () => {
     const { state } = review(scheduler, 'L01:i1', newEntry(scheduler, 'L01:i1', NOW), 'typo', NOW);
     expect(state.stability).toBeCloseTo(2.2395, 4);
     expect(state.difficulty).toBeCloseTo(5.26127831, 8);
+  });
+
+  test('initials rates Hard', async () => {
+    const scheduler = await createScheduler();
+    const fresh = newEntry(scheduler, 'L01:i1', NOW);
+    const initials = review(scheduler, 'L01:i1', fresh, 'initials', NOW);
+    const typo = review(scheduler, 'L01:i1', fresh, 'typo', NOW);
+    expect({ ...initials.state, recent: [] }).toEqual({ ...typo.state, recent: [] });
+    expect(initials.record.g).toBe(typo.record.g);
   });
 
   test('hint rates Again', async () => {

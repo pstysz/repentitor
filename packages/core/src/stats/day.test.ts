@@ -37,6 +37,11 @@ describe('answerCounters', () => {
     expect([counters.n, counters.ok, counters.typo, counters.wrong]).toEqual([1, ok, typo, wrong]);
   });
 
+  test('an initials answer counts as typo and hint', () => {
+    const counters = answerCounters({ outcome: 'initials', hinted: false, ms: 1000, category: 'vocab' });
+    expect([counters.typo, counters.hint, counters.ok, counters.wrong]).toEqual([1, 1, 0, 0]);
+  });
+
   test('counts a skip only in skip', () => {
     expect(answerCounters({ outcome: 'skip', hinted: false, ms: 4000, category: 'vocab' })).toEqual({ ...emptyCounters(), skip: 1 });
   });

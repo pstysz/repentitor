@@ -43,7 +43,7 @@ export const answerCounters = (answer: {
     ok,
     typo,
     wrong: 1 - ok - typo,
-    hint: answer.hinted || outcome === 'hint' ? 1 : 0,
+    hint: answer.hinted || outcome === 'hint' || outcome === 'initials' ? 1 : 0,
     ms: Math.min(MAX_MS, Math.max(0, answer.ms)),
     skip: 0,
     cat: { [answer.category]: { n: 1, ok } },

@@ -45,6 +45,11 @@ describe('entryStateSchema', () => {
     for (const state of [fresh, answered, hardState(), full, ...imported]) expect(entryStateSchema.parse(state)).toEqual(state);
   });
 
+  test('accepts an initials answer in recent', () => {
+    const state = { ...hardState(), recent: [{ t: NOW, o: 'initials' }] };
+    expect(entryStateSchema.parse(state)).toEqual(state);
+  });
+
   test.each([
     ['an extra field', { ...hardState(), extra: 1 }],
     ['an extra field in a recent answer', { ...hardState(), recent: [{ t: NOW, o: 'typo', extra: 1 }] }],

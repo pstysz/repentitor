@@ -107,6 +107,11 @@ describe('rebuildDays', () => {
     expect(day).toMatchObject({ n: 3, ok: 1, typo: 1, wrong: 1, hint: 1 });
   });
 
+  test('an initials answer counts as typo and hint', async () => {
+    const entries = { 'L01:ex:L01-e01': await entryWith('L01:ex:L01-e01', [{ t: T0, o: 'initials' }]) };
+    expect(rebuild(entries)[dayKey(T0, BERLIN)]).toMatchObject({ n: 1, typo: 1, hint: 1, ok: 0, wrong: 0 });
+  });
+
   test('a stored day replaces the rebuilt day', async () => {
     const stored: StoredDay = { ...emptyCounters(), n: 99 };
     const days = rebuild(await fixtureEntries(), { '2026-09-01': stored });

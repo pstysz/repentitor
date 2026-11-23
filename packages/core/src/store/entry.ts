@@ -3,7 +3,7 @@ import { ratingOf } from '../srs/outcome.ts';
 import { RECENT_LIMIT } from '../srs/review.ts';
 import { entryKey, epochMs } from './ids.ts';
 
-const ratedOutcome = z.enum(['correct', 'alt', 'typo', 'hint', 'wrong']);
+const ratedOutcome = z.enum(['correct', 'alt', 'typo', 'initials', 'hint', 'wrong']);
 const outcome = z.enum([...ratedOutcome.options, 'skip']);
 const count = z.int().nonnegative();
 
