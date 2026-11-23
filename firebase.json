@@ -3,6 +3,14 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "predeploy": ["npm run functions:build"],
+      "ignore": ["node_modules", "src", "*.test.ts", "vite.config.ts", "tsconfig.json"]
+    }
+  ],
   "hosting": {
     "public": "app/dist"
   },

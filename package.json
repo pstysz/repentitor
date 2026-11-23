@@ -26,6 +26,7 @@
     "tokens:generate": "node tools/generate-tokens.mjs",
     "tokens:check": "node tools/generate-tokens.mjs --check",
     "i18n:check": "node tools/check-i18n.mjs",
+    "functions:build": "vite build --config functions/vite.config.ts",
     "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links && npm run rules:check && npm run tokens:check && npm run i18n:check"
   },
   "devDependencies": {
@@ -39,6 +40,7 @@
     "firebase-tools": "15.36.0",
     "knip": "6.45.1",
     "typescript": "7.0.2",
+    "vite": "8.3.8",
     "vitest": "5.1.0"
   }
 }
