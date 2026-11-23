@@ -38,10 +38,10 @@ const stub = () => {
 };
 
 describe('buildParams', () => {
-  test('buildParams sets adaptive thinking, the effort and 16000 max tokens', () => {
+  test('buildParams sets adaptive thinking, the effort and 64000 max tokens', () => {
     expect(buildParams(call())).toStrictEqual({
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: 64000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'high' },
       system,
@@ -117,6 +117,10 @@ describe('createSdk', () => {
 
   test('createSdk passes the key', () => {
     expect(createSdk('test-key').apiKey).toBe('test-key');
+  });
+
+  test('createSdk sets a 30-minute timeout', () => {
+    expect(createSdk('k').timeout).toBe(1_800_000);
   });
 });
 

@@ -21,7 +21,7 @@ const ENDED = '2026-11-19T10:42:00+01:00';
 const USAGE = { input_tokens: 1000, output_tokens: 2000, cache_creation_input_tokens: 3000, cache_read_input_tokens: 4000 };
 const SONNET_COST = (1000 * 2 + 2000 * 10 + 3000 * 2.5 + 4000 * 0.1) / 1e6;
 const SONNET_BATCH_COST = SONNET_COST * prices.batchFactor;
-const SONNET_BATCH_RESERVED = ((PROMPT_TOKENS * 2.5 + 16000 * 10) / 1e6) * prices.batchFactor;
+const SONNET_BATCH_RESERVED = ((PROMPT_TOKENS * 2.5 + 64000 * 10) / 1e6) * prices.batchFactor;
 
 const planned = (id: string, patch: Partial<PlannedCall> = {}): PlannedCall => ({
   id,

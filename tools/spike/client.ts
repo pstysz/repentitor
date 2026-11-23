@@ -15,7 +15,7 @@ export type TokenUsage = { input: number; output: number; cacheWrite: number; ca
 
 export const buildParams = (call: ModelCall): Anthropic.MessageCreateParamsNonStreaming => ({
   model: call.model,
-  max_tokens: 16000,
+  max_tokens: 64000,
   thinking: { type: 'adaptive' },
   output_config: call.format === undefined ? { effort: call.effort } : { effort: call.effort, format: call.format },
   system: call.system,
@@ -41,7 +41,8 @@ export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message
   return { message, usage: readUsage(message.usage) };
 };
 
-export const createSdk = (apiKey: string): Anthropic => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', maxRetries: 0 });
+export const createSdk = (apiKey: string): Anthropic =>
+  new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', maxRetries: 0, timeout: 1_800_000 });
 
 export const readKey = (path: string): string => {
   const key = readFileSync(path, 'utf8').trim();
