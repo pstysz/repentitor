@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +67,36 @@ test('the build writes the manifest', () => {
     name: 'RepENtitor',
     theme_color: tokens.colors.light['line-items-plate'],
   });
+});
+
+test('the manifest lists the 192, 512 and maskable icons', () => {
+  const { icons } = JSON.parse(assetSource(output, 'manifest.webmanifest')) as {
+    icons: { src: string; sizes: string; type: string; purpose?: string }[];
+  };
+  expect(icons).toEqual(
+    expect.arrayContaining([
+      { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
+    ]),
+  );
+  for (const icon of icons) expect(existsSync(join(outDir, icon.src))).toBe(true);
+});
+
+test('the page links the apple touch icon', () => {
+  const html = assetSource(output, 'index.html');
+  expect(html).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png">');
+  expect(existsSync(join(outDir, 'apple-touch-icon.png'))).toBe(true);
+});
+
+test('the page links the svg icon', () => {
+  expect(assetSource(output, 'index.html')).toContain('<link rel="icon" href="/icon.svg" type="image/svg+xml">');
+});
+
+test('the precache lists the icons', () => {
+  const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
+  for (const name of ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) expect(sw).toContain(name);
 });
 
 test('the build writes the service worker', () => {
