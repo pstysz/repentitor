@@ -139,8 +139,8 @@ describe('submitBatch', () => {
     const { run, maxCost, save, create } = submit();
     const result = await run;
     expect(maxCost.mock.calls).toStrictEqual([
-      [SONNET, 1234, 16000],
-      [OPUS, 1234, 16000],
+      [SONNET, 1234, 64000],
+      [OPUS, 1234, 64000],
     ]);
     const expected = [
       { id: 'batch-L01', model: SONNET, batch: true, reserved: 0.5 },

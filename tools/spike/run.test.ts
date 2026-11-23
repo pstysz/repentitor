@@ -17,7 +17,7 @@ const prices = readPrices();
 const PROMPT_TOKENS = 5000;
 const USAGE = { input_tokens: 1000, output_tokens: 2000, cache_creation_input_tokens: 3000, cache_read_input_tokens: 4000 };
 const SONNET_COST = (1000 * 2 + 2000 * 10 + 3000 * 2.5 + 4000 * 0.1) / 1e6;
-const SONNET_RESERVED = (PROMPT_TOKENS * 2.5 + 16000 * 10) / 1e6;
+const SONNET_RESERVED = (PROMPT_TOKENS * 2.5 + 64000 * 10) / 1e6;
 
 const FIELDS = { id: 'L01', kind: 'lesson', number: 1, title: 'Lesson 1', order: 1 } as const;
 
@@ -50,7 +50,14 @@ const message = (patch: Partial<Anthropic.Message> = {}, body: unknown = { ...le
 const stub = (create: () => Promise<Anthropic.Message> = async () => message()) => {
   const createMock = vi.fn(create);
   const countTokens = vi.fn(async () => ({ input_tokens: PROMPT_TOKENS }));
-  return { api: { create: createMock, countTokens } as unknown as MessagesApi, create: createMock, countTokens };
+  return {
+    api: {
+      stream: (...args: unknown[]) => ({ finalMessage: () => (createMock as (...a: unknown[]) => Promise<Anthropic.Message>)(...args) }),
+      countTokens,
+    } as unknown as MessagesApi,
+    create: createMock,
+    countTokens,
+  };
 };
 
 const tempDir = (): string => mkdtempSync(join(tmpdir(), 'run-'));

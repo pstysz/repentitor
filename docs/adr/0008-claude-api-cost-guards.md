@@ -256,3 +256,6 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - The lesson pipeline `max_tokens` cap is 32,000 tokens, twice the spike cap.
   - The cost guard reserves about 0.35 USD per section on Sonnet: about 13,000 prompt tokens plus 32,000 output tokens. That is also the bound on the global overshoot of one run.
   - The [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) re-measures the cap on the revised lesson prompt. The [Claude integration stage](../roadmap.md#stage-7-claude-integration) sets the cap of interactive calls.
+- 2026-11-23: The [revised lesson prompt](../specs/pipeline-spike.md#prompt-version-2) was measured on the real notes. Its largest output is 17,264 tokens, thinking included.
+  - The cap stays 32,000 tokens while the largest output is at most 24,000 tokens. That keeps at least 25% headroom.
+  - A larger output needs a new decision, because the cap sets the reservation per section.

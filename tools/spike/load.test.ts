@@ -34,7 +34,7 @@ describe('loadInputs', () => {
     const inputs = loadInputs(workDir());
     expect(inputs.sections.map((section) => section.id)).toEqual(seed<Backup>('legacy-export.json').lessons.map((lesson) => lesson.id));
     expect(inputs.profile).toEqual(toProfile(seed<{ learner: Parameters<typeof toProfile>[0] }>('profile.json').learner));
-    expect(inputs.prompt.version).toBe(1);
+    expect(inputs.prompt.version).toBe(2);
     expect(inputs.prompt.body.length).toBeGreaterThan(0);
     expect(inputs.rubric.length).toBeGreaterThan(0);
     expect(inputs.skipped).toEqual([]);

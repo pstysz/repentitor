@@ -32,16 +32,17 @@ const usage = (patch: Partial<Anthropic.Usage> = {}): Anthropic.Usage => ({
 const message = { id: 'msg_1', type: 'message', role: 'assistant', content: [], usage: usage() } as unknown as Anthropic.Message;
 
 const stub = () => {
-  const create = vi.fn(async () => message);
+  const finalMessage = vi.fn(async () => message);
+  const stream = vi.fn(() => ({ finalMessage }));
   const countTokens = vi.fn(async () => ({ input_tokens: 1234 }));
-  return { api: { create, countTokens } as unknown as MessagesApi, create, countTokens };
+  return { api: { stream, countTokens } as unknown as MessagesApi, stream, finalMessage, countTokens };
 };
 
 describe('buildParams', () => {
-  test('buildParams sets adaptive thinking, the effort and 16000 max tokens', () => {
+  test('buildParams sets adaptive thinking, the effort and 64000 max tokens', () => {
     expect(buildParams(call())).toStrictEqual({
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: 64000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'high' },
       system,
@@ -61,12 +62,13 @@ describe('buildParams', () => {
 });
 
 describe('send', () => {
-  test('send calls create once with the built params and returns the message', async () => {
-    const { api, create } = stub();
+  test('send streams once with the built params and returns the final message', async () => {
+    const { api, stream, finalMessage } = stub();
     const result = await send(api, call());
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith(buildParams(call()));
-    expect(create.mock.calls[0]).toHaveLength(1);
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(stream).toHaveBeenCalledWith(buildParams(call()));
+    expect(stream.mock.calls[0]).toHaveLength(1);
+    expect(finalMessage).toHaveBeenCalledTimes(1);
     expect(result.message).toBe(message);
   });
 
@@ -98,7 +100,7 @@ describe('errors', () => {
   test('send and countPromptTokens let an SDK error through', async () => {
     const error = new Error('api failure');
     const api = {
-      create: vi.fn(async () => Promise.reject(error)),
+      stream: vi.fn(() => ({ finalMessage: async () => Promise.reject(error) })),
       countTokens: vi.fn(async () => Promise.reject(error)),
     } as unknown as MessagesApi;
     await expect(send(api, call())).rejects.toBe(error);
