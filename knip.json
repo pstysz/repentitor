@@ -7,7 +7,7 @@
       "entry": [".claude/hooks/*.mjs"]
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
-    "app": { "ignoreDependencies": ["firebase", "zod", "@testing-library/user-event"] },
+    "app": { "ignoreDependencies": ["@testing-library/user-event"] },
     "tools": { "entry": ["import-legacy/cli.ts", "spike/cli.ts"] }
   }
 }
