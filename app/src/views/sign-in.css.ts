@@ -54,6 +54,15 @@ export const lead = style({
 
 export const action = style({ width: '100%', marginTop: vars.space['space-8'] });
 
+export const error = style({
+  margin: 0,
+  marginTop: vars.space['space-4'],
+  color: vars.color.bad,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+});
+
 export const help = style({
   margin: 0,
   marginTop: vars.space['space-4'],

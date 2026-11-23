@@ -5,7 +5,7 @@ import { main } from './registration.ts';
 const USAGE = 'usage: node tools/registration.ts open|closed --project <id>';
 
 describe('registration main', () => {
-  test.each([[[]], [['maybe', '--project', 'p']], [['open']], [['open', 'closed', '--project', 'p']]])(
+  test.each([[[]], [['maybe', '--project', 'p']], [['open']], [['open', '--project', '']], [['open', 'closed', '--project', 'p']]])(
     'returns 2 and prints the usage for %j',
     async (argv) => {
       const log = vi.fn();

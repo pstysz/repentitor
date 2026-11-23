@@ -23,7 +23,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: false, options: { project: { type: 'string' } } });
   const [value, ...extra] = positionals;
   const project = values.project;
-  if ((value !== 'open' && value !== 'closed') || extra.length > 0 || typeof project !== 'string') {
+  if ((value !== 'open' && value !== 'closed') || extra.length > 0 || typeof project !== 'string' || project === '') {
     deps.log(USAGE);
     return 2;
   }

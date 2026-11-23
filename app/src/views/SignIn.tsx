@@ -34,7 +34,7 @@ export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element
         <button type="button" className={`${primary} ${styles.action}`} disabled={running} onClick={start}>
           {t('signIn.google')}
         </button>
-        <div role="status">{error && <p className={styles.help}>{t(error)}</p>}</div>
+        <div role="status">{error && <p className={styles.error}>{t(error)}</p>}</div>
         <p className={styles.help}>{t('signIn.recaptcha')}</p>
       </div>
     </main>
