@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
+import { ENTRY_ID } from '../entry/key.ts';
 import { cleanStructuredLesson, lessonJsonSchema, toStructuredSchema } from './json-schema.ts';
 import { lessonSchema } from './schema.ts';
 
@@ -119,6 +120,13 @@ describe('lessonJsonSchema', () => {
     const exercises = (propertyOf(lessonJsonSchema, 'exercises') as { items: SchemaNode }).items;
     expect(propertyOf(items, 'accept')?.minItems).toBe(1);
     expect(propertyOf(exercises, 'accept')?.minItems).toBe(1);
+  });
+
+  test('item and exercise ids carry the entry id pattern', () => {
+    const items = (propertyOf(lessonJsonSchema, 'items') as { items: SchemaNode }).items;
+    const exercises = (propertyOf(lessonJsonSchema, 'exercises') as { items: SchemaNode }).items;
+    expect(propertyOf(items, 'id')?.pattern).toBe(ENTRY_ID.source);
+    expect(propertyOf(exercises, 'id')?.pattern).toBe(ENTRY_ID.source);
   });
 
   test('the model sets strictPunct on exercises only', () => {
