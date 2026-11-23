@@ -87,7 +87,7 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Every call uses the Messages API with adaptive thinking and an explicit `effort`. Default effort differs per model, so no call relies on it.
 - Thinking display stays at its default. Thinking is billed as output either way.
 - No call sets server-side `fallbacks`. The Batch API rejects them, and a fallback model may sit outside the [allowlist](../adr/0008-claude-api-cost-guards.md#models).
-- `max_tokens` is 16,000 for prompt version 1 and 64,000 for version 2. Version 2 calls stream.
+- `max_tokens` is 64,000 for every call since #250. The runs of prompt version 1 used 16,000. Messages calls stream.
   The report gives the largest output with thinking, as input to the `max_tokens` cap of the [cost guard](claude-integration.md#cost-guard).
 - The report reads tokens from `usage`: input, output, cache write, cache read and `output_tokens_details.thinking_tokens`.
 
@@ -183,7 +183,7 @@ A learner who stops training still pays for each changed section while the tutor
 ## Results
 
 The per-section report with tokens, costs, failure causes and judge scores lives in `private/spike/report.md` and is not committed.
-This section holds the aggregates of the runs of 2026-11-19 on the real notes and links each finding.
+This section holds the aggregates of the runs of 2026-11-19 and 2026-11-23 on the real notes and links each finding.
 
 Runs, all on the 25 sections of the real export, prompt version 1:
 
@@ -196,7 +196,7 @@ Runs, all on the 25 sections of the real export, prompt version 1:
 | Judge, Opus `medium` | 27 | 27 scored | 0 | 0 | 1.79 USD |
 
 - No response had a `refusal` or `stopped` class. No API error passed the token count, except two `400` rejections of the first schema, settled at 0.
-- Total model cost of the stage: 15.94 USD of the 20 USD ceiling. It includes 3.13 USD of a first Full run, a schema bisection and a trial of the schema variants below.
+- Total model cost of the stage before the prompt version 2 run: 15.94 USD of the 20 USD ceiling. It includes 3.13 USD of a first Full run, a schema bisection and a trial of the schema variants below.
 
 Schema, linked to #248:
 - The API rejected the converted `lessonShape` with "The compiled grammar is too large". The cause is the unions of item kinds and exercise types. One union alone was rejected too.
@@ -259,7 +259,7 @@ ADR 0005 is Accepted, per its [follow-up](../adr/0005-lesson-pipeline-code-and-c
 
 The Full run of 2026-11-23 used prompt version 2 on the 25 sections of the real export.
 It ran on Sonnet `high`, with cache on, `max_tokens` 64,000 and streamed calls.
-The runs above used prompt version 1 on the schema before #248: `accept` had no minimum and the model set the strict flags.
+The runs above used prompt version 1 on the model schema before #248: `accept` had no minimum and the model set the strict flags.
 Linked to #250.
 
 | Measure | Version 2 |
@@ -272,7 +272,7 @@ Linked to #250.
 - No response passed `lessonSchema` before the cleanup. All 25 passed after it.
 - The largest output is section H11, the long homework that reached 16,000 tokens in version 1.
 - The `max_tokens` cap of the [cost guard](claude-integration.md#cost-guard) stays 32,000 tokens. The largest output, 17,264 tokens, is under the 24,000-token threshold of the #250 decision.
-- Total model cost of the stage with prompt version 2: 18.68 USD of the 20 USD ceiling.
+- Total model cost of the stage, this run included: 18.68 USD of the 20 USD ceiling.
 - Capital phrases that reached a correction, all 25 sections: 110 in the candidates, 128 in legacy.
 - The model's `order` differed from the code value in 12 records. Version 2 no longer asks for the `order` formula and code sets it. `id`, `number` and `title` had no difference.
 
