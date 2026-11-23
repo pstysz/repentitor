@@ -7,14 +7,16 @@ This file holds the core mechanisms and the checks behind them.
 
 ## Scheduler
 
-The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.md).
+The decision and its bounds are in [ADR 0014](../adr/0014-repetition-algorithm.md).
 
 - `packages/core/src/srs/` wraps `ts-fsrs`. A Biome `noRestrictedImports` rule allows `ts-fsrs` only there.
 - The scheduler uses `DefaultScheduler()` with FSRS-7, `desiredRetention` 0.9 and `enableFuzz` on.
 - Default weights, learning steps and the maximum interval come from the library.
 - `DefaultScheduler()` is async, so core creates the scheduler once at start and passes it in.
 - `review(scheduler, key, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
-- It maps the outcome to a rating per the [rating table](../adr/0012-repetition-algorithm.md#rating).
+- It maps the outcome to a rating per the [rating table](../adr/0014-repetition-algorithm.md#rating).
+- `review` and `reviewAnswer` take only a rated outcome. `skip` is not one.
+- `skipAnswer({ targets, now, ms })` logs a skip record for each target and returns no state, per the [rating table](../adr/0014-repetition-algorithm.md#rating).
 - An exercise answer reviews the exercise entry and its linked item, as in legacy. Both records go into one write.
 - A generated card reviews only the entry it came from, as in legacy. That entry can be an item, an exercise or an own word.
 - The override is offered only while the answer's result is shown, as in legacy. So no later review exists.
@@ -35,7 +37,7 @@ The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.m
 - Every field is present in every state, per the [Data stage spec](data.md#writes-across-devices).
 - The hard-entry suggestion and auto-removal port the legacy rules and read `recent`.
 - The auto-removal gap is 3 days minus 3 hours, as in the legacy code.
-- Those rules count `alt` as correct, `hint` as typo and `skip` as wrong, as the legacy outcome did.
+- Those rules count `alt` as correct and `hint` as typo, as the legacy outcome did. A skip never enters `recent`.
 - ADR 0007 sizes a progress entry at about 440 bytes. The scheduler PR measures a full entry on the fixture.
 - A larger entry re-estimates the [bounds of ADR 0007](../adr/0007-data-model.md#bounds) in the same PR.
 
@@ -68,7 +70,7 @@ The source shape is `data/users/{uid}/profile/srs/{key}` in [legacy-app.md](../l
 | map key | `reviewId`, generated on the client |
 | `k` | entry key |
 | `t` | answer time, epoch milliseconds |
-| `g` | rating, 1 to 3 |
+| `g` | rating, 1 to 3, or `null` for a skip |
 | `o` | outcome: `correct`, `alt`, `typo`, `hint`, `wrong` or `skip` |
 | `ms` | answer duration, or `null` for an imported record |
 | `fix` | the `reviewId` this record corrects, or `null` |
@@ -77,10 +79,11 @@ A reader of the log drops every record that a later record names in `fix`.
 
 ## Review log replay
 
-The reasons are in [Review log](../adr/0012-repetition-algorithm.md#review-log) of ADR 0012.
+The reasons are in [Review log](../adr/0014-repetition-algorithm.md#review-log) of ADR 0014.
 
 - `replayEntry(scheduler, key, start, log)` rebuilds the review state of one entry from a start state and the review log.
 - It drops corrected records, as in [Review log record](#review-log-record).
+- It drops skip records.
 - It skips imported records. An imported record has `ms: null`.
 - It keeps only the records of the entry key.
 - It replays the records in order of `t`, then of `reviewId`.
@@ -172,7 +175,8 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
 ## Stats
 
-- The day counters `n`, `ok`, `typo`, `wrong`, `hint`, `ms` and `cat` match legacy on the synthetic fixtures.
+- The day counters `n`, `ok`, `typo`, `wrong`, `hint`, `ms` and `cat` match legacy on the synthetic fixtures. A skip differs, because legacy counted it as wrong.
+- The day counter `skip` counts skips. A skip adds nothing to the other counters. Legacy had no such counter.
 - The interval of an entry is its due date minus its last review, rounded to whole days.
 - Rounding absorbs the legacy due dates, which sit one hour early. A mapped box 3 entry then counts as mastered.
 - The interval histogram has 7 buckets with the edges 1, 3, 7, 16, 35 and 90 days.

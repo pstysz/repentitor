@@ -31,7 +31,7 @@ const fullDay: StoredDay = {
 describe('type pins', () => {
   test('each schema infers the core type', () => {
     expectTypeOf<z.infer<typeof entryStateSchema>>().toEqualTypeOf<EntryState>();
-    expectTypeOf<z.infer<typeof reviewLogRecordSchema>>().branded.toEqualTypeOf<ReviewLogRecord>();
+    expectTypeOf<ReviewLogRecord>().toExtend<z.infer<typeof reviewLogRecordSchema>>();
     expectTypeOf<z.infer<typeof storedDaySchema>>().branded.toEqualTypeOf<StoredDay>();
   });
 });
@@ -95,10 +95,38 @@ describe('reviewLogRecordSchema', () => {
   });
 });
 
+describe('skip records', () => {
+  const skip = { k: 'L01:L01-c01', t: NOW, g: null, o: 'skip', ms: 900, fix: null } as const;
+
+  test('accepts a skip record with a null rating', () => {
+    expect(reviewLogRecordSchema.parse(skip)).toEqual(skip);
+  });
+
+  test('rejects a null rating on a rated outcome', () => {
+    const result = reviewLogRecordSchema.safeParse({ ...skip, o: 'wrong' });
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['g']]);
+  });
+
+  test('rejects a rating on a skip', () => {
+    const result = reviewLogRecordSchema.safeParse({ ...skip, g: 1 });
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['g']]);
+  });
+
+  test('rejects a skip in recent', () => {
+    const state = { ...hardState(), recent: [{ t: NOW, o: 'skip' }] };
+    expect(entryStateSchema.safeParse(state).success).toBe(false);
+  });
+});
+
 describe('storedDaySchema', () => {
   test('accepts a full day and an empty day', () => {
     expect(storedDaySchema.parse(fullDay)).toEqual(fullDay);
     expect(storedDaySchema.parse({})).toEqual({});
+  });
+
+  test('accepts a stored day with skip', () => {
+    const day = { ...fullDay, skip: 2 };
+    expect(storedDaySchema.parse(day)).toEqual(day);
   });
 
   test('accepts the days core produces', () => {

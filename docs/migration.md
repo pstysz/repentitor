@@ -42,7 +42,7 @@ The legacy app runs on its own database. Its data becomes the operator's account
     The dry run reports how many flags it dropped.
     The verify mode expects no flag on such an entry.
 11. Point-in-time recovery and the daily backup schedule of [ADR 0007](adr/0007-data-model.md#bounds) are on early enough that a scheduled backup exists on the cutover day.
-12. A replay function in core rebuilds the memory state from the review log, per [ADR 0012](adr/0012-repetition-algorithm.md#review-log).
+12. A replay function in core rebuilds the memory state from the review log, per [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
     A test covers it.
 13. The import has a verify mode. Step 3 of [Cutover](#cutover) runs it.
 
@@ -91,7 +91,7 @@ After the first day, a mapping fault is fixed forward.
 The corrected mapping runs again on the final export.
 Then the review log records written after the import are replayed.
 The fix rewrites only the memory state of each entry. Hard flags, own words and stats written after cutover stay.
-The limits of the replay are in [ADR 0012](adr/0012-repetition-algorithm.md#review-log).
+The limits of the replay are in [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
 
 ### Read-only legacy app
 The legacy app stays read-only for 30 days after cutover.

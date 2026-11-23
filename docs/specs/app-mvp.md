@@ -182,7 +182,10 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - Core checks each answer and updates the review state, per the [answered card sequence](../architecture.md#one-answered-card). The verdict never waits for a write.
 - Writes follow [Writes across devices](data.md#writes-across-devices). Day counters follow [Day counters and summary](data.md#day-counters-and-summary).
 - `packages/core/src/hint/` builds the level 1 hint. It is a letter pattern such as `l____ e___`. For `fix` it shows only the words to change or add.
-- Choice cards and answered cards offer no hint. A correct answer after a hint has the outcome `hint`, per [Rating](../adr/0012-repetition-algorithm.md#rating).
+- Choice cards and answered cards offer no hint. A correct answer after a hint has the outcome `hint`, per [Rating](../adr/0014-repetition-algorithm.md#rating).
+- Skip opens the skip dialog of `DESIGN.md`. "Skip in this session" calls `skipAnswer` and takes the card out of the session. The app writes no entry state.
+- "Remove this task" shows from stage 6, per #261. Until then the dialog holds "Skip in this session" and Cancel.
+- A skipped card gets no station mark. Redo wrong does not bring it back. The session summary shows no skip count.
 - The review view shows the interval histogram of [Stats](core-logic.md#stats) instead of the box distribution.
 
 ## Offline follow-ups
@@ -220,7 +223,7 @@ This stage defines every counter of the scope. A counter of a later feature star
 - A session with at least one answer counts when it ends by End or by its last card. A route change that ends it does not count.
 - Writes are `increment()` in the flush of [Day counters and summary](data.md#day-counters-and-summary).
 - The funnel steps are the Auth sign-up time, the existence of `learners/{uid}`, the first day with answers and the first finished session.
-- No counter is written before the first answer, so a day without answers never enters `activeDays` or the streak.
+- A day enters `activeDays` and the streak only when its `n` is above 0. A day with only skips keeps its `skip` counter and stays out of both.
 - `storedDaySchema` in `packages/core/src/store/entry.ts` gains the `telemetry` map. The rules do not change, because they name only top-level fields.
 - `schemaVersion` stays 1, because no client build has written stats yet.
 - The daily platform sum and the Telemetry tab are outside this stage, per [Functions](../architecture.md#functions).

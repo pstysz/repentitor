@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { NOW, reviewState } from '../test-support.ts';
-import { classOf, type Outcome, ratingOf } from './outcome.ts';
+import { classOf, type RatedOutcome, ratingOf } from './outcome.ts';
 import { review } from './review.ts';
 import { createScheduler } from './scheduler.ts';
 import { type EntryState, newEntry } from './state.ts';
@@ -13,7 +13,6 @@ describe('ratingOf', () => {
     ['typo', 2],
     ['hint', 1],
     ['wrong', 1],
-    ['skip', 1],
   ] as const)('maps %s to rating %i', (outcome, rating) => {
     expect(ratingOf(outcome)).toBe(rating);
   });
@@ -22,7 +21,7 @@ describe('ratingOf', () => {
 describe('classOf', () => {
   const RATED_CLASSES = { 3: 'right', 2: 'typo', 1: 'wrong' } as const;
 
-  test.each(['correct', 'alt', 'typo', 'wrong', 'skip'] as const)('matches the rating of %s', (outcome) => {
+  test.each(['correct', 'alt', 'typo', 'wrong'] as const)('matches the rating of %s', (outcome) => {
     expect(classOf(outcome)).toBe(RATED_CLASSES[ratingOf(outcome)]);
   });
 
@@ -83,7 +82,7 @@ describe('review', () => {
 
   test('keeps the last 8 answers', async () => {
     const scheduler = await createScheduler();
-    const outcomes: Outcome[] = ['correct', 'typo', 'wrong', 'alt', 'hint', 'skip', 'correct', 'wrong', 'typo'];
+    const outcomes: RatedOutcome[] = ['correct', 'typo', 'wrong', 'alt', 'hint', 'wrong', 'correct', 'wrong', 'typo'];
     let state = newEntry(scheduler, 'L01:i1', NOW);
     outcomes.forEach((outcome, index) => {
       state = review(scheduler, 'L01:i1', state, outcome, NOW + index * DAY).state;

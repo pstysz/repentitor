@@ -1,5 +1,5 @@
 import { type DefaultSchedulerCard, State } from 'ts-fsrs';
-import type { Outcome } from './outcome.ts';
+import type { RatedOutcome } from './outcome.ts';
 import { firstRatings, type Scheduler } from './scheduler.ts';
 
 const ENTRY_VERSION = 1;
@@ -7,7 +7,7 @@ const DIFFICULTY_MIN = 1;
 const DIFFICULTY_MAX = 10;
 const MIN_ANSWERS_FOR_ERROR_RATE = 3;
 
-type RecentAnswer = { readonly t: number; readonly o: Outcome };
+type RecentAnswer = { readonly t: number; readonly o: RatedOutcome };
 
 type HardFlag = { readonly state: 'hard' | 'off'; readonly at: number; readonly auto: boolean };
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { overrideAnswer, reviewAnswer } from '../srs/answer.ts';
-import type { Outcome } from '../srs/outcome.ts';
+import { overrideAnswer, reviewAnswer, skipAnswer } from '../srs/answer.ts';
+import type { RatedOutcome } from '../srs/outcome.ts';
 import { createScheduler, type Scheduler } from '../srs/scheduler.ts';
 import type { EntryState } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
@@ -8,7 +8,7 @@ import { importFixture, NOW, srsMap } from '../test-support.ts';
 import type { ReviewLogRecord } from './record.ts';
 import { replayEntry } from './replay.ts';
 
-type Answer = { readonly reviewId: string; readonly outcome: Outcome; readonly now: number };
+type Answer = { readonly reviewId: string; readonly outcome: RatedOutcome; readonly now: number };
 
 const imported = (scheduler: Scheduler, key: string) => importFixture(scheduler, key, srsMap[key]);
 
@@ -51,6 +51,27 @@ describe('replayEntry', () => {
     const start = imported(scheduler, key);
     const live = answerAll(scheduler, key, start.state, threeAnswers);
     expect(replayEntry(scheduler, key, start.state, { ...start.records, ...live.records })).toEqual(live.state);
+  });
+
+  test('replays a log with skip records as the log without them', async () => {
+    const scheduler = await createScheduler({ fuzz: false });
+    const key = 'L01:ex:L01-e04';
+    const start = imported(scheduler, key).state;
+    const rated = answerAll(scheduler, key, start, [
+      { reviewId: 'r1', outcome: 'correct', now: NOW },
+      { reviewId: 'r3', outcome: 'wrong', now: NOW + 4 * DAY },
+    ]);
+    const skipped = skipAnswer({ targets: [{ key, state: null, reviewId: 'r2' }], now: NOW + 2 * DAY, ms: 1500 });
+    const withSkip = { ...rated.records, ...skipped.records };
+    expect(Object.keys(withSkip)).toHaveLength(3);
+    expect(replayEntry(scheduler, key, start, withSkip)).toEqual(replayEntry(scheduler, key, start, rated.records));
+  });
+
+  test('throws on a null start with only skip records', async () => {
+    const scheduler = await createScheduler({ fuzz: false });
+    const key = 'L01:ex:L01-e04';
+    const { records } = skipAnswer({ targets: [{ key, state: null, reviewId: 'r1' }], now: NOW, ms: 1500 });
+    expect(() => replayEntry(scheduler, key, null, records)).toThrow('no start state and no records to replay');
   });
 
   test('skips imported records', async () => {

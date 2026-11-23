@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { NOW } from '../test-support.ts';
-import { liveRecords, type ReviewLogRecord } from './record.ts';
+import { liveRecords, type RatedRecord } from './record.ts';
 
-const record = (patch: Partial<ReviewLogRecord> = {}): ReviewLogRecord => ({
+const record = (patch: Partial<RatedRecord> = {}): RatedRecord => ({
   k: 'L01:i1',
   t: NOW,
   g: 1,

@@ -1,4 +1,4 @@
-import { type LogRating, type Outcome, ratingOf } from './outcome.ts';
+import { type LogRating, type RatedOutcome, ratingOf } from './outcome.ts';
 import type { Scheduler } from './scheduler.ts';
 import { type EntryState, fromCard, toCard } from './state.ts';
 import { DAY } from './time.ts';
@@ -6,13 +6,13 @@ import { DAY } from './time.ts';
 export const RECENT_LIMIT = 8;
 const HARD_MAX_DAYS = 7;
 
-export type ReviewCore = { readonly k: string; readonly t: number; readonly g: LogRating; readonly o: Outcome };
+export type ReviewCore = { readonly k: string; readonly t: number; readonly g: LogRating; readonly o: RatedOutcome };
 
 export const review = (
   scheduler: Scheduler,
   key: string,
   state: EntryState,
-  outcome: Outcome,
+  outcome: RatedOutcome,
   now: number,
 ): { state: EntryState; record: ReviewCore } => {
   const g = ratingOf(outcome);

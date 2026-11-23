@@ -5,7 +5,7 @@ export type StoredDay = Partial<DayCounters> & { readonly buckets?: Buckets; rea
 
 export type FieldWrite<T> = { readonly path: readonly string[]; readonly value: T };
 
-const COUNTERS = ['n', 'ok', 'typo', 'wrong', 'hint', 'ms'] as const;
+const COUNTERS = ['n', 'ok', 'typo', 'wrong', 'hint', 'ms', 'skip'] as const;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 

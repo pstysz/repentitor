@@ -14,13 +14,14 @@ export type DayCounters = {
   readonly wrong: number;
   readonly hint: number;
   readonly ms: number;
+  readonly skip: number;
   readonly cat: Readonly<Partial<Record<Category, CategoryCounters>>>;
 };
 
 const MAX_MS = 120_000;
 const CATEGORIES: readonly Category[] = ['vocab', 'corr', 'gram'];
 
-export const emptyCounters = (): DayCounters => ({ n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {} });
+export const emptyCounters = (): DayCounters => ({ n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, skip: 0, cat: {} });
 
 export const categoryOf = (key: string, kind: ItemKind | undefined): Category => {
   if (parseKey(key).kind === 'exercise') return 'gram';
@@ -33,6 +34,7 @@ export const answerCounters = (answer: {
   readonly ms: number;
   readonly category: Category;
 }): DayCounters => {
+  if (answer.outcome === 'skip') return { ...emptyCounters(), skip: 1 };
   const outcome = answer.hinted && classOf(answer.outcome) !== 'wrong' ? 'hint' : answer.outcome;
   const ok = classOf(outcome) === 'right' ? 1 : 0;
   const typo = classOf(outcome) === 'typo' ? 1 : 0;
@@ -43,6 +45,7 @@ export const answerCounters = (answer: {
     wrong: 1 - ok - typo,
     hint: answer.hinted || outcome === 'hint' ? 1 : 0,
     ms: Math.min(MAX_MS, Math.max(0, answer.ms)),
+    skip: 0,
     cat: { [answer.category]: { n: 1, ok } },
   };
 };
@@ -68,6 +71,7 @@ export const addCounters = (a: DayCounters, b: DayCounters): DayCounters => {
     wrong: a.wrong + b.wrong,
     hint: a.hint + b.hint,
     ms: a.ms + b.ms,
+    skip: a.skip + b.skip,
     cat,
   };
 };

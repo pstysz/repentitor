@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { ReviewLogRecord } from '../log/record.ts';
+import type { RatedRecord } from '../log/record.ts';
 import { createScheduler } from '../srs/scheduler.ts';
 import { type EntryState, newEntry } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
@@ -13,7 +13,7 @@ const scheduler = await createScheduler();
 
 const entry = (key: string, patch: Partial<EntryState> = {}): EntryState => ({ ...newEntry(scheduler, key, NOW), ...patch });
 
-const record = (patch: Partial<ReviewLogRecord> = {}): ReviewLogRecord => ({
+const record = (patch: Partial<RatedRecord> = {}): RatedRecord => ({
   k: 'L01:i1',
   t: NOW,
   g: 3,
@@ -88,7 +88,7 @@ describe('mergeProgress days', () => {
   test('two sparse stored days merge into numbers', () => {
     const sparse = (n: number) => ({ n, ok: n, ms: n * 1000, cat: { vocab: { n, ok: n } } });
     const merged = mergeProgress(copy({ days: { d: sparse(2) } }), copy({ days: { d: sparse(3) } })).days.d;
-    expect(merged).toEqual({ n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 3000, cat: { vocab: { n: 3, ok: 3 } } });
+    expect(merged).toEqual({ n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 3000, skip: 0, cat: { vocab: { n: 3, ok: 3 } } });
   });
 
   test('keeps the approx flag of the chosen day', () => {

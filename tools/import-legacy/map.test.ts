@@ -200,7 +200,7 @@ describe('mapExport', () => {
     expect(JSON.stringify(docs)).not.toContain('own:');
     expect(docOf(data, 'stats/2026-10')).toMatchObject({
       activeDays: ['2026-10-20', '2026-10-21', '2026-10-25', '2026-10-27'],
-      days: { '25': { n: 1, ok: 0, typo: 0, wrong: 1, hint: 0, ms: 0, cat: { vocab: { n: 1, ok: 0 } }, approx: true } },
+      days: { '25': { n: 1, ok: 0, typo: 0, wrong: 1, hint: 0, ms: 0, skip: 0, cat: { vocab: { n: 1, ok: 0 } }, approx: true } },
     });
   });
 
@@ -288,9 +288,9 @@ describe('mapExport', () => {
   test('rebuilds the days before 2026-11-02 from every srs entry, own and orphan ones included', () => {
     expect(docOf(fixture(), 'stats/2026-10')).toMatchObject({
       days: {
-        '20': { n: 4, ok: 3, typo: 1, wrong: 0, hint: 0, ms: 0, cat: { vocab: { n: 3, ok: 3 }, corr: { n: 1, ok: 0 } }, approx: true },
-        '21': { n: 2, ok: 1, typo: 0, wrong: 1, hint: 0, ms: 0, cat: { vocab: { n: 1, ok: 0 }, gram: { n: 1, ok: 1 } }, approx: true },
-        '27': { n: 2, ok: 1, typo: 0, wrong: 1, hint: 0, ms: 0, cat: { vocab: { n: 1, ok: 1 }, corr: { n: 1, ok: 0 } }, approx: true },
+        '20': { n: 4, ok: 3, typo: 1, wrong: 0, hint: 0, ms: 0, skip: 0, cat: { vocab: { n: 3, ok: 3 }, corr: { n: 1, ok: 0 } }, approx: true },
+        '21': { n: 2, ok: 1, typo: 0, wrong: 1, hint: 0, ms: 0, skip: 0, cat: { vocab: { n: 1, ok: 0 }, gram: { n: 1, ok: 1 } }, approx: true },
+        '27': { n: 2, ok: 1, typo: 0, wrong: 1, hint: 0, ms: 0, skip: 0, cat: { vocab: { n: 1, ok: 1 }, corr: { n: 1, ok: 0 } }, approx: true },
       },
     });
   });
@@ -300,7 +300,7 @@ describe('mapExport', () => {
       schemaVersion: 1,
       activeDays: ['2026-11-03', '2026-11-05'],
       days: {
-        '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 15000, cat: { vocab: { n: 2, ok: 2 } }, buckets: [1, 2, 1, 1, 0, 0, 0] },
+        '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 15000, skip: 0, cat: { vocab: { n: 2, ok: 2 } }, buckets: [1, 2, 1, 1, 0, 0, 0] },
         '05': {
           n: 2,
           ok: 2,
@@ -308,6 +308,7 @@ describe('mapExport', () => {
           wrong: 0,
           hint: 1,
           ms: 21000,
+          skip: 0,
           cat: { vocab: { n: 1, ok: 1 }, gram: { n: 1, ok: 1 } },
           buckets: [1, 1, 2, 1, 0, 0, 0],
         },
@@ -320,7 +321,7 @@ describe('mapExport', () => {
       each.days['2026-11-03'] = { n: 2, ok: 2, boxes: [1, 2, 1, 1, 0, 0, 0] };
     });
     expect(docOf(data, 'stats/2026-11')).toMatchObject({
-      days: { '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {}, buckets: [1, 2, 1, 1, 0, 0, 0] } },
+      days: { '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 0, skip: 0, cat: {}, buckets: [1, 2, 1, 1, 0, 0, 0] } },
     });
   });
 
@@ -335,15 +336,15 @@ describe('mapExport', () => {
       schemaVersion: 1,
       activeDays: ['2026-11-01', '2026-11-03'],
       days: {
-        '01': { n: 1, ok: 1, typo: 0, wrong: 0, hint: 0, ms: 0, cat: { gram: { n: 1, ok: 1 } }, approx: true },
-        '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 15000, cat: { vocab: { n: 2, ok: 2 } }, buckets: [1, 2, 1, 1, 0, 0, 0] },
+        '01': { n: 1, ok: 1, typo: 0, wrong: 0, hint: 0, ms: 0, skip: 0, cat: { gram: { n: 1, ok: 1 } }, approx: true },
+        '03': { n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 15000, skip: 0, cat: { vocab: { n: 2, ok: 2 } }, buckets: [1, 2, 1, 1, 0, 0, 0] },
       },
     });
   });
 
   test('fills activeDays with every imported day key with answers', () => {
     const data = withExport((each) => {
-      each.days['2026-11-07'] = { n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {} };
+      each.days['2026-11-07'] = { n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, skip: 0, cat: {} };
     });
     expect(docOf(data, 'stats/2026-10')).toMatchObject({ activeDays: ['2026-10-20', '2026-10-21', '2026-10-27'] });
     expect(docOf(data, 'stats/2026-11')).toMatchObject({ activeDays: ['2026-11-03', '2026-11-05'], days: { '07': { n: 0 } } });
