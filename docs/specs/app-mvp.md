@@ -91,6 +91,8 @@ The app signs in with `signInWithPopup` and the Google provider. The sign-in vie
 - `firebase deploy` registers the trigger with Identity Platform. No console step is needed.
 - Its timeout and instance limit are in [Project limits](../parameters.md#project-limits).
 - `packages/core/src/store/` gets the `platform/config` schema with `serviceState` and `switches.registration`. Both are function fields.
+- Vite bundles `functions/src` with core into `functions/lib/index.js`. The Firebase libraries stay external.
+- `tools/generate-functions-lock.mjs` writes `functions/package-lock.json` from the root lockfile, because the deploy uploads only `functions/`.
 
 `tools/registration.ts open|closed --project <id>` sets `switches.registration`.
 

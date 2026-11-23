@@ -84,6 +84,8 @@ List prices in USD.
 | wouter major version | 3 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
 | Base UI major version | 1 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
 | intl-messageformat major version | 12 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
+| firebase-functions major version | 7 | 2026-11-23 | [`functions/package.json`](../functions/package.json) | [Stack](architecture.md#stack) | table edit |
+| Playwright major version | 1 | 2026-11-23 | [`package.json`](../package.json) | [Stack](architecture.md#stack) | table edit |
 
 ## Measured sizes
 
