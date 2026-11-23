@@ -84,8 +84,8 @@ describe('applyCodeFields', () => {
 describe('loadPrompt', () => {
   const prompt = loadPrompt(readFileSync(new URL('./lesson-prompt.md', import.meta.url), 'utf8'));
 
-  test('loadPrompt reads version 1 and strips the front matter of the lesson prompt', () => {
-    expect(prompt.version).toBe(1);
+  test('loadPrompt reads version 2 and strips the front matter of the lesson prompt', () => {
+    expect(prompt.version).toBe(2);
     expect(prompt.body.startsWith('---')).toBe(false);
   });
 
