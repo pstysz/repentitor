@@ -43,7 +43,7 @@ Every item and every exercise holds every key listed for its kind. A key that do
 Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `source`.
 
 - `id` is unique within `items`. It uses only letters, digits, `_` and `-`, at most 32 characters, such as `L03-v01` for vocabulary and `L03-c01` for a correction.
-- `accept` holds at least 1 entry. Its first entry is the target answer, then equal variants. Answer checking reads only `accept` and `alt`. For a correction the target is `answer`.
+- `accept` holds at least 1 entry. Its first entry is the target answer, then equal variants. Answer checking reads only `accept` and `alt`. The target is `en` for a vocab item and `answer` for a correction.
 - `alt` lists answers that are acceptable but not the target. It may be empty.
 - `tags` lists short topic labels, such as `vocab` or `grammar`.
 - `source` is `tutor`, `homework` or `claude`. Use `claude` for your own addition, such as a mistake the tutor missed, and say so in the note. If you are unsure something is wrong, leave it out.
@@ -64,7 +64,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
 - They come from the phrases, idioms and terms the tutor explained.
 - `native` is the prompt in the learner's native language.
 - `en` is the English target.
-- `context` is the sentence from the notes.
+- `context` is the sentence from the notes. It is never empty.
 - `note` explains the meaning or the use.
 
 ### Homework
@@ -88,7 +88,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
   - `fix`: `sentence` with a mistake, `answer` as the corrected sentence, `accept`, `alt`.
   - `choice`: `sentence` with `___`, `options` with at least 2 entries, `answer` that is one of the options. `accept` is exactly `[answer]`.
   - `translate`: `native` with the sentence to translate, `answer`, `accept`. At most 2 exercises are of this type.
-- `accept` holds at least 1 entry. Its first entry is the target answer, then equal variants. Answer checking reads only `accept` and `alt`.
+- `accept` holds at least 1 entry. Its first entry is the target answer, then equal variants. The target is `answer` for every type. Answer checking reads only `accept` and `alt`.
 - `itemId` names the item the exercise practises, when there is one. It must be the `id` of an item of the same lesson.
 - `strictPunct` is true only when punctuation is the point of the exercise, otherwise false.
 - Exercises use new sentences, not the sentences of the notes.
@@ -117,6 +117,6 @@ Before you reply, check:
 - Every `choice` answer is one of its options.
 - Every `gap` sentence and every `cloze` contains `___`.
 - Every correction has exactly one of `cloze` and `wrong`.
-- Every key that applies holds a non-empty value, except an item `note`. Every key that does not apply is empty.
+- Every key that applies holds a non-empty value. Only an item `note`, an `alt` and `tags` may be empty. A key that does not apply holds `""`, `[]` or `false`, as in "Keys that do not apply".
 - Every `accept` starts with the target answer.
 - The JSON is under 100 KB.
