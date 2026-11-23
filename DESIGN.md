@@ -547,6 +547,7 @@ Skip opens a dialog titled "Skip this card?". "Skip in this session" is the prim
 ### Buttons
 
 - **Primary**: `ink` fill in light, the plate of the current line in dark, 56 px, Button type. One per screen or dialog.
+- **Google sign-in**: the Primary button with the standard colour Google G on a white 26 px tile left of the text. Google's branding guidelines require the G on white.
 - **Secondary**: transparent with a 2 px outline in the text colour, 44 px. End, Hint and Practise use it.
 - **Plain**: borderless, `ink-2` text. Skip, Cancel and More use it.
 - **Text**: a quiet action in Label type, `ink-2`, 44 px.

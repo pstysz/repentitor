@@ -1,5 +1,15 @@
-import { style } from '@vanilla-extract/css';
-import { controlBorder, disabledOpacity, focusOffset, focusRing, hoverTint, pressShift } from './constants.ts';
+import { keyframes, style } from '@vanilla-extract/css';
+import {
+  controlBorder,
+  disabledOpacity,
+  focusOffset,
+  focusRing,
+  hoverTint,
+  pressShift,
+  spinnerPeriod,
+  spinnerSize,
+  spinnerStroke,
+} from './constants.ts';
 import { vars } from './theme.css.ts';
 
 export const secondary = style({
@@ -52,4 +62,18 @@ export const primary = style({
     '&:hover:not(:disabled)': { background: vars.color['line-items-primary-hover'] },
     '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
   },
+});
+
+const turn = keyframes({ to: { transform: 'rotate(360deg)' } });
+
+export const spinner = style({
+  boxSizing: 'border-box',
+  flexShrink: 0,
+  width: spinnerSize,
+  height: spinnerSize,
+  border: `${spinnerStroke} solid currentColor`,
+  borderRightColor: 'transparent',
+  borderRadius: vars.radius.pill,
+  animation: `${turn} ${spinnerPeriod} linear infinite`,
+  '@media': { '(prefers-reduced-motion: reduce)': { animation: 'none' } },
 });

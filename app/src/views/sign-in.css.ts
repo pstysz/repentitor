@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder } from '../theme/constants.ts';
+import { controlBorder, googleGap, googleMarkSize, googleTileRadius, googleTileSize, googleTileWhite } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const stopSize = '10px';
@@ -52,7 +52,25 @@ export const lead = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
-export const action = style({ width: '100%', marginTop: vars.space['space-8'] });
+export const action = style({
+  width: '100%',
+  marginTop: vars.space['space-8'],
+  columnGap: googleGap,
+  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
+});
+
+export const slot = style({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: 0,
+  width: googleTileSize,
+  height: googleTileSize,
+});
+
+export const tile = style([slot, { background: googleTileWhite, borderRadius: googleTileRadius }]);
+
+export const mark = style({ width: googleMarkSize, height: googleMarkSize });
 
 export const error = style({
   margin: 0,

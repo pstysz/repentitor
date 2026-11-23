@@ -44,6 +44,24 @@ test('the button is disabled while a sign-in runs', async () => {
   expect(button().disabled).toBe(false);
 });
 
+test('the button shows the Google mark', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(button().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+});
+
+test('the button shows a spinner instead of the mark while a sign-in runs', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  render(<SignIn signIn={() => promise} />);
+  fireEvent.click(button());
+  expect(button().getAttribute('aria-busy')).toBe('true');
+  expect(screen.getByTestId('spinner').getAttribute('aria-hidden')).toBe('true');
+  expect(button().querySelector('svg')).toBeNull();
+  await act(async () => resolve());
+  expect(button().hasAttribute('aria-busy')).toBe(false);
+  expect(screen.queryByTestId('spinner')).toBeNull();
+  expect(button().querySelector('svg')).not.toBeNull();
+});
+
 test('the page shows the reCAPTCHA branding text', () => {
   render(<SignIn signIn={async () => undefined} />);
   expect(screen.getByText('This site is protected by reCAPTCHA.')).toBeDefined();
