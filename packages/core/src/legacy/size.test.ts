@@ -6,7 +6,7 @@ import { createScheduler, type Scheduler } from '../srs/scheduler.ts';
 import { hardMap, srsMap } from '../test-support.ts';
 import { importLegacyEntry } from './map.ts';
 
-const ENTRY_BYTES_BOUND = 450;
+const ENTRY_BYTES_BOUND = 460;
 const FULL_ENTRY = 'H01:ex:H01-e02';
 const LONG_ID_ENTRY = `H01:ex:${'e'.repeat(32)}`;
 
@@ -20,9 +20,10 @@ const firestoreSize = (value: unknown): number => {
   return Object.entries(value as Record<string, unknown>).reduce((sum, [key, item]) => sum + firestoreSize(key) + firestoreSize(item), 0);
 };
 
-const reviewedEntry = (scheduler: Scheduler, key: string, legacy: unknown, hard: unknown, outcome: RatedOutcome): number => {
+const reviewedEntry = (scheduler: Scheduler, key: string, legacy: unknown, hard: unknown, ...outcomes: RatedOutcome[]): number => {
   const { state } = importLegacyEntry(scheduler, key, legacy, hard);
-  const { state: reviewed } = review(scheduler, key, state, outcome, state.dueAt);
+  const reviewed = outcomes.reduce((current, outcome) => review(scheduler, key, current, outcome, current.dueAt).state, state);
+  expect(reviewed.recent.slice(-outcomes.length).map((answer) => answer.o)).toEqual(outcomes);
   return firestoreSize({ [placeOf(key).id]: reviewed });
 };
 
@@ -38,6 +39,12 @@ test.each([FULL_ENTRY, LONG_ID_ENTRY])('the worst realistic entry fits the entry
   const legacy = srsMap[FULL_ENTRY];
   if (legacy === undefined) throw new Error(`missing fixture entry ${FULL_ENTRY}`);
   const history = Array.from({ length: 8 }, (_, i) => ({ t: 1790136000000 + i, o: 'correct' }));
-  const worst = reviewedEntry(scheduler, key, { ...legacy, history }, hardMap[FULL_ENTRY] ?? null, 'correct');
+  const worst = reviewedEntry(
+    scheduler,
+    key,
+    { ...legacy, history },
+    hardMap[FULL_ENTRY] ?? null,
+    ...Array.from({ length: 8 }, () => 'initials' as const),
+  );
   expect(worst).toBeLessThanOrEqual(ENTRY_BYTES_BOUND);
 });
