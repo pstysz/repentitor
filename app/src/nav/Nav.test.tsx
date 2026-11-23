@@ -4,11 +4,12 @@ import { App } from '../App.tsx';
 import { createTranslate } from '../i18n/translate.ts';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider, useSession } from '../session.tsx';
+import { signedIn } from '../test-auth.ts';
 import { tabs } from './Nav.tsx';
 
 function openAt(hash: string): void {
   history.replaceState(null, '', hash);
-  render(<App />);
+  render(<App auth={signedIn} />);
 }
 
 const t = createTranslate('en');

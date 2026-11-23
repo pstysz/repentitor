@@ -21,5 +21,10 @@
   "view.tricky.title": "Tricky",
   "view.progress.title": "Progress",
   "view.export.title": "Export",
-  "view.sync.title": "Sync"
+  "view.sync.title": "Sync",
+  "signIn.lead": "Practice built from your own English lessons.",
+  "signIn.google": "Sign in with Google",
+  "signIn.error.closed": "Registration is closed. Only invited accounts can sign in.",
+  "signIn.error.generic": "Sign-in failed. Try again.",
+  "signIn.recaptcha": "This site is protected by reCAPTCHA."
 }

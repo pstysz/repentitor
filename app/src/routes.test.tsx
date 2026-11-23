@@ -1,10 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from './App.tsx';
+import { signedIn } from './test-auth.ts';
 
 function openAt(hash: string): void {
   history.replaceState(null, '', hash === '' ? location.pathname : hash);
-  render(<App />);
+  render(<App auth={signedIn} />);
 }
 
 test('an empty hash opens Training', () => {
