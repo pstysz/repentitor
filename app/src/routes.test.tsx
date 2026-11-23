@@ -1,0 +1,35 @@
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { App } from './App.tsx';
+
+function openAt(hash: string): void {
+  history.replaceState(null, '', hash === '' ? location.pathname : hash);
+  render(<App />);
+}
+
+test('an empty hash opens Training', () => {
+  openAt('');
+  expect(screen.getByRole('heading', { name: 'Training' })).toBeDefined();
+  expect(location.hash).toBe('#/training');
+});
+
+test.each(['#/nope', '#lesson', '#/lesson/', '#/LESSON/3', '#train'])('an unknown route opens Training for %s', (hash) => {
+  openAt(hash);
+  expect(screen.getByRole('heading', { name: 'Training' })).toBeDefined();
+  expect(location.hash).toBe('#/training');
+});
+
+test('a lesson route opens the lesson view', () => {
+  openAt('#/lesson/12');
+  expect(screen.getByRole('heading', { name: 'Lesson' })).toBeDefined();
+  expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/library');
+});
+
+test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/sync'])(
+  'each later route shows the coming later notice for %s',
+  (hash) => {
+    openAt(hash);
+    expect(screen.getByText('Coming later')).toBeDefined();
+    expect(location.hash).toBe(hash);
+  },
+);
