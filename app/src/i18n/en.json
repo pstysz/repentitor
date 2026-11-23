@@ -6,6 +6,8 @@
   "nav.profile": "Profile",
   "frame.back": "Back",
   "comingLater.title": "Coming later",
+  "loading.text": "Loading…",
+  "toast.label": "Notifications",
   "view.training.title": "Training",
   "view.review.title": "Review",
   "view.library.title": "Library",

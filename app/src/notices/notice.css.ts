@@ -1,0 +1,79 @@
+import { style, styleVariants } from '@vanilla-extract/css';
+import { hairline } from '../theme/constants.ts';
+import { vars } from '../theme/theme.css.ts';
+
+const wide = '(min-width: 1024px)';
+
+const base = style({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: vars.space['space-3'],
+  padding: vars.space['space-4'],
+  background: vars.color.surface,
+  border: `${hairline} solid ${vars.color.rule}`,
+  borderRadius: vars.radius.md,
+  color: vars.color.ink,
+});
+
+export const notice = styleVariants({
+  info: [base],
+  warn: [base, { background: vars.color['warn-bg'], borderColor: vars.color.warn }],
+  bad: [base, { background: vars.color['bad-bg'], borderColor: vars.color.bad }],
+});
+
+const iconBase = style({ display: 'flex', flexShrink: 0, color: vars.color.ink });
+
+export const icon = styleVariants({
+  info: [iconBase],
+  warn: [iconBase, { color: vars.color.warn }],
+  bad: [iconBase, { color: vars.color.bad }],
+});
+
+export const content = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space['space-1'],
+  minWidth: 0,
+});
+
+export const title = style({
+  margin: 0,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+});
+
+export const text = style({
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
+export const actions = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: vars.space['space-2'],
+  marginTop: vars.space['space-2'],
+});
+
+export const toastViewport = style({
+  position: 'fixed',
+  insetInline: 0,
+  bottom: `calc(${vars.space['space-10']} + ${hairline} + ${vars.space['space-4']})`,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space['space-2'],
+  maxWidth: vars.layout['card-max'],
+  margin: '0 auto',
+  paddingInline: vars.space['space-4'],
+  pointerEvents: 'none',
+  '@media': {
+    [wide]: { left: vars.layout['rail-w'], bottom: vars.space['space-4'] },
+  },
+});
+
+export const toastViewportBare = style([toastViewport, { bottom: vars.space['space-4'], '@media': { [wide]: { left: 0 } } }]);
+
+export const toastRoot = style({ pointerEvents: 'auto' });

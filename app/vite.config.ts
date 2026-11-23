@@ -4,6 +4,7 @@ import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import en from './src/i18n/en.json' with { type: 'json' };
 import { tokens } from './src/theme/tokens.generated.ts';
 
 function readRootVersion(): string {
@@ -33,6 +34,7 @@ function tokensPlugin(): Plugin {
     '%TOKEN_DARK_INK%': tokens.colors.dark.ink,
     '%TOKEN_BODY_FONT%': tokens.typography.body.fontFamily,
     '%TOKEN_SPACE_4%': tokens.spacing['space-4'],
+    '%TEXT_LOADING%': en['loading.text'],
   };
   return {
     name: 'tokens',

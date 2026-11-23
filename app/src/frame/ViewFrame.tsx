@@ -2,6 +2,7 @@ import type { JSX, ReactNode } from 'react';
 import { Link } from 'wouter';
 import { t } from '../i18n/t.ts';
 import { BackIcon } from '../nav/icons.tsx';
+import { FlashSlot } from '../notices/flash.tsx';
 import * as styles from './frame.css.ts';
 
 export function ViewFrame({ title, back, children }: { title: string; back?: string; children?: ReactNode }): JSX.Element {
@@ -18,7 +19,10 @@ export function ViewFrame({ title, back, children }: { title: string; back?: str
           <h1 className={styles.title}>{title}</h1>
         </div>
       </header>
-      <div className={styles.column}>{children}</div>
+      <div className={styles.column}>
+        <FlashSlot />
+        {children}
+      </div>
     </>
   );
 }

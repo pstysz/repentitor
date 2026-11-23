@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { beforeAll, expect, test } from 'vitest';
+import en from './src/i18n/en.json' with { type: 'json' };
 import { tokens } from './src/theme/tokens.generated.ts';
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
@@ -36,6 +37,10 @@ test('the build writes the root package version into the app-version meta', () =
 
 test('the page holds the loading placeholder before any script runs', () => {
   expect(assetSource(output, 'index.html')).toMatch(/<div id="root">\s*<[^>]+role="status"[^>]*>Loading…</);
+});
+
+test('the loading placeholder takes its text from the en catalog', () => {
+  expect(assetSource(output, 'index.html')).toContain(`>${en['loading.text']}</p>`);
 });
 
 test('the build writes version.json with the root package version', () => {

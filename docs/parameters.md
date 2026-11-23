@@ -82,6 +82,7 @@ List prices in USD.
 | TypeScript major version | 7 | 2026-11-17 | [`package.json`](../package.json) | [Stack](architecture.md#stack) | table edit |
 | vanilla-extract major version | 1 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
 | wouter major version | 3 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
+| Base UI major version | 1 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
 
 ## Measured sizes
 
