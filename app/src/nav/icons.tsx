@@ -1,0 +1,64 @@
+import type { JSX, ReactNode } from 'react';
+
+function Icon({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function TrainingIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 8.5v7l5.5-3.5z" />
+    </Icon>
+  );
+}
+
+export function ReviewIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+      <path d="M4 4v4h4" />
+    </Icon>
+  );
+}
+
+export function LibraryIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M5 4h4v16H5z" />
+      <path d="M11 4h4v16h-4z" />
+      <path d="M17 5l3 .8-3.6 14.5-3-.8" />
+    </Icon>
+  );
+}
+
+export function ProfileIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </Icon>
+  );
+}
+
+export function BackIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M15 5l-7 7 7 7" />
+    </Icon>
+  );
+}

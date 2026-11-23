@@ -66,6 +66,7 @@ The Firebase terms can be accepted only in the console.
 | `GCP_PREVIEW_SA` | Preview service account email |
 | `GCP_DEPLOY_SA` | Production service account email |
 | `GCP_PROJECT_ID` | Project id |
+| `FIREBASE_WEB_CONFIG` | Firebase web app config JSON that the app build reads |
 
 ## PR previews
 

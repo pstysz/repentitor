@@ -3,13 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="app-version" content="%APP_VERSION%">
     <title>RepENtitor</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <style>
+      body {
+        margin: 0;
+        background: %TOKEN_LIGHT_BG%;
+        color: %TOKEN_LIGHT_INK%;
+        font-family: %TOKEN_BODY_FONT%;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: %TOKEN_DARK_BG%;
+          color: %TOKEN_DARK_INK%;
+        }
+      }
+    </style>
   </head>
   <body>
-    <main>
-      <h1>RepENtitor</h1>
-      <p>Version %APP_VERSION%</p>
-    </main>
-    <script type="module" src="/src/index.ts"></script>
+    <div id="root"><p role="status" style="margin: 0; padding: %TOKEN_SPACE_4%">%TEXT_LOADING%</p></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

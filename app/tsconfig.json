@@ -8,7 +8,11 @@
     "outDir": "../.tsbuild/app",
     "tsBuildInfoFile": "../.tsbuild/app/tsconfig.tsbuildinfo",
     "rootDir": "src",
-    "types": []
+    "jsx": "react-jsx",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src", "src/**/*.json"]
 }

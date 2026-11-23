@@ -11,5 +11,13 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["tools/**/*.mjs", ".claude/hooks", "vitest.config.ts", "app/vite.config.ts", "app/build.test.ts"]
+  "include": [
+    "tools/**/*.mjs",
+    ".claude/hooks",
+    "vitest.config.ts",
+    "app/vite.config.ts",
+    "app/build.test.ts",
+    "app/src/theme/tokens.generated.ts",
+    "app/src/i18n/en.json"
+  ]
 }
