@@ -7,7 +7,7 @@ import type { Updater } from './update.ts';
 
 export type ReloadNoticeProps = { updater: Updater; setSessionActive(active: boolean): void };
 
-export function ReloadNotice({ updater, setSessionActive }: ReloadNoticeProps): JSX.Element | null {
+export function ReloadNotice({ updater, setSessionActive }: ReloadNoticeProps): JSX.Element {
   const { active } = useSession();
   const [waiting, setWaiting] = useState(false);
 
@@ -18,18 +18,19 @@ export function ReloadNotice({ updater, setSessionActive }: ReloadNoticeProps): 
     if (!active) updater.sessionEnded();
   }, [active, updater, setSessionActive]);
 
-  if (!waiting || active) return null;
   return (
-    <div className={styles.slot}>
-      <Notice
-        tone="info"
-        title={t('update.ready')}
-        actions={
-          <button type="button" onClick={() => updater.accept()}>
-            {t('update.reload')}
-          </button>
-        }
-      />
+    <div role="status" className={styles.slot}>
+      {waiting && !active && (
+        <Notice
+          tone="info"
+          title={t('update.ready')}
+          actions={
+            <button type="button" onClick={() => updater.accept()}>
+              {t('update.reload')}
+            </button>
+          }
+        />
+      )}
     </div>
   );
 }

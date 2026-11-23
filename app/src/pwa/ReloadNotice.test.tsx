@@ -63,3 +63,12 @@ test('a takeover during a session reloads once the session ends', () => {
   act(() => setActive?.(false));
   expect(reloads()).toBe(1);
 });
+
+test('the reload notice speaks through a live region that exists before the update', () => {
+  const { fake } = setup();
+  const region = screen.getByRole('status');
+  expect(region.textContent).toBe('');
+  act(() => fake.emit('waiting'));
+  expect(screen.getByRole('status')).toBe(region);
+  expect(region.textContent).toContain('A new version is ready.');
+});

@@ -157,7 +157,7 @@ Agent and local tools are in [Tooling](../AGENTS.md#tooling) of `AGENTS.md`.
 Each library is installed in the stage that first uses it.
 The versions of Node, TypeScript and the core libraries are in [parameters.md](parameters.md#models-and-versions).
 
-- App: TypeScript, React with Vite and `vite-plugin-pwa`, wouter, vanilla-extract, Base UI, Archivo through `@fontsource/archivo`, ICU MessageFormat, zod.
+- App: TypeScript, React with Vite and `vite-plugin-pwa` with `workbox-window`, wouter, vanilla-extract, Base UI, Archivo through `@fontsource/archivo`, ICU MessageFormat, zod.
 - Core: `ts-fsrs` for scheduling, per [ADR 0014](adr/0014-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (proposed in [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.

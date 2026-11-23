@@ -4,5 +4,8 @@ import { vars } from '../theme/theme.css.ts';
 export const slot = style({
   maxWidth: vars.layout['card-max'],
   margin: '0 auto',
-  padding: vars.space['space-4'],
+  paddingInline: vars.space['space-4'],
+  selectors: {
+    '&:not(:empty)': { paddingBlock: vars.space['space-4'] },
+  },
 });

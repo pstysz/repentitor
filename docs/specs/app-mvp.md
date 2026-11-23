@@ -55,7 +55,7 @@ The shell replaces the placeholder page of the [Delivery stage spec](delivery.md
 - Each pick goes into [Stack](../architecture.md#stack) in the same PR, with its major version in [parameters.md](../parameters.md#models-and-versions).
 - `vite-plugin-pwa` writes the web app manifest and a Workbox service worker that precaches the shell.
 - A new version shows a "reload" notice and never reloads during a training session.
-- The app ships as one JavaScript chunk. A tab in a training session keeps its loaded code after a new worker takes over, and a lazy chunk would be gone from Hosting after the deploy. `app/build.test.ts` fails on a second chunk.
+- The app ships as one JavaScript chunk. A tab in a training session keeps its loaded code after a new worker takes over. A lazy chunk would be gone from Hosting after the deploy. `app/build.test.ts` fails on a second chunk.
 - The Firebase web config comes from repository variables at build time, never from git, per [Rules](../../AGENTS.md#rules).
 - A build with `VITE_EMULATORS=1` connects to the local emulators and skips App Check.
 - Routes follow the routes row of the [Parity table](../legacy-app.md#parity). Stage 6 and stage 8 routes show a "coming later" notice.
