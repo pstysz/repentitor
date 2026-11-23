@@ -1,12 +1,8 @@
 import { style } from '@vanilla-extract/css';
+import { controlBorder, hairline, railTabHeight, tabPillWidth } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
-const railWidth = '104px';
-const railTabHeight = '72px';
-const pillWidth = '56px';
-const hairline = '1px';
-const focusRing = '2px';
 
 export const nav = style({
   order: 1,
@@ -19,7 +15,7 @@ export const nav = style({
       order: 0,
       top: 0,
       alignSelf: 'flex-start',
-      width: railWidth,
+      width: vars.layout['rail-w'],
       height: '100dvh',
       boxSizing: 'border-box',
       padding: `${vars.space['space-4']} ${vars.space['space-2']}`,
@@ -54,7 +50,7 @@ export const tab = style({
   fontSize: vars.type.small.fontSize,
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
-  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
+  ':focus-visible': { outline: `${controlBorder} solid ${vars.color.focus}`, outlineOffset: `-${controlBorder}` },
   selectors: {
     '&[aria-current="page"]': { color: vars.color['line-items'] },
   },
@@ -67,7 +63,7 @@ export const pill = style({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  width: pillWidth,
+  width: tabPillWidth,
   height: vars.space['space-7'],
   borderRadius: vars.radius.pill,
   selectors: {

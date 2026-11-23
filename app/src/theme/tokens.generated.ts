@@ -207,4 +207,11 @@ export const tokens = {
     'space-9': '48px',
     'space-10': '64px',
   },
+  layout: {
+    tap: '44px',
+    'control-h': '56px',
+    'band-h': '64px',
+    'rail-w': '104px',
+    'card-max': '640px',
+  },
 } as const;

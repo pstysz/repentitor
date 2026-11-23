@@ -1,10 +1,8 @@
 import { style } from '@vanilla-extract/css';
+import { bandTitleWeight, controlBorder } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
-const columnMax = '640px';
-const tap = '44px';
-const focusRing = '2px';
 
 export const shell = style({
   display: 'flex',
@@ -18,13 +16,13 @@ export const shell = style({
 export const main = style({ flex: 1, minWidth: 0 });
 
 export const band = style({
-  height: vars.space['space-10'],
+  height: vars.layout['band-h'],
   background: vars.color['line-items-plate'],
   color: vars.color['line-items-on'],
 });
 
 const columnBox = {
-  maxWidth: columnMax,
+  maxWidth: vars.layout['card-max'],
   margin: '0 auto',
   paddingInline: vars.space['space-4'],
 } as const;
@@ -45,7 +43,7 @@ export const title = style({
   whiteSpace: 'nowrap',
   fontFamily: vars.type.title.fontFamily,
   fontSize: vars.type.title.fontSize,
-  fontWeight: 700,
+  fontWeight: bandTitleWeight,
   lineHeight: vars.type.title.lineHeight,
   letterSpacing: vars.type.title.letterSpacing,
   '@media': {
@@ -62,7 +60,7 @@ export const back = style({
   alignItems: 'center',
   gap: vars.space['space-1'],
   flexShrink: 0,
-  minHeight: tap,
+  minHeight: vars.layout.tap,
   marginInlineStart: `calc(-1 * ${vars.space['space-2']})`,
   paddingInline: vars.space['space-2'],
   borderRadius: vars.radius.sm,
@@ -71,7 +69,7 @@ export const back = style({
   fontFamily: vars.type.label.fontFamily,
   fontSize: vars.type.label.fontSize,
   fontWeight: vars.type.label.fontWeight,
-  ':focus-visible': { outline: `${focusRing} solid ${vars.color['line-items-on']}` },
+  ':focus-visible': { outline: `${controlBorder} solid ${vars.color['line-items-on']}` },
 });
 
 export const column = style({

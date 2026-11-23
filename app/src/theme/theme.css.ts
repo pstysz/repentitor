@@ -15,6 +15,7 @@ const theme = {
   space: tokens.spacing,
   radius: tokens.rounded,
   type: stringGroups(tokens.typography),
+  layout: tokens.layout,
 };
 
 export const vars = createGlobalThemeContract(theme, (_value, path) => path.join('-'));

@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { Redirect, Route, Router, Switch } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import * as frame from './frame/frame.css.ts';
+import { t } from './i18n/t.ts';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
@@ -34,34 +35,34 @@ export function AppRoutes(): JSX.Element {
         <main className={frame.main}>
           <Switch>
             <Route path="/training">
-              <Placeholder title="Training" />
+              <Placeholder title={t('view.training.title')} />
             </Route>
             <Route path="/review">
-              <Placeholder title="Review" />
+              <Placeholder title={t('view.review.title')} />
             </Route>
             <Route path="/library">
-              <Placeholder title="Library" />
+              <Placeholder title={t('view.library.title')} />
             </Route>
             <Route path="/library/words">
-              <ComingLater title="My words" back="/library" />
+              <ComingLater title={t('view.words.title')} back="/library" />
             </Route>
             <Route path="/library/tricky">
-              <ComingLater title="Tricky" back="/library" />
+              <ComingLater title={t('view.tricky.title')} back="/library" />
             </Route>
             <Route path="/lesson/:id">
-              <Placeholder title="Lesson" back="/library" />
+              <Placeholder title={t('view.lesson.title')} back="/library" />
             </Route>
             <Route path="/profile">
-              <Placeholder title="Profile" />
+              <Placeholder title={t('view.profile.title')} />
             </Route>
             <Route path="/progress">
-              <ComingLater title="Progress" />
+              <ComingLater title={t('view.progress.title')} />
             </Route>
             <Route path="/export">
-              <ComingLater title="Export" back="/profile" />
+              <ComingLater title={t('view.export.title')} back="/profile" />
             </Route>
             <Route path="/sync">
-              <ComingLater title="Sync" back="/profile" />
+              <ComingLater title={t('view.sync.title')} back="/profile" />
             </Route>
             <Route>
               <Redirect to="/training" replace />

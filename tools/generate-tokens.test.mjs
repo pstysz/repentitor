@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parseFrontmatter, renderTokens } from './generate-tokens.mjs';
+import { parseFrontmatter, parseLayout, renderTokens } from './generate-tokens.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -20,7 +20,46 @@ describe('parseFrontmatter', () => {
   });
 });
 
+describe('parseLayout', () => {
+  /** @param {string[]} rows */
+  const table = (rows) =>
+    `# Design\n\n## Layout\n\nText.\n\n| Token | Value | Use |\n|---|---|---|\n${rows.join('\n')}\n\n## Elevation\n\n| \`late\` | 1 px | x |\n`;
+
+  it('reads the layout tokens from the Layout table', () => {
+    const markdown = table([
+      '| `space-1` to `space-10` | 4, 8 px | Gaps. |',
+      '| `tap` | 44 px | Touch target. |',
+      '| List row | 72 px minimum | Rows. |',
+      '| `card-max` | 640 px | Column. |',
+    ]);
+    expect(parseLayout(markdown)).toEqual({ tap: '44px', 'card-max': '640px' });
+  });
+
+  it('reads the five layout tokens of DESIGN.md', () => {
+    expect(parseLayout(read('DESIGN.md'))).toEqual({
+      tap: '44px',
+      'control-h': '56px',
+      'band-h': '64px',
+      'rail-w': '104px',
+      'card-max': '640px',
+    });
+  });
+
+  it('fails on a malformed layout row', () => {
+    expect(() => parseLayout(table(['| `tap` | about 44 | Touch target. |']))).toThrow('| `tap` | about 44 | Touch target. |');
+  });
+
+  it('fails without a Layout table', () => {
+    expect(() => parseLayout('# Design\n\n## Layout\n\nNo table.\n')).toThrow('no Layout table');
+  });
+});
+
 describe('renderTokens', () => {
+  it('emits the layout tokens', () => {
+    const output = renderTokens({ colors: {}, typography: {}, rounded: {}, spacing: {} }, { tap: '44px' });
+    expect(output).toContain("layout: {\n    tap: '44px',\n  },");
+  });
+
   it('pairs light and dark colours', () => {
     const output = renderTokens({ colors: { bg: '#ffffff', 'bg-dark': '#0d1420' }, typography: {}, rounded: {}, spacing: {} });
     expect(output).toContain("light: {\n      bg: '#ffffff',\n    },");
@@ -62,6 +101,7 @@ describe('renderTokens', () => {
 
 describe('generated file', () => {
   it('is current', () => {
-    expect(renderTokens(parseFrontmatter(read('DESIGN.md')))).toBe(read('app/src/theme/tokens.generated.ts'));
+    const design = read('DESIGN.md');
+    expect(renderTokens(parseFrontmatter(design), parseLayout(design))).toBe(read('app/src/theme/tokens.generated.ts'));
   });
 });

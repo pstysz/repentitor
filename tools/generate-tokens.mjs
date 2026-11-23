@@ -83,12 +83,37 @@ function renderValue(value, depth) {
 }
 
 /**
+ * @param {string} markdown
+ * @returns {Tree}
+ */
+export function parseLayout(markdown) {
+  const section = /^## Layout\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(markdown)?.[1] ?? '';
+  const rows = section.split('\n').filter((line) => line.startsWith('|'));
+  if (rows.length === 0) throw new Error('DESIGN.md has no Layout table');
+  /** @type {Tree} */
+  const layout = {};
+  for (const row of rows) {
+    const [name = '', value = ''] = row
+      .split('|')
+      .slice(1)
+      .map((cell) => cell.trim());
+    const token = /^`([^`]+)`$/.exec(name)?.[1];
+    if (token === undefined) continue;
+    const px = /^(\d+) px$/.exec(value)?.[1];
+    if (px === undefined) throw new Error(`cannot parse layout row: ${row}`);
+    layout[token] = `${px}px`;
+  }
+  return layout;
+}
+
+/**
  * @param {Tree} frontmatter
+ * @param {Tree} layout
  * @returns {string}
  */
-export function renderTokens(frontmatter) {
+export function renderTokens(frontmatter, layout = {}) {
   const { colors = {}, typography = {}, rounded = {}, spacing = {} } = /** @type {Record<string, Tree>} */ (frontmatter);
-  const tokens = { colors: pairColors(colors), typography, rounded, spacing };
+  const tokens = { colors: pairColors(colors), typography, rounded, spacing, layout };
   return `${HEADER}\nexport const tokens = ${renderValue(tokens, 0)} as const;\n`;
 }
 
@@ -97,7 +122,8 @@ export function renderTokens(frontmatter) {
  * @returns {boolean} false when check mode finds a missing or differing file
  */
 export function generate({ designPath, outputPath, check }) {
-  const output = renderTokens(parseFrontmatter(readFileSync(designPath, 'utf8')));
+  const design = readFileSync(designPath, 'utf8');
+  const output = renderTokens(parseFrontmatter(design), parseLayout(design));
   if (check) return existsSync(outputPath) && readFileSync(outputPath, 'utf8') === output;
   writeFileSync(outputPath, output);
   return true;
