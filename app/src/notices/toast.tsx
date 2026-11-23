@@ -6,8 +6,8 @@ import { TOAST_MS } from './durations.ts';
 import { Notice } from './Notice.tsx';
 import * as styles from './notice.css.ts';
 
-function StatusRoot({ 'aria-modal': _dialogOnly, ...props }: ComponentProps<'div'>): JSX.Element {
-  return <div {...props} role="status" />;
+function PlainRoot({ role: _dialog, 'aria-modal': _dialogOnly, ...props }: ComponentProps<'div'>): JSX.Element {
+  return <div {...props} />;
 }
 
 function Toasts(): JSX.Element {
@@ -17,7 +17,7 @@ function Toasts(): JSX.Element {
     <Toast.Portal>
       <Toast.Viewport className={active ? styles.toastViewportBare : styles.toastViewport} aria-label={t('toast.label')}>
         {toasts.map((toast) => (
-          <Toast.Root key={toast.id} toast={toast} render={<StatusRoot />} className={styles.toastRoot}>
+          <Toast.Root key={toast.id} toast={toast} render={<PlainRoot />} className={styles.toastRoot}>
             <Notice tone="info" title={String(toast.title)} />
           </Toast.Root>
         ))}

@@ -19,10 +19,8 @@ export function ViewFrame({ title, back, children }: { title: string; back?: str
           <h1 className={styles.title}>{title}</h1>
         </div>
       </header>
-      <div className={styles.column}>
-        <FlashSlot />
-        {children}
-      </div>
+      <FlashSlot />
+      <div className={styles.column}>{children}</div>
     </>
   );
 }

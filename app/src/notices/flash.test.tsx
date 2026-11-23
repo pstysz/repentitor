@@ -55,6 +55,14 @@ test('a second flash keeps its full 4 seconds', () => {
   expect(screen.queryByText('Second')).toBeNull();
 });
 
+test('the flash speaks through a live region that exists before the flash', () => {
+  const region = screen.getByRole('status');
+  expect(region.textContent).toBe('');
+  raise('Nothing to practise');
+  expect(screen.getByRole('status')).toBe(region);
+  expect(region.textContent).toContain('Nothing to practise');
+});
+
 test('a route change clears the flash', () => {
   raise('Nothing to practise');
   expect(screen.getByText('Nothing to practise')).toBeDefined();

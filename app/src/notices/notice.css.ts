@@ -58,6 +58,15 @@ export const actions = style({
   marginTop: vars.space['space-2'],
 });
 
+export const flashSlot = style({
+  maxWidth: vars.layout['card-max'],
+  margin: '0 auto',
+  paddingInline: vars.space['space-4'],
+  selectors: {
+    '&:not(:empty)': { paddingTop: vars.space['space-6'] },
+  },
+});
+
 export const toastViewport = style({
   position: 'fixed',
   insetInline: 0,

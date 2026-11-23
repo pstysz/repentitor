@@ -2,6 +2,7 @@ import { createContext, type JSX, type ReactNode, useCallback, useContext, useEf
 import { useHashLocation } from 'wouter/use-hash-location';
 import { FLASH_MS } from './durations.ts';
 import { Notice } from './Notice.tsx';
+import * as styles from './notice.css.ts';
 
 type Flash = { message: string; at: string };
 type FlashState = { current: Flash | null; show(message: string): void };
@@ -30,12 +31,11 @@ export function useFlash(): (message: string) => void {
   return state.show;
 }
 
-export function FlashSlot(): JSX.Element | null {
+export function FlashSlot(): JSX.Element {
   const flash = useContext(FlashContext)?.current;
-  if (!flash) return null;
   return (
-    <div role="status">
-      <Notice tone="info" title={flash.message} />
+    <div role="status" className={styles.flashSlot}>
+      {flash && <Notice tone="info" title={flash.message} />}
     </div>
   );
 }

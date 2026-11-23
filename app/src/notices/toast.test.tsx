@@ -32,14 +32,14 @@ function advance(ms: number): void {
   act(() => vi.advanceTimersByTime(ms));
 }
 
-test('a toast shows for 6 seconds with role status', () => {
+test('a toast shows for 6 seconds in a polite live region', () => {
   act(() => toast?.('Report sent'));
   advance(5999);
-  const status = screen.getByRole('status');
-  expect(status.textContent).toContain('Report sent');
-  expect(status.hasAttribute('aria-modal')).toBe(false);
+  const message = screen.getByText('Report sent');
+  expect(message.closest('[aria-live="polite"]')).not.toBeNull();
+  expect(message.closest('[role="status"], [role="dialog"]')).toBeNull();
+  expect(message.closest('[aria-modal]')).toBeNull();
   advance(1);
-  expect(screen.queryByRole('status')).toBeNull();
   expect(screen.queryByText('Report sent')).toBeNull();
 });
 
