@@ -45,7 +45,7 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
   Avoid: hard item, and Hard, which is a rating.
 - **Review state**: the spaced repetition state of one entry.
   Avoid: SRS record.
-- **Review log**: the record of every answer, kept for later weight training. See [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
+- **Review log**: the record of every answer and skip, kept for later weight training. See [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
   Avoid: history, which legacy uses for the last 8 answers of one entry.
 - **Rating**: the FSRS grade that an answer outcome maps to. See [ADR 0014](adr/0014-repetition-algorithm.md#rating).
   Avoid: grade, score.

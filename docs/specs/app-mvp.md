@@ -183,6 +183,9 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - Writes follow [Writes across devices](data.md#writes-across-devices). Day counters follow [Day counters and summary](data.md#day-counters-and-summary).
 - `packages/core/src/hint/` builds the level 1 hint. It is a letter pattern such as `l____ e___`. For `fix` it shows only the words to change or add.
 - Choice cards and answered cards offer no hint. A correct answer after a hint has the outcome `hint`, per [Rating](../adr/0014-repetition-algorithm.md#rating).
+- Skip opens the skip dialog of `DESIGN.md`. "Skip in this session" calls `skipAnswer` and takes the card out of the session. The app writes no entry state.
+- "Remove this task" shows from stage 6, per #261. Until then the dialog holds "Skip in this session" and Cancel.
+- A skipped card gets no station mark. Redo wrong does not bring it back. The session summary shows no skip count.
 - The review view shows the interval histogram of [Stats](core-logic.md#stats) instead of the box distribution.
 
 ## Offline follow-ups

@@ -498,7 +498,7 @@ The session drawn as a metro line, one station per card, under the band.
 - **Done station**: a filled ink circle on an ink track.
 - **Current station**: a 22 px ring in the line colour with an ink centre.
 - **Position label**: "7 of 18" in Small above the current station. It is the only count on a training card.
-- **Station mark**: a 6 px square under the station. Green for a passing rating: correct, alternative, typo, or first letters only. Red for Again: wrong, more letters, or Describe. No mark for a skip. The marks of hinted answers follow the rating of #260. The missing skip mark follows #259.
+- **Station mark**: a 6 px square under the station. Green for a passing rating: correct, alternative, typo, or first letters only. Red for Again: wrong, more letters, or Describe. No mark for a skip. The marks of hinted answers follow the rating of #260.
 - **Current mark**: the current station gets its mark only after its verdict.
 
 The session summary repeats the finished line above its tally.
@@ -542,7 +542,7 @@ Hints show as rows under the field, a label in `ink-2` and a pattern of letter s
 
 ### Skip dialog
 
-Skip opens a dialog titled "Skip this card?". "Skip in this session" is the primary, with a note that the schedule does not change. "Remove this task" is an outlined destructive button, with a note that it can be restored in Profile. Cancel is plain and takes focus. Skip without penalty lands in #259. Remove this task lands in #261, in stage 6.
+Skip opens a dialog titled "Skip this card?". "Skip in this session" is the primary, with a note that the schedule does not change. "Remove this task" is an outlined destructive button, with a note that it can be restored in Profile. Cancel is plain and takes focus. Remove this task lands in #261, in stage 6.
 
 ### Buttons
 
