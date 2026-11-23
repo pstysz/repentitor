@@ -83,7 +83,7 @@ The log keeps the outcome, so a later re-rating stays possible.
 - Difficulty comes from the legacy error rate, with the default for entries with few answers.
 - The last 8 legacy answers of each entry enter the review log with the ratings above.
 - Legacy answers carry no hint, because the legacy app saved a hinted answer as `typo`. A legacy `typo` maps to Hard.
-- Legacy saved a skip as `wrong`, so an imported skip maps to Again.
+- Legacy saved a skip as `wrong`. The import cannot tell it from a wrong answer, so it maps to Again.
 - The entry state keeps its last 8 answers, because the hard-entry rules read them and no start reads the log.
 
 ### Review log

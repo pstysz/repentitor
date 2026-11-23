@@ -5,7 +5,7 @@ import { addCounters, answerCounters, type Category, categoryOf, type DayCounter
 const answer = (category: Category, outcome: Outcome, hinted: boolean, ms: number) => answerCounters({ outcome, hinted, ms, category });
 
 describe('answerCounters', () => {
-  test('the legacy answer table sums to the legacy day', () => {
+  test('the answer table sums to the day', () => {
     const counters = [
       answer('gram', 'correct', false, 5000),
       answer('corr', 'alt', false, 130000),

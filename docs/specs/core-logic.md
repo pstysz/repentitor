@@ -175,7 +175,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
 ## Stats
 
-- The day counters `n`, `ok`, `typo`, `wrong`, `hint`, `ms` and `cat` match legacy on the synthetic fixtures.
+- The day counters `n`, `ok`, `typo`, `wrong`, `hint`, `ms` and `cat` match legacy on the synthetic fixtures. A skip differs, because legacy counted it as wrong.
 - The day counter `skip` counts skips. A skip adds nothing to the other counters. Legacy had no such counter.
 - The interval of an entry is its due date minus its last review, rounded to whole days.
 - Rounding absorbs the legacy due dates, which sit one hour early. A mapped box 3 entry then counts as mastered.
