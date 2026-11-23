@@ -32,7 +32,7 @@ beforeAll(async () => {
     logLevel: 'silent',
     build: { outDir, emptyOutDir: true },
   })) as Rolldown.RolldownOutput;
-});
+}, 0);
 
 afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
