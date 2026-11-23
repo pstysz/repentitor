@@ -117,6 +117,6 @@ Before you reply, check:
 - Every `choice` answer is one of its options.
 - Every `gap` sentence and every `cloze` contains `___`.
 - Every correction has exactly one of `cloze` and `wrong`.
-- Every key that applies holds a non-empty value. Only an item `note`, an `alt` and `tags` may be empty. A key that does not apply holds `""`, `[]` or `false`, as in "Keys that do not apply".
+- Every key that applies holds a non-empty value. Only an item `note`, an `alt`, `tags`, a correction `context` and an exercise `itemId` may be empty. A key that does not apply holds `""`, `[]` or `false`, as in "Keys that do not apply".
 - Every `accept` starts with the target answer.
 - The JSON is under 100 KB.
