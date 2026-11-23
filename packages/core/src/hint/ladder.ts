@@ -15,10 +15,17 @@ const hintText = (type: CardType, answer: string, shown: string): string => {
   if (type === 'choice') return '';
   if (type === 'vocab') return answer.replace(/^(to|an|a)\s+/i, '');
   if (type !== 'fix') return answer;
-  const known = new Set(shown.split(/\s+/).map(normalize));
+  const known = new Map<string, number>();
+  for (const word of shown.split(/\s+/).map(normalize)) known.set(word, (known.get(word) ?? 0) + 1);
   return answer
     .split(/\s+/)
-    .filter((word) => word !== '' && !known.has(normalize(word)))
+    .filter((word) => {
+      if (word === '') return false;
+      const left = known.get(normalize(word)) ?? 0;
+      if (left === 0) return true;
+      known.set(normalize(word), left - 1);
+      return false;
+    })
     .join(' ');
 };
 
@@ -30,7 +37,7 @@ const seedOf = (key: string): number => {
   return hash;
 };
 
-const mulberry32 = (seed: number): (() => number) => {
+export const mulberry32 = (seed: number): (() => number) => {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

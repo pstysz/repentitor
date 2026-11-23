@@ -99,6 +99,20 @@ describe('hintLadder types', () => {
     expect(hintLadder('fix', 'at home', KEY)[0]?.pattern).toBe('a_ h___');
   });
 
+  test('fix keeps a word that occurs more often in the answer than in the shown sentence', () => {
+    expect(hintLadder('fix', 'She is the best student in the class', KEY, 'She is best student in the class')).toEqual([
+      { pattern: 't__', hints: 'initials' },
+    ]);
+  });
+
+  test('the limit counts the letters of the vocab text without the article', () => {
+    expect(hintLadder('vocab', 'to wake up', KEY)).toHaveLength(2);
+  });
+
+  test('the limit counts the letters of the kept fix words only', () => {
+    expect(hintLadder('fix', 'I have a car', KEY, 'I have car')).toEqual([{ pattern: 'a', hints: 'more' }]);
+  });
+
   test('choice gives no steps', () => {
     expect(hintLadder('choice', 'at home', KEY)).toEqual([]);
   });
