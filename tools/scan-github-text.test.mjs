@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { privateConfigPath, run, scanItems, toItems } from './scan-github-text.mjs';
 
 beforeAll(() => {
@@ -287,15 +287,17 @@ describe('scanItems', () => {
 
   itGitleaks('removes its temp folder', () => {
     const { config, dir } = canaryConfig();
-    const scanEntries = () =>
-      readdirSync(tmpdir())
-        .filter((entry) => entry.startsWith('scan-github-text-'))
-        .sort();
-    const before = scanEntries();
+    const own = mkdtempSync(join(tmpdir(), 'scan-tmp-'));
+    dirs.push(own);
+    vi.stubEnv('TMPDIR', own);
 
-    scanItems([{ source: 'a', text: 'x canary-1234' }], config, dir);
+    try {
+      scanItems([{ source: 'a', text: 'x canary-1234' }], config, dir);
+    } finally {
+      vi.unstubAllEnvs();
+    }
 
-    expect(scanEntries()).toEqual(before);
+    expect(readdirSync(own)).toEqual([]);
   });
 
   itGitleaks('the repository config allows the glob deprecation notice', () => {
