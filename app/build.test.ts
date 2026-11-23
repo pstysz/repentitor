@@ -1,9 +1,11 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
-import { beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test } from 'vitest';
 import en from './src/i18n/en.json' with { type: 'json' };
 import { tokens } from './src/theme/tokens.generated.ts';
 
@@ -12,6 +14,7 @@ const { version } = JSON.parse(readFileSync(new URL('../package.json', import.me
   version: string;
 };
 
+const outDir = mkdtempSync(join(tmpdir(), 'app-build-'));
 let output: Rolldown.RolldownOutput;
 
 function assetSource(result: Rolldown.RolldownOutput, fileName: string): string {
@@ -25,8 +28,12 @@ beforeAll(async () => {
     configFile: `${appRoot}vite.config.ts`,
     root: appRoot,
     logLevel: 'silent',
-    build: { write: false },
+    build: { outDir, emptyOutDir: true },
   })) as Rolldown.RolldownOutput;
+});
+
+afterAll(() => {
+  rmSync(outDir, { recursive: true, force: true });
 });
 
 test('the build writes the root package version into the app-version meta', () => {
@@ -52,4 +59,30 @@ test('the loading placeholder takes its colours from the tokens', () => {
   expect(html).toContain(tokens.colors.light.bg);
   expect(html).toContain(tokens.colors.dark.bg);
   expect(html).not.toMatch(/%[A-Z0-9_]+%/);
+});
+
+test('the build writes the manifest', () => {
+  expect(JSON.parse(assetSource(output, 'manifest.webmanifest'))).toMatchObject({
+    display: 'standalone',
+    name: 'RepENtitor',
+    theme_color: tokens.colors.light['line-items-plate'],
+  });
+});
+
+test('the build writes the service worker', () => {
+  expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).not.toBe('');
+});
+
+test('the precache leaves out version.json', () => {
+  expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).not.toContain('version.json');
+});
+
+test('the build emits one JavaScript chunk', () => {
+  const chunks = output.output.filter((item) => item.type === 'chunk');
+  expect(chunks).toHaveLength(1);
+  expect(chunks.flatMap((chunk) => chunk.dynamicImports)).toEqual([]);
+});
+
+test('the service worker skips waiting on request', () => {
+  expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).toContain('SKIP_WAITING');
 });

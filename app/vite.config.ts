@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import en from './src/i18n/en.json' with { type: 'json' };
 import { tokens } from './src/theme/tokens.generated.ts';
@@ -45,6 +46,24 @@ function tokensPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), vanillaExtractPlugin(), versionPlugin(readRootVersion()), tokensPlugin()],
+  plugins: [
+    react(),
+    vanillaExtractPlugin(),
+    versionPlugin(readRootVersion()),
+    tokensPlugin(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: {
+        name: 'RepENtitor',
+        short_name: 'RepENtitor',
+        display: 'standalone',
+        theme_color: tokens.colors.light['line-items-plate'],
+        background_color: tokens.colors.light.bg,
+        icons: [],
+      },
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'], globIgnores: ['version.json'] },
+    }),
+  ],
   test: { environment: 'jsdom', setupFiles: [fileURLToPath(new URL('src/test-setup.ts', import.meta.url))] },
 });

@@ -10,6 +10,8 @@
   "toast.label": "Notifications",
   "boot.error.title": "The app could not start.",
   "boot.error.reload": "Reload",
+  "update.ready": "A new version is ready.",
+  "update.reload": "Reload",
   "view.training.title": "Training",
   "view.review.title": "Review",
   "view.library.title": "Library",
