@@ -11,6 +11,7 @@ export const guardSignUp = async (read: () => Promise<unknown>): Promise<void> =
   if (!admitted) throw new HttpsError('permission-denied', REGISTRATION_CLOSED);
 };
 
-export const beforeUserCreated = onBeforeUserCreated({ region: 'europe-west4', timeoutSeconds: 7, maxInstances: 2 }, () =>
-  guardSignUp(async () => (await getFirestore().doc(platformConfigPath()).get()).data()),
+export const beforeUserCreated = onBeforeUserCreated(
+  { region: 'europe-west4', timeoutSeconds: 7, maxInstances: 2, serviceAccount: 'functions-runtime@' },
+  () => guardSignUp(async () => (await getFirestore().doc(platformConfigPath()).get()).data()),
 );
