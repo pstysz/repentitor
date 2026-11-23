@@ -24,6 +24,16 @@
   </head>
   <body>
     <div id="root"><p role="status" style="margin: 0; padding: %TOKEN_SPACE_4%">%TEXT_LOADING%</p></div>
+    <script>
+      (() => {
+        const texts = %LOADING_TEXTS%;
+        const pick = %PICK_LANGUAGE%;
+        const browser = navigator.languages.length ? navigator.languages : [navigator.language];
+        const language = pick(undefined, browser, Object.keys(texts));
+        document.documentElement.lang = language;
+        document.querySelector('[role="status"]').textContent = texts[language];
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

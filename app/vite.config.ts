@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react from '@vitejs/plugin-react';
@@ -6,6 +6,7 @@ import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import en from './src/i18n/en.json' with { type: 'json' };
+import { pickLanguage } from './src/i18n/language.ts';
 import { tokens } from './src/theme/tokens.generated.ts';
 
 function readRootVersion(): string {
@@ -27,6 +28,18 @@ function versionPlugin(version: string): Plugin {
   };
 }
 
+function readLoadingTexts(): Record<string, string> {
+  const folder = new URL('./src/i18n/', import.meta.url);
+  return Object.fromEntries(
+    readdirSync(folder)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => {
+        const catalog = JSON.parse(readFileSync(new URL(name, folder), 'utf8')) as Record<string, string>;
+        return [name.slice(0, -'.json'.length), catalog['loading.text'] ?? en['loading.text']];
+      }),
+  );
+}
+
 function tokensPlugin(): Plugin {
   const values = {
     '%TOKEN_LIGHT_BG%': tokens.colors.light.bg,
@@ -36,11 +49,13 @@ function tokensPlugin(): Plugin {
     '%TOKEN_BODY_FONT%': tokens.typography.body.fontFamily,
     '%TOKEN_SPACE_4%': tokens.spacing['space-4'],
     '%TEXT_LOADING%': en['loading.text'],
+    '%LOADING_TEXTS%': JSON.stringify(readLoadingTexts()),
+    '%PICK_LANGUAGE%': pickLanguage.toString(),
   };
   return {
     name: 'tokens',
     transformIndexHtml(html) {
-      return Object.entries(values).reduce((page, [marker, value]) => page.replaceAll(marker, value), html);
+      return Object.entries(values).reduce((page, [marker, value]) => page.replaceAll(marker, () => value), html);
     },
   };
 }
