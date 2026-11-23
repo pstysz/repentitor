@@ -226,7 +226,7 @@ Sweep, mean cost per section on a cold cache, lesson and homework:
 | Opus | 0.155 to 0.176 USD | 0.245 to 0.274 USD | 0.297 to 0.304 USD |
 
 - 12 sweep outputs hit the 16,000 `max_tokens`: Haiku `high` 6, Haiku `medium` 3, Opus `high` 2, Sonnet `high` 1. Haiku `high` produced no lesson. Linked to #249.
-- One long homework section passed 16,000 output tokens in Full, Batch and Previous. The largest output is 16,000 tokens.
+- One long homework section passed 16,000 output tokens in Full, Batch and Previous. The largest output with prompt version 1 is 16,000 tokens.
 
 Cache and Batch:
 - The Full run read 102,250 cache tokens over 25 calls. Without cache it would cost 3.18 USD instead of 2.99 USD.
@@ -271,8 +271,8 @@ Linked to #250.
 
 - No response passed `lessonSchema` before the cleanup. All 25 passed after it.
 - The largest output is section H11, the long homework that reached 16,000 tokens in version 1.
-- The `max_tokens` cap of the [cost guard](claude-integration.md#cost-guard) stays 32,000 tokens, because the largest output is at most 24,000.
-- Total model cost of the stage: 18.68 USD of the 20 USD ceiling.
+- The `max_tokens` cap of the [cost guard](claude-integration.md#cost-guard) stays 32,000 tokens. The largest output, 17,264 tokens, is under the 24,000-token threshold of the #250 decision.
+- Total model cost of the stage with prompt version 2: 18.68 USD of the 20 USD ceiling.
 - Capital phrases that reached a correction, all 25 sections: 110 in the candidates, 128 in legacy.
 - The model's `order` differed from the code value in 12 records. Version 2 no longer asks for the `order` formula and code sets it. `id`, `number` and `title` had no difference.
 
