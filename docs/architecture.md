@@ -158,7 +158,7 @@ Each library is installed in the stage that first uses it.
 The versions of Node, TypeScript and the core libraries are in [parameters.md](parameters.md#models-and-versions).
 
 - App: TypeScript, React with Vite and `vite-plugin-pwa`, ICU MessageFormat, zod.
-- Core: `ts-fsrs` for scheduling, per [ADR 0012](adr/0012-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
+- Core: `ts-fsrs` for scheduling, per [ADR 0014](adr/0014-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (proposed in [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
@@ -457,8 +457,9 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0009. Google Doc access](adr/0009-google-doc-access.md) | Proposed | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
 | [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Proposed | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | Accepted | data locations, retention, export, one deletion function, named processors |
-| [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Accepted | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
+| [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Superseded by 0014 | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 | [0013. Platform: Firebase on Blaze](adr/0013-platform-firebase-on-blaze.md) | Accepted | Hosting, Firestore, Auth with Identity Platform and Functions 2nd gen on the Blaze plan |
+| [0014. Repetition algorithm](adr/0014-repetition-algorithm.md) | Proposed | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 
 ## Work plan
 

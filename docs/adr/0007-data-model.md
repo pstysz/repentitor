@@ -129,7 +129,7 @@ The [Data stage spec](../specs/data.md) holds the mechanisms, field rules and te
 | `learners/{uid}/words/{pageId}` | learner, field paths only. Functions write `explanations`, which are content |
 | `learners/{uid}/stats/{YYYY-MM}` | learner, increments |
 | `learners/{uid}/stats/summary` | learner, last write wins |
-| `learners/{uid}/reviewLog/{YYYY-MM-DD}` | learner, field paths only. The [review log of ADR 0012](0012-repetition-algorithm.md#review-log) |
+| `learners/{uid}/reviewLog/{YYYY-MM-DD}` | learner, field paths only. The [review log of ADR 0014](0014-repetition-algorithm.md#review-log) |
 | `learners/{uid}/reports/r{reportSeq}` | learner creates, functions update |
 | `docLinks/{sha256(docId)}` | functions, in a transaction |
 | `usage/{uid}` and `usage/{uid}/months/{YYYY-MM}` | functions |

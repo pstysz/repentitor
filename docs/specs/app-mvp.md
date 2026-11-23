@@ -182,7 +182,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - Core checks each answer and updates the review state, per the [answered card sequence](../architecture.md#one-answered-card). The verdict never waits for a write.
 - Writes follow [Writes across devices](data.md#writes-across-devices). Day counters follow [Day counters and summary](data.md#day-counters-and-summary).
 - `packages/core/src/hint/` builds the level 1 hint. It is a letter pattern such as `l____ e___`. For `fix` it shows only the words to change or add.
-- Choice cards and answered cards offer no hint. A correct answer after a hint has the outcome `hint`, per [Rating](../adr/0012-repetition-algorithm.md#rating).
+- Choice cards and answered cards offer no hint. A correct answer after a hint has the outcome `hint`, per [Rating](../adr/0014-repetition-algorithm.md#rating).
 - The review view shows the interval histogram of [Stats](core-logic.md#stats) instead of the box distribution.
 
 ## Offline follow-ups

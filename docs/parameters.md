@@ -72,12 +72,12 @@ List prices in USD.
 | Lesson pipeline model | Claude Sonnet 5.5. Error reports use the same model. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Interactive call model | Claude Haiku 5.5 | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Model allowlist | Claude Haiku 5.5, Claude Sonnet 5.5 and Claude Opus 5.5 | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| FSRS model version | FSRS-7 | 2026-11-06 | https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/README.md | [0012](adr/0012-repetition-algorithm.md) | new ADR |
-| FSRS weights | the default weights of the model version | 2026-11-06 | https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/README.md | [0012](adr/0012-repetition-algorithm.md) | new ADR |
-| `ts-fsrs` major version | 6 | 2026-11-06 | [`packages/core/package.json`](../packages/core/package.json) | [0012](adr/0012-repetition-algorithm.md) | new ADR |
-| Node major version | 24, the minimum of `ts-fsrs` 6, for the repository and the functions runtime | 2026-11-06 | [`package.json`](../package.json) | [0012](adr/0012-repetition-algorithm.md) | table edit |
-| Node 24 in Cloud Run functions | GA until 2028-04-30 | 2026-11-06 | https://cloud.google.com/functions/docs/runtime-support | [0012](adr/0012-repetition-algorithm.md) | table edit |
-| Firebase CLI that deploys `nodejs24` as GA | 15.35.0 or newer | 2026-11-06 | https://github.com/firebase/firebase-tools/blob/master/src/deploy/functions/runtimes/supported/types.ts | [0012](adr/0012-repetition-algorithm.md) | table edit |
+| FSRS model version | FSRS-7 | 2026-11-06 | https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/README.md | [0014](adr/0014-repetition-algorithm.md) | new ADR |
+| FSRS weights | the default weights of the model version | 2026-11-06 | https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/README.md | [0014](adr/0014-repetition-algorithm.md) | new ADR |
+| `ts-fsrs` major version | 6 | 2026-11-06 | [`packages/core/package.json`](../packages/core/package.json) | [0014](adr/0014-repetition-algorithm.md) | new ADR |
+| Node major version | 24, the minimum of `ts-fsrs` 6, for the repository and the functions runtime | 2026-11-06 | [`package.json`](../package.json) | [0014](adr/0014-repetition-algorithm.md) | table edit |
+| Node 24 in Cloud Run functions | GA until 2028-04-30 | 2026-11-06 | https://cloud.google.com/functions/docs/runtime-support | [0014](adr/0014-repetition-algorithm.md) | table edit |
+| Firebase CLI that deploys `nodejs24` as GA | 15.35.0 or newer | 2026-11-06 | https://github.com/firebase/firebase-tools/blob/master/src/deploy/functions/runtimes/supported/types.ts | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | zod major version | 4 | 2026-11-17 | [`packages/core/package.json`](../packages/core/package.json) | [Stack](architecture.md#stack) | table edit |
 | TypeScript major version | 7 | 2026-11-17 | [`package.json`](../package.json) | [Stack](architecture.md#stack) | table edit |
 
@@ -100,8 +100,8 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Delta start | about 24 documents and 0.32 MB | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Reads of an active learner | about 96 a day, functions included | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Egress of an active learner | about 19 MiB a month | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
-| Writes of an active learner | about 260 a day, 100 of them review log records | 2026-11-06 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0012](adr/0012-repetition-algorithm.md) | table edit |
-| Storage of a one-year learner | about 7.8 MiB, 3.2 MiB of it review log | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0012](adr/0012-repetition-algorithm.md) | table edit |
+| Writes of an active learner | about 260 a day, 100 of them review log records | 2026-11-06 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0014](adr/0014-repetition-algorithm.md) | table edit |
+| Storage of a one-year learner | about 7.8 MiB, 3.2 MiB of it review log | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Own word with its explanation | about 2.5 KB | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | App Check assessments of a learner | about 2 a day | 2026-11-05 | [0010](adr/0010-app-check-and-consent.md) | [0010](adr/0010-app-check-and-consent.md) | table edit |
 
@@ -140,10 +140,10 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `clientError` limits | timeout 10 s, at most 2 instances | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Client error rate limit | 20 calls per account per hour in each instance | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Client errors per page load | at most 5 | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
-| Desired retention | 0.9 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
-| Hard-entry interval cap | at most 7 days | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
-| Answers kept in the entry state | the last 8 | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
-| Mastered threshold | a scheduled interval of at least 7 days | 2026-11-06 | [0012](adr/0012-repetition-algorithm.md) | [0012](adr/0012-repetition-algorithm.md) | table edit |
+| Desired retention | 0.9 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
+| Hard-entry interval cap | at most 7 days | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
+| Answers kept in the entry state | the last 8 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
+| Mastered threshold | a scheduled interval of at least 7 days | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
 
 ## Cost at scale
 

@@ -307,7 +307,7 @@ Review log inputs:
 - Each entry state also carries a shape version `v`, since an older build can write into a newer document.
 - Rules check only `schemaVersion`. Code validates `v` on read.
 - Rules accept only the current and the previous `schemaVersion`, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants). They reject any other value.
-- [ADR 0012](../adr/0012-repetition-algorithm.md) and the [Core logic stage spec](core-logic.md#entry-state) define the entry fields.
+- [ADR 0014](../adr/0014-repetition-algorithm.md) and the [Core logic stage spec](core-logic.md#entry-state) define the entry fields.
 - Code reads every known version and writes only the current one.
 - A field-path update leaves `schemaVersion` as stored, so it passes the no-drop check.
 - A function migrates documents on the previous version before the next change.

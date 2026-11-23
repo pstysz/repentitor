@@ -1,7 +1,7 @@
 # 0012. Repetition algorithm
 
 ## Status
-Accepted
+Superseded by [0014](0014-repetition-algorithm.md)
 
 Date: 2026-11-06
 

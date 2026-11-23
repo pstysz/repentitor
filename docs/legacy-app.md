@@ -73,7 +73,7 @@ A row of stage 1 is done, so its release is `done`.
 | UI language | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The UI has `en` and `pl` catalogs, per [UI languages](architecture.md#ui-languages). The legacy UI is Polish only. |
 | Artifact platform messages: the access-revoked notice and the errors of the scheduled job connector | none | none | dropped | They report claude.ai artifact permissions and connectors. The new app is a PWA, per [Context](architecture.md#context). |
 | Quick training of 5, 10 or 15 min with an estimated card count | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Training stats line: due, learned of total, exercises, own words, hard entries | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | Learned counted box 3 or higher. It becomes the mastered count of [Stats](specs/core-logic.md#stats). Boxes become intervals, per [ADR 0012](adr/0012-repetition-algorithm.md#stats). |
+| Training stats line: due, learned of total, exercises, own words, hard entries | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | Learned counted box 3 or higher. It becomes the mastered count of [Stats](specs/core-logic.md#stats). Boxes become intervals, per [ADR 0014](adr/0014-repetition-algorithm.md#stats). |
 | Notice that translations leave the session while the model is unavailable | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | [Cost guards](architecture.md#cost-guards) and [Offline](architecture.md#offline) |
 | Latest lesson card and the empty state before the first sync | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Session mix: shares of items, grammar and translations by time budget, seconds per card type, interleaving of kinds | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | [Session mix](specs/core-logic.md#session-mix) |
@@ -86,8 +86,8 @@ A row of stage 1 is done, so its release is `done`.
 | Relearn: a wrong card comes back once in the session | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Session summary and Redo wrong | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Answer time logged and capped at 120 s | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Review state update per answer: the exercise and its linked item, a generated card writes to its original entry | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | FSRS replaces the Leitner boxes, per [ADR 0012](adr/0012-repetition-algorithm.md). The mechanisms are in [Scheduler](specs/core-logic.md#scheduler). |
-| Correct answer after a hint | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | It maps to the rating Again. Legacy saved it as `typo` and kept the box. See [Rating](adr/0012-repetition-algorithm.md#rating). |
+| Review state update per answer: the exercise and its linked item, a generated card writes to its original entry | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | FSRS replaces the Leitner boxes, per [ADR 0014](adr/0014-repetition-algorithm.md). The mechanisms are in [Scheduler](specs/core-logic.md#scheduler). |
+| Correct answer after a hint | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | It maps to the rating Again. Legacy saved it as `typo` and kept the box. See [Rating](adr/0014-repetition-algorithm.md#rating). |
 | Level 1 hint: letter pattern, for `fix` the words to change or add | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | No hints on choice cards or after an answer | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Level 2 hint: a model description in English with the answer words masked, cached per card | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | |
@@ -95,7 +95,7 @@ A row of stage 1 is done, so its release is `done`.
 | Override "count my answer": outcome acceptable, fixes stats, day log and review state, removes the relearn copy | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | changed | The override also recomputes the exercise entry. Legacy recomputed only the linked item. See [Scheduler](specs/core-logic.md#scheduler). |
 | Hard entry toggle on session cards, lesson corrections, vocabulary details and exercises | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Stage 6 offers the toggle only on an entry with answers. Legacy also flagged an entry with no answers. The parity test `test/legacy/mix.test.ts` pins this divergence. |
 | Hard entry suggestion after 3 or more mistakes, with Not now | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | The rule is in [Entry state](specs/core-logic.md#entry-state). Its prompt ships with the hard entries of stage 6. |
-| Hard entry interval cap | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | The cap applies to the FSRS interval instead of box 3. See [Scheduler](adr/0012-repetition-algorithm.md#scheduler) and [Project limits](parameters.md#project-limits). |
+| Hard entry interval cap | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | The cap applies to the FSRS interval instead of box 3. See [Scheduler](adr/0014-repetition-algorithm.md#scheduler) and [Project limits](parameters.md#project-limits). |
 | Hard entry auto-removal after 3 correct answers at least 3 days minus 3 hours apart, with a toast | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | The rule is in [Entry state](specs/core-logic.md#entry-state). Its toast ships with the hard entries of stage 6. |
 | Hard entries view: Practise hard, the list by marked time, the mistake counter, remove | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | Often confused section with up to 12 suggestions | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
@@ -110,7 +110,7 @@ A row of stage 1 is done, so its release is `done`.
 | Lesson practice: corrections, vocab, exercises, whole lesson | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Grammar rule cards with correct and wrong examples, exercise status chips last wrong and done | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Source chips and CAPS highlighting | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Review view: due count, Start with at most 25 due, Random 20, box distribution | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The box distribution becomes an interval histogram, per [ADR 0012](adr/0012-repetition-algorithm.md#stats). |
+| Review view: due count, Start with at most 25 due, Random 20, box distribution | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | The box distribution becomes an interval histogram, per [ADR 0014](adr/0014-repetition-algorithm.md#stats). |
 | Progress KPIs: streak, today, 7-day accuracy, minutes this week, mastered, hard entries | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Mastered counts entries by the interval threshold of [Project limits](parameters.md#project-limits), with rounding. See [Stats](specs/core-logic.md#stats). |
 | Progress charts: activity calendar of 18 weeks, weekly accuracy, 7-day forecast with the count not yet practised, minutes per week | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | Retention chart from the box snapshots | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | It reads the stored interval buckets of each day. See [Stats](specs/core-logic.md#stats). |

@@ -7,14 +7,14 @@ This file holds the core mechanisms and the checks behind them.
 
 ## Scheduler
 
-The decision and its bounds are in [ADR 0012](../adr/0012-repetition-algorithm.md).
+The decision and its bounds are in [ADR 0014](../adr/0014-repetition-algorithm.md).
 
 - `packages/core/src/srs/` wraps `ts-fsrs`. A Biome `noRestrictedImports` rule allows `ts-fsrs` only there.
 - The scheduler uses `DefaultScheduler()` with FSRS-7, `desiredRetention` 0.9 and `enableFuzz` on.
 - Default weights, learning steps and the maximum interval come from the library.
 - `DefaultScheduler()` is async, so core creates the scheduler once at start and passes it in.
 - `review(scheduler, key, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
-- It maps the outcome to a rating per the [rating table](../adr/0012-repetition-algorithm.md#rating).
+- It maps the outcome to a rating per the [rating table](../adr/0014-repetition-algorithm.md#rating).
 - An exercise answer reviews the exercise entry and its linked item, as in legacy. Both records go into one write.
 - A generated card reviews only the entry it came from, as in legacy. That entry can be an item, an exercise or an own word.
 - The override is offered only while the answer's result is shown, as in legacy. So no later review exists.
@@ -77,7 +77,7 @@ A reader of the log drops every record that a later record names in `fix`.
 
 ## Review log replay
 
-The reasons are in [Review log](../adr/0012-repetition-algorithm.md#review-log) of ADR 0012.
+The reasons are in [Review log](../adr/0014-repetition-algorithm.md#review-log) of ADR 0014.
 
 - `replayEntry(scheduler, key, start, log)` rebuilds the review state of one entry from a start state and the review log.
 - It drops corrected records, as in [Review log record](#review-log-record).
