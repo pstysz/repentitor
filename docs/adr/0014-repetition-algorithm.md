@@ -109,7 +109,7 @@ The log keeps the outcome, so a later re-rating stays possible.
 - Positive: a skip no longer lowers stability, so skipping a card does not bring it back sooner.
 - Negative: skip records add log writes with no scheduling value.
 - Negative: the review log adds 100 writes a day per active learner and about 3.2 MiB per one-year learner. The totals are in the [bounds of ADR 0007](0007-data-model.md#bounds).
-- Negative: at the [design capacity](0008-claude-api-cost-guards.md#capacity) of about 75 learners, writes reach 19,500 a day, near the free 20,000.
+- Negative: at 75 learners, writes reach 19,500 a day, near the free 20,000, per [Cost at scale](../parameters.md#cost-at-scale). The design capacity is about 36 typical learners, per the 2026-11-20 amendment of [ADR 0008](0008-claude-api-cost-guards.md#amendments).
 - Negative: the legacy mapping is lossy. Stability and difficulty are estimates until the entry is reviewed again. Legacy hinted answers map to Hard, because legacy saved them as `typo`.
 - Negative: stats keep the legacy counters but not the box histogram.
 - Negative: `ts-fsrs` 6 is a recent major version and needs Node 24.

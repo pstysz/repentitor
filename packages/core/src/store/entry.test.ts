@@ -129,10 +129,6 @@ describe('storedDaySchema', () => {
     expect(storedDaySchema.parse(day)).toEqual(day);
   });
 
-  test('accepts a stored day without skip', () => {
-    expect(storedDaySchema.parse(fullDay)).toEqual(fullDay);
-  });
-
   test('accepts the days core produces', () => {
     const answered = answerCounters({ outcome: 'correct', hinted: false, ms: 1500, category: 'corr' });
     const overridden = addCounters(answered, overrideCounters('vocab'));

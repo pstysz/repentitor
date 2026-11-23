@@ -83,8 +83,8 @@ A row of stage 1 is done, so its release is `done`.
 | Training card controls: Check, Skip, Next, End, the keys Enter, Shift+Enter and Esc. A blank answer is ignored. | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | Skip opens a dialog. "Skip in this session" leaves the review state unchanged, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy rated a skip as wrong. |
 | Session header with a progress bar and a lesson chip | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Verdict panel with every outcome, the answer reveal, the explanation and the full sentence with CAPS | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Relearn: a wrong card comes back once in the session | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
-| Session summary and Redo wrong | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
+| Relearn: a wrong card comes back once in the session | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | A skipped card gets no relearn copy, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as wrong. |
+| Session summary and Redo wrong | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | changed | A skipped card has no place in the summary tally and no Redo wrong, per [Rating](adr/0014-repetition-algorithm.md#rating). Legacy counted a skip as wrong. |
 | Answer time logged and capped at 120 s | A | [4: App MVP](roadmap.md#stage-4-app-mvp) | ported | |
 | Review state update per answer: the exercise and its linked item, a generated card writes to its original entry | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | FSRS replaces the Leitner boxes, per [ADR 0014](adr/0014-repetition-algorithm.md). The mechanisms are in [Scheduler](specs/core-logic.md#scheduler). |
 | Correct answer after a hint | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | It maps to the rating Again. Legacy saved it as `typo` and kept the box. See [Rating](adr/0014-repetition-algorithm.md#rating). |

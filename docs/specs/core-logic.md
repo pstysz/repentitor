@@ -16,7 +16,7 @@ The decision and its bounds are in [ADR 0014](../adr/0014-repetition-algorithm.m
 - `review(scheduler, key, state, outcome, now)` returns the next entry state and the `k`, `t`, `g` and `o` of its record. The answer path adds `ms`, `reviewId` and `fix`.
 - It maps the outcome to a rating per the [rating table](../adr/0014-repetition-algorithm.md#rating).
 - `review` and `reviewAnswer` take only a rated outcome. `skip` is not one.
-- `skipAnswer(targets, now, ms)` logs a skip record for each target and returns no state, per the [rating table](../adr/0014-repetition-algorithm.md#rating).
+- `skipAnswer({ targets, now, ms })` logs a skip record for each target and returns no state, per the [rating table](../adr/0014-repetition-algorithm.md#rating).
 - An exercise answer reviews the exercise entry and its linked item, as in legacy. Both records go into one write.
 - A generated card reviews only the entry it came from, as in legacy. That entry can be an item, an exercise or an own word.
 - The override is offered only while the answer's result is shown, as in legacy. So no later review exists.

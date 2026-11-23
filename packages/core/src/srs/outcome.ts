@@ -10,6 +10,6 @@ export const ratingOf = (outcome: RatedOutcome): LogRating => RATINGS[outcome];
 
 type OutcomeClass = 'right' | 'typo' | 'wrong';
 
-const CLASSES: Record<Outcome, OutcomeClass> = { correct: 'right', alt: 'right', typo: 'typo', hint: 'typo', wrong: 'wrong', skip: 'wrong' };
+const CLASSES: Record<RatedOutcome, OutcomeClass> = { correct: 'right', alt: 'right', typo: 'typo', hint: 'typo', wrong: 'wrong' };
 
-export const classOf = (outcome: Outcome): OutcomeClass => CLASSES[outcome];
+export const classOf = (outcome: RatedOutcome): OutcomeClass => CLASSES[outcome];
