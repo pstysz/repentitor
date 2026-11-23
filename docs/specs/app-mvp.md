@@ -50,7 +50,7 @@ The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups
 The shell replaces the placeholder page of the [Delivery stage spec](delivery.md#placeholder-shell).
 
 - The PR picks the styling, router and accessible primitives libraries, after the mockups.
-  The primitives library is headless and unstyled, because [ADR 0004](../adr/0004-react-vite-pwa.md#decision) allows no component kit. The message catalog library is picked in Message catalogs.
+  The primitives library is headless and unstyled, because [ADR 0004](../adr/0004-react-vite-pwa.md#decision) allows no component kit. The message catalog library is in [Stack](../architecture.md#stack).
 - Each pick takes the newest stable version that supports the React and Vite versions of the app.
 - Each pick goes into [Stack](../architecture.md#stack) in the same PR, with its major version in [parameters.md](../parameters.md#models-and-versions).
 - `vite-plugin-pwa` writes the web app manifest and a Workbox service worker that precaches the shell.
