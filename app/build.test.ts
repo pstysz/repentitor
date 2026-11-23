@@ -3,10 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import en from './src/i18n/en.json' with { type: 'json' };
+import pl from './src/i18n/pl.json' with { type: 'json' };
 import { tokens } from './src/theme/tokens.generated.ts';
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
@@ -48,6 +50,29 @@ test('the page holds the loading placeholder before any script runs', () => {
 
 test('the loading placeholder takes its text from the en catalog', () => {
   expect(assetSource(output, 'index.html')).toContain(`>${en['loading.text']}</p>`);
+});
+
+test('the page holds the loading text of every catalog', () => {
+  const html = assetSource(output, 'index.html');
+  expect(html).toContain(en['loading.text']);
+  expect(html).toContain(pl['loading.text']);
+});
+
+function bootPage(languages: string[]): { text: string; lang: string } {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(assetSource(output, 'index.html'))?.[1];
+  if (script === undefined) throw new Error('missing inline script');
+  const status = { textContent: en['loading.text'] };
+  const document = { documentElement: { lang: 'en' }, querySelector: () => status };
+  runInNewContext(script, { document, navigator: { languages, language: languages[0] } });
+  return { text: status.textContent, lang: document.documentElement.lang };
+}
+
+test('the inline script shows the pl loading text and sets lang pl for a Polish browser', () => {
+  expect(bootPage(['pl-PL'])).toEqual({ text: pl['loading.text'], lang: 'pl' });
+});
+
+test('the inline script keeps the en loading text and lang en for an unsupported browser language', () => {
+  expect(bootPage(['de-DE'])).toEqual({ text: en['loading.text'], lang: 'en' });
 });
 
 test('the build writes version.json with the root package version', () => {

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from '../App.tsx';
+import { createTranslate } from '../i18n/translate.ts';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider, useSession } from '../session.tsx';
 import { tabs } from './Nav.tsx';
@@ -10,10 +11,13 @@ function openAt(hash: string): void {
   render(<App />);
 }
 
+const t = createTranslate('en');
+
 function expectOnlyActive(label: string): void {
   for (const tab of tabs) {
-    const current = screen.getByRole('link', { name: tab.label }).getAttribute('aria-current');
-    expect(current, tab.label).toBe(tab.label === label ? 'page' : null);
+    const name = t(tab.label);
+    const current = screen.getByRole('link', { name }).getAttribute('aria-current');
+    expect(current, name).toBe(name === label ? 'page' : null);
   }
 }
 

@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
+import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
 import { SessionProvider } from './session.tsx';
@@ -31,4 +32,8 @@ function startApp(): JSX.Element {
   }
 }
 
-createRoot(root).render(<StrictMode>{startApp()}</StrictMode>);
+createRoot(root).render(
+  <StrictMode>
+    <LanguageProvider>{startApp()}</LanguageProvider>
+  </StrictMode>,
+);

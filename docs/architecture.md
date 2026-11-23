@@ -157,7 +157,7 @@ Agent and local tools are in [Tooling](../AGENTS.md#tooling) of `AGENTS.md`.
 Each library is installed in the stage that first uses it.
 The versions of Node, TypeScript and the core libraries are in [parameters.md](parameters.md#models-and-versions).
 
-- App: TypeScript, React with Vite and `vite-plugin-pwa` with `workbox-window`, wouter, vanilla-extract, Base UI, Archivo through `@fontsource/archivo`, ICU MessageFormat, zod.
+- App: TypeScript, React with Vite and `vite-plugin-pwa` with `workbox-window`, wouter, vanilla-extract, Base UI, Archivo through `@fontsource/archivo`, ICU MessageFormat through `intl-messageformat`, zod.
 - Core: `ts-fsrs` for scheduling, per [ADR 0014](adr/0014-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (proposed in [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
@@ -165,7 +165,6 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 - Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
-- Picked in stage "App MVP" after the mockups: the message catalog library.
 - Not added: date library, Turborepo, MSW. [ADR 0004](adr/0004-react-vite-pwa.md#decision) leaves out the state and chart libraries.
 
 ## Data flow

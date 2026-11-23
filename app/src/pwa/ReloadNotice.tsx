@@ -1,5 +1,5 @@
 import { type JSX, useEffect, useState } from 'react';
-import { t } from '../i18n/t.ts';
+import { useT } from '../i18n/LanguageProvider.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { useSession } from '../session.tsx';
 import { secondary } from '../theme/button.css.ts';
@@ -10,6 +10,7 @@ export type ReloadNoticeProps = { updater: Updater; setSessionActive(active: boo
 
 export function ReloadNotice({ updater, setSessionActive }: ReloadNoticeProps): JSX.Element {
   const { active } = useSession();
+  const t = useT();
   const [waiting, setWaiting] = useState(false);
 
   useEffect(() => updater.onWaiting(() => setWaiting(true)), [updater]);

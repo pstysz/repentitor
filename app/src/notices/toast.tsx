@@ -1,6 +1,6 @@
 import { Toast } from '@base-ui/react/toast';
 import { type ComponentProps, type JSX, type ReactNode, useCallback } from 'react';
-import { t } from '../i18n/t.ts';
+import { useT } from '../i18n/LanguageProvider.tsx';
 import { useSession } from '../session.tsx';
 import { TOAST_MS } from './durations.ts';
 import { Notice } from './Notice.tsx';
@@ -13,6 +13,7 @@ function PlainRoot({ role: _dialog, 'aria-modal': _dialogOnly, ...props }: Compo
 function Toasts(): JSX.Element {
   const { toasts } = Toast.useToastManager();
   const { active } = useSession();
+  const t = useT();
   return (
     <Toast.Portal>
       <Toast.Viewport className={active ? styles.toastViewportBare : styles.toastViewport} aria-label={t('toast.label')}>
