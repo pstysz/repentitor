@@ -120,10 +120,6 @@ describe('createSdk', () => {
   test('createSdk passes the key', () => {
     expect(createSdk('test-key').apiKey).toBe('test-key');
   });
-
-  test('createSdk sets a 30-minute timeout', () => {
-    expect(createSdk('k').timeout).toBe(1_800_000);
-  });
 });
 
 describe('readKey', () => {

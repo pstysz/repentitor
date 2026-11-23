@@ -41,8 +41,7 @@ export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message
   return { message, usage: readUsage(message.usage) };
 };
 
-export const createSdk = (apiKey: string): Anthropic =>
-  new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', maxRetries: 0, timeout: 1_800_000 });
+export const createSdk = (apiKey: string): Anthropic => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', maxRetries: 0 });
 
 export const readKey = (path: string): string => {
   const key = readFileSync(path, 'utf8').trim();
