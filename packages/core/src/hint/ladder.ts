@@ -15,18 +15,15 @@ const hintText = (type: CardType, answer: string, shown: string): string => {
   if (type === 'choice') return '';
   if (type === 'vocab') return answer.replace(/^(to|an|a)\s+/i, '');
   if (type !== 'fix') return answer;
-  const known = new Map<string, number>();
-  for (const word of shown.split(/\s+/).map(normalize)) known.set(word, (known.get(word) ?? 0) + 1);
-  return answer
-    .split(/\s+/)
-    .filter((word) => {
-      if (word === '') return false;
-      const left = known.get(normalize(word)) ?? 0;
-      if (left === 0) return true;
-      known.set(normalize(word), left - 1);
-      return false;
-    })
-    .join(' ');
+  const left = shown.split(/\s+/);
+  const take = (word: string, form: (text: string) => string): boolean => {
+    const at = left.findIndex((other) => form(other) === form(word));
+    if (at !== -1) left.splice(at, 1);
+    return at !== -1;
+  };
+  const words = answer.split(/\s+/).filter((word) => word !== '');
+  const exact = words.map((word) => take(word, (text) => text));
+  return words.filter((word, i) => !exact[i] && !take(word, normalize)).join(' ');
 };
 
 const seedOf = (key: string): number => {

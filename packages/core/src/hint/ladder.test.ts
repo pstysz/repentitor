@@ -105,6 +105,12 @@ describe('hintLadder types', () => {
     ]);
   });
 
+  test('fix pairs a shown word with its identical copy first', () => {
+    expect(hintLadder('fix', 'The dog saw the cat', KEY, 'dog saw the cat')).toEqual([{ pattern: 'T__', hints: 'initials' }]);
+    expect(hintLadder('fix', 'The dog saw the cat', KEY, 'The dog saw cat')).toEqual([{ pattern: 't__', hints: 'initials' }]);
+    expect(hintLadder('fix', 'Yes, I said yes.', KEY, 'I said yes.')).toEqual([{ pattern: 'Y__,', hints: 'initials' }]);
+  });
+
   test('the limit counts the letters of the vocab text without the article', () => {
     expect(hintLadder('vocab', 'to wake up', KEY)).toHaveLength(2);
   });

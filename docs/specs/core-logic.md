@@ -179,7 +179,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Letters are letters and digits. Spaces and punctuation always show.
 - Step 1 shows the first letter of each word. Each later step shows one more letter.
 - The reveal order is fixed per card and seeded by the entry key.
-- The ladder stops at half the letters of the hinted text, rounded down. The hinted text is the vocab answer without its article. On a fix card it is the kept words only.
+- The ladder stops at half the letters of the hinted text, rounded down. The hinted text is what the vocab and `fix` rules below leave of the answer.
 - When the first letters exceed that half, step 1 counts as `more`. `in` is `initials`. `a` and `I am` are `more`.
 - Vocab drops a leading `to`, `a` or `an`. A choice card gets an empty ladder.
 - A `fix` card hints only the answer words missing from the wrong sentence. With no word to add, the ladder holds one step with an empty pattern and `initials`, and the app shows a note for it.
