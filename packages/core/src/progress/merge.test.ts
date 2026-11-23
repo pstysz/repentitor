@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { ReviewLogRecord } from '../log/record.ts';
+import type { RatedRecord } from '../log/record.ts';
 import { createScheduler } from '../srs/scheduler.ts';
 import { type EntryState, newEntry } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
@@ -13,7 +13,7 @@ const scheduler = await createScheduler();
 
 const entry = (key: string, patch: Partial<EntryState> = {}): EntryState => ({ ...newEntry(scheduler, key, NOW), ...patch });
 
-const record = (patch: Partial<ReviewLogRecord> = {}): ReviewLogRecord => ({
+const record = (patch: Partial<RatedRecord> = {}): RatedRecord => ({
   k: 'L01:i1',
   t: NOW,
   g: 3,

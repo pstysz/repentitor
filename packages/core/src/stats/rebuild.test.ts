@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import h01 from '../../../../seed/H01.json' with { type: 'json' };
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
 import { itemKey } from '../entry/key.ts';
-import type { Outcome } from '../srs/outcome.ts';
+import type { RatedOutcome } from '../srs/outcome.ts';
 import { createScheduler } from '../srs/scheduler.ts';
 import { type EntryState, newEntry } from '../srs/state.ts';
 import { BERLIN, importFixture, srsMap } from '../test-support.ts';
@@ -25,7 +25,7 @@ const fixtureEntries = async (): Promise<Record<string, EntryState>> => {
   );
 };
 
-const entryWith = async (key: string, recent: readonly { t: number; o: Outcome }[]): Promise<EntryState> => ({
+const entryWith = async (key: string, recent: readonly { t: number; o: RatedOutcome }[]): Promise<EntryState> => ({
   ...newEntry(await createScheduler(), key, T0),
   recent,
 });
@@ -99,7 +99,7 @@ describe('rebuildDays', () => {
       'L01:ex:L01-e01': await entryWith('L01:ex:L01-e01', [
         { t: T0, o: 'alt' },
         { t: T0 + 10_000, o: 'hint' },
-        { t: T0 + 20_000, o: 'skip' },
+        { t: T0 + 20_000, o: 'wrong' },
       ]),
     };
     const day = rebuild(entries)[dayKey(T0, BERLIN)];

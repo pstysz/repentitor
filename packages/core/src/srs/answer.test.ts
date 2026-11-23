@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { liveRecords } from '../log/record.ts';
 import { NOW, reviewState } from '../test-support.ts';
-import { overrideAnswer, reviewAnswer } from './answer.ts';
+import { overrideAnswer, reviewAnswer, skipAnswer } from './answer.ts';
 import { createScheduler } from './scheduler.ts';
 import type { EntryState } from './state.ts';
 import { DAY } from './time.ts';
@@ -14,6 +14,53 @@ const removable = (): EntryState =>
     ],
     hard: { state: 'hard', at: NOW - 7 * DAY, auto: false },
   });
+
+describe('skipAnswer', () => {
+  test('logs a skip for each target and returns no state', () => {
+    const result = skipAnswer({
+      targets: [
+        { key: 'L01:ex:L01-e01', state: reviewState(7), reviewId: 'r1' },
+        { key: 'L01:L01-c01', state: null, reviewId: 'r2' },
+      ],
+      now: NOW,
+      ms: 2100,
+    });
+    expect(result).not.toHaveProperty('states');
+    expect(result.records).toEqual({
+      r1: { k: 'L01:ex:L01-e01', t: NOW, g: null, o: 'skip', ms: 2100, fix: null },
+      r2: { k: 'L01:L01-c01', t: NOW, g: null, o: 'skip', ms: 2100, fix: null },
+    });
+  });
+
+  test('uses the latest review time when now is earlier', () => {
+    const { records } = skipAnswer({
+      targets: [{ key: 'L01:ex:L01-e01', state: reviewState(7, { lastReviewAt: NOW + 5000 }), reviewId: 'r1' }],
+      now: NOW,
+      ms: 2100,
+    });
+    expect(records.r1?.t).toBe(NOW + 5000);
+  });
+
+  test('rejects two targets with one key', () => {
+    expect(() =>
+      skipAnswer({
+        targets: [
+          { key: 'L01:L01-c01', state: null, reviewId: 'r1' },
+          { key: 'L01:L01-c01', state: null, reviewId: 'r2' },
+        ],
+        now: NOW,
+        ms: 2100,
+      }),
+    ).toThrow('two targets share this key');
+  });
+
+  test('leaves the entry state untouched', () => {
+    const state = reviewState(7);
+    const before = structuredClone(state);
+    skipAnswer({ targets: [{ key: 'L01:ex:L01-e01', state, reviewId: 'r1' }], now: NOW, ms: 2100 });
+    expect(state).toEqual(before);
+  });
+});
 
 describe('reviewAnswer', () => {
   test('reviews the exercise entry and its linked item', async () => {

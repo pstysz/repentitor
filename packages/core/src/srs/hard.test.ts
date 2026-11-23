@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { NOW, reviewState } from '../test-support.ts';
 import { AUTO_REMOVE_GAP, autoRemoveHard, suggestHard } from './hard.ts';
-import type { Outcome } from './outcome.ts';
+import type { RatedOutcome } from './outcome.ts';
 import { review } from './review.ts';
 import { createScheduler } from './scheduler.ts';
 import { DAY } from './time.ts';
 
-const answers = (...entries: [Outcome, number][]) => entries.map(([o, t]) => ({ t, o }));
+const answers = (...entries: [RatedOutcome, number][]) => entries.map(([o, t]) => ({ t, o }));
 
 describe('review with the hard cap', () => {
   test('caps a hard entry at seven days', async () => {
@@ -43,10 +43,6 @@ describe('review with the hard cap', () => {
 describe('suggestHard', () => {
   test('suggests after three wrong answers', () => {
     expect(suggestHard(reviewState(35, { recent: answers(['wrong', 1], ['wrong', 2], ['wrong', 3]) }))).toBe(true);
-  });
-
-  test('counts a skip as wrong', () => {
-    expect(suggestHard(reviewState(35, { recent: answers(['wrong', 1], ['skip', 2], ['wrong', 3]) }))).toBe(true);
   });
 
   test('does not count a hint as wrong', () => {

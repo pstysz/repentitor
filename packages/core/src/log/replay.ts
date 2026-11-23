@@ -1,7 +1,7 @@
 import { review } from '../srs/review.ts';
 import type { Scheduler } from '../srs/scheduler.ts';
 import { type EntryState, newEntry } from '../srs/state.ts';
-import { liveRecords, type ReviewLogRecord } from './record.ts';
+import { liveRecords, type RatedRecord, type ReviewLogRecord } from './record.ts';
 
 export const replayEntry = (
   scheduler: Scheduler,
@@ -10,7 +10,7 @@ export const replayEntry = (
   log: Readonly<Record<string, ReviewLogRecord>>,
 ): EntryState => {
   const records = Object.entries(liveRecords(log))
-    .filter(([, record]) => record.k === key && record.ms !== null)
+    .filter((entry): entry is [string, RatedRecord] => entry[1].k === key && entry[1].ms !== null && entry[1].o !== 'skip')
     .sort(([idA, a], [idB, b]) => a.t - b.t || (idA < idB ? -1 : 1))
     .map(([, record]) => record);
   const first = records[0];
