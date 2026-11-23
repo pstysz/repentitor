@@ -54,7 +54,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
 - Such an item has `source` `claude`, also in a homework section and for a vocab item. This rule wins over the source rule of Homework.
 - Its `note` names the tutor's form and explains why the taught form is better. In a homework section the note still starts by quoting the learner's answer.
 - A wrong tutor form goes in neither `accept` nor `alt`. A correct but clearly weaker tutor form goes in `alt`.
-- When the tutor's CAPITALS hold the weaker form, `full` holds the better form in CAPITALS.
+- In a correction item, when the tutor's CAPITALS hold the wrong or weaker form, `full` holds the better form in CAPITALS. This rule wins over the `full` rule of Corrections.
 - A matter of style or a regional variant is not a correction. If you are unsure the tutor's form is weaker, keep it.
 
 ### Corrections (`kind` `correction`)
