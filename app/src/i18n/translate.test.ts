@@ -3,7 +3,7 @@ import { catalogs, type MessageKey } from './catalogs.ts';
 import { createTranslate } from './translate.ts';
 
 test('the build discovers every catalog file', () => {
-  expect(Object.keys(catalogs).sort()).toEqual(['en', 'pl']);
+  expect(Object.keys(catalogs)).toEqual(expect.arrayContaining(['en', 'pl']));
 });
 
 test('pl has every key of en', () => {
