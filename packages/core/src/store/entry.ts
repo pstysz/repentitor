@@ -55,6 +55,7 @@ export const storedDaySchema = z
     wrong: z.int().exactOptional(),
     hint: z.int().exactOptional(),
     ms: z.number().exactOptional(),
+    skip: z.int().exactOptional(),
     cat: z
       .partialRecord(z.enum(['vocab', 'corr', 'gram']), categoryCounters)
       .readonly()

@@ -74,7 +74,7 @@ describe('legacy import on the emulator', () => {
     const progress = (await db.doc(`${learner}/progress/L01`).get()).data();
     const appState = { ...progress?.items['L01-v01'], lastReviewAt: 1795000000000, reps: 5 };
     const appRecord = { k: 'L01:L01-v01', t: 1792540000000, g: 3, o: 'correct', ms: 4000, fix: null };
-    const appDay = { n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 30000, cat: { vocab: { n: 3, ok: 3 } }, buckets: [0, 1, 2, 1, 0, 0, 0] };
+    const appDay = { n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 30000, skip: 0, cat: { vocab: { n: 3, ok: 3 } }, buckets: [0, 1, 2, 1, 0, 0, 0] };
     await db.doc(`${learner}/progress/L01`).update(new FieldPath('items', 'L01-v01'), appState);
     await db.doc(`${learner}/reviewLog/2026-10-21`).update(new FieldPath('r', 'L01:L01-v01@1792540000000'), appRecord);
     await db.doc(`${learner}/stats/2026-11`).update(new FieldPath('days', '20'), appDay, 'activeDays', FieldValue.arrayUnion('2026-11-20'));

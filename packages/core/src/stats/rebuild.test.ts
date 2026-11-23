@@ -40,6 +40,7 @@ const legacyDay = (n: number, ok: number, typo: number, wrong: number, cat: Part
   wrong,
   hint: 0,
   ms: 0,
+  skip: 0,
   approx: true,
   cat: Object.fromEntries(Object.entries(cat).map(([name, [catN, catOk]]) => [name, { n: catN, ok: catOk }])),
 });

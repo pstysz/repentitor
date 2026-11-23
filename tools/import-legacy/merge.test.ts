@@ -9,7 +9,7 @@ const doc = (collection: Collection, data: Record<string, unknown>): ImportDoc =
 
 const entry = (lastReviewAt: number, reps: number) => ({ lastReviewAt, reps });
 
-const day = (n: number) => ({ n, ok: n, typo: 0, wrong: 0, hint: 0, ms: 0, cat: {} });
+const day = (n: number) => ({ n, ok: n, typo: 0, wrong: 0, hint: 0, ms: 0, skip: 0, cat: {} });
 
 describe('mergeDoc', () => {
   test.each<Collection>(['lessons', 'progress', 'reviewLog', 'stats'])('writes the imported %s document when none is stored', (collection) => {

@@ -88,7 +88,7 @@ describe('mergeProgress days', () => {
   test('two sparse stored days merge into numbers', () => {
     const sparse = (n: number) => ({ n, ok: n, ms: n * 1000, cat: { vocab: { n, ok: n } } });
     const merged = mergeProgress(copy({ days: { d: sparse(2) } }), copy({ days: { d: sparse(3) } })).days.d;
-    expect(merged).toEqual({ n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 3000, cat: { vocab: { n: 3, ok: 3 } } });
+    expect(merged).toEqual({ n: 3, ok: 3, typo: 0, wrong: 0, hint: 0, ms: 3000, skip: 0, cat: { vocab: { n: 3, ok: 3 } } });
   });
 
   test('keeps the approx flag of the chosen day', () => {

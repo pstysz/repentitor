@@ -14,13 +14,14 @@ describe('answerCounters', () => {
       answer('gram', 'skip', false, -5),
     ].reduce(addCounters, emptyCounters());
     const expected: DayCounters = {
-      n: 5,
+      n: 4,
       ok: 2,
       typo: 1,
-      wrong: 2,
+      wrong: 1,
       hint: 2,
       ms: 132000,
-      cat: { gram: { n: 2, ok: 1 }, corr: { n: 1, ok: 1 }, vocab: { n: 2, ok: 0 } },
+      skip: 1,
+      cat: { gram: { n: 1, ok: 1 }, corr: { n: 1, ok: 1 }, vocab: { n: 2, ok: 0 } },
     };
     expect(counters).toEqual(expected);
   });
@@ -31,10 +32,17 @@ describe('answerCounters', () => {
     ['typo', 0, 1, 0],
     ['hint', 0, 1, 0],
     ['wrong', 0, 0, 1],
-    ['skip', 0, 0, 1],
   ] as const)('%s counts n 1, ok %i, typo %i, wrong %i', (outcome, ok, typo, wrong) => {
     const counters = answer('vocab', outcome, false, 1000);
     expect([counters.n, counters.ok, counters.typo, counters.wrong]).toEqual([1, ok, typo, wrong]);
+  });
+
+  test('counts a skip only in skip', () => {
+    expect(answerCounters({ outcome: 'skip', hinted: false, ms: 4000, category: 'vocab' })).toEqual({ ...emptyCounters(), skip: 1 });
+  });
+
+  test('counts a hinted skip only in skip', () => {
+    expect(answerCounters({ outcome: 'skip', hinted: true, ms: 4000, category: 'vocab' })).toEqual({ ...emptyCounters(), skip: 1 });
   });
 
   test('a hinted wrong answer counts a hint', () => {
@@ -50,6 +58,13 @@ describe('answerCounters', () => {
   test('clamps the duration to 0 and 120000 ms', () => {
     expect(answer('vocab', 'correct', false, -5).ms).toBe(0);
     expect(answer('vocab', 'correct', false, 130000).ms).toBe(120000);
+  });
+});
+
+describe('addCounters', () => {
+  test('adds skip counters', () => {
+    const skip = answer('vocab', 'skip', false, 1000);
+    expect(addCounters(skip, skip).skip).toBe(2);
   });
 });
 

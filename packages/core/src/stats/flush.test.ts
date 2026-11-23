@@ -47,12 +47,17 @@ describe('dayWrites', () => {
     ].reduce(addCounters, emptyCounters());
     const writes = dayWrites('2026-11-16', counters, BUCKETS);
     expect(writes.month).toBe('2026-11');
-    expect(writes.increments).toHaveLength(12);
-    expect(writes.increments).toContainEqual({ path: ['days', '16', 'n'], value: 5 });
+    expect(writes.increments).toHaveLength(13);
+    expect(writes.increments).toContainEqual({ path: ['days', '16', 'n'], value: 4 });
     expect(writes.increments).toContainEqual({ path: ['days', '16', 'ms'], value: 132000 });
     expect(writes.increments).toContainEqual({ path: ['days', '16', 'cat', 'gram', 'ok'], value: 1 });
     expect(writes.increments).toContainEqual({ path: ['days', '16', 'cat', 'vocab', 'ok'], value: 0 });
     expect(writes.buckets).toEqual({ path: ['days', '16', 'buckets'], value: BUCKETS });
+  });
+
+  test('a day with one skip writes the skip counter', () => {
+    const writes = dayWrites('2026-11-16', answer('vocab', 'skip', false, 1000), BUCKETS);
+    expect(writes.increments).toContainEqual({ path: ['days', '16', 'skip'], value: 1 });
   });
 
   test('an override flush decrements wrong', () => {
@@ -71,6 +76,7 @@ describe('dayWrites', () => {
       wrong: 0,
       hint: 0,
       ms: 3000,
+      skip: 0,
       cat: { vocab: { n: 2, ok: 2 } },
     });
   });
@@ -84,7 +90,7 @@ describe('dayWrites', () => {
   test('a stored or rebuilt day leaks neither buckets nor approx into the increments', () => {
     const leaky: Required<StoredDay> = { ...emptyCounters(), n: 1, ok: 1, buckets: BUCKETS, approx: true };
     const names = dayWrites('2026-11-16', leaky, BUCKETS).increments.map(({ path }) => path.slice(2).join('.'));
-    expect(names).toEqual(['n', 'ok', 'typo', 'wrong', 'hint', 'ms']);
+    expect(names).toEqual(['n', 'ok', 'typo', 'wrong', 'hint', 'ms', 'skip']);
   });
 
   test('two devices add their answers to the same day', () => {
