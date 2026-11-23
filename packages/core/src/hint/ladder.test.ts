@@ -83,8 +83,16 @@ describe('hintLadder types', () => {
     expect(steps[0]).toEqual({ pattern: "d____'_", hints: 'initials' });
   });
 
-  test('fix with the shown words only gives no steps', () => {
-    expect(hintLadder('fix', 'She don’t like it', KEY, "she don't like it")).toEqual([]);
+  test('fix with the shown words only gives the note step', () => {
+    expect(hintLadder('fix', 'She don’t like it', KEY, "she don't like it")).toEqual([{ pattern: '', hints: 'initials' }]);
+  });
+
+  test('fix with kept words that hold no letter gives the note step', () => {
+    expect(hintLadder('fix', 'He is here - really', KEY, 'He is here really')).toEqual([{ pattern: '', hints: 'initials' }]);
+  });
+
+  test('another type with no letter in the hint text gives no steps', () => {
+    expect(hintLadder('gap', '?', KEY)).toEqual([]);
   });
 
   test('fix without a shown sentence keeps every word', () => {

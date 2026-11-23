@@ -66,7 +66,7 @@ export const hintLadder = (type: CardType, answer: string, key: string, shown = 
     else firsts.push(at);
     hasFirst = true;
   });
-  if (chars.length === 0) return [];
+  if (firsts.length + others.length === 0) return type === 'fix' ? [{ pattern: '', hints: 'initials' }] : [];
 
   const limit = Math.floor((firsts.length + others.length) / 2);
   const shownAt = new Set(firsts);

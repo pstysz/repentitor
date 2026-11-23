@@ -7,7 +7,7 @@ Date: 2026-11-23
 
 ## Context
 This ADR supersedes [ADR 0012](0012-repetition-algorithm.md).
-It changes only the skip rule. The owner decided in the #220 mockup review that a skip has no penalty.
+It changes the skip rule and, through #260, the hint rows. The owner decided in the #220 mockup review that a skip has no penalty.
 It stays Proposed until the [Stage 4](../roadmap.md#stage-4-app-mvp) exit, because #260 revises the hint rows in place.
 
 The repetition algorithm decides when each item, exercise and own word comes back.
@@ -75,7 +75,7 @@ Hard is a passing rating and raises stability. A typo without a hint is unaided 
 First letters within half the letters leave the recall to the learner, so an accepted answer after them stays Hard, even with a typo.
 First letters above half the letters count as more letters.
 An answer after more letters or Describe is not unaided recall, so it rates as a lapse, even with a typo.
-Hinted entries return sooner than in the legacy app, where the box stayed.
+Entries hinted with more letters or Describe return sooner than in the legacy app, where the box stayed.
 The log keeps the outcome, so a later re-rating stays possible.
 
 ### Legacy mapping

@@ -182,7 +182,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - The ladder stops at half the letters, rounded down.
 - When the first letters exceed that half, step 1 counts as `more`. `in` is `initials`. `a` and `I am` are `more`.
 - Vocab drops a leading `to`, `a` or `an`. A choice card gets an empty ladder.
-- A `fix` card hints only the answer words missing from the wrong sentence. With none, the ladder is empty and the app shows a note.
+- A `fix` card hints only the answer words missing from the wrong sentence. With no word to add, the ladder holds one step with an empty pattern and `initials`, and the app shows a note for it.
 - Describe is the level 2 hint of the [Claude integration stage](../roadmap.md#stage-7-claude-integration). Before it the ladder ends at its last letter step.
 - `outcomeOf` maps an accepted answer after `initials` to the outcome `initials`. After `more` or Describe it maps to `hint`. The ratings are in [Rating](../adr/0014-repetition-algorithm.md#rating).
 
