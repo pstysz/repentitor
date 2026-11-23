@@ -152,7 +152,7 @@ The operator connects the domain once, after the first live deploy.
 4. Hosting provisions the certificate, usually within a few hours and at most 24 hours.
 
 - `firebase.json` holds no domain. The domain never enters git.
-- The DNS zone is on Cloudflare. The record stays "DNS only", because a proxied name resolves to Cloudflare addresses, not to Hosting.
+- The DNS record is not proxied, because a proxied name resolves to the proxy, not to Hosting.
 
 ## Exit checks
 
