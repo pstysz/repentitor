@@ -22,6 +22,7 @@ export default defineConfig({
         },
       },
       {
+        extends: './app/vite.config.ts',
         test: {
           name: 'app',
           include: ['app/**/*.test.{ts,tsx}'],

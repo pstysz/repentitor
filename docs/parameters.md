@@ -80,6 +80,7 @@ List prices in USD.
 | Firebase CLI that deploys `nodejs24` as GA | 15.35.0 or newer | 2026-11-06 | https://github.com/firebase/firebase-tools/blob/master/src/deploy/functions/runtimes/supported/types.ts | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | zod major version | 4 | 2026-11-17 | [`packages/core/package.json`](../packages/core/package.json) | [Stack](architecture.md#stack) | table edit |
 | TypeScript major version | 7 | 2026-11-17 | [`package.json`](../package.json) | [Stack](architecture.md#stack) | table edit |
+| vanilla-extract major version | 1 | 2026-11-23 | [`app/package.json`](../app/package.json) | [Stack](architecture.md#stack) | table edit |
 
 ## Measured sizes
 

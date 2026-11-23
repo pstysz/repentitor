@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Rolldown } from 'vite';
@@ -26,10 +27,14 @@ beforeAll(async () => {
   })) as Rolldown.RolldownOutput;
 });
 
-test('the build shows the root package version on the page', () => {
+test('the build writes the root package version into the app-version meta', () => {
   const html = assetSource(output, 'index.html');
-  expect(html).toContain(version);
+  expect(html).toContain(`<meta name="app-version" content="${version}">`);
   expect(html).not.toContain('%APP_VERSION%');
+});
+
+test('the page holds the loading placeholder before any script runs', () => {
+  expect(assetSource(output, 'index.html')).toMatch(/<div id="root">\s*<[^>]+role="status"[^>]*>Loading…</);
 });
 
 test('the build writes version.json with the root package version', () => {

@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
+import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
+import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 function readRootVersion(): string {
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
@@ -20,4 +23,7 @@ function versionPlugin(version: string): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [versionPlugin(readRootVersion())] });
+export default defineConfig({
+  plugins: [react(), vanillaExtractPlugin(), versionPlugin(readRootVersion())],
+  test: { environment: 'jsdom' },
+});

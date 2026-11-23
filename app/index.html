@@ -3,13 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="app-version" content="%APP_VERSION%">
     <title>RepENtitor</title>
+    <style>
+      body {
+        margin: 0;
+        background: #ffffff;
+        color: #0b1626;
+        font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0d1420;
+          color: #eef2f8;
+        }
+      }
+    </style>
   </head>
   <body>
-    <main>
-      <h1>RepENtitor</h1>
-      <p>Version %APP_VERSION%</p>
-    </main>
-    <script type="module" src="/src/index.ts"></script>
+    <div id="root"><p role="status" style="margin: 0; padding: 16px">Loading…</p></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
