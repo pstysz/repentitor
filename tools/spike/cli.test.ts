@@ -42,7 +42,14 @@ const message = (): Anthropic.Message =>
 const stub = (create: (...args: unknown[]) => Promise<Anthropic.Message> = async () => message()) => {
   const createMock = vi.fn(create);
   const countTokens = vi.fn(async () => ({ input_tokens: PROMPT_TOKENS }));
-  return { api: { create: createMock, countTokens } as unknown as MessagesApi, create: createMock, countTokens };
+  return {
+    api: {
+      stream: (...args: unknown[]) => ({ finalMessage: () => (createMock as (...a: unknown[]) => Promise<Anthropic.Message>)(...args) }),
+      countTokens,
+    } as unknown as MessagesApi,
+    create: createMock,
+    countTokens,
+  };
 };
 
 const stubBatches = () => {

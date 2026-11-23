@@ -9,7 +9,7 @@ export type ModelCall = {
   format?: Anthropic.JSONOutputFormat;
 };
 
-export type MessagesApi = Pick<Anthropic['messages'], 'create' | 'countTokens'>;
+export type MessagesApi = Pick<Anthropic['messages'], 'stream' | 'countTokens'>;
 
 export type TokenUsage = { input: number; output: number; cacheWrite: number; cacheRead: number; thinking: number | null };
 
@@ -37,7 +37,7 @@ export const countPromptTokens = async (api: MessagesApi, call: ModelCall): Prom
 };
 
 export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message: Anthropic.Message; usage: TokenUsage }> => {
-  const message = await api.create(buildParams(call));
+  const message = await api.stream(buildParams(call)).finalMessage();
   return { message, usage: readUsage(message.usage) };
 };
 
