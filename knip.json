@@ -7,6 +7,7 @@
       "entry": [".claude/hooks/*.mjs"]
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
+    "app": { "ignore": ["src/theme/tokens.generated.ts"] },
     "tools": { "entry": ["import-legacy/cli.ts", "spike/cli.ts"] }
   }
 }
