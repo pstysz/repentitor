@@ -318,7 +318,7 @@ Review log inputs:
 - `accounts/{uid}.timezone` is an IANA name set at onboarding.
 - A day starts at local midnight. Every device of the account uses this timezone.
 - A timezone change keeps the stored days, so a streak can gain or lose one day.
-- The app computes the streak from the day keys. `stats/summary.streak` is a cached copy for the first render.
+- The app computes the streak from the day keys of days with `n` above 0. `stats/summary.streak` is a cached copy for the first render.
 - The reminder function reads the stats months, not the summary.
 - `platform/stats/days/{YYYY-MM-DD}` sums the learner-local days with that key.
 - The sum runs daily at 12:00 UTC, when every timezone has closed the previous day.

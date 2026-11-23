@@ -223,7 +223,7 @@ This stage defines every counter of the scope. A counter of a later feature star
 - A session with at least one answer counts when it ends by End or by its last card. A route change that ends it does not count.
 - Writes are `increment()` in the flush of [Day counters and summary](data.md#day-counters-and-summary).
 - The funnel steps are the Auth sign-up time, the existence of `learners/{uid}`, the first day with answers and the first finished session.
-- No counter is written before the first answer, so a day without answers never enters `activeDays` or the streak.
+- A day enters `activeDays` and the streak only when its `n` is above 0. A day with only skips keeps its `skip` counter and stays out of both.
 - `storedDaySchema` in `packages/core/src/store/entry.ts` gains the `telemetry` map. The rules do not change, because they name only top-level fields.
 - `schemaVersion` stays 1, because no client build has written stats yet.
 - The daily platform sum and the Telemetry tab are outside this stage, per [Functions](../architecture.md#functions).
