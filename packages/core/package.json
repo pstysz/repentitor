@@ -5,6 +5,7 @@
   "exports": {
     "./answer/check": "./src/answer/check.ts",
     "./entry/key": "./src/entry/key.ts",
+    "./hint/ladder": "./src/hint/ladder.ts",
     "./legacy/map": "./src/legacy/map.ts",
     "./lesson/flatten": "./src/lesson/flatten.ts",
     "./lesson/hash": "./src/lesson/hash.ts",
