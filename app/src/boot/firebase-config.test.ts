@@ -1,12 +1,21 @@
-import { connectFirestoreEmulator } from 'firebase/firestore';
-import { expect, test, vi } from 'vitest';
+import { deleteApp, getApps } from 'firebase/app';
+import { connectFirestoreEmulator, initializeFirestore } from 'firebase/firestore';
+import { afterEach, expect, test, vi } from 'vitest';
 import { boot, isEmulatorBuild } from './boot.ts';
 import { BootError, parseFirebaseConfig } from './firebase-config.ts';
 
-vi.mock('firebase/firestore', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('firebase/firestore')>()),
-  connectFirestoreEmulator: vi.fn(),
-}));
+vi.mock('firebase/firestore', async (importOriginal) => {
+  const original = await importOriginal<typeof import('firebase/firestore')>();
+  return {
+    ...original,
+    connectFirestoreEmulator: vi.fn(),
+    initializeFirestore: vi.fn(original.initializeFirestore),
+  };
+});
+
+afterEach(async () => {
+  await Promise.all(getApps().map((app) => deleteApp(app)));
+});
 
 const fakeConfig = {
   apiKey: 'test-key',
@@ -50,6 +59,15 @@ test('an emulator build needs no variable', () => {
   const app = boot({ VITE_EMULATORS: '1' });
   expect(app.options.projectId).toBe('demo-repentitor');
   expect(connectFirestoreEmulator).toHaveBeenCalledWith(expect.anything(), '127.0.0.1', 8080);
+});
+
+test('both builds turn on the persistent cache with the multi-tab manager', async () => {
+  const persistent = expect.objectContaining({ localCache: expect.objectContaining({ kind: 'persistent' }) });
+  const emulatorApp = boot({ VITE_EMULATORS: '1' });
+  expect(initializeFirestore).toHaveBeenLastCalledWith(emulatorApp, persistent);
+  await deleteApp(emulatorApp);
+  const productionApp = boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig) });
+  expect(initializeFirestore).toHaveBeenLastCalledWith(productionApp, persistent);
 });
 
 test('a build without VITE_EMULATORS is not an emulator build', () => {
