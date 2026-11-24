@@ -135,3 +135,18 @@ test('a save after a newer snapshot sends only the edited field', async () => {
   expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { interests: ['travel', 'music'] });
   expect(port.setUiLanguage).not.toHaveBeenCalled();
 });
+
+test('a save keeps the typed values until the snapshot of the write arrives', async () => {
+  const live = liveProfile({ status: 'present', data: presentProfile });
+  let finish: () => void = () => undefined;
+  vi.mocked(live.port.updateProfile).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  mount(live.port);
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'travel, music' } });
+  await act(async () => fireEvent.click(save()));
+  expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
+  act(() => live.emit({ status: 'present', data: { ...presentProfile, interests: ['travel', 'music'] } }));
+  expect(save().disabled).toBe(true);
+  await act(async () => finish());
+  expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
+  expect(save().disabled).toBe(true);
+});

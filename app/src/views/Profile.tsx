@@ -40,9 +40,19 @@ export function Profile(): JSX.Element {
     const writes: Promise<void>[] = [];
     if (Object.keys(changed).length > 0) writes.push(port.updateProfile(uid, changed));
     if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage === browser ? null : uiLanguage));
-    setEdits({});
     toast(t('profile.saved'));
-    Promise.all(writes).catch(() => toast(t('profile.error.save')));
+    const submitted = edits;
+    Promise.all(writes).then(
+      () =>
+        setEdits((current) => {
+          const kept: Partial<ProfileValues> = {};
+          for (const key of Object.keys(current) as (keyof ProfileValues)[]) {
+            if (current[key] !== submitted[key]) Object.assign(kept, { [key]: current[key] });
+          }
+          return kept;
+        }),
+      () => toast(t('profile.error.save')),
+    );
   }
 
   return (
