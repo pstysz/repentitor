@@ -1,6 +1,6 @@
 # Stage spec: Claude integration
 
-Status: Draft. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../roadmap.md#stage-7-claude-integration).
+Status: Approved. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../roadmap.md#stage-7-claude-integration).
 
 [ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0009](../adr/0009-google-doc-access.md) and [ADR 0011](../adr/0011-privacy-and-data-rights.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
