@@ -24,6 +24,8 @@ describe('set-admin main', () => {
     [['--email', '', '--project', 'p']],
     [['--email', EMAIL, '--project', '']],
     [['x', '--email', EMAIL, '--project', 'p']],
+    [['--email', EMAIL, '--project', 'p', '--chek']],
+    [['--email', EMAIL, '--project', 'p', '--check=true']],
   ])('returns 2 and prints the usage for %j', async (argv) => {
     const { auth, log } = setup(vi.fn());
     expect(await main(argv, { auth, log })).toBe(2);

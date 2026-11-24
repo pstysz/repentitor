@@ -24,13 +24,26 @@ export async function setAdmin(auth: Auth, email: string, check: boolean): Promi
   return { uid, claims: updated };
 }
 
+function parse(argv: string[]) {
+  try {
+    return parseArgs({
+      args: argv,
+      allowPositionals: true,
+      strict: true,
+      options: { email: { type: 'string' }, project: { type: 'string' }, check: { type: 'boolean' } },
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 export async function main(argv: string[], deps: Deps): Promise<number> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    strict: false,
-    options: { email: { type: 'string' }, project: { type: 'string' }, check: { type: 'boolean' } },
-  });
+  const parsed = parse(argv);
+  if (parsed === undefined) {
+    deps.log(USAGE);
+    return 2;
+  }
+  const { values, positionals } = parsed;
   const { email, project } = values;
   if (typeof email !== 'string' || email === '' || typeof project !== 'string' || project === '' || positionals.length > 0) {
     deps.log(USAGE);
