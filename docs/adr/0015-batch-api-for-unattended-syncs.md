@@ -79,7 +79,7 @@ Reservation A keeps every bound of ADR 0008.
 - Negative: the first import pool still covers 2 first imports a day.
 - Negative: an uncollected batch keeps its budget reserved, for example while the schedule is paused.
 - Negative: the burst limit no longer counts batch requests.
-- Follow-up: the [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) measures the Batch cost per section with the current prompt. An amendment records the design capacity, and this ADR becomes Accepted.
+- Follow-up: the [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) measures the Batch cost per section with the current prompt. An amendment of ADR 0008 records the design capacity, and this ADR becomes Accepted.
 
 ## Sources
 - https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour expiry, result types)

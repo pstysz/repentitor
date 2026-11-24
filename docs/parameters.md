@@ -47,6 +47,7 @@ List prices in USD.
 
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
+| Message Batch result retention | 29 days after the batch is created | 2026-11-24 | https://platform.claude.com/docs/en/build-with-claude/batch-processing | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
 | Firestore SLA | at least 99.99% for a regional database and 99.999% for a multi-region | 2026-11-05 | https://cloud.google.com/firestore/sla | [0002](adr/0002-firestore-location.md) | table edit |
 | Firestore document size | at most 1 MiB and 40,000 index entries | 2026-11-05 | https://firebase.google.com/docs/firestore/quotas | [0007](adr/0007-data-model.md) | table edit |
 | Firestore listener with the persistent cache | a listener disconnected for over 30 minutes bills a full read again | 2026-11-05 | https://firebase.google.com/docs/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |

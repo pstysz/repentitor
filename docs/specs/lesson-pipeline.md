@@ -29,7 +29,7 @@ One run handles one source of one learner.
 1. Read the source. The CLI reads a `documents.get` JSON file. Reading the Doc as `doc-sync` stays with Stage 8.
 2. Flatten, split and hash each section with `packages/core`.
 3. Compare the hashes with the stored ones. Only new or changed sections continue. An empty section is skipped and counted.
-4. A source with no stored sections is a first import. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
+4. A source with no stored sections is a first import, unless the legacy import wrote it. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
    The other sections are stored as not imported, by id. A later run skips a not imported section, even when its text changes.
 5. Build one request per section, as in [Requests](#requests).
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
@@ -38,7 +38,7 @@ One run handles one source of one learner.
 9. A section that fails in 3 runs in a row is held. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
-- A source seeded by the legacy import has every section stored as imported.
+- A source that the legacy import wrote is never a first import, with or without seeded hashes. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
 - Loading not imported sections on demand is outside this stage.
 
 ## Requests
@@ -73,14 +73,15 @@ One run handles one source of one learner.
 
 - Submit counts the prompt tokens of each request, reserves the whole batch in one step and creates one Message Batch.
 - The custom id of a request is the section id. It matches the custom id pattern of the API.
-- The run stores the open batch with the source: the batch id, the submit time and the id and hash of each section.
+- Before the create call, the run stores a pending batch with the source: the submit time and the id and hash of each section, with no batch id.
+- After a successful create call, the run adds the batch id. The pending batch is then an open batch.
 - A run that finds an open batch collects it and submits nothing new. A batch that has not ended leaves the open batch in place, and the next run tries again. The CLI `--wait` flag polls every 60 s instead.
 - Collect reads every result. A `succeeded` result goes to the response check. An `errored`, `expired` or `canceled` result costs nothing and keeps the section changed.
 - Collect settles all results in one step, then removes the open batch.
-- A create call that the API rejects with a 4xx error releases the reservation and records the error.
-- Any other failed create call, such as a timeout or a 5xx error, may still have created a batch. The run keeps the reservation and stores a pending batch with the submit time and no batch id.
+- A create call that the API rejects with a 4xx error releases the reservation, removes the pending batch and records the error.
+- Any other failed create call, such as a timeout or a 5xx error, may still have created a batch. The run keeps the reservation and leaves the pending batch in place.
 - A source with a pending batch submits nothing. The CLI prints the recovery: list the batches, then collect by id or release. A pending batch older than the [pending batch lifetime](../parameters.md#project-limits) is dropped with its reservation.
-- Batch results stay available for 29 days after the batch is created, so a late collect still reads them.
+- Batch results stay available for the [Message Batch result retention](../parameters.md#vendor-limits), so a late collect still reads them.
 
 ## Cost guard port
 
@@ -99,9 +100,9 @@ One run handles one source of one learner.
 
 The pipeline reads `stop_reason` before it parses any content, with the failure classes of the [Pipeline spike](pipeline-spike.md#failure-classes).
 
-1. `lessonSchema` parses the raw response.
-2. A raw failure is cleaned and parsed again, as in [JSON schema](pipeline-spike.md#json-schema). The run report counts cleaned responses apart.
-3. The code fields replace the model's values. The report counts the differences.
+1. The code fields replace the model's values. The report counts the differences.
+2. `lessonSchema` parses the result.
+3. A failure is cleaned and parsed again, as in [JSON schema](pipeline-spike.md#json-schema). The run report counts cleaned responses apart.
 4. The id rule of [#265](https://github.com/pstysz/repentitor/issues/265) runs on a changed section. It is a pure function in `packages/core`, so the changed-section path waits for that issue.
 
 ## Prompts
@@ -137,13 +138,13 @@ The main session runs these on the real notes. Each run has a ceiling that the o
 | First import shape | Batch | the cost of a first import at the first import size |
 
 - The results replace the rows "Model cost of a lesson section" and "Typical learner, model cost" of [Measured sizes](../parameters.md#measured-sizes).
-- An amendment of ADR 0015 records the design capacity from them.
+- An amendment of ADR 0008 records the design capacity from them.
 - The largest output is checked against the 24,000-token threshold of the [ADR 0008 amendment of 2026-11-23](../adr/0008-claude-api-cost-guards.md#amendments).
 
 ## Handoffs
 
 - Stage 7 implements the cost guard port in Firestore.
-- Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open batch outlives it, so a crashed run never submits a section twice.
+- Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open or pending batch outlives it, so a crashed run starts no second batch while one may exist.
 - A section state holds the hash, the not imported mark and the count of failed runs in a row.
 - [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) skips batch reservations.
 
@@ -157,7 +158,8 @@ Unit tests prove the mechanisms of the stage:
 - A run with an open batch submits nothing and collects it.
 - A batch that has not ended keeps the open batch.
 - An `errored`, `expired` or `canceled` result settles at 0 and keeps the section changed.
-- A 4xx create error releases the reservation. Any other create error keeps it and stores a pending batch.
+- A 4xx create error releases the reservation and removes the pending batch. Any other create error keeps both.
+- A run that dies after the create call leaves a pending batch, and the next run submits nothing.
 - A pending batch older than the lifetime is dropped with its reservation.
 - A later run skips a not imported section.
 - A section that fails in 3 runs in a row is held until its text changes.
