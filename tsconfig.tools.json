@@ -17,9 +17,13 @@
     "vitest.config.ts",
     "app/vite.config.ts",
     "app/build.test.ts",
+    "functions/vite.config.ts",
+    "functions/build.test.ts",
     "app/src/theme/tokens.generated.ts",
     "app/src/i18n/en.json",
     "app/src/i18n/pl.json",
-    "app/src/i18n/language.ts"
+    "app/src/i18n/language.ts",
+    "playwright.config.ts",
+    "e2e/**/*.ts"
   ]
 }

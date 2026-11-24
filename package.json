@@ -19,6 +19,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:emulator": "firebase emulators:exec --only firestore --project demo-repentitor \"vitest run --project emulator\"",
+    "test:e2e": "npm run functions:build && VITE_EMULATORS=1 npm run build -w app && firebase emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor \"playwright test\"",
     "knip": "knip",
     "docs:links": "node tools/check-docs-links.mjs",
     "rules:generate": "node tools/generate-rules.mjs",
@@ -26,19 +27,25 @@
     "tokens:generate": "node tools/generate-tokens.mjs",
     "tokens:check": "node tools/generate-tokens.mjs --check",
     "i18n:check": "node tools/check-i18n.mjs",
-    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links && npm run rules:check && npm run tokens:check && npm run i18n:check"
+    "functions:lock": "node tools/generate-functions-lock.mjs",
+    "functions:lock:check": "node tools/generate-functions-lock.mjs --check",
+    "functions:build": "vite build --config functions/vite.config.ts",
+    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links && npm run rules:check && npm run tokens:check && npm run i18n:check && npm run functions:lock:check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
     "@firebase/rules-unit-testing": "6.0.0",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.1.0",
     "firebase": "13.4.0",
+    "firebase-admin": "14.5.1",
     "firebase-tools": "15.36.0",
     "knip": "6.45.1",
     "typescript": "7.0.2",
+    "vite": "8.3.8",
     "vitest": "5.1.0"
   }
 }

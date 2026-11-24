@@ -212,7 +212,8 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The privacy policy and the terms.
   - The legal check of the reCAPTCHA cookie, issue #15.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
-  - Open registration and cost monitoring.
+  - Open registration, which removes the closed notice of the sign-in view.
+  - Cost monitoring.
   - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
     The same consent screen serves Google sign-in and the Picker.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.

@@ -1,0 +1,74 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { SignIn } from './SignIn.tsx';
+
+const closed = { code: 'auth/internal-error', message: 'Firebase: {"error":{"message":"REGISTRATION_CLOSED"}} (auth/internal-error).' };
+
+function button(): HTMLButtonElement {
+  return screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' });
+}
+
+test('the Google button starts the sign-in', async () => {
+  const signIn = vi.fn(async () => undefined);
+  render(<SignIn signIn={signIn} />);
+  await act(async () => fireEvent.click(button()));
+  expect(signIn).toHaveBeenCalledOnce();
+});
+
+test('the closed notice shows before any attempt', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(screen.getByText('Registration is closed. Only invited accounts can sign in.')).toBeDefined();
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
+test('a closed registration shows the closed message', async () => {
+  render(<SignIn signIn={() => Promise.reject(closed)} />);
+  await act(async () => fireEvent.click(button()));
+  expect(screen.getByRole('status').textContent).toBe('Registration is closed. Only invited accounts can sign in.');
+});
+
+test('a closed popup shows no message', async () => {
+  render(<SignIn signIn={() => Promise.reject({ code: 'auth/popup-closed-by-user', message: 'closed' })} />);
+  await act(async () => fireEvent.click(button()));
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
+test('a new attempt clears the earlier message', async () => {
+  const signIn = vi.fn<() => Promise<void>>().mockRejectedValueOnce(closed).mockResolvedValueOnce(undefined);
+  render(<SignIn signIn={signIn} />);
+  await act(async () => fireEvent.click(button()));
+  await act(async () => fireEvent.click(button()));
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
+test('the button is disabled while a sign-in runs', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  render(<SignIn signIn={() => promise} />);
+  fireEvent.click(button());
+  expect(button().disabled).toBe(true);
+  await act(async () => resolve());
+  expect(button().disabled).toBe(false);
+});
+
+test('the button shows the Google mark', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(button().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+});
+
+test('the button shows a spinner instead of the mark while a sign-in runs', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  render(<SignIn signIn={() => promise} />);
+  fireEvent.click(button());
+  expect(button().getAttribute('aria-busy')).toBe('true');
+  expect(screen.getByTestId('spinner').getAttribute('aria-hidden')).toBe('true');
+  expect(button().querySelector('svg')).toBeNull();
+  await act(async () => resolve());
+  expect(button().hasAttribute('aria-busy')).toBe(false);
+  expect(screen.queryByTestId('spinner')).toBeNull();
+  expect(button().querySelector('svg')).not.toBeNull();
+});
+
+test('the page shows the reCAPTCHA branding text', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(screen.getByText('This site is protected by reCAPTCHA.')).toBeDefined();
+});

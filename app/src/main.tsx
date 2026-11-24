@@ -5,6 +5,7 @@ import './theme/global.css.ts';
 import { type JSX, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { firebaseAuthPort } from './auth/firebase-auth.ts';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
@@ -19,8 +20,7 @@ const update = startUpdater();
 
 function startApp(): JSX.Element {
   try {
-    boot(import.meta.env);
-    return <App update={update} />;
+    return <App update={update} auth={firebaseAuthPort(boot(import.meta.env))} />;
   } catch (error) {
     console.error(error);
     return (

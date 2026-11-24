@@ -33,6 +33,7 @@
     "./store/learner": "./src/store/learner.ts",
     "./store/lesson": "./src/store/lesson.ts",
     "./store/paths": "./src/store/paths.ts",
+    "./store/platform-config": "./src/store/platform-config.ts",
     "./store/progress": "./src/store/progress.ts",
     "./store/report": "./src/store/report.ts",
     "./store/review-log": "./src/store/review-log.ts",

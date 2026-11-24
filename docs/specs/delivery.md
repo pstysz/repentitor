@@ -130,13 +130,12 @@ Workflow `deploy` runs on every push to `main`.
 1. Job `release-please` makes an App token with `actions/create-github-app-token` and runs release-please.
 2. Job `production` runs only when `release_created` is `true`.
    It checks out the merge commit, which carries the tag, and runs `npm ci` and the build.
-3. It authenticates as the production account and runs `firebase deploy --only firestore,hosting --non-interactive --project <project id>`.
+3. It authenticates as the production account and runs `firebase deploy --only firestore,functions,hosting --non-interactive --project <project id>`.
 4. It fetches `https://<project id>.web.app/version.json` and fails unless its content equals the new version.
    The default Hosting domain works before the operator connects `<APP_DOMAIN>`.
 
 - The Firebase CLI deploys in the order of the [Deploy order](../architecture.md#deploy-order).
   Its deploy phase creates the ruleset and deploys the indexes. Its release phase then releases the rules, the functions and Hosting.
-- The stage that ships the first function adds `functions` to `--only`.
 - A failure stops the deploy. Earlier steps stay live. Rules accept the previous `schemaVersion`, so the old client keeps working, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 - "Re-run failed jobs" repeats the deploy. Each step is idempotent.
 - A concurrency group `deploy` without cancel keeps one deploy at a time.

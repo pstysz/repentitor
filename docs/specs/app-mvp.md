@@ -75,11 +75,16 @@ The shell replaces the placeholder page of the [Delivery stage spec](delivery.md
 The operator sets up Auth once:
 
 1. Upgrade Firebase Authentication to Identity Platform in the Firebase console.
-2. Deploy `beforeUserCreated` with the first function deploy below. A missing switch keeps registration closed.
-3. Enable the Google provider, only after step 2. The `review` channel is public and uses production Auth, so an earlier provider would admit anyone.
-4. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-channel) and add `<APP_DOMAIN>`.
+2. Create the service account `functions-runtime` with no key. Grant it `roles/datastore.user` and `roles/logging.logWriter` on the project.
+3. Deploy `beforeUserCreated` with the first function deploy below. A missing switch keeps registration closed.
+   The deploy enables the Cloud Build API, which creates the default compute account with no roles, so this first build fails.
+   Grant the default compute account `roles/cloudbuild.builds.builder` and deploy again.
+4. Enable the Google provider, only after step 3. The `review` channel is public and uses production Auth, so an earlier provider would admit anyone.
+5. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-channel) and add `<APP_DOMAIN>`.
 
 The app signs in with `signInWithPopup` and the Google provider. The sign-in view shows the reCAPTCHA branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
+The sign-in view shows a fixed notice that registration is closed, under the lead and above the button.
+The [Public launch stage](../roadmap.md#stage-11-public-launch) removes it.
 
 `functions/src/auth/before-user-created.ts` holds `beforeUserCreated` from `firebase-functions/v2/identity`, in the region of [ADR 0002](../adr/0002-firestore-location.md#decision).
 
@@ -87,10 +92,13 @@ The app signs in with `signInWithPopup` and the Google provider. The sign-in vie
 - It admits a sign-up only when `switches.registration` is `open` and `serviceState` is `normal`.
 - A missing `serviceState` counts as `normal`. A missing document, a missing `switches.registration` or a failed read counts as closed.
 - A refused sign-up throws `HttpsError` with code `permission-denied` and the message `REGISTRATION_CLOSED`.
-- The client receives it wrapped as `auth/internal-error`. The app shows the catalog message for closed registration when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
+- The client receives it wrapped as `auth/internal-error`. The app shows the same catalog message as the fixed notice in the status region when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
 - `firebase deploy` registers the trigger with Identity Platform. No console step is needed.
 - Its timeout and instance limit are in [Project limits](../parameters.md#project-limits).
+- It runs as the runtime account `functions-runtime` of [ADR 0009](../adr/0009-google-doc-access.md#sync-access). Cloud Build builds it as the default compute account.
 - `packages/core/src/store/` gets the `platform/config` schema with `serviceState` and `switches.registration`. Both are function fields.
+- Vite bundles `functions/src` with core into `functions/lib/index.js`. The Firebase libraries stay external.
+- `tools/generate-functions-lock.mjs` writes `functions/package-lock.json` from the root lockfile, because the deploy uploads only `functions/`.
 
 `tools/registration.ts open|closed --project <id>` sets `switches.registration`.
 
