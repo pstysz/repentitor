@@ -119,14 +119,12 @@ C4Container
 ## Functions
 
 Every function is 2nd gen in the region of [ADR 0002](adr/0002-firestore-location.md#decision).
-Sync, the deferred first import and the Doc link function run as `doc-sync`, per [ADR 0009](adr/0009-google-doc-access.md#sync-access). Functions with no Doc access run as the runtime service account.
 The [source document](specs/data.md#fields-per-document) holds section hashes and no section text, so the load reads the Doc.
 Every function that calls the model imports the model client, the cost guard and the response check from the pipeline library of the [Lesson pipeline stage spec](specs/lesson-pipeline.md#layout). It reads the model key itself.
 No function calls another function to reach the model. A model function would have to proxy the Batch API of sync, and a server caller of a callable needs an App Check token.
 App Check guards every function a client calls from [Stage 9](roadmap.md#stage-9-platform) on.
 The service state rules by class are in [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state).
 Every server-side producer exits when `learners/{uid}` is absent, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion).
-The model key is the secret of [Cost guards](#cost-guards).
 The stage that builds a function sets its timeout and `maxInstances`. The values then go to [parameters.md](parameters.md).
 
 | Function | Trigger | Service account | Secrets | App Check | Service state | Limits | Stage |
@@ -281,7 +279,7 @@ The JSON export is in [Backups and export](adr/0011-privacy-and-data-rights.md#b
 
 The operator's model key is the only key. It lives in a secret store.
 Every model call passes the cost guard of [Cost recording](adr/0008-claude-api-cost-guards.md#cost-recording).
-While model features are off, exercises whose grading needs the model, such as `translate`, leave the session mix.
+While model features are off, exercises that need the model check, such as `translate`, leave the session mix.
 Every limit, budget, threshold, service state and model rule is in [ADR 0008](adr/0008-claude-api-cost-guards.md).
 
 ## Error reports

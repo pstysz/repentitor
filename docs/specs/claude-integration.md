@@ -20,6 +20,8 @@ Each section below that has repository files ships in one PR, in this order.
 6. Exit checks, after Golden tests, Doc link proof and Doc link fallback.
 
 - Hint and Check also follow #229, because their buttons sit in training. Level suggestion also follows #225, because its button sits in Profile.
+- Each of the six ships its row of Task classes with its schema.
+- The PR that adds a button also applies the app lines of Burst limit and Model calls to it. The Check PR takes `translate` cards into the session mix and out of it.
 - Explain, Word suggestion and New sentences split in two. The callable ships first. Its button follows the stage 6 view that hosts it: the hard entries view for Explain and New sentences, the own word form for Word suggestion.
 - Doc link fallback runs only when a case of Doc link proof fails. When every case passes, its issue closes as not planned.
 - Doc link proof holds operator steps and a docs change only.
@@ -39,7 +41,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The guard implements the cost guard port of the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port) in Firestore. One reserve or one settle is one transaction.
 - The PR adds to the `platform/config` schema of core the model prices and, per task class, the model, the effort and the `max_tokens` cap.
 - A `tools/` script writes these values. Operator step: run it in production.
-- Until [Measurements](#measurements), every interactive task class holds the [interactive call model](../parameters.md#models-and-versions), effort `medium` and a `max_tokens` cap of 8,000 tokens.
+- Until [Measurements](#measurements), every interactive task class holds the [interactive call model](../parameters.md#models-and-versions) and the [interim interactive effort and `max_tokens` cap](../parameters.md#project-limits).
 - The guard reads the day count, the month cost, the minute bucket and open reservations.
 - They sit in the `current` block of `usage/{uid}`.
 - The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
@@ -101,7 +103,7 @@ Each model call writes one structured log line, per [Observability](../architect
 | Task class | Callable | Feature | Input | Output | Writes |
 |---|---|---|---|---|---|
 | `hint` | `hint` | the Describe step of the [Hint ladder](core-logic.md#hint-ladder) | card type, prompt, answer | `hint` | none |
-| `check` | `check` | "ask Claude" and `translate` grading | card type, prompt, expected answer, accepted variants, the learner's answer, the local verdict | `verdict`: `correct`, `acceptable` or `wrong`, `explanation`, `corrected` | none |
+| `check` | `check` | "ask Claude" and the automatic check of `translate` cards | card type, prompt, expected answer, accepted variants, the learner's answer, the local verdict | `verdict`: `correct`, `acceptable` or `wrong`, `explanation`, `corrected` | none |
 | `explain` | `explain` | "Explain differently" and "Explain once more" | the entry, the previous explanation if any | `memo`, `compare`, 3 `examples` | the explanation of the entry |
 | `word` | `suggestWord` | own word suggestion | the native word and the filled fields | `en`, `example`, `note`, up to 3 `accept` | none |
 | `sentences` | `newSentences` | new sentences with hard entries | up to 8 hard entries | per entry: key, sentence with `___`, answer, accepted variants, native sentence, explanation | none |
@@ -132,6 +134,7 @@ Each model call writes one structured log line, per [Observability](../architect
 
 - The callable writes the explanation into the lesson under `explanations.items.{id}` or `explanations.exercises.{id}`, or into the word page under `explanations.{id}`, per [Word pages, hard flags and level](data.md#word-pages-hard-flags-and-level).
 - The write is a field-path update. It fails when the document does not exist.
+- It also sets `updatedAt` to the server time, so delta loading sees it, per [Delta loading](data.md#delta-loading).
 - "Explain once more" sends the previous explanation, so the prompt asks for another angle. The new explanation replaces it.
 - An explanation write is rare, so it stays outside the bounds of the [Budget arithmetic](data.md#budget-arithmetic).
 
@@ -244,13 +247,14 @@ Emulator tests with a stubbed model client prove the callables:
 - Each callable returns a schema-valid answer.
 - Each limit rejects a call with `resource-exhausted`, starts no model call and writes one `modelCallRejected` line: the day count, the month cost, the burst limit, the week-one cap and the learner share.
 - The burst limit returns a retry time.
-- `maintenance` and `hardStop` refuse every callable with `unavailable`.
+- `maintenance` and `hardStop` refuse each of the six model callables with `unavailable`.
 - A model outside the allowlist sends no request.
 - A failed model call settles its actual cost and releases the reservation.
 - A stale reservation is released by the next guard check.
 - `suggestLevel` writes `levelSuggestion` and leaves `level` unchanged. The rules reject a learner write of `levelSuggestion`.
-- `explain` writes one explanation by field path and fails on a missing document.
+- `explain` writes one explanation by field path, sets `updatedAt` and fails on a missing document.
 - The Doc link rejects link access, accepts a named editor and rejects a Doc linked to another account.
+- The Doc link fallback writes a pending link, and the script approves or rejects it.
 
 The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
 
@@ -261,7 +265,7 @@ Each [exit criterion](../roadmap.md#stage-7-claude-integration) has one check.
 | Criterion | Check |
 |---|---|
 | Golden tests per allowlisted model | `npm run check` runs the [Golden tests](#golden-tests) of the six task classes with a recording for each model of the allowlist. |
-| The Doc link proof or the fallback | The operator runs the [Doc link proof](#doc-link-proof) and ADR 0009 becomes Accepted. When a case fails, the fallback emulator test passes instead. |
+| The Doc link proof or the fallback | The operator runs the [Doc link proof](#doc-link-proof) and ADR 0009 becomes Accepted. When a case fails, the Doc link fallback emulator test of [Tests](#tests) passes instead. |
 | A schema-valid answer per feature | The emulator test of each callable returns an answer that its task class schema parses. |
 | The level suggestion never overwrites the level | The `suggestLevel` emulator test of [Tests](#tests) passes. |
 | A request over a limit is rejected and logged | The limit emulator tests of [Tests](#tests) pass for every limit. |
