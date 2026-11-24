@@ -1,0 +1,85 @@
+import { type Account, accountSchema } from '@repentitor/core/store/account';
+import { type Learner, learnerSchema } from '@repentitor/core/store/learner';
+import { accountPath, learnerPath } from '@repentitor/core/store/paths';
+import type { FirebaseApp } from 'firebase/app';
+import { type DocumentData, type DocumentSnapshot, deleteField, doc, getFirestore, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
+import type { ProfilePort, ProfileState } from './port.ts';
+
+type Snap = { exists: boolean; fromCache: boolean; data?: DocumentData } | undefined;
+
+export function profileState(account: Snap, learner: Snap): ProfileState {
+  if (account === undefined || learner === undefined) return { status: 'loading' };
+  if (!learner.exists) return { status: learner.fromCache ? 'loading' : 'absent' };
+  const { displayName, nativeLanguage, level, interests } = learner.data as Learner;
+  const uiLanguage: unknown = account.exists ? account.data?.uiLanguage : undefined;
+  return {
+    status: 'present',
+    data: { displayName, nativeLanguage, level, interests, ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}) },
+  };
+}
+
+function toSnap(snapshot: DocumentSnapshot): Snap {
+  const data = snapshot.data();
+  return { exists: snapshot.exists(), fromCache: snapshot.metadata.fromCache, ...(data === undefined ? {} : { data }) };
+}
+
+function checkedOnboarding(account: Account, learner: Learner): [Account, Learner] {
+  if ('consents' in account) throw new Error('consents are written by a function');
+  if ('levelSuggestion' in learner) throw new Error('levelSuggestion is written by a function');
+  return [accountSchema.parse(account), learnerSchema.parse(learner)];
+}
+
+export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
+  const db = getFirestore(app);
+  return {
+    watch: (uid, listener) => {
+      let account: Snap;
+      let learner: Snap;
+      let failed = false;
+      const fail = () => {
+        failed = true;
+        listener({ status: 'error' });
+      };
+      const emit = () => {
+        if (!failed) listener(profileState(account, learner));
+      };
+      const options = { includeMetadataChanges: true };
+      const stopAccount = onSnapshot(
+        doc(db, accountPath(uid)),
+        options,
+        (snapshot) => {
+          account = toSnap(snapshot);
+          emit();
+        },
+        fail,
+      );
+      const stopLearner = onSnapshot(
+        doc(db, learnerPath(uid)),
+        options,
+        (snapshot) => {
+          learner = toSnap(snapshot);
+          emit();
+        },
+        fail,
+      );
+      return () => {
+        stopAccount();
+        stopLearner();
+      };
+    },
+    onboard: async (uid, account, learner) => {
+      const [accountData, learnerData] = checkedOnboarding(account, learner);
+      const batch = writeBatch(db);
+      batch.set(doc(db, accountPath(uid)), accountData);
+      batch.set(doc(db, learnerPath(uid)), learnerData);
+      await batch.commit();
+    },
+    updateProfile: async (uid, fields) => {
+      if (Object.keys(fields).length === 0) return;
+      await updateDoc(doc(db, learnerPath(uid)), { ...fields });
+    },
+    setUiLanguage: async (uid, language) => {
+      await updateDoc(doc(db, accountPath(uid)), { uiLanguage: language === null ? deleteField() : language });
+    },
+  };
+}

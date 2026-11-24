@@ -1,0 +1,68 @@
+import { accountSchema } from '@repentitor/core/store/account';
+import { LANGUAGE_CODE } from '@repentitor/core/store/ids';
+import { learnerSchema } from '@repentitor/core/store/learner';
+import { expect, test } from 'vitest';
+import { presentProfile } from '../test-profile.ts';
+import { changedFields, cleanName, firstWord, newAccount, newLearner, parseInterests } from './fields.ts';
+import { defaultNativeLanguage, languageOptions, NATIVE_LANGUAGES } from './languages.ts';
+
+const BERLIN = 'Europe/Berlin';
+
+test('parseInterests splits, trims and drops empties and duplicates', () => {
+  expect(parseInterests(' travel, , travel ,music ')).toEqual(['travel', 'music']);
+  expect(parseInterests('')).toEqual([]);
+});
+
+test('firstWord returns the first word of a name', () => {
+  expect(firstWord('Ada Lovelace')).toBe('Ada');
+  expect(firstWord(null)).toBe('');
+  expect(firstWord('  ')).toBe('');
+});
+
+test('cleanName trims and maps an empty name to null', () => {
+  expect(cleanName('   ')).toBeNull();
+  expect(cleanName(' Ada ')).toBe('Ada');
+});
+
+test('newAccount leaves out uiLanguage when it equals the browser language', () => {
+  const account = newAccount('en', 'en', BERLIN);
+  expect('uiLanguage' in account).toBe(false);
+  expect(accountSchema.parse(account)).toEqual(account);
+  expect(newAccount('pl', 'en', BERLIN).uiLanguage).toBe('pl');
+});
+
+test('newAccount starts with reminders off and no push tokens', () => {
+  expect(newAccount('en', 'en', BERLIN)).toMatchObject({
+    timezone: BERLIN,
+    reminders: { on: false, time: '19:00', days: [1, 2, 3, 4, 5, 6, 7] },
+    pushTokens: [],
+  });
+});
+
+test('newLearner passes the learner schema with both counters at 0', () => {
+  const learner = newLearner(presentProfile);
+  expect(learnerSchema.parse(learner)).toEqual(learner);
+  expect(learner).toMatchObject({ openReports: 0, reportSeq: 0 });
+});
+
+test('changedFields lists only the changed fields', () => {
+  expect(changedFields(presentProfile, { ...presentProfile })).toEqual({});
+  expect(changedFields(presentProfile, { ...presentProfile, level: 'B2', interests: ['travel'] })).toEqual({ level: 'B2' });
+  expect(changedFields(presentProfile, { ...presentProfile, interests: ['music'] })).toEqual({ interests: ['music'] });
+});
+
+test('defaultNativeLanguage matches a browser tag against the list', () => {
+  expect(defaultNativeLanguage(['pl-PL'])).toBe('pl');
+  expect(defaultNativeLanguage(['pt-BR'])).toBe('pt-BR');
+  expect(defaultNativeLanguage(['zh-CN'])).toBeUndefined();
+});
+
+test('languageOptions holds every listed code and adds a current one outside the list', () => {
+  const codes = languageOptions('en', 'gsw').map((option) => option.code);
+  expect(codes).toContain('gsw');
+  for (const code of NATIVE_LANGUAGES) expect(codes).toContain(code);
+});
+
+test('every listed language code is a valid language code', () => {
+  for (const code of NATIVE_LANGUAGES) expect(code).toMatch(LANGUAGE_CODE);
+});

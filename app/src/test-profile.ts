@@ -1,0 +1,16 @@
+import { vi } from 'vitest';
+import type { ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
+
+export const presentProfile: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
+
+export function fakeProfile(state: ProfileState): ProfilePort {
+  return {
+    watch: vi.fn((_uid, listener) => {
+      listener(state);
+      return () => undefined;
+    }),
+    onboard: vi.fn(async () => undefined),
+    updateProfile: vi.fn(async () => undefined),
+    setUiLanguage: vi.fn(async () => undefined),
+  };
+}
