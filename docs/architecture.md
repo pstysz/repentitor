@@ -234,6 +234,8 @@ sequenceDiagram
     F->>DB: Release the lease
 ```
 
+The diagram shows "Refresh". The sync check schedule and the first import send the sections as one batch and collect the results in a later run, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
+
 ### One answered card
 
 ```mermaid
@@ -459,6 +461,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Superseded by 0014 | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 | [0013. Platform: Firebase on Blaze](adr/0013-platform-firebase-on-blaze.md) | Accepted | Hosting, Firestore, Auth with Identity Platform and Functions 2nd gen on the Blaze plan |
 | [0014. Repetition algorithm](adr/0014-repetition-algorithm.md) | Proposed | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
+| [0015. Batch API for unattended syncs](adr/0015-batch-api-for-unattended-syncs.md) | Proposed | the Batch API for the sync check schedule and the first import, single calls for "Refresh", one reservation per batch |
 
 ## Work plan
 

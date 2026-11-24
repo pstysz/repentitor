@@ -1,0 +1,83 @@
+# 0015. Batch API for unattended syncs
+
+## Status
+Proposed
+
+Date: 2026-11-24
+
+## Context
+[ADR 0005](0005-lesson-pipeline-code-and-claude-api.md#decision) sends one structured model request per changed section.
+[ADR 0008](0008-claude-api-cost-guards.md#cost-recording) reserves the maximum cost of each section before it runs and settles the actual cost after it.
+A sync starts on the 6-hour check, on a first import or on "Refresh". Nobody waits for the first two. The learner who presses "Refresh" waits for the result.
+Values are as of the `Date:` line, and current values are in [Prices](../parameters.md#prices), [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits) of the parameter table.
+
+Facts from the [Pipeline spike results](../specs/pipeline-spike.md#results), Sonnet 5.5 at effort `high`, 25 sections:
+- Single calls cost 2.99 USD. The same requests through the Batch API cost 1.45 USD.
+- The batch took 424 s and had no expired request. A batch request expires after 24 hours.
+- A typical learner costs about 1.11 USD a month at single-call prices, per the [ADR 0008 amendment of 2026-11-20](0008-claude-api-cost-guards.md#amendments).
+- About 0.12 USD of that is interactive calls on Haiku. 8 changed sections at about 0.06 USD would cost about 0.48 USD through the Batch API.
+
+The maximum cost of a section is about 0.35 USD at single-call prices and about 0.17 USD at Batch prices.
+
+## Options
+
+### Option 1: Single calls for every trigger
+- Cost: none beyond today's design.
+- Gain: one request path. Every result lands in minutes.
+- Loss: unattended syncs pay twice the price. The design capacity stays about 36 typical learners.
+
+### Option 2: The Batch API for every trigger
+- Cost: a submit and collect path, and a state in the app for a sync in progress.
+- Gain: the lowest cost, about 0.60 USD per typical learner and month.
+- Loss: "Refresh" waits minutes, up to 24 hours. A button with no quick result reads as broken.
+
+### Option 3: The Batch API for the schedule and the first import, single calls for "Refresh"
+- Cost: two request paths.
+- Gain: unattended syncs pay half. The learner who waits gets the result in minutes.
+- Loss: a learner who presses "Refresh" for every change pays the single-call price.
+
+### Option 4: The path by the number of changed sections
+- Cost: two paths and a threshold to maintain for one button.
+- Gain: a small "Refresh" lands in minutes, a large one is cheap.
+- Loss: the learner cannot tell why one "Refresh" takes minutes and another hours.
+
+### Reservation A: The whole batch before submit
+- Cost: the first import reserves about 3.46 USD and pays about 1.2 USD.
+- Gain: the invariants of ADR 0008 hold unchanged. No limit is passed.
+- Loss: the 5 USD first import pool covers 2 first imports a day, the same as at single-call prices.
+
+### Reservation B: Only the sections that fit
+- Cost: partial imports and their tests.
+- Gain: the pool processes more sections a day.
+- Loss: a learner sees an incomplete first import for hours.
+
+### Reservation C: A reservation below the maximum
+- Cost: a changed invariant of ADR 0008.
+- Gain: about twice the first imports a day from the same pool.
+- Loss: a long section passes the limit. Only the console spend limit stops it.
+
+## Decision
+Use option 3 with reservation A.
+The owner chose both on 2026-11-24, as recorded on [#254](https://github.com/pstysz/repentitor/issues/254).
+Option 3 halves the cost of the calls nobody waits for and keeps "Refresh" fast.
+Reservation A keeps every bound of ADR 0008.
+
+- Each section is still one request, so ADR 0005 holds.
+- A batch reserves the maximum cost of all its sections at the Batch prices in one step, before it is submitted.
+- The reservation settles when the batch is collected.
+- A batch reservation counts as stale only after the 24-hour expiry and a margin. That lifetime is in [Project limits](../parameters.md#project-limits).
+- A source with an open batch submits no second batch.
+- A sync batch of N sections counts N toward the daily model requests and nothing toward the burst limit. The owner chose this on 2026-11-24. The burst limit guards calls a learner starts, and a batch comes from the scheduler.
+- The [Lesson pipeline stage spec](../specs/lesson-pipeline.md#request-paths) holds the mechanism.
+
+## Consequences
+- Positive: unattended syncs and first imports pay about half.
+- Positive: the cost guard invariants of ADR 0008 are unchanged.
+- Negative: a scheduled sync lands minutes to hours after its check, not within the run.
+- Negative: the first import pool still covers 2 first imports a day.
+- Negative: a stale batch reservation blocks budget for up to its lifetime.
+- Follow-up: the [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) measures the Batch cost per section with the current prompt. An amendment records the design capacity, and this ADR becomes Accepted.
+
+## Sources
+- https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour expiry, result types)
+- https://platform.claude.com/docs/en/about-claude/pricing (Batch discount)

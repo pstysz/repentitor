@@ -56,3 +56,7 @@ The learner's interests set the topics of generated sentences.
 - Positive: unchanged sections cost no model call.
 - Negative: the "Pipeline spike" stage may force a change to the import design.
 - Follow-up: this record becomes Accepted after [the Pipeline spike stage](../roadmap.md#stage-2-pipeline-spike) meets its exit criteria.
+
+## Amendments
+
+- 2026-11-24: The sync check schedule and the first import send their requests through the Batch API, per [ADR 0015](0015-batch-api-for-unattended-syncs.md). Each changed section is still one request.

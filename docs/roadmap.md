@@ -257,6 +257,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The pipeline library and CLI, built from the spike, with structured outputs.
   - Profile-aware prompts as versioned files and the import cap.
   - A zod schema per model output. Golden tests on recorded responses.
+  - The Batch API path for the sync check schedule and the first import, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
 - Exit criteria: golden tests pass for each allowlisted model.
   The CLI imports a synthetic source end to end. Only changed sections reach the model.
   A golden test shows that the pipeline prompt drops personal content, per [ADR 0011](adr/0011-privacy-and-data-rights.md#people-named-in-the-notes).

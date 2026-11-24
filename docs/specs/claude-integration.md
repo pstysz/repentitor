@@ -33,8 +33,10 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 ## Sync cost
 
 - Sync recording per section follows [Cost recording](../adr/0008-claude-api-cost-guards.md#cost-recording) in ADR 0008.
-- Each section uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
-- A run killed at the function timeout leaves at most one open reservation, which goes stale.
+- A section sent as a single call uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
+- A batch uses the two transactions once for all its sections, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- A run of single calls killed at the function timeout leaves at most one open reservation, which goes stale.
+- An open batch holds one reservation until it is collected or its [lifetime](../parameters.md#project-limits) ends.
 
 ## Doc link
 

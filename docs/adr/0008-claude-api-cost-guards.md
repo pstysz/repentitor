@@ -259,3 +259,7 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - 2026-11-23: The [revised lesson prompt](../specs/pipeline-spike.md#prompt-version-2) was measured on the real notes. Its largest output is 17,264 tokens, thinking included.
   - The cap stays 32,000 tokens while the largest output is at most 24,000 tokens. That keeps at least 25% headroom.
   - A larger output needs a new decision, because the cap sets the reservation per section.
+- 2026-11-24: The sync check schedule and the first import go through the Batch API, per [ADR 0015](0015-batch-api-for-unattended-syncs.md).
+  - A batch reserves the maximum cost of all its sections at the Batch prices in one step, before it is submitted. Each section is still reserved before it runs, so the bounds of [Cost recording](#cost-recording-invariants-and-bounds) hold.
+  - The first import pool of 5 USD still covers 2 first imports a day, because a first import reserves about 3.46 USD.
+  - A sync batch of N sections counts N toward the daily model requests and nothing toward the [burst limit](#burst-limit).

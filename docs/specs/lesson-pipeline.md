@@ -1,0 +1,176 @@
+# Stage spec: Lesson pipeline
+
+Status: Draft. It holds the mechanisms of stage "Lesson pipeline" in [roadmap.md](../roadmap.md#stage-14-lesson-pipeline).
+
+[ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md), [ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md) hold the decisions, the invariants and the bounds.
+The roadmap holds the scope and the exit criteria.
+This file holds the mechanisms of the stage and the tests that prove them.
+Prices, limits and measured sizes are in [parameters.md](../parameters.md).
+
+## Layout
+
+| Path | Holds | Tracked | Lifetime |
+|---|---|---|---|
+| `packages/pipeline` | the library: the run steps, the request paths, the cost guard port and the response check | yes | kept. The sync function of [Stage 8](../roadmap.md#stage-8-automation) imports it |
+| `packages/pipeline/prompts/` | one versioned prompt file per task class | yes | kept |
+| `tools/pipeline/` | the CLI and its file state | yes | kept as an admin tool |
+| `seed/` | the synthetic sources and the golden responses | yes | kept |
+| `private/pipeline/` | the runs on the real notes, their ledger and report | no | until stage "Cutover" is done |
+
+- `packages/core` keeps the pure steps: `flattenDoc`, `splitSections`, the section hash, `lessonSchema` and the JSON schema conversion. It gains no network code.
+- The pipeline takes the model client, the failure classes, the cost arithmetic, the price reader, the ledger, the Batch submit and collect and the request builder from `tools/spike/`. [#187](https://github.com/pstysz/repentitor/issues/187) removes the spike CLI after that.
+- Tests and builds run on `seed/` data and stubbed clients. They need no key and no network.
+- Only the main session runs the CLI on real data and reads `private/`.
+
+## Run steps
+
+One run handles one source of one learner.
+
+1. Read the source. The CLI reads a `documents.get` JSON file. Reading the Doc as `doc-sync` stays with Stage 8.
+2. Flatten, split and hash each section with `packages/core`.
+3. Compare the hashes with the stored ones. Only new or changed sections continue. An empty section is skipped and counted.
+4. A source with no stored sections is a first import. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
+   The other sections are stored as not imported, by id. A later run skips a not imported section, even when its text changes.
+5. Build one request per section, as in [Requests](#requests).
+6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
+7. Check each response, as in [Response check](#response-check).
+8. A lesson that passes is written with the hash of the text it was built from. A failure is recorded with its class and the stored hash stays, so the next run tries the section again.
+9. A section that fails in 3 runs in a row is held. A held section is sent again only when its text changes. The run report lists held sections.
+
+- A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
+- A source seeded by the legacy import has every section stored as imported.
+- Loading not imported sections on demand is outside this stage.
+
+## Requests
+
+- The request order is the prompt, then the profile, then the date, the section text and the previous JSON. A cache breakpoint sits after the profile.
+- The profile holds only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
+- A changed section sends its stored lesson as the previous JSON. A new section sends none.
+- Code sets `id`, `kind`, `number`, `title` and `order` from the split, as the spike did.
+- Every request uses adaptive thinking, an explicit `effort`, `output_config.format` with the lesson JSON schema and the [lesson pipeline `max_tokens`](../parameters.md#project-limits).
+- The model is the pipeline model of [Models](../adr/0008-claude-api-cost-guards.md#models). A model outside the allowlist is rejected before any request.
+- The effort is the [lesson pipeline effort](../parameters.md#project-limits).
+- No request sets server-side `fallbacks`.
+
+## Request paths
+
+| Run | Path |
+|---|---|
+| a first import, whatever its trigger | Batch |
+| the sync check schedule | Batch |
+| "Refresh" | single calls |
+
+- The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored sections, never set by a flag.
+- "Refresh" on a source with an open batch collects the batch if it has ended. It sends single calls only for changed sections outside the batch. Sections in the batch wait for it.
+
+### Single calls
+
+- One streamed Messages call per section, one after another.
+- Each call is reserved and settled alone, as in [Cost guard port](#cost-guard-port).
+
+### Batch
+
+- Submit counts the prompt tokens of each request, reserves the whole batch in one step and creates one Message Batch.
+- The custom id of a request is the section id. It matches the custom id pattern of the API.
+- The run stores the open batch with the source: the batch id, the submit time and the id and hash of each section.
+- A run that finds an open batch collects it and submits nothing new. A batch that has not ended leaves the open batch in place, and the next run tries again. The CLI `--wait` flag polls every 60 s instead.
+- Collect reads every result. A `succeeded` result goes to the response check. An `errored`, `expired` or `canceled` result costs nothing and keeps the section changed.
+- Collect settles all results in one step, then removes the open batch.
+- A create call that the API rejects with a 4xx error releases the reservation and records the error.
+- Any other failed create call, such as a timeout or a 5xx error, may still have created a batch. The run keeps the reservation and stores a pending batch with the submit time and no batch id.
+- A source with a pending batch submits nothing. The CLI prints the recovery: list the batches, then collect by id or release. A pending batch older than the [Batch reservation lifetime](../parameters.md#project-limits) is dropped with its reservation.
+- Batch results stay available for 29 days after the batch is created, so a late collect still reads them.
+
+## Cost guard port
+
+- The pipeline calls a port with two operations: reserve a list of entries, and settle a list of actual costs.
+- A reserve call names the learner and the budget: the first import pool or the learner's sync.
+- An entry holds the request id, the model, a Batch flag and the maximum cost.
+- A sync batch of N sections counts N toward the daily model requests and nothing toward the burst limit. A single call counts as an interactive call does. A first import counts toward neither, per [Registration and imports](../adr/0008-claude-api-cost-guards.md#registration-and-imports).
+- The maximum cost is the counted prompt tokens plus `max_tokens`, at the model's prices. A Batch entry takes the Batch prices.
+- A refused reservation starts nothing. The CLI prints the remaining budget and exits with code 2.
+- The CLI implements the port with a file ledger and a `--ceiling` in USD, as the spike did.
+- [Stage 7](../roadmap.md#stage-7-claude-integration) implements the port in Firestore, per the [cost guard](claude-integration.md#cost-guard). One reserve or one settle is one transaction.
+- A Batch reservation counts as stale after the [Batch reservation lifetime](../parameters.md#project-limits). A single call follows the call timeout of the cost guard.
+- A settle that finds its reservation already released records the actual cost as new spend. The lessons are written as usual.
+
+## Response check
+
+The pipeline reads `stop_reason` before it parses any content, with the failure classes of the [Pipeline spike](pipeline-spike.md#failure-classes).
+
+1. `lessonSchema` parses the raw response.
+2. A raw failure is cleaned and parsed again, as in [JSON schema](pipeline-spike.md#json-schema). The run report counts cleaned responses apart.
+3. The code fields replace the model's values. The report counts the differences.
+4. The id rule of [#265](https://github.com/pstysz/repentitor/issues/265) runs on a changed section. It is a pure function in `packages/core`, so the changed-section path waits for that issue.
+
+## Prompts
+
+- A prompt file has `version` front matter. Any change of its text raises the version.
+- The lesson prompt starts as version 3 of `tools/spike/lesson-prompt.md`.
+- Each lesson records the prompt version that produced it, per [Prompt versions](../architecture.md#prompt-versions).
+- Every version keeps the rules of [People named in the notes](../adr/0011-privacy-and-data-rights.md#people-named-in-the-notes) and the [Prompt rules](../adr/0005-lesson-pipeline-code-and-claude-api.md#prompt-rules).
+
+## Output schemas
+
+- Each task class of the pipeline has one zod schema for its model output and its JSON schema conversion.
+- The lesson uses `lessonSchema` and the conversion in `packages/core`.
+- A unit test per schema asserts no rejected keyword, 0 optional properties and at most 16 union types, as for the lesson today.
+
+## Golden tests
+
+- A golden response is a raw API response recorded once per allowlisted model on the synthetic sources in `seed/`.
+- A golden test replays each response through the response check and compares the result with an expected file.
+- A model whose response fails is recorded with its expected failure class.
+- A second synthetic source holds a section with an invented private story and an invented third person.
+  Its golden test asserts that the person's name appears only in `context` and that the story appears nowhere.
+- A golden test fails when the prompt version of its recording differs from the prompt file.
+- The CLI `record` command records the golden responses. The owner approves its spend and its ceiling.
+
+## Measurements
+
+The main session runs these on the real notes. Each run has a ceiling that the owner approves first.
+
+| Run | Path | Gives |
+|---|---|---|
+| Batch, all sections, Sonnet `high`, prompt version 3 | Batch | the cost per section of lesson and homework, the largest output, the run time and expired requests |
+| First import shape | Batch | the cost of a first import at the first import size |
+
+- The results replace the rows "Model cost of a lesson section" and "Typical learner, model cost" of [Measured sizes](../parameters.md#measured-sizes).
+- An amendment of ADR 0015 records the design capacity from them.
+- The largest output is checked against the 24,000-token threshold of the [ADR 0008 amendment of 2026-11-23](../adr/0008-claude-api-cost-guards.md#amendments).
+
+## Handoffs
+
+- Stage 7 implements the cost guard port in Firestore.
+- Stage 8 stores the open batch in `sources/{sourceId}`, next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open batch outlives it, so a crashed run never submits a section twice.
+- [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path.
+
+## Tests
+
+Unit tests prove the mechanisms of the stage:
+- Only new or changed sections reach a request. An unchanged source sends nothing.
+- A first import takes the sections with the highest `order`, up to the first import size.
+- Each run takes its path from the [Request paths](#request-paths) table. A first import takes the Batch path on either trigger.
+- A batch reserves all its entries in one reserve call, at the Batch prices. A refused reservation creates no batch.
+- A run with an open batch submits nothing and collects it.
+- A batch that has not ended keeps the open batch.
+- An `errored`, `expired` or `canceled` result settles at 0 and keeps the section changed.
+- A 4xx create error releases the reservation. Any other create error keeps it and stores a pending batch.
+- A pending batch older than the lifetime is dropped with its reservation.
+- A later run skips a not imported section.
+- A section that fails in 3 runs in a row is held until its text changes.
+- "Refresh" on a source with an open batch sends single calls only for sections outside it.
+- A settle after the reservation was released records the actual cost.
+- A sync batch of N sections counts N daily requests and no burst requests.
+- A section edited during its batch is written with the hash it was built from.
+- A model outside the allowlist sends no request.
+- The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
+
+The real-data runs of [Measurements](#measurements) are evidence for the stage close, not CI tests.
+
+## Sources
+
+- https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour expiry, result types, custom id pattern, no `fallbacks`)
+- https://platform.claude.com/docs/en/about-claude/pricing (Batch discount)
+- https://platform.claude.com/docs/en/build-with-claude/prompt-caching (best-effort cache hits in batches)
+- https://platform.claude.com/docs/en/build-with-claude/token-counting (prompt token count before a request)
