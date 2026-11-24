@@ -2,9 +2,30 @@
 
 Status: Draft. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../roadmap.md#stage-7-claude-integration).
 
-[ADR 0008](../adr/0008-claude-api-cost-guards.md) and [ADR 0009](../adr/0009-google-doc-access.md) hold the decisions, the invariants and the bounds.
-This file holds the mechanisms behind them.
+[ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0009](../adr/0009-google-doc-access.md) and [ADR 0011](../adr/0011-privacy-and-data-rights.md) hold the decisions, the invariants and the bounds.
+The roadmap holds the scope and the exit criteria.
+This file holds the mechanisms of the stage and the tests that prove them.
+Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 Vendor facts without a source here come from the sources of those ADRs.
+
+## Order of work
+
+Each section below that has repository files ships in one PR, in this order.
+
+1. Cost guard, after #288. Its PR also holds Burst limit. Doc link, then Doc link proof, then Doc link fallback. Cost guard and the Doc link chain have no order between them.
+2. Model calls, after Cost guard and #290.
+3. Hint, Check, Explain, Word suggestion, New sentences and Level suggestion. These six have no order between them.
+4. Measurements, after the six callables and #291. #255 is the Measurements issue.
+5. Golden tests, after Measurements and #293.
+6. Exit checks, after Golden tests, Doc link proof and Doc link fallback.
+
+- Hint and Check also follow #229, because their buttons sit in training. Level suggestion also follows #225, because its button sits in Profile.
+- Explain, Word suggestion and New sentences split in two. The callable ships first. Its button follows the stage 6 view that hosts it: the hard entries view for Explain and New sentences, the own word form for Word suggestion.
+- Doc link fallback runs only when a case of Doc link proof fails. When every case passes, its issue closes as not planned.
+- Doc link proof holds operator steps and a docs change only.
+- Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
+- Sync cost and Handoffs hold no work of this stage. Stage 14 and Stage 8 build the sync recording.
+- The main session runs Measurements and the golden recording on the real API. Each run has a ceiling that the owner approves first.
 
 ## Cost guard
 
@@ -15,12 +36,19 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 2. The model call runs.
 3. A second transaction replaces the reservation with the actual cost.
 
+- The guard implements the cost guard port of the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port) in Firestore. One reserve or one settle is one transaction.
+- The PR adds to the `platform/config` schema of core the model prices and, per task class, the model, the effort and the `max_tokens` cap.
+- A `tools/` script writes these values. Operator step: run it in production.
+- Until [Measurements](#measurements), every interactive task class holds the [interactive call model](../parameters.md#models-and-versions), effort `medium` and a `max_tokens` cap of 8,000 tokens.
 - The guard reads the day count, the month cost, the minute bucket and open reservations.
 - They sit in the `current` block of `usage/{uid}`.
 - The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
 - The actual cost is the token usage of the response times the same prices.
 - Each transaction reads and writes `usage/{uid}` and `platform/usage`.
 - The [Data stage spec](data.md#budget-arithmetic) counts their reads and writes.
+- The first transaction of an account creates `usage/{uid}`. It reads the account creation time from Firebase Auth once and stores the end of week one.
+- The week-one cap counts the cost of interactive calls until that time.
+- Over a limit, the function returns `resource-exhausted` with the name of the limit. No model call starts.
 - A reservation not settled within the call timeout counts as stale.
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
@@ -30,6 +58,123 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 
 - Over the burst limit, the function returns `resource-exhausted` with a retry time.
 - The app waits until that time.
+
+## Model calls
+
+- Each interactive feature is one callable function and one task class of [Models](../adr/0008-claude-api-cost-guards.md#models).
+- Callables live in `functions/src/model/`. Prompts live in `packages/pipeline/prompts/`, one versioned file per task class, as in [Prompts](lesson-pipeline.md#prompts).
+- Every function that calls the model imports the model client, the cost guard and the response check from `packages/pipeline`, per [Functions](../architecture.md#functions).
+- The runtime and `doc-sync` service accounts may read the model key in Secret Manager. Operator step: grant both the secret accessor role on that one secret.
+
+A call runs these steps:
+
+1. Firebase Auth must hold the caller. App Check follows [Functions](../architecture.md#functions).
+2. In `maintenance` or `hardStop` the callable returns `unavailable`, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
+3. A zod schema checks the input. Each text field has a maximum length. The client never sends a model id or prompt text.
+4. The model, the effort and the `max_tokens` cap come from `platform/config` per task class. A model outside the allowlist is rejected before the guard.
+5. The guard reserves, as in [Cost guard](#cost-guard).
+6. One Messages call runs with adaptive thinking, the effort, `output_config.format` with the task class schema and the task class `max_tokens`. No call sets `fallbacks`.
+7. The response check reads `stop_reason` first and parses with the task class schema, as in [Response check](lesson-pipeline.md#response-check).
+8. The guard settles. A failed call settles its actual cost too.
+9. The callable writes one log line and returns the parsed answer, or `internal` with the failure class.
+
+- The client sends the card or entry fields it shows and the profile fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model). The callable reads no lesson or profile document, except Level suggestion.
+- A learner who sends other text reaches only their own answers, within their limits and the schema.
+- The app hides model buttons offline and says why, per [Offline](../architecture.md#offline).
+- After `resource-exhausted` without a retry time, the app turns model features off for the session. `translate` cards then leave the session mix.
+- The PR of this section sets the timeout and `maxInstances` of the callables and adds them to [parameters.md](../parameters.md).
+
+### Call logs
+
+Each model call writes one structured log line, per [Observability](../architecture.md#observability).
+
+| Event | Fields |
+|---|---|
+| `modelCall` | uid, task class, model, effort, prompt version, input, output, thinking, cache write and cache read tokens, duration in ms, cost in USD, result `ok` or the failure class |
+| `modelCallRejected` | uid, task class, the limit or the service state that refused it |
+
+- A line carries ids only. It never holds prompt text, answers, names or profile values, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
+- Alerts on these lines are Stage 8 work.
+
+## Task classes
+
+| Task class | Callable | Feature | Input | Output | Writes |
+|---|---|---|---|---|---|
+| `hint` | `hint` | the Describe step of the [Hint ladder](core-logic.md#hint-ladder) | card type, prompt, answer | `hint` | none |
+| `check` | `check` | "ask Claude" and `translate` grading | card type, prompt, expected answer, accepted variants, the learner's answer, the local verdict | `verdict`: `correct`, `acceptable` or `wrong`, `explanation`, `corrected` | none |
+| `explain` | `explain` | "Explain differently" and "Explain once more" | the entry, the previous explanation if any | `memo`, `compare`, 3 `examples` | the explanation of the entry |
+| `word` | `suggestWord` | own word suggestion | the native word and the filled fields | `en`, `example`, `note`, up to 3 `accept` | none |
+| `sentences` | `newSentences` | new sentences with hard entries | up to 8 hard entries | per entry: key, sentence with `___`, answer, accepted variants, native sentence, explanation | none |
+| `level` | `suggestLevel` | the level suggestion | none | `level` of the CEFR scale, `reason` | `levelSuggestion` |
+
+- Explanations, notes and reasons are in the learner's native language.
+- Each task class has one zod schema and its JSON schema conversion, as in [Output schemas](lesson-pipeline.md#output-schemas).
+- The schema parse checks the counts that structured outputs cannot, such as 3 examples and up to 3 accepted variants.
+- The legacy prompts in `legacy/index.html` are a reference for each prompt. They are not copied.
+
+### Hint
+
+- After the last letter step, the ladder offers Describe on typed cards.
+- Code masks the answer words of 4 or more letters in the hint before the app shows it.
+- The app keeps the hint per card for the session. A second Describe on the card makes no call.
+- The app adds 1 to the `hints.l2` counter of [Telemetry counters](app-mvp.md#telemetry-counters) per hint shown.
+
+### Check
+
+- "Ask Claude" shows on a typed card with a `wrong` or `alt` verdict, as in the [Parity table](../legacy-app.md#parity).
+- A `translate` card calls `check` by itself when the local verdict is not `correct`.
+- The model verdict never rates the answer. The local verdict rates it.
+- The override "count my answer" shows when the local verdict is `wrong` and the model verdict is not `wrong`. It calls `overrideAnswer`, per [Scheduler](core-logic.md#scheduler).
+- `translate` cards join the session mix while model features are on, per [Cost guards](../architecture.md#cost-guards).
+- The app adds 1 to the `ask` counter per call.
+
+### Explain
+
+- The callable writes the explanation into the lesson under `explanations.items.{id}` or `explanations.exercises.{id}`, or into the word page under `explanations.{id}`, per [Word pages, hard flags and level](data.md#word-pages-hard-flags-and-level).
+- The write is a field-path update. It fails when the document does not exist.
+- "Explain once more" sends the previous explanation, so the prompt asks for another angle. The new explanation replaces it.
+- An explanation write is rare, so it stays outside the bounds of the [Budget arithmetic](data.md#budget-arithmetic).
+
+### Word suggestion
+
+- The own word form calls `suggestWord` with the native word.
+- The app fills only empty fields. The learner saves the word as a learner write.
+
+### New sentences
+
+- The hard entries view sends up to 8 hard entries, the most recently marked first.
+- Code drops an item without `___` or without an answer.
+- The app keeps the generated cards for the session. They are never stored.
+- A generated card shows a label and no report flag. It reviews only the entry it came from, per [Scheduler](core-logic.md#scheduler).
+
+### Level suggestion
+
+- A "Suggest my level" button in Profile calls `suggestLevel`.
+- The callable reads the [level suggestion input](../parameters.md#project-limits) of the learner's lessons, with their homework.
+- It writes `levelSuggestion` as `{level, reason, at}` in `learners/{uid}`. It never writes `level`.
+- Profile shows the suggestion with a button that sets it as the level. That button is a learner write of `level`.
+- The run after a first import is Stage 8 work, per [Handoffs](#handoffs).
+
+## Measurements
+
+The main session runs these on synthetic cases in `seed/`. Each run has a ceiling that the owner approves first.
+
+- The PR adds a `measure` command to the CLI in `tools/pipeline/`. It takes the judge of `tools/spike/`, from the git history once #187 has removed it.
+
+- Each task class has a set of cases. The cases cover each card type the task class takes.
+- Every case runs on Claude Haiku 5.5 and Claude Sonnet 5.5, at effort `low` and `medium`.
+- The judge of the [Pipeline spike](pipeline-spike.md#quality) scores each output with a rubric per task class. Native language explanations are one criterion.
+- A task class takes the cheapest model and effort with no schema failure and a mean score of at least 4 per criterion.
+- The `max_tokens` cap of a task class is twice its largest output, thinking included, rounded up to 1,000 tokens.
+- The results go to [parameters.md](../parameters.md): the model, the effort and the `max_tokens` cap per task class, and the cost of an interactive call. The `tools/` script of [Cost guard](#cost-guard) writes them to `platform/config`.
+- A task class whose model is not Haiku needs an amendment of [ADR 0008](../adr/0008-claude-api-cost-guards.md#amendments) with the new typical learner cost.
+
+## Golden tests
+
+- Golden responses are recorded per task class on the synthetic cases, once per allowlisted model, as in [Golden tests](lesson-pipeline.md#golden-tests).
+- A golden test replays each response through the response check of its task class and compares the result with an expected file.
+- A golden test fails when the prompt version of its recording differs from the prompt file.
+- The owner approves the spend and the ceiling of the recording.
 
 ## Sync cost
 
@@ -53,6 +198,24 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 - An existing `docLinks` entry for another account rejects the link.
 - The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
+- In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
+- Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
+
+## Doc link proof
+
+The operator runs the proof on the review site with real Google accounts.
+It verifies the two items of the [ADR 0009 follow-up](../adr/0009-google-doc-access.md#consequences).
+
+| Case | Expected |
+|---|---|
+| A Doc that names the operator's Google account as an editor | the link passes |
+| A Doc shared with the operator by link only | the link fails |
+| A Doc whose editors cannot share, before and after the share with `doc-sync` | the `writersCanShare` message, then the link passes |
+| The operator's own notes Doc, shared by the tutor with the operator's email | the link passes |
+
+- A second Google account of the operator owns the first three Docs.
+- All cases pass: ADR 0009 becomes Accepted, with the date and the result per case.
+- A case fails: the result goes into ADR 0009, and Doc link fallback runs.
 
 ## Doc link fallback
 
@@ -61,3 +224,50 @@ The fallback of ADR 0009 applies when the Doc link proof shows that the check ca
 - The function writes a pending link, and the admin approves or rejects it.
 - Until the admin panel exists in stage "Platform", the admin uses a `tools/` script for this.
 - The script authenticates with `gcloud auth application-default login`.
+
+## Handoffs
+
+- Stage 8 runs the level suggestion after a first import, from the sync function. It imports the code and does not call the callable.
+- Stage 8 builds the alerts on the [Call logs](#call-logs) lines.
+- Stage 9 lets the admin change the model per task class, per [Models](../adr/0008-claude-api-cost-guards.md#models).
+
+## Tests
+
+Unit tests prove the mechanisms of the stage:
+- Each task class schema passes the JSON schema checks of [Output schemas](lesson-pipeline.md#output-schemas).
+- The hint mask hides every answer word of 4 or more letters.
+- New sentences drops an item without `___` or without an answer.
+- A model verdict never changes the rating. The override shows only for a local `wrong` and a model verdict that is not `wrong`.
+- A log line holds no field outside its row of [Call logs](#call-logs).
+
+Emulator tests with a stubbed model client prove the callables:
+- Each callable returns a schema-valid answer.
+- Each limit rejects a call with `resource-exhausted`, starts no model call and writes one `modelCallRejected` line: the day count, the month cost, the burst limit, the week-one cap and the learner share.
+- The burst limit returns a retry time.
+- `maintenance` and `hardStop` refuse every callable with `unavailable`.
+- A model outside the allowlist sends no request.
+- A failed model call settles its actual cost and releases the reservation.
+- A stale reservation is released by the next guard check.
+- `suggestLevel` writes `levelSuggestion` and leaves `level` unchanged. The rules reject a learner write of `levelSuggestion`.
+- `explain` writes one explanation by field path and fails on a missing document.
+- The Doc link rejects link access, accepts a named editor and rejects a Doc linked to another account.
+
+The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
+
+## Exit checks
+
+Each [exit criterion](../roadmap.md#stage-7-claude-integration) has one check.
+
+| Criterion | Check |
+|---|---|
+| Golden tests per allowlisted model | `npm run check` runs the [Golden tests](#golden-tests) of the six task classes with a recording for each model of the allowlist. |
+| The Doc link proof or the fallback | The operator runs the [Doc link proof](#doc-link-proof) and ADR 0009 becomes Accepted. When a case fails, the fallback emulator test passes instead. |
+| A schema-valid answer per feature | The emulator test of each callable returns an answer that its task class schema parses. |
+| The level suggestion never overwrites the level | The `suggestLevel` emulator test of [Tests](#tests) passes. |
+| A request over a limit is rejected and logged | The limit emulator tests of [Tests](#tests) pass for every limit. |
+
+## Sources
+
+- https://platform.claude.com/docs/en/build-with-claude/effort (effort levels and per-model defaults)
+- https://platform.claude.com/docs/en/build-with-claude/structured-outputs (`output_config.format`)
+- https://developers.google.com/workspace/drive/picker/guides/overview (Picker API key and OAuth client)

@@ -140,6 +140,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   The level suggestion never overwrites the learner's level.
   A request over a limit is rejected and logged.
 - Dependencies: the "Lesson pipeline" and "App MVP" stages.
+  The buttons of three features also wait for the hard entries view and the own word form of the "App complete" stage, per the [Claude integration stage spec](specs/claude-integration.md#order-of-work).
 
 ## Stage 8: Automation
 
