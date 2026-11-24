@@ -29,7 +29,8 @@ The operator creates the bucket before the first function deploys, per step 1 of
 - `app` builds with Vite into `app/dist`. `npm run build -w app` runs the build.
 - The shell is one page that shows the version from the root `package.json`.
 - The build writes `app/dist/version.json`, which holds that version.
-- `firebase.json` gets a `hosting` block with `public` set to `app/dist`.
+- `firebase.json` gets a `hosting` list with the targets `app` and `review`. Each sets `public` to `app/dist`.
+- The Hosting emulator serves each entry. `app` gets the configured port.
 - The "App MVP" stage replaces the page and keeps the build command, the folder and `version.json`.
 
 ## Workload Identity Federation
@@ -67,6 +68,7 @@ The Firebase terms can be accepted only in the console.
 | `GCP_DEPLOY_SA` | Production service account email |
 | `GCP_PROJECT_ID` | Project id |
 | `FIREBASE_WEB_CONFIG` | Firebase web app config JSON that the app build reads |
+| `REVIEW_SITE_ID` | Hosting site id of the review site |
 
 ## PR previews
 
@@ -75,7 +77,8 @@ Two workflows keep PR code away from the token.
 1. Workflow `preview-build` runs on `pull_request`. It has `contents: read` only.
    It runs `npm ci` and the build, and uploads `app/dist` as an artifact.
 2. Workflow `preview` runs on `workflow_run` after `preview-build` succeeds. GitHub runs it from `main`.
-   It downloads the artifact into `app/dist` and runs `firebase hosting:channel:deploy pr-<n> --expires <days> --no-authorized-domains --project <project id>`.
+   It downloads the artifact into `app/dist` and maps target `app` to the default site, per [Review site](#review-site).
+   It runs `firebase hosting:channel:deploy pr-<n> --only app --expires <days> --no-authorized-domains --project <project id>`.
 3. It posts the channel URL as one PR comment and updates that comment on later runs.
 
 - `<n>` comes from the `workflow_run` event payload, never from the artifact.
@@ -86,16 +89,22 @@ Two workflows keep PR code away from the token.
 - `--no-authorized-domains` keeps the list of sign-in domains unchanged, so the preview account needs no Auth role.
   Sign-in fails on a `pr-<n>` channel.
 
-### Review channel
+### Review site
 
-The `review` channel is the one preview where sign-in works.
+The review site is the one preview where sign-in works.
 
-- `preview` also deploys each build to channel `review` with the review channel expiry of [Project limits](../parameters.md#project-limits) and `--no-authorized-domains`.
-- Without that flag the CLI would remove expired channel domains from the sign-in list.
-- A run skips `review` when its actor is `dependabot[bot]` or its branch starts with `dependabot/`, because a new library would run where the admin account signs in.
+- The operator creates the site once with `firebase hosting:sites:create <site id>` and sets `REVIEW_SITE_ID`.
+- `firebase.json` lists the Hosting targets `app` and `review`.
+- The committed `.firebaserc` maps them only for `demo-repentitor`. The real site ids never enter git.
+- CI maps each target with `firebase target:apply hosting <target> <site id> --project <project id>` before a deploy. A deploy of an unmapped target fails.
+- `preview` also deploys each build to the review site in job `review`.
+  A guard first fails the job when `REVIEW_SITE_ID` is empty or equals the project id.
+  The job then runs `firebase deploy --only hosting:review --non-interactive --project <project id>`.
+- The live channel of a site does not expire, so the domain stays fixed.
+- The operator adds the domain of the review site to the Auth authorized domains once, in the Firebase console.
+- A run skips the review site when its actor is `dependabot[bot]` or its branch starts with `dependabot/`, because a new library would run where the admin account signs in.
 - The branch test covers a re-run by the owner, whose actor is the owner.
 - The newest build wins. A concurrency group `review` keeps one deploy at a time.
-- The operator adds the `review` domain to the Auth authorized domains once, in the Firebase console.
 - The owner signs in there with the operator's account, which holds the `admin` claim.
   That session reads and writes production data under the production rules.
 - A defect in the PR can damage the operator's own data.
@@ -130,7 +139,8 @@ Workflow `deploy` runs on every push to `main`.
 1. Job `release-please` makes an App token with `actions/create-github-app-token` and runs release-please.
 2. Job `production` runs only when `release_created` is `true`.
    It checks out the merge commit, which carries the tag, and runs `npm ci` and the build.
-3. It authenticates as the production account and runs `firebase deploy --only firestore,functions,hosting --non-interactive --project <project id>`.
+3. It authenticates as the production account and maps target `app` to the default site.
+   It runs `firebase deploy --only firestore,functions,hosting:app --non-interactive --project <project id>`.
 4. It fetches `https://<project id>.web.app/version.json` and fails unless its content equals the new version.
    The default Hosting domain works before the operator connects `<APP_DOMAIN>`.
 
@@ -172,10 +182,10 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 |---|---|---|
 | The Firebase CLI accepts impersonated federated credentials | The first `preview` run | An owner question |
 | A `workflow_run` token carries `refs/heads/main` | The first `preview` run | The condition tests `assertion.event_name` and `assertion.job_workflow_ref` |
-| A recreated `review` channel keeps its domain | Delete and redeploy `review` before the operator adds the domain | A second Hosting site whose live channel serves review builds |
 | A redeploy with `--expires` resets the expiry | `firebase hosting:channel:list` before and after | An owner question |
 | The App permissions cover release-please | The first `release-please` run | Add the permission that the error names |
 | release-please commits pass `tools/check-pr-commits.mjs` | The first release PR | An owner question |
+| `ci-preview` releases the live channel of the review site | The first `preview` run after the merge | Add the role that the error names |
 
 ## Sources
 
@@ -183,6 +193,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://docs.cloud.google.com/iam/docs/federated-identity-supported-services (Cloud Run needs impersonation)
 - https://firebase.google.com/docs/projects/iam/permissions (no custom roles for Hosting)
 - https://firebase.google.com/docs/hosting/manage-hosting-resources (channel expiry, channel delete)
+- https://firebase.google.com/docs/hosting/multisites (targets, `target:apply`)
 - https://firebase.google.com/docs/hosting/custom-domain (TXT and A records, certificate time)
 - https://docs.cloud.google.com/logging/docs/regionalized-logs (regional bucket, `_Default` sink update)
 - https://docs.cloud.google.com/logging/docs/default-settings (default location needs an organization or folder)
@@ -194,3 +205,4 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/release-please-manifest.ts (keeps the indent of the old content. `{}` has none, so the updated manifest has no spaces)
 - `node_modules/firebase-tools/lib/commands/hosting-channel-deploy.js` of version 15.36.0, read on 2026-11-18 (`--expires` at most 30 days, default 7 days, `--no-authorized-domains`)
 - `node_modules/firebase-tools/lib/deploy/index.js` and `lib/deploy/firestore/` of version 15.36.0, read on 2026-11-18 (target order firestore, functions, hosting, ruleset and indexes in the deploy phase, rules release in the release phase)
+- `node_modules/firebase-tools/lib/hosting/config.js`, `lib/commands/hosting-channel-deploy.js` and `lib/serve/hosting.js` of version 15.36.0, read on 2026-11-24 (one config without `site` or `target` falls back to the default site, an unmapped target throws, `--only <t>` becomes `hosting:<t>`, the emulator serves each config and gives the first one the configured port)

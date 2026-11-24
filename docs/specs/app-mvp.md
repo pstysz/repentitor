@@ -79,8 +79,8 @@ The operator sets up Auth once:
 3. Deploy `beforeUserCreated` with the first function deploy below. A missing switch keeps registration closed.
    The deploy enables the Cloud Build API, which creates the default compute account with no roles, so this first build fails.
    Grant the default compute account `roles/cloudbuild.builds.builder` and deploy again.
-4. Enable the Google provider, only after step 3. The `review` channel is public and uses production Auth, so an earlier provider would admit anyone.
-5. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-channel) and add `<APP_DOMAIN>`.
+4. Enable the Google provider, only after step 3. The review site is public and uses production Auth, so an earlier provider would admit anyone.
+5. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-site) and add `<APP_DOMAIN>`.
 
 The app signs in with `signInWithPopup` and the Google provider. The sign-in view shows the reCAPTCHA branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
 The sign-in view shows a fixed notice that registration is closed, under the lead and above the button.
@@ -267,8 +267,8 @@ App Check runs in monitor mode, per the [ADR 0010 follow-up](../adr/0010-app-che
 
 The operator sets it up once:
 
-1. Create a score-based reCAPTCHA Enterprise key for `<APP_DOMAIN>`, the default Hosting domains and the host of the `review` channel.
-   A channel host is not a subdomain of the default domain, so it is listed on its own.
+1. Create a score-based reCAPTCHA Enterprise key for `<APP_DOMAIN>`, the default Hosting domains and the host of the review site.
+   The host of the review site is not a subdomain of the default domain, so it is listed on its own.
 2. Register the web app in App Check with that key and the [App Check token TTL](../parameters.md#project-limits).
 3. Leave enforcement off for Firestore in the console.
 
@@ -280,13 +280,13 @@ The operator sets it up once:
 - Emulator builds skip App Check.
 - The `production` job of the [Delivery stage spec](delivery.md#production-deploy) builds with `VITE_TARGET=production`.
   Until the [Storage inventory](#storage-inventory) PR, such a build loads neither App Check nor Performance Monitoring and hides the opt-in.
-  Preview builds load both, so the inventory runs on the `review` channel.
+  Preview builds load both, so the inventory runs on the review site.
 
 ## Storage inventory
 
 The inventory is the follow-up of [ADR 0010](../adr/0010-app-check-and-consent.md#consequences).
 
-- It runs on the `review` channel of the [Delivery stage spec](delivery.md#review-channel), in a fresh Chromium profile.
+- It runs on the review site of the [Delivery stage spec](delivery.md#review-site), in a fresh Chromium profile.
 - It covers the first load, sign-in, the Performance Monitoring opt-in and one training session, with App Check loaded.
 
 The training session needs one lesson in production. The PR adds the production flags `--inventory`, `--remove` and `--check` to the seed script:
@@ -348,7 +348,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | An account the Admin SDK creates skips blocking functions | The Closed registration path creates the earlier account that way | The test creates it while registration is open |
 | The `REGISTRATION_CLOSED` message reaches the client inside `auth/internal-error` | The Closed registration path | The app shows the closed message for every `auth/internal-error` at sign-up |
 | The Admin SDK accepts impersonated Application Default Credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
-| `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the `review` channel | `signInWithRedirect` |
+| `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the review site | `signInWithRedirect` |
 | Repository variables reach the `preview-build` workflow | The first preview of the App shell PR | An owner question |
 | The functions role of the production account covers the deploy | The first `production` run with `functions` | Add the role that the error names |
 
