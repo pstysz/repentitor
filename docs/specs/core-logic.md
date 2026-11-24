@@ -175,7 +175,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 
 ## Stable entry ids
 
-- Progress is stored per entry id, per [Entry keys](data.md#entry-keys). The model writes new ids on each run.
+- Progress is stored per entry id, per [Entry keys](data.md#entry-keys). The prompt asks the model to keep ids, but nothing in the model output guarantees it.
 - `keepEntryIds(previous, next)` returns `next` with the ids of unchanged entries taken from `previous`. The pipeline calls it after `lessonSchema` on a changed section.
 - It matches by content key. `itemContent` and `exerciseContent` build it from these fields.
   - `vocab`: kind and `en`.
