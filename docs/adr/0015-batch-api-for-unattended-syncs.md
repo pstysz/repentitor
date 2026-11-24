@@ -73,6 +73,7 @@ Reservation A keeps every bound of ADR 0008.
 - A Doc link to a source that the legacy import wrote also takes the Batch path. The owner chose this on 2026-11-24.
 - A sync batch of N sections counts N toward the daily model requests and nothing toward the burst limit. The owner chose this on 2026-11-24. The burst limit guards repeated calls a learner starts. The server starts a batch once per trigger.
 - Deleting a source releases the reservation of its batch and records no cost, as a stale release does in ADR 0008. The owner chose this on 2026-11-24.
+- A batch older than the [Message Batch result retention](../parameters.md#vendor-limits) is dropped with its reservation. The owner chose this on 2026-11-24.
 - The first import pool still covers 2 first imports a day. A first import reserves about 3.46 USD, and the second fits once the first settles at about 1.2 USD.
 - The [Lesson pipeline stage spec](../specs/lesson-pipeline.md#request-paths) holds the mechanism.
 
