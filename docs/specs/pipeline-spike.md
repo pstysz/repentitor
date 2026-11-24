@@ -288,6 +288,45 @@ Mean per section. Input counts cache reads and writes.
 | lesson | 13 | 7,103 | 9,492 | 3,181 | 0.101 USD |
 | homework | 12 | 6,671 | 11,421 | 4,816 | 0.119 USD |
 
+### Id retention on real edits
+
+The Edits run of 2026-11-24 used lesson prompt version 3 on the sections that changed between the Doc exports of 2026-11-19 and 2026-11-24.
+It ran on Sonnet `high`, with cache on, `max_tokens` 32,000 and streamed calls.
+The folder and the sources of the previous lesson are in the [run matrix](#run-matrix).
+Linked to #265.
+
+- 2 sections changed and 4 are new (L14, H13, H14, L15). A new section has no previous JSON, so it is not an edit.
+- H12 (homework) gained 73 lines, the learner's answers. L13 (lesson) lost 19 lines, and 3 of them are now in L14.
+- Each changed section ran 3 times with each previous JSON. That gives 12 calls and 12 lessons, with no failure.
+- The sources are the legacy lesson of the backup of 2026-11-19 and the prompt version 2 output of the 2026-11-19 text.
+- `keepEntryIds` renamed no id in any of the 12 calls, so the counts before and after the rule are equal.
+- Cost 1.66 USD. Total model cost of the stage: 21.34 USD of the 22 USD ceiling.
+- The largest output is 16,011 tokens, of which 8,861 thinking (H12, legacy previous). It is under the 32,000 cap.
+
+Entry ids kept, and entries with the same content under the same id, per run 1, 2 and 3. The rule is [Stable entry ids](core-logic.md#stable-entry-ids).
+
+| Section | Previous JSON | Items kept | Items same content | Exercises kept | Exercises same content |
+|---|---|---|---|---|---|
+| H12 | legacy | 10, 9, 10 of 10 | 7, 5, 10 of 10 | 11, 11, 11 of 11 | 0, 1, 11 of 11 |
+| H12 | pipeline | 25, 25, 25 of 25 | 23, 24, 24 of 25 | 10, 10, 10 of 10 | 10, 10, 10 of 10 |
+| L13 | legacy | 18, 18, 18 of 19 | 18, 18, 18 of 19 | 9, 11, 11 of 12 | 4, 2, 3 of 12 |
+| L13 | pipeline | 16, 16, 16 of 16 | 16, 16, 16 of 16 | 11, 11, 11 of 11 | 11, 11, 11 of 11 |
+
+Ids reused for other content:
+- Pipeline previous: 4 corrections of H12 in all, with a new `full` and `answer`. The model applied the rule "Corrections of the tutor". No exercise.
+- Legacy previous: 7 corrections of H12 with a new `full`.
+- Legacy previous: 43 exercises rewritten. 32 keep the answer and the item, 10 keep the item with another answer and 1 keeps neither.
+
+Ids lost:
+- L13, legacy previous: 1 vocab item in each run. Its phrase is no longer in the notes. 5 exercises in all are lost, 3 practised that item and 2 an item that stays.
+- H12, legacy previous, run 2: 1 correction whose answer is still in the notes.
+- Pipeline previous: none.
+
+Comparison and decision:
+- The Previous run of prompt version 1 on unchanged text kept 73 of 73 item ids and 51 of 51 exercise ids. That stays the upper bound.
+- Decision of the owner, 2026-11-24, #265: the prompt and the rule stay.
+- The legacy previous JSON occurs only at the first sync of the sections changed after the export, per [migration.md](../migration.md) step 6.
+
 ## Tests
 
 Unit tests prove the mechanisms of the [Pipeline spike stage](../roadmap.md#stage-2-pipeline-spike):
