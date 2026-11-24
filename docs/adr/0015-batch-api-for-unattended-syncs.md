@@ -68,6 +68,7 @@ Reservation A keeps every bound of ADR 0008.
 - A batch reservation stays open until its batch is collected. It never counts as stale.
 - A create call with an unclear outcome keeps its reservation for the pending batch lifetime of [Project limits](../parameters.md#project-limits). A batch may exist, so no second batch starts in that time.
 - A source with an open batch submits no second batch.
+- "Refresh" on a source with an open batch sends single calls only for sections outside it. The owner chose this on 2026-11-24, so no section is paid twice.
 - A sync batch of N sections counts N toward the daily model requests and nothing toward the burst limit. The owner chose this on 2026-11-24. The burst limit guards calls a learner starts, and a batch comes from the scheduler.
 - The [Lesson pipeline stage spec](../specs/lesson-pipeline.md#request-paths) holds the mechanism.
 
