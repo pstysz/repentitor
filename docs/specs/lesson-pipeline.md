@@ -1,11 +1,28 @@
 # Stage spec: Lesson pipeline
 
-Status: Draft. It holds the mechanisms of stage "Lesson pipeline" in [roadmap.md](../roadmap.md#stage-14-lesson-pipeline).
+Status: Approved. It holds the mechanisms of stage "Lesson pipeline" in [roadmap.md](../roadmap.md#stage-14-lesson-pipeline).
 
 [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md), [ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
 This file holds the mechanisms of the stage and the tests that prove them.
 Prices, limits and measured sizes are in [parameters.md](../parameters.md).
+
+## Order of work
+
+Each section below that has repository files ships in one PR, in this order.
+
+1. Layout. Its PR creates `packages/pipeline` with the code taken from `tools/spike/`.
+2. Prompts, Output schemas and Cost guard port. These three have no order between them.
+3. Requests. #187 follows Prompts.
+4. Response check. It also waits for #265.
+5. Run steps. Its PR adds the CLI in `tools/pipeline/`.
+6. Single calls and Batch. These two have no order between them. #254 is Batch.
+7. Golden tests, after Single calls. Measurements, after Batch.
+8. Exit checks.
+
+- Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
+- Handoffs and Sources hold no work of this stage.
+- The main session runs Measurements and Exit checks on the real API. Each run has a ceiling that the owner approves first.
 
 ## Layout
 
@@ -178,6 +195,17 @@ Unit tests prove the mechanisms of the stage:
 - The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
 
 The real-data runs of [Measurements](#measurements) are evidence for the stage close, not CI tests.
+
+## Exit checks
+
+Each [exit criterion](../roadmap.md#stage-14-lesson-pipeline) has one check.
+
+| Criterion | Check |
+|---|---|
+| Golden tests per allowlisted model | `npm run check` runs the [Golden tests](#golden-tests) with a recording for each model of the allowlist. |
+| The CLI imports a synthetic source | The main session runs the CLI on the synthetic source in `seed/` on the Batch path. Every section with text gets a lesson that passes the [Response check](#response-check). |
+| Only changed sections reach the model | After that run, one section of the source changes. A second run sends one request, and the ledger holds one entry for it. |
+| Personal content is dropped | The golden test of the second synthetic source passes for each allowlisted model. |
 
 ## Sources
 
