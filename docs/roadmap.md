@@ -147,6 +147,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: sync and backups run without the operator.
 - Scope:
   - Sync per learner, on a schedule, on "Refresh" and after a Doc link, with the lease and the dead-letter path of [Sync runs](architecture.md#sync-runs).
+  - The level suggestion after a first import, per the [Claude integration stage spec](specs/claude-integration.md#handoffs).
   - The Firestore backup schedule of [ADR 0007](adr/0007-data-model.md#bounds).
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.
