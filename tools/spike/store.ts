@@ -1,8 +1,8 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
-import type { TokenUsage } from './client.ts';
-import type { Outcome } from './failure.ts';
+import type { TokenUsage } from '@repentitor/pipeline/client';
+import type { Outcome } from '@repentitor/pipeline/failure';
 import type { JudgeOutcome } from './judge.ts';
 import type { Run } from './plan.ts';
 

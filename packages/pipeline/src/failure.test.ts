@@ -1,7 +1,7 @@
 import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, expectTypeOf, test } from 'vitest';
-import lessonSeed from '../../seed/L01.json' with { type: 'json' };
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import type { send } from './client.ts';
 import { apiFailure, type CallResult, classifyResponse } from './failure.ts';
 

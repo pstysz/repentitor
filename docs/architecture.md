@@ -354,7 +354,7 @@ Each row names a threat, the control that limits it and the risk that remains.
 
 ## Repository and delivery
 
-npm workspaces hold `packages/core`, `app`, `functions` and `tools`, because npm needs no extra tool.
+npm workspaces hold `packages/core`, `packages/pipeline`, `app`, `functions` and `tools`, because npm needs no extra tool.
 Biome lints and formats.
 CI deploys through Workload Identity Federation with no JSON key, so no long-lived secret exists.
 Pull requests squash-merge with Conventional Commit titles, which commitlint checks.

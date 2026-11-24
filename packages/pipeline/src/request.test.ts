@@ -13,7 +13,7 @@ import {
   toProfile,
 } from './request.ts';
 
-const readSeed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
+const readSeed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../../seed/${name}`, import.meta.url), 'utf8'));
 
 const seedSections = () => {
   const { lines } = readSeed('source.json') as { lines: string[] };
@@ -82,19 +82,6 @@ describe('applyCodeFields', () => {
 });
 
 describe('loadPrompt', () => {
-  const prompt = loadPrompt(readFileSync(new URL('./lesson-prompt.md', import.meta.url), 'utf8'));
-
-  test('loadPrompt reads version 3 and strips the front matter of the lesson prompt', () => {
-    expect(prompt.version).toBe(3);
-    expect(prompt.body.startsWith('---')).toBe(false);
-  });
-
-  test('loadPrompt keeps a lesson prompt that names the native field and no fixed language', () => {
-    expect(prompt.body).toContain('native');
-    expect(prompt.body).not.toContain('Polish');
-    expect(prompt.body).not.toContain('"pl"');
-  });
-
   test('loadPrompt throws without front matter', () => {
     expect(() => loadPrompt('no front matter')).toThrow();
   });

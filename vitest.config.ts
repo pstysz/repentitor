@@ -16,6 +16,12 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'pipeline',
+          include: ['packages/pipeline/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
           name: 'repo',
           include: ['test/**/*.test.ts', 'tools/**/*.test.mjs'],
           exclude: [...configDefaults.exclude, 'test/rules/**', '**/*.emulator.test.*'],

@@ -1,7 +1,7 @@
+import type { TokenUsage } from '@repentitor/pipeline/client';
+import { cost } from '@repentitor/pipeline/cost';
+import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { describe, expect, test } from 'vitest';
-import type { TokenUsage } from './client.ts';
-import { cost } from './cost.ts';
-import type { ModelPrices } from './prices.ts';
 import { changedSectionCost, cold, firstImportCost, warm } from './shapes.ts';
 
 const prices: ModelPrices = { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 };

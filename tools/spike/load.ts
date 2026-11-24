@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { flattenDoc, type GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
+import { type LearnerProfile, loadPrompt, toProfile } from '@repentitor/pipeline/request';
 import { legacyLesson } from '../import-legacy/map.ts';
 import type { LegacyActivity } from './inactive.ts';
-import { type LearnerProfile, loadPrompt, toProfile } from './request.ts';
 
 export type SpikeSection = ReturnType<typeof splitSections>['sections'][number];
 

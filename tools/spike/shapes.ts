@@ -1,4 +1,4 @@
-import type { TokenUsage } from './client.ts';
+import type { TokenUsage } from '@repentitor/pipeline/client';
 
 export const cold = (usage: TokenUsage): TokenUsage => ({ ...usage, cacheWrite: usage.cacheWrite + usage.cacheRead, cacheRead: 0 });
 

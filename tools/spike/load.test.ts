@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
+import { toProfile } from '@repentitor/pipeline/request';
 import { describe, expect, test } from 'vitest';
 import { legacyLesson } from '../import-legacy/map.ts';
 import { checkSections, loadEdits, loadInputs } from './load.ts';
-import { toProfile } from './request.ts';
 
 const seed = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8')) as T;
 

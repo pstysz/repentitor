@@ -16,6 +16,7 @@ Read a file when the task touches its subject.
 
 ## Layout
 - `packages/core`: pure logic and types (answer checking, SRS, stats)
+- `packages/pipeline`: the lesson pipeline library (model client, cost, ledger, Batch, requests)
 - `app`: PWA
 - `functions`: Cloud Functions (Claude API proxy, reminders, admin actions)
 - `firestore.rules`, `firebase.json`, `.firebaserc`

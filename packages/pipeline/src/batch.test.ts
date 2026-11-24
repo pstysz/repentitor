@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import lessonSeed from '../../seed/L01.json' with { type: 'json' };
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { type BatchesApi, collectBatch, submitBatch } from './batch.ts';
 import { buildParams, type MessagesApi, type ModelCall, type TokenUsage } from './client.ts';
 import type { Ledger } from './ledger.ts';
