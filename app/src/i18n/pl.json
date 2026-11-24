@@ -41,5 +41,8 @@
   "profile.uiLanguage": "Język interfejsu",
   "profile.error.load": "Nie udało się wczytać profilu.",
   "profile.reload": "Odśwież",
+  "profile.save": "Zapisz zmiany",
+  "profile.saved": "Zapisano zmiany.",
+  "profile.error.save": "Nie zapisano zmian. Spróbuj ponownie.",
   "form.choose": "Wybierz"
 }

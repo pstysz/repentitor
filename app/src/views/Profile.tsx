@@ -1,0 +1,55 @@
+import { type FormEvent, type JSX, useState } from 'react';
+import { ViewFrame } from '../frame/ViewFrame.tsx';
+import { browserLanguage } from '../i18n/browser-language.ts';
+import { useT } from '../i18n/LanguageProvider.tsx';
+import { useToast } from '../notices/toast.tsx';
+import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
+import { useProfile } from '../profile/ProfileGate.tsx';
+import { primary } from '../theme/button.css.ts';
+import * as form from './form.css.ts';
+import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
+
+export function Profile(): JSX.Element {
+  const t = useT();
+  const toast = useToast();
+  const { uid, data, port } = useProfile();
+  const [browser] = useState(browserLanguage);
+  const storedUi = data.uiLanguage ?? browser;
+  const [values, setValues] = useState<ProfileValues>(() => ({
+    displayName: data.displayName,
+    nativeLanguage: data.nativeLanguage,
+    level: data.level,
+    interests: data.interests.join(', '),
+    uiLanguage: storedUi,
+  }));
+
+  const { nativeLanguage, level, uiLanguage } = values;
+  const displayName = cleanName(values.displayName);
+  const changed =
+    displayName !== null && nativeLanguage !== '' && level !== ''
+      ? changedFields(data, { displayName, nativeLanguage, level, interests: parseInterests(values.interests) })
+      : null;
+  const uiChanged = uiLanguage !== storedUi;
+  const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    if (!ready || changed === null) return;
+    const writes: Promise<void>[] = [];
+    if (Object.keys(changed).length > 0) writes.push(port.updateProfile(uid, changed));
+    if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage === browser ? null : uiLanguage));
+    toast(t('profile.saved'));
+    Promise.all(writes).catch(() => toast(t('profile.error.save')));
+  }
+
+  return (
+    <ViewFrame title={t('view.profile.title')}>
+      <form className={form.form} onSubmit={submit}>
+        <ProfileFieldset values={values} browser={browser} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
+        <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready}>
+          {t('profile.save')}
+        </button>
+      </form>
+    </ViewFrame>
+  );
+}
