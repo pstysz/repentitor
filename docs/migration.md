@@ -52,7 +52,7 @@ All steps run on one day.
 
 0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
 1. Take a final export of the legacy data. From then on the operator does not answer in the legacy app.
-   The last legacy sync before the export starts at least 1 hour after the last Doc edit, so the import seeds hashes per step 8 of [Before cutover](#before-cutover).
+   The last legacy sync before the export starts at least 1 hour after the last Doc edit and ends `ok` or `no-changes`, so the import seeds hashes per step 8 of [Before cutover](#before-cutover).
    A section without a seeded hash is new to the first sync. It gets no previous JSON and new entry ids, so its imported progress detaches.
 2. Import that export into production. The import also writes the seeded source document.
 3. Right after the import, run the verify mode of the import on that same export.
