@@ -3,7 +3,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { vars } from '../theme/theme.css.ts';
 import { SignIn } from '../views/SignIn.tsx';
 
-export type AuthUser = { uid: string };
+export type AuthUser = { uid: string; name: string | null };
 
 export type AuthPort = {
   onChange(listener: (user: AuthUser | null) => void): () => void;
