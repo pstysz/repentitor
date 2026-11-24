@@ -30,7 +30,7 @@ The operator creates the bucket before the first function deploys, per step 1 of
 - The shell is one page that shows the version from the root `package.json`.
 - The build writes `app/dist/version.json`, which holds that version.
 - `firebase.json` gets a `hosting` list with the targets `app` and `review`. Each sets `public` to `app/dist`.
-- The Hosting emulator serves the first entry, `app`.
+- The Hosting emulator serves each entry. `app` gets the configured port.
 - The "App MVP" stage replaces the page and keeps the build command, the folder and `version.json`.
 
 ## Workload Identity Federation
@@ -205,4 +205,4 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/release-please-manifest.ts (keeps the indent of the old content. `{}` has none, so the updated manifest has no spaces)
 - `node_modules/firebase-tools/lib/commands/hosting-channel-deploy.js` of version 15.36.0, read on 2026-11-18 (`--expires` at most 30 days, default 7 days, `--no-authorized-domains`)
 - `node_modules/firebase-tools/lib/deploy/index.js` and `lib/deploy/firestore/` of version 15.36.0, read on 2026-11-18 (target order firestore, functions, hosting, ruleset and indexes in the deploy phase, rules release in the release phase)
-- `node_modules/firebase-tools/lib/hosting/config.js`, `lib/commands/hosting-channel-deploy.js` and `lib/serve/hosting.js` of version 15.36.0, read on 2026-11-24 (one config without `site` or `target` falls back to the default site, an unmapped target throws, `--only <t>` becomes `hosting:<t>`, the emulator serves the first config)
+- `node_modules/firebase-tools/lib/hosting/config.js`, `lib/commands/hosting-channel-deploy.js` and `lib/serve/hosting.js` of version 15.36.0, read on 2026-11-24 (one config without `site` or `target` falls back to the default site, an unmapped target throws, `--only <t>` becomes `hosting:<t>`, the emulator serves each config and gives the first one the configured port)
