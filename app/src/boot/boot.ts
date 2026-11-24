@@ -1,6 +1,6 @@
 import { type FirebaseApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { parseFirebaseConfig } from './firebase-config.ts';
 
 type BootEnv = { VITE_FIREBASE_CONFIG?: string; VITE_EMULATORS?: string };
@@ -11,10 +11,18 @@ function usesEmulators(env: BootEnv): boolean {
 
 export const isEmulatorBuild: boolean = usesEmulators(import.meta.env);
 
+function persistentCache() {
+  return { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) };
+}
+
 export function boot(env: BootEnv): FirebaseApp {
-  if (!usesEmulators(env)) return initializeApp(parseFirebaseConfig(env.VITE_FIREBASE_CONFIG));
+  if (!usesEmulators(env)) {
+    const app = initializeApp(parseFirebaseConfig(env.VITE_FIREBASE_CONFIG));
+    initializeFirestore(app, persistentCache());
+    return app;
+  }
   const app = initializeApp({ projectId: 'demo-repentitor', apiKey: 'demo-key', appId: 'demo-app', authDomain: '127.0.0.1' });
-  connectFirestoreEmulator(getFirestore(app), '127.0.0.1', 8080);
+  connectFirestoreEmulator(initializeFirestore(app, persistentCache()), '127.0.0.1', 8080);
   connectAuthEmulator(getAuth(app), 'http://127.0.0.1:9099', { disableWarnings: true });
   return app;
 }

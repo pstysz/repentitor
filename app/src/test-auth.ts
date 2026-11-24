@@ -10,7 +10,7 @@ function fakeAuth(user: AuthUser | null | undefined, signIn: () => Promise<void>
   };
 }
 
-export const signedIn: AuthPort = fakeAuth({ uid: 'learner-1' });
+export const signedIn: AuthPort = fakeAuth({ uid: 'learner-1', name: 'Ada Lovelace' });
 
 export const signedOut: AuthPort = fakeAuth(null);
 

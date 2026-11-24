@@ -6,6 +6,7 @@ import { useT } from './i18n/LanguageProvider.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
+import { Profile } from './views/Profile.tsx';
 
 // The default wouter parser matches case-insensitively. Routes here are case-sensitive.
 function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
@@ -54,7 +55,7 @@ export function AppRoutes(): JSX.Element {
               <Placeholder title={t('view.lesson.title')} back="/library" />
             </Route>
             <Route path="/profile">
-              <Placeholder title={t('view.profile.title')} />
+              <Profile />
             </Route>
             <Route path="/progress">
               <ComingLater title={t('view.progress.title')} />

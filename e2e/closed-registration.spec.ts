@@ -50,5 +50,11 @@ test('an account created before signs in', async ({ page }) => {
   await page.goto('/');
   const popup = await openGooglePopup(page);
   await popup.locator('.js-reuse-account', { hasText: email }).click();
+  await expect(page.getByRole('heading', { name: en['onboarding.title'] })).toBeVisible();
+  await expect(page.getByLabel(en['profile.displayName'])).toHaveValue('Invited');
+  await page.getByRole('checkbox').check();
+  await page.getByLabel(en['profile.nativeLanguage']).selectOption('pl');
+  await page.getByLabel(en['profile.level']).selectOption('B1');
+  await page.getByRole('button', { name: en['onboarding.submit'] }).click();
   await expect(page.getByRole('navigation', { name: en['nav.label'] })).toBeVisible();
 });

@@ -1,0 +1,65 @@
+import { type FormEvent, type JSX, useState } from 'react';
+import { browserLanguage } from '../i18n/browser-language.ts';
+import { useT } from '../i18n/LanguageProvider.tsx';
+import { cleanName, firstWord, MIN_AGE, newAccount, newLearner, parseInterests } from '../profile/fields.ts';
+import { defaultNativeLanguage } from '../profile/languages.ts';
+import type { ProfilePort } from '../profile/port.ts';
+import { primary, spinner } from '../theme/button.css.ts';
+import * as form from './form.css.ts';
+import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
+import * as styles from './sign-in.css.ts';
+
+export function Onboarding({ uid, name, port }: { uid: string; name: string | null; port: ProfilePort }): JSX.Element {
+  const t = useT();
+  const [browser] = useState(browserLanguage);
+  const [values, setValues] = useState<ProfileValues>(() => ({
+    displayName: firstWord(name),
+    nativeLanguage: defaultNativeLanguage([...navigator.languages, navigator.language]) ?? '',
+    level: '',
+    interests: '',
+    uiLanguage: browser,
+  }));
+  const [adult, setAdult] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const { nativeLanguage, level, uiLanguage } = values;
+  const cleanedName = cleanName(values.displayName);
+  const ready = adult && cleanedName !== null && nativeLanguage !== '' && level !== '' && !saving;
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!ready) return;
+    setSaving(true);
+    setFailed(false);
+    const account = newAccount(uiLanguage, browser, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const learner = newLearner({ displayName: cleanedName, nativeLanguage, level, interests: parseInterests(values.interests) });
+    try {
+      await port.onboard(uid, account, learner);
+    } catch {
+      setFailed(true);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.column}>
+        <h1 className={form.heading}>{t('onboarding.title')}</h1>
+        <p className={styles.lead}>{t('onboarding.lead')}</p>
+        <form className={form.form} onSubmit={submit}>
+          <ProfileFieldset values={values} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
+          <label className={form.check}>
+            <input className={form.checkbox} type="checkbox" required checked={adult} onChange={(event) => setAdult(event.target.checked)} />
+            {t('onboarding.age', { age: MIN_AGE })}
+          </label>
+          <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready} aria-busy={saving || undefined}>
+            {saving && <span className={spinner} data-testid="spinner" aria-hidden="true" />}
+            {t('onboarding.submit')}
+          </button>
+        </form>
+        <div role="alert">{failed && <p className={styles.error}>{t('onboarding.error')}</p>}</div>
+      </div>
+    </main>
+  );
+}
