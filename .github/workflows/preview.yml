@@ -49,6 +49,10 @@ jobs:
           path: app/dist
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - name: Map the app target
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: npx --no-install firebase target:apply hosting app "$PROJECT_ID" --project "$PROJECT_ID"
       - name: Deploy to channel pr-<n>
         id: deploy
         env:
@@ -56,7 +60,7 @@ jobs:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           status=0
-          result=$(npx --no-install firebase hosting:channel:deploy "pr-$PR_NUMBER" --expires 7d --no-authorized-domains --project "$PROJECT_ID" --json) || status=$?
+          result=$(npx --no-install firebase hosting:channel:deploy "pr-$PR_NUMBER" --only app --expires 7d --no-authorized-domains --project "$PROJECT_ID" --json) || status=$?
           printf '%s\n' "$result"
           [ "$status" -eq 0 ] || exit "$status"
           url=$(jq -r '.result[].url' <<< "$result")
@@ -101,6 +105,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Check the review site variable
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          REVIEW_SITE_ID: ${{ vars.REVIEW_SITE_ID }}
+        run: |
+          if [ -z "$REVIEW_SITE_ID" ] || [ "$REVIEW_SITE_ID" = "$PROJECT_ID" ]; then
+            echo "::error::Repository variable REVIEW_SITE_ID is empty or names the default site."
+            exit 1
+          fi
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -111,7 +124,12 @@ jobs:
           path: app/dist
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-      - name: Deploy to channel review
+      - name: Map the review target
         env:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: npx --no-install firebase hosting:channel:deploy review --expires 30d --no-authorized-domains --project "$PROJECT_ID" --json
+          REVIEW_SITE_ID: ${{ vars.REVIEW_SITE_ID }}
+        run: npx --no-install firebase target:apply hosting review "$REVIEW_SITE_ID" --project "$PROJECT_ID"
+      - name: Deploy to the review site
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: npx --no-install firebase deploy --only hosting:review --non-interactive --project "$PROJECT_ID"

@@ -63,10 +63,14 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - name: Map the app target
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: npx --no-install firebase target:apply hosting app "$GCP_PROJECT_ID" --project "$GCP_PROJECT_ID"
       - name: Deploy
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: npx --no-install firebase deploy --only firestore,functions,hosting --non-interactive --project "$GCP_PROJECT_ID"
+        run: npx --no-install firebase deploy --only firestore,functions,hosting:app --non-interactive --project "$GCP_PROJECT_ID"
       - name: Check the live version
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}

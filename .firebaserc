@@ -1,0 +1,10 @@
+{
+  "targets": {
+    "demo-repentitor": {
+      "hosting": {
+        "app": ["demo-repentitor"],
+        "review": ["demo-repentitor-review"]
+      }
+    }
+  }
+}

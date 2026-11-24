@@ -11,9 +11,16 @@
       "ignore": ["node_modules", "src", "*.test.ts", "vite.config.ts", "tsconfig.json"]
     }
   ],
-  "hosting": {
-    "public": "app/dist"
-  },
+  "hosting": [
+    {
+      "target": "app",
+      "public": "app/dist"
+    },
+    {
+      "target": "review",
+      "public": "app/dist"
+    }
+  ],
   "emulators": {
     "singleProjectMode": true,
     "auth": {
