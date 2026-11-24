@@ -55,6 +55,12 @@ describe('codeFields', () => {
   });
 });
 
+describe('codeFields errors', () => {
+  test('codeFields throws when no section sits at the index', () => {
+    expect(() => codeFields(seedSections(), 99)).toThrow('no section at index 99');
+  });
+});
+
 describe('applyCodeFields', () => {
   test('applyCodeFields reports no difference when the output matches and keeps other keys', () => {
     const output = { ...fields, date: '2026-01-12', items: [] };
@@ -82,6 +88,10 @@ describe('applyCodeFields', () => {
 });
 
 describe('loadPrompt', () => {
+  test('loadPrompt returns the version and the body after the front matter', () => {
+    expect(loadPrompt('---\nversion: 3\n---\nbody text')).toStrictEqual({ version: 3, body: 'body text' });
+  });
+
   test('loadPrompt throws without front matter', () => {
     expect(() => loadPrompt('no front matter')).toThrow();
   });

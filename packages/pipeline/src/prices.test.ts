@@ -94,6 +94,23 @@ test('parsePrices throws when the two rows of a model disagree on the prompt lim
   expect(() => parsePrices(markdown([...all.filter((r) => r !== rows.haiku), noLimit]))).toThrow('Claude Haiku 9');
 });
 
+test('parsePrices throws when the markdown has no Prices section', () => {
+  expect(() => parsePrices('# Parameters\n\n## Vendor limits\n')).toThrow('no Prices section');
+});
+
+test('parsePrices reads a Prices section that is the last section', () => {
+  const last = ['# Parameters', '', '## Prices', '', ...header, ...all].join('\n');
+  expect(parsePrices(last).models.size).toBe(3);
+});
+
+test('parsePrices throws on a Claude row with no value cell', () => {
+  expect(() => parsePrices(markdown([...all, '| Claude Sonnet 8']))).toThrow('Claude Sonnet 8');
+});
+
+test('parsePrices throws when the batch row is missing', () => {
+  expect(() => parsePrices(markdown(all.filter((r) => r !== rows.batch)))).toThrow('Claude Batch API');
+});
+
 test('readPrices returns every Claude row of docs/parameters.md', () => {
   const { models, batchFactor } = readPrices();
   expect(models.size).toBe(3);

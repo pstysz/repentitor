@@ -122,6 +122,10 @@ describe('classifyResponse', () => {
     expect(classifyResponse(result({ stop_reason: 'max_tokens' }), fields)).not.toHaveProperty('differed');
   });
 
+  test('classifyResponse reports a text block without text as a root schema issue', () => {
+    expect(classifyResponse(result({ content: [{ type: 'text' }] })).outcome).toStrictEqual({ kind: 'schema', paths: [''], rawPaths: [''] });
+  });
+
   test('classifyResponse reports a response without text as a root schema issue', () => {
     expect(classifyResponse(result({ content: [{ type: 'thinking' }] })).outcome).toStrictEqual({ kind: 'schema', paths: [''], rawPaths: [''] });
   });
