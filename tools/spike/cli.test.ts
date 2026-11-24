@@ -117,11 +117,11 @@ describe('main', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test('a ceiling above 20 exits 1 before any call', async () => {
+  test('a ceiling above 22 exits 1 before any call', async () => {
     const { api, create, countTokens } = stub();
-    const { code, out } = await run(['full', '--dir', seedDir(), ...KEY, '--ceiling', '21'], { api });
+    const { code, out } = await run(['full', '--dir', seedDir(), ...KEY, '--ceiling', '23'], { api });
     expect(code).toBe(1);
-    expect(out).toContain('the ceiling is at most 20 USD per docs/specs/pipeline-spike.md');
+    expect(out).toContain('the ceiling is at most 22 USD per docs/specs/pipeline-spike.md');
     expect(create).not.toHaveBeenCalled();
     expect(countTokens).not.toHaveBeenCalled();
   });
@@ -204,6 +204,21 @@ describe('main', () => {
     const { api, create } = stub();
     expect((await run(['previous', '--dir', dir, ...KEY], { api })).code).toBe(0);
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  test('edits runs the planned calls of a stubbed api', async () => {
+    const dir = seedDir();
+    const { doc } = seed('doc-flatten.json') as { doc: unknown };
+    writeFileSync(join(dir, 'previous-export.json'), JSON.stringify(doc).replace('Good morning', 'Good evening'));
+    const { api, create } = stub();
+    expect((await run(['edits', '--dir', dir, ...KEY], { api })).code).toBe(0);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ max_tokens: 32000 });
+    expect(
+      readRecords(dir)
+        .map((record) => record.id)
+        .sort(),
+    ).toEqual(['edits-L01-legacy-1', 'edits-L01-legacy-2', 'edits-L01-legacy-3']);
   });
 
   test('judge plans from the stored sweep lesson records', async () => {

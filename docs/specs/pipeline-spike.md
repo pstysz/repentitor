@@ -106,6 +106,7 @@ The report gives lesson sections and homework sections apart, because homework a
 | Batch | all | Sonnet | `high` | new | Batch | Batch cost |
 | Sweep | sample of 6 | Haiku, Sonnet, Opus | `low`, `medium`, `high` | new | Messages | cost and quality per model and effort |
 | Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item and exercise ids |
+| Edits | sections whose text changed between two exports | Sonnet | `high` | changed | Messages, `max_tokens` 32,000 | the share of entry ids that survive an edit |
 | Judge | sweep outputs | Opus | `medium` | none | Messages | quality scores |
 
 - "All" means every section with text after its heading. An empty section is skipped and counted, as in legacy.
@@ -113,6 +114,10 @@ The report gives lesson sections and homework sections apart, because homework a
 - The sweep runs every model with every effort on every sample section, so it gives 54 outputs.
 - `high` on Sonnet is that model's default, so the full run measures an unconfigured production call.
 - `xhigh` and `max` stay out. They cost the most and target agentic work.
+- Edits runs 3 times per changed section and per source of the previous lesson. The sources are the legacy lesson and a lesson of the pipeline.
+- The folder of the Edits run holds `doc-export.json`, `previous-export.json`, `backup.json`, `previous/{sectionId}.json` and a ledger seeded from the earlier runs.
+- `previous-export.json` is the Doc export of the earlier sync. `previous/{sectionId}.json` is a lesson of that sync.
+- The report gives, per Edits record, the entry ids kept before and after `keepEntryIds`, per [Stable entry ids](core-logic.md#stable-entry-ids).
 - The runs go in the order of the table. The judge runs last, so a reached ceiling stops it first.
 
 ## Cache and Batch
@@ -144,7 +149,7 @@ The report gives lesson sections and homework sections apart, because homework a
 
 ## Spend ceiling
 
-- The stage spends at most 20 USD of model cost, the judge included. It stays below the first global alert of [Project limits](../parameters.md#project-limits).
+- The stage spends at most 22 USD of model cost, the judge included. The ceiling rose from 20 USD on 2026-11-24 for #265. It stays below the first global alert of [Project limits](../parameters.md#project-limits).
 - The CLI keeps a ledger in `private/spike/` with an entry per call.
 - Before a call, the CLI counts its prompt tokens with the token counting endpoint.
 - It reserves the call's maximum cost: the prompt tokens plus `max_tokens`, at the model's prices.

@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { lessonJsonSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { describe, expect, test } from 'vitest';
-import { type Inputs, loadInputs, type SpikeSection } from './load.ts';
-import { EFFORTS, MODELS, type PlannedCall, planBatch, planFull, planJudge, planPrevious, planSweep, type Run, sample } from './plan.ts';
+import { type Inputs, type loadEdits, loadInputs, type SpikeSection } from './load.ts';
+import { EFFORTS, MODELS, type PlannedCall, planBatch, planEdits, planFull, planJudge, planPrevious, planSweep, type Run, sample } from './plan.ts';
 
 const seed = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8')) as T;
 
@@ -178,5 +178,34 @@ describe('plans', () => {
       expect(planned.effort).toBe('high');
       expect(planned.id).toBe(`previous-${planned.sectionId}`);
     }
+  });
+});
+
+describe('planEdits', () => {
+  const editsOf = (inputs: Inputs, sources: Record<string, string[]>): ReturnType<typeof loadEdits> => ({
+    sections: inputs.sections,
+    previous: new Map(
+      Object.entries(sources).map(([source, ids]) => [source as 'legacy' | 'pipeline', new Map(ids.map((id) => [id, legacyOf(inputs, id)]))]),
+    ),
+  });
+
+  test('planEdits plans 3 calls per section and source, with the source lesson as the previous JSON', () => {
+    const inputs = seedInputs();
+    const planned = planEdits(inputs, editsOf(inputs, { legacy: ['L01', 'H01'], pipeline: ['L01'] }), DATE);
+    expect(planned.map((call) => call.id)).toEqual(
+      [1, 2, 3].flatMap((n) => [`edits-L01-legacy-${n}`, `edits-L01-pipeline-${n}`, `edits-H01-legacy-${n}`]),
+    );
+    for (const call of planned) {
+      expect(call).toMatchObject({ run: 'edits', model: MODELS.sonnet, effort: 'high' });
+      expect(call.call.maxTokens).toBe(32000);
+      expect(call.call.format).toEqual({ type: 'json_schema', schema: lessonJsonSchema });
+      expect(userTexts(call)).toContain(`Previous JSON:\n${JSON.stringify(legacyOf(inputs, call.sectionId))}`);
+    }
+  });
+
+  test('planEdits skips a source without a lesson for the section', () => {
+    const inputs = seedInputs();
+    const planned = planEdits(inputs, editsOf(inputs, { legacy: ['L01'], pipeline: [] }), DATE);
+    expect(planned.map((call) => call.id)).toEqual(['edits-L01-legacy-1', 'edits-L01-legacy-2', 'edits-L01-legacy-3']);
   });
 });

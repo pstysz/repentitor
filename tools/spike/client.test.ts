@@ -39,6 +39,11 @@ const stub = () => {
 };
 
 describe('buildParams', () => {
+  test('buildParams sends maxTokens when given and 64,000 otherwise', () => {
+    expect(buildParams(call({ maxTokens: 32000 })).max_tokens).toBe(32000);
+    expect(buildParams(call()).max_tokens).toBe(64000);
+  });
+
   test('buildParams sets adaptive thinking, the effort and 64000 max tokens', () => {
     expect(buildParams(call())).toStrictEqual({
       model: MODEL,

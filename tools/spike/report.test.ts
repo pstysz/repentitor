@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import type { BatchReport } from './batch.ts';
 import type { TokenUsage } from './client.ts';
 import { estimateInactive, readSavingInputs } from './inactive.ts';
-import { type Inputs, loadInputs } from './load.ts';
+import { type Inputs, type loadEdits, loadInputs } from './load.ts';
 import { MODELS } from './plan.ts';
 import { readPrices } from './prices.ts';
 import { buildReport, parseFirstImportSections, readFirstImportSections, renderReport } from './report.ts';
@@ -61,8 +61,11 @@ const record = (patch: Partial<CallRecord> & Pick<CallRecord, 'id'>): CallRecord
 
 const ledger = [{ id: 'a', model: MODELS.sonnet, batch: false, reserved: 1, actual: 0.5 }];
 
-const build = (records: CallRecord[], batch: BatchReport | null = null, patch: { errors?: ErrorRecord[]; inputs?: Inputs } = {}) =>
-  buildReport({ records, batch, inputs, prices, timeZone: BERLIN, ledger, errors: [], previousPlanned: 2, ...patch });
+const build = (
+  records: CallRecord[],
+  batch: BatchReport | null = null,
+  patch: { errors?: ErrorRecord[]; inputs?: Inputs; edits?: Pick<ReturnType<typeof loadEdits>, 'previous'> } = {},
+) => buildReport({ records, batch, inputs, prices, timeZone: BERLIN, ledger, errors: [], previousPlanned: 2, ...patch });
 
 const fullRecords = (): CallRecord[] => [
   record({ id: 'full-L01', sectionId: 'L01', kind: 'lesson', usage: usage({ input: 1000, output: 4000, cacheWrite: 4000, thinking: 1000 }) }),
@@ -515,5 +518,45 @@ describe('renderReport', () => {
     expect(text).toContain('USD');
     expect(text).toContain('The ADR 0005 estimate is 5000 input and 4000 output tokens a lesson section.');
     expect(text).toContain('## API errors');
+  });
+});
+
+describe('edits records', () => {
+  const previous = legacyOf('L01');
+  const renumbered: Lesson = {
+    ...previous,
+    items: previous.items.map((item) => ({ ...item, id: `n-${item.id}` })),
+    exercises: previous.exercises.map((exercise) => ({
+      ...exercise,
+      id: `n-${exercise.id}`,
+      ...(exercise.itemId === undefined ? {} : { itemId: `n-${exercise.itemId}` }),
+    })),
+  };
+  const edits = { previous: new Map([['legacy' as const, new Map([['L01', previous]])]]) };
+  const records = [record({ id: 'edits-L01-legacy-1', run: 'edits', outcome: { kind: 'lesson', lesson: renumbered, cleaned: false } })];
+
+  test('the report shows retention before and after keepEntryIds for edits records', () => {
+    const { rows } = build(records, null, { edits });
+    const items = previous.items.length;
+    const exercises = previous.exercises.length;
+    expect(rows[0]?.retention).toEqual({
+      raw: {
+        items: { previous: items, same: 0, renamed: items, reused: 0, gone: items },
+        exercises: { previous: exercises, same: 0, renamed: exercises, reused: 0, gone: exercises },
+      },
+      kept: {
+        items: { previous: items, same: items, renamed: 0, reused: 0, gone: 0 },
+        exercises: { previous: exercises, same: exercises, renamed: 0, reused: 0, gone: 0 },
+      },
+    });
+    const text = renderReport(build(records, null, { edits }));
+    expect(text).toContain('| id | items before | items after | exercises before | exercises after |');
+    expect(text).toContain(
+      `| edits-L01-legacy-1 | same 0, renamed ${items}, reused 0, gone ${items} of ${items} | same ${items}, renamed 0, reused 0, gone 0 of ${items} |`,
+    );
+  });
+
+  test('a record that is not an edits record has no retention', () => {
+    expect(build(fullRecords(), null, { edits }).rows.map((row) => row.retention)).toEqual([null, null]);
   });
 });
