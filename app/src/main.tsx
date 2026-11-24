@@ -9,6 +9,7 @@ import { firebaseAuthPort } from './auth/firebase-auth.ts';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
+import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
 import { SessionProvider } from './session.tsx';
@@ -20,7 +21,8 @@ const update = startUpdater();
 
 function startApp(): JSX.Element {
   try {
-    return <App update={update} auth={firebaseAuthPort(boot(import.meta.env))} />;
+    const app = boot(import.meta.env);
+    return <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} />;
   } catch (error) {
     console.error(error);
     return (

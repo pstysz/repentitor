@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { signedIn } from '../test-auth.ts';
+import { fakeProfile, presentProfile } from '../test-profile.ts';
 import { LanguageProvider, useSetAccountLanguage, useT } from './LanguageProvider.tsx';
 
 function SetterProbe({ language }: { language: string | undefined }): JSX.Element {
@@ -86,7 +87,7 @@ test('the app renders in Polish', () => {
   history.replaceState(null, '', '#/training');
   render(
     <LanguageProvider accountLanguage="pl">
-      <App auth={signedIn} />
+      <App auth={signedIn} profile={fakeProfile({ status: 'present', data: { ...presentProfile, uiLanguage: 'pl' } })} />
     </LanguageProvider>,
   );
   expect(screen.getByRole('link', { name: 'Trening' })).toBeDefined();
