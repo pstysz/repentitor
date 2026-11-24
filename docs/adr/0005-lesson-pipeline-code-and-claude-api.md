@@ -59,4 +59,4 @@ The learner's interests set the topics of generated sentences.
 
 ## Amendments
 
-- 2026-11-24: The sync check schedule and the first import send their requests through the Batch API, per [ADR 0015](0015-batch-api-for-unattended-syncs.md). Each changed section is still one request.
+- 2026-11-24: [ADR 0015](0015-batch-api-for-unattended-syncs.md) decides that the sync check schedule, the first import and a Doc link send their requests through the Batch API.

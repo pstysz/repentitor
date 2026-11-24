@@ -52,7 +52,7 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 
 - An existing `docLinks` entry for another account rejects the link.
 - The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
-- An admin unlink deletes the `docLinks` entry and the source.
+- An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
 
 ## Doc link fallback
 

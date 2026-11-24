@@ -21,6 +21,7 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 - The pipeline takes the model client, the failure classes, the cost arithmetic, the price reader, the ledger, the Batch submit and collect and the request builder from `tools/spike/`. [#187](https://github.com/pstysz/repentitor/issues/187) removes the spike CLI after that.
 - Tests and builds run on `seed/` data and stubbed clients. They need no key and no network.
 - Only the main session runs the CLI on real data and reads `private/`.
+- The PR that creates `packages/pipeline` adds it to the workspace list of [Repository and delivery](../architecture.md#repository-and-delivery) and to the Layout of `AGENTS.md`. The docs link check accepts only existing paths.
 
 ## Run steps
 
@@ -29,7 +30,7 @@ One run handles one source of one learner.
 1. Read the source. The CLI reads a `documents.get` JSON file. Reading the Doc as `doc-sync` stays with Stage 8.
 2. Flatten, split and hash each section with `packages/core`.
 3. Compare the hashes with the stored ones. Only new or changed sections continue. An empty section is skipped and counted.
-4. A source with no stored sections is a first import, unless the legacy import wrote it. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
+4. A source with no stored sections is a first import. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
    The other sections are stored as not imported, by id. A later run skips a not imported section, even when its text changes.
 5. Build one request per section, as in [Requests](#requests).
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
@@ -38,7 +39,7 @@ One run handles one source of one learner.
 9. A section that fails in 3 runs in a row is held. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
-- A source that the legacy import wrote is never a first import, with or without seeded hashes. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
+- The legacy import stores a state for every section, with or without a hash, so its source is never a first import. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
 - Loading not imported sections on demand is outside this stage.
 
 ## Requests
@@ -58,7 +59,7 @@ One run handles one source of one learner.
 |---|---|
 | a first import, whatever its trigger | Batch |
 | the sync check schedule | Batch |
-| a Doc link to a source that the legacy import seeded | Batch |
+| a Doc link to a source that the legacy import wrote | Batch |
 | "Refresh" | single calls |
 
 - The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored sections, never set by a flag.
@@ -75,7 +76,8 @@ One run handles one source of one learner.
 - The custom id of a request is the section id. It matches the custom id pattern of the API.
 - Before the create call, the run stores a pending batch with the source: the submit time and the id and hash of each section, with no batch id.
 - After a successful create call, the run adds the batch id. The pending batch is then an open batch.
-- A run that finds an open batch collects it and submits nothing new. A batch that has not ended leaves the open batch in place, and the next run tries again. The CLI `--wait` flag polls every 60 s instead.
+- The run that submits a batch polls it every 60 s until the function timeout and collects it when it ends. The CLI `--wait` flag polls the same way, with no time limit.
+- A run that finds an open batch collects it and submits nothing new. A batch that has not ended leaves the open batch in place, and the next run tries again.
 - Collect reads every result. A `succeeded` result goes to the response check. An `errored`, `expired` or `canceled` result costs nothing and keeps the section changed.
 - Collect settles all results in one step, then removes the open batch.
 - A create call that the API rejects with a 4xx error releases the reservation, removes the pending batch and records the error.
@@ -94,6 +96,8 @@ One run handles one source of one learner.
 - The CLI implements the port with a file ledger and a `--ceiling` in USD, as the spike did.
 - [Stage 7](../roadmap.md#stage-7-claude-integration) implements the port in Firestore, per the [cost guard](claude-integration.md#cost-guard). One reserve or one settle is one transaction.
 - A Batch reservation stays open until its batch is collected. It never counts as stale, so the daily release of stale reservations skips it.
+- An account deletion or an admin unlink deletes the source. It releases the reservation of the source's open or pending batch and records no cost.
+- A batch older than the [Message Batch result retention](../parameters.md#vendor-limits) is dropped with its reservation.
 - A single call follows the call timeout of the cost guard.
 
 ## Response check
@@ -160,6 +164,10 @@ Unit tests prove the mechanisms of the stage:
 - An `errored`, `expired` or `canceled` result settles at 0 and keeps the section changed.
 - A 4xx create error releases the reservation and removes the pending batch. Any other create error keeps both.
 - A run that dies after the create call leaves a pending batch, and the next run submits nothing.
+- The submitting run collects a batch that ends before the function timeout.
+- Deleting a source releases the reservation of its batch and records no cost.
+- A batch older than the result retention is dropped with its reservation.
+- A legacy source with section states and no hashes is not a first import. All its sections are new.
 - A pending batch older than the lifetime is dropped with its reservation.
 - A later run skips a not imported section.
 - A section that fails in 3 runs in a row is held until its text changes.

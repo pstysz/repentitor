@@ -29,7 +29,8 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
    Without seeded hashes, every section is new to the first sync, which regenerates it at admin cost.
    This is a one-time operator event.
-   The import writes a source document with the seeded hashes and no Doc link.
+   The import writes a source document with a state for every section and no Doc link.
+   A state holds the seeded hash, or no hash when the condition above fails.
 9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
    The legacy data grows until cutover, so a new failure can appear in any stage.
    The run records only the counts and kinds of failures.
