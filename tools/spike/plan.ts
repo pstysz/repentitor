@@ -2,14 +2,14 @@ import { lessonJsonSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import type { ModelCall } from './client.ts';
 import { buildJudgeRequest } from './judge.ts';
-import type { Inputs, SpikeSection } from './load.ts';
+import type { Inputs, loadEdits, SpikeSection } from './load.ts';
 import { buildRequest, type CodeFields, codeFields } from './request.ts';
 
 export const MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' } as const;
 
 export const EFFORTS = ['low', 'medium', 'high'] as const;
 
-export type Run = 'full' | 'batch' | 'sweep' | 'previous' | 'judge';
+export type Run = 'full' | 'batch' | 'sweep' | 'previous' | 'edits' | 'judge';
 
 export type PlannedCall = {
   id: string;
@@ -49,6 +49,7 @@ const lessonCall = (
   model: string,
   effort: (typeof EFFORTS)[number],
   previous?: Lesson,
+  maxTokens?: number,
 ): PlannedCall => ({
   id,
   run,
@@ -61,6 +62,7 @@ const lessonCall = (
     effort,
     ...buildRequest({ prompt: inputs.prompt.body, profile: inputs.profile, date, section, ...(previous === undefined ? {} : { previous }) }),
     format: { type: 'json_schema', schema: lessonJsonSchema },
+    ...(maxTokens === undefined ? {} : { maxTokens }),
   },
   fields: codeFields(inputs.allSections, inputs.allSections.indexOf(section)),
 });
@@ -86,6 +88,22 @@ export const planPrevious = (inputs: Inputs, date: string): PlannedCall[] =>
     const previous = inputs.legacy.get(section.id);
     return previous === undefined ? [] : [lessonCall(inputs, date, 'previous', `previous-${section.id}`, section, MODELS.sonnet, 'high', previous)];
   });
+
+const EDIT_REPEATS = [1, 2, 3];
+const EDIT_SOURCES = ['legacy', 'pipeline'] as const;
+const EDIT_MAX_TOKENS = 32000;
+
+export const planEdits = (inputs: Inputs, edits: ReturnType<typeof loadEdits>, date: string): PlannedCall[] =>
+  EDIT_REPEATS.flatMap((n) =>
+    edits.sections.flatMap((section) =>
+      EDIT_SOURCES.flatMap((source) => {
+        const previous = edits.previous.get(source)?.get(section.id);
+        return previous === undefined
+          ? []
+          : [lessonCall(inputs, date, 'edits', `edits-${section.id}-${source}-${n}`, section, MODELS.sonnet, 'high', previous, EDIT_MAX_TOKENS)];
+      }),
+    ),
+  );
 
 export const planJudge = (inputs: Inputs, sweepLessons: Map<string, Lesson>): PlannedCall[] =>
   sweeps(inputs).flatMap(({ id, section }) => {

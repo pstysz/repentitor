@@ -9,8 +9,8 @@ import { collectPlanned, listBatches, submitPlanned } from './batch-run.ts';
 import { buildParams, countPromptTokens, createSdk, type MessagesApi, readKey } from './client.ts';
 import { maxCost } from './cost.ts';
 import { readLedger, spent } from './ledger.ts';
-import { checkSections, type Inputs, loadInputs } from './load.ts';
-import { type PlannedCall, planBatch, planFull, planJudge, planPrevious, planSweep, type Run, sample } from './plan.ts';
+import { checkSections, type Inputs, loadEdits, loadInputs } from './load.ts';
+import { type PlannedCall, planBatch, planEdits, planFull, planJudge, planPrevious, planSweep, type Run, sample } from './plan.ts';
 import { type Prices, readPrices } from './prices.ts';
 import { buildReport, renderReport } from './report.ts';
 import { priceOf, runCalls } from './run.ts';
@@ -30,12 +30,12 @@ type Context = {
 };
 
 const USAGE =
-  'usage: node tools/spike/cli.ts <check|probe|project|full|sweep|previous|judge|batch-submit|batch-collect|batch-list|report> --dir <path> [--key-file <path>] [--time-zone <IANA zone>] [--ceiling <USD>] [--batch-id <id>]';
+  'usage: node tools/spike/cli.ts <check|probe|project|full|sweep|previous|edits|judge|batch-submit|batch-collect|batch-list|report> --dir <path> [--key-file <path>] [--time-zone <IANA zone>] [--ceiling <USD>] [--batch-id <id>]';
 
-const MAX_CEILING = 20;
+const MAX_CEILING = 22;
 const POLL_MS = 60_000;
-const RUNS: readonly Run[] = ['full', 'batch', 'sweep', 'previous', 'judge'];
-const PAID = ['probe', 'project', 'full', 'sweep', 'previous', 'judge', 'batch-submit', 'batch-collect', 'batch-list'];
+const RUNS: readonly Run[] = ['full', 'batch', 'sweep', 'previous', 'edits', 'judge'];
+const PAID = ['probe', 'project', 'full', 'sweep', 'previous', 'edits', 'judge', 'batch-submit', 'batch-collect', 'batch-list'];
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -231,8 +231,9 @@ const report = (context: Context): number => {
   if (timeZone === undefined) throw new Error('--time-zone is required');
   const inputs = loadInputs(dir);
   const batchPath = join(dir, 'batch-report.json');
+  const records = readRecords(dir);
   const built = buildReport({
-    records: readRecords(dir),
+    records,
     batch: existsSync(batchPath) ? (JSON.parse(readFileSync(batchPath, 'utf8')) as BatchReport) : null,
     inputs,
     prices: readPrices(),
@@ -240,6 +241,7 @@ const report = (context: Context): number => {
     ledger: readLedger(ledgerPath(dir)),
     errors: readErrors(dir),
     previousPlanned: planPrevious(inputs, context.date).length,
+    edits: records.some((record) => record.run === 'edits') ? loadEdits(dir, inputs) : null,
   });
   writeFileSync(join(dir, 'report.md'), renderReport(built));
   writeFileSync(join(dir, 'report.json'), `${JSON.stringify(built, null, 2)}\n`);
@@ -254,6 +256,7 @@ const commands: Record<string, (context: Context) => number | Promise<number>> =
   full: (context) => execute(context, (inputs) => planFull(inputs, context.date)),
   sweep: (context) => execute(context, (inputs) => planSweep(inputs, context.date)),
   previous: (context) => execute(context, (inputs) => planPrevious(inputs, context.date)),
+  edits: (context) => execute(context, (inputs) => planEdits(inputs, loadEdits(context.dir, inputs), context.date)),
   judge: (context) => execute(context, (inputs) => planJudge(inputs, sweepLessons(readRecords(context.dir)))),
   'batch-submit': submit,
   'batch-collect': collect,
@@ -279,7 +282,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     if (command === undefined || run === undefined || extra.length > 0 || values.dir === undefined) throw new Error(USAGE);
     const ceiling = values.ceiling === undefined ? MAX_CEILING : Number(values.ceiling);
     if (!Number.isFinite(ceiling) || ceiling <= 0) throw new Error('--ceiling must be a positive number');
-    if (ceiling > MAX_CEILING) throw new Error('the ceiling is at most 20 USD per docs/specs/pipeline-spike.md');
+    if (ceiling > MAX_CEILING) throw new Error('the ceiling is at most 22 USD per docs/specs/pipeline-spike.md');
     const keyFile = values['key-file'];
     if (PAID.includes(command) && keyFile === undefined) throw new Error(`${command} needs --key-file`);
     let sdk: ReturnType<typeof createSdk> | undefined;

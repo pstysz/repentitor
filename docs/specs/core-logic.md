@@ -170,8 +170,24 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Every property is required. `cleanStructuredLesson` removes keys of another kind and empty optional values before `lessonSchema`.
 - The model schema requires at least 1 `accept` entry. A merged object takes the first branch's `accept`, so a `choice` exercise also gets 1 entry.
 - The model sets `strictPunct` on exercises only. The item strict flags come from the legacy import. The legacy export holds no exercise `strictSpelling`.
-- A regenerated section keeps the strict flags the model schema leaves out. The pipeline copies them from the previous JSON to the entry with the same id.
+- A regenerated section keeps the strict flags the model schema leaves out. The pipeline copies them from the previous JSON to the entry with the same id. The copy runs after `keepEntryIds`, so the same id is the final id.
 - The per-kind rules live only in `lessonSchema`.
+
+## Stable entry ids
+
+- Progress is stored per entry id, per [Entry keys](data.md#entry-keys). The prompt asks the model to keep ids, but nothing in the model output guarantees it.
+- `keepEntryIds(previous, next)` returns `next` with the ids of unchanged entries taken from `previous`. The pipeline calls it after `lessonSchema` on a changed section.
+- It matches by content key. `itemContent` and `exerciseContent` build it from these fields.
+  - `vocab`: kind and `en`.
+  - `correction`: kind, `full` and `answer`. The `answer` tells apart two corrections of one sentence.
+  - `gap`, `fix` and `choice`: type, `sentence` and `answer`.
+  - `translate`: type, `native` and `answer`.
+- Each part is lower-cased, `’` becomes `'`, runs of white space become one space and the ends are trimmed. A `\u0000` joins the parts.
+- `items` and `exercises` run apart. Pass 1 gives each next entry the id of the unpaired previous entry with its key. Entries that share a key pair in list order.
+- Pass 2 treats the other entries in list order. An entry keeps its model id, unless a Pass 1 id or an earlier Pass 2 id equals it.
+- Otherwise it gets the first free `{base}-n{k}` with `k` from 2. Free means used by neither lesson in that list. `base` is the model id cut to fit the 32 characters of the id pattern.
+- An exercise `itemId` maps from the model id of its item to the final id.
+- Other fields, such as grammar ids, stay as the model wrote them. The inputs are not mutated.
 
 ## Hint ladder
 

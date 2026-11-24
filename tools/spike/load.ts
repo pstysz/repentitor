@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flattenDoc, type GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
@@ -8,6 +8,8 @@ import type { LegacyActivity } from './inactive.ts';
 import { type LearnerProfile, loadPrompt, toProfile } from './request.ts';
 
 export type SpikeSection = ReturnType<typeof splitSections>['sections'][number];
+
+export type PreviousSource = 'legacy' | 'pipeline';
 
 export type Inputs = {
   sections: SpikeSection[];
@@ -60,4 +62,25 @@ export function checkSections(inputs: Inputs): { ok: boolean; missing: string[];
   const missing = inputs.backupIds.filter((id) => !split.has(id));
   const extra = [...split].filter((id) => !backup.has(id));
   return { ok: missing.length === 0 && extra.length === 0 && inputs.duplicates.length === 0, missing, extra, duplicates: inputs.duplicates };
+}
+
+const sectionsOf = (path: string): SpikeSection[] => [...splitSections(flattenDoc(readJson(path) as GoogleDoc)).sections];
+
+export function loadEdits(dir: string, inputs: Inputs): { sections: SpikeSection[]; previous: Map<PreviousSource, Map<string, Lesson>> } {
+  const exportPath = join(dir, 'previous-export.json');
+  if (!existsSync(exportPath)) throw new Error('previous-export.json is missing in the folder');
+  const before = new Map(sectionsOf(exportPath).map((section) => [section.id, section.text]));
+  const sections = inputs.sections.filter((section) => before.has(section.id) && before.get(section.id) !== section.text);
+  const pipeline = new Map<string, Lesson>();
+  for (const { id } of sections) {
+    const path = join(dir, 'previous', `${id}.json`);
+    if (existsSync(path)) pipeline.set(id, lessonSchema.parse(readJson(path)));
+  }
+  return {
+    sections,
+    previous: new Map<PreviousSource, Map<string, Lesson>>([
+      ['legacy', inputs.legacy],
+      ['pipeline', pipeline],
+    ]),
+  };
 }

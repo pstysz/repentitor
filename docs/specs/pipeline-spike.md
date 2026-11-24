@@ -87,7 +87,7 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Every call uses the Messages API with adaptive thinking and an explicit `effort`. Default effort differs per model, so no call relies on it.
 - Thinking display stays at its default. Thinking is billed as output either way.
 - No call sets server-side `fallbacks`. The Batch API rejects them, and a fallback model may sit outside the [allowlist](../adr/0008-claude-api-cost-guards.md#models).
-- `max_tokens` is 64,000 for every call since #250. The runs of prompt version 1 used 16,000. Messages calls stream.
+- `max_tokens` is 64,000 for every call since #250, except the Edits run, which sends 32,000. The runs of prompt version 1 used 16,000. Messages calls stream.
   The report gives the largest output with thinking, as input to the `max_tokens` cap of the [cost guard](claude-integration.md#cost-guard).
 - The report reads tokens from `usage`: input, output, cache write, cache read and `output_tokens_details.thinking_tokens`.
 
@@ -106,6 +106,7 @@ The report gives lesson sections and homework sections apart, because homework a
 | Batch | all | Sonnet | `high` | new | Batch | Batch cost |
 | Sweep | sample of 6 | Haiku, Sonnet, Opus | `low`, `medium`, `high` | new | Messages | cost and quality per model and effort |
 | Previous | sample of 6 | Sonnet | `high` | changed | Messages | the ADR 0005 estimate, kept item and exercise ids |
+| Edits | sections whose text changed between two exports | Sonnet | `high` | changed | Messages, `max_tokens` 32,000 | the share of entry ids that survive an edit |
 | Judge | sweep outputs | Opus | `medium` | none | Messages | quality scores |
 
 - "All" means every section with text after its heading. An empty section is skipped and counted, as in legacy.
@@ -113,6 +114,10 @@ The report gives lesson sections and homework sections apart, because homework a
 - The sweep runs every model with every effort on every sample section, so it gives 54 outputs.
 - `high` on Sonnet is that model's default, so the full run measures an unconfigured production call.
 - `xhigh` and `max` stay out. They cost the most and target agentic work.
+- Edits runs 3 times per changed section and per source of the previous lesson. The sources are the legacy lesson and a lesson of the pipeline.
+- The folder of the Edits run holds `doc-export.json`, `previous-export.json`, `backup.json`, `previous/{sectionId}.json` and a ledger seeded from the earlier runs.
+- `previous-export.json` is the Doc export of the earlier sync. `previous/{sectionId}.json` is a lesson of that sync.
+- The report gives, per Edits record, the entry ids kept before and after `keepEntryIds`, per [Stable entry ids](core-logic.md#stable-entry-ids).
 - The runs go in the order of the table. The judge runs last, so a reached ceiling stops it first.
 
 ## Cache and Batch
@@ -144,7 +149,7 @@ The report gives lesson sections and homework sections apart, because homework a
 
 ## Spend ceiling
 
-- The stage spends at most 20 USD of model cost, the judge included. It stays below the first global alert of [Project limits](../parameters.md#project-limits).
+- The stage spends at most 22 USD of model cost, the judge included. The ceiling rose from 20 USD on 2026-11-24 for #265. It stays below the first global alert of [Project limits](../parameters.md#project-limits).
 - The CLI keeps a ledger in `private/spike/` with an entry per call.
 - Before a call, the CLI counts its prompt tokens with the token counting endpoint.
 - It reserves the call's maximum cost: the prompt tokens plus `max_tokens`, at the model's prices.
@@ -282,6 +287,45 @@ Mean per section. Input counts cache reads and writes.
 |---|---|---|---|---|---|
 | lesson | 13 | 7,103 | 9,492 | 3,181 | 0.101 USD |
 | homework | 12 | 6,671 | 11,421 | 4,816 | 0.119 USD |
+
+### Id retention on real edits
+
+The Edits run of 2026-11-24 used lesson prompt version 3 on the sections that changed between the Doc exports of 2026-11-19 and 2026-11-24.
+It ran on Sonnet `high`, with cache on, `max_tokens` 32,000 and streamed calls.
+The folder and the sources of the previous lesson are in the [run matrix](#run-matrix).
+Linked to #265.
+
+- 2 sections changed and 4 are new (L14, H13, H14, L15). A new section has no previous JSON, so it is not an edit.
+- H12 (homework) gained 73 lines, the learner's answers. L13 (lesson) lost 19 lines, and 3 of them are now in L14.
+- Each changed section ran 3 times with each previous JSON. That gives 12 calls and 12 lessons, with no failure.
+- The sources are the legacy lesson of the backup of 2026-11-19 and the prompt version 2 output of the 2026-11-19 text.
+- `keepEntryIds` renamed no id in any of the 12 calls, so the counts before and after the rule are equal.
+- Cost 1.66 USD. Total model cost of the stage, with the 0.99 USD prompt version 3 run of H07 (#269): 21.34 USD of the 22 USD ceiling.
+- The largest output is 16,011 tokens, of which 8,861 thinking (H12, legacy previous). It is under the 32,000 cap.
+
+Entry ids kept, and entries with the same content under the same id, per run 1, 2 and 3. The rule is [Stable entry ids](core-logic.md#stable-entry-ids).
+
+| Section | Previous JSON | Items kept | Items same content | Exercises kept | Exercises same content |
+|---|---|---|---|---|---|
+| H12 | legacy | 10, 9, 10 of 10 | 7, 5, 10 of 10 | 11, 11, 11 of 11 | 0, 1, 11 of 11 |
+| H12 | pipeline | 25, 25, 25 of 25 | 23, 24, 24 of 25 | 10, 10, 10 of 10 | 10, 10, 10 of 10 |
+| L13 | legacy | 18, 18, 18 of 19 | 18, 18, 18 of 19 | 9, 11, 11 of 12 | 4, 2, 3 of 12 |
+| L13 | pipeline | 16, 16, 16 of 16 | 16, 16, 16 of 16 | 11, 11, 11 of 11 | 11, 11, 11 of 11 |
+
+Ids reused for other content:
+- Pipeline previous: 4 corrections of H12 in all, with a new `full` and `answer`. The model applied the rule "Corrections of the tutor". No exercise.
+- Legacy previous: 7 corrections of H12 with a new `full`.
+- Legacy previous: 43 exercises rewritten. 32 keep the answer and the item, 10 keep the item with another answer and 1 keeps neither.
+
+Ids lost:
+- L13, legacy previous: 1 vocab item in each run. Its phrase is no longer in the notes. 5 exercises in all are lost, 3 practised that item and 2 an item that stays.
+- H12, legacy previous, run 2: 1 correction whose answer is still in the notes.
+- Pipeline previous: none.
+
+Comparison and decision:
+- The Previous run of prompt version 1 on unchanged text kept 73 of 73 item ids and 51 of 51 exercise ids. That stays the upper bound.
+- Decision of the owner, 2026-11-24, #265: the prompt and the rule stay.
+- The legacy previous JSON occurs only at the first sync of the sections changed after the export, per step 6 of [Cutover](../migration.md#cutover).
 
 ## Tests
 

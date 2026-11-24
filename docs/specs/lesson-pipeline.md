@@ -127,7 +127,7 @@ The pipeline reads `stop_reason` before it parses any content, with the failure 
 1. The code fields replace the model's values. The report counts the differences.
 2. `lessonSchema` parses the result.
 3. A failure is cleaned and parsed again, as in [JSON schema](pipeline-spike.md#json-schema). The run report counts cleaned responses apart.
-4. The id rule of [#265](https://github.com/pstysz/repentitor/issues/265) runs on a changed section. It is a pure function in `packages/core`, so the changed-section path waits for that issue.
+4. On a changed section, `keepEntryIds` gives each unchanged entry its previous id, per [Stable entry ids](core-logic.md#stable-entry-ids).
 
 ## Prompts
 

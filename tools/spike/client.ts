@@ -7,6 +7,7 @@ export type ModelCall = {
   system: string | Anthropic.TextBlockParam[];
   messages: Anthropic.MessageParam[];
   format?: Anthropic.JSONOutputFormat;
+  maxTokens?: number;
 };
 
 export type MessagesApi = Pick<Anthropic['messages'], 'stream' | 'countTokens'>;
@@ -15,7 +16,7 @@ export type TokenUsage = { input: number; output: number; cacheWrite: number; ca
 
 export const buildParams = (call: ModelCall): Anthropic.MessageCreateParamsNonStreaming => ({
   model: call.model,
-  max_tokens: 64000,
+  max_tokens: call.maxTokens ?? 64000,
   thinking: { type: 'adaptive' },
   output_config: call.format === undefined ? { effort: call.effort } : { effort: call.effort, format: call.format },
   system: call.system,

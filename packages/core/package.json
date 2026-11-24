@@ -9,6 +9,7 @@
     "./legacy/map": "./src/legacy/map.ts",
     "./lesson/flatten": "./src/lesson/flatten.ts",
     "./lesson/hash": "./src/lesson/hash.ts",
+    "./lesson/ids": "./src/lesson/ids.ts",
     "./lesson/json-schema": "./src/lesson/json-schema.ts",
     "./lesson/schema": "./src/lesson/schema.ts",
     "./lesson/split": "./src/lesson/split.ts",

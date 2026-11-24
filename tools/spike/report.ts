@@ -1,19 +1,21 @@
 import { readFileSync } from 'node:fs';
+import { keepEntryIds } from '@repentitor/core/lesson/ids';
 import type { BatchReport } from './batch.ts';
 import type { TokenUsage } from './client.ts';
 import { estimateInactive, readSavingInputs } from './inactive.ts';
 import { CRITERIA, type CriterionId } from './judge.ts';
 import { type Ledger, spent } from './ledger.ts';
-import type { Inputs } from './load.ts';
+import type { Inputs, loadEdits } from './load.ts';
 import { MODELS, type Run } from './plan.ts';
 import type { Prices } from './prices.ts';
-import { type Counts, compareWithLegacy, keptIds } from './quality.ts';
+import { type Counts, compareWithLegacy, keptIds, retention } from './quality.ts';
 import { codeFields } from './request.ts';
 import { costOf } from './run.ts';
 import { changedSectionCost, cold, firstImportCost } from './shapes.ts';
 import type { CallRecord, ErrorRecord } from './store.ts';
 
 type Kept = ReturnType<typeof keptIds>;
+type Retention = { raw: ReturnType<typeof retention>; kept: ReturnType<typeof retention> };
 type Estimate = { input: number; output: number; cost: number };
 
 type Row = {
@@ -29,6 +31,7 @@ type Row = {
   cause: string | null;
   quality: { candidate: Counts; legacy: Counts } | null;
   kept: Kept | null;
+  retention: Retention | null;
   scores: Partial<Record<CriterionId, number>> | null;
 };
 
@@ -162,7 +165,18 @@ const scoresOf = (records: readonly CallRecord[]): Map<string, Partial<Record<Cr
   return scores;
 };
 
-const rowOf = (record: CallRecord, input: Inputs, scores: ReturnType<typeof scoresOf>): Row => {
+type EditsInput = Pick<ReturnType<typeof loadEdits>, 'previous'>;
+
+const retentionOf = (record: CallRecord, edits: EditsInput | null): Retention | null => {
+  if (record.run !== 'edits' || record.outcome.kind !== 'lesson') return null;
+  const source = /-(legacy|pipeline)-\d+$/.exec(record.id)?.[1];
+  const previous = source === 'legacy' || source === 'pipeline' ? edits?.previous.get(source)?.get(record.sectionId) : undefined;
+  if (previous === undefined) return null;
+  const { lesson } = record.outcome;
+  return { raw: retention(previous, lesson), kept: retention(previous, keepEntryIds(previous, lesson)) };
+};
+
+const rowOf = (record: CallRecord, input: Inputs, scores: ReturnType<typeof scoresOf>, edits: EditsInput | null): Row => {
   const section = input.allSections.find(({ id }) => id === record.sectionId);
   if (section === undefined) throw new Error(`the record "${record.id}" names the section "${record.sectionId}", which the split does not hold`);
   const legacy = input.legacy.get(record.sectionId);
@@ -180,6 +194,7 @@ const rowOf = (record: CallRecord, input: Inputs, scores: ReturnType<typeof scor
     cause: causeOf(record),
     quality: lesson === null ? null : compareWithLegacy(section.text, lesson.candidate, lesson.legacy),
     kept: lesson !== null && record.run === 'previous' ? keptIds(lesson.legacy, lesson.candidate) : null,
+    retention: retentionOf(record, edits),
     scores: record.run === 'sweep' ? (scores.get(record.id) ?? null) : null,
   };
 };
@@ -241,6 +256,7 @@ export const buildReport = (input: {
   ledger: Ledger;
   errors: ErrorRecord[];
   previousPlanned: number;
+  edits?: EditsInput | null;
 }): Report => {
   const { records, batch, inputs, prices } = input;
   const sonnet = (usage: TokenUsage): number => costOf(MODELS.sonnet, usage, prices);
@@ -258,7 +274,7 @@ export const buildReport = (input: {
   return {
     promptVersions: [...new Set(records.map((record) => record.promptVersion))].sort((a, b) => a - b),
     spend: spent(input.ledger),
-    rows: records.map((record) => rowOf(record, inputs, scores)),
+    rows: records.map((record) => rowOf(record, inputs, scores, input.edits ?? null)),
     aggregates: aggregate(records, scores, prices),
     largestOutput: largest(records),
     codeFields: count(records.flatMap((record) => record.differed ?? [])),
@@ -313,6 +329,9 @@ const counts = (value: Counts): string =>
 const keptText = (kept: Kept): string =>
   `${kept.items.kept} of ${kept.items.previous} items, ${kept.exercises.kept} of ${kept.exercises.previous} exercises`;
 
+const retainedText = (value: Retention['raw']['items']): string =>
+  `same ${value.same}, renamed ${value.renamed}, reused ${value.reused}, gone ${value.gone} of ${value.previous}`;
+
 const entries = (record: Record<string, number>): [string, number][] => Object.entries(record);
 
 const versionsText = (versions: readonly number[]): string =>
@@ -357,6 +376,26 @@ export const renderReport = (report: Report): string => {
         row.quality === null
           ? []
           : [[row.id, counts(row.quality.candidate), counts(row.quality.legacy), row.kept === null ? null : keptText(row.kept)]],
+      ),
+    ),
+    '## Entry id retention',
+    '',
+    'Each cell counts the entries of the previous lesson. Before is the lesson as the model returned it. After is the lesson after keepEntryIds.',
+    '',
+    ...table(
+      ['id', 'items before', 'items after', 'exercises before', 'exercises after'],
+      report.rows.flatMap((row) =>
+        row.retention === null
+          ? []
+          : [
+              [
+                row.id,
+                retainedText(row.retention.raw.items),
+                retainedText(row.retention.kept.items),
+                retainedText(row.retention.raw.exercises),
+                retainedText(row.retention.kept.exercises),
+              ],
+            ],
       ),
     ),
     '## Judge scores',

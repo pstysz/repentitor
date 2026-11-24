@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, test } from 'vitest';
 import { legacyLesson } from '../import-legacy/map.ts';
-import { checkSections, loadInputs } from './load.ts';
+import { checkSections, loadEdits, loadInputs } from './load.ts';
 import { toProfile } from './request.ts';
 
 const seed = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8')) as T;
@@ -89,5 +89,62 @@ describe('checkSections', () => {
     const result = checkSections(loadInputs(workDir({ extraTitles: ['Lesson 1'] })));
     expect(result.ok).toBe(false);
     expect(result.duplicates).toEqual(['L01']);
+  });
+});
+
+describe('loadEdits', () => {
+  type Doc = { body: { content: { paragraph?: { elements: { textRun?: { content: string } }[] } }[] } };
+
+  const previousDoc = (change: (doc: Doc) => void): Doc => {
+    const { doc } = seed<{ doc: Doc }>('doc-flatten.json');
+    change(doc);
+    return doc;
+  };
+
+  const editsDir = (previous: Doc | null, lessons: Record<string, unknown> = {}): string => {
+    const dir = workDir();
+    if (previous !== null) writeFileSync(join(dir, 'previous-export.json'), JSON.stringify(previous));
+    mkdirSync(join(dir, 'previous'));
+    for (const [id, lesson] of Object.entries(lessons)) writeFileSync(join(dir, 'previous', `${id}.json`), JSON.stringify(lesson));
+    return dir;
+  };
+
+  const reworded = (doc: Doc): void => {
+    for (const element of doc.body.content) {
+      for (const run of element.paragraph?.elements ?? []) {
+        if (run.textRun?.content === 'Good morning\n') run.textRun.content = 'Good evening\n';
+      }
+    }
+  };
+
+  test('loadEdits keeps only sections whose text differs from the previous export', () => {
+    const dir = editsDir(previousDoc(reworded));
+    const inputs = loadInputs(dir);
+    const edits = loadEdits(dir, inputs);
+    expect(edits.sections.map((section) => section.id)).toEqual(['L01']);
+    expect(edits.previous.get('legacy')).toBe(inputs.legacy);
+    expect([...(edits.previous.get('pipeline') ?? [])]).toEqual([]);
+  });
+
+  test('loadEdits reads the pipeline lessons of the previous folder', () => {
+    const lesson = seed('L01.json');
+    const dir = editsDir(previousDoc(reworded), { L01: lesson });
+    expect(loadEdits(dir, loadInputs(dir)).previous.get('pipeline')?.get('L01')).toEqual(lessonSchema.parse(lesson));
+  });
+
+  test('loadEdits leaves out a section the previous export does not hold', () => {
+    const dir = editsDir(
+      previousDoc((doc) => {
+        reworded(doc);
+        const at = doc.body.content.findIndex((element) => element.paragraph?.elements.some((run) => run.textRun?.content === 'HOMEWORK 1\n'));
+        doc.body.content.splice(at);
+      }),
+    );
+    expect(loadEdits(dir, loadInputs(dir)).sections.map((section) => section.id)).toEqual(['L01']);
+  });
+
+  test('loadEdits throws when previous-export.json is missing', () => {
+    const dir = editsDir(null);
+    expect(() => loadEdits(dir, loadInputs(dir))).toThrow('previous-export.json');
   });
 });
