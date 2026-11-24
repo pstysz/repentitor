@@ -18,7 +18,7 @@
     "lint": "biome check .",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "test:emulator": "firebase emulators:exec --only firestore --project demo-repentitor \"vitest run --project emulator\"",
+    "test:emulator": "firebase emulators:exec --only auth,firestore --project demo-repentitor \"vitest run --project emulator\"",
     "test:e2e": "npm run functions:build && VITE_EMULATORS=1 npm run build -w app && firebase emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor \"playwright test\"",
     "knip": "knip",
     "docs:links": "node tools/check-docs-links.mjs",
