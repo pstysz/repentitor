@@ -93,6 +93,8 @@ test('a second click while saving sends nothing', () => {
   fireEvent.click(start());
   expect(port.onboard).toHaveBeenCalledOnce();
   expect(start().disabled).toBe(true);
+  expect(start().getAttribute('aria-busy')).toBe('true');
+  expect(start().contains(screen.getByTestId('spinner'))).toBe(true);
 });
 
 test('a rejected save shows the error and enables Start again', async () => {

@@ -4,7 +4,7 @@ import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
-import { fakeProfile, presentProfile } from '../test-profile.ts';
+import { fakeProfile, liveProfile, presentProfile } from '../test-profile.ts';
 
 let port: ProfilePort;
 
@@ -18,11 +18,15 @@ afterEach(() => {
 });
 
 function open(data: ProfileData = presentProfile): void {
+  mount(fakeProfile({ status: 'present', data }));
+}
+
+function mount(profile: ProfilePort): void {
   history.replaceState(null, '', '#/profile');
-  port = fakeProfile({ status: 'present', data });
+  port = profile;
   render(
     <LanguageProvider>
-      <App auth={signedIn} profile={port} />
+      <App auth={signedIn} profile={profile} />
     </LanguageProvider>,
   );
 }
@@ -105,4 +109,29 @@ test('the native language names follow the page language', () => {
   open({ ...presentProfile, uiLanguage: 'pl' });
   const select = screen.getByLabelText<HTMLSelectElement>('Język ojczysty');
   expect(select.selectedOptions[0]?.text).toBe('polski');
+});
+
+function openThenUpdate(): void {
+  const live = liveProfile({ status: 'present', data: presentProfile });
+  mount(live.port);
+  act(() => live.emit({ status: 'present', data: { ...presentProfile, displayName: 'Grace', level: 'C1' } }));
+}
+
+test('an untouched field shows the newer snapshot', () => {
+  openThenUpdate();
+  expect(screen.getByLabelText<HTMLInputElement>('Display name').value).toBe('Grace');
+  expect(screen.getByLabelText<HTMLSelectElement>('CEFR level').value).toBe('C1');
+});
+
+test('Save stays disabled with no edit after a newer snapshot', () => {
+  openThenUpdate();
+  expect(save().disabled).toBe(true);
+});
+
+test('a save after a newer snapshot sends only the edited field', async () => {
+  openThenUpdate();
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'travel, music' } });
+  await act(async () => fireEvent.click(save()));
+  expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { interests: ['travel', 'music'] });
+  expect(port.setUiLanguage).not.toHaveBeenCalled();
 });

@@ -14,3 +14,13 @@ export function fakeProfile(state: ProfileState): ProfilePort {
     setUiLanguage: vi.fn(async () => undefined),
   };
 }
+
+export function liveProfile(state: ProfileState): { port: ProfilePort; emit: (next: ProfileState) => void } {
+  const port = fakeProfile(state);
+  return {
+    port,
+    emit: (next) => {
+      for (const [, listener] of vi.mocked(port.watch).mock.calls) listener(next);
+    },
+  };
+}

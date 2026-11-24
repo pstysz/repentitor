@@ -4,7 +4,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { cleanName, firstWord, MIN_AGE, newAccount, newLearner, parseInterests } from '../profile/fields.ts';
 import { defaultNativeLanguage } from '../profile/languages.ts';
 import type { ProfilePort } from '../profile/port.ts';
-import { primary } from '../theme/button.css.ts';
+import { primary, spinner } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
 import * as styles from './sign-in.css.ts';
@@ -54,6 +54,7 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
             {t('onboarding.age', { age: MIN_AGE })}
           </label>
           <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready} aria-busy={saving || undefined}>
+            {saving && <span className={spinner} data-testid="spinner" aria-hidden="true" />}
             {t('onboarding.submit')}
           </button>
         </form>

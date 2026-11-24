@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, focusOffset, focusRing } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, googleGap } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const checkboxSize = '24px';
@@ -98,4 +98,8 @@ export const checkbox = style({
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
 });
 
-export const submit = style({ width: '100%' });
+export const submit = style({
+  width: '100%',
+  columnGap: googleGap,
+  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
+});

@@ -15,13 +15,15 @@ export function Profile(): JSX.Element {
   const { uid, data, port } = useProfile();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
-  const [values, setValues] = useState<ProfileValues>(() => ({
+  const [edits, setEdits] = useState<Partial<ProfileValues>>({});
+  const values: ProfileValues = {
     displayName: data.displayName,
     nativeLanguage: data.nativeLanguage,
     level: data.level,
     interests: data.interests.join(', '),
     uiLanguage: storedUi,
-  }));
+    ...edits,
+  };
 
   const { nativeLanguage, level, uiLanguage } = values;
   const displayName = cleanName(values.displayName);
@@ -38,6 +40,7 @@ export function Profile(): JSX.Element {
     const writes: Promise<void>[] = [];
     if (Object.keys(changed).length > 0) writes.push(port.updateProfile(uid, changed));
     if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage === browser ? null : uiLanguage));
+    setEdits({});
     toast(t('profile.saved'));
     Promise.all(writes).catch(() => toast(t('profile.error.save')));
   }
@@ -45,7 +48,7 @@ export function Profile(): JSX.Element {
   return (
     <ViewFrame title={t('view.profile.title')}>
       <form className={form.form} onSubmit={submit}>
-        <ProfileFieldset values={values} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
+        <ProfileFieldset values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
         <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready}>
           {t('profile.save')}
         </button>
