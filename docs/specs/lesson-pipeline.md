@@ -17,9 +17,12 @@ Each section below that has repository files ships in one PR, in this order.
 4. Response check. It also waits for #265.
 5. Run steps. Its PR adds the CLI in `tools/pipeline/`.
 6. Single calls and Batch. These two have no order between them. #254 is Batch.
-7. Golden tests, after Single calls. Measurements, after Batch.
-8. Exit checks, after Golden tests and Measurements.
+7. Request paths, after Single calls and Batch.
+8. Golden tests, after Single calls. Measurements, after Request paths.
+9. Exit checks, after Golden tests and Measurements.
 
+- The Run steps PR also adds the CLI part of Cost guard port: the file ledger, `--ceiling` and exit code 2.
+- The Batch PR also adds three bullets and their tests. From Cost guard port, they are the release on a deleted source and the drop of an old batch. From Run steps, it is a section edited during its batch.
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
 - Handoffs and Sources hold no work of this stage.
 - The main session runs Measurements and Exit checks on the real API. Each run has a ceiling that the owner approves first.
