@@ -17,8 +17,8 @@ Each section below that has repository files ships in one PR, in this order.
 4. Response check. It also waits for #265.
 5. Run steps. Its PR adds the CLI in `tools/pipeline/`.
 6. Single calls and Batch. These two have no order between them. #254 is Batch.
-7. Request paths, after Single calls and Batch.
-8. Golden tests, after Single calls. Measurements, after Request paths.
+7. Golden tests and Request paths. These two have no order between them. Golden tests is after Single calls. Request paths is after Single calls and Batch.
+8. Measurements, after Request paths.
 9. Exit checks, after Golden tests and Measurements.
 
 - The Run steps PR also adds the CLI part of Cost guard port: the file ledger, `--ceiling` and exit code 2.
