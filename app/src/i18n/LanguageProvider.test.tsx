@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeProfile, presentProfile } from '../test-profile.ts';
-import { LanguageProvider, useSetAccountLanguage, useT } from './LanguageProvider.tsx';
+import { LanguageProvider, useLanguage, useSetAccountLanguage, useT } from './LanguageProvider.tsx';
 
 function SetterProbe({ language }: { language: string | undefined }): JSX.Element {
   const setAccountLanguage = useSetAccountLanguage();
@@ -12,6 +12,15 @@ function SetterProbe({ language }: { language: string | undefined }): JSX.Elemen
   return (
     <button type="button" onClick={() => setAccountLanguage(language)}>
       {t('nav.training')}
+    </button>
+  );
+}
+
+function LanguageProbe(): JSX.Element {
+  const setAccountLanguage = useSetAccountLanguage();
+  return (
+    <button type="button" onClick={() => setAccountLanguage('pl')}>
+      {useLanguage()}
     </button>
   );
 }
@@ -118,4 +127,16 @@ test('clearing the account language returns to the browser language', () => {
   fireEvent.click(screen.getAllByRole('button')[1] as HTMLElement);
   expect(screen.getAllByText('Training')).toHaveLength(2);
   expect(document.documentElement.lang).toBe('en');
+});
+
+test('useLanguage returns the picked language', () => {
+  stubBrowser(['en-US']);
+  render(
+    <LanguageProvider>
+      <LanguageProbe />
+    </LanguageProvider>,
+  );
+  expect(screen.getByRole('button').textContent).toBe('en');
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByRole('button').textContent).toBe('pl');
 });

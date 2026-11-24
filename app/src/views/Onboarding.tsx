@@ -48,7 +48,7 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
         <h1 className={form.heading}>{t('onboarding.title')}</h1>
         <p className={styles.lead}>{t('onboarding.lead')}</p>
         <form className={form.form} onSubmit={submit}>
-          <ProfileFieldset values={values} browser={browser} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
+          <ProfileFieldset values={values} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
           <label className={form.check}>
             <input className={form.checkbox} type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)} />
             {t('onboarding.age', { age: MIN_AGE })}

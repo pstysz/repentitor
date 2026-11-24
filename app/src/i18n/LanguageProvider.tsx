@@ -7,6 +7,7 @@ import { createTranslate, type Translate } from './translate.ts';
 type SetAccountLanguage = (language: string | undefined) => void;
 
 const TranslateContext = createContext<Translate>(createTranslate('en'));
+const LanguageContext = createContext('en');
 const SetAccountLanguageContext = createContext<SetAccountLanguage>(() => undefined);
 
 export function LanguageProvider({ accountLanguage, children }: { accountLanguage?: string | undefined; children?: ReactNode }): JSX.Element {
@@ -22,13 +23,19 @@ export function LanguageProvider({ accountLanguage, children }: { accountLanguag
 
   return (
     <SetAccountLanguageContext value={setAccountLanguage}>
-      <TranslateContext value={translate}>{children}</TranslateContext>
+      <LanguageContext value={language}>
+        <TranslateContext value={translate}>{children}</TranslateContext>
+      </LanguageContext>
     </SetAccountLanguageContext>
   );
 }
 
 export function useT(): Translate {
   return useContext(TranslateContext);
+}
+
+export function useLanguage(): string {
+  return useContext(LanguageContext);
 }
 
 export function useSetAccountLanguage(): SetAccountLanguage {

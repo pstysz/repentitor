@@ -1,6 +1,6 @@
 import { type JSX, useId } from 'react';
 import { catalogs } from '../i18n/catalogs.ts';
-import { useT } from '../i18n/LanguageProvider.tsx';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { LEVELS } from '../profile/fields.ts';
 import { languageOptions } from '../profile/languages.ts';
 import type { Level } from '../profile/port.ts';
@@ -19,16 +19,9 @@ function ownName(code: string): string {
   return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
 }
 
-export function ProfileFieldset({
-  values,
-  browser,
-  onChange,
-}: {
-  values: ProfileValues;
-  browser: string;
-  onChange: (patch: Partial<ProfileValues>) => void;
-}): JSX.Element {
+export function ProfileFieldset({ values, onChange }: { values: ProfileValues; onChange: (patch: Partial<ProfileValues>) => void }): JSX.Element {
   const t = useT();
+  const language = useLanguage();
   const id = useId();
   const { displayName, nativeLanguage, level, interests, uiLanguage } = values;
   return (
@@ -59,7 +52,7 @@ export function ProfileFieldset({
             onChange={(event) => onChange({ nativeLanguage: event.target.value })}
           >
             {nativeLanguage === '' && <option value="">{t('form.choose')}</option>}
-            {languageOptions(browser, nativeLanguage || undefined).map((option) => (
+            {languageOptions(language, nativeLanguage || undefined).map((option) => (
               <option key={option.code} value={option.code}>
                 {option.name}
               </option>

@@ -100,3 +100,9 @@ test('a rejected save shows the error toast', async () => {
   await act(async () => fireEvent.click(save()));
   expect(await screen.findByText('Your changes were not saved. Try again.')).toBeDefined();
 });
+
+test('the native language names follow the page language', () => {
+  open({ ...presentProfile, uiLanguage: 'pl' });
+  const select = screen.getByLabelText<HTMLSelectElement>('Język ojczysty');
+  expect(select.selectedOptions[0]?.text).toBe('polski');
+});

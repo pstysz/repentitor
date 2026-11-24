@@ -45,7 +45,7 @@ export function Profile(): JSX.Element {
   return (
     <ViewFrame title={t('view.profile.title')}>
       <form className={form.form} onSubmit={submit}>
-        <ProfileFieldset values={values} browser={browser} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
+        <ProfileFieldset values={values} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
         <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready}>
           {t('profile.save')}
         </button>
