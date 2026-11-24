@@ -34,6 +34,10 @@ function fillForm(): void {
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
 }
 
+test('the age box is required', () => {
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'I am 16 or older.' }).required).toBe(true);
+});
+
 test('Start stays disabled until the age box is checked', () => {
   choose('CEFR level', 'B1');
   expect(start().disabled).toBe(true);

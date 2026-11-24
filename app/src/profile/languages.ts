@@ -42,10 +42,18 @@ export const NATIVE_LANGUAGES: readonly string[] = [
   'zh-Hant',
 ];
 
+function languageName(names: Intl.DisplayNames, code: string): string {
+  try {
+    return names.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 export function languageOptions(display: string, current?: string): { code: string; name: string }[] {
   const names = new Intl.DisplayNames([display], { type: 'language' });
   const codes = current === undefined || NATIVE_LANGUAGES.includes(current) ? NATIVE_LANGUAGES : [...NATIVE_LANGUAGES, current];
-  return codes.map((code) => ({ code, name: names.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name, display));
+  return codes.map((code) => ({ code, name: languageName(names, code) })).sort((a, b) => a.name.localeCompare(b.name, display));
 }
 
 export function defaultNativeLanguage(browser: readonly string[]): string | undefined {

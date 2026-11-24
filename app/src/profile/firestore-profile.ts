@@ -3,7 +3,9 @@ import { type Learner, learnerSchema } from '@repentitor/core/store/learner';
 import { accountPath, learnerPath } from '@repentitor/core/store/paths';
 import type { FirebaseApp } from 'firebase/app';
 import { type DocumentData, type DocumentSnapshot, deleteField, doc, getFirestore, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
-import type { ProfilePort, ProfileState } from './port.ts';
+import type { ProfileFields, ProfilePort, ProfileState } from './port.ts';
+
+const PROFILE_KEYS = ['displayName', 'nativeLanguage', 'level', 'interests'] as const satisfies readonly (keyof ProfileFields)[];
 
 type Snap = { exists: boolean; fromCache: boolean; data?: DocumentData } | undefined;
 
@@ -75,8 +77,9 @@ export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
       await batch.commit();
     },
     updateProfile: async (uid, fields) => {
-      if (Object.keys(fields).length === 0) return;
-      await updateDoc(doc(db, learnerPath(uid)), { ...fields });
+      const update = Object.fromEntries(PROFILE_KEYS.filter((key) => key in fields).map((key) => [key, fields[key]]));
+      if (Object.keys(update).length === 0) return;
+      await updateDoc(doc(db, learnerPath(uid)), update);
     },
     setUiLanguage: async (uid, language) => {
       await updateDoc(doc(db, accountPath(uid)), { uiLanguage: language === null ? deleteField() : language });

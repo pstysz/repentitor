@@ -34,6 +34,7 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           id={`${id}-name`}
           className={form.input}
           type="text"
+          required
           maxLength={50}
           autoComplete="nickname"
           value={displayName}
@@ -48,6 +49,7 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           <select
             id={`${id}-native`}
             className={form.select}
+            required
             value={nativeLanguage}
             onChange={(event) => onChange({ nativeLanguage: event.target.value })}
           >
@@ -68,6 +70,7 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           <select
             id={`${id}-level`}
             className={form.select}
+            required
             aria-describedby={`${id}-level-help`}
             value={level}
             onChange={(event) => onChange({ level: LEVELS.find((entry) => entry === event.target.value) ?? '' })}

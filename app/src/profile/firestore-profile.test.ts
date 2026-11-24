@@ -24,11 +24,23 @@ const learnerData = { ...fields, openReports: 0, reportSeq: 0 };
 const present = (data?: DocumentData) => (data === undefined ? {} : { data });
 const server = (data?: DocumentData) => ({ exists: data !== undefined, fromCache: false, ...present(data) });
 const cache = (data?: DocumentData) => ({ exists: data !== undefined, fromCache: true, ...present(data) });
-const snapshot = (data?: DocumentData) => ({ exists: () => data !== undefined, data: () => data, metadata: { fromCache: false } });
+const snapshot = (data?: DocumentData, fromCache = false) => ({ exists: () => data !== undefined, data: () => data, metadata: { fromCache } });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(onSnapshot).mockReset();
+  vi.mocked(onSnapshot).mockReturnValue(() => undefined);
 });
+
+type SnapshotCall = [unknown, unknown, (snap: unknown) => void, (error: Error) => void];
+
+function watchCalls(): { states: ProfileState[]; account: SnapshotCall; learner: SnapshotCall } {
+  const states: ProfileState[] = [];
+  firestoreProfilePort(app).watch('learner-1', (state) => states.push(state));
+  const [account, learner] = vi.mocked(onSnapshot).mock.calls as unknown as SnapshotCall[];
+  if (account === undefined || learner === undefined) throw new Error('listeners missing');
+  return { states, account, learner };
+}
 
 test('an undefined snapshot is loading', () => {
   expect(profileState(undefined, server())).toEqual({ status: 'loading' });
@@ -81,6 +93,12 @@ test('updateProfile writes only the given keys', async () => {
   expect(updateDoc).toHaveBeenCalledWith({ path: 'learners/learner-1' }, { level: 'B2' });
 });
 
+test('updateProfile sends only the profile keys', async () => {
+  const fieldsWithCounters = { ...fields, openReports: 3, reportSeq: 4, levelSuggestion: 'C1' } as unknown as ProfileFields;
+  await firestoreProfilePort(app).updateProfile('learner-1', fieldsWithCounters);
+  expect(updateDoc).toHaveBeenCalledWith({ path: 'learners/learner-1' }, fields);
+});
+
 test('updateProfile with no fields writes nothing', async () => {
   await firestoreProfilePort(app).updateProfile('learner-1', {});
   expect(updateDoc).not.toHaveBeenCalled();
@@ -99,7 +117,7 @@ test('setUiLanguage writes the language', async () => {
 test('watch listens to both documents with metadata changes and reports an error', () => {
   const states: ProfileState[] = [];
   const unsubscribe = vi.fn();
-  vi.mocked(onSnapshot).mockReturnValue(unsubscribe);
+  vi.mocked(onSnapshot).mockReturnValueOnce(unsubscribe).mockReturnValueOnce(unsubscribe);
   const stop = firestoreProfilePort(app).watch('learner-1', (state) => states.push(state));
   expect(onSnapshot).toHaveBeenCalledTimes(2);
   for (const call of vi.mocked(onSnapshot).mock.calls) expect(call[1]).toEqual({ includeMetadataChanges: true });
@@ -117,4 +135,23 @@ test('watch emits the combined state once both snapshots arrived', () => {
   accountCall?.[2](snapshot({ uiLanguage: 'pl' }));
   learnerCall?.[2](snapshot(learnerData));
   expect(states.at(-1)).toEqual({ status: 'present', data: { ...fields, uiLanguage: 'pl' } });
+});
+
+test('watch shows absent only after the server confirms both documents are missing', () => {
+  const { states, account, learner } = watchCalls();
+  account[2](snapshot(undefined, true));
+  learner[2](snapshot(undefined, true));
+  expect(states.at(-1)).toEqual({ status: 'loading' });
+  account[2](snapshot(undefined, false));
+  learner[2](snapshot(undefined, false));
+  expect(states.at(-1)).toEqual({ status: 'absent' });
+});
+
+test('watch reports an account listener error and a later learner snapshot keeps it', () => {
+  const { states, account, learner } = watchCalls();
+  account[2](snapshot({ uiLanguage: 'pl' }));
+  account[3](new Error('denied'));
+  expect(states.at(-1)).toEqual({ status: 'error' });
+  learner[2](snapshot(learnerData));
+  expect(states.at(-1)).toEqual({ status: 'error' });
 });

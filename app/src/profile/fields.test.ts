@@ -63,6 +63,11 @@ test('languageOptions holds every listed code and adds a current one outside the
   for (const code of NATIVE_LANGUAGES) expect(codes).toContain(code);
 });
 
+test('languageOptions falls back to the code when the tag has no display name', () => {
+  expect(() => new Intl.DisplayNames(['en'], { type: 'language' }).of('de-1996-1996')).toThrow(RangeError);
+  expect(languageOptions('en', 'de-1996-1996')).toContainEqual({ code: 'de-1996-1996', name: 'de-1996-1996' });
+});
+
 test('every listed language code is a valid language code', () => {
   for (const code of NATIVE_LANGUAGES) expect(code).toMatch(LANGUAGE_CODE);
 });
