@@ -15,6 +15,12 @@ test('the Google button starts the sign-in', async () => {
   expect(signIn).toHaveBeenCalledOnce();
 });
 
+test('the closed notice shows before any attempt', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(screen.getByText('Registration is closed. Only invited accounts can sign in.')).toBeDefined();
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
 test('a closed registration shows the closed message', async () => {
   render(<SignIn signIn={() => Promise.reject(closed)} />);
   await act(async () => fireEvent.click(button()));

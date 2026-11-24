@@ -23,7 +23,6 @@ test.beforeEach(async ({ request }) => {
 });
 
 const openGooglePopup = async (page: Page): Promise<Page> => {
-  await page.goto('/');
   const opened = page.waitForEvent('popup');
   await page.getByRole('button', { name: en['signIn.google'] }).click();
   const popup = await opened;
@@ -32,11 +31,13 @@ const openGooglePopup = async (page: Page): Promise<Page> => {
 };
 
 test('a new sign-up shows the closed message', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText(en['signIn.closed'])).toBeVisible();
   const popup = await openGooglePopup(page);
   await popup.locator('#add-account-button').click();
   await popup.locator('#email-input').fill('new.learner@example.com');
   await popup.locator('#sign-in').click();
-  await expect(page.getByText(en['signIn.error.closed'])).toBeVisible();
+  await expect(page.getByRole('status').getByText(en['signIn.closed'])).toBeVisible();
 });
 
 test('an account created before signs in', async ({ page }) => {
@@ -46,6 +47,7 @@ test('an account created before signs in', async ({ page }) => {
   await auth.updateUser(uid, {
     providerToLink: { providerId: 'google.com', uid: 'google-invited-learner', email, displayName: 'Invited Learner' },
   });
+  await page.goto('/');
   const popup = await openGooglePopup(page);
   await popup.locator('.js-reuse-account', { hasText: email }).click();
   await expect(page.getByRole('navigation', { name: en['nav.label'] })).toBeVisible();

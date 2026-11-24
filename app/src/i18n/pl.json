@@ -24,7 +24,7 @@
   "view.sync.title": "Synchronizacja",
   "signIn.lead": "Ćwiczenia z Twoich własnych lekcji angielskiego.",
   "signIn.google": "Zaloguj się przez Google",
-  "signIn.error.closed": "Rejestracja jest zamknięta. Zalogować się mogą tylko zaproszone konta.",
+  "signIn.closed": "Rejestracja jest zamknięta. Zalogować się mogą tylko zaproszone konta.",
   "signIn.error.generic": "Logowanie nie powiodło się. Spróbuj ponownie.",
   "signIn.recaptcha": "Ta strona jest chroniona przez reCAPTCHA."
 }

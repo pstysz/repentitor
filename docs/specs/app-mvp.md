@@ -83,6 +83,8 @@ The operator sets up Auth once:
 5. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-channel) and add `<APP_DOMAIN>`.
 
 The app signs in with `signInWithPopup` and the Google provider. The sign-in view shows the reCAPTCHA branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
+The sign-in view shows a fixed notice that registration is closed, under the lead and above the button.
+The [Public launch stage](../roadmap.md#stage-11-public-launch) removes it.
 
 `functions/src/auth/before-user-created.ts` holds `beforeUserCreated` from `firebase-functions/v2/identity`, in the region of [ADR 0002](../adr/0002-firestore-location.md#decision).
 
@@ -90,7 +92,7 @@ The app signs in with `signInWithPopup` and the Google provider. The sign-in vie
 - It admits a sign-up only when `switches.registration` is `open` and `serviceState` is `normal`.
 - A missing `serviceState` counts as `normal`. A missing document, a missing `switches.registration` or a failed read counts as closed.
 - A refused sign-up throws `HttpsError` with code `permission-denied` and the message `REGISTRATION_CLOSED`.
-- The client receives it wrapped as `auth/internal-error`. The app shows the catalog message for closed registration when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
+- The client receives it wrapped as `auth/internal-error`. The app shows the same catalog message as the fixed notice in the status region when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
 - `firebase deploy` registers the trigger with Identity Platform. No console step is needed.
 - Its timeout and instance limit are in [Project limits](../parameters.md#project-limits).
 - It runs as the runtime account `functions-runtime` of [ADR 0009](../adr/0009-google-doc-access.md#sync-access). Cloud Build builds it as the default compute account.

@@ -54,6 +54,7 @@ export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element
         </div>
         <h1 className={styles.title}>RepENtitor</h1>
         <p className={styles.lead}>{t('signIn.lead')}</p>
+        <p className={styles.help}>{t('signIn.closed')}</p>
         <button type="button" className={`${primary} ${styles.action}`} disabled={running} aria-busy={running || undefined} onClick={start}>
           {running ? (
             <span className={styles.slot}>

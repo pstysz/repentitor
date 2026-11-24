@@ -3,7 +3,7 @@ import { signInErrorKey } from './sign-in-error.ts';
 
 test('a blocking function refusal with REGISTRATION_CLOSED gives the closed message', () => {
   const error = { code: 'auth/internal-error', message: 'Firebase: {"error":{"message":"REGISTRATION_CLOSED"}} (auth/internal-error).' };
-  expect(signInErrorKey(error)).toBe('signIn.error.closed');
+  expect(signInErrorKey(error)).toBe('signIn.closed');
 });
 
 test('an internal error without REGISTRATION_CLOSED gives the generic message', () => {
