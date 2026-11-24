@@ -165,7 +165,7 @@ The operator connects the domain once, after the first live deploy.
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-5-delivery) has one check.
+The [Delivery stage](../roadmap.md#stage-5-delivery) closed with one check per exit criterion.
 
 | Criterion | Check |
 |---|---|

@@ -103,20 +103,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 5: Delivery
 
-- Goal: every version reaches production at `<APP_DOMAIN>` through CI, with a preview per PR.
-- Scope:
-  - Production deploy from CI, PR previews and release-please.
-    The [stage spec](specs/delivery.md) holds its mechanisms.
-  - The CI deploy through Workload Identity Federation, see [Repository and delivery](architecture.md#repository-and-delivery).
-  - release-please in manifest mode with one root package.
-  - release-please PRs with a GitHub App token, see [Repository and delivery](architecture.md#repository-and-delivery).
-  - The domain `<APP_DOMAIN>` on Firebase Hosting, so the PWA, its storage and push subscriptions start on their final origin.
-  - The EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention), before the first function deploys.
-- Exit criteria: a PR gets a preview deploy.
-  Merging the release PR tags a version, writes the changelog and deploys production.
+- Done: CI deploys through Workload Identity Federation. Each PR gets a preview channel. PR builds also reach the review site, where sign-in works.
+  release-please in manifest mode opens the release PR with a GitHub App token.
+  Merging it tagged `v0.1.0`, wrote the changelog and deployed production.
   Production serves the app at `<APP_DOMAIN>` over HTTPS.
-  The default log sink routes to the EU log bucket.
-- Dependencies: the "Setup" stage. A placeholder shell is enough.
+  The default log sink routes to the EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention).
+- Recorded results: the mechanisms and exit checks in the [Delivery stage spec](specs/delivery.md).
+  The preview, federation and review site checks are in #194 and the release check in #196. The domain check is in #197 and the log sink check in #188.
+  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/21?closed=1).
 
 ## Stage 6: App complete
 
