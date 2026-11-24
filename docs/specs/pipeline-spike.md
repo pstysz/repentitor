@@ -87,7 +87,7 @@ The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `less
 - Every call uses the Messages API with adaptive thinking and an explicit `effort`. Default effort differs per model, so no call relies on it.
 - Thinking display stays at its default. Thinking is billed as output either way.
 - No call sets server-side `fallbacks`. The Batch API rejects them, and a fallback model may sit outside the [allowlist](../adr/0008-claude-api-cost-guards.md#models).
-- `max_tokens` is 64,000 for every call since #250. The runs of prompt version 1 used 16,000. Messages calls stream.
+- `max_tokens` is 64,000 for every call since #250, except the Edits run, which sends 32,000. The runs of prompt version 1 used 16,000. Messages calls stream.
   The report gives the largest output with thinking, as input to the `max_tokens` cap of the [cost guard](claude-integration.md#cost-guard).
 - The report reads tokens from `usage`: input, output, cache write, cache read and `output_tokens_details.thinking_tokens`.
 
@@ -300,7 +300,7 @@ Linked to #265.
 - Each changed section ran 3 times with each previous JSON. That gives 12 calls and 12 lessons, with no failure.
 - The sources are the legacy lesson of the backup of 2026-11-19 and the prompt version 2 output of the 2026-11-19 text.
 - `keepEntryIds` renamed no id in any of the 12 calls, so the counts before and after the rule are equal.
-- Cost 1.66 USD. Total model cost of the stage: 21.34 USD of the 22 USD ceiling.
+- Cost 1.66 USD. Total model cost of the stage, with the 0.99 USD prompt version 3 run of H07 (#269): 21.34 USD of the 22 USD ceiling.
 - The largest output is 16,011 tokens, of which 8,861 thinking (H12, legacy previous). It is under the 32,000 cap.
 
 Entry ids kept, and entries with the same content under the same id, per run 1, 2 and 3. The rule is [Stable entry ids](core-logic.md#stable-entry-ids).
@@ -325,7 +325,7 @@ Ids lost:
 Comparison and decision:
 - The Previous run of prompt version 1 on unchanged text kept 73 of 73 item ids and 51 of 51 exercise ids. That stays the upper bound.
 - Decision of the owner, 2026-11-24, #265: the prompt and the rule stay.
-- The legacy previous JSON occurs only at the first sync of the sections changed after the export, per [migration.md](../migration.md) step 6.
+- The legacy previous JSON occurs only at the first sync of the sections changed after the export, per step 6 of [Cutover](../migration.md#cutover).
 
 ## Tests
 
