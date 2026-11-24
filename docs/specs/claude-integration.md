@@ -24,6 +24,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - A reservation not settled within the call timeout counts as stale.
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
+- A batch reservation is never stale. It stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
 
 ## Burst limit
 
@@ -33,8 +34,10 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 ## Sync cost
 
 - Sync recording per section follows [Cost recording](../adr/0008-claude-api-cost-guards.md#cost-recording) in ADR 0008.
-- Each section uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
-- A run killed at the function timeout leaves at most one open reservation, which goes stale.
+- A section sent as a single call uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
+- A batch uses the two transactions once for all its sections, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- A run of single calls killed at the function timeout leaves at most one open reservation, which goes stale.
+- An open batch holds one reservation until it is collected.
 
 ## Doc link
 
@@ -49,7 +52,7 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 
 - An existing `docLinks` entry for another account rejects the link.
 - The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
-- An admin unlink deletes the `docLinks` entry and the source.
+- An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
 
 ## Doc link fallback
 

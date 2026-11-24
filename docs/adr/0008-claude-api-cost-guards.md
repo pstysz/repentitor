@@ -259,3 +259,4 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - 2026-11-23: The [revised lesson prompt](../specs/pipeline-spike.md#prompt-version-2) was measured on the real notes. Its largest output is 17,264 tokens, thinking included.
   - The cap stays 32,000 tokens while the largest output is at most 24,000 tokens. That keeps at least 25% headroom.
   - A larger output needs a new decision, because the cap sets the reservation per section.
+- 2026-11-24: [ADR 0015](0015-batch-api-for-unattended-syncs.md) decides the Batch API path of the sync check schedule, the first import and a Doc link. It holds how a batch is reserved and how it counts toward the request limits.

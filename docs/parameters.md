@@ -37,7 +37,7 @@ List prices in USD.
 | Claude Haiku 5.5, prompt caching | 0.125 USD per million tokens for a 5-minute cache write, 0.20 USD for a 1-hour cache write and 0.01 USD for a cache read, for prompts up to 100,000 tokens | 2026-11-18 | https://platform.claude.com/docs/en/about-claude/pricing | [Pipeline spike](specs/pipeline-spike.md#spend-ceiling) | table edit |
 | Claude Sonnet 5.5, prompt caching | 2.50 USD per million tokens for a 5-minute cache write, 4 USD for a 1-hour cache write and 0.10 USD for a cache read | 2026-11-18 | https://platform.claude.com/docs/en/about-claude/pricing | [Pipeline spike](specs/pipeline-spike.md#spend-ceiling) | table edit |
 | Claude Opus 5.5, prompt caching | 5 USD per million tokens for a 5-minute cache write, 8 USD for a 1-hour cache write and 0.20 USD for a cache read | 2026-11-18 | https://platform.claude.com/docs/en/about-claude/pricing | [Pipeline spike](specs/pipeline-spike.md#spend-ceiling) | table edit |
-| Claude Batch API | 50% of the input and output prices. The cache prices stack with the discount. | 2026-11-18 | https://platform.claude.com/docs/en/about-claude/pricing | [Pipeline spike](specs/pipeline-spike.md#spend-ceiling) | table edit |
+| Claude Batch API | 50% of the input and output prices. The cache prices stack with the discount. | 2026-11-18 | https://platform.claude.com/docs/en/about-claude/pricing | [Pipeline spike](specs/pipeline-spike.md#spend-ceiling), [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
 | reCAPTCHA free assessments | 10,000 a month per organization, across all accounts and sites | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA, 10,001 to 100,000 assessments | a flat 8 USD a month | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA, above 100,000 assessments | 1 USD per 1,000 assessments | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
@@ -47,6 +47,7 @@ List prices in USD.
 
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
+| Message Batch result retention | 29 days after the batch is created | 2026-11-24 | https://platform.claude.com/docs/en/build-with-claude/batch-processing | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
 | Firestore SLA | at least 99.99% for a regional database and 99.999% for a multi-region | 2026-11-05 | https://cloud.google.com/firestore/sla | [0002](adr/0002-firestore-location.md) | table edit |
 | Firestore document size | at most 1 MiB and 40,000 index entries | 2026-11-05 | https://firebase.google.com/docs/firestore/quotas | [0007](adr/0007-data-model.md) | table edit |
 | Firestore listener with the persistent cache | a listener disconnected for over 30 minutes bills a full read again | 2026-11-05 | https://firebase.google.com/docs/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
@@ -127,6 +128,8 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | New accounts | at most 5 a day | 2026-11-20 | [0008](adr/0008-claude-api-cost-guards.md#amendments) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import size | the 20 most recent sections | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import pool | 5 USD a day, shared by all first imports | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| Pending batch lifetime | 25 hours: the 24-hour expiry of a batch request plus 1 hour | 2026-11-24 | [0015](adr/0015-batch-api-for-unattended-syncs.md) | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
+| Lesson pipeline effort | `high` | 2026-11-19 | [Pipeline spike](specs/pipeline-spike.md#results) | [Lesson pipeline](specs/lesson-pipeline.md#requests) | table edit |
 | Lesson pipeline `max_tokens` | 32,000 tokens. The largest measured output is 17,264 tokens. | 2026-11-23 | [Pipeline spike](specs/pipeline-spike.md#prompt-version-2) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Open reports per learner | at most 5 | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Google Cloud budget | 20 USD a month. `maintenance` at 80% and `hardStop` at 100%. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0013](adr/0013-platform-firebase-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
