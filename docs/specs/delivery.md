@@ -95,7 +95,9 @@ The `review` channel is the one preview where sign-in works.
 - A run skips `review` when its actor is `dependabot[bot]` or its branch starts with `dependabot/`, because a new library would run where the admin account signs in.
 - The branch test covers a re-run by the owner, whose actor is the owner.
 - The newest build wins. A concurrency group `review` keeps one deploy at a time.
-- The operator adds the `review` domain to the Auth authorized domains once, in the Firebase console.
+- The operator adds the `review` domain to the Auth authorized domains in the Firebase console.
+- A recreated `review` channel gets a new domain. A deploy recreates it after a delete or after the review channel expiry without a deploy.
+  The operator then adds the new domain and removes the old one, in the Auth authorized domains and in the key of [App Check](app-mvp.md#app-check).
 - The owner signs in there with the operator's account, which holds the `admin` claim.
   That session reads and writes production data under the production rules.
 - A defect in the PR can damage the operator's own data.
@@ -172,7 +174,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 |---|---|---|
 | The Firebase CLI accepts impersonated federated credentials | The first `preview` run | An owner question |
 | A `workflow_run` token carries `refs/heads/main` | The first `preview` run | The condition tests `assertion.event_name` and `assertion.job_workflow_ref` |
-| A recreated `review` channel keeps its domain | Delete and redeploy `review` before the operator adds the domain | A second Hosting site whose live channel serves review builds |
 | A redeploy with `--expires` resets the expiry | `firebase hosting:channel:list` before and after | An owner question |
 | The App permissions cover release-please | The first `release-please` run | Add the permission that the error names |
 | release-please commits pass `tools/check-pr-commits.mjs` | The first release PR | An owner question |
