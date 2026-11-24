@@ -18,7 +18,7 @@ Each section below that has repository files ships in one PR, in this order.
 5. Run steps. Its PR adds the CLI in `tools/pipeline/`.
 6. Single calls and Batch. These two have no order between them. #254 is Batch.
 7. Golden tests, after Single calls. Measurements, after Batch.
-8. Exit checks.
+8. Exit checks, after Golden tests and Measurements.
 
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
 - Handoffs and Sources hold no work of this stage.
