@@ -58,6 +58,7 @@ One run handles one source of one learner.
 |---|---|
 | a first import, whatever its trigger | Batch |
 | the sync check schedule | Batch |
+| a Doc link to a source that the legacy import seeded | Batch |
 | "Refresh" | single calls |
 
 - The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored sections, never set by a flag.
@@ -78,7 +79,7 @@ One run handles one source of one learner.
 - Collect settles all results in one step, then removes the open batch.
 - A create call that the API rejects with a 4xx error releases the reservation and records the error.
 - Any other failed create call, such as a timeout or a 5xx error, may still have created a batch. The run keeps the reservation and stores a pending batch with the submit time and no batch id.
-- A source with a pending batch submits nothing. The CLI prints the recovery: list the batches, then collect by id or release. A pending batch older than the [Batch reservation lifetime](../parameters.md#project-limits) is dropped with its reservation.
+- A source with a pending batch submits nothing. The CLI prints the recovery: list the batches, then collect by id or release. A pending batch older than the [pending batch lifetime](../parameters.md#project-limits) is dropped with its reservation.
 - Batch results stay available for 29 days after the batch is created, so a late collect still reads them.
 
 ## Cost guard port
@@ -91,8 +92,8 @@ One run handles one source of one learner.
 - A refused reservation starts nothing. The CLI prints the remaining budget and exits with code 2.
 - The CLI implements the port with a file ledger and a `--ceiling` in USD, as the spike did.
 - [Stage 7](../roadmap.md#stage-7-claude-integration) implements the port in Firestore, per the [cost guard](claude-integration.md#cost-guard). One reserve or one settle is one transaction.
-- A Batch reservation counts as stale after the [Batch reservation lifetime](../parameters.md#project-limits). A single call follows the call timeout of the cost guard.
-- A settle that finds its reservation already released records the actual cost as new spend. The lessons are written as usual.
+- A Batch reservation stays open until its batch is collected. It never counts as stale, so the daily release of stale reservations skips it.
+- A single call follows the call timeout of the cost guard.
 
 ## Response check
 
@@ -142,8 +143,9 @@ The main session runs these on the real notes. Each run has a ceiling that the o
 ## Handoffs
 
 - Stage 7 implements the cost guard port in Firestore.
-- Stage 8 stores the open batch in `sources/{sourceId}`, next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open batch outlives it, so a crashed run never submits a section twice.
-- [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path.
+- Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open batch outlives it, so a crashed run never submits a section twice.
+- A section state holds the hash, the not imported mark and the count of failed runs in a row.
+- [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) skips batch reservations.
 
 ## Tests
 
@@ -160,7 +162,6 @@ Unit tests prove the mechanisms of the stage:
 - A later run skips a not imported section.
 - A section that fails in 3 runs in a row is held until its text changes.
 - "Refresh" on a source with an open batch sends single calls only for sections outside it.
-- A settle after the reservation was released records the actual cost.
 - A sync batch of N sections counts N daily requests and no burst requests.
 - A section edited during its batch is written with the hash it was built from.
 - A model outside the allowlist sends no request.

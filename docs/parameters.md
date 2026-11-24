@@ -127,7 +127,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | New accounts | at most 5 a day | 2026-11-20 | [0008](adr/0008-claude-api-cost-guards.md#amendments) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import size | the 20 most recent sections | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | First import pool | 5 USD a day, shared by all first imports | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
-| Batch reservation lifetime | 25 hours: the 24-hour expiry of a batch request plus 1 hour | 2026-11-24 | [0015](adr/0015-batch-api-for-unattended-syncs.md) | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
+| Pending batch lifetime | 25 hours: the 24-hour expiry of a batch request plus 1 hour | 2026-11-24 | [0015](adr/0015-batch-api-for-unattended-syncs.md) | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
 | Lesson pipeline effort | `high` | 2026-11-19 | [Pipeline spike](specs/pipeline-spike.md#results) | [Lesson pipeline](specs/lesson-pipeline.md#requests) | table edit |
 | Lesson pipeline `max_tokens` | 32,000 tokens. The largest measured output is 17,264 tokens. | 2026-11-23 | [Pipeline spike](specs/pipeline-spike.md#prompt-version-2) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Open reports per learner | at most 5 | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |

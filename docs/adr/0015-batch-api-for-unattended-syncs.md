@@ -65,17 +65,19 @@ Reservation A keeps every bound of ADR 0008.
 - Each section is still one request, so ADR 0005 holds.
 - A batch reserves the maximum cost of all its sections at the Batch prices in one step, before it is submitted.
 - The reservation settles when the batch is collected.
-- A batch reservation counts as stale only after the 24-hour expiry and a margin. That lifetime is in [Project limits](../parameters.md#project-limits).
+- A batch reservation stays open until its batch is collected. It never counts as stale.
+- A create call with an unclear outcome keeps its reservation for the pending batch lifetime of [Project limits](../parameters.md#project-limits). A batch may exist, so no second batch starts in that time.
 - A source with an open batch submits no second batch.
 - A sync batch of N sections counts N toward the daily model requests and nothing toward the burst limit. The owner chose this on 2026-11-24. The burst limit guards calls a learner starts, and a batch comes from the scheduler.
 - The [Lesson pipeline stage spec](../specs/lesson-pipeline.md#request-paths) holds the mechanism.
 
 ## Consequences
 - Positive: unattended syncs and first imports pay about half.
-- Positive: the cost guard invariants of ADR 0008 are unchanged.
+- Positive: the bounds of [Cost recording](0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) hold.
 - Negative: a scheduled sync lands minutes to hours after its check, not within the run.
 - Negative: the first import pool still covers 2 first imports a day.
-- Negative: a stale batch reservation blocks budget for up to its lifetime.
+- Negative: an uncollected batch keeps its budget reserved, for example while the schedule is paused.
+- Negative: the burst limit no longer counts batch requests.
 - Follow-up: the [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) measures the Batch cost per section with the current prompt. An amendment records the design capacity, and this ADR becomes Accepted.
 
 ## Sources

@@ -234,7 +234,7 @@ sequenceDiagram
     F->>DB: Release the lease
 ```
 
-The diagram shows "Refresh". The sync check schedule and the first import send the sections as one batch and collect the results in a later run, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
+The loop shows single calls, as "Refresh" sends them. The sync check schedule, the first import and a Doc link send the sections as one batch and collect the results in a later run, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
 
 ### One answered card
 

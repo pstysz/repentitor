@@ -19,6 +19,7 @@ The thresholds, the raise-only rule and the admin clearing are in [ADR 0008](../
 ## Stale reservations
 
 - The daily sum function releases stale reservations of the [cost guard](claude-integration.md#cost-guard) in `platform/usage`.
+- It skips batch reservations, which stay open until their batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
 - The [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008 rule out a rebuild of the month cost.
 
 ## Account deletion

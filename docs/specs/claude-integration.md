@@ -22,6 +22,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - Each transaction reads and writes `usage/{uid}` and `platform/usage`.
 - The [Data stage spec](data.md#budget-arithmetic) counts their reads and writes.
 - A reservation not settled within the call timeout counts as stale.
+- A batch reservation is never stale. It stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
 
@@ -36,7 +37,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - A section sent as a single call uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
 - A batch uses the two transactions once for all its sections, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
 - A run of single calls killed at the function timeout leaves at most one open reservation, which goes stale.
-- An open batch holds one reservation until it is collected or its [lifetime](../parameters.md#project-limits) ends.
+- An open batch holds one reservation until it is collected.
 
 ## Doc link
 

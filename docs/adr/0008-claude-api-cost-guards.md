@@ -263,3 +263,4 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - A batch reserves the maximum cost of all its sections at the Batch prices in one step, before it is submitted. Each section is still reserved before it runs, so the bounds of [Cost recording](#cost-recording-invariants-and-bounds) hold.
   - The first import pool of 5 USD still covers 2 first imports a day, because a first import reserves about 3.46 USD.
   - A sync batch of N sections counts N toward the daily model requests and nothing toward the [burst limit](#burst-limit).
+  - A batch reservation stays open until the batch is collected and is never stale.
