@@ -15,7 +15,7 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-async function setAdmin(auth: Auth, email: string, check: boolean): Promise<{ uid: string; claims: Record<string, unknown> }> {
+export async function setAdmin(auth: Auth, email: string, check: boolean): Promise<{ uid: string; claims: Record<string, unknown> }> {
   const { uid, customClaims } = await auth.getUserByEmail(email);
   const claims = customClaims ?? {};
   if (check || claims.admin === true) return { uid, claims };
