@@ -173,6 +173,22 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - A regenerated section keeps the strict flags the model schema leaves out. The pipeline copies them from the previous JSON to the entry with the same id.
 - The per-kind rules live only in `lessonSchema`.
 
+## Stable entry ids
+
+- Progress is stored per entry id, per [Entry keys](data.md#entry-keys). The model writes new ids on each run.
+- `keepEntryIds(previous, next)` returns `next` with the ids of unchanged entries taken from `previous`. The pipeline calls it after `lessonSchema` on a changed section.
+- It matches by content key. `itemContent` and `exerciseContent` build it from these fields.
+  - `vocab`: kind and `en`.
+  - `correction`: kind, `full` and `answer`. The `answer` tells apart two corrections of one sentence.
+  - `gap`, `fix` and `choice`: type, `sentence` and `answer`.
+  - `translate`: type, `native` and `answer`.
+- Each part is lower-cased, `’` becomes `'`, runs of white space become one space and the ends are trimmed. A `\u0000` joins the parts.
+- `items` and `exercises` run apart. Pass 1 gives each next entry the id of the unpaired previous entry with its key. Entries that share a key pair in list order.
+- Pass 2 treats the other entries in list order. An entry keeps its model id, unless a Pass 1 id or an earlier Pass 2 id equals it.
+- Otherwise it gets the first free `{base}-n{k}` with `k` from 2. Free means used by neither lesson in that list. `base` is the model id cut to fit the 32 characters of the id pattern.
+- An exercise `itemId` maps from the model id of its item to the final id.
+- Other fields, such as grammar ids, stay as the model wrote them. The inputs are not mutated.
+
 ## Hint ladder
 
 - `hintLadder` of `packages/core/src/hint/` returns the steps of one card. Each step has a letter pattern and a `hints` value, `initials` or `more`.
