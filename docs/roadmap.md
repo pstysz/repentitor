@@ -255,6 +255,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: the lesson pipeline turns a source into schema-valid lessons, run from the CLI.
 - Scope:
   - The pipeline library and CLI, built from the spike, with structured outputs.
+    The [stage spec](specs/lesson-pipeline.md) holds its mechanisms.
   - Profile-aware prompts as versioned files and the import cap.
   - A zod schema per model output. Golden tests on recorded responses.
   - The Batch API path for the sync check schedule and the first import, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
