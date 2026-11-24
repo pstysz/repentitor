@@ -1,8 +1,8 @@
 import { toStructuredSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
+import type { ModelCall } from '@repentitor/pipeline/client';
+import { type CallResult, type Outcome, readJson, stopFailure } from '@repentitor/pipeline/failure';
 import { z } from 'zod';
-import type { ModelCall } from './client.ts';
-import { type CallResult, type Outcome, readJson, stopFailure } from './failure.ts';
 
 export const CRITERIA = [
   'capitals',

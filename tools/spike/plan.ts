@@ -1,9 +1,9 @@
 import { lessonJsonSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
-import type { ModelCall } from './client.ts';
+import type { ModelCall } from '@repentitor/pipeline/client';
+import { buildRequest, type CodeFields, codeFields } from '@repentitor/pipeline/request';
 import { buildJudgeRequest } from './judge.ts';
 import type { Inputs, loadEdits, SpikeSection } from './load.ts';
-import { buildRequest, type CodeFields, codeFields } from './request.ts';
 
 export const MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' } as const;
 

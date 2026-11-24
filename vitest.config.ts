@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       provider: 'v8',
-      include: ['packages/core/src/**'],
+      include: ['packages/core/src/**', 'packages/pipeline/src/**'],
       thresholds: { statements: 99, branches: 97, functions: 100, lines: 100 },
     },
     projects: [
@@ -12,6 +12,12 @@ export default defineConfig({
         test: {
           name: 'core',
           include: ['packages/core/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'pipeline',
+          include: ['packages/pipeline/**/*.test.ts'],
         },
       },
       {

@@ -1,7 +1,7 @@
 import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, expectTypeOf, test } from 'vitest';
-import lessonSeed from '../../seed/L01.json' with { type: 'json' };
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import type { send } from './client.ts';
 import { apiFailure, type CallResult, classifyResponse } from './failure.ts';
 
@@ -120,6 +120,10 @@ describe('classifyResponse', () => {
   test('classifyResponse without code fields records no differed', () => {
     expect(classifyResponse(result())).not.toHaveProperty('differed');
     expect(classifyResponse(result({ stop_reason: 'max_tokens' }), fields)).not.toHaveProperty('differed');
+  });
+
+  test('classifyResponse reports a text block without text as a root schema issue', () => {
+    expect(classifyResponse(result({ content: [{ type: 'text' }] })).outcome).toStrictEqual({ kind: 'schema', paths: [''], rawPaths: [''] });
   });
 
   test('classifyResponse reports a response without text as a root schema issue', () => {

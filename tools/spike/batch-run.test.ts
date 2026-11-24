@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
+import type { BatchesApi } from '@repentitor/pipeline/batch';
+import type { MessagesApi } from '@repentitor/pipeline/client';
+import { readLedger, writeLedger } from '@repentitor/pipeline/ledger';
+import { readPrices } from '@repentitor/pipeline/prices';
 import { describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../seed/L01.json' with { type: 'json' };
-import type { BatchesApi } from './batch.ts';
 import { collectPlanned, listBatches, submitPlanned } from './batch-run.ts';
-import type { MessagesApi } from './client.ts';
-import { readLedger, writeLedger } from './ledger.ts';
 import { MODELS, type PlannedCall } from './plan.ts';
-import { readPrices } from './prices.ts';
 import { rawPath, readRecords, recordPath } from './store.ts';
 
 const prices = readPrices();

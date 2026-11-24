@@ -58,6 +58,10 @@ test('readLedger returns an empty ledger for a missing file', () => {
   expect(readLedger(join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json'))).toEqual([]);
 });
 
+test('readLedger rethrows a read error other than a missing file', () => {
+  expect(() => readLedger(mkdtempSync(join(tmpdir(), 'ledger-')))).toThrow(/EISDIR/);
+});
+
 test('writeLedger and readLedger round-trip', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json');
   const ledger: Ledger = [{ ...open('a', 2), actual: 0.5 }, open('b', 3)];

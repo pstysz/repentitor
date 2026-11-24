@@ -87,5 +87,5 @@ export function parsePrices(markdown: string): Prices {
 }
 
 export function readPrices(): Prices {
-  return parsePrices(readFileSync(new URL('../../docs/parameters.md', import.meta.url), 'utf8'));
+  return parsePrices(readFileSync(new URL('../../../docs/parameters.md', import.meta.url), 'utf8'));
 }

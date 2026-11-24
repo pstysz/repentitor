@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
+import type { ModelCall } from '@repentitor/pipeline/client';
+import { type CallResult, classifyResponse } from '@repentitor/pipeline/failure';
 import { describe, expect, test } from 'vitest';
 import homeworkSeed from '../../seed/H01.json' with { type: 'json' };
 import lessonSeed from '../../seed/L01.json' with { type: 'json' };
 import legacyExport from '../../seed/legacy-export.json' with { type: 'json' };
-import type { ModelCall } from './client.ts';
-import { type CallResult, classifyResponse } from './failure.ts';
 import { buildJudgeRequest, CRITERIA, criteriaFor, type JudgeInput, runJudge, type Score, scoreResponse } from './judge.ts';
 
 const rubric = readFileSync(new URL('./judge-rubric.md', import.meta.url), 'utf8');

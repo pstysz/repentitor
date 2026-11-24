@@ -1,9 +1,10 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import lessonSeed from '../../seed/L01.json' with { type: 'json' };
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { type BatchesApi, collectBatch, submitBatch } from './batch.ts';
 import { buildParams, type MessagesApi, type ModelCall, type TokenUsage } from './client.ts';
 import type { Ledger } from './ledger.ts';
+import type { CodeFields } from './request.ts';
 
 const SONNET = 'claude-sonnet-test';
 const OPUS = 'claude-opus-test';
@@ -110,13 +111,17 @@ const openLedger: Ledger = [
 
 const prices: Record<string, number> = { [SONNET]: 0.1, [OPUS]: 0.3 };
 
-const collect = (items: Anthropic.Messages.MessageBatchIndividualResponse[], states = [batchState('ended')]) => {
+const collect = (
+  items: Anthropic.Messages.MessageBatchIndividualResponse[],
+  states = [batchState('ended')],
+  fields: (customId: string) => CodeFields | undefined = () => undefined,
+) => {
   const { batches, retrieve } = stubBatches(states, items);
   const cost = vi.fn((model: string, _usage: TokenUsage) => prices[model] ?? Number.NaN);
   const wait = vi.fn(async () => {});
   const save = vi.fn();
   const saveRaw = vi.fn();
-  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, fields: () => undefined, wait, save, saveRaw });
+  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, fields, wait, save, saveRaw });
   return { run, retrieve, cost, wait, save, saveRaw };
 };
 
@@ -187,6 +192,20 @@ describe('collectBatch', () => {
   test('collectBatch throws when an ended batch has no end time', async () => {
     const { run } = collect([], [batchState('ended', null)]);
     await expect(run).rejects.toThrow(/msgbatch_1/);
+  });
+
+  test('collectBatch throws when a result has no ledger entry', async () => {
+    const { run } = collect([succeeded('L99')]);
+    await expect(run).rejects.toThrow('"batch-L99"');
+  });
+
+  test('collectBatch records the code fields a succeeded result differs in', async () => {
+    const { run } = collect([succeeded('L01'), succeeded('H01')], [batchState('ended')], (customId) =>
+      customId === 'L01' ? { id: 'L01', kind: 'lesson', number: 1, title: 'Lesson 1', order: 99 } : undefined,
+    );
+    const { report } = await run;
+    expect(report.results[0]).toMatchObject({ id: 'L01', differed: ['order'] });
+    expect(report.results[1]).not.toHaveProperty('differed');
   });
 
   test('collectBatch matches results by custom id', async () => {
