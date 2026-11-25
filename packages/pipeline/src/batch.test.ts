@@ -1,10 +1,11 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { type BatchesApi, collectBatch, submitBatch } from './batch.ts';
 import { buildParams, type MessagesApi, type ModelCall, type TokenUsage } from './client.ts';
+import type { ResponseContext } from './failure.ts';
 import type { Ledger } from './ledger.ts';
-import type { CodeFields } from './request.ts';
 
 const SONNET = 'claude-sonnet-test';
 const OPUS = 'claude-opus-test';
@@ -109,19 +110,21 @@ const openLedger: Ledger = [
   { id: 'batch-H01', model: OPUS, batch: true, reserved: 0.5 },
 ];
 
+const seedFields = { id: 'L01', kind: 'lesson', number: 1, title: 'Lesson 1', order: 1 } as const;
+
 const prices: Record<string, number> = { [SONNET]: 0.1, [OPUS]: 0.3 };
 
 const collect = (
   items: Anthropic.Messages.MessageBatchIndividualResponse[],
   states = [batchState('ended')],
-  fields: (customId: string) => CodeFields | undefined = () => undefined,
+  context: (customId: string) => ResponseContext = () => ({ fields: seedFields, previous: null }),
 ) => {
   const { batches, retrieve } = stubBatches(states, items);
   const cost = vi.fn((model: string, _usage: TokenUsage) => prices[model] ?? Number.NaN);
   const wait = vi.fn(async () => {});
   const save = vi.fn();
   const saveRaw = vi.fn();
-  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, fields, wait, save, saveRaw });
+  const run = collectBatch({ batches, batchId: 'msgbatch_1', load: () => openLedger, cost, context, wait, save, saveRaw });
   return { run, retrieve, cost, wait, save, saveRaw };
 };
 
@@ -200,12 +203,39 @@ describe('collectBatch', () => {
   });
 
   test('collectBatch records the code fields a succeeded result differs in', async () => {
-    const { run } = collect([succeeded('L01'), succeeded('H01')], [batchState('ended')], (customId) =>
-      customId === 'L01' ? { id: 'L01', kind: 'lesson', number: 1, title: 'Lesson 1', order: 99 } : undefined,
-    );
+    const { run } = collect([succeeded('L01'), errored('H01')], [batchState('ended')], (customId) => ({
+      fields: customId === 'L01' ? { ...seedFields, order: 99 } : seedFields,
+      previous: null,
+    }));
     const { report } = await run;
     expect(report.results[0]).toMatchObject({ id: 'L01', differed: ['order'] });
     expect(report.results[1]).not.toHaveProperty('differed');
+  });
+
+  test('collectBatch gives an unchanged entry of a changed section its previous id', async () => {
+    const renamed = {
+      ...lessonSeed,
+      items: lessonSeed.items.map((item, index) => (index === 0 ? { ...item, id: 'L01-v09' } : item)),
+      exercises: lessonSeed.exercises.map((exercise) =>
+        'itemId' in exercise && exercise.itemId === 'L01-v01' ? { ...exercise, itemId: 'L01-v09' } : exercise,
+      ),
+    };
+    const content = [{ type: 'text', text: JSON.stringify(renamed) }] as Anthropic.Message['content'];
+    const previous = lessonSchema.parse(lessonSeed);
+    const { run } = collect([succeeded('L01', { content })], [batchState('ended')], () => ({ fields: seedFields, previous }));
+    const { report } = await run;
+    const outcome = report.results[0]?.outcome;
+    expect(outcome?.kind === 'lesson' && outcome.lesson.items[0]?.id).toBe('L01-v01');
+  });
+
+  test('collectBatch reports the counts of differed code fields and cleaned lessons', async () => {
+    const { run } = collect([succeeded('L01'), succeeded('H01')], [batchState('ended')], (customId) => ({
+      fields: customId === 'L01' ? { ...seedFields, order: 99 } : seedFields,
+      previous: null,
+    }));
+    const { report } = await run;
+    expect(report.checks.codeFields.order).toBe(1);
+    expect(report.checks.cleaned).toBe(0);
   });
 
   test('collectBatch matches results by custom id', async () => {

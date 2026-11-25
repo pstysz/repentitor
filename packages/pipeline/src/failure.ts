@@ -1,7 +1,8 @@
+import { keepEntryIds } from '@repentitor/core/lesson/ids';
 import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
 import type { z } from 'zod';
-import { applyCodeFields, type CodeFields } from './request.ts';
+import { applyCodeFields, CODE_KEYS, type CodeFields } from './request.ts';
 
 export type CallResult = {
   message: {
@@ -61,5 +62,22 @@ export const classifyResponse = (result: CallResult, fields?: CodeFields): { out
   const { lesson, differed } = applyCodeFields(json, fields);
   return { outcome: parseLesson(lesson), differed };
 };
+
+export type ResponseContext = { fields: CodeFields; previous: Lesson | null };
+
+export const checkResponse = (result: CallResult, { fields, previous }: ResponseContext): { outcome: Outcome; differed?: (keyof CodeFields)[] } => {
+  const checked = classifyResponse(result, fields);
+  if (checked.outcome.kind !== 'lesson' || previous === null) return checked;
+  return { ...checked, outcome: { ...checked.outcome, lesson: keepEntryIds(previous, checked.outcome.lesson) } };
+};
+
+export type CheckCounts = { codeFields: Record<keyof CodeFields, number>; cleaned: number };
+
+export const countChecks = (checks: readonly { outcome: Outcome; differed?: readonly string[] }[]): CheckCounts => ({
+  codeFields: Object.fromEntries(
+    CODE_KEYS.map((key) => [key, checks.filter((check) => check.differed?.includes(key)).length]),
+  ) as CheckCounts['codeFields'],
+  cleaned: checks.filter(({ outcome }) => outcome.kind === 'lesson' && outcome.cleaned).length,
+});
 
 export const apiFailure = (error: { name: string; type: string | null }): Outcome => ({ kind: 'api', type: error.type ?? error.name });

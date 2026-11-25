@@ -3,7 +3,7 @@ import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import type { send } from './client.ts';
-import { apiFailure, type CallResult, classifyResponse } from './failure.ts';
+import { apiFailure, type CallResult, checkResponse, classifyResponse, countChecks } from './failure.ts';
 
 const text = (value: unknown) => ({ type: 'text', text: JSON.stringify(value) });
 
@@ -128,6 +128,73 @@ describe('classifyResponse', () => {
 
   test('classifyResponse reports a response without text as a root schema issue', () => {
     expect(classifyResponse(result({ content: [{ type: 'thinking' }] })).outcome).toStrictEqual({ kind: 'schema', paths: [''], rawPaths: [''] });
+  });
+});
+
+describe('checkResponse', () => {
+  const fields = { id: 'L01', kind: 'lesson', number: 1, title: 'Lesson 1', order: 1 } as const;
+  const previous = lessonSchema.parse(lessonSeed);
+  const renamed = {
+    ...lessonSeed,
+    items: lessonSeed.items.map((item, index) => (index === 0 ? { ...item, id: 'L01-v09' } : item)),
+    exercises: lessonSeed.exercises.map((exercise) =>
+      'itemId' in exercise && exercise.itemId === 'L01-v01' ? { ...exercise, itemId: 'L01-v09' } : exercise,
+    ),
+  };
+
+  test('checkResponse gives an unchanged entry of a changed section its previous id', () => {
+    const { outcome } = checkResponse(result({ content: [text(renamed)] }), { fields, previous });
+    expect(outcome.kind === 'lesson' && outcome.lesson.items[0]?.id).toBe('L01-v01');
+  });
+
+  test('checkResponse keeps the model ids of a new section', () => {
+    const { outcome } = checkResponse(result({ content: [text(renamed)] }), { fields, previous: null });
+    expect(outcome.kind === 'lesson' && outcome.lesson.items[0]?.id).toBe('L01-v09');
+  });
+
+  test('checkResponse keeps ids on a lesson that passes only after cleanup', () => {
+    const at = renamed.items.findIndex((item) => item.kind === 'correction');
+    const raw = { ...renamed, items: renamed.items.map((item, index) => (index === at ? { ...item, en: '', context: '', wrong: '' } : item)) };
+    const { outcome } = checkResponse(result({ content: [text(raw)] }), { fields, previous });
+    expect(outcome.kind === 'lesson' && outcome.cleaned).toBe(true);
+    expect(outcome.kind === 'lesson' && outcome.lesson.items[0]?.id).toBe('L01-v01');
+  });
+
+  test('checkResponse returns a stop failure unchanged', () => {
+    expect(checkResponse(result({ stop_reason: 'refusal' }), { fields, previous })).toStrictEqual({ outcome: { kind: 'refusal', category: null } });
+  });
+
+  test('checkResponse returns a schema failure unchanged', () => {
+    const broken = {
+      ...lessonSeed,
+      items: lessonSeed.items.map((item, index) => (index === 0 ? { ...item, kind: 'nope' } : item)),
+      title: 'Lesson One',
+    };
+    const response = result({ content: [text(broken)] });
+    expect(checkResponse(response, { fields, previous })).toStrictEqual(classifyResponse(response, fields));
+  });
+
+  test('checkResponse records the code fields the model changed', () => {
+    expect(checkResponse(result({ content: [text({ ...lessonSeed, order: 0 })] }), { fields, previous }).differed).toStrictEqual(['order']);
+  });
+});
+
+describe('countChecks', () => {
+  const lesson = { kind: 'lesson', lesson: lessonSchema.parse(lessonSeed) } as const;
+
+  test('countChecks counts each differed code field and each cleaned lesson', () => {
+    expect(
+      countChecks([
+        { outcome: { ...lesson, cleaned: true }, differed: ['order'] },
+        { outcome: { ...lesson, cleaned: false }, differed: ['order', 'title'] },
+        { outcome: { kind: 'schema', paths: [''] }, differed: ['title'] },
+        { outcome: { kind: 'refusal', category: null } },
+      ]),
+    ).toStrictEqual({ codeFields: { id: 0, kind: 0, number: 0, title: 2, order: 2 }, cleaned: 1 });
+  });
+
+  test('countChecks of no checks counts zero', () => {
+    expect(countChecks([])).toStrictEqual({ codeFields: { id: 0, kind: 0, number: 0, title: 0, order: 0 }, cleaned: 0 });
   });
 });
 

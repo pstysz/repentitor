@@ -9,7 +9,7 @@ type Section = ReturnType<typeof splitSections>['sections'][number];
 
 export type CodeFields = { id: string; kind: 'lesson' | 'homework'; number: number; title: string; order: number };
 
-const KEYS = ['id', 'kind', 'number', 'title', 'order'] as const satisfies readonly (keyof CodeFields)[];
+export const CODE_KEYS = ['id', 'kind', 'number', 'title', 'order'] as const satisfies readonly (keyof CodeFields)[];
 
 const homeworkOrder = (sections: readonly Section[], index: number): number => {
   let earlier = 0;
@@ -39,7 +39,7 @@ export const applyCodeFields = (
   fields: CodeFields,
 ): { lesson: Record<string, unknown>; differed: (keyof CodeFields)[] } => ({
   lesson: { ...output, ...fields },
-  differed: KEYS.filter((key) => !Object.is(output[key], fields[key])),
+  differed: CODE_KEYS.filter((key) => !Object.is(output[key], fields[key])),
 });
 
 const FRONT_MATTER = /^---\nversion: (\d+)\n---\n/;
