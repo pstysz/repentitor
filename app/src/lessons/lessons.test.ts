@@ -22,7 +22,7 @@ test('lessons are sorted by order descending', () => {
   expect(sortedLessons(lessons).map((entry) => entry.order)).toEqual([3, 2, 1]);
 });
 
-test.each(['l01', 'lesson 1', 'daily', 'present', 'WAKE UP', 'wake up', 'obudzić', 'works', '  daily  '])(
+test.each(['l01', 'lesson 1', 'daily', 'present', 'WAKE UP', 'wake up', 'obudzić', 'OBUDZIĆ', 'works', '  daily  '])(
   'the query %j matches the lesson',
   (query) => {
     expect(matchesLesson(lesson, query)).toBe(true);
