@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from '../App.tsx';
+import { AuthGate } from '../auth/auth.tsx';
 import { createTranslate } from '../i18n/translate.ts';
+import { LearnerDataProvider } from '../learner/LearnerData.tsx';
+import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider, useSession } from '../session.tsx';
 import { signedIn } from '../test-auth.ts';
@@ -41,27 +44,31 @@ function Probe(): null {
   return null;
 }
 
-test('navigation hides during a session', () => {
-  history.replaceState(null, '', '#/training');
+function openInSession(hash: string): void {
+  history.replaceState(null, '', hash);
   render(
     <SessionProvider>
       <Probe />
-      <AppRoutes />
+      <AuthGate auth={signedIn}>
+        <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+          <LearnerDataProvider port={fakeLearner({ status: 'loading' })}>
+            <AppRoutes />
+          </LearnerDataProvider>
+        </ProfileGate>
+      </AuthGate>
     </SessionProvider>,
   );
+}
+
+test('navigation hides during a session', () => {
+  openInSession('#/training');
   expect(screen.getByRole('navigation')).toBeDefined();
   act(() => session?.setActive(true));
   expect(screen.queryByRole('navigation')).toBeNull();
 });
 
 test('a route change ends the session and shows navigation again', () => {
-  history.replaceState(null, '', '#/lesson/3');
-  render(
-    <SessionProvider>
-      <Probe />
-      <AppRoutes />
-    </SessionProvider>,
-  );
+  openInSession('#/lesson/3');
   act(() => session?.setActive(true));
   expect(screen.queryByRole('navigation')).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'Back' }));

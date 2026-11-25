@@ -25,3 +25,21 @@ export const googleTileSize = '26px';
 export const googleTileRadius = '4px';
 export const googleMarkSize = '18px';
 export const googleGap = '10px';
+
+// DESIGN.md#fields, the search variant
+export const searchMarkSize = '24px';
+
+// DESIGN.md#roundel, in list rows and lesson cards
+export const roundelSize = '32px';
+export const roundelRing = '1.5px';
+export const roundelOffset = '2px';
+export const roundelWeight = 800;
+
+// DESIGN.md#chips
+export const chipHeight = '26px';
+export const chipBorder = '1.5px';
+export const chipPadding = '10px';
+
+// DESIGN.md#list-rows-and-lesson-card
+export const listRowMin = '72px';
+export const rowRoundelNudge = '2px';
