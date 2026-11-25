@@ -22,6 +22,8 @@
   "view.progress.title": "Progress",
   "view.export.title": "Export",
   "view.sync.title": "Sync",
+  "training.empty.title": "No lessons yet",
+  "training.empty.lead": "The first lesson arrives with the next lesson update.",
   "signIn.lead": "Practice built from your own English lessons.",
   "signIn.google": "Sign in with Google",
   "signIn.closed": "Registration is closed. Only invited accounts can sign in.",

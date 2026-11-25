@@ -22,6 +22,8 @@
   "view.progress.title": "Postępy",
   "view.export.title": "Eksport",
   "view.sync.title": "Synchronizacja",
+  "training.empty.title": "Nie ma jeszcze lekcji",
+  "training.empty.lead": "Pierwsza lekcja pojawi się przy najbliższej aktualizacji lekcji.",
   "signIn.lead": "Ćwiczenia z Twoich własnych lekcji angielskiego.",
   "signIn.google": "Zaloguj się przez Google",
   "signIn.closed": "Rejestracja jest zamknięta. Zalogować się mogą tylko zaproszone konta.",

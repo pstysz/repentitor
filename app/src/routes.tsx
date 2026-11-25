@@ -7,6 +7,7 @@ import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { Profile } from './views/Profile.tsx';
+import { TrainingEmpty } from './views/TrainingEmpty.tsx';
 
 // The default wouter parser matches case-insensitively. Routes here are case-sensitive.
 function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
@@ -37,7 +38,7 @@ export function AppRoutes(): JSX.Element {
         <main className={frame.main}>
           <Switch>
             <Route path="/training">
-              <Placeholder title={t('view.training.title')} />
+              <TrainingEmpty />
             </Route>
             <Route path="/review">
               <Placeholder title={t('view.review.title')} />
