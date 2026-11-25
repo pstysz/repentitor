@@ -1,6 +1,12 @@
 import { type FirebaseApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import {
+  CACHE_SIZE_UNLIMITED,
+  connectFirestoreEmulator,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import { parseFirebaseConfig } from './firebase-config.ts';
 
 type BootEnv = { VITE_FIREBASE_CONFIG?: string; VITE_EMULATORS?: string };
@@ -12,7 +18,7 @@ function usesEmulators(env: BootEnv): boolean {
 export const isEmulatorBuild: boolean = usesEmulators(import.meta.env);
 
 function persistentCache() {
-  return { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) };
+  return { localCache: persistentLocalCache({ cacheSizeBytes: CACHE_SIZE_UNLIMITED, tabManager: persistentMultipleTabManager() }) };
 }
 
 export function boot(env: BootEnv): FirebaseApp {
