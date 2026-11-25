@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'vitest';
+import l01 from '../../../../seed/L01.json' with { type: 'json' };
+import { exerciseKey, itemKey } from '../entry/key.ts';
+import type { Lesson } from '../lesson/schema.ts';
+import { DAY } from '../srs/time.ts';
+import { NOW, reviewState } from '../test-support.ts';
+import { lessonCards, type SessionCard } from './card.ts';
+import { isDue, lessonSet, randomSet, reviewSet } from './sets.ts';
+
+const SEQ = [0.1, 0.9, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.0];
+
+const cycling = () => {
+  let draws = 0;
+  return () => SEQ[draws++ % SEQ.length] as number;
+};
+
+const lesson = l01 as Lesson;
+const base = lessonCards(lesson)[0] as SessionCard;
+
+const itemCards = (count: number): SessionCard[] => Array.from({ length: count }, (_, index) => ({ ...base, key: itemKey('L01', `L01-v${index}`) }));
+
+const exerciseCards = (count: number): SessionCard[] =>
+  Array.from({ length: count }, (_, index) => ({ ...base, key: exerciseKey('L01', `L01-e${index}`), type: 'gap' }));
+
+const keys = (cards: readonly SessionCard[]): string[] => cards.map((card) => card.key);
+
+describe('isDue', () => {
+  test('a card without a state is due', () => {
+    expect(isDue(null, NOW)).toBe(true);
+  });
+
+  test('a card due exactly now is due', () => {
+    expect(isDue(reviewState(3, { dueAt: NOW }), NOW)).toBe(true);
+  });
+
+  test('a card due one millisecond later is not due', () => {
+    expect(isDue(reviewState(3, { dueAt: NOW + 1 }), NOW)).toBe(false);
+  });
+});
+
+describe('reviewSet', () => {
+  test('caps due item cards at 25 and drops exercises', () => {
+    const cards = [...itemCards(30), ...exerciseCards(2)];
+    const set = reviewSet(cards, {}, NOW, cycling());
+    expect(set).toHaveLength(25);
+    expect(new Set(keys(set)).size).toBe(25);
+    expect(keys(set).some((key) => key.includes(':ex:'))).toBe(false);
+  });
+
+  test('keeps only the due cards', () => {
+    const cards = itemCards(5);
+    const states = {
+      [cards[3]?.key as string]: reviewState(3, { dueAt: NOW + DAY }),
+      [cards[4]?.key as string]: reviewState(3, { dueAt: NOW + 1 }),
+      [cards[0]?.key as string]: reviewState(3, { dueAt: NOW - DAY }),
+    };
+    const set = reviewSet(cards, states, NOW, cycling());
+    expect(keys(set).sort()).toEqual(keys(cards.slice(0, 3)).sort());
+  });
+
+  test('the same random sequence gives the same order', () => {
+    const cards = itemCards(12);
+    expect(keys(reviewSet(cards, {}, NOW, cycling()))).toEqual(keys(reviewSet(cards, {}, NOW, cycling())));
+  });
+});
+
+describe('randomSet', () => {
+  test('returns 20 distinct item cards from 30', () => {
+    const set = randomSet([...itemCards(30), ...exerciseCards(3)], cycling());
+    expect(set).toHaveLength(20);
+    expect(new Set(keys(set)).size).toBe(20);
+    expect(keys(set).some((key) => key.includes(':ex:'))).toBe(false);
+  });
+
+  test('the same random sequence gives the same order', () => {
+    const cards = itemCards(30);
+    expect(keys(randomSet(cards, cycling()))).toEqual(keys(randomSet(cards, cycling())));
+  });
+
+  test('shuffles with Fisher-Yates on the random source', () => {
+    const cards = itemCards(4);
+    const set = randomSet(cards, () => 0);
+    expect(keys(set)).toEqual([cards[1], cards[2], cards[3], cards[0]].map((card) => (card as SessionCard).key));
+  });
+
+  test('keeps fewer cards than the limit', () => {
+    expect(randomSet(itemCards(3), cycling())).toHaveLength(3);
+  });
+});
+
+describe('lessonSet', () => {
+  const cards = lessonCards(lesson);
+  const kinds = (set: readonly SessionCard[]) => set.map((card) => card.type);
+
+  test('exercises keep lesson order', () => {
+    expect(keys(lessonSet(cards, 'exercises', cycling()))).toEqual([
+      exerciseKey('L01', 'L01-e01'),
+      exerciseKey('L01', 'L01-e02'),
+      exerciseKey('L01', 'L01-e03'),
+    ]);
+  });
+
+  test('all lists vocabulary, then corrections, then exercises', () => {
+    const set = lessonSet(cards, 'all', cycling());
+    expect(keys(set)).toEqual([
+      itemKey('L01', 'L01-v01'),
+      itemKey('L01', 'L01-c01'),
+      exerciseKey('L01', 'L01-e01'),
+      exerciseKey('L01', 'L01-e02'),
+      exerciseKey('L01', 'L01-e03'),
+    ]);
+  });
+
+  test('vocabulary holds only vocab cards', () => {
+    expect(new Set(kinds(lessonSet(cards, 'vocabulary', cycling())))).toEqual(new Set(['vocab']));
+  });
+
+  test('corrections hold only cloze and fix item cards', () => {
+    const mixed: SessionCard[] = [
+      { ...base, key: itemKey('L01', 'L01-c01'), type: 'cloze' },
+      { ...base, key: itemKey('L01', 'L01-c02'), type: 'fix' },
+      { ...base, key: itemKey('L01', 'L01-v01'), type: 'vocab' },
+      { ...base, key: exerciseKey('L01', 'L01-e01'), type: 'fix' },
+      { ...base, key: exerciseKey('L01', 'L01-e02'), type: 'gap' },
+    ];
+    expect(keys(lessonSet(mixed, 'corrections', cycling())).sort()).toEqual([itemKey('L01', 'L01-c01'), itemKey('L01', 'L01-c02')]);
+  });
+
+  test('a fix exercise stays out of corrections', () => {
+    const fix: SessionCard = { ...base, key: exerciseKey('L01', 'L01-e01'), type: 'fix' };
+    expect(lessonSet([fix], 'corrections', cycling())).toEqual([]);
+  });
+});

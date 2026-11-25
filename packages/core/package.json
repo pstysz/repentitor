@@ -18,6 +18,7 @@
     "./progress/merge": "./src/progress/merge.ts",
     "./session/card": "./src/session/card.ts",
     "./session/mix": "./src/session/mix.ts",
+    "./session/sets": "./src/session/sets.ts",
     "./srs/answer": "./src/srs/answer.ts",
     "./srs/hard": "./src/srs/hard.ts",
     "./srs/outcome": "./src/srs/outcome.ts",
