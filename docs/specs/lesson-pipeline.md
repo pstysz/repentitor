@@ -191,6 +191,7 @@ Unit tests prove the mechanisms of the stage:
 - A pending batch older than the lifetime is dropped with its reservation.
 - A later run skips a not imported section.
 - A section that fails in 3 runs in a row is held until its text changes.
+- 3 API failures in a row hold no section.
 - "Refresh" on a source with an open batch sends single calls only for sections outside it.
 - A sync batch of N sections counts N daily requests and no burst requests.
 - A section edited during its batch is written with the hash it was built from.
