@@ -1,0 +1,57 @@
+import { describe, expect, test } from 'vitest';
+import { type StatsMonth, statsSummarySchema } from '../store/stats.ts';
+import { SCHEMA_VERSION } from '../store/version.ts';
+import { BERLIN, NOW, reviewState } from '../test-support.ts';
+import { type Months, streakOf, summaryOf } from './summary.ts';
+
+const month = (days: Record<string, { n: number; skip?: number }>): StatsMonth => ({ schemaVersion: SCHEMA_VERSION, days });
+
+const nov: Months = { '2026-11': month({ '14': { n: 3 }, '15': { n: 1 }, '16': { n: 2 } }) };
+
+describe('streakOf', () => {
+  test('counts back from today when today counts', () => {
+    expect(streakOf(nov, '2026-11-16')).toBe(3);
+  });
+
+  test('starts at yesterday when today has no entry', () => {
+    expect(streakOf(nov, '2026-11-17')).toBe(3);
+  });
+
+  test('is 0 when yesterday does not count', () => {
+    expect(streakOf(nov, '2026-11-18')).toBe(0);
+  });
+
+  test('crosses a month boundary', () => {
+    const months: Months = { '2026-10': month({ '31': { n: 1 } }), '2026-11': month({ '01': { n: 1 } }) };
+    expect(streakOf(months, '2026-11-01')).toBe(2);
+  });
+
+  test('a day with only skips breaks the streak', () => {
+    const months: Months = { '2026-11': month({ '14': { n: 1 }, '15': { n: 0, skip: 1 }, '16': { n: 1 } }) };
+    expect(streakOf(months, '2026-11-16')).toBe(1);
+  });
+
+  test('a month without days breaks the streak', () => {
+    const months: Months = { '2026-10': { schemaVersion: SCHEMA_VERSION }, '2026-11': month({ '01': { n: 1 } }) };
+    expect(streakOf(months, '2026-11-01')).toBe(1);
+  });
+});
+
+describe('summaryOf', () => {
+  test('returns the latest counting day, due and hard counts', () => {
+    const states = {
+      a: reviewState(5, { dueAt: NOW - 1 }),
+      b: reviewState(5, { dueAt: NOW + 1, hard: { state: 'hard', at: NOW, auto: true } }),
+      c: reviewState(5, { dueAt: NOW, hard: { state: 'off', at: NOW, auto: false } }),
+    };
+    const months: Months = { ...nov, '2026-10': month({ '31': { n: 4 } }) };
+    const summary = summaryOf({ months, states, now: NOW, timeZone: BERLIN });
+    expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 3, lastDay: '2026-11-16', due: 2, hard: 1 });
+    expect(statsSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
+  test('with no months the streak is 0 and lastDay is null', () => {
+    const summary = summaryOf({ months: {}, states: {}, now: NOW, timeZone: BERLIN });
+    expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 0, lastDay: null, due: 0, hard: 0 });
+  });
+});
