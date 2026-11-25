@@ -10,7 +10,8 @@
     "./guard": "./src/guard.ts",
     "./ledger": "./src/ledger.ts",
     "./prices": "./src/prices.ts",
-    "./request": "./src/request.ts"
+    "./request": "./src/request.ts",
+    "./schemas": "./src/schemas.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.10.0",

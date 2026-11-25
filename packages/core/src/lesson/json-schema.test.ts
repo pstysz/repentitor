@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
 import { ENTRY_ID } from '../entry/key.ts';
-import { cleanStructuredLesson, lessonJsonSchema, toStructuredSchema } from './json-schema.ts';
+import { cleanStructuredLesson, lessonJsonSchema, structuredSchemaIssues, toStructuredSchema } from './json-schema.ts';
 import { lessonSchema } from './schema.ts';
 
 type SchemaNode = Record<string, unknown>;
@@ -42,25 +42,11 @@ const nodesOf = (schema: unknown): SchemaNode[] => [...schemaNodes(schema as Sch
 
 const keysOf = (nodes: SchemaNode[]): Set<string> => new Set(nodes.flatMap((node) => Object.keys(node)));
 
-const expectNoRejectedKeyword = (schema: unknown): void => {
-  const nodes = nodesOf(schema);
-  for (const keyword of REJECTED) expect(keysOf(nodes)).not.toContain(keyword);
-  expect(nodes.filter((node) => typeof node.minItems === 'number' && node.minItems > 1)).toEqual([]);
-  expect(nodes.filter((node) => 'properties' in node && node.additionalProperties !== false)).toEqual([]);
-};
-
 const propertyOf = (schema: unknown, name: string): SchemaNode | undefined => (schema as { properties: Record<string, SchemaNode> }).properties[name];
 
 describe('toStructuredSchema', () => {
-  test('raw zod output holds every rejected keyword', () => {
-    const nodes = nodesOf(z.toJSONSchema(synthetic));
-    for (const keyword of REJECTED) expect(keysOf(nodes)).toContain(keyword);
-    expect(nodes.some((node) => typeof node.minItems === 'number' && node.minItems >= 2)).toBe(true);
-    expect(nodes.some((node) => 'additionalProperties' in node && node.additionalProperties !== false)).toBe(true);
-  });
-
   test('removes every rejected keyword', () => {
-    expectNoRejectedKeyword(toStructuredSchema(synthetic));
+    expect(structuredSchemaIssues(toStructuredSchema(synthetic))).toEqual([]);
   });
 
   test('keeps what the API accepts', () => {
@@ -93,13 +79,69 @@ describe('toStructuredSchema', () => {
   });
 });
 
+const unionProperties = (count: number, make: () => SchemaNode): SchemaNode => ({
+  type: 'object',
+  properties: Object.fromEntries(Array.from({ length: count }, (_, index) => [`p${index}`, make()])),
+  required: Array.from({ length: count }, (_, index) => `p${index}`),
+  additionalProperties: false,
+});
+
+const anyOfString = (): SchemaNode => ({ anyOf: [{ type: 'string' }, { type: 'integer' }] });
+
+describe('structuredSchemaIssues', () => {
+  test('reports every rejected keyword of raw zod output', () => {
+    const issues = structuredSchemaIssues(z.toJSONSchema(synthetic));
+    for (const keyword of REJECTED) expect(issues.some((issue) => issue.endsWith(`rejected keyword ${keyword}`))).toBe(true);
+    expect(issues).toContain('#/properties/two: minItems 2');
+    expect(issues).toContain('#/properties/loose: additionalProperties is not false');
+    expect(issues).toContain('#/properties/choice/oneOf/0/properties/list: minItems 3');
+  });
+
+  test('walks anyOf branches', () => {
+    expect(structuredSchemaIssues({ anyOf: [{ type: 'string', maxLength: 3 }, { type: 'null' }] })).toEqual([
+      '#/anyOf/0: rejected keyword maxLength',
+    ]);
+  });
+
+  test('accepts minItems 1', () => {
+    const issues = structuredSchemaIssues(z.toJSONSchema(synthetic));
+    expect(issues.filter((issue) => issue.startsWith('#/properties/one:'))).toEqual([]);
+  });
+
+  test('reports an optional property', () => {
+    const schema = { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } }, required: ['b'], additionalProperties: false };
+    expect(structuredSchemaIssues(schema)).toEqual(['#: optional property a']);
+  });
+
+  test('counts unions over the whole schema', () => {
+    expect(structuredSchemaIssues(unionProperties(17, anyOfString))).toEqual(['#: 17 unions, limit 16']);
+    expect(structuredSchemaIssues(unionProperties(16, anyOfString))).toEqual([]);
+    const nested = unionProperties(16, anyOfString);
+    const inner = unionProperties(1, anyOfString);
+    (nested.properties as SchemaNode).inner = inner;
+    (nested.required as string[]).push('inner');
+    expect(structuredSchemaIssues(nested)).toEqual(['#: 17 unions, limit 16']);
+  });
+
+  test('counts an array type as a union', () => {
+    expect(structuredSchemaIssues(unionProperties(17, () => ({ type: ['string', 'null'] })))).toEqual(['#: 17 unions, limit 16']);
+  });
+
+  test('walks $defs and additionalProperties schemas', () => {
+    const defs = { $defs: { d: { type: 'string', maxLength: 3 } }, type: 'object', properties: {}, required: [], additionalProperties: false };
+    expect(structuredSchemaIssues(defs)).toEqual(['#/$defs/d: rejected keyword maxLength']);
+    const list = { type: 'array', items: { type: 'object', additionalProperties: { type: 'string', minLength: 1 } } };
+    expect(structuredSchemaIssues(list)).toContain('#/items/additionalProperties: rejected keyword minLength');
+  });
+});
+
 describe('lessonJsonSchema', () => {
   test('lesson schema has no anyOf', () => {
     expect(keysOf(nodesOf(lessonJsonSchema))).not.toContain('anyOf');
   });
 
-  test('lesson schema holds no rejected keyword', () => {
-    expectNoRejectedKeyword(lessonJsonSchema);
+  test('lesson schema passes the structured output checks', () => {
+    expect(structuredSchemaIssues(lessonJsonSchema)).toEqual([]);
   });
 
   test('every property of lessonJsonSchema is required', () => {
@@ -136,17 +178,6 @@ describe('lessonJsonSchema', () => {
     expect(Object.keys(items.properties as SchemaNode)).not.toContain('strictSpelling');
     expect(Object.keys(exercises.properties as SchemaNode)).toContain('strictPunct');
     expect(Object.keys(exercises.properties as SchemaNode)).not.toContain('strictSpelling');
-  });
-
-  test('lesson schema stays inside the structured output limits', () => {
-    const nodes = nodesOf(lessonJsonSchema);
-    const optional = nodes.reduce((sum, node) => {
-      const required = Array.isArray(node.required) ? node.required : [];
-      return sum + Object.keys(isNode(node.properties) ? node.properties : {}).filter((key) => !required.includes(key)).length;
-    }, 0);
-    const unions = nodes.filter((node) => 'anyOf' in node || Array.isArray(node.type)).length;
-    expect(optional).toBe(0);
-    expect(unions).toBeLessThanOrEqual(16);
   });
 });
 
