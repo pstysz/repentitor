@@ -1,0 +1,93 @@
+import type { CheckTarget } from '../answer/check.ts';
+import { exerciseKey, itemKey } from '../entry/key.ts';
+import type { Lesson } from '../lesson/schema.ts';
+import { type Category, categoryOf } from '../stats/day.ts';
+import type { CardType } from './mix.ts';
+
+export type SessionCard = {
+  readonly key: string;
+  readonly type: Exclude<CardType, 'translate'>;
+  readonly prompt: string;
+  readonly cue: string | null;
+  readonly answer: string;
+  readonly target: CheckTarget;
+  readonly options: readonly string[] | null;
+  readonly reveal: string | null;
+  readonly explain: string;
+  readonly linkedKey: string | null;
+  readonly category: Category;
+};
+
+type Item = Lesson['items'][number];
+type Exercise = Exclude<Lesson['exercises'][number], { type: 'translate' }>;
+
+type Graded = {
+  readonly accept?: readonly string[] | undefined;
+  readonly alt?: readonly string[] | undefined;
+  readonly strictPunct?: boolean | undefined;
+  readonly strictSpelling?: boolean | undefined;
+};
+
+const targetOf = (entry: Graded, accept: readonly string[], strictSpelling: boolean): CheckTarget => ({
+  accept,
+  alt: entry.alt ?? [],
+  strictPunct: entry.strictPunct ?? false,
+  strictSpelling,
+});
+
+const itemCard = (lessonId: string, item: Item): SessionCard => {
+  const key = itemKey(lessonId, item.id);
+  const target = targetOf(item, item.accept, item.strictSpelling ?? false);
+  const category = categoryOf(key, item.kind);
+  if (item.kind === 'vocab') {
+    return {
+      key,
+      type: 'vocab',
+      prompt: item.native,
+      cue: null,
+      answer: item.en,
+      target,
+      options: null,
+      reveal: item.context,
+      explain: item.note,
+      linkedKey: null,
+      category,
+    };
+  }
+  return {
+    key,
+    type: item.cloze === undefined ? 'fix' : 'cloze',
+    prompt: item.cloze ?? (item.wrong as string),
+    cue: item.native,
+    answer: item.answer,
+    target,
+    options: null,
+    reveal: item.full,
+    explain: item.note,
+    linkedKey: null,
+    category,
+  };
+};
+
+const exerciseCard = (lessonId: string, exercise: Exercise): SessionCard => {
+  const key = exerciseKey(lessonId, exercise.id);
+  const choice = exercise.type === 'choice';
+  return {
+    key,
+    type: exercise.type,
+    prompt: exercise.sentence,
+    cue: exercise.prompt,
+    answer: exercise.answer,
+    target: targetOf(exercise, exercise.accept ?? [exercise.answer], choice || (exercise.strictSpelling ?? false)),
+    options: exercise.type === 'choice' ? exercise.options : null,
+    reveal: null,
+    explain: exercise.explain,
+    linkedKey: exercise.itemId === undefined ? null : itemKey(lessonId, exercise.itemId),
+    category: categoryOf(key, undefined),
+  };
+};
+
+export const lessonCards = (lesson: Lesson): SessionCard[] => [
+  ...lesson.items.map((item) => itemCard(lesson.id, item)),
+  ...lesson.exercises.flatMap((exercise) => (exercise.type === 'translate' ? [] : [exerciseCard(lesson.id, exercise)])),
+];

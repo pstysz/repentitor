@@ -1,0 +1,140 @@
+import { describe, expect, test } from 'vitest';
+import l01 from '../../../../seed/L01.json' with { type: 'json' };
+import { checkAnswer } from '../answer/check.ts';
+import { exerciseKey, itemKey } from '../entry/key.ts';
+import type { Lesson } from '../lesson/schema.ts';
+import { lessonCards, type SessionCard } from './card.ts';
+
+const lesson = l01 as Lesson;
+const cards = lessonCards(lesson);
+const byKey = (key: string) => cards.find((card) => card.key === key) as SessionCard;
+
+const inlineFix: Lesson = {
+  ...lesson,
+  items: [
+    {
+      id: 'L01-c09',
+      kind: 'correction',
+      native: 'NATIVE: He goes home.',
+      wrong: 'He go home.',
+      answer: 'goes',
+      full: 'He GOES home.',
+      accept: ['goes'],
+      alt: ['go'],
+      note: 'Add -es.',
+      tags: [],
+      source: 'tutor',
+      strictPunct: true,
+    },
+  ],
+  exercises: [
+    {
+      id: 'L01-e09',
+      type: 'gap',
+      prompt: 'Fill in.',
+      sentence: 'I ___ tea.',
+      answer: 'drink',
+      accept: ['drink'],
+      alt: [],
+      explain: 'Plain verb.',
+    },
+    {
+      id: 'L01-e10',
+      type: 'fix',
+      prompt: 'Fix.',
+      sentence: 'I drinks tea.',
+      answer: 'I drink tea.',
+      accept: ['I drink tea.'],
+      alt: [],
+      explain: 'No -s after I.',
+      strictSpelling: true,
+    },
+    {
+      id: 'L01-e11',
+      type: 'choice',
+      prompt: 'Choose.',
+      sentence: 'I ___ tea.',
+      options: ['drink', 'drinks'],
+      answer: 'drink',
+      explain: 'Plain verb.',
+    },
+  ],
+};
+
+describe('lessonCards', () => {
+  test('lists items then exercises in lesson order without translate', () => {
+    expect(cards.map((card) => card.key)).toEqual([
+      itemKey('L01', 'L01-v01'),
+      itemKey('L01', 'L01-c01'),
+      exerciseKey('L01', 'L01-e01'),
+      exerciseKey('L01', 'L01-e02'),
+      exerciseKey('L01', 'L01-e03'),
+    ]);
+    expect(cards.map((card) => card.key)).not.toContain(exerciseKey('L01', 'L01-e04'));
+  });
+
+  test('builds a vocab card', () => {
+    const card = byKey('L01:L01-v01');
+    expect(card).toMatchObject({
+      type: 'vocab',
+      prompt: 'NATIVE: to wake up',
+      answer: 'wake up',
+      reveal: 'I wake up at seven every day.',
+      cue: null,
+      options: null,
+      linkedKey: null,
+      category: 'vocab',
+      explain: 'Phrasal verb: wake up.',
+    });
+    expect(card.target).toEqual({ accept: ['wake up'], alt: [], strictPunct: false, strictSpelling: false });
+  });
+
+  test('builds a cloze card from a correction with cloze', () => {
+    expect(byKey('L01:L01-c01')).toMatchObject({
+      type: 'cloze',
+      prompt: 'She ___ in an office.',
+      cue: 'NATIVE: She works in an office.',
+      answer: 'works',
+      reveal: 'She WORKS in an office.',
+      category: 'corr',
+    });
+  });
+
+  test('builds a fix card from a correction with wrong', () => {
+    const [card] = lessonCards(inlineFix);
+    expect(card).toMatchObject({ type: 'fix', prompt: 'He go home.', cue: 'NATIVE: He goes home.', category: 'corr' });
+    expect(card?.target).toEqual({ accept: ['goes'], alt: ['go'], strictPunct: true, strictSpelling: false });
+  });
+
+  test('links an exercise to its item', () => {
+    expect(byKey('L01:ex:L01-e01')).toMatchObject({
+      type: 'gap',
+      prompt: 'He ___ coffee every morning.',
+      cue: 'Fill in the sentence.',
+      answer: 'drinks',
+      reveal: null,
+      options: null,
+      linkedKey: 'L01:L01-c01',
+      category: 'gram',
+      explain: 'After he/she/it we add -s.',
+    });
+  });
+
+  test('leaves linkedKey null without itemId', () => {
+    expect(byKey('L01:ex:L01-e03').linkedKey).toBeNull();
+  });
+
+  test('defaults the exercise target to its answer and honours strictSpelling', () => {
+    const [, gap, fix, choice] = lessonCards(inlineFix);
+    expect(gap?.target).toEqual({ accept: ['drink'], alt: [], strictPunct: false, strictSpelling: false });
+    expect(fix?.target.strictSpelling).toBe(true);
+    expect(choice?.target).toEqual({ accept: ['drink'], alt: [], strictPunct: false, strictSpelling: true });
+  });
+
+  test('keeps the choice options and grades them strictly', () => {
+    const card = byKey('L01:ex:L01-e02');
+    expect(card.options).toEqual(['live', 'lives']);
+    expect(checkAnswer('lives', card.target)).toBe('correct');
+    expect(checkAnswer('livez', card.target)).toBe('wrong');
+  });
+});

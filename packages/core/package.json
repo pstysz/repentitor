@@ -16,6 +16,7 @@
     "./log/record": "./src/log/record.ts",
     "./log/replay": "./src/log/replay.ts",
     "./progress/merge": "./src/progress/merge.ts",
+    "./session/card": "./src/session/card.ts",
     "./session/mix": "./src/session/mix.ts",
     "./srs/answer": "./src/srs/answer.ts",
     "./srs/hard": "./src/srs/hard.ts",
