@@ -2,7 +2,7 @@ import { keepEntryIds } from '@repentitor/core/lesson/ids';
 import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
 import type { z } from 'zod';
-import { applyCodeFields, type CodeFields } from './request.ts';
+import { applyCodeFields, CODE_KEYS, type CodeFields } from './request.ts';
 
 export type CallResult = {
   message: {
@@ -72,8 +72,6 @@ export const checkResponse = (result: CallResult, { fields, previous }: Response
 };
 
 export type CheckCounts = { codeFields: Record<keyof CodeFields, number>; cleaned: number };
-
-const CODE_KEYS = ['id', 'kind', 'number', 'title', 'order'] as const satisfies readonly (keyof CodeFields)[];
 
 export const countChecks = (checks: readonly { outcome: Outcome; differed?: readonly string[] }[]): CheckCounts => ({
   codeFields: Object.fromEntries(
