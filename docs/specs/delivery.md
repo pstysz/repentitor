@@ -57,7 +57,7 @@ The Firebase terms can be accepted only in the console.
   The preview account uses the workflow name `preview`, the production account `deploy`.
 - CI impersonates the service account through `google-github-actions/auth`. Cloud Run, which runs functions 2nd gen, has no direct federated access.
 - No Hosting role allows preview channels without the live channel. Custom roles do not cover Hosting.
-- The stage that deploys the first function adds its roles to the production account: the functions role and `roles/iam.serviceAccountUser` on the runtime account.
+- The stage that deploys the first function adds its roles to the production account: the functions role and `roles/iam.serviceAccountUser` on the runtime account and on the App Engine default account.
 - The first function deploy changes the project IAM policy for the Pub/Sub and compute service agents. The operator runs it once by hand, or that stage grants the needed IAM role.
 - The repository variables below hold the values CI reads. The values never enter git, per [Rules](../../AGENTS.md#rules).
 
