@@ -1,8 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, type ModelCall, readUsage, type TokenUsage } from './client.ts';
-import { apiFailure, classifyResponse, type Outcome } from './failure.ts';
+import { apiFailure, type CheckCounts, checkResponse, countChecks, type Outcome, type ResponseContext } from './failure.ts';
 import { type Ledger, reserve, settle } from './ledger.ts';
-import type { CodeFields } from './request.ts';
 
 export type BatchesApi = Pick<Anthropic['messages']['batches'], 'create' | 'retrieve' | 'results' | 'list'>;
 export type BatchRequest = { id: string; call: ModelCall };
@@ -14,6 +13,7 @@ export type BatchReport = {
   cost: number;
   cacheWriteTokens: number;
   cacheReadTokens: number;
+  checks: CheckCounts;
 };
 
 const customId = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -53,11 +53,11 @@ export const readResult = (
   result: Anthropic.Messages.MessageBatchResult,
   model: string,
   cost: (model: string, usage: TokenUsage) => number,
-  fields?: CodeFields,
+  context: ResponseContext,
 ): Omit<BatchResult, 'id'> => {
   if (result.type === 'succeeded') {
     const usage = readUsage(result.message.usage);
-    const { outcome, differed } = classifyResponse({ message: result.message, usage }, fields);
+    const { outcome, differed } = checkResponse({ message: result.message, usage }, context);
     return { outcome, usage, cost: cost(model, usage), ...(differed === undefined ? {} : { differed }) };
   }
   const type = result.type === 'errored' ? result.error.error.type : null;
@@ -73,6 +73,7 @@ export const buildReport = (results: BatchResult[], expired: string[], batch: { 
     cost: sum(results.map((item) => item.cost)),
     cacheWriteTokens: sum(usages.map((usage) => usage.cacheWrite)),
     cacheReadTokens: sum(usages.map((usage) => usage.cacheRead)),
+    checks: countChecks(results),
   };
 };
 
@@ -81,7 +82,7 @@ export const collectBatch = async (input: {
   batchId: string;
   load: () => Ledger;
   cost: (model: string, usage: TokenUsage) => number;
-  fields: (customId: string) => CodeFields | undefined;
+  context: (customId: string) => ResponseContext;
   wait: () => Promise<void>;
   save: (ledger: Ledger) => void;
   saveRaw: (customId: string, result: Anthropic.Messages.MessageBatchResult) => void;
@@ -101,7 +102,7 @@ export const collectBatch = async (input: {
     const id = batchEntryId(custom_id);
     const entry = ledger.find((candidate) => candidate.id === id);
     if (entry === undefined) throw new Error(`the ledger holds no id "${id}"`);
-    const read = readResult(result, entry.model, input.cost, input.fields(custom_id));
+    const read = readResult(result, entry.model, input.cost, input.context(custom_id));
     ledger = settle(ledger, id, read.cost);
     results.push({ id: custom_id, ...read });
     if (result.type === 'expired') expired.push(custom_id);
