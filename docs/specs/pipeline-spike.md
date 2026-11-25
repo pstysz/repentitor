@@ -73,9 +73,10 @@ Two modes run the same prompt:
 The [lesson schema](core-logic.md#lesson-schema) assigns the conversion of `lessonShape` to this stage, the first one that calls the model.
 
 - Core converts `lessonShape` with zod 4 `z.toJSONSchema`. The CLI sends the result as `output_config.format`.
-- Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `oneOf`, recursion and `additionalProperties` other than `false`.
+- Structured outputs reject some keywords with a 400: `minLength`, `maxLength`, numeric bounds, `minItems` above 1, `maxItems`, `oneOf`, recursion and `additionalProperties` other than `false`.
 - Measured on 2026-11-18, zod emits on `lessonShape` 2 `oneOf`, a `minimum` and `maximum` pair for the integer `number`, 5 `pattern` and 19 optional properties.
-- So the conversion maps `oneOf` to `anyOf`, sets `additionalProperties` to `false` and removes the other rejected keywords. A union of tagged objects merges into one object with the tag as an enum, because the API rejected the unions on 2026-11-19 with "The compiled grammar is too large". A unit test asserts that no rejected keyword remains.
+- So the conversion maps `oneOf` to `anyOf`, sets `additionalProperties` to `false` and removes the other rejected keywords. `maxItems` moves into the description as "At most N items.". A union of tagged objects merges into one object with the tag as an enum, because the API rejected the unions on 2026-11-19 with "The compiled grammar is too large". A unit test asserts that no rejected keyword remains.
+- On 2026-11-25 Haiku 5.5 and Sonnet 5.5 rejected `maxItems` with a 400: "For 'array' type, property 'maxItems' is not supported".
 - `lessonSchema` parses each response raw first and enforces the per-kind fields. It checks the removed keywords and the value rules it adds to `lessonShape`, such as `options` with at least 2 entries, `order` above 0 and the `cloze` or `wrong` rule.
 - When the raw response fails, the CLI cleans it and parses again. It drops the keys of another kind and the empty optional values. The report counts cleaned responses apart.
 - Structured outputs allow at most 24 optional properties and 16 properties with a union type per schema. Every property of the converted schema is required, because the models skipped optional kind fields. The Full run of 2026-11-19 gave 0 lessons in 25. The unit test asserts 0 optional properties and at most 16 union types, so a schema change that passes a limit fails in CI.

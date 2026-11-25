@@ -22,7 +22,7 @@ function* schemaNodes(node: SchemaNode): Generator<SchemaNode> {
   for (const child of children) if (isNode(child)) yield* schemaNodes(child);
 }
 
-const REJECTED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'oneOf'];
+const REJECTED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'maxItems', 'oneOf'];
 
 const synthetic = z.strictObject({
   text: z.string().min(1).max(5),
@@ -30,10 +30,11 @@ const synthetic = z.strictObject({
   ratio: z.number().gt(0).lt(1).multipleOf(0.5),
   one: z.array(z.string()).min(1),
   two: z.array(z.string()).min(2),
+  capped: z.array(z.string()).max(3),
   word: z.string().regex(/^[a-z]+$/),
   loose: z.looseObject({ a: z.string() }),
   choice: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('a'), list: z.array(z.string().min(1)).min(3) }),
+    z.strictObject({ kind: z.literal('a'), list: z.array(z.string().min(1)).min(3), tags: z.array(z.string()).max(2) }),
     z.strictObject({ kind: z.literal('b') }),
   ]),
 });
@@ -53,6 +54,22 @@ describe('toStructuredSchema', () => {
     const converted = toStructuredSchema(synthetic);
     expect(propertyOf(converted, 'one')?.minItems).toBe(1);
     expect(propertyOf(converted, 'word')?.pattern).toBe('^[a-z]+$');
+  });
+
+  test('moves maxItems into the description', () => {
+    const converted = toStructuredSchema(z.strictObject({ a: z.array(z.string()).max(3), b: z.array(z.string()).length(3) }));
+    const a = propertyOf(converted, 'a');
+    const b = propertyOf(converted, 'b');
+    expect(a).not.toHaveProperty('maxItems');
+    expect(a?.description).toBe('At most 3 items.');
+    expect(b).not.toHaveProperty('minItems');
+    expect(b).not.toHaveProperty('maxItems');
+    expect(b?.description).toBe('At most 3 items.');
+  });
+
+  test('keeps an existing description before the cap', () => {
+    const converted = toStructuredSchema(z.strictObject({ a: z.array(z.string()).max(3).describe('Examples.') }));
+    expect(propertyOf(converted, 'a')?.description).toBe('Examples. At most 3 items.');
   });
 
   test('a union of tagged objects merges into one object with the tag as enum', () => {
@@ -101,6 +118,16 @@ describe('structuredSchemaIssues', () => {
     expect(structuredSchemaIssues({ anyOf: [{ type: 'string', maxLength: 3 }, { type: 'null' }] })).toEqual([
       '#/anyOf/0: rejected keyword maxLength',
     ]);
+  });
+
+  test('reports maxItems', () => {
+    const schema = {
+      type: 'object',
+      properties: { a: { type: 'array', items: { type: 'string' }, maxItems: 3 } },
+      required: ['a'],
+      additionalProperties: false,
+    };
+    expect(structuredSchemaIssues(schema)).toEqual(['#/properties/a: rejected keyword maxItems']);
   });
 
   test('accepts minItems 1', () => {
