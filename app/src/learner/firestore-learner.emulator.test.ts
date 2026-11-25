@@ -155,6 +155,18 @@ describe('firestoreLearnerPort', () => {
     expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two new' });
   });
 
+  it('fewer cached stats months trigger a full stats read', async () => {
+    await seed(statsMonthPath(UID, '2026-10'), month(['2026-10-01']));
+    await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-01']));
+    const marks = memoryMarkStore();
+    await start(client(), marks, NOVEMBER);
+
+    const states = await start(client(), marks, NOVEMBER);
+
+    expect(Object.keys(dataOf(states).stats).sort()).toEqual(['2026-10', '2026-11']);
+    expect(marks.read(UID).statsCount).toBe(2);
+  });
+
   it('tombstone removes a lesson', async () => {
     const { db, marks } = await afterDelta();
     await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATEST, { deletedAt: LATEST }));

@@ -17,7 +17,7 @@ import {
   where,
 } from 'firebase/firestore';
 import type { ZodType } from 'zod';
-import { type Mark, type MarkStore, monthsThrough, watermark } from './marks.ts';
+import { type Mark, type MarkStore, type Marks, monthsThrough, watermark } from './marks.ts';
 import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
 
 type Raw = Map<string, unknown>;
@@ -60,8 +60,9 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return { merged, mark: instant && { seconds: instant.seconds, nanoseconds: instant.nanoseconds, count: merged.size } };
   }
 
-  async function refreshStats(uid: string, cached: Raw, statsMonth: string | undefined, current: string) {
-    if (statsMonth === undefined) return withoutSummary(toRaw((await getDocsFromServer(collection(db, `${learnerPath(uid)}/stats`))).docs));
+  async function refreshStats(uid: string, cached: Raw, { statsMonth, statsCount }: Marks, current: string) {
+    if (statsMonth === undefined || statsCount === undefined || cached.size < statsCount)
+      return withoutSummary(toRaw((await getDocsFromServer(collection(db, `${learnerPath(uid)}/stats`))).docs));
     const merged = new Map(cached);
     const snapshots = await Promise.all(monthsThrough(statsMonth, current).map((month) => getDocFromServer(doc(db, statsMonthPath(uid, month)))));
     for (const snapshot of snapshots) if (snapshot.exists()) merged.set(snapshot.id, snapshot.data());
@@ -87,13 +88,14 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         refresh(`${base}/lessons`, lessons, previous.lessons),
         refresh(`${base}/progress`, progress, previous.progress),
         refresh(`${base}/words`, words, previous.words),
-        refreshStats(uid, stats, previous.statsMonth, current),
+        refreshStats(uid, stats, previous, current),
       ]);
       marks.write(uid, {
         ...(lessonRead.mark && { lessons: lessonRead.mark }),
         ...(progressRead.mark && { progress: progressRead.mark }),
         ...(wordRead.mark && { words: wordRead.mark }),
         statsMonth: current,
+        statsCount: statsRead.size,
       });
       emit({
         status: 'fresh',

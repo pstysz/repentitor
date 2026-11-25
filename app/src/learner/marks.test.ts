@@ -6,7 +6,7 @@ describe('localMarkStore', () => {
   beforeEach(() => localStorage.clear());
 
   it('writes and reads back the marks under the uid key', () => {
-    const marks = { lessons: { seconds: 1, nanoseconds: 123456789, count: 3 }, statsMonth: '2026-11' };
+    const marks = { lessons: { seconds: 1, nanoseconds: 123456789, count: 3 }, statsMonth: '2026-11', statsCount: 2 };
     localMarkStore(localStorage).write('u1', marks);
     expect(JSON.parse(localStorage.getItem('repentitor.marks.u1') ?? '')).toEqual(marks);
     expect(localMarkStore(localStorage).read('u1')).toEqual(marks);

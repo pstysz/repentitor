@@ -2,7 +2,7 @@ import { Timestamp } from 'firebase/firestore';
 
 export type Mark = { seconds: number; nanoseconds: number; count: number };
 
-export type Marks = { lessons?: Mark; progress?: Mark; words?: Mark; statsMonth?: string };
+export type Marks = { lessons?: Mark; progress?: Mark; words?: Mark; statsMonth?: string; statsCount?: number };
 
 export type MarkStore = { read(uid: string): Marks; write(uid: string, marks: Marks): void };
 
