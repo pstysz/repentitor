@@ -349,7 +349,7 @@ Each row names a threat, the control that limits it and the risk that remains.
 | Doc hijack or a wrong Doc | The Picker check and the [link invariants](adr/0009-google-doc-access.md#link-invariants) of ADR 0009. The steps in the [Claude integration stage spec](specs/claude-integration.md#doc-link). | The link fails when the Google account email differs from the email the tutor added, per [ADR 0009](adr/0009-google-doc-access.md#consequences). A link holder who adds their own email as an editor passes the check. [ADR 0009](adr/0009-google-doc-access.md#consequences) accepts this. |
 | Admin account compromise | 2-step verification on the operator's Google account. Admin actions go only through functions that check the `admin` claim, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision). They write the audit log, per [Data flow](#data-flow). Recovery by the claim script of [Roles](#roles). | One admin account, per [Roles](#roles). The claim script impersonates the service account `admin-tools` through the operator's Google account, per the [App MVP stage spec](specs/app-mvp.md#admin-claim-script). Losing that account is recovered by Google account recovery. |
 | Secret leak | The model key in Secret Manager, per [Containers](#containers). CI deploys with no JSON key, and gitleaks runs in git hooks and CI, per [Repository and delivery](#repository-and-delivery). Secret scanning and push protection in [Stage 12](roadmap.md#stage-12-publish-the-repository). | No written response steps after a leak, see [Risks and open questions](#risks-and-open-questions). |
-| Personal data in logs | The [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) and the EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). | The `_Required` bucket retention and the unverified Identity Platform events, per [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). |
+| Personal data in logs | The [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) and the EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). | Operator audit data stays in the `_Required` bucket in `global` for 400 days, per [ADR 0016](adr/0016-required-log-bucket-location.md#bounds). |
 | Public PR preview URLs | Previews run on the production project under its security rules, per [Environments](#environments). | See [Risks and open questions](#risks-and-open-questions). |
 
 ## Repository and delivery
@@ -390,7 +390,7 @@ Sources: https://firebase.google.com/docs/hosting/test-preview-deploy (preview U
 
 | Step | What | Reason | Rollback |
 |---|---|---|---|
-| 1 | The EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention) and the default sink of [Stage 5](roadmap.md#stage-5-delivery), before the first function deploy | Logs go to a Cloud Logging bucket in an EU region, per [ADR 0011](adr/0011-privacy-and-data-rights.md#data-locations-and-processors). | not part of a version. It stays in place |
+| 1 | The EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention) and the default sink of [Stage 5](roadmap.md#stage-5-delivery), before the first function deploy | Application and function logs reach the EU log bucket through the default sink, per [ADR 0016](adr/0016-required-log-bucket-location.md#invariants). The `_Required` bucket stays in `global`, per [ADR 0016](adr/0016-required-log-bucket-location.md#decision). | not part of a version. It stays in place |
 | 2 | Firestore indexes from `firestore.indexes.json` | Indexes go first, so their builds start as early as possible. A build takes at least a few minutes, and the deploy does not wait for it, per the Sources. A query with no ready index returns an error, see [Risks and open questions](#risks-and-open-questions). | Redeploy the previous file. The CLI deletes an index missing from the file only after a confirmation or with `--force` |
 | 3 | Security rules | The client's writes at the new `schemaVersion` need the new rules, per the [invariants of ADR 0007](adr/0007-data-model.md#invariants). Functions of step 4 can write such documents too. | Redeploy the previous rules file from CI. Safe only before documents at a newer `schemaVersion` exist, per the [invariants of ADR 0007](adr/0007-data-model.md#invariants). See [Risks and open questions](#risks-and-open-questions). The CLI cannot roll back a rules release. The Google Cloud console does not manage rules of the `(default)` database of [ADR 0002](adr/0002-firestore-location.md#decision) |
 | 4 | Functions | The new client calls functions that must already exist. | Redeploy the previous version from CI |
@@ -408,7 +408,6 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 |---|---|---|---|
 | The Doc link proof | unverified | [ADR 0009](adr/0009-google-doc-access.md#consequences) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | The cookie inventory and the `_GRECAPTCHA` legal question | open question | [ADR 0010](adr/0010-app-check-and-consent.md#consequences) | the inventory in [Stage 4](roadmap.md#stage-4-app-mvp), issue #15 in [Stage 11](roadmap.md#stage-11-public-launch) |
-| Identity Platform events in the `_Required` bucket | unverified | [ADR 0011](adr/0011-privacy-and-data-rights.md#retention) | none yet |
 | Auth triggers and `onUserDeleted` | Preview release | [ADR 0011](adr/0011-privacy-and-data-rights.md#context) | none yet |
 | Google Cloud spend cap enforcement | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
 | The cost accounting items open for the Platform stage spec | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
@@ -459,6 +458,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0013. Platform: Firebase on Blaze](adr/0013-platform-firebase-on-blaze.md) | Accepted | Hosting, Firestore, Auth with Identity Platform and Functions 2nd gen on the Blaze plan |
 | [0014. Repetition algorithm](adr/0014-repetition-algorithm.md) | Proposed | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 | [0015. Batch API for unattended syncs](adr/0015-batch-api-for-unattended-syncs.md) | Proposed | the Batch API for the sync check schedule and the first import, single calls for "Refresh", one reservation per batch |
+| [0016. Location of the _Required log bucket](adr/0016-required-log-bucket-location.md) | Accepted | the `_Required` bucket stays in `global` within measured bounds, with operator audit data only |
 
 ## Work plan
 

@@ -3,7 +3,7 @@
 Status: Approved. It holds the mechanisms of stage "Delivery" in [roadmap.md](../roadmap.md#stage-5-delivery).
 
 [Repository and delivery](../architecture.md#repository-and-delivery) holds the decisions: Workload Identity Federation, release-please with a GitHub App token, the [Environments](../architecture.md#environments) and the [Deploy order](../architecture.md#deploy-order).
-[ADR 0011](../adr/0011-privacy-and-data-rights.md#data-locations-and-processors) holds the EU log location, and [ADR 0013](../adr/0013-platform-firebase-on-blaze.md) the platform.
+[ADR 0016](../adr/0016-required-log-bucket-location.md#decision) holds the log location, and [ADR 0013](../adr/0013-platform-firebase-on-blaze.md) the platform.
 This file holds the mechanisms behind them.
 Current values are in [parameters.md](../parameters.md).
 
@@ -22,7 +22,7 @@ The operator creates the bucket before the first function deploys, per step 1 of
 
 - Logs written after step 2 go to `default-eu`. The `_Default` bucket keeps its older logs until they expire.
 - The `_Required` bucket stays in the `global` location. A bucket cannot move, and a default storage location needs a Google Cloud organization. The project has none.
-- #167 records what reaches `_Required` and writes the ADR that supersedes the log location of ADR 0011.
+- What `_Required` holds is in the [bounds of ADR 0016](../adr/0016-required-log-bucket-location.md#bounds).
 
 ## Placeholder shell
 
