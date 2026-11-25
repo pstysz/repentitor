@@ -19,10 +19,26 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 
 ## Merge
 
-1. Run `gh pr checks <N> --watch --fail-fast` with a Bash timeout of 600000 ms. It waits for pending checks. Merge only when it exits 0 with every check green. Stop otherwise.
+1. Run `gh pr checks <N> --watch --fail-fast` with a Bash timeout of 600000 ms. It waits for pending checks. Merge only when it exits 0 with every check green. Stop otherwise. Until 2026-12-01 the [local gate](#local-gate-until-2026-12-01) replaces this step.
 2. `gh pr merge <N> --squash --match-head-commit <reviewed head>`. GitHub refuses the merge when the PR head is another commit. Never add `--delete-branch`. GitHub deletes the remote branch.
 3. A Dependabot PR gets a short `--body` and no `--match-head-commit`. The PR body becomes the commit body and commitlint caps it.
 4. Never push to a merged branch.
+
+## Local gate until 2026-12-01
+
+GitHub Actions starts no job until the monthly minutes reset on 2026-12-01. The owner decided that a merge passes on these local runs of the CI jobs until then. #323 removes this section.
+
+1. In the worktree, after `git fetch origin`, each command exits 0:
+   - `npm run check`
+   - `gitleaks git --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml .`
+   - `JENV_VERSION=25.0 npm run test:emulator`, with `dangerouslyDisableSandbox: true`
+   - `npm run build -w app`
+   - `node tools/check-pr-commits.mjs origin/main..HEAD`
+   - `git -c core.quotePath=false diff --name-only --no-renames origin/main...HEAD | .github/scripts/check-pr-paths.sh`
+   - `gh pr view <N> --json title --jq .title | npx --no-install commitlint --config commitlint.config.cjs`
+   - `gh pr view <N> --json title,body --jq '.title + "\n\n" + .body' | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml`
+2. A PR comment lists each command with its result and the head SHA it ran on.
+3. Any failure stops the merge.
 
 ## Cleanup
 
