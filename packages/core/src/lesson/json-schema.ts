@@ -59,6 +59,48 @@ export const toStructuredSchema = (schema: z.ZodType) =>
     },
   });
 
+const REJECTED = [...REMOVED, 'oneOf'];
+
+const UNION_LIMIT = 16;
+
+const childrenOf = (node: Node, path: string): [string, Node][] => {
+  const entries: [string, unknown][] = [
+    ...Object.entries(propertiesOf(node)).map(([key, value]): [string, unknown] => [`${path}/properties/${key}`, value]),
+    [`${path}/items`, node.items],
+    ...(Array.isArray(node.anyOf) ? node.anyOf : []).map((value, index): [string, unknown] => [`${path}/anyOf/${index}`, value]),
+    ...(Array.isArray(node.oneOf) ? node.oneOf : []).map((value, index): [string, unknown] => [`${path}/oneOf/${index}`, value]),
+    [`${path}/additionalProperties`, node.additionalProperties],
+    ...Object.entries(isNode(node.$defs) ? node.$defs : {}).map(([key, value]): [string, unknown] => [`${path}/$defs/${key}`, value]),
+  ];
+  return entries.filter((entry): entry is [string, Node] => isNode(entry[1]));
+};
+
+const isUnion = (node: Node): boolean => 'anyOf' in node || Array.isArray(node.type);
+
+const nodeIssues = (node: Node, path: string): string[] => {
+  const required = requiredOf(node);
+  return [
+    ...REJECTED.filter((keyword) => keyword in node).map((keyword) => `${path}: rejected keyword ${keyword}`),
+    ...(typeof node.minItems === 'number' && node.minItems >= 2 ? [`${path}: minItems ${node.minItems}`] : []),
+    ...(isNode(node.properties) && node.additionalProperties !== false ? [`${path}: additionalProperties is not false`] : []),
+    ...Object.keys(propertiesOf(node))
+      .filter((key) => !required.includes(key))
+      .map((key) => `${path}: optional property ${key}`),
+  ];
+};
+
+const walkIssues = (node: Node, path: string): { issues: string[]; unions: number } => {
+  const found = [{ issues: nodeIssues(node, path), unions: isUnion(node) ? 1 : 0 }];
+  for (const [childPath, child] of childrenOf(node, path)) found.push(walkIssues(child, childPath));
+  return { issues: found.flatMap((entry) => entry.issues), unions: found.reduce((sum, entry) => sum + entry.unions, 0) };
+};
+
+export const structuredSchemaIssues = (schema: unknown): string[] => {
+  if (!isNode(schema)) return [];
+  const { issues, unions } = walkIssues(schema, '#');
+  return unions > UNION_LIMIT ? [...issues, `#: ${unions} unions, limit ${UNION_LIMIT}`] : issues;
+};
+
 const MODEL_OMITTED: Record<string, string[]> = {
   items: ['strictPunct', 'strictSpelling'],
   exercises: ['strictSpelling'],
