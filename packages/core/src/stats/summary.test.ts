@@ -4,7 +4,7 @@ import { SCHEMA_VERSION } from '../store/version.ts';
 import { BERLIN, NOW, reviewState } from '../test-support.ts';
 import { type Months, streakOf, summaryOf } from './summary.ts';
 
-const month = (days: Record<string, { n: number; skip?: number }>): StatsMonth => ({ schemaVersion: SCHEMA_VERSION, days });
+const month = (days: Record<string, { n?: number; skip?: number }>): StatsMonth => ({ schemaVersion: SCHEMA_VERSION, days });
 
 const nov: Months = { '2026-11': month({ '14': { n: 3 }, '15': { n: 1 }, '16': { n: 2 } }) };
 
@@ -31,6 +31,11 @@ describe('streakOf', () => {
     expect(streakOf(months, '2026-11-16')).toBe(1);
   });
 
+  test('crosses a year boundary', () => {
+    const months: Months = { '2025-12': month({ '31': { n: 1 } }), '2026-01': month({ '01': { n: 1 } }) };
+    expect(streakOf(months, '2026-01-01')).toBe(2);
+  });
+
   test('a month without days breaks the streak', () => {
     const months: Months = { '2026-10': { schemaVersion: SCHEMA_VERSION }, '2026-11': month({ '01': { n: 1 } }) };
     expect(streakOf(months, '2026-11-01')).toBe(1);
@@ -48,6 +53,12 @@ describe('summaryOf', () => {
     const summary = summaryOf({ months, states, now: NOW, timeZone: BERLIN });
     expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 3, lastDay: '2026-11-16', due: 2, hard: 1 });
     expect(statsSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
+  test('skips a month without days and a day without n for lastDay', () => {
+    const months: Months = { '2026-10': { schemaVersion: SCHEMA_VERSION }, '2026-11': month({ '16': { n: 2 }, '17': { skip: 1 } }) };
+    const summary = summaryOf({ months, states: {}, now: NOW, timeZone: BERLIN });
+    expect(summary.lastDay).toBe('2026-11-16');
   });
 
   test('with no months the streak is 0 and lastDay is null', () => {
