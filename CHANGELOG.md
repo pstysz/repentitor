@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.2.0](https://github.com/pstysz/repentitor/compare/v0.1.0...v0.2.0) (2026-11-25)
+
+
+### Features
+
+* **app:** add Google sign-in with registration closed ([#274](https://github.com/pstysz/repentitor/issues/274)) ([a4bc34f](https://github.com/pstysz/repentitor/commit/a4bc34ffd1093afffa8a7e360d2a0c16b0a0cc88)), closes [#223](https://github.com/pstysz/repentitor/issues/223)
+* **app:** add onboarding and the profile view ([#300](https://github.com/pstysz/repentitor/issues/300)) ([88d72e5](https://github.com/pstysz/repentitor/commit/88d72e526aeb24b7201dcd7048ecc1a9c7d3208b)), closes [#225](https://github.com/pstysz/repentitor/issues/225)
+* **app:** add the en and pl message catalogs with a check ([#273](https://github.com/pstysz/repentitor/issues/273)) ([ec9508a](https://github.com/pstysz/repentitor/commit/ec9508a15ffabb38c52800e7265a48274745dad3)), closes [#222](https://github.com/pstysz/repentitor/issues/222)
+* **app:** replace the placeholder page with the app shell ([#271](https://github.com/pstysz/repentitor/issues/271)) ([3156311](https://github.com/pstysz/repentitor/commit/315631139d1c22e98b1b757863ef8de9ec3f118e)), closes [#221](https://github.com/pstysz/repentitor/issues/221)
+* **ci:** deploy review builds to a fixed review site ([#280](https://github.com/pstysz/repentitor/issues/280)) ([acb9c7d](https://github.com/pstysz/repentitor/commit/acb9c7debfd4fda8b9e752f84e73a7eae3d24702)), closes [#194](https://github.com/pstysz/repentitor/issues/194)
+* **core:** add the hint ladder and rate answers by the hints used ([#272](https://github.com/pstysz/repentitor/issues/272)) ([10285d0](https://github.com/pstysz/repentitor/commit/10285d0a3048b7d263ab60271b1262db349a7b2d)), closes [#260](https://github.com/pstysz/repentitor/issues/260)
+* **core:** keep entry ids stable when a lesson section is regenerated ([#283](https://github.com/pstysz/repentitor/issues/283)) ([d290b04](https://github.com/pstysz/repentitor/commit/d290b04694288f9e1a549591557a7860eaf40891)), closes [#265](https://github.com/pstysz/repentitor/issues/265)
+* **core:** skip a card without changing its schedule ([#268](https://github.com/pstysz/repentitor/issues/268)) ([cec556c](https://github.com/pstysz/repentitor/commit/cec556c9604255750cac513169fe54941bc9908c)), closes [#259](https://github.com/pstysz/repentitor/issues/259)
+* **pipeline:** add the cost guard port ([#303](https://github.com/pstysz/repentitor/issues/303)) ([8233f1f](https://github.com/pstysz/repentitor/commit/8233f1ff6ba1d06a64460f080dc94486c7b217c7)), closes [#288](https://github.com/pstysz/repentitor/issues/288)
+* **pipeline:** add the versioned lesson prompt file ([#302](https://github.com/pstysz/repentitor/issues/302)) ([293db54](https://github.com/pstysz/repentitor/commit/293db542edab2073608f2f9de8eb858b14864b04)), closes [#286](https://github.com/pstysz/repentitor/issues/286)
+* **pipeline:** create the pipeline package from the spike code ([#299](https://github.com/pstysz/repentitor/issues/299)) ([95772bd](https://github.com/pstysz/repentitor/commit/95772bd03ff785b4081011d04f97f4d0a2ea4901)), closes [#285](https://github.com/pstysz/repentitor/issues/285)
+* **tools:** add the admin claim script ([#284](https://github.com/pstysz/repentitor/issues/284)) ([1796ed9](https://github.com/pstysz/repentitor/commit/1796ed90c45dd126144158f4ceca3f0ed067a038)), closes [#224](https://github.com/pstysz/repentitor/issues/224)
+* **tools:** run the pipeline spike on the real notes ([#251](https://github.com/pstysz/repentitor/issues/251)) ([a2fb753](https://github.com/pstysz/repentitor/commit/a2fb75353d3af14c9b203c1f3c1843fc7d59a8d7)), closes [#186](https://github.com/pstysz/repentitor/issues/186)
+
+
+### Bug Fixes
+
+* **ci:** skip the review channel for dependabot branches ([#245](https://github.com/pstysz/repentitor/issues/245)) ([0f13a58](https://github.com/pstysz/repentitor/commit/0f13a581d44f1399de48532a2d32b1a0ac76de4c)), closes [#244](https://github.com/pstysz/repentitor/issues/244)
+* **core:** fit the lesson schema to structured outputs ([#257](https://github.com/pstysz/repentitor/issues/257)) ([0e17df0](https://github.com/pstysz/repentitor/commit/0e17df033f8164cda4e263af1356837cba2d816e)), closes [#248](https://github.com/pstysz/repentitor/issues/248)
+* keep the check passing under parallel load ([#277](https://github.com/pstysz/repentitor/issues/277)) ([7072bd5](https://github.com/pstysz/repentitor/commit/7072bd5b9def89b924935608fe1b6998fe17b8eb)), closes [#276](https://github.com/pstysz/repentitor/issues/276)
+* **tools:** let the lesson prompt correct the tutor ([#270](https://github.com/pstysz/repentitor/issues/270)) ([54bc25e](https://github.com/pstysz/repentitor/commit/54bc25ead822a5c9aa6bcb3ae6b5ca02a7ef6c58)), closes [#269](https://github.com/pstysz/repentitor/issues/269)
+* **tools:** revise the lesson prompt from the spike findings ([#267](https://github.com/pstysz/repentitor/issues/267)) ([a74e339](https://github.com/pstysz/repentitor/commit/a74e339e1bdf3254416ebb5f2271caff460a699d)), closes [#250](https://github.com/pstysz/repentitor/issues/250)
+
 ## 0.1.0 (2026-11-19)
 
 
