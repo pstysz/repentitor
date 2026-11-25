@@ -10,6 +10,6 @@
     "packages/pipeline": { "includeEntryExports": false, "project": ["src/**/*.ts!"] },
     "app": { "ignoreDependencies": ["@testing-library/user-event"] },
     "functions": { "entry": ["src/index.ts"], "includeEntryExports": false },
-    "tools": { "entry": ["import-legacy/cli.ts", "registration.ts", "seed-content.ts", "set-admin.ts", "spike/cli.ts"] }
+    "tools": { "entry": ["import-legacy/cli.ts", "registration.ts", "seed-content.ts", "set-admin.ts"] }
   }
 }
