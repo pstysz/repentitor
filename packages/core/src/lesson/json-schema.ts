@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { lessonShape } from './schema.ts';
 
-const REMOVED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf'] as const;
+const REMOVED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'maxItems'] as const;
 
 type Node = Record<string, unknown>;
 
@@ -52,6 +52,10 @@ export const toStructuredSchema = (schema: z.ZodType) =>
   z.toJSONSchema(schema, {
     override: ({ jsonSchema }) => {
       mergeUnion(jsonSchema);
+      if (typeof jsonSchema.maxItems === 'number') {
+        const cap = `At most ${jsonSchema.maxItems} items.`;
+        jsonSchema.description = typeof jsonSchema.description === 'string' ? `${jsonSchema.description} ${cap}` : cap;
+      }
       for (const keyword of REMOVED) delete jsonSchema[keyword];
       if (typeof jsonSchema.minItems === 'number' && jsonSchema.minItems > 1) delete jsonSchema.minItems;
       if (jsonSchema.additionalProperties !== undefined && jsonSchema.additionalProperties !== false) jsonSchema.additionalProperties = false;
