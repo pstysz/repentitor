@@ -1,7 +1,7 @@
 import { style } from '@vanilla-extract/css';
 import { vars } from '../theme/theme.css.ts';
 
-export const section = style({ paddingTop: vars.space['space-9'] });
+export const section = style({ paddingTop: vars.space['space-6'] });
 
 export const heading = style({
   margin: 0,

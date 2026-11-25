@@ -1,7 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { AuthGate } from '../auth/auth.tsx';
+import { LearnerDataProvider } from '../learner/LearnerData.tsx';
+import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider } from '../session.tsx';
+import { signedIn } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
 import { FlashProvider, useFlash } from './flash.tsx';
 
 let flash: ((message: string) => void) | undefined;
@@ -18,7 +24,13 @@ beforeEach(() => {
     <SessionProvider>
       <FlashProvider>
         <Probe />
-        <AppRoutes />
+        <AuthGate auth={signedIn}>
+          <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+            <LearnerDataProvider port={fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, stats: {} } })}>
+              <AppRoutes />
+            </LearnerDataProvider>
+          </ProfileGate>
+        </AuthGate>
       </FlashProvider>
     </SessionProvider>,
   );
