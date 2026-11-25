@@ -56,7 +56,7 @@ One run handles one source of one learner.
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
 7. Check each response, as in [Response check](#response-check).
 8. A lesson that passes is written with the hash of the text it was built from. A failure is recorded with its class and the stored hash stays, so the next run tries the section again.
-9. A section that fails in 3 runs in a row is held. A held section is sent again only when its text changes. The run report lists held sections.
+9. A section that fails in 3 runs in a row is held. An API failure does not count toward the 3 runs. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
 - The legacy import stores a state for every section, with or without a hash, so its source is never a first import. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
@@ -169,7 +169,7 @@ The main session runs these on the real notes. Each run has a ceiling that the o
 
 - Stage 7 implements the cost guard port in Firestore.
 - Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open or pending batch outlives it, so a crashed run starts no second batch while one may exist.
-- A section state holds the hash, the not imported mark and the count of failed runs in a row.
+- A section state holds the hash, the not imported mark, and the count of failed runs in a row with the hash of the text that failed.
 - [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) skips batch reservations.
 
 ## Tests

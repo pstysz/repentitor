@@ -1,7 +1,22 @@
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { hashSection } from '@repentitor/core/lesson/hash';
+import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, test } from 'vitest';
-import { HOLD_AFTER, planRun, type SourceState } from './run.ts';
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import type { Outcome } from './failure.ts';
+import type { PipelineSettings } from './models.ts';
+import {
+  HOLD_AFTER,
+  planRun,
+  type RunInput,
+  type RunRequest,
+  type RunResult,
+  runSource,
+  type SectionOutcome,
+  type SendPort,
+  type SourceState,
+  type StoredLesson,
+} from './run.ts';
 
 const docOf = (lines: string[]): GoogleDoc => ({
   body: {
@@ -122,5 +137,207 @@ describe('planRun', () => {
     const plan = await planRun(docOf(LINES.slice(0, 4)), state, 2);
     expect(plan.state).toEqual(state);
     expect(plan.unchanged).toEqual(['L01', 'L02']);
+  });
+});
+
+const lesson = lessonSchema.parse(lessonSeed);
+
+const SETTINGS: PipelineSettings = {
+  allowlist: ['claude-sonnet-5-5'],
+  model: 'claude-sonnet-5-5',
+  effort: 'medium',
+  maxTokens: 32000,
+  firstImportSize: 2,
+};
+
+const CHANGED_L02 = [...LINES.slice(0, 3), 'blueberry', ...LINES.slice(4)];
+
+const stubSend = (
+  outcomeOf: (request: RunRequest) => Omit<SectionOutcome, 'id'> = () => ({ outcome: { kind: 'lesson', lesson, cleaned: false } }),
+) => {
+  const calls: Parameters<SendPort>[0][] = [];
+  const send: SendPort = async (call) => {
+    calls.push(call);
+    return { ok: true, outcomes: call.requests.map((request) => ({ id: request.id, ...outcomeOf(request) })) };
+  };
+  return { calls, send };
+};
+
+const storedLesson = (hash: string): StoredLesson => ({ lesson, hash, promptVersion: 2 });
+
+const inputOf = (overrides: Partial<RunInput> & Pick<RunInput, 'doc' | 'state' | 'send'>): RunInput => ({
+  settings: SETTINGS,
+  prompt: { version: 3, body: 'Build the lesson.' },
+  profile: { firstName: 'Ada', nativeLanguage: 'Polish', level: 'B1', interests: ['music'] },
+  date: '2026-11-25',
+  runId: 'run1',
+  learner: 'learner1',
+  previous: () => storedLesson('stored'),
+  ...overrides,
+});
+
+const okResult = (result: RunResult): Extract<RunResult, { ok: true }> => {
+  if (!result.ok) throw new Error('the run was refused');
+  return result;
+};
+
+const failWith =
+  (outcome: Outcome): (() => Omit<SectionOutcome, 'id'>) =>
+  () => ({ outcome });
+
+describe('runSource', () => {
+  test('an unchanged source sends nothing', async () => {
+    const state = await storedState();
+    const stub = stubSend();
+    const result = okResult(await runSource(inputOf({ doc: docOf(LINES), state, send: stub.send })));
+    expect(stub.calls).toEqual([]);
+    expect(result.state).toEqual(state);
+    expect(result.lessons).toEqual([]);
+    expect(result.report).toEqual({
+      firstImport: false,
+      sent: [],
+      unchanged: ['L01', 'L02', 'H01', 'L03'],
+      empty: [],
+      notImported: [],
+      held: [],
+      failures: [],
+      written: [],
+      checks: { codeFields: { id: 0, kind: 0, number: 0, title: 0, order: 0 }, cleaned: 0 },
+    });
+  });
+
+  test('only new or changed sections reach a request', async () => {
+    const stub = stubSend();
+    const previous = (sectionId: string) => (sectionId === 'L02' ? storedLesson('stored') : undefined);
+    const lines = [...CHANGED_L02, '# Lesson 4', 'elderberry'];
+    const result = okResult(await runSource(inputOf({ doc: docOf(lines), state: await storedState(), send: stub.send, previous })));
+    const requests = stub.calls[0]?.requests ?? [];
+    expect(requests.map(({ id, sectionId }) => [id, sectionId])).toEqual([
+      ['run1-L02', 'L02'],
+      ['run1-L04', 'L04'],
+    ]);
+    expect(requests[0]?.hash).toBe(await hashSection('# Lesson 2\nblueberry'));
+    expect(requests[0]?.context).toEqual({ fields: { id: 'L02', kind: 'lesson', number: 2, title: 'Lesson 2', order: 2 }, previous: lesson });
+    expect(requests[1]?.context.previous).toBeNull();
+    expect(requests[0]?.call.model).toBe('claude-sonnet-5-5');
+    expect(JSON.stringify(requests[0]?.call.messages)).toContain('Previous JSON');
+    expect(JSON.stringify(requests[1]?.call.messages)).not.toContain('Previous JSON');
+    expect(result.report.sent).toEqual(['L02', 'L04']);
+  });
+
+  test('a first import reserves on the first import budget', async () => {
+    const stub = stubSend();
+    const result = okResult(await runSource(inputOf({ doc: docOf(LINES), state: { sections: {} }, send: stub.send })));
+    expect(stub.calls.map(({ learner, budget }) => [learner, budget])).toEqual([['learner1', 'firstImport']]);
+    expect(result.report.firstImport).toBe(true);
+    expect(result.report.notImported).toEqual(['L02', 'L01']);
+    expect(result.state.sections.L02).toEqual({ notImported: true });
+  });
+
+  test('a later run reserves on the sync budget', async () => {
+    const stub = stubSend();
+    await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stub.send }));
+    expect(stub.calls.map(({ budget }) => budget)).toEqual(['sync']);
+  });
+
+  test('a refused reservation returns the remaining budget and keeps the state', async () => {
+    const send: SendPort = async () => ({ ok: false, remaining: 0.25 });
+    const state: SourceState = { sections: {} };
+    const result = await runSource(inputOf({ doc: docOf(LINES), state, send }));
+    expect(result).toEqual({ ok: false, remaining: 0.25 });
+    expect(state).toEqual({ sections: {} });
+  });
+
+  test('a passing lesson is written with its hash and the prompt version', async () => {
+    const state = await storedState();
+    state.sections.L02 = { hash: state.sections.L02?.hash ?? '', failures: { hash: 'other', count: 2 } };
+    const before = structuredClone(state);
+    const stub = stubSend(() => ({ outcome: { kind: 'lesson', lesson, cleaned: true }, differed: ['title'] }));
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    const hash = await hashSection('# Lesson 2\nblueberry');
+    expect(result.lessons).toEqual([{ sectionId: 'L02', stored: { lesson, hash, promptVersion: 3 } }]);
+    expect(result.state.sections.L02).toEqual({ hash });
+    expect(result.report.written).toEqual(['L02']);
+    expect(result.report.failures).toEqual([]);
+    expect(result.report.checks).toEqual({ codeFields: { id: 0, kind: 0, number: 0, title: 1, order: 0 }, cleaned: 1 });
+    expect(state).toEqual(before);
+  });
+
+  test('a failure keeps the stored hash and records its class', async () => {
+    const state = await storedState();
+    const stub = stubSend(failWith({ kind: 'refusal', category: 'cyber' }));
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    expect(result.state.sections.L02).toEqual({
+      hash: state.sections.L02?.hash,
+      failures: { hash: await hashSection('# Lesson 2\nblueberry'), count: 1 },
+    });
+    expect(result.report.failures).toEqual([{ sectionId: 'L02', kind: 'refusal' }]);
+    expect(result.report.written).toEqual([]);
+    expect(result.lessons).toEqual([]);
+  });
+
+  test('a section that fails in 3 runs in a row is held', async () => {
+    const stub = stubSend(failWith({ kind: 'schema', paths: ['items'] }));
+    let state = await storedState();
+    const held: string[][] = [];
+    for (let run = 0; run < HOLD_AFTER; run += 1) {
+      const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+      state = result.state;
+      held.push(result.report.held);
+    }
+    expect(held).toEqual([[], [], ['L02']]);
+    expect(state.sections.L02?.failures?.count).toBe(HOLD_AFTER);
+    const fourth = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    expect(stub.calls).toHaveLength(HOLD_AFTER);
+    expect(fourth.report.held).toEqual(['L02']);
+    expect(fourth.report.sent).toEqual([]);
+  });
+
+  test('a held section whose text changes is sent and its count restarts', async () => {
+    const state = await storedState();
+    const oldHash = state.sections.L02?.hash ?? '';
+    state.sections.L02 = { hash: oldHash, failures: { hash: await hashSection('# Lesson 2\nblueberry'), count: HOLD_AFTER } };
+    const stub = stubSend(failWith({ kind: 'truncated', outputTokens: 32000, thinkingTokens: 100 }));
+    const lines = [...LINES.slice(0, 3), 'cranberry', ...LINES.slice(4)];
+    const result = okResult(await runSource(inputOf({ doc: docOf(lines), state, send: stub.send })));
+    expect(result.report.sent).toEqual(['L02']);
+    expect(result.report.held).toEqual([]);
+    expect(result.state.sections.L02).toEqual({ hash: oldHash, failures: { hash: await hashSection('# Lesson 2\ncranberry'), count: 1 } });
+  });
+
+  test('three API failures in a row hold nothing', async () => {
+    const stub = stubSend(failWith({ kind: 'api', type: 'overloaded_error' }));
+    const start = await storedState();
+    let state = start;
+    for (let run = 0; run < HOLD_AFTER; run += 1) {
+      const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+      expect(result.report.failures).toEqual([{ sectionId: 'L02', kind: 'api' }]);
+      expect(result.report.held).toEqual([]);
+      state = result.state;
+    }
+    expect(state).toEqual(start);
+    await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send }));
+    expect(stub.calls).toHaveLength(HOLD_AFTER + 1);
+  });
+
+  test('a changed section without a stored lesson throws', async () => {
+    const stub = stubSend();
+    const input = inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stub.send, previous: () => undefined });
+    await expect(runSource(input)).rejects.toThrow('no stored lesson for the changed section "L02"');
+    expect(stub.calls).toEqual([]);
+  });
+
+  test('a model outside the allowlist sends no request', async () => {
+    const stub = stubSend();
+    const settings = { ...SETTINGS, model: 'claude-opus-5-5' };
+    const input = inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stub.send, settings });
+    await expect(runSource(input)).rejects.toThrow('the model "claude-opus-5-5" is not in the allowlist');
+    expect(stub.calls).toEqual([]);
+  });
+
+  test('a request with no outcome throws', async () => {
+    const send: SendPort = async () => ({ ok: true, outcomes: [] });
+    const input = inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send });
+    await expect(runSource(input)).rejects.toThrow('no outcome for the request "run1-L02"');
   });
 });

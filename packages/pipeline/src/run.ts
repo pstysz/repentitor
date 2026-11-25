@@ -1,7 +1,11 @@
 import { flattenDoc, type GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { hashSection } from '@repentitor/core/lesson/hash';
+import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
-import { type CodeFields, codeFields } from './request.ts';
+import { type CheckCounts, countChecks, type Outcome, type ResponseContext } from './failure.ts';
+import type { Budget } from './guard.ts';
+import type { PipelineSettings } from './models.ts';
+import { type CodeFields, codeFields, type LearnerProfile, type LessonCall, lessonCall } from './request.ts';
 
 type Section = ReturnType<typeof splitSections>['sections'][number];
 
@@ -58,4 +62,101 @@ export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSiz
     plan.state.sections[section.id] = { notImported: true };
   }
   return plan;
+};
+
+export type StoredLesson = { lesson: Lesson; hash: string; promptVersion: number };
+
+export type RunRequest = { id: string; sectionId: string; hash: string; call: LessonCall; context: ResponseContext };
+
+export type SectionOutcome = { id: string; outcome: Outcome; differed?: readonly string[] };
+
+export type SendResult = { ok: true; outcomes: readonly SectionOutcome[] } | { ok: false; remaining: number };
+
+export type SendPort = (call: { learner: string; budget: Budget; requests: readonly RunRequest[] }) => Promise<SendResult>;
+
+export type RunReport = {
+  firstImport: boolean;
+  sent: string[];
+  unchanged: string[];
+  empty: string[];
+  notImported: string[];
+  held: string[];
+  failures: { sectionId: string; kind: Exclude<Outcome['kind'], 'lesson'> }[];
+  written: string[];
+  checks: CheckCounts;
+};
+
+export type RunInput = {
+  doc: GoogleDoc;
+  state: SourceState;
+  settings: PipelineSettings;
+  prompt: { version: number; body: string };
+  profile: LearnerProfile;
+  date: string;
+  runId: string;
+  learner: string;
+  previous: (sectionId: string) => StoredLesson | undefined;
+  send: SendPort;
+};
+
+export type RunResult =
+  | { ok: true; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
+  | { ok: false; remaining: number };
+
+const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSection): RunRequest => {
+  const stored = change === 'changed' ? input.previous(section.id) : undefined;
+  if (change === 'changed' && stored === undefined) throw new Error(`no stored lesson for the changed section "${section.id}"`);
+  const previous = stored?.lesson;
+  const call = lessonCall(input.settings, {
+    prompt: input.prompt.body,
+    profile: input.profile,
+    date: input.date,
+    section,
+    ...(previous === undefined ? {} : { previous }),
+  });
+  return { id: `${input.runId}-${section.id}`, sectionId: section.id, hash, call, context: { fields, previous: previous ?? null } };
+};
+
+export const runSource = async (input: RunInput): Promise<RunResult> => {
+  const plan = await planRun(input.doc, input.state, input.settings.firstImportSize);
+  const requests = plan.send.map((planned) => requestOf(input, planned));
+  const { firstImport, unchanged, empty, notImported, held } = plan;
+  const report: RunReport = {
+    firstImport,
+    sent: requests.map(({ sectionId }) => sectionId),
+    unchanged,
+    empty,
+    notImported,
+    held,
+    failures: [],
+    written: [],
+    checks: countChecks([]),
+  };
+  const lessons: { sectionId: string; stored: StoredLesson }[] = [];
+  if (requests.length === 0) return { ok: true, state: plan.state, lessons, report };
+  const sent = await input.send({ learner: input.learner, budget: firstImport ? 'firstImport' : 'sync', requests });
+  if (!sent.ok) return { ok: false, remaining: sent.remaining };
+  const outcomes = new Map(sent.outcomes.map((outcome) => [outcome.id, outcome]));
+  const sections = plan.state.sections;
+  const checked: SectionOutcome[] = [];
+  for (const { id, sectionId, hash } of requests) {
+    const found = outcomes.get(id);
+    if (found === undefined) throw new Error(`no outcome for the request "${id}"`);
+    checked.push(found);
+    const { outcome } = found;
+    if (outcome.kind === 'lesson') {
+      lessons.push({ sectionId, stored: { lesson: outcome.lesson, hash, promptVersion: input.prompt.version } });
+      sections[sectionId] = { hash };
+      report.written.push(sectionId);
+      continue;
+    }
+    report.failures.push({ sectionId, kind: outcome.kind });
+    if (outcome.kind === 'api') continue;
+    const stored = sections[sectionId];
+    const count = stored?.failures?.hash === hash ? stored.failures.count + 1 : 1;
+    sections[sectionId] = { ...stored, failures: { hash, count } };
+    if (count >= HOLD_AFTER) report.held.push(sectionId);
+  }
+  report.checks = countChecks(checked);
+  return { ok: true, state: plan.state, lessons, report };
 };
