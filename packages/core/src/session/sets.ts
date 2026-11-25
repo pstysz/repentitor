@@ -12,6 +12,8 @@ export const isDue = (state: EntryState | null, now: number): boolean => state =
 
 const isItem = (card: SessionCard): boolean => parseKey(card.key).kind === 'item';
 
+const isExercise = (card: SessionCard): boolean => parseKey(card.key).kind === 'exercise';
+
 const shuffled = (cards: readonly SessionCard[], random: () => number): SessionCard[] => {
   const result = [...cards];
   for (let i = result.length - 1; i > 0; i--) {
@@ -23,12 +25,15 @@ const shuffled = (cards: readonly SessionCard[], random: () => number): SessionC
 
 export const reviewSet = (cards: readonly SessionCard[], states: States, now: number, random: () => number): SessionCard[] =>
   shuffled(
-    cards.filter((card) => isItem(card) && isDue(states[card.key] ?? null, now)),
+    cards.filter((card) => !isExercise(card) && isDue(states[card.key] ?? null, now)),
     random,
   ).slice(0, REVIEW_LIMIT);
 
 export const randomSet = (cards: readonly SessionCard[], random: () => number): SessionCard[] =>
-  shuffled(cards.filter(isItem), random).slice(0, RANDOM_LIMIT);
+  shuffled(
+    cards.filter((card) => !isExercise(card)),
+    random,
+  ).slice(0, RANDOM_LIMIT);
 
 const vocabulary = (cards: readonly SessionCard[], random: () => number): SessionCard[] =>
   shuffled(
@@ -42,7 +47,7 @@ const corrections = (cards: readonly SessionCard[], random: () => number): Sessi
     random,
   );
 
-const exercises = (cards: readonly SessionCard[]): SessionCard[] => cards.filter((card) => !isItem(card));
+const exercises = (cards: readonly SessionCard[]): SessionCard[] => cards.filter(isExercise);
 
 export const lessonSet = (cards: readonly SessionCard[], part: LessonPart, random: () => number): SessionCard[] => {
   if (part === 'vocabulary') return vocabulary(cards, random);

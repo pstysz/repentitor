@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
-import { exerciseKey, itemKey } from '../entry/key.ts';
+import { exerciseKey, itemKey, ownKey, parseKey } from '../entry/key.ts';
 import type { Lesson } from '../lesson/schema.ts';
 import { DAY } from '../srs/time.ts';
 import { NOW, reviewState } from '../test-support.ts';
@@ -44,7 +44,15 @@ describe('reviewSet', () => {
     const set = reviewSet(cards, {}, NOW, cycling());
     expect(set).toHaveLength(25);
     expect(new Set(keys(set)).size).toBe(25);
-    expect(keys(set).some((key) => key.includes(':ex:'))).toBe(false);
+    expect(keys(set).some((key) => parseKey(key).kind === 'exercise')).toBe(false);
+  });
+
+  test('keeps own word cards and leaves the input unchanged', () => {
+    const own: SessionCard = { ...base, key: ownKey('w1') };
+    const cards = [...itemCards(3), own];
+    const before = keys(cards);
+    expect(keys(reviewSet(cards, {}, NOW, cycling()))).toContain(own.key);
+    expect(keys(cards)).toEqual(before);
   });
 
   test('keeps only the due cards', () => {
@@ -69,7 +77,7 @@ describe('randomSet', () => {
     const set = randomSet([...itemCards(30), ...exerciseCards(3)], cycling());
     expect(set).toHaveLength(20);
     expect(new Set(keys(set)).size).toBe(20);
-    expect(keys(set).some((key) => key.includes(':ex:'))).toBe(false);
+    expect(keys(set).some((key) => parseKey(key).kind === 'exercise')).toBe(false);
   });
 
   test('the same random sequence gives the same order', () => {
@@ -81,6 +89,14 @@ describe('randomSet', () => {
     const cards = itemCards(4);
     const set = randomSet(cards, () => 0);
     expect(keys(set)).toEqual([cards[1], cards[2], cards[3], cards[0]].map((card) => (card as SessionCard).key));
+  });
+
+  test('keeps own word cards and leaves the input unchanged', () => {
+    const own: SessionCard = { ...base, key: ownKey('w1') };
+    const cards = [...itemCards(3), own];
+    const before = keys(cards);
+    expect(keys(randomSet(cards, cycling()))).toContain(own.key);
+    expect(keys(cards)).toEqual(before);
   });
 
   test('keeps fewer cards than the limit', () => {
