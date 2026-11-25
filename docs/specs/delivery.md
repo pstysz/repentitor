@@ -22,7 +22,7 @@ The operator creates the bucket before the first function deploys, per step 1 of
 
 - Logs written after step 2 go to `default-eu`. The `_Default` bucket keeps its older logs until they expire.
 - The `_Required` bucket stays in the `global` location. A bucket cannot move, and a default storage location needs a Google Cloud organization. The project has none.
-- #167 records what reaches `_Required` and writes the ADR that supersedes the log location of ADR 0011.
+- What `_Required` holds is in the [bounds of ADR 0016](../adr/0016-required-log-bucket-location.md#bounds).
 
 ## Placeholder shell
 

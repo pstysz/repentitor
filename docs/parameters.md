@@ -57,7 +57,7 @@ List prices in USD.
 | App Check token TTL range | 30 minutes to 7 days, default 1 hour | 2026-11-05 | https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | Firebase ID token validity | up to 1 hour | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Cloud Logging user-defined bucket retention | 1 to 3,650 days, default 30 days | 2026-11-05 | https://cloud.google.com/logging/quotas | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
-| Cloud Logging `_Required` bucket retention | 400 days, not configurable | 2026-11-05 | https://cloud.google.com/logging/quotas | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
+| Cloud Logging `_Required` bucket retention | 400 days, not configurable | 2026-11-05 | https://cloud.google.com/logging/quotas | [0016](adr/0016-required-log-bucket-location.md) | table edit |
 | Hosting preview channel expiry | default 7 days, at most 30 days | 2026-11-18 | https://firebase.google.com/docs/hosting/manage-hosting-resources | [Delivery stage spec](specs/delivery.md#pr-previews) | table edit |
 | Anthropic API input and output retention | deleted within 30 days, longer when a Usage Policy check or the law requires it | 2026-11-05 | https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Firebase Authentication account data retention | until deletion, then out of live and backup systems within 180 days | 2026-11-05 | https://firebase.google.com/support/privacy | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
