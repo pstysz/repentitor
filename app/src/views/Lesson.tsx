@@ -30,7 +30,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   useEffect(() => setLastLesson(id), [id, setLastLesson]);
 
   const data = learner.status === 'loading' ? undefined : learner.data;
-  const lesson = data?.lessons[id];
+  const lesson = data !== undefined && Object.hasOwn(data.lessons, id) ? data.lessons[id] : undefined;
   if (lesson === undefined) {
     const settled = learner.status === 'fresh' || learner.status === 'offline';
     return (

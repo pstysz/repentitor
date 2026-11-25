@@ -43,7 +43,7 @@ export const row = style({
   borderBottom: `${hairline} solid ${vars.color.rule}`,
   color: vars.color.ink,
   textDecoration: 'none',
-  ':hover': { background: vars.color.surface },
+  ':hover': { background: vars.color['surface-2'] },
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   selectors: { '&[aria-current="true"]': { background: vars.color.surface } },
 });

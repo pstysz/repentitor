@@ -276,3 +276,8 @@ test('an unknown lesson shows the unknown lesson state', () => {
   expect(screen.getByText('Loading…')).toBeDefined();
   expect(screen.queryByText('This lesson does not exist.')).toBeNull();
 });
+
+test.each(['constructor', 'toString', '__proto__'])('the inherited key %s shows the unknown lesson state', (id) => {
+  openAt(`#/lesson/${id}`, fresh());
+  expect(screen.getByText('This lesson does not exist.')).toBeDefined();
+});
