@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile } from '../test-profile.ts';
 
 let port: ProfilePort;
@@ -13,7 +14,7 @@ beforeEach(() => {
   const resolved = Intl.DateTimeFormat().resolvedOptions();
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ ...resolved, timeZone: 'Europe/Berlin' });
   port = fakeProfile({ status: 'absent' });
-  render(<App auth={signedIn} profile={port} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={port} />);
 });
 
 afterEach(() => {

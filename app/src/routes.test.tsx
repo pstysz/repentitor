@@ -2,11 +2,12 @@ import { render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from './App.tsx';
 import { signedIn } from './test-auth.ts';
+import { fakeLearner } from './test-learner.ts';
 import { fakeProfile, presentData } from './test-profile.ts';
 
 function openAt(hash: string): void {
   history.replaceState(null, '', hash === '' ? location.pathname : hash);
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
 }
 
 test('an empty hash opens Training', () => {

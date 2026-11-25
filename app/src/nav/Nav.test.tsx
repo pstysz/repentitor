@@ -5,12 +5,13 @@ import { createTranslate } from '../i18n/translate.ts';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider, useSession } from '../session.tsx';
 import { signedIn } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import { tabs } from './Nav.tsx';
 
 function openAt(hash: string): void {
   history.replaceState(null, '', hash);
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
 }
 
 const t = createTranslate('en');

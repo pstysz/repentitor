@@ -4,6 +4,7 @@ import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 
 let port: ProfilePort;
@@ -26,7 +27,7 @@ function mount(profile: ProfilePort): void {
   port = profile;
   render(
     <LanguageProvider>
-      <App auth={signedIn} profile={profile} />
+      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} />
     </LanguageProvider>,
   );
 }
