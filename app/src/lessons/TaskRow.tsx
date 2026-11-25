@@ -21,10 +21,10 @@ export function TaskRow({
   );
 }
 
-export function Field({ label, children }: { label?: string; children: ReactNode }): JSX.Element {
+export function Field({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return (
     <p className={styles.field}>
-      {label !== undefined && <span className={styles.label}>{label}</span>}
+      <span className={styles.label}>{label}</span>
       <span className={styles.value}>{children}</span>
     </p>
   );

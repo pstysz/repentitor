@@ -69,7 +69,7 @@ export function ExerciseRow({ exercise, result, ...row }: { exercise: LessonDoc[
       {...row}
     >
       <Field label={t('lesson.detail.task')}>{exercise.prompt}</Field>
-      <Field>{exercise.explain}</Field>
+      <Field label={t('lesson.detail.note')}>{exercise.explain}</Field>
     </TaskRow>
   );
 }

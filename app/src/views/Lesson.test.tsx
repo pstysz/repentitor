@@ -231,6 +231,8 @@ test('an exercise row shows its result chip collapsed', async () => {
   await user.click(row);
   expect(screen.getByText('Fill the gap with the verb.')).toBeDefined();
   expect(screen.getByText('Routines take the present simple.')).toBeDefined();
+  expect(screen.getByText('Task')).toBeDefined();
+  expect(screen.getByText('Note')).toBeDefined();
   expect(screen.queryByText(/xanswerx/)).toBeNull();
 });
 
