@@ -79,3 +79,22 @@ export function ChevronIcon(): JSX.Element {
     </Icon>
   );
 }
+
+export function OkIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />
+      <path d="M7.5 12.5l3 3 6-6.5" />
+    </Icon>
+  );
+}
+
+export function BadIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />
+      <path d="M9 9l6 6" />
+      <path d="M15 9l-6 6" />
+    </Icon>
+  );
+}

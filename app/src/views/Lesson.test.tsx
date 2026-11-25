@@ -1,0 +1,276 @@
+import type { LessonDoc } from '@repentitor/core/store/lesson';
+import type { Progress } from '@repentitor/core/store/progress';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { App } from '../App.tsx';
+import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
+import { signedIn } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
+
+const lesson: LessonDoc = {
+  schemaVersion: 1,
+  id: 'L01',
+  kind: 'lesson',
+  number: 1,
+  title: 'Lesson 1 daily routine',
+  topic: 'Present simple',
+  date: '2026-01-12',
+  dateApprox: true,
+  order: 1,
+  items: [
+    {
+      id: 'c01',
+      kind: 'correction',
+      native: 'Ona pracuje w biurze.',
+      full: 'She WORKS in an office.',
+      answer: 'WORKS',
+      accept: ['WORKS'],
+      alt: [],
+      note: 'Third person adds -s.',
+      tags: [],
+      source: 'tutor',
+      wrong: 'She work in an office.',
+    },
+    {
+      id: 'c02',
+      kind: 'correction',
+      native: 'Idę do domu.',
+      full: 'I GO home.',
+      answer: 'GO',
+      accept: ['GO'],
+      alt: [],
+      note: '',
+      tags: [],
+      source: 'homework',
+      cloze: 'I ___ home.',
+      context: 'I GO home at five.',
+    },
+    {
+      id: 'c03',
+      kind: 'correction',
+      native: 'Oni grają w tenisa.',
+      full: 'They PLAY tennis.',
+      answer: 'PLAY',
+      accept: ['PLAY'],
+      alt: [],
+      note: '',
+      tags: [],
+      source: 'tutor',
+      cloze: 'They ___ tennis.',
+      context: 'They PLAY tennis.',
+    },
+    {
+      id: 'v01',
+      kind: 'vocab',
+      native: 'obudzić się',
+      en: 'wake up',
+      accept: ['wake up'],
+      alt: [],
+      context: 'I wake up at six.',
+      note: '',
+      tags: [],
+      source: 'claude',
+    },
+  ],
+  grammar: [],
+  exercises: [
+    {
+      id: 'e01',
+      type: 'gap',
+      prompt: 'Fill the gap with the verb.',
+      explain: 'Routines take the present simple.',
+      sentence: 'She ___ at nine.',
+      answer: 'xanswerx',
+      accept: ['xanswerx'],
+      alt: [],
+    },
+    {
+      id: 'e02',
+      type: 'translate',
+      prompt: 'Translate the sentence.',
+      explain: 'Use the present simple.',
+      native: 'Pracuję w domu.',
+      answer: 'I work from home.',
+      accept: ['I work from home.'],
+    },
+  ],
+  updatedAt: 1,
+};
+
+const homework: LessonDoc = {
+  ...lesson,
+  id: 'H01',
+  kind: 'homework',
+  title: 'Homework 1',
+  items: [lesson.items[0] as LessonDoc['items'][number]],
+  grammar: [
+    {
+      id: 'g01',
+      title: 'Third person singular',
+      rule: 'Add -s to the verb after he, she and it.',
+      examples: [
+        { en: 'She WORKS here.', ok: true },
+        { en: 'She WORK here.', ok: false },
+      ],
+      source: 'tutor',
+    },
+  ],
+};
+
+const entryWith = (o: string) => ({ recent: [{ t: 1, o }] }) as never;
+
+const progress: Record<string, Progress> = {
+  L01: { schemaVersion: 1, updatedAt: 1, items: { c01: entryWith('correct') }, exercises: { e01: entryWith('wrong') } },
+};
+
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress, words: {}, stats: {} });
+
+function openAt(hash: string, learner: LearnerPort): void {
+  history.replaceState(null, '', hash);
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+}
+
+const fresh = () => fakeLearner({ status: 'fresh', data: data({ L01: lesson, H01: homework }) });
+
+const band = (): HTMLElement => screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+
+const rowButton = (name: RegExp): HTMLElement => screen.getByRole('button', { name });
+
+test('the band holds Back, the roundel and the lesson title', () => {
+  openAt('#/lesson/L01', fresh());
+  const header = within(band());
+  expect(header.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/library');
+  expect(header.getByText('L1')).toBeDefined();
+  expect(header.getByRole('heading', { level: 1, name: 'Lesson 1 daily routine' })).toBeDefined();
+  expect(screen.getByText('Present simple')).toBeDefined();
+  expect(screen.getByText('~Jan 12')).toBeDefined();
+});
+
+test('a homework lesson shows the Homework chip', () => {
+  openAt('#/lesson/H01', fresh());
+  expect(screen.getByText('Homework')).toBeDefined();
+  cleanup();
+  openAt('#/lesson/L01', fresh());
+  expect(screen.queryByText('Homework')).toBeNull();
+});
+
+test('tabs show counts and hide empty tabs', () => {
+  openAt('#/lesson/L01', fresh());
+  const tabs = screen.getAllByRole('tab');
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['Corrections 3', 'Vocabulary 1', 'Exercises 2']);
+  expect(within(tabs[0] as HTMLElement).getByText('3')).toBeDefined();
+  expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+});
+
+test('the Grammar tab turns the band to the grammar line', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/H01', fresh());
+  expect(band().getAttribute('data-line')).toBe('items');
+  await user.click(screen.getByRole('tab', { name: /Grammar/ }));
+  expect(band().getAttribute('data-line')).toBe('grammar');
+});
+
+test('a correction row expands and collapses', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  const row = rowButton(/She WORKS in an office/);
+  expect(row.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Third person adds -s.')).toBeNull();
+  await user.click(row);
+  expect(row.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('She work in an office.')).toBeDefined();
+  expect(screen.getByText('Third person adds -s.')).toBeDefined();
+  expect(screen.getByText('Tutor')).toBeDefined();
+  expect(screen.getByText('done')).toBeDefined();
+  await user.click(row);
+  expect(row.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Third person adds -s.')).toBeNull();
+  expect(screen.queryByText('Tutor')).toBeNull();
+});
+
+test('a correction row with a context shows it when expanded', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/I GO home/));
+  expect(screen.getByText(/at five\./)).toBeDefined();
+  expect(screen.getByText('Homework')).toBeDefined();
+});
+
+test('a correction row hides a context equal to the full sentence', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/They PLAY tennis/));
+  expect(screen.getByText('Tutor')).toBeDefined();
+  expect(screen.queryByText('Example')).toBeNull();
+  expect(screen.getAllByText('PLAY')).toHaveLength(1);
+});
+
+test('a correction row marks CAPS', () => {
+  openAt('#/lesson/L01', fresh());
+  expect(screen.getByText('WORKS').tagName).toBe('B');
+});
+
+test('a vocabulary row expands with its context and source', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+  await user.click(rowButton(/wake up/));
+  expect(screen.getByText('I wake up at six.')).toBeDefined();
+  expect(screen.getByText('Claude')).toBeDefined();
+});
+
+test('an exercise row shows its result chip collapsed', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+  const row = rowButton(/She ___ at nine/);
+  expect(within(row).getByText('last wrong')).toBeDefined();
+  expect(rowButton(/Pracuję w domu/)).toBeDefined();
+  await user.click(row);
+  expect(screen.getByText('Fill the gap with the verb.')).toBeDefined();
+  expect(screen.getByText('Routines take the present simple.')).toBeDefined();
+  expect(screen.queryByText(/xanswerx/)).toBeNull();
+});
+
+test('a grammar card shows rule and examples', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/H01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Grammar/ }));
+  const panel = screen.getByRole('tabpanel');
+  expect(within(panel).getByRole('heading', { name: 'Third person singular' })).toBeDefined();
+  expect(within(panel).getByText('Add -s to the verb after he, she and it.')).toBeDefined();
+  expect(within(panel).getByText('WORKS').tagName).toBe('B');
+  expect(within(panel).getByText('WORK').tagName).toBe('B');
+  expect(within(panel).queryByRole('button')).toBeNull();
+  expect(screen.queryByText('She ___ at nine.')).toBeNull();
+});
+
+test('an expanded row survives a data update', async () => {
+  const user = userEvent.setup();
+  let emit: (state: LearnerState) => void = () => undefined;
+  const learner: LearnerPort = {
+    watch: (_uid, _timeZone, listener) => {
+      emit = listener;
+      listener({ status: 'cached', data: data({ L01: lesson }) });
+      return () => undefined;
+    },
+  };
+  openAt('#/lesson/L01', learner);
+  await user.click(rowButton(/She WORKS in an office/));
+  act(() => emit({ status: 'fresh', data: data({ L01: lesson }) }));
+  expect(rowButton(/She WORKS in an office/).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('Third person adds -s.')).toBeDefined();
+});
+
+test('an unknown lesson shows the unknown lesson state', () => {
+  openAt('#/lesson/L09', fresh());
+  expect(screen.getByRole('heading', { level: 1, name: 'Lesson' })).toBeDefined();
+  expect(screen.getByText('This lesson does not exist.')).toBeDefined();
+  expect(screen.getByRole('link', { name: 'Go to Library' }).getAttribute('href')).toBe('#/library');
+  cleanup();
+  openAt('#/lesson/L09', fakeLearner({ status: 'cached', data: data({ L01: lesson }) }));
+  expect(screen.getByText('Loading…')).toBeDefined();
+  expect(screen.queryByText('This lesson does not exist.')).toBeNull();
+});

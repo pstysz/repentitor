@@ -1,15 +1,25 @@
+import type { LessonDoc } from '@repentitor/core/store/lesson';
 import type { JSX, ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { Roundel } from '../lessons/Roundel.tsx';
 import { BackIcon } from '../nav/icons.tsx';
 import { FlashSlot } from '../notices/flash.tsx';
 import * as styles from './frame.css.ts';
 
-export function ViewFrame({ title, back, children }: { title: string; back?: string; children?: ReactNode }): JSX.Element {
+type Props = {
+  title: string;
+  back?: string;
+  line?: 'items' | 'grammar';
+  roundel?: Pick<LessonDoc, 'kind' | 'number'>;
+  children?: ReactNode;
+};
+
+export function ViewFrame({ title, back, line = 'items', roundel, children }: Props): JSX.Element {
   const t = useT();
   return (
     <>
-      <header className={styles.band}>
+      <header className={styles.band} data-line={line}>
         <div className={styles.bandInner}>
           {back && (
             <Link href={back} className={styles.back}>
@@ -17,6 +27,7 @@ export function ViewFrame({ title, back, children }: { title: string; back?: str
               {t('frame.back')}
             </Link>
           )}
+          {roundel && <Roundel lesson={roundel} band />}
           <h1 className={styles.title}>{title}</h1>
         </div>
       </header>

@@ -1,11 +1,12 @@
-import { type JSX, useEffect } from 'react';
-import { Redirect, Route, Router, Switch, useParams } from 'wouter';
+import type { JSX } from 'react';
+import { Redirect, Route, Router, Switch } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import * as frame from './frame/frame.css.ts';
 import { useT } from './i18n/LanguageProvider.tsx';
-import { LastLessonProvider, useLastLesson } from './lessons/LastLesson.tsx';
+import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
+import { Lesson } from './views/Lesson.tsx';
 import { Library } from './views/Library.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { Profile } from './views/Profile.tsx';
@@ -29,14 +30,6 @@ function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
       return `/${segment}`;
     });
   return { keys, pattern: new RegExp(`^${segments.join('')}/?$`) };
-}
-
-function LessonPlaceholder(): JSX.Element {
-  const t = useT();
-  const { id } = useParams<{ id: string }>();
-  const [, setLastLesson] = useLastLesson();
-  useEffect(() => setLastLesson(id), [id, setLastLesson]);
-  return <Placeholder title={t('view.lesson.title')} back="/library" />;
 }
 
 export function AppRoutes(): JSX.Element {
@@ -63,9 +56,7 @@ export function AppRoutes(): JSX.Element {
               <Route path="/library/tricky">
                 <ComingLater title={t('view.tricky.title')} back="/library" />
               </Route>
-              <Route path="/lesson/:id">
-                <LessonPlaceholder />
-              </Route>
+              <Route path="/lesson/:id">{(params) => <Lesson key={params.id} id={params.id} />}</Route>
               <Route path="/profile">
                 <Profile />
               </Route>

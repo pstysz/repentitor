@@ -43,3 +43,22 @@ export const chipPadding = '10px';
 // DESIGN.md#list-rows-and-lesson-card
 export const listRowMin = '72px';
 export const rowRoundelNudge = '2px';
+
+// DESIGN.md#roundel, in the band
+export const bandRoundelRing = '2px';
+
+// DESIGN.md#tabs-and-navigation, in-view tabs
+export const inViewTabHeight = '48px';
+export const inViewTabUnderline = '3px';
+export const countMinWidth = '24px';
+export const countHeight = '22px';
+export const countPadding = '7px';
+export const countWeight = 800;
+
+// DESIGN.md#list-rows-and-lesson-card, task rows and grammar cards
+export const taskTitleWeight = 700;
+export const capsWeight = 800;
+export const capsUnderline = '3px';
+export const capsUnderlineOffset = '5px';
+export const strikeWidth = '2px';
+export const ruleMeasure = '60ch';

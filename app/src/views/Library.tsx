@@ -5,6 +5,7 @@ import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useLearnerData } from '../learner/LearnerData.tsx';
+import { chip } from '../lessons/chip.css.ts';
 import { useLastLesson } from '../lessons/LastLesson.tsx';
 import { formatLessonDate, matchesLesson, sortedLessons } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
@@ -25,7 +26,7 @@ function LessonRow({ lesson, current }: { lesson: LessonDoc; current: boolean })
           <span className={styles.title}>{lesson.title}</span>
           {lesson.kind === 'homework' ? (
             <span className={styles.sub}>
-              <span className={styles.chip}>{t('library.homework')}</span>
+              <span className={chip.plain}>{t('library.homework')}</span>
               {date}
             </span>
           ) : (

@@ -1,5 +1,6 @@
 import { style } from '@vanilla-extract/css';
-import { roundelOffset, roundelRing, roundelSize, roundelWeight } from '../theme/constants.ts';
+import { bandOn, bandPlate } from '../frame/frame.css.ts';
+import { bandRoundelRing, roundelOffset, roundelRing, roundelSize, roundelWeight } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 export const roundel = style({
@@ -18,3 +19,12 @@ export const roundel = style({
   fontWeight: roundelWeight,
   lineHeight: vars.type.small.lineHeight,
 });
+
+export const band = style([
+  roundel,
+  {
+    background: bandOn,
+    color: bandPlate,
+    outline: `${bandRoundelRing} solid ${bandOn}`,
+  },
+]);
