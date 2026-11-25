@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { BadIcon, OkIcon } from '../nav/icons.tsx';
 import { CapsText } from './CapsText.tsx';
+import { chip } from './chip.css.ts';
 import * as styles from './grammar.css.ts';
 
 export function GrammarCard({ rule }: { rule: LessonDoc['grammar'][number] }): JSX.Element {
@@ -27,6 +28,7 @@ export function GrammarCard({ rule }: { rule: LessonDoc['grammar'][number] }): J
           </li>
         ))}
       </ul>
+      <span className={`${chip.plain} ${styles.source}`}>{t(`lesson.source.${rule.source}`)}</span>
     </section>
   );
 }

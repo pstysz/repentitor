@@ -245,6 +245,7 @@ test('a grammar card shows rule and examples', async () => {
   expect(within(panel).getByText('Add -s to the verb after he, she and it.')).toBeDefined();
   expect(within(panel).getByText('WORKS').tagName).toBe('B');
   expect(within(panel).getByText('WORK').tagName).toBe('B');
+  expect(within(panel).getByText('Tutor')).toBeDefined();
   expect(within(panel).queryByRole('button')).toBeNull();
   expect(screen.queryByText('She ___ at nine.')).toBeNull();
 });

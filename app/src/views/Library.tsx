@@ -11,6 +11,7 @@ import { formatLessonDate, matchesLesson, sortedLessons } from '../lessons/lesso
 import { Roundel } from '../lessons/Roundel.tsx';
 import { ChevronIcon, SearchIcon } from '../nav/icons.tsx';
 import * as styles from './library.css.ts';
+import { TrainingEmpty } from './TrainingEmpty.tsx';
 
 function LessonRow({ lesson, current }: { lesson: LessonDoc; current: boolean }): JSX.Element {
   const t = useT();
@@ -53,6 +54,8 @@ export function Library(): JSX.Element {
     <ViewFrame title={t('view.library.title')}>
       {loading ? (
         <Loading />
+      ) : Object.keys(lessons).length === 0 ? (
+        <TrainingEmpty />
       ) : (
         <div>
           <div className={styles.searchBox}>

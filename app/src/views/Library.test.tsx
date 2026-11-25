@@ -122,11 +122,19 @@ test('Library shows loading on loading and on cached with zero lessons', () => {
   }
 });
 
-test('Library shows an empty list on fresh with zero lessons', () => {
-  openAt('#/library', fakeLearner({ status: 'fresh', data: data({}) }));
-  expect(screen.queryByText('Loading…')).toBeNull();
-  expect(screen.getByRole('searchbox', { name: 'Search lessons' })).toBeDefined();
-  expect(rows()).toEqual([]);
+test('Library shows the Training empty state on fresh and offline data with zero lessons', () => {
+  const states: LearnerState[] = [
+    { status: 'fresh', data: data({}) },
+    { status: 'offline', data: data({}) },
+  ];
+  for (const state of states) {
+    openAt('#/library', fakeLearner(state));
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'No lessons yet' })).toBeDefined();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(rows()).toEqual([]);
+    cleanup();
+  }
 });
 
 test('Library marks the last opened lesson', async () => {

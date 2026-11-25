@@ -184,9 +184,10 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 
 - The lesson list, the lesson view, its tabs, grammar cards, source chips and CAPS highlighting follow their stage 4 rows of the [Parity table](../legacy-app.md#parity).
 - Lessons come from the persistent cache and [Delta loading](data.md#delta-loading).
-- A grammar rule card shows its title, rule and examples. The status chips last wrong and done sit on the rows of the Exercises tab, because the lesson schema links an exercise to no rule.
+- A grammar rule card shows its title, rule, examples and source chip. The status chips last wrong and done sit on the rows of the Exercises tab, because the lesson schema links an exercise to no rule.
 - A tap on a task row of Corrections, Vocabulary or Exercises expands it in place. A second tap collapses it.
 - Library marks the lesson the learner last opened.
+- Library shows the Training empty state when the Training view would.
 - Training shows the latest lesson card once lessons exist. The whole card opens the lesson. It shows the empty state only when a server read or an offline start holds zero lessons.
 - Search filters the lesson list of the Library view on the cached lessons. It matches the lesson id, title, topic and item text, case-insensitive. It sends no query to the server.
 

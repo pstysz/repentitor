@@ -64,3 +64,5 @@ export const okMark = style([mark, { color: vars.color.ok }]);
 export const badMark = style([mark, { color: vars.color.bad }]);
 
 globalStyle(`${mark} path`, { stroke: vars.color.surface });
+
+export const source = style({ alignSelf: 'flex-start' });
