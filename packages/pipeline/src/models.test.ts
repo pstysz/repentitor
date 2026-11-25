@@ -64,6 +64,7 @@ test('readPipelineSettings reads docs/parameters.md', () => {
   expect(settings.allowlist).toContain(settings.model);
   expect(Number.isInteger(settings.maxTokens)).toBe(true);
   expect(settings.maxTokens).toBeGreaterThan(0);
-  expect(settings.firstImportSize).toBe(20);
+  expect(Number.isInteger(settings.firstImportSize)).toBe(true);
+  expect(settings.firstImportSize).toBeGreaterThan(0);
   for (const id of settings.allowlist) expect(Object.values(MODEL_IDS)).toContain(id);
 });

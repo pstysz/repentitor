@@ -47,6 +47,10 @@ export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSiz
   for (const [index, section] of sections.entries()) {
     const stored = state.sections[section.id];
     const hash = await hashSection(section.text);
+    if (stored?.failures !== undefined && stored.failures.hash !== hash) {
+      const { failures: _cleared, ...kept } = stored;
+      plan.state.sections[section.id] = kept;
+    }
     const skip = skipOf(section, stored, hash);
     if (skip !== undefined) plan[skip].push(section.id);
     else candidates.push({ section, fields: codeFields(sections, index), hash, change: stored?.hash === undefined ? 'new' : 'changed' });

@@ -327,6 +327,21 @@ describe('runSource', () => {
     expect(result.state.sections.L02).toEqual({ hash: oldHash, failures: { hash: await hashSection('# Lesson 2\ncranberry'), count: 1 } });
   });
 
+  test('a different text clears the failures of a section', async () => {
+    const state = await storedState();
+    const hash = state.sections.L02?.hash ?? '';
+    state.sections.L02 = { hash, failures: { hash: await hashSection('# Lesson 2\nblueberry'), count: HOLD_AFTER } };
+    const before = structuredClone(state);
+    const stub = stubSend();
+    const first = okResult(await runSource(inputOf({ doc: docOf(LINES), state, send: stub.send })));
+    expect(first.state.sections.L02).toEqual({ hash });
+    expect(first.report.unchanged).toContain('L02');
+    expect(state).toEqual(before);
+    const second = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: first.state, send: stub.send })));
+    expect(second.report.sent).toEqual(['L02']);
+    expect(second.report.held).toEqual([]);
+  });
+
   test('three API failures in a row hold nothing', async () => {
     const stub = stubSend(failWith({ kind: 'api', type: 'overloaded_error' }));
     const start = await storedState();
