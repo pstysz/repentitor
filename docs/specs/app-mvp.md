@@ -110,6 +110,8 @@ The version that ships the first function adds what the [Delivery stage spec](de
 
 - `functions` joins `--only` in the `production` job.
 - The production account gets the functions role and `roles/iam.serviceAccountUser` on the runtime account.
+- It also gets `roles/iam.serviceAccountUser` on the App Engine default account `<project id>@appspot.gserviceaccount.com`. firebase-tools checks this permission before every functions deploy.
+  That account holds no project role and gets none, so the grant adds no access.
 - The operator runs that first function deploy by hand once, so the IAM policy of the service agents changes.
 
 ## Admin claim script
@@ -350,7 +352,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | The Admin SDK accepts impersonated Application Default Credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
 | `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the review site | `signInWithRedirect` |
 | Repository variables reach the `preview-build` workflow | The first preview of the App shell PR | An owner question |
-| The functions role of the production account covers the deploy | The first `production` run with `functions` | Add the role that the error names |
 
 ## Sources
 
