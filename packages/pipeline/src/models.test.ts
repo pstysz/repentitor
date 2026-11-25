@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest';
+import { MODEL_IDS, parsePipelineSettings, readPipelineSettings } from './models.ts';
+
+const header = ['| Parameter | Value | As of | Source | Decided in | Change by |', '|---|---|---|---|---|---|'];
+
+const row = (name: string, value: string): string => `| ${name} | ${value} | 2026-11-05 | x | x | table edit |`;
+
+const rows = {
+  allowlist: row('Model allowlist', 'Claude Haiku 5.5, Claude Sonnet 5.5 and Claude Opus 5.5'),
+  model: row('Lesson pipeline model', 'Claude Sonnet 5.5. Error reports use the same model.'),
+  effort: row('Lesson pipeline effort', '`high`'),
+  maxTokens: row('Lesson pipeline `max_tokens`', '32,000 tokens. The largest measured output is 17,264 tokens.'),
+};
+
+const markdown = (settingRows: string[]): string =>
+  ['# Parameters', '', '## Models', '', ...header, row('Other row', 'x'), ...settingRows, ''].join('\n');
+
+const all = Object.values(rows);
+
+const replacing = (original: string, replacement: string): string => markdown(all.map((r) => (r === original ? replacement : r)));
+
+test('parsePipelineSettings reads the four rows', () => {
+  expect(parsePipelineSettings(markdown(all))).toStrictEqual({
+    allowlist: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+    model: 'claude-sonnet-5-5',
+    effort: 'high',
+    maxTokens: 32000,
+  });
+});
+
+test('parsePipelineSettings throws on a missing row', () => {
+  expect(() => parsePipelineSettings(markdown(all.filter((r) => r !== rows.effort)))).toThrow('Lesson pipeline effort');
+});
+
+test('parsePipelineSettings throws on a model with no API id', () => {
+  const unknown = row('Model allowlist', 'Claude Haiku 5.5 and Claude Sonnet 6');
+  expect(() => parsePipelineSettings(replacing(rows.allowlist, unknown))).toThrow('Claude Sonnet 6');
+});
+
+test('parsePipelineSettings throws when the pipeline model is outside the allowlist', () => {
+  const narrow = row('Model allowlist', 'Claude Haiku 5.5 and Claude Opus 5.5');
+  expect(() => parsePipelineSettings(replacing(rows.allowlist, narrow))).toThrow('Claude Sonnet 5.5');
+});
+
+test('parsePipelineSettings throws on an unreadable effort', () => {
+  const unreadable = row('Lesson pipeline effort', 'very high');
+  expect(() => parsePipelineSettings(replacing(rows.effort, unreadable))).toThrow('Lesson pipeline effort');
+});
+
+test('parsePipelineSettings throws on an unreadable max_tokens', () => {
+  const unreadable = row('Lesson pipeline `max_tokens`', 'about 32k');
+  expect(() => parsePipelineSettings(replacing(rows.maxTokens, unreadable))).toThrow('max_tokens');
+});
+
+test('readPipelineSettings reads docs/parameters.md', () => {
+  const settings = readPipelineSettings();
+  expect(settings.allowlist).toContain(settings.model);
+  expect(Number.isInteger(settings.maxTokens)).toBe(true);
+  expect(settings.maxTokens).toBeGreaterThan(0);
+  for (const id of settings.allowlist) expect(Object.values(MODEL_IDS)).toContain(id);
+});

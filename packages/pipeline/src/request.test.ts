@@ -1,17 +1,21 @@
 import { readFileSync } from 'node:fs';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { buildParams, countPromptTokens, type MessagesApi, send } from './client.ts';
+import type { PipelineSettings } from './models.ts';
 import {
   applyCodeFields,
   buildRequest,
   type CodeFields,
   codeFields,
   type LearnerProfile,
+  lessonCall,
   loadPrompt,
   type RequestInput,
   toProfile,
 } from './request.ts';
+import { outputSchemas } from './schemas.ts';
 
 const readSeed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../../seed/${name}`, import.meta.url), 'utf8'));
 
@@ -138,5 +142,55 @@ describe('buildRequest', () => {
     expect(blocks).toHaveLength(3);
     expect(blocks[2]?.text).toContain(JSON.stringify(previous));
     expect(blocks.some((block) => 'cache_control' in block)).toBe(false);
+  });
+});
+
+describe('lessonCall', () => {
+  const settings: PipelineSettings = {
+    allowlist: ['claude-haiku-test', 'claude-sonnet-test'],
+    model: 'claude-sonnet-test',
+    effort: 'high',
+    maxTokens: 32000,
+  };
+  const profile: LearnerProfile = { firstName: 'Learner', nativeLanguage: 'pl', level: 'B1', interests: ['cooking', 'music'] };
+  const section = seedSections()[0];
+  if (section === undefined) throw new Error('seed has no first section');
+  const input: RequestInput = { prompt: 'PROMPT BODY', profile, date: '2026-01-12', section };
+  const format = { type: 'json_schema', schema: outputSchemas.lesson.jsonSchema };
+
+  test('lessonCall builds the pipeline model call', () => {
+    expect(lessonCall(settings, input)).toStrictEqual({
+      model: 'claude-sonnet-test',
+      effort: 'high',
+      maxTokens: 32000,
+      format,
+      ...buildRequest(input),
+    });
+  });
+
+  test('lessonCall takes another allowlisted model', () => {
+    expect(lessonCall(settings, input, 'claude-haiku-test').model).toBe('claude-haiku-test');
+  });
+
+  test('lessonCall params use adaptive thinking and no fallbacks', () => {
+    const params = buildParams(lessonCall(settings, input));
+    expect(params.max_tokens).toBe(32000);
+    expect(params.thinking).toStrictEqual({ type: 'adaptive' });
+    expect(params.output_config).toStrictEqual({ effort: 'high', format });
+    expect(params).not.toHaveProperty('fallbacks');
+  });
+
+  test('a model outside the allowlist sends no request', () => {
+    const stream = vi.fn();
+    const countTokens = vi.fn();
+    const api = { stream, countTokens } as unknown as MessagesApi;
+    expect(() => send(api, lessonCall(settings, input, 'claude-opus-test'))).toThrow('not in the allowlist');
+    expect(() => countPromptTokens(api, lessonCall(settings, input, 'claude-opus-test'))).toThrow('not in the allowlist');
+    expect(stream).not.toHaveBeenCalled();
+    expect(countTokens).not.toHaveBeenCalled();
+  });
+
+  test('lessonCall rejects a display name', () => {
+    expect(() => lessonCall(settings, input, 'Claude Sonnet test')).toThrow('not in the allowlist');
   });
 });

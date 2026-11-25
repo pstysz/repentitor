@@ -2,6 +2,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import type { splitSections } from '@repentitor/core/lesson/split';
 import type { ModelCall } from './client.ts';
+import type { PipelineSettings } from './models.ts';
+import { outputSchemas } from './schemas.ts';
 
 type Section = ReturnType<typeof splitSections>['sections'][number];
 
@@ -74,3 +76,16 @@ export const buildRequest = (input: RequestInput): Pick<ModelCall, 'system' | 'm
     },
   ],
 });
+
+export type LessonCall = ModelCall & Required<Pick<ModelCall, 'format' | 'maxTokens'>>;
+
+export const lessonCall = (settings: PipelineSettings, input: RequestInput, model: string = settings.model): LessonCall => {
+  if (!settings.allowlist.includes(model)) throw new Error(`the model "${model}" is not in the allowlist`);
+  return {
+    model,
+    effort: settings.effort,
+    maxTokens: settings.maxTokens,
+    format: { type: 'json_schema', schema: outputSchemas.lesson.jsonSchema },
+    ...buildRequest(input),
+  };
+};

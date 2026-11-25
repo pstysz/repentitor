@@ -9,6 +9,7 @@
     "./failure": "./src/failure.ts",
     "./guard": "./src/guard.ts",
     "./ledger": "./src/ledger.ts",
+    "./models": "./src/models.ts",
     "./prices": "./src/prices.ts",
     "./request": "./src/request.ts",
     "./schemas": "./src/schemas.ts"
