@@ -10,6 +10,7 @@ const rows = {
   model: row('Lesson pipeline model', 'Claude Sonnet 5.5. Error reports use the same model.'),
   effort: row('Lesson pipeline effort', '`high`'),
   maxTokens: row('Lesson pipeline `max_tokens`', '32,000 tokens. The largest measured output is 17,264 tokens.'),
+  firstImportSize: row('First import size', 'the 20 most recent sections'),
 };
 
 const markdown = (settingRows: string[]): string =>
@@ -19,12 +20,13 @@ const all = Object.values(rows);
 
 const replacing = (original: string, replacement: string): string => markdown(all.map((r) => (r === original ? replacement : r)));
 
-test('parsePipelineSettings reads the four rows', () => {
+test('parsePipelineSettings reads the five rows', () => {
   expect(parsePipelineSettings(markdown(all))).toStrictEqual({
     allowlist: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     maxTokens: 32000,
+    firstImportSize: 20,
   });
 });
 
@@ -52,10 +54,17 @@ test('parsePipelineSettings throws on an unreadable max_tokens', () => {
   expect(() => parsePipelineSettings(replacing(rows.maxTokens, unreadable))).toThrow('max_tokens');
 });
 
+test('parsePipelineSettings throws on an unreadable first import size', () => {
+  const unreadable = row('First import size', 'all sections');
+  expect(() => parsePipelineSettings(replacing(rows.firstImportSize, unreadable))).toThrow('cannot read the "First import size" row');
+});
+
 test('readPipelineSettings reads docs/parameters.md', () => {
   const settings = readPipelineSettings();
   expect(settings.allowlist).toContain(settings.model);
   expect(Number.isInteger(settings.maxTokens)).toBe(true);
   expect(settings.maxTokens).toBeGreaterThan(0);
+  expect(Number.isInteger(settings.firstImportSize)).toBe(true);
+  expect(settings.firstImportSize).toBeGreaterThan(0);
   for (const id of settings.allowlist) expect(Object.values(MODEL_IDS)).toContain(id);
 });

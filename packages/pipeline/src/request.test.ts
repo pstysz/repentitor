@@ -151,6 +151,7 @@ describe('lessonCall', () => {
     model: 'claude-sonnet-test',
     effort: 'high',
     maxTokens: 32000,
+    firstImportSize: 20,
   };
   const profile: LearnerProfile = { firstName: 'Learner', nativeLanguage: 'pl', level: 'B1', interests: ['cooking', 'music'] };
   const section = seedSections()[0];

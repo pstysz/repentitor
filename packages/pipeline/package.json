@@ -12,6 +12,7 @@
     "./models": "./src/models.ts",
     "./prices": "./src/prices.ts",
     "./request": "./src/request.ts",
+    "./run": "./src/run.ts",
     "./schemas": "./src/schemas.ts"
   },
   "dependencies": {
