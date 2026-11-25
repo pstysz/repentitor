@@ -1,0 +1,118 @@
+import { dayKey } from '@repentitor/core/stats/flush';
+import { lessonDocSchema } from '@repentitor/core/store/lesson';
+import { learnerPath, statsMonthPath } from '@repentitor/core/store/paths';
+import { progressSchema } from '@repentitor/core/store/progress';
+import { statsMonthSchema } from '@repentitor/core/store/stats';
+import { wordPageSchema } from '@repentitor/core/store/words';
+import {
+  collection,
+  doc,
+  type Firestore,
+  getDocFromServer,
+  getDocsFromCache,
+  getDocsFromServer,
+  type QueryDocumentSnapshot,
+  query,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
+import type { ZodType } from 'zod';
+import { type Mark, type MarkStore, monthsThrough, watermark } from './marks.ts';
+import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
+
+type Raw = Map<string, unknown>;
+
+const SUMMARY = 'summary';
+
+const toRaw = (docs: QueryDocumentSnapshot[]): Raw => new Map(docs.map((each) => [each.id, each.data()]));
+
+const withoutSummary = (raw: Raw): Raw => {
+  raw.delete(SUMMARY);
+  return raw;
+};
+
+function parsed<T>(raw: Raw, schema: ZodType<T>, keep: (value: T) => boolean = () => true): Record<string, T> {
+  const result: Record<string, T> = {};
+  for (const [id, value] of raw) {
+    const parse = schema.safeParse(value);
+    if (parse.success && keep(parse.data)) result[id] = parse.data;
+  }
+  return result;
+}
+
+const present = (raw: Record<keyof LearnerData, Raw>): LearnerData => ({
+  lessons: parsed(raw.lessons, lessonDocSchema, (lesson) => lesson.deletedAt === undefined),
+  progress: parsed(raw.progress, progressSchema),
+  words: parsed(raw.words, wordPageSchema),
+  stats: parsed(raw.stats, statsMonthSchema),
+});
+
+export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number): LearnerPort {
+  async function refresh(path: string, cached: Raw, mark: Mark | undefined) {
+    const full = mark === undefined || cached.size < mark.count;
+    const ref = collection(db, path);
+    const snapshot = await getDocsFromServer(full ? ref : query(ref, where('updatedAt', '>', new Timestamp(mark.seconds, mark.nanoseconds))));
+    const merged = full ? toRaw(snapshot.docs) : new Map([...cached, ...toRaw(snapshot.docs)]);
+    const instant = watermark(
+      snapshot.docs.map((each) => ({ updatedAt: each.get('updatedAt', { serverTimestamps: 'none' }), pending: each.metadata.hasPendingWrites })),
+      full ? undefined : mark,
+    );
+    return { merged, mark: instant && { seconds: instant.seconds, nanoseconds: instant.nanoseconds, count: merged.size } };
+  }
+
+  async function refreshStats(uid: string, cached: Raw, statsMonth: string | undefined, current: string) {
+    if (statsMonth === undefined) return withoutSummary(toRaw((await getDocsFromServer(collection(db, `${learnerPath(uid)}/stats`))).docs));
+    const merged = new Map(cached);
+    const snapshots = await Promise.all(monthsThrough(statsMonth, current).map((month) => getDocFromServer(doc(db, statsMonthPath(uid, month)))));
+    for (const snapshot of snapshots) if (snapshot.exists()) merged.set(snapshot.id, snapshot.data());
+    return merged;
+  }
+
+  async function load(uid: string, timeZone: string, emit: (state: LearnerState) => void) {
+    emit({ status: 'loading' });
+    const base = learnerPath(uid);
+    const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
+    const [lessons, progress, words, stats] = await Promise.all([
+      fromCache('lessons'),
+      fromCache('progress'),
+      fromCache('words'),
+      fromCache('stats'),
+    ]);
+    const cachedData = present({ lessons, progress, words, stats: withoutSummary(stats) });
+    emit({ status: 'cached', data: cachedData });
+    const previous = marks.read(uid);
+    const current = dayKey(now(), timeZone).slice(0, 7);
+    try {
+      const [lessonRead, progressRead, wordRead, statsRead] = await Promise.all([
+        refresh(`${base}/lessons`, lessons, previous.lessons),
+        refresh(`${base}/progress`, progress, previous.progress),
+        refresh(`${base}/words`, words, previous.words),
+        refreshStats(uid, stats, previous.statsMonth, current),
+      ]);
+      marks.write(uid, {
+        ...(lessonRead.mark && { lessons: lessonRead.mark }),
+        ...(progressRead.mark && { progress: progressRead.mark }),
+        ...(wordRead.mark && { words: wordRead.mark }),
+        statsMonth: current,
+      });
+      emit({
+        status: 'fresh',
+        data: present({ lessons: lessonRead.merged, progress: progressRead.merged, words: wordRead.merged, stats: statsRead }),
+      });
+    } catch {
+      emit({ status: 'offline', data: cachedData });
+    }
+  }
+
+  return {
+    watch(uid, timeZone, listener) {
+      let stopped = false;
+      void load(uid, timeZone, (state) => {
+        if (!stopped) listener(state);
+      });
+      return () => {
+        stopped = true;
+      };
+    },
+  };
+}
