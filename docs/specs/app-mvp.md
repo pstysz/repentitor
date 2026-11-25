@@ -352,7 +352,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | The Admin SDK accepts impersonated Application Default Credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
 | `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the review site | `signInWithRedirect` |
 | Repository variables reach the `preview-build` workflow | The first preview of the App shell PR | An owner question |
-| The functions role of the production account covers the deploy | The first `production` run with `functions` | Add the role that the error names |
 
 ## Sources
 
