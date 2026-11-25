@@ -29,14 +29,16 @@ const lastCountingDay = (months: Months): string | null => {
   return days.sort().at(-1) ?? null;
 };
 
-export const summaryOf = (input: { months: Months; states: States; now: number; timeZone: string }): StatsSummary => {
+export const summaryOf = (input: { months: Months; states: States; keys: readonly string[]; now: number; timeZone: string }): StatsSummary => {
   const states = Object.values(input.states);
   return {
     schemaVersion: SCHEMA_VERSION,
     at: input.now,
     streak: streakOf(input.months, dayKey(input.now, input.timeZone)),
     lastDay: lastCountingDay(input.months),
-    due: Object.entries(input.states).filter(([key, state]) => parseKey(key).kind !== 'exercise' && isDue(state, input.now)).length,
+    due: [...new Set([...input.keys, ...Object.keys(input.states)])].filter(
+      (key) => parseKey(key).kind !== 'exercise' && isDue(input.states[key] ?? null, input.now),
+    ).length,
     hard: states.filter((state) => state.hard?.state === 'hard').length,
   };
 };

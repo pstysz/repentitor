@@ -50,24 +50,42 @@ describe('summaryOf', () => {
       'L01:v3': reviewState(5, { dueAt: NOW, hard: { state: 'off', at: NOW, auto: false } }),
     };
     const months: Months = { ...nov, '2026-10': month({ '31': { n: 4 } }) };
-    const summary = summaryOf({ months, states, now: NOW, timeZone: BERLIN });
+    const summary = summaryOf({ months, states, keys: [], now: NOW, timeZone: BERLIN });
     expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 3, lastDay: '2026-11-16', due: 2, hard: 1 });
     expect(statsSummarySchema.safeParse(summary).success).toBe(true);
   });
 
   test('leaves exercise states out of due', () => {
     const states = { 'L01:ex:e1': reviewState(5, { dueAt: NOW - 1 }), 'L01:v1': reviewState(5, { dueAt: NOW - 1 }) };
-    expect(summaryOf({ months: {}, states, now: NOW, timeZone: BERLIN }).due).toBe(1);
+    expect(summaryOf({ months: {}, states, keys: [], now: NOW, timeZone: BERLIN }).due).toBe(1);
+  });
+
+  test('counts item keys without a state as due', () => {
+    expect(summaryOf({ months: {}, states: {}, keys: ['L01:v1', 'L01:v2'], now: NOW, timeZone: BERLIN }).due).toBe(2);
+  });
+
+  test('does not count an item key whose state is not yet due', () => {
+    const states = { 'L01:v1': reviewState(5, { dueAt: NOW + 1 }) };
+    expect(summaryOf({ months: {}, states, keys: ['L01:v1'], now: NOW, timeZone: BERLIN }).due).toBe(0);
+  });
+
+  test('does not count an exercise key without a state', () => {
+    expect(summaryOf({ months: {}, states: {}, keys: ['L01:ex:e1'], now: NOW, timeZone: BERLIN }).due).toBe(0);
+  });
+
+  test('counts a due own-word state that is not in keys', () => {
+    const states = { 'own:w1': reviewState(5, { dueAt: NOW - 1 }) };
+    expect(summaryOf({ months: {}, states, keys: [], now: NOW, timeZone: BERLIN }).due).toBe(1);
   });
 
   test('skips a month without days and a day without n for lastDay', () => {
     const months: Months = { '2026-10': { schemaVersion: SCHEMA_VERSION }, '2026-11': month({ '16': { n: 2 }, '17': { skip: 1 } }) };
-    const summary = summaryOf({ months, states: {}, now: NOW, timeZone: BERLIN });
+    const summary = summaryOf({ months, states: {}, keys: [], now: NOW, timeZone: BERLIN });
     expect(summary.lastDay).toBe('2026-11-16');
   });
 
   test('with no months the streak is 0 and lastDay is null', () => {
-    const summary = summaryOf({ months: {}, states: {}, now: NOW, timeZone: BERLIN });
+    const summary = summaryOf({ months: {}, states: {}, keys: [], now: NOW, timeZone: BERLIN });
     expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 0, lastDay: null, due: 0, hard: 0 });
   });
 });
