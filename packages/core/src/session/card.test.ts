@@ -3,7 +3,7 @@ import l01 from '../../../../seed/L01.json' with { type: 'json' };
 import { checkAnswer } from '../answer/check.ts';
 import { exerciseKey, itemKey } from '../entry/key.ts';
 import type { Lesson } from '../lesson/schema.ts';
-import { lessonCards, type SessionCard } from './card.ts';
+import { gradeCard, lessonCards, type SessionCard } from './card.ts';
 
 const lesson = l01 as Lesson;
 const cards = lessonCards(lesson);
@@ -128,13 +128,26 @@ describe('lessonCards', () => {
     const [, gap, fix, choice] = lessonCards(inlineFix);
     expect(gap?.target).toEqual({ accept: ['drink'], alt: [], strictPunct: false, strictSpelling: false });
     expect(fix?.target.strictSpelling).toBe(true);
-    expect(choice?.target).toEqual({ accept: ['drink'], alt: [], strictPunct: false, strictSpelling: true });
+    expect(choice?.target).toEqual({ accept: ['drink'], alt: [], strictPunct: false, strictSpelling: false });
   });
 
-  test('keeps the choice options and grades them strictly', () => {
+  test('keeps the choice options and grades them by exact pick', () => {
     const card = byKey('L01:ex:L01-e02');
     expect(card.options).toEqual(['live', 'lives']);
-    expect(checkAnswer('lives', card.target)).toBe('correct');
-    expect(checkAnswer('livez', card.target)).toBe('wrong');
+    expect(gradeCard(card, 'lives')).toBe('correct');
+    expect(gradeCard(card, 'live')).toBe('wrong');
+  });
+
+  test('a choice pick must equal the answer, not match it fuzzily', () => {
+    const card: SessionCard = { ...byKey('L01:ex:L01-e02'), options: ['to go', 'go', 'going'], answer: 'to go' };
+    expect(gradeCard(card, 'go')).toBe('wrong');
+    expect(gradeCard(card, 'going')).toBe('wrong');
+    expect(gradeCard(card, 'to go')).toBe('correct');
+  });
+
+  test('grades a card without options with checkAnswer', () => {
+    const card = byKey('L01:L01-c01');
+    expect(gradeCard(card, 'works')).toBe(checkAnswer('works', card.target));
+    expect(gradeCard(card, '')).toBe('empty');
   });
 });

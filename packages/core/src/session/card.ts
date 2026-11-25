@@ -1,4 +1,4 @@
-import type { CheckTarget } from '../answer/check.ts';
+import { type CheckTarget, checkAnswer, type Verdict } from '../answer/check.ts';
 import { exerciseKey, itemKey } from '../entry/key.ts';
 import type { Lesson } from '../lesson/schema.ts';
 import { type Category, categoryOf } from '../stats/day.ts';
@@ -71,14 +71,13 @@ const itemCard = (lessonId: string, item: Item): SessionCard => {
 
 const exerciseCard = (lessonId: string, exercise: Exercise): SessionCard => {
   const key = exerciseKey(lessonId, exercise.id);
-  const choice = exercise.type === 'choice';
   return {
     key,
     type: exercise.type,
     prompt: exercise.sentence,
     cue: exercise.prompt,
     answer: exercise.answer,
-    target: targetOf(exercise, exercise.accept ?? [exercise.answer], choice || (exercise.strictSpelling ?? false)),
+    target: targetOf(exercise, exercise.accept ?? [exercise.answer], exercise.strictSpelling ?? false),
     options: exercise.type === 'choice' ? exercise.options : null,
     reveal: null,
     explain: exercise.explain,
@@ -91,3 +90,6 @@ export const lessonCards = (lesson: Lesson): SessionCard[] => [
   ...lesson.items.map((item) => itemCard(lesson.id, item)),
   ...lesson.exercises.flatMap((exercise) => (exercise.type === 'translate' ? [] : [exerciseCard(lesson.id, exercise)])),
 ];
+
+export const gradeCard = (card: SessionCard, input: string): Verdict =>
+  card.options === null ? checkAnswer(input, card.target) : input === card.answer ? 'correct' : 'wrong';

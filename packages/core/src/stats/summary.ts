@@ -1,3 +1,4 @@
+import { parseKey } from '../entry/key.ts';
 import { isDue, type States } from '../session/sets.ts';
 import type { StatsMonth, StatsSummary } from '../store/stats.ts';
 import { SCHEMA_VERSION } from '../store/version.ts';
@@ -35,7 +36,7 @@ export const summaryOf = (input: { months: Months; states: States; now: number; 
     at: input.now,
     streak: streakOf(input.months, dayKey(input.now, input.timeZone)),
     lastDay: lastCountingDay(input.months),
-    due: states.filter((state) => isDue(state, input.now)).length,
+    due: Object.entries(input.states).filter(([key, state]) => parseKey(key).kind !== 'exercise' && isDue(state, input.now)).length,
     hard: states.filter((state) => state.hard?.state === 'hard').length,
   };
 };

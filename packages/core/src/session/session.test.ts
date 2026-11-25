@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest';
 import l01 from '../../../../seed/L01.json' with { type: 'json' };
-import { checkAnswer, outcomeOf, type Verdict } from '../answer/check.ts';
+import { outcomeOf, type Verdict } from '../answer/check.ts';
 import { parseKey } from '../entry/key.ts';
 import { reviewAnswer } from '../srs/answer.ts';
 import type { RatedOutcome } from '../srs/outcome.ts';
 import { createScheduler } from '../srs/scheduler.ts';
 import type { EntryState } from '../srs/state.ts';
 import { NOW } from '../test-support.ts';
-import { lessonCards, type SessionCard } from './card.ts';
+import { gradeCard, lessonCards, type SessionCard } from './card.ts';
 import { buildMix, type MixCard } from './mix.ts';
 import { answerRun, currentCard, redoWrong, skipRun, startRun } from './run.ts';
 
@@ -48,7 +48,7 @@ test('a quick training session on L01 ends with its tally and Redo wrong', async
       continue;
     }
     const input = run.at === 1 ? 'qqqq zzzz' : card.answer;
-    const outcome = outcomeOf(checkAnswer(input, card.target) as Exclude<Verdict, 'empty'>, 'none') as RatedOutcome;
+    const outcome = outcomeOf(gradeCard(card, input) as Exclude<Verdict, 'empty'>, 'none') as RatedOutcome;
     const own: Target = { key: card.key, state: states[card.key] ?? null, reviewId: `${card.key}#${rated}` };
     const linked: Target[] =
       card.linkedKey === null ? [] : [{ key: card.linkedKey, state: states[card.linkedKey] ?? null, reviewId: `${card.linkedKey}#${rated}` }];
