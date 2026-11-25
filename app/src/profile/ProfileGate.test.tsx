@@ -5,7 +5,7 @@ import { App } from '../App.tsx';
 import { AuthGate } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { signedIn } from '../test-auth.ts';
-import { fakeProfile, presentProfile } from '../test-profile.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
 import { ProfileGate, useProfile } from './ProfileGate.tsx';
 
 afterEach(() => {
@@ -31,7 +31,7 @@ test('an absent profile shows the onboarding without navigation', () => {
 });
 
 test('a present profile shows the navigation', () => {
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'present', data: presentProfile })} />);
+  render(<App auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
   expect(screen.getByRole('navigation')).toBeDefined();
 });
 
@@ -43,7 +43,7 @@ test('an error shows the load error with a reload', () => {
 });
 
 test('the gate watches the signed-in learner', () => {
-  const profile = fakeProfile({ status: 'present', data: presentProfile });
+  const profile = fakeProfile({ status: 'present', data: presentData });
   render(
     <AuthGate auth={signedIn}>
       <ProfileGate profile={profile}>
@@ -59,7 +59,7 @@ test('the account language reaches the html lang', () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   render(
     <LanguageProvider>
-      <App auth={signedIn} profile={fakeProfile({ status: 'present', data: { ...presentProfile, uiLanguage: 'pl' } })} />
+      <App auth={signedIn} profile={fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'pl' } })} />
     </LanguageProvider>,
   );
   expect(document.documentElement.lang).toBe('pl');
@@ -67,7 +67,7 @@ test('the account language reaches the html lang', () => {
 
 test('the account language is cleared on unmount', () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
-  const profile = fakeProfile({ status: 'present', data: { ...presentProfile, uiLanguage: 'pl' } });
+  const profile = fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'pl' } });
   const { rerender } = render(
     <LanguageProvider>
       <App auth={signedIn} profile={profile} />

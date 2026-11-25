@@ -4,7 +4,7 @@ import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
-import { fakeProfile, liveProfile, presentProfile } from '../test-profile.ts';
+import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 
 let port: ProfilePort;
 
@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(data: ProfileData = presentProfile): void {
+function open(data: ProfileData = presentData): void {
   mount(fakeProfile({ status: 'present', data }));
 }
 
@@ -67,14 +67,14 @@ test('a UI language other than the browser one is stored', async () => {
 });
 
 test('a UI language back to the browser one deletes the field', async () => {
-  open({ ...presentProfile, uiLanguage: 'pl' });
+  open({ ...presentData, uiLanguage: 'pl' });
   fireEvent.change(screen.getByLabelText('Język interfejsu'), { target: { value: 'en' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Zapisz zmiany' })));
   expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', null);
 });
 
 test('a stored native language outside the list stays selected', async () => {
-  open({ ...presentProfile, nativeLanguage: 'gsw' });
+  open({ ...presentData, nativeLanguage: 'gsw' });
   expect(screen.getByLabelText<HTMLSelectElement>('Native language').value).toBe('gsw');
   choose('CEFR level', 'B2');
   await act(async () => fireEvent.click(save()));
@@ -106,15 +106,15 @@ test('a rejected save shows the error toast', async () => {
 });
 
 test('the native language names follow the page language', () => {
-  open({ ...presentProfile, uiLanguage: 'pl' });
+  open({ ...presentData, uiLanguage: 'pl' });
   const select = screen.getByLabelText<HTMLSelectElement>('Język ojczysty');
   expect(select.selectedOptions[0]?.text).toBe('polski');
 });
 
 function openThenUpdate(): void {
-  const live = liveProfile({ status: 'present', data: presentProfile });
+  const live = liveProfile({ status: 'present', data: presentData });
   mount(live.port);
-  act(() => live.emit({ status: 'present', data: { ...presentProfile, displayName: 'Grace', level: 'C1' } }));
+  act(() => live.emit({ status: 'present', data: { ...presentData, displayName: 'Grace', level: 'C1' } }));
 }
 
 test('an untouched field shows the newer snapshot', () => {
@@ -137,14 +137,14 @@ test('a save after a newer snapshot sends only the edited field', async () => {
 });
 
 test('a save keeps the typed values until the snapshot of the write arrives', async () => {
-  const live = liveProfile({ status: 'present', data: presentProfile });
+  const live = liveProfile({ status: 'present', data: presentData });
   let finish: () => void = () => undefined;
   vi.mocked(live.port.updateProfile).mockReturnValue(new Promise((resolve) => (finish = resolve)));
   mount(live.port);
   fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'travel, music' } });
   await act(async () => fireEvent.click(save()));
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
-  act(() => live.emit({ status: 'present', data: { ...presentProfile, interests: ['travel', 'music'] } }));
+  act(() => live.emit({ status: 'present', data: { ...presentData, interests: ['travel', 'music'] } }));
   expect(save().disabled).toBe(true);
   await act(async () => finish());
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');

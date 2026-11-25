@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
-import type { ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
+import type { ProfileData, ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
 
 export const presentProfile: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
+export const presentData: ProfileData = { ...presentProfile, timezone: 'Europe/Berlin' };
 
 export function fakeProfile(state: ProfileState): ProfilePort {
   return {
