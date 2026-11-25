@@ -293,6 +293,28 @@ describe('runSource', () => {
     expect(fourth.report.sent).toEqual([]);
   });
 
+  test('a new section that fails in 3 runs in a row is held without a hash', async () => {
+    const stub = stubSend(failWith({ kind: 'schema', paths: ['items'] }));
+    const lines = [...LINES, '# Lesson 4', 'elderberry'];
+    let state = await storedState();
+    const runs: [string[], string[]][] = [];
+    for (let run = 0; run < HOLD_AFTER; run += 1) {
+      const result = okResult(await runSource(inputOf({ doc: docOf(lines), state, send: stub.send })));
+      state = result.state;
+      runs.push([result.report.sent, result.report.held]);
+    }
+    expect(runs).toEqual([
+      [['L04'], []],
+      [['L04'], []],
+      [['L04'], ['L04']],
+    ]);
+    expect(state.sections.L04).toEqual({ failures: { hash: await hashSection('# Lesson 4\nelderberry'), count: HOLD_AFTER } });
+    const fourth = okResult(await runSource(inputOf({ doc: docOf(lines), state, send: stub.send })));
+    expect(stub.calls).toHaveLength(HOLD_AFTER);
+    expect(fourth.report.sent).toEqual([]);
+    expect(fourth.report.held).toEqual(['L04']);
+  });
+
   test('a held section whose text changes is sent and its count restarts', async () => {
     const state = await storedState();
     const oldHash = state.sections.L02?.hash ?? '';
