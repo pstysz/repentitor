@@ -31,10 +31,10 @@ Each section below that has repository files ships in one PR, in this order.
 
 | Path | Holds | Tracked | Lifetime |
 |---|---|---|---|
-| `packages/pipeline` | the library: the run steps, the request paths, the cost guard port and the response check | yes | kept. The sync function of [Stage 8](../roadmap.md#stage-8-automation) imports it |
+| `packages/pipeline` | the library: the run steps, the request paths, the cost guard port, the model client and the response check | yes | kept. The sync function of [Stage 8](../roadmap.md#stage-8-automation) and the [model calls](claude-integration.md#model-calls) of Stage 7 import it |
 | `packages/pipeline/prompts/` | one versioned prompt file per task class | yes | kept |
 | `tools/pipeline/` | the CLI and its file state | yes | kept as an admin tool |
-| `seed/` | the synthetic sources and the golden responses | yes | kept |
+| `seed/` | the synthetic sources, the cases of the interactive task classes and the golden responses | yes | kept |
 | `private/pipeline/` | the runs on the real notes, their ledger and report | no | until stage "Cutover" is done |
 
 - `packages/core` keeps the pure steps: `flattenDoc`, `splitSections`, the section hash, `lessonSchema` and the JSON schema conversion. It gains no network code.

@@ -140,12 +140,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   The level suggestion never overwrites the learner's level.
   A request over a limit is rejected and logged.
 - Dependencies: the "Lesson pipeline" and "App MVP" stages.
+  The buttons of three features also wait for the hard entries view and the own word form of the "App complete" stage, per the [Claude integration stage spec](specs/claude-integration.md#order-of-work).
 
 ## Stage 8: Automation
 
 - Goal: sync and backups run without the operator.
 - Scope:
   - Sync per learner, on a schedule, on "Refresh" and after a Doc link, with the lease and the dead-letter path of [Sync runs](architecture.md#sync-runs).
+  - The level suggestion after a first import, per the [Claude integration stage spec](specs/claude-integration.md#handoffs).
   - The Firestore backup schedule of [ADR 0007](adr/0007-data-model.md#bounds).
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.

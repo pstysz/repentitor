@@ -52,9 +52,9 @@ Neither check needs a lookup read.
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution` | all but `claudeVerdict` and `resolution` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
-| `usage/{uid}` | limit override, a `current` block for the month and the day, open cost reservations | none | |
+| `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
-| `platform/config` | `serviceState`, switches, limits, models, prices, policy and terms versions | none | |
+| `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
 | `platform/usage` | a global `current` block: cost, open reservations, import pool, sign-ups | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | none | |
@@ -64,6 +64,7 @@ Neither check needs a lookup read.
 
 The learner profile is the four profile fields of `learners/{uid}`: display name, native language, CEFR level and interests.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
+`levelSuggestion` holds `level`, `reason` and `at`, per [Level suggestion](claude-integration.md#level-suggestion).
 `uiLanguage` is optional. Without it the UI follows the browser, per [UI languages](../architecture.md#ui-languages).
 `uiLanguage` and `nativeLanguage` are language tags: a language with optional script and region subtags, such as `en`, `pl`, `pt-BR` and `zh-Hant`.
 `reminders.on` turns reminders on or off and keeps the chosen time and days.
