@@ -15,10 +15,11 @@ Each section below that has repository files ships in one PR, in this order.
 1. Cost guard, after #288. Its PR also holds Burst limit. Doc link, then Doc link proof, then Doc link fallback. Cost guard and the Doc link chain have no order between them.
 2. Model calls, after Cost guard and #290.
 3. Hint, Check, Explain, Word suggestion, New sentences and Level suggestion. These six have no order between them.
-4. Measurements, after the six callables and #291. #255 is the Measurements issue.
+4. Measurements, after the six callables and #291. #255 is the Measurements issue. `/create-issues 7` edits its body to the scope of Measurements.
 5. Golden tests, after Measurements and #293.
 6. Exit checks, after Golden tests, Doc link proof and Doc link fallback.
 
+- Doc link also follows #225, because its button sits in Profile.
 - Hint and Check also follow #229, because their buttons sit in training. Level suggestion also follows #225, because its button sits in Profile.
 - Each of the six ships its row of Task classes with its schema.
 - The PR that adds a button also applies the app lines of Burst limit and Model calls to it. The Check PR takes `translate` cards into the session mix and out of it.
@@ -82,6 +83,7 @@ A call runs these steps:
 
 - The client sends the card or entry fields it shows and the profile fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model). The callable reads no lesson or profile document, except Level suggestion.
 - A learner who sends other text reaches only their own answers, within their limits and the schema.
+- The six model callables are not producers of [Producers and devices](platform.md#producers-and-devices). A write after an account deletion is removed by the second pass, as a queued client write is.
 - The app hides model buttons offline and says why, per [Offline](../architecture.md#offline).
 - After `resource-exhausted` without a retry time, the app turns model features off for the session. `translate` cards then leave the session mix.
 - The PR of this section sets the timeout and `maxInstances` of the callables and adds them to [parameters.md](../parameters.md).
@@ -202,6 +204,7 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 - The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
+- The "Link Doc" button sits in the Data section of Profile. Stage 8 adds the sync status there.
 - Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
 
 ## Doc link proof

@@ -170,3 +170,10 @@ The repository holds synthetic fixtures only.
 - https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data (API inputs and outputs deleted within 30 days)
 - https://cloud.google.com/logging/quotas (bucket retention defaults and limits)
 - https://firebase.google.com/docs/functions/auth-events (`onUserDeleted`, at-least-once delivery, bulk deletes fire no event)
+
+## Amendments
+
+- 2026-11-25: The interactive features of the [Claude integration stage](../roadmap.md#stage-7-claude-integration) send more text to the model than [Text sent to the model](#text-sent-to-the-model) names.
+  - They send the card fields the learner sees, the learner's answers and own words.
+  - The level suggestion sends stored lessons with their homework.
+  - Prompts still never carry the email or the uid.
