@@ -94,6 +94,13 @@ describe('structuredSchemaIssues', () => {
     for (const keyword of REJECTED) expect(issues.some((issue) => issue.endsWith(`rejected keyword ${keyword}`))).toBe(true);
     expect(issues).toContain('#/properties/two: minItems 2');
     expect(issues).toContain('#/properties/loose: additionalProperties is not false');
+    expect(issues).toContain('#/properties/choice/oneOf/0/properties/list: minItems 3');
+  });
+
+  test('walks anyOf branches', () => {
+    expect(structuredSchemaIssues({ anyOf: [{ type: 'string', maxLength: 3 }, { type: 'null' }] })).toEqual([
+      '#/anyOf/0: rejected keyword maxLength',
+    ]);
   });
 
   test('accepts minItems 1', () => {
