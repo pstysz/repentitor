@@ -484,7 +484,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 64 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 64 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise.
 
 ### Roundel
 
@@ -590,11 +590,11 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 - **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
 - **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile dot for new report answers is stage 15.
-- **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill.
+- **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs, as the long prompt fade. On a phone only 2 of the 4 lesson tabs fit.
 
 ### List rows and lesson card
 
-List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button.
+List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. An expandable task row has no chevron. The expanded row fills with `surface`. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button.
 
 ### Charts
 

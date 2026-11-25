@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { createVar, style } from '@vanilla-extract/css';
 import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
@@ -15,10 +15,17 @@ export const shell = style({
 
 export const main = style({ flex: 1, minWidth: 0 });
 
+export const bandPlate = createVar();
+export const bandOn = createVar();
+
 export const band = style({
+  vars: { [bandPlate]: vars.color['line-items-plate'], [bandOn]: vars.color['line-items-on'] },
   height: vars.layout['band-h'],
-  background: vars.color['line-items-plate'],
-  color: vars.color['line-items-on'],
+  background: bandPlate,
+  color: bandOn,
+  selectors: {
+    '&[data-line="grammar"]': { vars: { [bandPlate]: vars.color['line-grammar-plate'], [bandOn]: vars.color['line-grammar-on'] } },
+  },
 });
 
 const columnBox = {
@@ -69,9 +76,9 @@ export const back = style({
   fontFamily: vars.type.label.fontFamily,
   fontSize: vars.type.label.fontSize,
   fontWeight: vars.type.label.fontWeight,
-  ':hover': { background: `color-mix(in srgb, ${vars.color['line-items-on']} ${hoverTint}, transparent)` },
+  ':hover': { background: `color-mix(in srgb, ${bandOn} ${hoverTint}, transparent)` },
   ':active': { transform: `translateY(${pressShift})` },
-  ':focus-visible': { outline: `${focusRing} solid ${vars.color['line-items-on']}`, outlineOffset: focusOffset },
+  ':focus-visible': { outline: `${focusRing} solid ${bandOn}`, outlineOffset: focusOffset },
 });
 
 export const column = style({

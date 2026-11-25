@@ -3,11 +3,14 @@ import { Redirect, Route, Router, Switch } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import * as frame from './frame/frame.css.ts';
 import { useT } from './i18n/LanguageProvider.tsx';
+import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
+import { Lesson } from './views/Lesson.tsx';
+import { Library } from './views/Library.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { Profile } from './views/Profile.tsx';
-import { TrainingEmpty } from './views/TrainingEmpty.tsx';
+import { Training } from './views/Training.tsx';
 
 // The default wouter parser matches case-insensitively. Routes here are case-sensitive.
 function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
@@ -33,46 +36,46 @@ export function AppRoutes(): JSX.Element {
   const t = useT();
   return (
     <Router hook={useHashLocation} parser={parseRoute}>
-      <div className={frame.shell}>
-        <Nav />
-        <main className={frame.main}>
-          <Switch>
-            <Route path="/training">
-              <TrainingEmpty />
-            </Route>
-            <Route path="/review">
-              <Placeholder title={t('view.review.title')} />
-            </Route>
-            <Route path="/library">
-              <Placeholder title={t('view.library.title')} />
-            </Route>
-            <Route path="/library/words">
-              <ComingLater title={t('view.words.title')} back="/library" />
-            </Route>
-            <Route path="/library/tricky">
-              <ComingLater title={t('view.tricky.title')} back="/library" />
-            </Route>
-            <Route path="/lesson/:id">
-              <Placeholder title={t('view.lesson.title')} back="/library" />
-            </Route>
-            <Route path="/profile">
-              <Profile />
-            </Route>
-            <Route path="/progress">
-              <ComingLater title={t('view.progress.title')} />
-            </Route>
-            <Route path="/export">
-              <ComingLater title={t('view.export.title')} back="/profile" />
-            </Route>
-            <Route path="/sync">
-              <ComingLater title={t('view.sync.title')} back="/profile" />
-            </Route>
-            <Route>
-              <Redirect to="/training" replace />
-            </Route>
-          </Switch>
-        </main>
-      </div>
+      <LastLessonProvider>
+        <div className={frame.shell}>
+          <Nav />
+          <main className={frame.main}>
+            <Switch>
+              <Route path="/training">
+                <Training />
+              </Route>
+              <Route path="/review">
+                <Placeholder title={t('view.review.title')} />
+              </Route>
+              <Route path="/library">
+                <Library />
+              </Route>
+              <Route path="/library/words">
+                <ComingLater title={t('view.words.title')} back="/library" />
+              </Route>
+              <Route path="/library/tricky">
+                <ComingLater title={t('view.tricky.title')} back="/library" />
+              </Route>
+              <Route path="/lesson/:id">{(params) => <Lesson key={params.id} id={params.id} />}</Route>
+              <Route path="/profile">
+                <Profile />
+              </Route>
+              <Route path="/progress">
+                <ComingLater title={t('view.progress.title')} />
+              </Route>
+              <Route path="/export">
+                <ComingLater title={t('view.export.title')} back="/profile" />
+              </Route>
+              <Route path="/sync">
+                <ComingLater title={t('view.sync.title')} back="/profile" />
+              </Route>
+              <Route>
+                <Redirect to="/training" replace />
+              </Route>
+            </Switch>
+          </main>
+        </div>
+      </LastLessonProvider>
     </Router>
   );
 }

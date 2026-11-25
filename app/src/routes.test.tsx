@@ -26,6 +26,7 @@ test('a lesson route opens the lesson view', () => {
   openAt('#/lesson/12');
   expect(screen.getByRole('heading', { name: 'Lesson' })).toBeDefined();
   expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/library');
+  expect(screen.getByText('Loading…')).toBeDefined();
 });
 
 test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/sync'])(
