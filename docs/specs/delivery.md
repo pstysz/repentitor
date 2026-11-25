@@ -3,7 +3,7 @@
 Status: Approved. It holds the mechanisms of stage "Delivery" in [roadmap.md](../roadmap.md#stage-5-delivery).
 
 [Repository and delivery](../architecture.md#repository-and-delivery) holds the decisions: Workload Identity Federation, release-please with a GitHub App token, the [Environments](../architecture.md#environments) and the [Deploy order](../architecture.md#deploy-order).
-[ADR 0011](../adr/0011-privacy-and-data-rights.md#data-locations-and-processors) holds the EU log location, and [ADR 0013](../adr/0013-platform-firebase-on-blaze.md) the platform.
+[ADR 0016](../adr/0016-required-log-bucket-location.md#decision) holds the log location, and [ADR 0013](../adr/0013-platform-firebase-on-blaze.md) the platform.
 This file holds the mechanisms behind them.
 Current values are in [parameters.md](../parameters.md).
 
