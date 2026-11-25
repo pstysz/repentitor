@@ -1,5 +1,11 @@
 import { deleteApp, getApps } from 'firebase/app';
-import { connectFirestoreEmulator, initializeFirestore } from 'firebase/firestore';
+import {
+  CACHE_SIZE_UNLIMITED,
+  connectFirestoreEmulator,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import { afterEach, expect, test, vi } from 'vitest';
 import { boot, isEmulatorBuild } from './boot.ts';
 import { BootError, parseFirebaseConfig } from './firebase-config.ts';
@@ -10,6 +16,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
     ...original,
     connectFirestoreEmulator: vi.fn(),
     initializeFirestore: vi.fn(original.initializeFirestore),
+    persistentLocalCache: vi.fn(original.persistentLocalCache),
   };
 });
 
@@ -68,6 +75,14 @@ test('both builds turn on the persistent cache with the multi-tab manager', asyn
   await deleteApp(emulatorApp);
   const productionApp = boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig) });
   expect(initializeFirestore).toHaveBeenLastCalledWith(productionApp, persistent);
+});
+
+test('the persistent cache is unlimited and uses the multi-tab manager', () => {
+  boot({ VITE_EMULATORS: '1' });
+  expect(persistentLocalCache).toHaveBeenLastCalledWith({
+    cacheSizeBytes: CACHE_SIZE_UNLIMITED,
+    tabManager: expect.objectContaining({ kind: persistentMultipleTabManager().kind }),
+  });
 });
 
 test('a build without VITE_EMULATORS is not an emulator build', () => {

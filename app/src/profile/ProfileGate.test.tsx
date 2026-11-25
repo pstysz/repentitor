@@ -5,7 +5,8 @@ import { App } from '../App.tsx';
 import { AuthGate } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { signedIn } from '../test-auth.ts';
-import { fakeProfile, presentProfile } from '../test-profile.ts';
+import { fakeLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
 import { ProfileGate, useProfile } from './ProfileGate.tsx';
 
 afterEach(() => {
@@ -19,31 +20,31 @@ function ProfileProbe(): JSX.Element {
 }
 
 test('loading shows the status without navigation', () => {
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'loading' })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'loading' })} />);
   expect(screen.getByRole('status').textContent).toBe('Loading…');
   expect(screen.queryByRole('navigation')).toBeNull();
 });
 
 test('an absent profile shows the onboarding without navigation', () => {
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'absent' })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'absent' })} />);
   expect(screen.getByRole('heading', { name: 'Set up your profile' })).toBeDefined();
   expect(screen.queryByRole('navigation')).toBeNull();
 });
 
 test('a present profile shows the navigation', () => {
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'present', data: presentProfile })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
   expect(screen.getByRole('navigation')).toBeDefined();
 });
 
 test('an error shows the load error with a reload', () => {
-  render(<App auth={signedIn} profile={fakeProfile({ status: 'error' })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'error' })} />);
   expect(screen.getByRole('alert').textContent).toContain('Your profile could not be loaded.');
   expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
   expect(screen.queryByRole('navigation')).toBeNull();
 });
 
 test('the gate watches the signed-in learner', () => {
-  const profile = fakeProfile({ status: 'present', data: presentProfile });
+  const profile = fakeProfile({ status: 'present', data: presentData });
   render(
     <AuthGate auth={signedIn}>
       <ProfileGate profile={profile}>
@@ -59,7 +60,11 @@ test('the account language reaches the html lang', () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   render(
     <LanguageProvider>
-      <App auth={signedIn} profile={fakeProfile({ status: 'present', data: { ...presentProfile, uiLanguage: 'pl' } })} />
+      <App
+        learner={fakeLearner({ status: 'loading' })}
+        auth={signedIn}
+        profile={fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'pl' } })}
+      />
     </LanguageProvider>,
   );
   expect(document.documentElement.lang).toBe('pl');
@@ -67,10 +72,10 @@ test('the account language reaches the html lang', () => {
 
 test('the account language is cleared on unmount', () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
-  const profile = fakeProfile({ status: 'present', data: { ...presentProfile, uiLanguage: 'pl' } });
+  const profile = fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'pl' } });
   const { rerender } = render(
     <LanguageProvider>
-      <App auth={signedIn} profile={profile} />
+      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} />
     </LanguageProvider>,
   );
   rerender(<LanguageProvider />);

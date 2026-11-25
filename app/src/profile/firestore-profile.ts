@@ -13,10 +13,12 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
   if (account === undefined || learner === undefined) return { status: 'loading' };
   if (!learner.exists) return { status: learner.fromCache ? 'loading' : 'absent' };
   const { displayName, nativeLanguage, level, interests } = learner.data as Learner;
-  const uiLanguage: unknown = account.exists ? account.data?.uiLanguage : undefined;
+  const timezone: unknown = account.exists ? account.data?.timezone : undefined;
+  if (typeof timezone !== 'string') return { status: account.fromCache ? 'loading' : 'error' };
+  const uiLanguage: unknown = account.data?.uiLanguage;
   return {
     status: 'present',
-    data: { displayName, nativeLanguage, level, interests, ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}) },
+    data: { displayName, nativeLanguage, level, interests, timezone, ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}) },
   };
 }
 

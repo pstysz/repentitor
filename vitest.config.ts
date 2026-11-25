@@ -32,6 +32,7 @@ export default defineConfig({
         test: {
           name: 'app',
           include: ['app/**/*.test.{ts,tsx}'],
+          exclude: [...configDefaults.exclude, '**/*.emulator.test.*'],
         },
       },
       {
@@ -52,7 +53,7 @@ export default defineConfig({
             {
               test: {
                 name: 'emulator',
-                include: ['test/rules/**/*.test.ts', 'tools/**/*.emulator.test.ts'],
+                include: ['test/rules/**/*.test.ts', 'tools/**/*.emulator.test.ts', 'app/**/*.emulator.test.ts'],
                 fileParallelism: false,
               },
             },

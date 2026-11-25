@@ -55,15 +55,23 @@ test('an absent learner from the server is absent', () => {
   expect(profileState(server(), server())).toEqual({ status: 'absent' });
 });
 
-test('a cached learner is present with the account language', () => {
-  expect(profileState(cache({ uiLanguage: 'pl' }), cache(learnerData))).toEqual({
+test('a cached learner is present with the account language and timezone', () => {
+  expect(profileState(cache({ uiLanguage: 'pl', timezone: BERLIN }), cache(learnerData))).toEqual({
     status: 'present',
-    data: { ...fields, uiLanguage: 'pl' },
+    data: { ...fields, timezone: BERLIN, uiLanguage: 'pl' },
   });
 });
 
-test('a learner without an account document has no uiLanguage', () => {
-  expect(profileState(server(), server(learnerData))).toEqual({ status: 'present', data: fields });
+test('an account without a language has no uiLanguage', () => {
+  expect(profileState(server({ timezone: BERLIN }), server(learnerData))).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN } });
+});
+
+test('a learner without an account document from the cache is loading', () => {
+  expect(profileState(cache(), cache(learnerData))).toEqual({ status: 'loading' });
+});
+
+test('a learner without an account document from the server is an error', () => {
+  expect(profileState(server(), server(learnerData))).toEqual({ status: 'error' });
 });
 
 test('onboard writes both documents in one batch', async () => {
@@ -132,9 +140,9 @@ test('watch emits the combined state once both snapshots arrived', () => {
   const states: ProfileState[] = [];
   firestoreProfilePort(app).watch('learner-1', (state) => states.push(state));
   const [accountCall, learnerCall] = vi.mocked(onSnapshot).mock.calls as unknown as [unknown, unknown, (snap: unknown) => void][];
-  accountCall?.[2](snapshot({ uiLanguage: 'pl' }));
+  accountCall?.[2](snapshot({ uiLanguage: 'pl', timezone: BERLIN }));
   learnerCall?.[2](snapshot(learnerData));
-  expect(states.at(-1)).toEqual({ status: 'present', data: { ...fields, uiLanguage: 'pl' } });
+  expect(states.at(-1)).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN, uiLanguage: 'pl' } });
 });
 
 test('watch shows absent only after the server confirms both documents are missing', () => {

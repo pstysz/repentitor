@@ -5,7 +5,7 @@ export type Level = Learner['level'];
 
 export type ProfileFields = { displayName: string; nativeLanguage: string; level: Level; interests: string[] };
 
-export type ProfileData = ProfileFields & { uiLanguage?: string };
+export type ProfileData = ProfileFields & { timezone: string; uiLanguage?: string };
 
 export type ProfileState = { status: 'loading' } | { status: 'absent' } | { status: 'present'; data: ProfileData } | { status: 'error' };
 
