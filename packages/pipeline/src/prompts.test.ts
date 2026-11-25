@@ -1,0 +1,43 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+import { loadPrompt } from './request.ts';
+
+const LESSON_VERSIONS = [{ version: 3, sha256: 'c4ed26bc53d224ab45e878059c1018bd337c1e20e53a90da037d1adb322addd5' }];
+
+const prompt = loadPrompt(readFileSync(new URL('../prompts/lesson.md', import.meta.url), 'utf8'));
+const last = LESSON_VERSIONS.at(-1);
+if (last === undefined) throw new Error('the lesson version list is empty');
+
+describe('lesson prompt', () => {
+  test('the version list strictly increases', () => {
+    LESSON_VERSIONS.slice(1).forEach((entry, index) => {
+      expect(entry.version).toBeGreaterThan(LESSON_VERSIONS[index]?.version ?? Number.POSITIVE_INFINITY);
+    });
+  });
+
+  test('the prompt file holds the last listed version', () => {
+    expect(prompt.version).toBe(last.version);
+  });
+
+  test('the prompt text matches the hash of its version', () => {
+    expect(createHash('sha256').update(prompt.body).digest('hex')).toBe(last.sha256);
+  });
+
+  test('the prompt keeps the prompt rules of ADR 0005', () => {
+    expect(prompt.body).toContain('Give extra weight to phrases in CAPITALS and to phrases with a written explanation.');
+    expect(prompt.body).toContain('Infer what the lesson practised and add exercises for it.');
+    expect(prompt.body).toContain('A homework yields new exercises in the style of the homework or on the same language problem.');
+    expect(prompt.body).toContain("The learner's interests from the profile set the topics of generated sentences.");
+  });
+
+  test('the prompt keeps the rule of people named in the notes of ADR 0011', () => {
+    expect(prompt.body).toContain('Leave out private stories, gossip and offensive content. Keep only the language points.');
+  });
+
+  test('the prompt names the native field and no fixed language', () => {
+    expect(prompt.body).toContain('native');
+    expect(prompt.body).not.toContain('Polish');
+    expect(prompt.body).not.toContain('"pl"');
+  });
+});
