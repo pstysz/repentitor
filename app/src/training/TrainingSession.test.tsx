@@ -7,7 +7,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
-import type { LearnerData, LearnerPort } from '../learner/port.ts';
+import type { LearnerData, LearnerPort, WriteOp } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -311,4 +311,86 @@ test('Hint is gone after the verdict', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
   await user.type(field(), 'have lived{Enter}');
   expect(screen.queryByRole('button', { name: /Hint|Next letter|No more hints/ })).toBeNull();
+});
+
+const sitDown: Item = { ...getUp, id: 'v2', native: 'siadać', en: 'sit down', accept: ['sit down'], context: 'Please SIT DOWN.', note: '' };
+const twoVocabLesson = lessonOf('L01', 1, { items: [getUp, sitDown] });
+
+const skipDialog = (): HTMLElement | null => screen.queryByRole('dialog', { name: 'Skip this card?' });
+
+const isSkipRecord = (op: WriteOp): boolean =>
+  op.fields.some(({ path, value }) => path[0] === 'r' && value.kind === 'value' && (value.value as { o?: string }).o === 'skip');
+
+test('Skip opens the dialog with Cancel focused', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  expect(skipDialog()).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  const dialog = screen.getByRole('dialog', { name: 'Skip this card?' });
+  expect(dialog.textContent).toContain('It leaves this session. Its schedule does not change.');
+  expect(screen.getByRole('button', { name: 'Skip in this session' })).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+});
+
+test('Skip in this session moves on with no mark and no state write', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: twoVocabLesson }) });
+  const user = await startSession(port);
+  const first = screen.queryByText('wstawać') === null ? 'siadać' : 'wstawać';
+  const second = first === 'wstawać' ? 'siadać' : 'wstawać';
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText(second)).toBeDefined();
+  expect(screen.queryByText(first)).toBeNull();
+  expect(screen.getByText('2 of 2')).toBeDefined();
+  expect(field().value).toBe('');
+  expect(document.activeElement).toBe(field());
+  expect(screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'))).toEqual([null, null]);
+  const ops = vi.mocked(port.write).mock.calls.flatMap(([each]) => each);
+  expect(ops.some((op) => op.path === progressPath('learner-1', 'L01'))).toBe(false);
+  expect(ops.some(isSkipRecord)).toBe(true);
+});
+
+test('skipping the last card ends the session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const before = summaries(port);
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('Escape closes the dialog and keeps the card', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.keyboard('{Escape}');
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+test('Cancel closes the dialog and keeps the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText('wstawać')).toBeDefined();
+});
+
+test('a choice card has Skip and no Hint', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(skipDialog()).not.toBeNull();
+});
+
+test('Skip is gone after the verdict', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  expect(screen.getByRole('button', { name: 'Skip' })).toBeDefined();
+  await user.type(field(), 'get up{Enter}');
+  expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
 });

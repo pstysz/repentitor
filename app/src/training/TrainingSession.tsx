@@ -2,7 +2,7 @@ import { outcomeOf } from '@repentitor/core/answer/check';
 import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
-import { answerRun, currentCard, startRun } from '@repentitor/core/session/run';
+import { answerRun, currentCard, skipRun, startRun } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import { Fragment, type JSX, type KeyboardEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
@@ -12,6 +12,7 @@ import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { HintButton, HintRows } from './HintRows.tsx';
 import { SessionLine } from './SessionLine.tsx';
+import { SkipDialog } from './SkipDialog.tsx';
 import * as styles from './session.css.ts';
 import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
 
@@ -87,6 +88,7 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
+  const [skipping, setSkipping] = useState(false);
   const shownAt = useRef(0);
   const ended = useRef(false);
   const latestTrainer = useRef(trainer);
@@ -112,22 +114,22 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
     };
   }, [finish, setActive]);
 
+  const card = answered?.card ?? (currentCard(run) as SessionCard);
+
   useEffect(() => {
     if (answered !== null) {
       nextRef.current?.focus();
       return;
     }
     shownAt.current = Date.now();
-    fieldRef.current?.focus();
-  }, [answered]);
+    if (card.options === null) fieldRef.current?.focus();
+  }, [answered, card]);
 
   const end = (): void => {
     finish();
     setActive(false);
     onExit();
   };
-
-  const card = answered?.card ?? (currentCard(run) as SessionCard);
   const steps = useMemo(() => hintLadder(card.type, card.answer, card.key, card.type === 'fix' ? card.prompt : ''), [card]);
 
   const answer = (given: string): void => {
@@ -157,6 +159,19 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
       return;
     }
     setAnswered(null);
+    setInput('');
+    setShown(0);
+  };
+
+  const skip = (): void => {
+    trainer?.skip(card, Date.now() - shownAt.current);
+    setSkipping(false);
+    const after = skipRun(run);
+    if (currentCard(after) === null) {
+      end();
+      return;
+    }
+    setRun(after);
     setInput('');
     setShown(0);
   };
@@ -198,20 +213,26 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
       {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
       <div className={styles.actions} data-line={line}>
         {answered === null ? (
-          card.options === null && (
-            <>
-              <HintButton key="hint" shown={shown} total={steps.length} onTap={() => setShown(shown + 1)} />
-              <button key="check" type="button" className={styles.action} onClick={check}>
-                {t('session.check')}
-              </button>
-            </>
-          )
+          <>
+            <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
+              {t('session.skip')}
+            </button>
+            {card.options === null && (
+              <>
+                <HintButton key="hint" shown={shown} total={steps.length} onTap={() => setShown(shown + 1)} />
+                <button key="check" type="button" className={styles.action} onClick={check}>
+                  {t('session.check')}
+                </button>
+              </>
+            )}
+          </>
         ) : (
           <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
             {t('session.next')}
           </button>
         )}
       </div>
+      <SkipDialog open={skipping} onSkip={skip} onCancel={() => setSkipping(false)} />
     </ViewFrame>
   );
 }

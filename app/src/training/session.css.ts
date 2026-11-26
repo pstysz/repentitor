@@ -1,7 +1,7 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 import { bandOn } from '../frame/frame.css.ts';
 import { primary, secondary } from '../theme/button.css.ts';
-import { controlBorder, focusOffset, focusRing, hoverTint, ruleMeasure } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, hoverTint, pressShift, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
 
@@ -14,6 +14,11 @@ const promptLinesWide = 3;
 const bleed = '100vmax';
 const slotWidth = '1.1em';
 const slotUnderline = '3px';
+const dialogWidth = '440px';
+const shadowFar = '16%';
+const shadowNear = '10%';
+const scrimLight = '55%';
+const scrimDark = '62%';
 
 const lineColor = createVar();
 const buttonFill = createVar();
@@ -161,6 +166,89 @@ export const action = style([
     selectors: { '&:hover:not(:disabled)': { background: buttonHover } },
   },
 ]);
+
+export const plain = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: vars.layout.tap,
+  margin: 0,
+  paddingInline: vars.space['space-4'],
+  background: 'transparent',
+  border: 'none',
+  borderRadius: vars.radius.sm,
+  color: vars.color['ink-2'],
+  cursor: 'pointer',
+  fontFamily: vars.type.button.fontFamily,
+  fontSize: vars.type.button.fontSize,
+  fontWeight: vars.type.button.fontWeight,
+  lineHeight: vars.type.button.lineHeight,
+  letterSpacing: vars.type.button.letterSpacing,
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+  selectors: {
+    '&:hover:not(:disabled)': { background: vars.color['surface-2'] },
+    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+  },
+});
+
+const shadowTint = createVar();
+const scrimAlpha = createVar();
+
+const floating = {
+  vars: { [shadowTint]: vars.color.ink, [scrimAlpha]: scrimLight },
+  '@media': {
+    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: 'black', [scrimAlpha]: scrimDark } },
+  },
+} as const;
+
+export const scrim = style({
+  ...floating,
+  position: 'fixed',
+  inset: 0,
+  background: `color-mix(in srgb, ${shadowTint} ${scrimAlpha}, transparent)`,
+});
+
+export const dialogViewport = style({
+  position: 'fixed',
+  inset: 0,
+  display: 'grid',
+  placeItems: 'center',
+  padding: vars.space['space-4'],
+});
+
+export const dialog = style({
+  ...floating,
+  boxSizing: 'border-box',
+  display: 'grid',
+  gap: vars.space['space-3'],
+  width: '100%',
+  maxWidth: dialogWidth,
+  padding: vars.space['space-6'],
+  background: vars.color.raised,
+  borderRadius: vars.radius.md,
+  boxShadow: `0 16px 40px color-mix(in srgb, ${shadowTint} ${shadowFar}, transparent), 0 2px 6px color-mix(in srgb, ${shadowTint} ${shadowNear}, transparent)`,
+  color: vars.color.ink,
+});
+
+export const dialogTitle = style({
+  margin: 0,
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+});
+
+export const dialogPrimary = style([primary, { width: '100%' }]);
+
+export const dialogNote = style({
+  margin: 0,
+  color: vars.color['ink-2'],
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
 
 const wipe = keyframes({ from: { clipPath: `inset(0 calc(100% + ${bleed}) 0 -${bleed})` }, to: { clipPath: `inset(0 -${bleed})` } });
 

@@ -85,6 +85,7 @@
   "session.end": "End",
   "session.answer": "Your answer",
   "session.check": "Check",
+  "session.skip": "Skip",
   "session.next": "Next",
   "session.correctAnswer": "Correct answer",
   "session.verdict.correct": "Correct",
@@ -97,5 +98,9 @@
   "session.hint.next": "Next letter",
   "session.hint.none": "No more hints",
   "session.hint.letters": "Letters",
-  "session.hint.used": "Letter hints are used up."
+  "session.hint.used": "Letter hints are used up.",
+  "session.skipDialog.title": "Skip this card?",
+  "session.skipDialog.session": "Skip in this session",
+  "session.skipDialog.sessionNote": "It leaves this session. Its schedule does not change.",
+  "session.skipDialog.cancel": "Cancel"
 }

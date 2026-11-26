@@ -85,6 +85,7 @@
   "session.end": "Zakończ",
   "session.answer": "Twoja odpowiedź",
   "session.check": "Sprawdź",
+  "session.skip": "Pomiń",
   "session.next": "Dalej",
   "session.correctAnswer": "Poprawna odpowiedź",
   "session.verdict.correct": "Dobrze",
@@ -97,5 +98,9 @@
   "session.hint.next": "Kolejna litera",
   "session.hint.none": "Brak podpowiedzi",
   "session.hint.letters": "Litery",
-  "session.hint.used": "Podpowiedzi liter się skończyły."
+  "session.hint.used": "Podpowiedzi liter się skończyły.",
+  "session.skipDialog.title": "Pominąć tę kartę?",
+  "session.skipDialog.session": "Pomiń w tej sesji",
+  "session.skipDialog.sessionNote": "Wypada z tej sesji. Jej harmonogram się nie zmienia.",
+  "session.skipDialog.cancel": "Anuluj"
 }
