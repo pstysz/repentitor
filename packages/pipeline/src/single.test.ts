@@ -86,6 +86,7 @@ const harness = (options: { refuseAt?: number; remaining?: number; onReserve?: (
     signals.push(requestOptions?.signal);
     return {
       finalMessage: finalMessages[index] ?? (async () => message()),
+      on: () => undefined,
       get currentMessage() {
         return currents[index];
       },

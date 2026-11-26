@@ -92,7 +92,7 @@ One run handles one source of one learner.
 - The call aborts at the model call timeout minus a 10 s settle margin, counted from just before the reserve call. Its reservation is settled before it goes stale.
 - The longest single call of the Pipeline spike took 134 s for 16,000 output tokens on Opus at effort `high`.
 - An API error or the abort gives the `api` outcome. The run goes on.
-- A failed call whose response had started settles its full reservation. The streamed output count arrives only at the end, and a call cut off by the client is still charged.
+- A failed call whose response had started settles its full reservation.
 - A failed call without any response settles 0.
 - A failed token count or a prompt above the priced limit gives the `api` outcome with no reservation.
 - A refused reservation stops the run. The lessons of the finished calls are written. The unsent sections stay changed.

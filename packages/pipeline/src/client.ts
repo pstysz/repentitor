@@ -46,11 +46,15 @@ export type CallOutcome = { ok: true; message: Anthropic.Message; usage: TokenUs
 
 export const streamCall = async (api: MessagesApi, call: ModelCall, signal: AbortSignal): Promise<CallOutcome> => {
   const stream = api.stream(buildParams(call), { signal });
+  let started: Anthropic.Usage | undefined;
+  stream.on('streamEvent', (event) => {
+    if (event.type === 'message_start') started = event.message.usage;
+  });
   try {
     const message = await stream.finalMessage();
     return { ok: true, message, usage: readUsage(message.usage) };
   } catch (error) {
-    const partial = stream.currentMessage?.usage;
+    const partial = stream.currentMessage?.usage ?? started;
     return { ok: false, error, usage: partial === undefined ? null : readUsage(partial) };
   }
 };

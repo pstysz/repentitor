@@ -31,9 +31,12 @@ const usage = (patch: Partial<Anthropic.Usage> = {}): Anthropic.Usage => ({
 
 const message = { id: 'msg_1', type: 'message', role: 'assistant', content: [], usage: usage() } as unknown as Anthropic.Message;
 
-const stub = (currentMessage?: Partial<Anthropic.Message>) => {
+const stub = (currentMessage?: Partial<Anthropic.Message>, events: unknown[] = []) => {
   const finalMessage = vi.fn(async () => message);
-  const stream = vi.fn(() => ({ finalMessage, currentMessage }));
+  const on = (_name: string, listener: (event: unknown) => void) => {
+    for (const event of events) listener(event);
+  };
+  const stream = vi.fn(() => ({ finalMessage, currentMessage, on }));
   const countTokens = vi.fn(async () => ({ input_tokens: 1234 }));
   return { api: { stream, countTokens } as unknown as MessagesApi, stream, finalMessage, countTokens };
 };
@@ -104,6 +107,18 @@ describe('streamCall', () => {
     finalMessage.mockRejectedValueOnce(error);
     const result = await streamCall(api, call(), new AbortController().signal);
     expect(result).toStrictEqual({ ok: false, error, usage: readUsage(usage({ output_tokens: 1 })) });
+  });
+
+  test('streamCall returns the start usage when the stream ends after message_start without message_stop', async () => {
+    const start = usage({ output_tokens: 1 });
+    const { api, finalMessage } = stub(undefined, [
+      { type: 'message_start', message: { usage: start } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    ]);
+    const error = new Error('stream ended');
+    finalMessage.mockRejectedValueOnce(error);
+    const result = await streamCall(api, call(), new AbortController().signal);
+    expect(result).toStrictEqual({ ok: false, error, usage: readUsage(start) });
   });
 
   test('streamCall returns no usage when the stream fails before message_start', async () => {
