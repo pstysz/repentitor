@@ -60,17 +60,18 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     const sourcePath = join(dir, 'source.json');
     const lessonsDir = join(dir, 'lessons');
     const lessonPath = (sectionId: string): string => join(lessonsDir, `${sectionId}.json`);
+    const pipelineSettings = readPipelineSettings();
     const result = await runSource({
       doc: readJson<GoogleDoc>(doc),
       state: existsSync(sourcePath) ? readJson<SourceState>(sourcePath) : { sections: {} },
-      settings: readPipelineSettings(),
+      settings: pipelineSettings,
       prompt: loadPrompt(readFileSync(new URL('../../packages/pipeline/prompts/lesson.md', import.meta.url), 'utf8')),
       profile: toProfile(learner),
       date: dayKey(now.getTime(), settings.timezone),
       runId: now.toISOString().replace(/[-:.]/g, ''),
       learner: basename(dir),
       previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
-      send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit)) ?? noRequestPath,
+      send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
     });
     if (!result.ok) {
       deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);

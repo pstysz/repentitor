@@ -8,6 +8,7 @@ export type ReserveCall = { learner: string; budget: Budget; entries: readonly G
 export type Reservation = { ok: true } | { ok: false; remaining: number };
 export type ActualCost = { id: string; actual: number };
 export type CostGuard = {
+  readonly callTimeoutMs: number;
   reserve(call: ReserveCall): Promise<Reservation>;
   settle(call: { learner: string; costs: readonly ActualCost[] }): Promise<void>;
 };

@@ -89,6 +89,11 @@ One run handles one source of one learner.
 
 - One streamed Messages call per section, one after another.
 - Each call is reserved and settled alone, as in [Cost guard port](#cost-guard-port).
+- The call aborts at the model call timeout minus a 10 s settle margin, counted from just before the reserve call. Its reservation is settled before it goes stale.
+- The longest single call of the Pipeline spike took 134 s for 16,000 output tokens on Opus at effort `high`.
+- An API error or the abort gives the `api` outcome. It settles the usage the stream reported before the failure, which holds the input and cache tokens only. The run goes on.
+- A failed token count or a prompt above the priced limit gives the `api` outcome with no reservation.
+- A refused reservation stops the run. The lessons of the finished calls are written. The unsent sections stay changed.
 
 ### Batch
 
@@ -118,7 +123,7 @@ One run handles one source of one learner.
 - A Batch reservation stays open until its batch is collected. It never counts as stale, so the daily release of stale reservations skips it.
 - An account deletion or an admin unlink deletes the source. It releases the reservation of the source's open or pending batch and records no cost.
 - A batch older than the [Message Batch result retention](../parameters.md#vendor-limits) is dropped with its reservation.
-- A single call follows the call timeout of the cost guard.
+- The port gives the [model call timeout](../parameters.md#project-limits). A single call settles before it, as in [Single calls](#single-calls).
 
 ## Response check
 

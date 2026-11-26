@@ -11,6 +11,7 @@ const rows = {
   effort: row('Lesson pipeline effort', '`high`'),
   maxTokens: row('Lesson pipeline `max_tokens`', '32,000 tokens. The largest measured output is 17,264 tokens.'),
   firstImportSize: row('First import size', 'the 20 most recent sections'),
+  callTimeout: row('Model call timeout', '5 minutes'),
 };
 
 const markdown = (settingRows: string[]): string =>
@@ -20,13 +21,14 @@ const all = Object.values(rows);
 
 const replacing = (original: string, replacement: string): string => markdown(all.map((r) => (r === original ? replacement : r)));
 
-test('parsePipelineSettings reads the five rows', () => {
+test('parsePipelineSettings reads the six rows', () => {
   expect(parsePipelineSettings(markdown(all))).toStrictEqual({
     allowlist: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     maxTokens: 32000,
     firstImportSize: 20,
+    callTimeoutMs: 300000,
   });
 });
 
@@ -59,6 +61,17 @@ test('parsePipelineSettings throws on an unreadable first import size', () => {
   expect(() => parsePipelineSettings(replacing(rows.firstImportSize, unreadable))).toThrow('cannot read the "First import size" row');
 });
 
+test('parsePipelineSettings throws on a missing call timeout row', () => {
+  expect(() => parsePipelineSettings(markdown(all.filter((r) => r !== rows.callTimeout)))).toThrow(
+    'docs/parameters.md has no "Model call timeout" row',
+  );
+});
+
+test('parsePipelineSettings throws on an unreadable call timeout', () => {
+  const unreadable = row('Model call timeout', 'soon');
+  expect(() => parsePipelineSettings(replacing(rows.callTimeout, unreadable))).toThrow('cannot read the "Model call timeout" row');
+});
+
 test('readPipelineSettings reads docs/parameters.md', () => {
   const settings = readPipelineSettings();
   expect(settings.allowlist).toContain(settings.model);
@@ -66,5 +79,6 @@ test('readPipelineSettings reads docs/parameters.md', () => {
   expect(settings.maxTokens).toBeGreaterThan(0);
   expect(Number.isInteger(settings.firstImportSize)).toBe(true);
   expect(settings.firstImportSize).toBeGreaterThan(0);
+  expect(settings.callTimeoutMs).toBeGreaterThan(0);
   for (const id of settings.allowlist) expect(Object.values(MODEL_IDS)).toContain(id);
 });

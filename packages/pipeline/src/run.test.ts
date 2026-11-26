@@ -148,6 +148,7 @@ const SETTINGS: PipelineSettings = {
   effort: 'medium',
   maxTokens: 32000,
   firstImportSize: 2,
+  callTimeoutMs: 300000,
 };
 
 const CHANGED_L02 = [...LINES.slice(0, 3), 'blueberry', ...LINES.slice(4)];

@@ -1,7 +1,8 @@
 import type { CostGuard } from '@repentitor/pipeline/guard';
 import { readLedger, reserve, settle, writeLedger } from '@repentitor/pipeline/ledger';
 
-export const fileGuard = (path: string, ceiling: number): CostGuard => ({
+export const fileGuard = (path: string, ceiling: number, callTimeoutMs: number): CostGuard => ({
+  callTimeoutMs,
   async reserve({ entries }) {
     const result = reserve(
       readLedger(path),
