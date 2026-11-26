@@ -25,7 +25,7 @@ Each section below that has repository files ships in one PR, in this order.
 3. Sign-in and registration, then Admin claim script.
 4. Onboarding and profile, then Production entry, then Seeded content.
 5. Lessons and search, then Training.
-6. Offline follow-ups, Telemetry counters, Client errors and performance, App Check. These four have no order between them.
+6. Offline follow-ups, Telemetry counters, Client errors and performance, App Check. Only Telemetry counters waits for #320 of Training. None of the four waits for #321 of Training. App Check is after Client errors and performance. These four have no other order between them.
 7. Storage inventory, after App Check and the Performance Monitoring opt-in.
 8. Playwright paths, then README, then Exit checks.
 
@@ -268,7 +268,7 @@ The Performance Monitoring opt-in follows [ADR 0010](../adr/0010-app-check-and-c
 - Turning it on imports `firebase/performance` dynamically and calls `initializePerformance()` once.
 - Turning it off sets `instrumentationEnabled` and `dataCollectionEnabled` to false at once. The SDK stops loading at the next start.
 - Until the [Storage inventory](#storage-inventory) PR, a build with the `VITE_TARGET=production` switch of [App Check](#app-check) hides the toggle and never imports `firebase/performance`.
-  The first of this PR and the App Check PR to merge sets the variable in the `production` job.
+  This PR sets the variable in the `production` job.
 
 ## App Check
 
