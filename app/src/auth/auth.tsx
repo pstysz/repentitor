@@ -8,6 +8,7 @@ export type AuthUser = { uid: string; name: string | null };
 export type AuthPort = {
   onChange(listener: (user: AuthUser | null) => void): () => void;
   signIn(): Promise<void>;
+  signOut(): Promise<void>;
 };
 
 const AuthUserContext = createContext<AuthUser | null>(null);

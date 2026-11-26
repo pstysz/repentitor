@@ -6,6 +6,7 @@ import { statsMonthSchema } from '@repentitor/core/store/stats';
 import { wordPageSchema } from '@repentitor/core/store/words';
 import {
   arrayUnion,
+  clearIndexedDbPersistence,
   collection,
   doc,
   FieldPath,
@@ -18,6 +19,8 @@ import {
   query,
   serverTimestamp,
   Timestamp,
+  terminate,
+  waitForPendingWrites,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -151,6 +154,11 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         } else batch.set(ref, nested(op.fields), { merge: op.mode === 'merge' });
       }
       return batch.commit();
+    },
+    pendingWrites: () => waitForPendingWrites(db),
+    async close() {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
     },
   };
 }

@@ -260,6 +260,8 @@ test('an expanded row survives a data update', async () => {
       return () => undefined;
     },
     write: () => Promise.resolve(),
+    pendingWrites: () => Promise.resolve(),
+    close: () => Promise.resolve(),
   };
   openAt('#/lesson/L01', learner);
   await user.click(rowButton(/She WORKS in an office/));

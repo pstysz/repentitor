@@ -451,4 +451,19 @@ describe('write', () => {
 
     await assertFails(port(client()).write(ops));
   });
+
+  it('pendingWrites resolves after the server acknowledges a write', async () => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:first', 1));
+
+    await expect(port(db).pendingWrites()).resolves.toBeUndefined();
+  });
+
+  it('close terminates the instance', async () => {
+    const learner = port((client() as unknown as { _delegate: Firestore })._delegate);
+
+    await learner.close().catch(() => undefined);
+
+    await expect(learner.write(answer(nothingKnown, 'L01:first', 1))).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
 });

@@ -50,7 +50,12 @@ test('children render while loading', () => {
 
 test('unmount stops the watch', () => {
   const stop = vi.fn();
-  const view = mount({ watch: vi.fn(() => stop), write: vi.fn(() => Promise.resolve()) });
+  const view = mount({
+    watch: vi.fn(() => stop),
+    write: vi.fn(() => Promise.resolve()),
+    pendingWrites: vi.fn(() => Promise.resolve()),
+    close: vi.fn(() => Promise.resolve()),
+  });
   view.unmount();
   expect(stop).toHaveBeenCalled();
 });

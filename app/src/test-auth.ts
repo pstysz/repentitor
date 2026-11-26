@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import type { AuthPort, AuthUser } from './auth/auth.tsx';
 
 function fakeAuth(user: AuthUser | null | undefined, signIn: () => Promise<void> = async () => undefined): AuthPort {
@@ -7,6 +8,7 @@ function fakeAuth(user: AuthUser | null | undefined, signIn: () => Promise<void>
       return () => undefined;
     },
     signIn,
+    signOut: vi.fn(async () => undefined),
   };
 }
 

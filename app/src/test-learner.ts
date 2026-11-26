@@ -8,6 +8,8 @@ export function fakeLearner(state: LearnerState): LearnerPort {
       return () => undefined;
     }),
     write: vi.fn(() => Promise.resolve()),
+    pendingWrites: vi.fn(() => Promise.resolve()),
+    close: vi.fn(() => Promise.resolve()),
   };
 }
 
