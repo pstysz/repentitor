@@ -2,7 +2,7 @@ import { flattenDoc, type GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { hashSection } from '@repentitor/core/lesson/hash';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
-import { type CheckCounts, countChecks, type Outcome, type ResponseContext } from './failure.ts';
+import { type CheckCounts, countChecks, type Outcome, type ResponseContext, timedOut } from './failure.ts';
 import type { Budget } from './guard.ts';
 import type { PipelineSettings } from './models.ts';
 import { type CodeFields, codeFields, type LearnerProfile, type LessonCall, lessonCall } from './request.ts';
@@ -159,7 +159,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
       continue;
     }
     report.failures.push({ sectionId, kind: outcome.kind });
-    if (outcome.kind === 'api') continue;
+    if (outcome.kind === 'api' && outcome.type !== timedOut.type) continue;
     const stored = sections[sectionId];
     const count = stored?.failures?.hash === hash ? stored.failures.count + 1 : 1;
     sections[sectionId] = { ...stored, failures: { hash, count } };

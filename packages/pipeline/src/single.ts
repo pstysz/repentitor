@@ -1,6 +1,6 @@
 import { APIError } from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, streamCall, type TokenUsage } from './client.ts';
-import { apiFailure, checkResponse, type Outcome } from './failure.ts';
+import { apiFailure, checkResponse, type Outcome, timedOut } from './failure.ts';
 import { type CostGuard, reserveThen } from './guard.ts';
 import type { RunRequest, SectionOutcome, SendPort } from './run.ts';
 
@@ -61,7 +61,7 @@ const settleOutcome = (
   ceiling: number,
 ): { outcome: SectionOutcome; actual: number } => {
   if (!result.ok) {
-    const outcome = aborted ? ({ kind: 'api', type: 'timeout' } as const) : failureOf(result.error);
+    const outcome = aborted ? timedOut : failureOf(result.error);
     return { outcome: { id, outcome }, actual: result.usage === null ? 0 : ceiling };
   }
   const { outcome, differed } = checkResponse({ message: result.message, usage: result.usage }, context);

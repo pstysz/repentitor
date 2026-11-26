@@ -80,4 +80,6 @@ export const countChecks = (checks: readonly { outcome: Outcome; differed?: read
   cleaned: checks.filter(({ outcome }) => outcome.kind === 'lesson' && outcome.cleaned).length,
 });
 
+export const timedOut = { kind: 'api', type: 'timeout' } as const satisfies Outcome;
+
 export const apiFailure = (error: { name: string; type: string | null }): Outcome => ({ kind: 'api', type: error.type ?? error.name });
