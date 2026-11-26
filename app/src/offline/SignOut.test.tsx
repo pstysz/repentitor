@@ -58,14 +58,14 @@ test('signs out at once when writes settle', async () => {
   await act(async () => fireEvent.click(signOutButton()));
   expect(learner.close).toHaveBeenCalledOnce();
   expect(auth.signOut).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
 test('opens the warning after 2 s with pending writes', async () => {
   pendWrites('3');
   mount();
   await clickAndWait();
-  const dialog = await screen.findByRole('dialog', { name: 'Answers not uploaded' });
+  const dialog = await screen.findByRole('alertdialog', { name: 'Answers not uploaded' });
   expect(dialog.textContent).toContain('3 answers are not uploaded yet. Signing out now deletes them.');
   await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay' })));
   expect(auth.signOut).not.toHaveBeenCalled();
@@ -75,9 +75,9 @@ test('Stay closes the dialog and signs nothing out', async () => {
   pendWrites('3');
   mount();
   await clickAndWait();
-  await screen.findByRole('dialog');
+  await screen.findByRole('alertdialog');
   fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
-  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(auth.signOut).not.toHaveBeenCalled();
   expect(learner.close).not.toHaveBeenCalled();
   expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
@@ -87,7 +87,7 @@ test('Sign out anyway signs out', async () => {
   pendWrites('3');
   mount();
   await clickAndWait();
-  await screen.findByRole('dialog');
+  await screen.findByRole('alertdialog');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign out anyway' })));
   expect(learner.close).toHaveBeenCalledOnce();
   expect(auth.signOut).toHaveBeenCalledOnce();
@@ -97,7 +97,7 @@ test('a zero count shows the generic text', async () => {
   pendWrites(null);
   mount();
   await clickAndWait();
-  const dialog = await screen.findByRole('dialog');
+  const dialog = await screen.findByRole('alertdialog');
   expect(dialog.textContent).toContain('Some changes are not uploaded yet. Signing out now deletes them.');
 });
 
@@ -119,9 +119,9 @@ test('Escape acts as Stay', async () => {
   pendWrites('3');
   mount();
   await clickAndWait();
-  await screen.findByRole('dialog');
-  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await screen.findByRole('alertdialog');
+  fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(auth.signOut).not.toHaveBeenCalled();
   expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
 });
@@ -135,9 +135,9 @@ test('a retry after a failed sign-out opens the warning', async () => {
     throw new Error('The client has already been terminated.');
   });
   await act(async () => fireEvent.click(signOutButton()));
-  expect(await screen.findByRole('dialog', { name: 'Answers not uploaded' })).toBeDefined();
+  expect(await screen.findByRole('alertdialog', { name: 'Answers not uploaded' })).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
-  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
 });
 

@@ -23,9 +23,9 @@ const dark = '(prefers-color-scheme: dark)';
 export const wrapper = style({
   display: 'flex',
   flexDirection: 'column',
-  alignItems: 'stretch',
-  gap: vars.space['space-3'],
-  marginTop: vars.space['space-7'],
+  alignItems: 'flex-start',
+  gap: vars.space['space-4'],
+  marginTop: vars.space['space-10'],
 });
 
 export const scrim = style({

@@ -1,7 +1,7 @@
 import { type JSX, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { Notice } from '../notices/Notice.tsx';
-import { plain } from '../theme/button.css.ts';
+import { secondary } from '../theme/button.css.ts';
 import { HOME_SCREEN_KEY, needsHomeScreenCard } from './home-screen.ts';
 import * as styles from './offline.css.ts';
 
@@ -43,7 +43,7 @@ export function HomeScreenCard(): JSX.Element | null {
           </>
         }
         actions={
-          <button type="button" className={plain} onClick={dismiss}>
+          <button type="button" className={secondary} onClick={dismiss}>
             {t('homeScreen.dismiss')}
           </button>
         }

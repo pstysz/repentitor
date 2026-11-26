@@ -25,9 +25,9 @@ export const scrimLightAlpha = '55%';
 export const scrimDarkAlpha = '62%';
 export const floatingFar = '0 16px 40px';
 export const floatingNear = '0 2px 6px';
-export const floatingFarAlphaLight = '28%';
-export const floatingNearAlphaLight = '18%';
-export const floatingFarAlphaDark = '60%';
+export const floatingFarAlphaLight = '18%';
+export const floatingNearAlphaLight = '12%';
+export const floatingFarAlphaDark = '50%';
 export const floatingNearAlphaDark = '40%';
 
 // DESIGN.md#buttons, the Google sign-in tile

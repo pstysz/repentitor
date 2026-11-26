@@ -10,7 +10,7 @@ export const note = style({
   fontSize: vars.type.small.fontSize,
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
-  color: vars.color['ink-2'],
+  color: vars.color.warn,
 });
 
 export const icon = style({

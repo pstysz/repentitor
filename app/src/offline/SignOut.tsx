@@ -1,4 +1,4 @@
-import { Dialog } from '@base-ui/react/dialog';
+import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { type JSX, useRef, useState } from 'react';
 import { useAuthPort } from '../auth/auth.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
@@ -57,15 +57,15 @@ export function SignOut(): JSX.Element {
         {busy && <span className={spinner} data-testid="spinner" aria-hidden="true" />}
         {t('signOut.button')}
       </button>
-      <Dialog.Root open={warning} onOpenChange={(next) => !next && cancel()}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className={styles.scrim} />
-          <Dialog.Viewport className={styles.viewport}>
-            <Dialog.Popup className={styles.dialog} initialFocus={stay}>
-              <Dialog.Title className={styles.title}>{t('signOut.dialog.title')}</Dialog.Title>
-              <Dialog.Description className={styles.text}>
+      <AlertDialog.Root open={warning} onOpenChange={(next) => !next && cancel()}>
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop className={styles.scrim} />
+          <AlertDialog.Viewport className={styles.viewport}>
+            <AlertDialog.Popup className={styles.dialog} initialFocus={stay}>
+              <AlertDialog.Title className={styles.title}>{t('signOut.dialog.title')}</AlertDialog.Title>
+              <AlertDialog.Description className={styles.text}>
                 {count > 0 ? t('signOut.dialog.text', { count }) : t('signOut.dialog.generic')}
-              </Dialog.Description>
+              </AlertDialog.Description>
               <div className={styles.actions}>
                 <button type="button" ref={stay} className={primary} onClick={cancel}>
                   {t('signOut.stay')}
@@ -74,10 +74,10 @@ export function SignOut(): JSX.Element {
                   {t('signOut.anyway')}
                 </button>
               </div>
-            </Dialog.Popup>
-          </Dialog.Viewport>
-        </Dialog.Portal>
-      </Dialog.Root>
+            </AlertDialog.Popup>
+          </AlertDialog.Viewport>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </div>
   );
 }
