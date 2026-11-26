@@ -3,7 +3,7 @@ import { hashSection } from '@repentitor/core/lesson/hash';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
-import type { Outcome } from './failure.ts';
+import { type Outcome, timedOut } from './failure.ts';
 import type { PipelineSettings } from './models.ts';
 import {
   HOLD_AFTER,
@@ -379,6 +379,23 @@ describe('runSource', () => {
     expect(state).toEqual(start);
     await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send }));
     expect(stub.calls).toHaveLength(HOLD_AFTER + 1);
+  });
+
+  test('three timeouts in a row hold the section', async () => {
+    const stub = stubSend(failWith(timedOut));
+    let state = await storedState();
+    const held: string[][] = [];
+    for (let run = 0; run < HOLD_AFTER; run += 1) {
+      const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+      expect(result.report.failures).toEqual([{ sectionId: 'L02', kind: 'api' }]);
+      state = result.state;
+      held.push(result.report.held);
+    }
+    expect(held).toEqual([[], [], ['L02']]);
+    expect(state.sections.L02?.failures?.count).toBe(HOLD_AFTER);
+    const fourth = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    expect(stub.calls).toHaveLength(HOLD_AFTER);
+    expect(fourth.report.sent).toEqual([]);
   });
 
   test('a changed section without a stored lesson throws', async () => {

@@ -56,7 +56,7 @@ One run handles one source of one learner.
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
 7. Check each response, as in [Response check](#response-check).
 8. A lesson that passes is written with the hash of the text it was built from. A failure is recorded with its class and the stored hash stays, so the next run tries the section again.
-9. A section that fails in 3 runs in a row is held. An API failure does not count toward the 3 runs. A held section is sent again only when its text changes. The run report lists held sections.
+9. A section that fails in 3 runs in a row is held. An API failure other than a timed-out single call does not count toward the 3 runs. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
 - The legacy import stores a state for every section, with or without a hash, so its source is never a first import. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
@@ -199,7 +199,7 @@ Unit tests prove the mechanisms of the stage:
 - A pending batch older than the lifetime is dropped with its reservation.
 - A later run skips a not imported section.
 - A section that fails in 3 runs in a row is held until its text changes.
-- 3 API failures in a row hold no section.
+- 3 API failures in a row hold no section, unless they are timeouts of a single call.
 - "Refresh" on a source with an open batch sends single calls only for sections outside it.
 - A sync batch of N sections counts N daily requests and no burst requests.
 - Single calls run one after another. Each reserves one entry and settles it.
