@@ -115,7 +115,8 @@ test('a correct answer shows the green verdict, the reveal and Next', async () =
   const verdict = screen.getByRole('region', { name: 'Correct' });
   expect(verdict.getAttribute('data-tone')).toBe('ok');
   expect(screen.getByText('Correct answer')).toBeDefined();
-  expect(verdict.textContent).toContain('I GET UP at seven.');
+  expect(verdict.textContent).toContain('get up');
+  expect(verdict.textContent).not.toContain('I GET UP at seven.');
   expect(verdict.textContent).toContain('A phrasal verb.');
   expect(screen.getByRole('button', { name: 'Next' })).toBeDefined();
   expect(field().readOnly).toBe(true);
@@ -423,6 +424,23 @@ test('the summary shows the passed and again counts and the red card list', asyn
   expect(screen.getByRole('button', { name: 'Redo wrong' })).toBeDefined();
   expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
   expect(nav()).toBeNull();
+});
+
+const mixedLesson = lessonOf('L01', 1, { items: [getUp], exercises: [works] });
+
+test('the summary sets the line of each red card on its row', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: mixedLesson }) }));
+  const wrong = new Set<string>();
+  for (let step = 0; step < 4; step += 1) {
+    const shown = screen.queryByText('wstawać') === null ? 'works' : 'get up';
+    await user.type(field(), `${wrong.has(shown) ? shown : 'stand'}{Enter}`);
+    wrong.add(shown);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  }
+  expect(row('Again').textContent).toBe('Again2');
+  const lineOf = (meta: RegExp): string | null => screen.getByText(meta).closest('li')?.getAttribute('data-line') ?? null;
+  expect(lineOf(/· Translate$/)).toBe('items');
+  expect(lineOf(/· Fill the gap$/)).toBe('grammar');
 });
 
 test('the summary has no skip row', async () => {

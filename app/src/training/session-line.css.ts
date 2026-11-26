@@ -67,6 +67,9 @@ export const station = style({
     },
     '&[data-state="done"]::before': { background: vars.color.ink },
     '&[data-state="current"]::before': { background: `linear-gradient(to right, ${vars.color.ink} 50%, ${soft} 50%)` },
+    '&[data-edge~="start"]::before': { clipPath: 'inset(0 0 0 50%)' },
+    // rtl turns the start fallback of the label's safe centring into the right edge
+    '&[data-edge="end"]': { direction: 'rtl' },
   },
 });
 
@@ -96,6 +99,7 @@ export const dot = style({
 
 export const position = style({
   gridRow: 1,
+  direction: 'ltr',
   whiteSpace: 'nowrap',
   color: vars.color.ink,
   fontFamily: vars.type.small.fontFamily,
@@ -103,6 +107,7 @@ export const position = style({
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
   fontFeatureSettings: '"tnum"',
+  selectors: { '[data-edge] > &': { justifySelf: 'safe center' } },
 });
 
 export const mark = style({

@@ -2,7 +2,7 @@ import { style } from '@vanilla-extract/css';
 import { secondary } from '../theme/button.css.ts';
 import { controlBorder, hairline, listRowMin } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
-import { actions } from './session.css.ts';
+import { actions, lined } from './session.css.ts';
 
 const swatchSize = '12px';
 
@@ -48,14 +48,17 @@ export const count = style({
   selectors: { '&[data-tone="bad"]': { color: vars.color.bad } },
 });
 
-export const card = style({
-  display: 'grid',
-  alignContent: 'center',
-  gap: vars.space['space-1'],
-  minHeight: listRowMin,
-  paddingBlock: vars.space['space-3'],
-  borderBottom: `${hairline} solid ${vars.color.rule}`,
-});
+export const card = style([
+  lined,
+  {
+    display: 'grid',
+    alignContent: 'center',
+    gap: vars.space['space-1'],
+    minHeight: listRowMin,
+    paddingBlock: vars.space['space-3'],
+    borderBottom: `${hairline} solid ${vars.color.rule}`,
+  },
+]);
 
 export const cardPrompt = style({
   margin: 0,

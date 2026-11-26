@@ -23,6 +23,17 @@ const redMarked = (run: Run): { card: SessionCard; station: number }[] => {
   return red;
 };
 
+function RedCard({ card, station }: { card: SessionCard; station: number }): JSX.Element {
+  const t = useT();
+  const { line } = useCardLesson(card);
+  return (
+    <li className={styles.card} data-line={line}>
+      <Prompt text={card.prompt} className={styles.cardPrompt} />
+      <p className={styles.cardMeta}>{t('session.summary.card', { n: station, type: t(`session.type.${card.type}`) })}</p>
+    </li>
+  );
+}
+
 export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
   const t = useT();
   const { line, lesson } = useCardLesson(run.queue[0] as SessionCard);
@@ -47,10 +58,7 @@ export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
           </li>
         ))}
         {red.map(({ card, station }) => (
-          <li key={card.key} className={styles.card}>
-            <Prompt text={card.prompt} className={styles.cardPrompt} />
-            <p className={styles.cardMeta}>{t('session.summary.card', { n: station, type: t(`session.type.${card.type}`) })}</p>
-          </li>
+          <RedCard key={card.key} card={card} station={station} />
         ))}
       </ul>
       <div className={styles.buttons} data-line={line}>

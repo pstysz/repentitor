@@ -48,6 +48,30 @@ test('SessionLine shows a short finished line at full size', () => {
   expect(screen.getByRole('list').hasAttribute('data-compact')).toBe(false);
 });
 
+const edges = (): (string | null)[] => screen.getAllByRole('listitem').map((station) => station.getAttribute('data-edge'));
+
+test('SessionLine marks the first and the last station of the session as line edges', () => {
+  render(<SessionLine marks={[]} total={4} at={0} line="items" />);
+  expect(edges()).toEqual(['start', null, null, 'end']);
+});
+
+test('SessionLine marks a single station as both edges', () => {
+  render(<SessionLine marks={[]} total={1} at={0} line="items" />);
+  expect(edges()).toEqual(['start end']);
+});
+
+test('SessionLine marks no edge on a window inside a long line', () => {
+  render(<SessionLine marks={[]} total={34} at={20} line="items" />);
+  expect(edges().every((edge) => edge === null)).toBe(true);
+});
+
+test('SessionLine marks the last station as the edge at the end of a long line', () => {
+  render(<SessionLine marks={[]} total={34} at={33} line="items" />);
+  const shown = edges();
+  expect(shown[0]).toBeNull();
+  expect(shown.at(-1)).toBe('end');
+});
+
 test('ViewFrame renders the band action', () => {
   render(<ViewFrame title="Missing word" action={<button type="button">End</button>} />);
   expect(within(screen.getByRole('banner')).getByRole('button', { name: 'End' })).toBeDefined();

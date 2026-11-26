@@ -17,8 +17,11 @@ const card = (over: Partial<SessionCard>): SessionCard => ({
   ...over,
 });
 
-test('revealOf returns the item text', () => {
-  expect(revealOf(card({ type: 'vocab', reveal: 'I get up early.' }))).toBe('I get up early.');
+test('revealOf returns the answer of a vocab card, not its context sentence', () => {
+  expect(revealOf(card({ type: 'vocab', reveal: 'I get up early.' }))).toBe('get up');
+});
+
+test('revealOf returns the item text of other types', () => {
   expect(revealOf(card({ type: 'fix', reveal: 'She WORKS here.' }))).toBe('She WORKS here.');
 });
 

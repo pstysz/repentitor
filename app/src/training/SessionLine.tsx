@@ -27,8 +27,9 @@ export function SessionLine({ marks, total, at, line }: Props): JSX.Element {
       {stations.map((index) => {
         const state = at === null || index < at ? 'done' : index === at ? 'current' : 'upcoming';
         const mark = marks[index] ?? undefined;
+        const edge = [index === 0 && 'start', index === total - 1 && 'end'].filter(Boolean).join(' ');
         return (
-          <li key={index} className={styles.station} data-state={state} data-mark={mark}>
+          <li key={index} className={styles.station} data-state={state} data-mark={mark} data-edge={edge || undefined}>
             {state === 'current' && <span className={styles.position}>{t('session.position', { at: index + 1, total })}</span>}
             <span className={styles.dot} />
             {mark && <span className={styles.mark} />}

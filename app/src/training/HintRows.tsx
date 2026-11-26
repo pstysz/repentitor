@@ -23,15 +23,11 @@ export function HintRows({ step, used }: { step: HintStep; used: boolean }): JSX
       <p className={styles.hintRow}>
         <span className={styles.hintLabel}>{t('session.hint.letters')}</span>
         <span role="img" aria-label={step.pattern} className={styles.slots}>
-          {slots.map(({ char, id }) =>
-            char === '_' ? (
-              <span key={id} className={styles.slotBlank} aria-hidden="true" />
-            ) : (
-              <span key={id} className={char === ' ' ? styles.slotSpace : styles.slotLetter} aria-hidden="true">
-                {char}
-              </span>
-            ),
-          )}
+          {slots.map(({ char, id }) => (
+            <span key={id} className={styles.slot} data-slot={char === '_' ? 'blank' : char === ' ' ? 'space' : 'letter'} aria-hidden="true">
+              {char === '_' || char === ' ' ? null : char}
+            </span>
+          ))}
         </span>
       </p>
       {used && <p className={styles.hintNote}>{t('session.hint.used')}</p>}

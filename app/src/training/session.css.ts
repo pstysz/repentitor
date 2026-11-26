@@ -13,6 +13,7 @@ const promptLines = 4;
 const promptLinesWide = 3;
 const bleed = '100vmax';
 const slotWidth = '1.1em';
+const slotHeight = '1em';
 const slotUnderline = '3px';
 const dialogWidth = '440px';
 const shadowFar = '16%';
@@ -41,6 +42,8 @@ const lines = {
     },
   },
 } as const;
+
+export const lined = style(lines);
 
 export const hidden = style({
   position: 'absolute',
@@ -331,17 +334,18 @@ export const slots = style({
   lineHeight: vars.type.verdict.lineHeight,
 });
 
-export const slotBlank = style({
+export const slot = style({
   display: 'inline-block',
-  boxSizing: 'border-box',
   width: slotWidth,
-  height: '1em',
-  borderBottom: `${slotUnderline} solid ${vars.color['ink-2']}`,
+  height: slotHeight,
+  lineHeight: slotHeight,
+  textAlign: 'center',
+  borderBottom: `${slotUnderline} solid transparent`,
+  selectors: {
+    '&[data-slot="blank"]': { borderBottomColor: vars.color['ink-2'] },
+    '&[data-slot="space"]': { width: `calc(${slotWidth} - 2 * ${vars.space['space-1']})` },
+  },
 });
-
-export const slotLetter = style({ display: 'inline-block', width: slotWidth, textAlign: 'center' });
-
-export const slotSpace = style({ display: 'inline-block', width: slotWidth });
 
 export const hintNote = style({
   margin: 0,
