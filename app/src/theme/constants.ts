@@ -74,3 +74,6 @@ export const lineMarkCompact = '4px';
 export const lineFade = '32px';
 export const currentRing = '3px';
 export const upcomingRing = '2px';
+export const labelRow = '24px';
+export const stationRow = '24px';
+export const markRow = '12px';

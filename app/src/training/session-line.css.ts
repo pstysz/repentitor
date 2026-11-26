@@ -1,13 +1,16 @@
 import { createVar, style } from '@vanilla-extract/css';
 import {
   currentRing,
+  labelRow,
   lineFade,
   lineMark,
   lineMarkCompact,
   lineTrack,
+  markRow,
   stationCompact,
   stationCurrent,
   stationDone,
+  stationRow,
   stationUpcoming,
   upcomingRing,
 } from '../theme/constants.ts';
@@ -16,9 +19,6 @@ import { vars } from '../theme/theme.css.ts';
 const accent = createVar();
 const soft = createVar();
 const mid = createVar();
-const stationRow = '24px';
-const markRow = '12px';
-const labelRow = '24px';
 
 export const line = style({
   vars: { [accent]: vars.color['line-items'], [soft]: vars.color['line-items-soft'], [mid]: vars.color['line-items-mid'] },
@@ -50,6 +50,7 @@ export const station = style({
   flex: '1 1 0',
   minWidth: 0,
   display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   gridTemplateRows: `${labelRow} ${stationRow} ${markRow}`,
   justifyItems: 'center',
   alignItems: 'center',
