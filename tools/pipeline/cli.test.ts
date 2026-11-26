@@ -49,12 +49,27 @@ describe('pipeline cli', () => {
       async ({ learner, budget, requests }) => {
         const entries = requests.map(({ id, call }) => ({ id, model: call.model, batch: true, maxCost: 1 }));
         const reserved = await reserveThen(guard, { learner, budget, entries }, async () => lessonOutcomes(requests));
-        return reserved.ok ? reserved.value : reserved;
+        return reserved.ok ? reserved.value : { ...reserved, outcomes: [] };
       };
     expect(await main(args('0.0001'), { log, now, sendPath })).toBe(2);
     expect(lines.join('\n')).toContain('remaining budget: 0.0001 USD');
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
     expect(existsSync(join(dir, 'ledger.json'))).toBe(false);
+  });
+
+  it('a refusal after a finished call writes its lesson and exits 2', async () => {
+    const sendPath =
+      (): SendPort =>
+      async ({ requests }) => {
+        const finished = lessonOutcomes(requests.slice(0, 1));
+        return { ok: false, remaining: 0.5, outcomes: finished.outcomes };
+      };
+    expect(await main(args(), { log, now, sendPath })).toBe(2);
+    expect(lines.join('\n')).toContain('remaining budget: 0.5000 USD');
+    const sent = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { sent: string[] };
+    expect(sent.sent).toHaveLength(1);
+    expect(existsSync(join(dir, 'lessons', `${sent.sent[0]}.json`))).toBe(true);
+    expect(existsSync(join(dir, 'source.json'))).toBe(true);
   });
 
   it('an unchanged source sends nothing', async () => {

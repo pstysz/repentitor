@@ -13,6 +13,7 @@ export type PipelineSettings = {
   effort: ModelCall['effort'];
   maxTokens: number;
   firstImportSize: number;
+  callTimeoutMs: number;
 };
 
 const allowlistRow = 'Model allowlist';
@@ -20,10 +21,12 @@ const modelRow = 'Lesson pipeline model';
 const effortRow = 'Lesson pipeline effort';
 const maxTokensRow = 'Lesson pipeline `max_tokens`';
 const firstImportSizeRow = 'First import size';
+const callTimeoutRow = 'Model call timeout';
 const modelPattern = /^(Claude [A-Za-z]+ \d+(?:\.\d+)?)(?:\.|$)/;
 const effortPattern = /^`(low|medium|high)`/;
 const maxTokensPattern = /^([\d,]+) tokens/;
 const firstImportSizePattern = /^the (\d+) most recent sections/;
+const callTimeoutPattern = /^(\d+) minutes/;
 
 const cell = (markdown: string, name: string): string => {
   for (const line of markdown.split('\n')) {
@@ -58,7 +61,8 @@ export function parsePipelineSettings(markdown: string): PipelineSettings {
   const effort = read(effortRow, cell(markdown, effortRow), effortPattern) as ModelCall['effort'];
   const maxTokens = Number(read(maxTokensRow, cell(markdown, maxTokensRow), maxTokensPattern).replaceAll(',', ''));
   const firstImportSize = Number(read(firstImportSizeRow, cell(markdown, firstImportSizeRow), firstImportSizePattern));
-  return { allowlist, model, effort, maxTokens, firstImportSize };
+  const callTimeoutMs = Number(read(callTimeoutRow, cell(markdown, callTimeoutRow), callTimeoutPattern)) * 60_000;
+  return { allowlist, model, effort, maxTokens, firstImportSize, callTimeoutMs };
 }
 
 export function readPipelineSettings(): PipelineSettings {

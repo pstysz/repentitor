@@ -89,6 +89,13 @@ One run handles one source of one learner.
 
 - One streamed Messages call per section, one after another.
 - Each call is reserved and settled alone, as in [Cost guard port](#cost-guard-port).
+- The call aborts at the model call timeout minus a 10 s settle margin, counted from just before the reserve call. Its reservation is settled before it goes stale.
+- The longest single call of the Pipeline spike took 134 s for 16,000 output tokens on Opus at effort `high`.
+- An API error or the abort gives the `api` outcome. The run goes on.
+- A failed call whose response had started settles its full reservation.
+- A failed call without any response settles 0.
+- A failed token count or a prompt above the priced limit gives the `api` outcome with no reservation.
+- A refused reservation stops the run. The lessons of the finished calls are written. The unsent sections stay changed.
 
 ### Batch
 
@@ -118,7 +125,7 @@ One run handles one source of one learner.
 - A Batch reservation stays open until its batch is collected. It never counts as stale, so the daily release of stale reservations skips it.
 - An account deletion or an admin unlink deletes the source. It releases the reservation of the source's open or pending batch and records no cost.
 - A batch older than the [Message Batch result retention](../parameters.md#vendor-limits) is dropped with its reservation.
-- A single call follows the call timeout of the cost guard.
+- The port gives the [model call timeout](../parameters.md#project-limits). A single call settles before it, as in [Single calls](#single-calls).
 
 ## Response check
 
@@ -194,6 +201,9 @@ Unit tests prove the mechanisms of the stage:
 - 3 API failures in a row hold no section.
 - "Refresh" on a source with an open batch sends single calls only for sections outside it.
 - A sync batch of N sections counts N daily requests and no burst requests.
+- Single calls run one after another. Each reserves one entry and settles it.
+- A single call aborts before the model call timeout. A failed call settles its full reservation once its response started, else 0.
+- A refused reservation during single calls keeps the lessons of the finished calls.
 - A section edited during its batch is written with the hash it was built from.
 - A model outside the allowlist sends no request.
 - The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.

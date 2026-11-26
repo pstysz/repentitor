@@ -13,6 +13,7 @@ const singleEntry = (id: string): GuardEntry => entry(id, false);
 const fakeGuard = (reservation: Reservation, log: string[] = []): { guard: CostGuard; reserves: ReserveCall[] } => {
   const reserves: ReserveCall[] = [];
   const guard: CostGuard = {
+    callTimeoutMs: 300000,
     reserve: async (call) => {
       reserves.push(call);
       log.push('reserve');

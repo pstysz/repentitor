@@ -74,7 +74,7 @@ export type RunRequest = { id: string; sectionId: string; hash: string; call: Le
 
 export type SectionOutcome = { id: string; outcome: Outcome; differed?: readonly string[] };
 
-export type SendResult = { ok: true; outcomes: readonly SectionOutcome[] } | { ok: false; remaining: number };
+export type SendResult = { ok: true; outcomes: readonly SectionOutcome[] } | { ok: false; remaining: number; outcomes: readonly SectionOutcome[] };
 
 export type SendPort = (call: { learner: string; budget: Budget; requests: readonly RunRequest[] }) => Promise<SendResult>;
 
@@ -105,7 +105,7 @@ export type RunInput = {
 
 export type RunResult =
   | { ok: true; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
-  | { ok: false; remaining: number };
+  | { ok: false; remaining: number; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
 
 const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSection): RunRequest => {
   const stored = change === 'changed' ? input.previous(section.id) : undefined;
@@ -139,14 +139,18 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
   const lessons: { sectionId: string; stored: StoredLesson }[] = [];
   if (requests.length === 0) return { ok: true, state: plan.state, lessons, report };
   const sent = await input.send({ learner: input.learner, budget: firstImport ? 'firstImport' : 'sync', requests });
-  if (!sent.ok) return { ok: false, remaining: sent.remaining };
   const outcomes = new Map(sent.outcomes.map((outcome) => [outcome.id, outcome]));
   const sections = plan.state.sections;
-  const checked: SectionOutcome[] = [];
-  for (const { id, sectionId, hash } of requests) {
-    const found = outcomes.get(id);
-    if (found === undefined) throw new Error(`no outcome for the request "${id}"`);
-    checked.push(found);
+  const finished = requests.flatMap((request) => {
+    const found = outcomes.get(request.id);
+    if (found === undefined && sent.ok) throw new Error(`no outcome for the request "${request.id}"`);
+    return found === undefined ? [] : [{ request, found }];
+  });
+  report.sent = finished.map(({ request }) => request.sectionId);
+  for (const {
+    request: { sectionId, hash },
+    found,
+  } of finished) {
     const { outcome } = found;
     if (outcome.kind === 'lesson') {
       lessons.push({ sectionId, stored: { lesson: outcome.lesson, hash, promptVersion: input.prompt.version } });
@@ -161,6 +165,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
     sections[sectionId] = { ...stored, failures: { hash, count } };
     if (count >= HOLD_AFTER) report.held.push(sectionId);
   }
-  report.checks = countChecks(checked);
-  return { ok: true, state: plan.state, lessons, report };
+  report.checks = countChecks(finished.map(({ found }) => found));
+  const result = { state: plan.state, lessons, report };
+  return sent.ok ? { ok: true, ...result } : { ok: false, remaining: sent.remaining, ...result };
 };

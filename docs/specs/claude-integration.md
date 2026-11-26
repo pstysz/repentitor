@@ -52,7 +52,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The first transaction of an account creates `usage/{uid}`. It reads the account creation time from Firebase Auth once and stores the end of week one.
 - The week-one cap counts the cost of interactive calls until that time.
 - Over a limit, the function returns `resource-exhausted` with the name of the limit. No model call starts.
-- A reservation not settled within the call timeout counts as stale.
+- A reservation not settled within the [model call timeout](../parameters.md#project-limits) counts as stale.
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
 - A batch reservation is never stale. It stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).

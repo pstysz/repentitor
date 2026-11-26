@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import { buildParams, countPromptTokens, createSdk, type MessagesApi, type ModelCall, readKey, readUsage, send } from './client.ts';
+import { buildParams, countPromptTokens, createSdk, type MessagesApi, type ModelCall, readKey, readUsage, send, streamCall } from './client.ts';
 
 const MODEL = 'claude-sonnet-test';
 
@@ -31,9 +31,12 @@ const usage = (patch: Partial<Anthropic.Usage> = {}): Anthropic.Usage => ({
 
 const message = { id: 'msg_1', type: 'message', role: 'assistant', content: [], usage: usage() } as unknown as Anthropic.Message;
 
-const stub = () => {
+const stub = (currentMessage?: Partial<Anthropic.Message>, events: unknown[] = []) => {
   const finalMessage = vi.fn(async () => message);
-  const stream = vi.fn(() => ({ finalMessage }));
+  const on = (_name: string, listener: (event: unknown) => void) => {
+    for (const event of events) listener(event);
+  };
+  const stream = vi.fn(() => ({ finalMessage, currentMessage, on }));
   const countTokens = vi.fn(async () => ({ input_tokens: 1234 }));
   return { api: { stream, countTokens } as unknown as MessagesApi, stream, finalMessage, countTokens };
 };
@@ -81,6 +84,49 @@ describe('send', () => {
     const { api } = stub();
     const result = await send(api, call());
     expect(result.usage).toStrictEqual({ input: 10, output: 500, cacheWrite: 2000, cacheRead: 3000, thinking: 300 });
+  });
+});
+
+describe('streamCall', () => {
+  test('streamCall passes the signal as a request option', async () => {
+    const { api, stream } = stub();
+    const { signal } = new AbortController();
+    await streamCall(api, call(), signal);
+    expect(stream).toHaveBeenCalledWith(buildParams(call()), { signal });
+  });
+
+  test('streamCall returns the message and its usage', async () => {
+    const { api } = stub();
+    const result = await streamCall(api, call(), new AbortController().signal);
+    expect(result).toStrictEqual({ ok: true, message, usage: readUsage(message.usage) });
+  });
+
+  test('streamCall returns the partial usage when the stream fails', async () => {
+    const { api, finalMessage } = stub({ usage: usage({ output_tokens: 1 }) });
+    const error = new Error('aborted');
+    finalMessage.mockRejectedValueOnce(error);
+    const result = await streamCall(api, call(), new AbortController().signal);
+    expect(result).toStrictEqual({ ok: false, error, usage: readUsage(usage({ output_tokens: 1 })) });
+  });
+
+  test('streamCall returns the start usage when the stream ends after message_start without message_stop', async () => {
+    const start = usage({ output_tokens: 1 });
+    const { api, finalMessage } = stub(undefined, [
+      { type: 'message_start', message: { usage: start } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    ]);
+    const error = new Error('stream ended');
+    finalMessage.mockRejectedValueOnce(error);
+    const result = await streamCall(api, call(), new AbortController().signal);
+    expect(result).toStrictEqual({ ok: false, error, usage: readUsage(start) });
+  });
+
+  test('streamCall returns no usage when the stream fails before message_start', async () => {
+    const { api, finalMessage } = stub();
+    const error = new Error('refused');
+    finalMessage.mockRejectedValueOnce(error);
+    const result = await streamCall(api, call(), new AbortController().signal);
+    expect(result).toStrictEqual({ ok: false, error, usage: null });
   });
 });
 

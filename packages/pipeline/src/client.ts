@@ -42,6 +42,23 @@ export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message
   return { message, usage: readUsage(message.usage) };
 };
 
+export type CallOutcome = { ok: true; message: Anthropic.Message; usage: TokenUsage } | { ok: false; error: unknown; usage: TokenUsage | null };
+
+export const streamCall = async (api: MessagesApi, call: ModelCall, signal: AbortSignal): Promise<CallOutcome> => {
+  const stream = api.stream(buildParams(call), { signal });
+  let started: Anthropic.Usage | undefined;
+  stream.on('streamEvent', (event) => {
+    if (event.type === 'message_start') started = event.message.usage;
+  });
+  try {
+    const message = await stream.finalMessage();
+    return { ok: true, message, usage: readUsage(message.usage) };
+  } catch (error) {
+    const partial = stream.currentMessage?.usage ?? started;
+    return { ok: false, error, usage: partial === undefined ? null : readUsage(partial) };
+  }
+};
+
 export const createSdk = (apiKey: string): Anthropic => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', maxRetries: 0 });
 
 export const readKey = (path: string): string => {

@@ -60,19 +60,20 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     const sourcePath = join(dir, 'source.json');
     const lessonsDir = join(dir, 'lessons');
     const lessonPath = (sectionId: string): string => join(lessonsDir, `${sectionId}.json`);
+    const pipelineSettings = readPipelineSettings();
     const result = await runSource({
       doc: readJson<GoogleDoc>(doc),
       state: existsSync(sourcePath) ? readJson<SourceState>(sourcePath) : { sections: {} },
-      settings: readPipelineSettings(),
+      settings: pipelineSettings,
       prompt: loadPrompt(readFileSync(new URL('../../packages/pipeline/prompts/lesson.md', import.meta.url), 'utf8')),
       profile: toProfile(learner),
       date: dayKey(now.getTime(), settings.timezone),
       runId: now.toISOString().replace(/[-:.]/g, ''),
       learner: basename(dir),
       previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
-      send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit)) ?? noRequestPath,
+      send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
     });
-    if (!result.ok) {
+    if (!result.ok && result.report.sent.length === 0) {
       deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
       return 2;
     }
@@ -80,6 +81,10 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
     writeJson(sourcePath, result.state);
     writeJson(join(dir, 'report.json'), result.report);
+    if (!result.ok) {
+      deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
+      return 2;
+    }
     const { sent, written, unchanged, held, failures } = result.report;
     deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
     return 0;
