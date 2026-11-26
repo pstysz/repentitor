@@ -50,14 +50,34 @@ describe('summaryOf', () => {
       'L01:v3': reviewState(5, { dueAt: NOW, hard: { state: 'off', at: NOW, auto: false } }),
     };
     const months: Months = { ...nov, '2026-10': month({ '31': { n: 4 } }) };
-    const summary = summaryOf({ months, states, keys: [], now: NOW, timeZone: BERLIN });
+    const summary = summaryOf({ months, states, keys: ['L01:v1', 'L01:v2', 'L01:v3'], now: NOW, timeZone: BERLIN });
     expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 3, lastDay: '2026-11-16', due: 2, hard: 1 });
     expect(statsSummarySchema.safeParse(summary).success).toBe(true);
   });
 
   test('leaves exercise states out of due', () => {
     const states = { 'L01:ex:e1': reviewState(5, { dueAt: NOW - 1 }), 'L01:v1': reviewState(5, { dueAt: NOW - 1 }) };
-    expect(summaryOf({ months: {}, states, keys: [], now: NOW, timeZone: BERLIN }).due).toBe(1);
+    expect(summaryOf({ months: {}, states, keys: ['L01:ex:e1', 'L01:v1'], now: NOW, timeZone: BERLIN }).due).toBe(1);
+  });
+
+  test('leaves the states of a removed lesson out of due and hard', () => {
+    const states = {
+      'L01:v1': reviewState(5, { dueAt: NOW - 1 }),
+      'L05:v1': reviewState(5, { dueAt: NOW - 1, hard: { state: 'hard', at: NOW, auto: true } }),
+    };
+    const summary = summaryOf({ months: {}, states, keys: ['L01:v1'], now: NOW, timeZone: BERLIN });
+    expect(summary.due).toBe(1);
+    expect(summary.hard).toBe(0);
+  });
+
+  test('counts a hard exercise state whose key is in keys', () => {
+    const states = { 'L01:ex:e1': reviewState(5, { dueAt: NOW + 1, hard: { state: 'hard', at: NOW, auto: true } }) };
+    expect(summaryOf({ months: {}, states, keys: ['L01:ex:e1'], now: NOW, timeZone: BERLIN }).hard).toBe(1);
+  });
+
+  test('counts a hard own-word state that is not in keys', () => {
+    const states = { 'own:w1': reviewState(5, { dueAt: NOW + 1, hard: { state: 'hard', at: NOW, auto: true } }) };
+    expect(summaryOf({ months: {}, states, keys: [], now: NOW, timeZone: BERLIN }).hard).toBe(1);
   });
 
   test('counts item keys without a state as due', () => {

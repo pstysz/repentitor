@@ -1,5 +1,6 @@
 import type { SessionCard } from '@repentitor/core/session/card';
 import { createScheduler } from '@repentitor/core/srs/scheduler';
+import type { EntryState } from '@repentitor/core/srs/state';
 import { describe, expect, it } from 'vitest';
 import type { LearnerData, WriteOp } from './port.ts';
 import { createTrainer, FLUSH_EVERY } from './trainer.ts';
@@ -23,7 +24,29 @@ const card = (key: string, linkedKey: string | null = null): SessionCard => ({
 const vocab = card('L01:c01');
 const exercise = card('L01:ex:e01', 'L01:c01');
 
-const lesson = (id: string, itemIds: string[]) => ({ id, items: itemIds.map((item) => ({ id: item })) }) as unknown as LearnerData['lessons'][string];
+const lesson = (id: string, itemIds: string[], exerciseIds: string[] = []) =>
+  ({
+    id,
+    items: itemIds.map((item) => ({ id: item })),
+    exercises: exerciseIds.map((exercise) => ({ id: exercise })),
+  }) as unknown as LearnerData['lessons'][string];
+
+const hardState = (dueAt: number): EntryState => ({
+  state: 2,
+  scheduleStatus: 'review',
+  stability: 3,
+  stabilityFast: 2,
+  difficulty: 5,
+  dueAt,
+  lastReviewAt: berlin('2026-03-01T12:00:00+01:00'),
+  reps: 4,
+  lapses: 1,
+  scheduledDays: 3,
+  learningStep: 0,
+  v: 1,
+  recent: [],
+  hard: { state: 'hard', at: berlin('2026-03-05T12:00:00+01:00'), auto: true },
+});
 
 const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
   let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, stats: {}, ...initial };
@@ -196,6 +219,20 @@ describe('hide, end and start', () => {
     expect(summary?.path).toBe('learners/u1/stats/summary');
     expect(summary?.mode).toBe('set');
     expect(summary?.fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 2 } });
+  });
+
+  it('end writes a summary that counts a hard exercise of a live lesson and leaves out a removed lesson', async () => {
+    const { trainer, writes } = await setup({
+      lessons: { L01: lesson('L01', ['c01'], ['e01']) },
+      progress: {
+        L01: { schemaVersion: 1, updatedAt: null, exercises: { e01: hardState(berlin('2026-03-20T12:00:00+01:00')) } },
+        L05: { schemaVersion: 1, updatedAt: null, items: { v1: hardState(berlin('2026-03-09T12:00:00+01:00')) } },
+      },
+    });
+    trainer.end();
+    const fields = writes[0]?.[0]?.fields;
+    expect(fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 1 } });
+    expect(fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 1 } });
   });
 
   it('start writes the summary and makes a following hide silent', async () => {

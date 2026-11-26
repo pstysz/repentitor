@@ -8,7 +8,7 @@ import { addCounters, answerCounters, type DayCounters, emptyCounters } from '@r
 import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import { summaryOf } from '@repentitor/core/stats/summary';
-import { itemKeysOf, statesOf, withDay, withStates } from './apply.ts';
+import { entryKeysOf, itemKeysOf, statesOf, withDay, withStates } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
 import { answerOps, flushOps, summaryOp } from './writes.ts';
 
@@ -74,7 +74,7 @@ export function createTrainer(deps: Deps): Trainer {
 
   const summarise = (): WriteOp => {
     const data = deps.data();
-    const summary = summaryOf({ months: data.stats, states: statesOf(data), keys: itemKeysOf(data), now: deps.now(), timeZone });
+    const summary = summaryOf({ months: data.stats, states: statesOf(data), keys: entryKeysOf(data), now: deps.now(), timeZone });
     unsummarised = false;
     return summaryOp(uid, summary);
   };
