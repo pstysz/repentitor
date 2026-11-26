@@ -7,6 +7,7 @@
     "./client": "./src/client.ts",
     "./cost": "./src/cost.ts",
     "./failure": "./src/failure.ts",
+    "./golden": "./src/golden.ts",
     "./guard": "./src/guard.ts",
     "./ledger": "./src/ledger.ts",
     "./models": "./src/models.ts",

@@ -6,7 +6,7 @@ Source: `legacy/index.html` (single file, inline JS). Database: artifact DB (doc
 
 ## Notes
 - `legacy/index.html` and `sync/*.md` are sanitized references. Production runs its own copies, so they differ.
-- `legacy/index.html` and `sync/*.md` keep the legacy Polish text. They are the only files outside UI locale catalogs with non-English text. The removal of `legacy/index.html` is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
+- `legacy/index.html` and `sync/*.md` keep the legacy Polish text. They are the only files outside UI locale catalogs and the recorded model responses in `seed/golden/` with non-English text. The removal of `legacy/index.html` is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
 - Learner runbook: iOS push works only for an app added to the Home Screen.
 - `legacy/index.html` is a sanitized copy of version 6 of 2026-11-02. Commit a24ffad of 2026-11-04 brought it to that version. It had not changed as of 2026-11-17.
 

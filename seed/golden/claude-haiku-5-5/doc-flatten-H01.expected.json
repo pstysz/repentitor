@@ -1,0 +1,157 @@
+{
+  "outcome": {
+    "kind": "lesson",
+    "lesson": {
+      "schemaVersion": 1,
+      "id": "H01",
+      "kind": "homework",
+      "number": 1,
+      "title": "Homework 1",
+      "topic": "Poranna rutyna: pisanie trzech zdań o porannych czynnościach (Present Simple)",
+      "date": "2026-11-26",
+      "dateApprox": true,
+      "order": 1.5,
+      "items": [],
+      "grammar": [
+        {
+          "id": "H01-g01",
+          "title": "Present Simple: codzienne czynności",
+          "rule": "Present Simple opisuje nawyki i codzienne czynności. Po I, you, we, they używamy formy podstawowej czasownika (I wake up). Po he, she, it dodajemy końcówkę -s (she drinks). Do przeczeń i pytań używamy do lub does (I don't drink tea, does she drink coffee?).",
+          "examples": [
+            {
+              "en": "I wake up at seven.",
+              "ok": true
+            },
+            {
+              "en": "She drink coffee every morning.",
+              "ok": false
+            },
+            {
+              "en": "He does not listen to the radio.",
+              "ok": true
+            }
+          ],
+          "source": "claude"
+        }
+      ],
+      "exercises": [
+        {
+          "id": "H01-e01",
+          "prompt": "Uzupełnij lukę czasownikiem w Present Simple.",
+          "explain": "Po podmiocie I używamy formy podstawowej czasownika: I wake up.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I ___ up at seven o'clock.",
+          "answer": "wake",
+          "accept": [
+            "wake"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e02",
+          "prompt": "Uzupełnij lukę czasownikiem w Present Simple.",
+          "explain": "Po she dodajemy końcówkę -s: she drinks.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "She ___ coffee before breakfast.",
+          "answer": "drinks",
+          "accept": [
+            "drinks"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e03",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Po am/is/are nie używamy formy podstawowej. W tym zdaniu wystarczy usunąć am i użyć czasownika w Present Simple.",
+          "strictPunct": true,
+          "type": "fix",
+          "sentence": "I am usually drink tea in the morning.",
+          "answer": "I usually drink tea in the morning.",
+          "accept": [
+            "I usually drink tea in the morning."
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e04",
+          "prompt": "Wybierz poprawną formę.",
+          "explain": "Z podmiotem we używamy formy podstawowej: we have breakfast.",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "We ___ breakfast together at eight.",
+          "options": [
+            "have",
+            "having",
+            "to have"
+          ],
+          "answer": "have",
+          "accept": [
+            "have"
+          ]
+        },
+        {
+          "id": "H01-e05",
+          "prompt": "Uzupełnij lukę czasownikiem w Present Simple.",
+          "explain": "Po he dodajemy końcówkę -s: he listens.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "He ___ to music while he cooks.",
+          "answer": "listens",
+          "accept": [
+            "listens"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e06",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Po they używamy don't, a nie doesn't. Po they czasownik pozostaje w formie podstawowej.",
+          "strictPunct": true,
+          "type": "fix",
+          "sentence": "They doesn't eat dinner late.",
+          "answer": "They don't eat dinner late.",
+          "accept": [
+            "They don't eat dinner late."
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e07",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Codzienne nawyki opisujemy w Present Simple: I drink (piję), every day (codziennie).",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Codziennie piję kawę przed pracą.",
+          "answer": "I drink coffee before work every day.",
+          "accept": [
+            "I drink coffee before work every day."
+          ],
+          "alt": [
+            "I drink coffee before work each day."
+          ]
+        },
+        {
+          "id": "H01-e08",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Po like używamy formy z -ing (listening) albo to + forma podstawowa.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Lubię słuchać muzyki rano.",
+          "answer": "I like listening to music in the morning.",
+          "accept": [
+            "I like listening to music in the morning."
+          ],
+          "alt": [
+            "I like to listen to music in the morning."
+          ]
+        }
+      ]
+    },
+    "cleaned": true
+  },
+  "differed": [
+    "order"
+  ]
+}

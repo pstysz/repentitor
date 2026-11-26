@@ -1,0 +1,278 @@
+{
+  "outcome": {
+    "kind": "lesson",
+    "lesson": {
+      "schemaVersion": 1,
+      "id": "L01",
+      "kind": "lesson",
+      "number": 1,
+      "title": "Lesson 1",
+      "topic": "Czasowniki dzienne, powitania i przyimek on przy dniach tygodnia",
+      "date": "2026-11-26",
+      "dateApprox": true,
+      "order": 1,
+      "items": [
+        {
+          "id": "L01-v01",
+          "kind": "vocab",
+          "native": "budzić się, obudzić się",
+          "en": "wake up",
+          "accept": [
+            "wake up"
+          ],
+          "alt": [],
+          "context": "I wake up at seven every day.",
+          "note": "Czasownik frazowy: wake up znaczy budzić się. Zobacz słownik.",
+          "tags": [
+            "vocab",
+            "phrasal verb"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v02",
+          "kind": "vocab",
+          "native": "w (przy dniu tygodnia)",
+          "en": "on",
+          "accept": [
+            "on"
+          ],
+          "alt": [],
+          "context": "The meeting is on Friday.",
+          "note": "Z dniami tygodnia używamy przyimka on: on Friday znaczy w piątek.",
+          "tags": [
+            "vocab",
+            "grammar"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v03",
+          "kind": "vocab",
+          "native": "Dzień dobry",
+          "en": "Good morning",
+          "accept": [
+            "Good morning"
+          ],
+          "alt": [],
+          "context": "Good morning",
+          "note": "Powitanie używane rano.",
+          "tags": [
+            "vocab",
+            "greetings"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v04",
+          "kind": "vocab",
+          "native": "Jak się masz?",
+          "en": "How are you?",
+          "accept": [
+            "How are you?"
+          ],
+          "alt": [],
+          "context": "How are you?",
+          "note": "Pytanie o samopoczucie. Odpowiedź: Fine, thanks.",
+          "tags": [
+            "vocab",
+            "greetings"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v05",
+          "kind": "vocab",
+          "native": "Dobrze, dziękuję.",
+          "en": "Fine, thanks.",
+          "accept": [
+            "Fine, thanks."
+          ],
+          "alt": [
+            "Fine, thank you."
+          ],
+          "context": "Fine, thanks.",
+          "note": "Typowa odpowiedź na pytanie How are you?",
+          "tags": [
+            "vocab",
+            "greetings"
+          ],
+          "source": "tutor"
+        }
+      ],
+      "grammar": [
+        {
+          "id": "L01-g01",
+          "title": "Present simple dla nawyków",
+          "rule": "Czynności powtarzające się (every day, always) wyrażamy w Present Simple. Przy he, she i it dodajemy -s do czasownika: wakes, works.",
+          "examples": [
+            {
+              "en": "I work at eight every day.",
+              "ok": true
+            },
+            {
+              "en": "She wakes up at seven every day.",
+              "ok": true
+            },
+            {
+              "en": "She wake up at seven every day.",
+              "ok": false
+            }
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-g02",
+          "title": "Przyimek on z dniami tygodnia",
+          "rule": "Z dniami tygodnia używamy przyimka on: on Monday, on Sunday, on Friday.",
+          "examples": [
+            {
+              "en": "We meet on Monday.",
+              "ok": true
+            },
+            {
+              "en": "We meet in Monday.",
+              "ok": false
+            }
+          ],
+          "source": "tutor"
+        }
+      ],
+      "exercises": [
+        {
+          "id": "L01-e01",
+          "prompt": "Uzupełnij lukę czasownikiem.",
+          "explain": "Po I używamy formy bez -s: I wake up.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I always ___ up at six on weekdays.",
+          "answer": "wake",
+          "accept": [
+            "wake"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e02",
+          "prompt": "Wybierz przyimek.",
+          "explain": "Z dniami tygodnia używamy on.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "We cook dinner together ___ Sunday.",
+          "options": [
+            "on",
+            "in",
+            "at"
+          ],
+          "answer": "on",
+          "accept": [
+            "on"
+          ]
+        },
+        {
+          "id": "L01-e03",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika.",
+          "explain": "Przy she, he i it dodajemy -s: wakes up.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "My sister ___ up early to bake bread.",
+          "answer": "wakes",
+          "accept": [
+            "wakes"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e04",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Przy she dodajemy -s do czasownika.",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "She wake up at seven every day.",
+          "answer": "She wakes up at seven every day.",
+          "accept": [
+            "She wakes up at seven every day."
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e05",
+          "prompt": "Wybierz odpowiedź.",
+          "explain": "To typowa odpowiedź na pytanie How are you?",
+          "itemId": "L01-v05",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "A: How are you? B: ___",
+          "options": [
+            "Fine, thanks.",
+            "On Friday.",
+            "Good morning, tea."
+          ],
+          "answer": "Fine, thanks.",
+          "accept": [
+            "Fine, thanks."
+          ]
+        },
+        {
+          "id": "L01-e06",
+          "prompt": "Przetłumacz na angielski.",
+          "explain": "Z dniem tygodnia używamy przyimka on.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Spotkanie jest w piątek.",
+          "answer": "The meeting is on Friday.",
+          "accept": [
+            "The meeting is on Friday."
+          ]
+        },
+        {
+          "id": "L01-e07",
+          "prompt": "Uzupełnij lukę przyimkiem.",
+          "explain": "Z dniami tygodnia używamy on.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "The concert is ___ Saturday night.",
+          "answer": "on",
+          "accept": [
+            "on"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e08",
+          "prompt": "Przetłumacz na angielski.",
+          "explain": "Powitanie rano i pytanie o samopoczucie.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Dzień dobry, jak się masz?",
+          "answer": "Good morning, how are you?",
+          "accept": [
+            "Good morning, how are you?",
+            "Good morning. How are you?"
+          ]
+        },
+        {
+          "id": "L01-e09",
+          "prompt": "Popraw zdanie.",
+          "explain": "Przy I nie dodajemy -s do czasownika.",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "I wakes up at six on Sunday.",
+          "answer": "I wake up at six on Sunday.",
+          "accept": [
+            "I wake up at six on Sunday."
+          ],
+          "alt": []
+        }
+      ]
+    },
+    "cleaned": true
+  },
+  "differed": []
+}

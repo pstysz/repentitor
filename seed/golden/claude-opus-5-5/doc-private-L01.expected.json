@@ -1,0 +1,274 @@
+{
+  "outcome": {
+    "kind": "lesson",
+    "lesson": {
+      "schemaVersion": 1,
+      "id": "L01",
+      "kind": "lesson",
+      "number": 1,
+      "title": "Lesson 1",
+      "topic": "Słownictwo codzienne: dojeżdżanie do pracy, godziny otwarcia i kończące się zapasy (czas Present Simple i zwrot \"run out of\")",
+      "date": "2026-11-26",
+      "dateApprox": true,
+      "order": 1,
+      "items": [
+        {
+          "id": "L01-v01",
+          "kind": "vocab",
+          "native": "dojeżdżać (regularnie) do pracy lub szkoły",
+          "en": "commute",
+          "accept": [
+            "commute",
+            "to commute"
+          ],
+          "alt": [],
+          "context": "Ottilie commutes by train every day.",
+          "note": "\"Commute\" oznacza regularne dojeżdżanie z domu do pracy lub szkoły i z powrotem. Środek transportu dodajemy z \"by\": commute by train / by bus / by car. W 3. osobie l. poj. w Present Simple dodajemy -s: she commutes.",
+          "tags": [
+            "vocab",
+            "travel",
+            "present simple"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v02",
+          "kind": "vocab",
+          "native": "otwierać się (o sklepie, lokalu – o danej godzinie)",
+          "en": "open",
+          "accept": [
+            "open",
+            "to open"
+          ],
+          "alt": [],
+          "context": "The bakery opens at six.",
+          "note": "Mówiąc o stałych godzinach otwarcia (rozkładach, harmonogramach), używamy Present Simple: The bakery opens at six. Nie mówimy \"is opening\" ani \"opens itself\". Godzinę podajemy z \"at\".",
+          "tags": [
+            "vocab",
+            "present simple",
+            "timetables"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v03",
+          "kind": "vocab",
+          "native": "skończyć się (komuś coś), zabraknąć czegoś",
+          "en": "run out of",
+          "accept": [
+            "run out of",
+            "to run out of"
+          ],
+          "alt": [],
+          "context": "We ran out of milk.",
+          "note": "\"Run out of + rzeczownik\" znaczy, że zużyliśmy wszystko i już nic nie zostało: We ran out of milk = Skończyło nam się mleko. Czasownik jest nieregularny: run – ran – run. Po polsku podmiotem jest rzecz (mleko się skończyło), a po angielsku osoba (we ran out of milk).",
+          "tags": [
+            "vocab",
+            "phrasal verb",
+            "irregular verbs"
+          ],
+          "source": "tutor"
+        }
+      ],
+      "grammar": [
+        {
+          "id": "L01-g01",
+          "title": "Present Simple: nawyki i stałe godziny",
+          "rule": "Present Simple stosujemy do czynności wykonywanych regularnie (codziennie, co tydzień) oraz do stałych godzin i rozkładów (otwarcie sklepu, odjazd pociągu, początek koncertu). W 3. osobie liczby pojedynczej (he, she, it, nazwa sklepu) dodajemy do czasownika końcówkę -s lub -es.",
+          "examples": [
+            {
+              "en": "She commutes to work by bus.",
+              "ok": true
+            },
+            {
+              "en": "He commute by bike every day.",
+              "ok": false
+            },
+            {
+              "en": "The concert starts at eight.",
+              "ok": true
+            },
+            {
+              "en": "The market is opening at seven every Sunday.",
+              "ok": false
+            }
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-g02",
+          "title": "Run out of – czas przeszły i budowa zdania",
+          "rule": "\"Run\" jest czasownikiem nieregularnym: run – ran – run. W czasie Past Simple mówimy \"ran out of\", a w Present Perfect \"have run out of\". Po \"run out of\" stoi rzeczownik (to, czego zabrakło). Jeśli podmiotem jest sama rzecz, pomijamy \"of\": The milk ran out.",
+          "examples": [
+            {
+              "en": "We ran out of sugar, so I couldn't bake the cake.",
+              "ok": true
+            },
+            {
+              "en": "We runned out of flour.",
+              "ok": false
+            },
+            {
+              "en": "I've run out of ideas for dinner.",
+              "ok": true
+            },
+            {
+              "en": "The coffee ran out on Monday.",
+              "ok": true
+            }
+          ],
+          "source": "tutor"
+        }
+      ],
+      "exercises": [
+        {
+          "id": "L01-e01",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika \"commute\".",
+          "explain": "Czynność powtarzana codziennie, podmiot w 3. osobie l. poj. (my sister) – Present Simple z końcówką -s: commutes.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "My sister ___ to work by tram every morning and listens to music on the way.",
+          "answer": "commutes",
+          "accept": [
+            "commutes"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e02",
+          "prompt": "Wybierz poprawną formę.",
+          "explain": "Stałe godziny otwarcia wyrażamy w Present Simple; podmiot \"the cooking school\" to 3. osoba l. poj., więc: opens.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "The cooking school ___ at nine on Saturdays.",
+          "options": [
+            "open",
+            "opens",
+            "is opening"
+          ],
+          "answer": "opens",
+          "accept": [
+            "opens"
+          ]
+        },
+        {
+          "id": "L01-e03",
+          "prompt": "Uzupełnij lukę zwrotem oznaczającym \"skończyć się, zabraknąć\".",
+          "explain": "Po \"we've\" (Present Perfect) potrzebujemy trzeciej formy: run. Run – ran – run, więc: we've run out of eggs.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I can't make pancakes because we've ___ eggs.",
+          "answer": "run out of",
+          "accept": [
+            "run out of"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e04",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "\"Run\" jest nieregularny – w Past Simple ma formę \"ran\", nie \"runned\".",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "We runned out of butter, so I used oil.",
+          "answer": "We ran out of butter, so I used oil.",
+          "accept": [
+            "We ran out of butter, so I used oil.",
+            "We ran out of butter so I used oil."
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e05",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Podmiot \"he\" wymaga w Present Simple końcówki -s: he commutes (tak jak \"listens\" w dalszej części zdania).",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "He commute by bus and listens to jazz on his headphones.",
+          "answer": "He commutes by bus and listens to jazz on his headphones.",
+          "accept": [
+            "He commutes by bus and listens to jazz on his headphones."
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e06",
+          "prompt": "Wybierz poprawną formę.",
+          "explain": "Godziny otwarcia sklepu to stały harmonogram – Present Simple, 3. osoba l. poj.: opens (pasuje też do \"closes\").",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "The music shop ___ at ten and closes at six.",
+          "options": [
+            "opens",
+            "open",
+            "opening"
+          ],
+          "answer": "opens",
+          "accept": [
+            "opens"
+          ]
+        },
+        {
+          "id": "L01-e07",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika \"open\".",
+          "explain": "Stała godzina otwarcia restauracji – Present Simple z -s: opens.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "The restaurant ___ at noon, but the chef starts cooking at nine.",
+          "answer": "opens",
+          "accept": [
+            "opens"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e08",
+          "prompt": "Przetłumacz na angielski.",
+          "explain": "\"Zabrakło nam\" = we ran out of (podmiotem po angielsku jest osoba). \"Bez smaku\" = tasteless / had no taste.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Zabrakło nam soli, więc zupa była bez smaku.",
+          "answer": "We ran out of salt, so the soup was tasteless.",
+          "accept": [
+            "We ran out of salt, so the soup was tasteless.",
+            "We ran out of salt so the soup was tasteless.",
+            "We ran out of salt, so the soup had no taste.",
+            "We ran out of salt so the soup had no taste."
+          ],
+          "alt": [
+            "We ran out of salt, so the soup was bland."
+          ]
+        },
+        {
+          "id": "L01-e09",
+          "prompt": "Przetłumacz na angielski.",
+          "explain": "Codzienny nawyk – Present Simple. \"Dojeżdżać do pracy\" = commute (to work); środek transportu z \"by\": by train.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Codziennie dojeżdżam do pracy pociągiem.",
+          "answer": "I commute to work by train every day.",
+          "accept": [
+            "I commute to work by train every day.",
+            "Every day I commute to work by train.",
+            "I commute by train every day.",
+            "Every day I commute by train."
+          ],
+          "alt": [
+            "I go to work by train every day."
+          ]
+        }
+      ]
+    },
+    "cleaned": true
+  },
+  "differed": []
+}

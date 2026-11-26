@@ -1,8 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { MessagesApi } from '@repentitor/pipeline/client';
+import { maxCost } from '@repentitor/pipeline/cost';
+import type { Recording } from '@repentitor/pipeline/golden';
 import type { CostGuard } from '@repentitor/pipeline/guard';
 import { reserveThen } from '@repentitor/pipeline/guard';
+import { readLedger } from '@repentitor/pipeline/ledger';
+import { readPipelineSettings } from '@repentitor/pipeline/models';
+import { readPrices } from '@repentitor/pipeline/prices';
+import { loadPrompt } from '@repentitor/pipeline/request';
 import type { RunRequest, SendPort, SendResult } from '@repentitor/pipeline/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from './cli.ts';
@@ -16,6 +23,8 @@ let dir: string;
 let docPath: string;
 let profilePath: string;
 let lines: string[];
+let keyPath: string;
+let golden: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pipeline-cli-'));
@@ -24,6 +33,9 @@ beforeEach(() => {
   profilePath = join(root, 'profile.json');
   writeFileSync(docPath, JSON.stringify((seed('doc-flatten.json') as { doc: unknown }).doc));
   writeFileSync(profilePath, JSON.stringify(seed('profile.json')));
+  keyPath = join(root, 'test-key');
+  golden = join(root, 'golden');
+  writeFileSync(keyPath, 'test-key\n');
   lines = [];
 });
 
@@ -95,5 +107,117 @@ describe('pipeline cli', () => {
   it('missing flags print the usage and exit 1', async () => {
     expect(await main(['run', '--doc', docPath], { log, now })).toBe(1);
     expect(lines.join('\n')).toContain('usage: node tools/pipeline/cli.ts run');
+  });
+
+  describe('record', () => {
+    const recordArgs = (ceiling = '10', ...extra: string[]) => ['record', '--key', keyPath, '--dir', dir, '--ceiling', ceiling, ...extra];
+
+    const message = (): Recording['message'] =>
+      ({
+        id: 'msg_1',
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'text', text: JSON.stringify(seed('L01.json')) }],
+        stop_reason: 'end_turn',
+        stop_details: null,
+        usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, input_tokens: 1000, output_tokens: 500 },
+      }) as unknown as Recording['message'];
+
+    const stubMessages = (failing: number[] = []) => {
+      let calls = 0;
+      return () =>
+        ({
+          countTokens: async () => ({ input_tokens: 1000 }),
+          stream: () => {
+            const index = calls++;
+            const listeners: ((finished: Recording['message']) => void)[] = [];
+            return {
+              on: (event: string, listener: (finished: Recording['message']) => void) => {
+                if (event === 'finalMessage') listeners.push(listener);
+              },
+              currentMessage: undefined,
+              finalMessage: async () => {
+                if (failing.includes(index)) throw new Error('x');
+                const finished = message();
+                for (const listener of listeners) listener(finished);
+                return finished;
+              },
+            };
+          },
+        }) as unknown as MessagesApi;
+    };
+
+    const files = (suffix: string): string[] =>
+      readdirSync(golden, { recursive: true, encoding: 'utf8' })
+        .filter((file) => file.endsWith(suffix) && (suffix === '.expected.json' || !file.endsWith('.expected.json')))
+        .sort();
+
+    it('record writes a recording and an expected file per allowlisted model and section', async () => {
+      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(files('.json')).toHaveLength(9);
+      expect(files('.expected.json')).toHaveLength(9);
+      const version = loadPrompt(readFileSync(new URL('../../packages/pipeline/prompts/lesson.md', import.meta.url), 'utf8')).version;
+      const [first] = files('.json');
+      expect(JSON.parse(readFileSync(join(golden, first ?? ''), 'utf8'))).toMatchObject({ promptVersion: version, source: expect.any(String) });
+      expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(9);
+      expect(lines.join('\n')).toContain('recorded 9, missing 0');
+    });
+
+    it('record with --source doc-private records only its section', async () => {
+      expect(await main(recordArgs('10', '--source', 'doc-private'), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(files('.json')).toStrictEqual(
+        readPipelineSettings()
+          .allowlist.map((model) => `${model}/doc-private-L01.json`)
+          .sort(),
+      );
+    });
+
+    it('record writes no file for an api failure and goes on', async () => {
+      expect(await main(recordArgs(), { log, now, messages: stubMessages([4]), golden })).toBe(0);
+      expect(files('.json')).toHaveLength(8);
+      expect(lines.join('\n')).toContain('no recording for');
+      expect(lines.join('\n')).toContain('recorded 8, missing 1');
+    });
+
+    it('record stops on a refused reservation and keeps finished recordings', async () => {
+      const prices = readPrices().models.get('Claude Haiku 5.5');
+      if (prices === undefined) throw new Error('no Haiku prices');
+      const ceiling = String(maxCost(prices, 1000, readPipelineSettings().maxTokens) * 1.1);
+      expect(await main(recordArgs(ceiling), { log, now, messages: stubMessages(), golden })).toBe(2);
+      expect(lines.join('\n')).toMatch(/remaining budget: \d+\.\d{4} USD/);
+      expect(files('.json').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('record into the same dir twice keeps both sets of ledger entries', async () => {
+      const later = () => new Date('2026-11-24T23:30:01Z');
+      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs(), { log, now: later, messages: stubMessages(), golden })).toBe(0);
+      expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(18);
+    });
+
+    it('record with --source doc-private and --model claude-sonnet-5-5 records one file', async () => {
+      const args = recordArgs('10', '--source', 'doc-private', '--model', 'claude-sonnet-5-5');
+      expect(await main(args, { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(files('.json')).toStrictEqual(['claude-sonnet-5-5/doc-private-L01.json']);
+      expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(1);
+    });
+
+    it('record rejects a model outside the allowlist', async () => {
+      const stream = vi.fn();
+      const messages = () => ({ countTokens: vi.fn(), stream }) as unknown as MessagesApi;
+      expect(await main(recordArgs('10', '--model', 'claude-other'), { log, now, messages, golden })).toBe(1);
+      expect(lines.join('\n')).toContain(`--model must be one of ${readPipelineSettings().allowlist.join(', ')}`);
+      expect(stream).not.toHaveBeenCalled();
+    });
+
+    it('record rejects an unknown source', async () => {
+      expect(await main(recordArgs('10', '--source', 'other'), { log, now, messages: stubMessages(), golden })).toBe(1);
+      expect(lines.join('\n')).toContain('--source must be one of doc-flatten, doc-private');
+    });
+
+    it('record without --key prints the usage', async () => {
+      expect(await main(['record', '--dir', dir, '--ceiling', '10'], { log, now, golden })).toBe(1);
+      expect(lines.join('\n')).toContain('record --key');
+    });
   });
 });

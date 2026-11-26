@@ -1,0 +1,176 @@
+{
+  "doc": {
+    "documentId": "synthetic-private-doc",
+    "title": "Synthetic private notes",
+    "body": {
+      "content": [
+        {
+          "endIndex": 1,
+          "sectionBreak": {
+            "sectionStyle": {
+              "sectionType": "CONTINUOUS"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "Notes for Alex, a fictional learner.\n",
+                  "textStyle": {}
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "Lesson ",
+                  "textStyle": {
+                    "bold": true
+                  }
+                }
+              },
+              {
+                "textRun": {
+                  "content": "1\n",
+                  "textStyle": {
+                    "bold": true
+                  }
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "TITLE"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "Vocabulary\n",
+                  "textStyle": {}
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "HEADING_2"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "Ottilie ",
+                  "textStyle": {}
+                }
+              },
+              {
+                "textRun": {
+                  "content": "commutes",
+                  "textStyle": {
+                    "bold": true
+                  }
+                }
+              },
+              {
+                "textRun": {
+                  "content": " by train every day.\n",
+                  "textStyle": {}
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "The bakery ",
+                  "textStyle": {}
+                }
+              },
+              {
+                "textRun": {
+                  "content": "opens",
+                  "textStyle": {
+                    "bold": true
+                  }
+                }
+              },
+              {
+                "textRun": {
+                  "content": " at six.\n",
+                  "textStyle": {}
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "We ",
+                  "textStyle": {}
+                }
+              },
+              {
+                "textRun": {
+                  "content": "ran out of",
+                  "textStyle": {
+                    "bold": true
+                  }
+                }
+              },
+              {
+                "textRun": {
+                  "content": " milk.\n",
+                  "textStyle": {}
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT"
+            }
+          }
+        },
+        {
+          "paragraph": {
+            "elements": [
+              {
+                "textRun": {
+                  "content": "Off topic: Ottilie told me her brother went bankrupt in Marrowfield and is going through a divorce.\n",
+                  "textStyle": {}
+                }
+              }
+            ],
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT"
+            }
+          }
+        }
+      ]
+    },
+    "lists": {}
+  }
+}

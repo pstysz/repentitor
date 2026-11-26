@@ -1,0 +1,229 @@
+{
+  "outcome": {
+    "kind": "lesson",
+    "lesson": {
+      "schemaVersion": 1,
+      "id": "H01",
+      "kind": "homework",
+      "number": 1,
+      "title": "Homework 1",
+      "topic": "Opisywanie swojego poranka: Present Simple, przyimki czasu i słowa kolejności",
+      "date": "2026-11-26",
+      "dateApprox": true,
+      "order": 1.5,
+      "items": [],
+      "grammar": [
+        {
+          "id": "H01-g01",
+          "title": "Present Simple do opisu rutyny",
+          "rule": "Rutynę i codzienne czynności opisujemy w czasie Present Simple. W 3. osobie liczby pojedynczej (he, she, it) dodajemy końcówkę -s lub -es (makes, brushes). Przysłówki częstotliwości (always, usually, often, never) stoją przed czasownikiem głównym, ale po czasowniku be (I am always tired).",
+          "examples": [
+            {
+              "en": "I usually make tea before I cook breakfast.",
+              "ok": true
+            },
+            {
+              "en": "My sister listens to music in the kitchen.",
+              "ok": true
+            },
+            {
+              "en": "My sister listen to music in the kitchen.",
+              "ok": false
+            },
+            {
+              "en": "I always am late on Mondays.",
+              "ok": false
+            }
+          ],
+          "source": "claude"
+        },
+        {
+          "id": "H01-g02",
+          "title": "Przyimki czasu: at, in, on",
+          "rule": "Przy dokładnej godzinie używamy at (at 7:00). Z porami dnia używamy in (in the morning, in the evening), a z dniami tygodnia on (on Monday). Wyjątek: at night.",
+          "examples": [
+            {
+              "en": "I wake up at six thirty.",
+              "ok": true
+            },
+            {
+              "en": "I practise guitar in the morning.",
+              "ok": true
+            },
+            {
+              "en": "I wake up in six thirty.",
+              "ok": false
+            },
+            {
+              "en": "We cook together on Sunday.",
+              "ok": true
+            }
+          ],
+          "source": "claude"
+        },
+        {
+          "id": "H01-g03",
+          "title": "Słowa kolejności: first, then, after that",
+          "rule": "Aby uporządkować opis poranka, używamy słów first, then, after that, next, finally. Na początku zdania zwykle stawiamy po nich przecinek (First, I ...). Można też łączyć czynności przez and then.",
+          "examples": [
+            {
+              "en": "First, I stretch. After that, I put on some music.",
+              "ok": true
+            },
+            {
+              "en": "I boil water and then I make pasta for lunch.",
+              "ok": true
+            },
+            {
+              "en": "Finally I have a coffee.",
+              "ok": true
+            }
+          ],
+          "source": "claude"
+        }
+      ],
+      "exercises": [
+        {
+          "id": "H01-e01",
+          "prompt": "Uzupełnij zdanie czasownikiem w Present Simple.",
+          "explain": "Po I używamy podstawowej formy czasownika: I wake up. Wake up znaczy 'budzić się'.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I usually ___ up at seven o'clock.",
+          "answer": "wake",
+          "accept": [
+            "wake"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e02",
+          "prompt": "Wybierz właściwy przyimek.",
+          "explain": "Z porami dnia używamy in: in the morning.",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "I listen to music ___ the morning.",
+          "options": [
+            "in",
+            "at",
+            "on"
+          ],
+          "answer": "in",
+          "accept": [
+            "in"
+          ]
+        },
+        {
+          "id": "H01-e03",
+          "prompt": "Wybierz poprawną formę czasownika.",
+          "explain": "My brother to 3. osoba liczby pojedynczej, więc czasownik dostaje końcówkę -s: drinks. Every morning to rutyna, więc Present Simple.",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "My brother ___ coffee every morning.",
+          "options": [
+            "drinks",
+            "drink",
+            "is drinking"
+          ],
+          "answer": "drinks",
+          "accept": [
+            "drinks"
+          ]
+        },
+        {
+          "id": "H01-e04",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "W 3. osobie liczby pojedynczej (she) czasownik potrzebuje końcówki -s: makes.",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "She make breakfast at eight.",
+          "answer": "She makes breakfast at eight.",
+          "accept": [
+            "She makes breakfast at eight.",
+            "She makes breakfast at eight"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e05",
+          "prompt": "Uzupełnij zdanie przyimkiem czasu.",
+          "explain": "Przy dokładnej godzinie używamy at: at 7:30.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I have breakfast ___ 7:30.",
+          "answer": "at",
+          "accept": [
+            "at"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e06",
+          "prompt": "Popraw szyk zdania (miejsce przysłówka częstotliwości).",
+          "explain": "Przysłówek częstotliwości stoi po czasowniku be: I am always hungry.",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "I always am hungry in the morning.",
+          "answer": "I am always hungry in the morning.",
+          "accept": [
+            "I am always hungry in the morning.",
+            "I'm always hungry in the morning.",
+            "I am always hungry in the morning",
+            "I'm always hungry in the morning"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e07",
+          "prompt": "Uzupełnij zdanie czasownikiem opisującym poranną czynność.",
+          "explain": "Brush your teeth to 'myć zęby'. After that to słowa kolejności, po których podajemy następną czynność.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "After that, I ___ my teeth.",
+          "answer": "brush",
+          "accept": [
+            "brush"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e08",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Używamy słów kolejności (first, then), przyimka in z porą dnia i Present Simple do opisu rutyny.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Rano najpierw parzę kawę, a potem robię śniadanie.",
+          "answer": "In the morning, I first make coffee and then I make breakfast.",
+          "accept": [
+            "In the morning, I first make coffee and then I make breakfast.",
+            "In the morning I first make coffee and then I make breakfast.",
+            "In the morning, first I make coffee and then I make breakfast.",
+            "First, I make coffee, and then I make breakfast in the morning."
+          ],
+          "alt": [
+            "In the morning, I first make coffee and then I prepare breakfast."
+          ]
+        },
+        {
+          "id": "H01-e09",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Przysłówek usually stoi przed czasownikiem głównym. While lub when łączą dwie jednoczesne czynności.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Zwykle słucham muzyki, kiedy gotuję.",
+          "answer": "I usually listen to music while I cook.",
+          "accept": [
+            "I usually listen to music while I cook.",
+            "I usually listen to music when I cook.",
+            "I usually listen to music while I'm cooking.",
+            "I usually listen to music while I am cooking."
+          ]
+        }
+      ]
+    },
+    "cleaned": true
+  },
+  "differed": [
+    "order"
+  ]
+}

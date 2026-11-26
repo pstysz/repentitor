@@ -1,0 +1,317 @@
+{
+  "outcome": {
+    "kind": "lesson",
+    "lesson": {
+      "schemaVersion": 1,
+      "id": "L01",
+      "kind": "lesson",
+      "number": 1,
+      "title": "Lesson 1",
+      "topic": "Codzienna rutyna, przyimek on z dniami tygodnia i podstawowe powitania",
+      "date": "2026-11-26",
+      "dateApprox": true,
+      "order": 1,
+      "items": [
+        {
+          "id": "L01-v01",
+          "kind": "vocab",
+          "native": "budzić się",
+          "en": "wake up",
+          "accept": [
+            "wake up"
+          ],
+          "alt": [],
+          "context": "I wake up at seven every day.",
+          "note": "Phrasal verb oznaczający przerwanie snu. W 3. osobie liczby pojedynczej: wakes up.",
+          "tags": [
+            "vocab",
+            "routine"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v02",
+          "kind": "vocab",
+          "native": "dojeżdżać do pracy",
+          "en": "commute",
+          "accept": [
+            "commute",
+            "to commute"
+          ],
+          "alt": [],
+          "context": "commute: travel to work every day",
+          "note": "Oznacza codzienne podróżowanie do pracy lub szkoły. Może być też rzeczownikiem: a long commute.",
+          "tags": [
+            "vocab",
+            "work"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v03",
+          "kind": "vocab",
+          "native": "w piątek",
+          "en": "on Friday",
+          "accept": [
+            "on Friday"
+          ],
+          "alt": [],
+          "context": "The meeting is on Friday.",
+          "note": "Z dniami tygodnia używamy przyimka on (nie in ani at).",
+          "tags": [
+            "vocab",
+            "grammar",
+            "prepositions"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v04",
+          "kind": "vocab",
+          "native": "Dzień dobry (rano)",
+          "en": "Good morning",
+          "accept": [
+            "Good morning"
+          ],
+          "alt": [],
+          "context": "Good morning - How are you? - Fine, thanks.",
+          "note": "Powitanie używane rano, do około południa.",
+          "tags": [
+            "vocab",
+            "greetings"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v05",
+          "kind": "vocab",
+          "native": "Jak się masz?",
+          "en": "How are you?",
+          "accept": [
+            "How are you?",
+            "How are you"
+          ],
+          "alt": [],
+          "context": "Good morning - How are you? - Fine, thanks.",
+          "note": "Typowe pytanie po powitaniu. Zwykle odpowiadamy krótko, np. Fine, thanks.",
+          "tags": [
+            "vocab",
+            "greetings"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v06",
+          "kind": "vocab",
+          "native": "Dobrze, dziękuję.",
+          "en": "Fine, thanks.",
+          "accept": [
+            "Fine, thanks.",
+            "Fine, thanks"
+          ],
+          "alt": [
+            "Fine, thank you.",
+            "Fine, thank you"
+          ],
+          "context": "Good morning - How are you? - Fine, thanks.",
+          "note": "Krótka, naturalna odpowiedź na How are you?",
+          "tags": [
+            "vocab",
+            "greetings"
+          ],
+          "source": "tutor"
+        }
+      ],
+      "grammar": [
+        {
+          "id": "L01-g01",
+          "title": "Przyimek on z dniami tygodnia",
+          "rule": "Przed dniami tygodnia używamy przyimka on: on Monday, on Friday. Nie używamy in ani at.",
+          "examples": [
+            {
+              "en": "We have a cooking class on Tuesday.",
+              "ok": true
+            },
+            {
+              "en": "The concert is on Saturday.",
+              "ok": true
+            },
+            {
+              "en": "The concert is in Saturday.",
+              "ok": false
+            }
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-g02",
+          "title": "Present Simple do opisu rutyny",
+          "rule": "Present Simple opisuje czynności powtarzane regularnie. W 3. osobie liczby pojedynczej (he, she, it) dodajemy końcówkę -s: she wakes up.",
+          "examples": [
+            {
+              "en": "She wakes up at six and makes coffee.",
+              "ok": true
+            },
+            {
+              "en": "They commute to work by train.",
+              "ok": true
+            },
+            {
+              "en": "He wake up at six.",
+              "ok": false
+            }
+          ],
+          "source": "tutor"
+        }
+      ],
+      "exercises": [
+        {
+          "id": "L01-e01",
+          "prompt": "Uzupełnij lukę poprawną formą czasownika wake.",
+          "explain": "Po she w Present Simple dodajemy -s: wakes up.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "She ___ up at six every day.",
+          "answer": "wakes",
+          "accept": [
+            "wakes"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e02",
+          "prompt": "Wybierz właściwy przyimek.",
+          "explain": "Z dniami tygodnia używamy przyimka on.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "We have a cooking class ___ Friday.",
+          "options": [
+            "in",
+            "on",
+            "at"
+          ],
+          "answer": "on",
+          "accept": [
+            "on"
+          ]
+        },
+        {
+          "id": "L01-e03",
+          "prompt": "Uzupełnij lukę czasownikiem oznaczającym dojeżdżanie do pracy.",
+          "explain": "Commute oznacza regularne dojeżdżanie do pracy; po I w Present Simple używamy formy podstawowej.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I ___ to work by train for an hour every day.",
+          "answer": "commute",
+          "accept": [
+            "commute"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e04",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Z dniami tygodnia używamy on, więc on Saturday.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "The concert is in Saturday.",
+          "answer": "The concert is on Saturday.",
+          "accept": [
+            "The concert is on Saturday.",
+            "The concert is on Saturday"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e05",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Wake up to phrasal verb; po nim można użyć to + bezokolicznik, by wyrazić cel.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Budzę się o szóstej, żeby ugotować śniadanie.",
+          "answer": "I wake up at six to cook breakfast.",
+          "accept": [
+            "I wake up at six to cook breakfast.",
+            "I wake up at six to cook breakfast",
+            "I wake up at six to make breakfast."
+          ],
+          "alt": [
+            "I wake up at six o'clock to cook breakfast."
+          ]
+        },
+        {
+          "id": "L01-e06",
+          "prompt": "Wybierz poprawne słowo w powitaniu.",
+          "explain": "Powitanie rano to Good morning, w liczbie pojedynczej.",
+          "itemId": "L01-v04",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "Good ___! How are you? Fine, thanks.",
+          "options": [
+            "morning",
+            "mornings",
+            "morn"
+          ],
+          "answer": "morning",
+          "accept": [
+            "morning"
+          ]
+        },
+        {
+          "id": "L01-e07",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Commute to work to naturalne połączenie; by bus oznacza środek transportu.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Dojeżdżam do pracy autobusem i słucham muzyki.",
+          "answer": "I commute to work by bus and listen to music.",
+          "accept": [
+            "I commute to work by bus and listen to music.",
+            "I commute to work by bus and listen to music",
+            "I commute by bus and listen to music."
+          ]
+        },
+        {
+          "id": "L01-e08",
+          "prompt": "Uzupełnij lukę przyimkiem.",
+          "explain": "Przed dniem tygodnia (Sunday) używamy on.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "The jazz festival is ___ Sunday.",
+          "answer": "on",
+          "accept": [
+            "on"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e09",
+          "prompt": "Wybierz poprawną formę pytania.",
+          "explain": "Z you używamy formy czasownika be: are. Pytanie to How are you?",
+          "itemId": "L01-v05",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "Good morning! ___ you?",
+          "options": [
+            "How are",
+            "How is",
+            "How do"
+          ],
+          "answer": "How are",
+          "accept": [
+            "How are"
+          ]
+        }
+      ]
+    },
+    "cleaned": true
+  },
+  "differed": []
+}
