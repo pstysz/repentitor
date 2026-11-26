@@ -39,7 +39,7 @@ Read a file when the task touches its subject.
 
 ## Rules
 - Never commit secrets or private links. This covers Google Doc IDs (`<GOOGLE_DOC_ID>`), artifact URLs (`<ARTIFACT_URL>`), the app domain (`<APP_DOMAIN>`), API keys, service accounts and `.env*`.
-- Write code, comments, docs, tests, fixtures, commits and PRs in English. Only UI locale catalogs hold other languages.
+- Write code, comments, docs, tests, fixtures, commits and PRs in English. Only UI locale catalogs and the recorded model responses in `seed/golden/` hold other languages.
 - Docs and comments describe the system factually. Use no promotional or author-referential language.
 - Docs, commits and PRs: short sentences with one idea each, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
