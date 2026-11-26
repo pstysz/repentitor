@@ -26,9 +26,7 @@ export function createUnsynced(storage: Storage): Unsynced {
     try {
       if (count() === 0) storage.removeItem(UNSYNCED_KEY);
       else storage.setItem(UNSYNCED_KEY, String(count()));
-    } catch {
-      // storage unavailable
-    }
+    } catch {}
     for (const listener of listeners) listener();
   };
 

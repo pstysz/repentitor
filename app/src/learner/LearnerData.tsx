@@ -1,6 +1,6 @@
 import { createScheduler, type Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { createContext, type JSX, type ReactNode, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createUnsynced, type Unsynced } from '../offline/unsynced.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { withNewer } from './apply.ts';
@@ -60,8 +60,12 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [trainer, setTrainer] = useState<Trainer | null>(null);
   const latest = useRef<LearnerData | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one store per signed-in account
-  const unsynced = useMemo(() => createUnsynced(deviceStorage()), [uid]);
+  const [unsynced, setUnsynced] = useState(() => createUnsynced(deviceStorage()));
+  const [owner, setOwner] = useState(uid);
+  if (owner !== uid) {
+    setOwner(uid);
+    setUnsynced(createUnsynced(deviceStorage()));
+  }
   const written = useRef<Record<string, EntryState>>({});
   const started = useRef(false);
   const loaded = state.status !== 'loading';

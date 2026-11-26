@@ -1,11 +1,13 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+
+afterEach(() => localStorage.clear());
 
 type Item = LessonDoc['items'][number];
 
@@ -118,5 +120,4 @@ test('Training shows the sync note', () => {
   localStorage.setItem('repentitor.unsynced', '3');
   openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }));
   expect(screen.getByText('3 answers not uploaded yet')).toBeDefined();
-  localStorage.clear();
 });
