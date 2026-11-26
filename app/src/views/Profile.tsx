@@ -3,6 +3,7 @@ import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useToast } from '../notices/toast.tsx';
+import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary } from '../theme/button.css.ts';
@@ -63,6 +64,7 @@ export function Profile(): JSX.Element {
           {t('profile.save')}
         </button>
       </form>
+      <SignOut />
     </ViewFrame>
   );
 }

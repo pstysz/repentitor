@@ -64,6 +64,8 @@ export const primary = style({
   },
 });
 
+export const destructive = style([secondary, { minHeight: vars.layout['control-h'] }]);
+
 const turn = keyframes({ to: { transform: 'rotate(360deg)' } });
 
 export const spinner = style({

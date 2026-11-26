@@ -1,0 +1,65 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { leave, removeAppKeys, settlesWithin } from './sign-out.ts';
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+test('settlesWithin is true for a promise that resolves in time', async () => {
+  await expect(settlesWithin(Promise.resolve(), 2000)).resolves.toBe(true);
+});
+
+test('settlesWithin is false after the timeout', async () => {
+  const result = settlesWithin(new Promise(() => undefined), 2000);
+  await vi.advanceTimersByTimeAsync(2000);
+  await expect(result).resolves.toBe(false);
+});
+
+test('settlesWithin is false for a rejection', async () => {
+  await expect(settlesWithin(Promise.reject(new Error('offline')), 2000)).resolves.toBe(false);
+});
+
+test('removeAppKeys removes only repentitor keys', () => {
+  localStorage.setItem('repentitor.marks.u1', '1');
+  localStorage.setItem('repentitor.perf', '1');
+  localStorage.setItem('repentitor.unsynced', '3');
+  localStorage.setItem('firestore_clients', '1');
+  removeAppKeys(localStorage);
+  expect(localStorage.length).toBe(1);
+  expect(localStorage.getItem('firestore_clients')).toBe('1');
+});
+
+test('leave closes, removes keys, then signs out', async () => {
+  const calls: string[] = [];
+  const storage = {
+    get length(): number {
+      calls.push('keys');
+      return 0;
+    },
+  } as unknown as Storage;
+  await leave({
+    close: async () => void calls.push('close'),
+    signOut: async () => void calls.push('signOut'),
+    storage,
+  });
+  expect(calls).toEqual(['close', 'keys', 'signOut']);
+});
+
+test('leave signs out when close rejects', async () => {
+  const signOut = vi.fn(async () => undefined);
+  await leave({ close: () => Promise.reject(new Error('busy')), signOut, storage: localStorage });
+  expect(signOut).toHaveBeenCalledOnce();
+});
+
+test('leave signs out when storage throws', async () => {
+  const signOut = vi.fn(async () => undefined);
+  const storage = {
+    get length(): number {
+      throw new Error('denied');
+    },
+  } as unknown as Storage;
+  await leave({ close: async () => undefined, signOut, storage });
+  expect(signOut).toHaveBeenCalledOnce();
+});
