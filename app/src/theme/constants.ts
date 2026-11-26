@@ -73,3 +73,18 @@ export const capsUnderline = '3px';
 export const capsUnderlineOffset = '5px';
 export const strikeWidth = '2px';
 export const ruleMeasure = '60ch';
+
+// DESIGN.md#session-line
+export const stationDone = '12px';
+export const stationCurrent = '22px';
+export const stationUpcoming = '10px';
+export const stationCompact = '6px';
+export const lineTrack = '5px';
+export const lineMark = '6px';
+export const lineMarkCompact = '4px';
+export const lineFade = '32px';
+export const currentRing = '3px';
+export const upcomingRing = '2px';
+export const labelRow = '24px';
+export const stationRow = '24px';
+export const markRow = '12px';

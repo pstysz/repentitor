@@ -4,6 +4,8 @@ import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
+import { usePerf } from '../perf/PerfContext.tsx';
+import { PerfToggle } from '../perf/PerfToggle.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary } from '../theme/button.css.ts';
@@ -14,6 +16,7 @@ export function Profile(): JSX.Element {
   const t = useT();
   const toast = useToast();
   const { uid, data, port } = useProfile();
+  const perf = usePerf();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
   const [edits, setEdits] = useState<Partial<ProfileValues>>({});
@@ -64,6 +67,7 @@ export function Profile(): JSX.Element {
           {t('profile.save')}
         </button>
       </form>
+      {perf && <PerfToggle perf={perf} />}
       <SignOut />
     </ViewFrame>
   );

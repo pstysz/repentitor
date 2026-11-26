@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { admitsSignUp, platformConfigSchema, REGISTRATION_CLOSED } from './platform-config.ts';
+import { admitsSignUp, platformConfigSchema, REGISTRATION_CLOSED, serviceStateOf } from './platform-config.ts';
 
 const open = { switches: { registration: 'open' } };
 
@@ -52,5 +52,18 @@ describe('admitsSignUp', () => {
     ['an unknown registration value', { switches: { registration: 'yes' } }],
   ])('refuses %s', (_name, input) => {
     expect(admitsSignUp(input)).toBe(false);
+  });
+});
+
+describe('serviceStateOf', () => {
+  test.each([
+    ['a missing document', undefined, 'normal'],
+    ['an empty config', {}, 'normal'],
+    ['maintenance', { serviceState: 'maintenance' }, 'maintenance'],
+    ['a hard stop', { serviceState: 'hardStop' }, 'hardStop'],
+    ['an unknown service state', { serviceState: 'x' }, 'hardStop'],
+    ['a null document', null, 'hardStop'],
+  ])('reads %s as %s', (_name, input, expected) => {
+    expect(serviceStateOf(input)).toBe(expected);
   });
 });

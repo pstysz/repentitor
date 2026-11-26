@@ -15,6 +15,7 @@
     "./lesson/split": "./src/lesson/split.ts",
     "./log/record": "./src/log/record.ts",
     "./log/replay": "./src/log/replay.ts",
+    "./platform/client-error": "./src/platform/client-error.ts",
     "./progress/merge": "./src/progress/merge.ts",
     "./session/card": "./src/session/card.ts",
     "./session/mix": "./src/session/mix.ts",

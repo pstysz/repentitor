@@ -1,5 +1,6 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
@@ -90,7 +91,6 @@ test('Training shows the latest lesson card', () => {
     .getAllByRole('listitem')
     .map((entry) => entry.textContent);
   expect(counts).toEqual(['5 Corrections', '12 Vocabulary', '1 Grammar', '6 Exercises']);
-  expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByRole('heading', { level: 2, name: 'No lessons yet' })).toBeNull();
 });
 
@@ -131,4 +131,60 @@ test('Training shows the card on iOS', () => {
   );
   openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }));
   expect(screen.getByText('Add RepENtitor to your Home Screen')).toBeDefined();
+});
+
+const vocabOnly: LessonDoc = {
+  ...lesson,
+  id: 'L04',
+  number: 4,
+  title: 'Lesson 4',
+  order: 4,
+  items: Array.from({ length: 45 }, (_, i) => vocab(i + 1)),
+  exercises: [],
+};
+
+const translateOnly: LessonDoc = { ...lesson, id: 'L05', number: 5, title: 'Lesson 5', order: 5, items: [], exercises: [1, 2].map(exercise) };
+
+const startButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
+
+test('Quick training offers 5, 10 and 15 minutes with card counts and 10 selected', () => {
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) }));
+  expect(screen.getByRole('heading', { level: 2, name: 'Quick training' })).toBeDefined();
+  const lengths = screen.getAllByRole<HTMLInputElement>('radio');
+  expect(lengths.map((length) => length.labels?.[0]?.textContent)).toEqual([
+    '5 min about 15 cards',
+    '10 min about 30 cards',
+    '15 min about 45 cards',
+  ]);
+  expect(lengths.map((length) => length.checked)).toEqual([false, true, false]);
+  expect(screen.getByRole('radio', { name: '10 min about 30 cards' })).toBe(lengths[1]);
+});
+
+test('Start opens the session and hides navigation', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) }));
+  expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();
+  await waitFor(() => expect(startButton().disabled).toBe(false));
+  await user.click(startButton());
+  expect(screen.getByRole('heading', { level: 1, name: 'Translate' })).toBeDefined();
+  expect(screen.getByText('1 of 30')).toBeDefined();
+  expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+});
+
+test('Quick training never offers translate cards', async () => {
+  const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
+  openTraining(learner);
+  await waitFor(() => expect(learner.write).toHaveBeenCalled());
+  expect(screen.getAllByRole<HTMLInputElement>('radio').map((length) => length.labels?.[0]?.textContent)).toEqual([
+    '5 min about 0 cards',
+    '10 min about 0 cards',
+    '15 min about 0 cards',
+  ]);
+  expect(startButton().disabled).toBe(true);
+});
+
+test('Quick training is absent from the empty state', () => {
+  openTraining(fakeLearner({ status: 'fresh', data: data({}) }));
+  expect(screen.queryByRole('heading', { level: 2, name: 'Quick training' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 });
