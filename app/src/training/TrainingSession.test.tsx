@@ -455,7 +455,7 @@ test('skipping the last card shows the summary', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
   expect(nav()).toBeNull();
   expect(summaries(port)).toBe(before + 1);
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('1 card in 1 min')));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('0 cards in 1 min')));
 });
 
 test('the skip dialog takes the line of the card', async () => {
@@ -546,7 +546,7 @@ test('the summary has no skip row', async () => {
   await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
-  expect(screen.getByText('2 cards in 1 min')).toBeDefined();
+  expect(screen.getByText('0 cards in 1 min')).toBeDefined();
   expect(row('Passed').textContent).toBe('Passed0');
   expect(row('Again').textContent).toBe('Again0');
   expect(screen.queryByText(/skip/i)).toBeNull();
@@ -608,7 +608,9 @@ test('a skipped relearn copy does not come back in Redo wrong', async () => {
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
   expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(row('Passed').textContent).toBe('Passed0');
   expect(row('Again').textContent).toBe('Again1');
+  expect(screen.getByText('1 card in 1 min')).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
 });
 

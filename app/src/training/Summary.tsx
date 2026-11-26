@@ -51,7 +51,7 @@ export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
     <ViewFrame title={t('session.summary.title')} line={line} {...(lesson && { roundel: lesson })}>
       <SessionLine marks={run.marks} total={run.queue.length} at={null} line={line} />
       <p ref={headRef} tabIndex={-1} className={styles.head}>
-        {t('session.summary.head', { count: run.marks.length, minutes })}
+        {t('session.summary.head', { count: count('pass') + count('again'), minutes })}
       </p>
       <ul className={styles.tally}>
         {tallies.map(({ key, mark, tone }) => (
