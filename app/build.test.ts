@@ -135,7 +135,7 @@ test('the precache leaves out version.json', () => {
 test('the build emits one JavaScript chunk', () => {
   const chunks = output.output.filter((item) => item.type === 'chunk');
   expect(chunks).toHaveLength(1);
-  expect(chunks.flatMap((chunk) => chunk.dynamicImports)).toEqual([]);
+  expect(chunks.flatMap((chunk) => chunk.dynamicImports.filter((name) => name !== chunk.fileName))).toEqual([]);
 });
 
 test('the service worker skips waiting on request', () => {

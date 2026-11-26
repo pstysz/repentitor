@@ -1,0 +1,163 @@
+import type { ReviewLogRecord } from '@repentitor/core/log/record';
+import type { EntryState } from '@repentitor/core/srs/state';
+import { emptyCounters } from '@repentitor/core/stats/day';
+import type { Buckets } from '@repentitor/core/stats/interval';
+import type { StatsSummary } from '@repentitor/core/store/stats';
+import { describe, expect, it } from 'vitest';
+import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
+
+const state = (reps: number): EntryState => ({
+  state: 2,
+  scheduleStatus: 'review',
+  stability: 3,
+  stabilityFast: 2,
+  difficulty: 5,
+  dueAt: 1_000,
+  lastReviewAt: 500,
+  reps,
+  lapses: 0,
+  scheduledDays: 3,
+  learningStep: 0,
+  v: 1,
+  recent: [],
+  hard: null,
+});
+
+const record = (k: string): ReviewLogRecord => ({ k, t: 500, g: 3, o: 'correct', ms: 900, fix: null });
+
+const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set() };
+const everythingKnown: Known = { progress: new Set(['L01']), months: new Set(['2026-11']), logDays: new Set(['2026-11-26']) };
+const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
+const day = '2026-11-26';
+
+describe('answerOps', () => {
+  it('updates a known progress document without a schema version', () => {
+    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: {}, known: everythingKnown });
+    expect(ops).toEqual([
+      {
+        path: 'learners/u1/progress/L01',
+        mode: 'update',
+        fields: [
+          { path: ['items', 'c01'], value: { kind: 'value', value: state(1) } },
+          { path: ['updatedAt'], value: { kind: 'serverTime' } },
+        ],
+      },
+    ]);
+  });
+
+  it('merges an unknown progress document with the schema version', () => {
+    const [op] = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: {}, known: nothingKnown });
+    expect(op).toEqual({
+      path: 'learners/u1/progress/L01',
+      mode: 'merge',
+      fields: [
+        { path: ['items', 'c01'], value: { kind: 'value', value: state(1) } },
+        { path: ['updatedAt'], value: { kind: 'serverTime' } },
+        { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+      ],
+    });
+  });
+
+  it('puts an exercise under exercises and keeps it with its linked item in one op', () => {
+    const ops = answerOps({
+      uid: 'u1',
+      day,
+      states: { 'L01:ex:e01': state(2), 'L01:c01': state(1) },
+      records: {},
+      known: everythingKnown,
+    });
+    expect(ops).toHaveLength(1);
+    expect(ops[0]?.fields.map((field) => field.path)).toEqual([['exercises', 'e01'], ['items', 'c01'], ['updatedAt']]);
+  });
+
+  it('writes one op per lesson', () => {
+    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1), 'L02:c01': state(1) }, records: {}, known: everythingKnown });
+    expect(ops.map((op) => [op.path, op.mode])).toEqual([
+      ['learners/u1/progress/L01', 'update'],
+      ['learners/u1/progress/L02', 'merge'],
+    ]);
+  });
+
+  it('updates a known day of the review log, one field per record', () => {
+    const ops = answerOps({ uid: 'u1', day, states: {}, records: { rv1: record('L01:c01'), rv2: record('L01:c02') }, known: everythingKnown });
+    expect(ops).toEqual([
+      {
+        path: 'learners/u1/reviewLog/2026-11-26',
+        mode: 'update',
+        fields: [
+          { path: ['r', 'rv1'], value: { kind: 'value', value: record('L01:c01') } },
+          { path: ['r', 'rv2'], value: { kind: 'value', value: record('L01:c02') } },
+        ],
+      },
+    ]);
+  });
+
+  it('merges an unknown day of the review log with the schema version', () => {
+    const [op] = answerOps({ uid: 'u1', day, states: {}, records: { rv1: record('L01:c01') }, known: nothingKnown });
+    expect(op?.mode).toBe('merge');
+    expect(op?.fields.at(-1)).toEqual({ path: ['schemaVersion'], value: { kind: 'value', value: 1 } });
+  });
+
+  it('puts the progress op first and the log op second', () => {
+    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: { rv1: record('L01:c01') }, known: everythingKnown });
+    expect(ops.map((op) => op.path)).toEqual(['learners/u1/progress/L01', 'learners/u1/reviewLog/2026-11-26']);
+  });
+
+  it('rejects the state of an own word', () => {
+    expect(() => answerOps({ uid: 'u1', day, states: { 'own:w1': state(1) }, records: {}, known: nothingKnown })).toThrow('not a progress key');
+  });
+
+  it('writes nothing for a call without states and records', () => {
+    expect(answerOps({ uid: 'u1', day, states: {}, records: {}, known: nothingKnown })).toEqual([]);
+  });
+});
+
+describe('flushOps', () => {
+  const counters = { ...emptyCounters(), n: 1, ok: 1, ms: 900, cat: { vocab: { n: 1, ok: 1 } } };
+
+  it('increments each counter, sets the buckets and unions the active day', () => {
+    const [op] = flushOps({ uid: 'u1', day, counters, buckets, known: everythingKnown });
+    expect(op?.path).toBe('learners/u1/stats/2026-11');
+    expect(op?.mode).toBe('update');
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'n'], value: { kind: 'increment', by: 1 } });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'ms'], value: { kind: 'increment', by: 900 } });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'cat', 'vocab', 'ok'], value: { kind: 'increment', by: 1 } });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'buckets'], value: { kind: 'value', value: buckets } });
+    expect(op?.fields).toContainEqual({ path: ['activeDays'], value: { kind: 'union', values: ['2026-11-26'] } });
+  });
+
+  it('merges an unknown month with the schema version', () => {
+    const [op] = flushOps({ uid: 'u1', day, counters, buckets, known: nothingKnown });
+    expect(op?.mode).toBe('merge');
+    expect(op?.fields.at(-1)).toEqual({ path: ['schemaVersion'], value: { kind: 'value', value: 1 } });
+  });
+
+  it('leaves the active days alone when only skips were counted', () => {
+    const [op] = flushOps({ uid: 'u1', day, counters: { ...emptyCounters(), skip: 1 }, buckets, known: everythingKnown });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'skip'], value: { kind: 'increment', by: 1 } });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'buckets'], value: { kind: 'value', value: buckets } });
+    expect(op?.fields.some((field) => field.path[0] === 'activeDays')).toBe(false);
+  });
+
+  it('writes nothing when every counter is 0', () => {
+    expect(flushOps({ uid: 'u1', day, counters: emptyCounters(), buckets, known: nothingKnown })).toEqual([]);
+  });
+});
+
+describe('summaryOp', () => {
+  it('sets the summary document with one field per key', () => {
+    const summary: StatsSummary = { schemaVersion: 1, at: 1_000, streak: 4, lastDay: '2026-11-26', due: 7, hard: 2 };
+    expect(summaryOp('u1', summary)).toEqual({
+      path: 'learners/u1/stats/summary',
+      mode: 'set',
+      fields: [
+        { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+        { path: ['at'], value: { kind: 'value', value: 1_000 } },
+        { path: ['streak'], value: { kind: 'value', value: 4 } },
+        { path: ['lastDay'], value: { kind: 'value', value: '2026-11-26' } },
+        { path: ['due'], value: { kind: 'value', value: 7 } },
+        { path: ['hard'], value: { kind: 'value', value: 2 } },
+      ],
+    });
+  });
+});

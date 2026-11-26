@@ -5,20 +5,25 @@ import { progressSchema } from '@repentitor/core/store/progress';
 import { statsMonthSchema } from '@repentitor/core/store/stats';
 import { wordPageSchema } from '@repentitor/core/store/words';
 import {
+  arrayUnion,
   collection,
   doc,
+  FieldPath,
   type Firestore,
   getDocFromServer,
   getDocsFromCache,
   getDocsFromServer,
+  increment,
   type QueryDocumentSnapshot,
   query,
+  serverTimestamp,
   Timestamp,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import type { ZodType } from 'zod';
 import { type Mark, type MarkStore, type Marks, monthsThrough, watermark } from './marks.ts';
-import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
+import type { FieldSpec, LearnerData, LearnerPort, LearnerState, WriteOp } from './port.ts';
 
 type Raw = Map<string, unknown>;
 
@@ -46,6 +51,26 @@ const present = (raw: Record<keyof LearnerData, Raw>): LearnerData => ({
   words: parsed(raw.words, wordPageSchema),
   stats: parsed(raw.stats, statsMonthSchema),
 });
+
+const sentinel = (spec: FieldSpec): unknown => {
+  if (spec.kind === 'increment') return increment(spec.by);
+  if (spec.kind === 'union') return arrayUnion(...spec.values);
+  if (spec.kind === 'serverTime') return serverTimestamp();
+  return spec.value;
+};
+
+const nested = (fields: WriteOp['fields']): Record<string, unknown> => {
+  const root: Record<string, unknown> = Object.create(null);
+  for (const { path, value } of fields) {
+    let node = root;
+    for (const segment of path.slice(0, -1)) {
+      node[segment] ??= Object.create(null);
+      node = node[segment] as Record<string, unknown>;
+    }
+    node[path.at(-1) as string] = sentinel(value);
+  }
+  return root;
+};
 
 export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number): LearnerPort {
   async function refresh(path: string, cached: Raw, mark: Mark | undefined) {
@@ -115,6 +140,17 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       return () => {
         stopped = true;
       };
+    },
+    async write(ops) {
+      const batch = writeBatch(db);
+      for (const op of ops) {
+        const ref = doc(db, op.path);
+        if (op.mode === 'update') {
+          const [field, value, ...rest] = op.fields.flatMap(({ path, value: spec }) => [new FieldPath(...path), sentinel(spec)]);
+          batch.update(ref, field as FieldPath, value, ...rest);
+        } else batch.set(ref, nested(op.fields), { merge: op.mode === 'merge' });
+      }
+      return batch.commit();
     },
   };
 }

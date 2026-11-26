@@ -1,0 +1,161 @@
+import type { EntryState } from '@repentitor/core/srs/state';
+import { answerCounters, emptyCounters } from '@repentitor/core/stats/day';
+import type { Buckets } from '@repentitor/core/stats/interval';
+import { describe, expect, it } from 'vitest';
+import { itemKeysOf, statesOf, withDay, withNewer, withStates } from './apply.ts';
+import type { LearnerData } from './port.ts';
+
+const state = (reps: number, lastReviewAt: number | null = 500): EntryState => ({
+  state: 2,
+  scheduleStatus: 'review',
+  stability: 3,
+  stabilityFast: 2,
+  difficulty: 5,
+  dueAt: 1_000,
+  lastReviewAt,
+  reps,
+  lapses: 0,
+  scheduledDays: 3,
+  learningStep: 0,
+  v: 1,
+  recent: [],
+  hard: null,
+});
+
+const lesson = (id: string, itemIds: string[]) => ({ id, items: itemIds.map((item) => ({ id: item })) }) as unknown as LearnerData['lessons'][string];
+
+const empty = (): LearnerData => ({ lessons: {}, progress: {}, words: {}, stats: {} });
+
+const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
+const right = answerCounters({ outcome: 'correct', hinted: false, ms: 1_000, category: 'vocab' });
+
+describe('statesOf', () => {
+  it('keys the items and exercises of every progress document', () => {
+    const data: LearnerData = {
+      ...empty(),
+      progress: {
+        L01: { schemaVersion: 1, updatedAt: null, items: { c01: state(1) }, exercises: { e01: state(2) } },
+        L02: { schemaVersion: 1, updatedAt: null, items: { c05: state(3) } },
+        L03: { schemaVersion: 1, updatedAt: null },
+      },
+    };
+    expect(statesOf(data)).toEqual({ 'L01:c01': state(1), 'L01:ex:e01': state(2), 'L02:c05': state(3) });
+  });
+});
+
+describe('itemKeysOf', () => {
+  it('lists the key of every lesson item', () => {
+    const data: LearnerData = { ...empty(), lessons: { L01: lesson('L01', ['c01', 'c02']), L02: lesson('L02', ['c01']) } };
+    expect(itemKeysOf(data)).toEqual(['L01:c01', 'L01:c02', 'L02:c01']);
+  });
+});
+
+describe('withStates', () => {
+  it('creates a missing progress document with a pending update time', () => {
+    const data = empty();
+    const next = withStates(data, { 'L01:c01': state(1), 'L01:ex:e01': state(2) });
+    expect(next.progress.L01).toEqual({ schemaVersion: 1, updatedAt: null, items: { c01: state(1) }, exercises: { e01: state(2) } });
+    expect(data).toEqual(empty());
+  });
+
+  it('replaces one entry and keeps the others', () => {
+    const data: LearnerData = {
+      ...empty(),
+      progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: state(1), c02: state(4) } } },
+    };
+    const before = structuredClone(data);
+    const next = withStates(data, { 'L01:c01': state(9) });
+    expect(next.progress.L01).toEqual({ schemaVersion: 1, updatedAt: 7, items: { c01: state(9), c02: state(4) } });
+    expect(data).toEqual(before);
+  });
+
+  it('rejects a key outside the progress documents', () => {
+    expect(() => withStates(empty(), { 'own:w1': state(1) })).toThrow('own:w1: not a progress key');
+  });
+});
+
+describe('withDay', () => {
+  it('creates a missing month with the day, its buckets and one active day', () => {
+    const data = empty();
+    const next = withDay(data, '2026-11-26', right, buckets);
+    expect(next.stats['2026-11']).toEqual({ schemaVersion: 1, activeDays: ['2026-11-26'], days: { '26': { ...right, buckets } } });
+    expect(data).toEqual(empty());
+  });
+
+  it('sums two answers of one day and keeps one active day', () => {
+    const newer: Buckets = [0, 1, 0, 0, 0, 0, 0];
+    const next = withDay(withDay(empty(), '2026-11-26', right, buckets), '2026-11-26', right, newer);
+    const month = next.stats['2026-11'];
+    expect(month?.activeDays).toEqual(['2026-11-26']);
+    expect(month?.days?.['26']).toMatchObject({ n: 2, ok: 2, ms: 2_000, cat: { vocab: { n: 2, ok: 2 } }, buckets: newer });
+  });
+
+  it('adds onto a stored day that lacks counters and keeps other days', () => {
+    const data: LearnerData = {
+      ...empty(),
+      stats: { '2026-11': { schemaVersion: 1, activeDays: ['2026-11-25'], days: { '25': { n: 3 }, '26': { ok: 1 } } } },
+    };
+    const next = withDay(data, '2026-11-26', right, buckets);
+    expect(next.stats['2026-11']?.activeDays).toEqual(['2026-11-25', '2026-11-26']);
+    expect(next.stats['2026-11']?.days?.['25']).toEqual({ n: 3 });
+    expect(next.stats['2026-11']?.days?.['26']).toMatchObject({ n: 1, ok: 2, wrong: 0, buckets });
+  });
+
+  it('returns the data unchanged when every counter is zero', () => {
+    const data = empty();
+    expect(withDay(data, '2026-11-26', emptyCounters(), buckets)).toBe(data);
+  });
+
+  it('counts a category change as a write', () => {
+    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), cat: { gram: { n: 0, ok: 1 } } }, buckets);
+    expect(next.stats['2026-11']?.days?.['26']).toMatchObject({ cat: { gram: { n: 0, ok: 1 } }, buckets });
+  });
+
+  it('leaves an absent active days list absent when only skips were counted', () => {
+    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), skip: 1 }, buckets);
+    expect(next.stats['2026-11']).toEqual({ schemaVersion: 1, days: { '26': { ...emptyCounters(), skip: 1, buckets } } });
+  });
+
+  it('keeps the category counters of a stored day', () => {
+    const data: LearnerData = {
+      ...empty(),
+      stats: { '2026-11': { schemaVersion: 1, days: { '26': { n: 1, cat: { gram: { n: 1, ok: 0 } } } } } },
+    };
+    const next = withDay(data, '2026-11-26', right, buckets);
+    expect(next.stats['2026-11']?.days?.['26']?.cat).toEqual({ vocab: { n: 1, ok: 1 }, gram: { n: 1, ok: 0 } });
+  });
+});
+
+describe('withNewer', () => {
+  const base: LearnerData = {
+    ...empty(),
+    progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: state(1, 500), c02: state(2, 900), c03: state(3, null) } } },
+  };
+
+  it('takes a written state with a later review', () => {
+    expect(withNewer(base, { 'L01:c01': state(8, 600) }).progress.L01?.items?.c01).toEqual(state(8, 600));
+  });
+
+  it('keeps the data state when it is newer or equal', () => {
+    const next = withNewer(base, { 'L01:c02': state(8, 600), 'L01:c01': state(9, 500) });
+    expect(next.progress.L01?.items).toEqual(base.progress.L01?.items);
+  });
+
+  it('takes a written state when the data has no review or no state', () => {
+    const next = withNewer(base, { 'L01:c03': state(8, 100), 'L01:c04': state(5, 100) });
+    expect(next.progress.L01?.items?.c03).toEqual(state(8, 100));
+    expect(next.progress.L01?.items?.c04).toEqual(state(5, 100));
+  });
+
+  it('keeps the data state when the written one was never reviewed', () => {
+    expect(withNewer(base, { 'L01:c01': state(8, null) }).progress.L01?.items?.c01).toEqual(state(1, 500));
+  });
+
+  it('never mutates its inputs', () => {
+    const before = structuredClone(base);
+    const written = { 'L01:c01': state(8, 600) };
+    withNewer(base, written);
+    expect(base).toEqual(before);
+    expect(written).toEqual({ 'L01:c01': state(8, 600) });
+  });
+});

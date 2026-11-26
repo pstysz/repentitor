@@ -1,0 +1,69 @@
+import { placeOf } from '@repentitor/core/entry/key';
+import type { ReviewLogRecord } from '@repentitor/core/log/record';
+import type { EntryState } from '@repentitor/core/srs/state';
+import type { DayCounters } from '@repentitor/core/stats/day';
+import { dayWrites } from '@repentitor/core/stats/flush';
+import type { Buckets } from '@repentitor/core/stats/interval';
+import { progressPath, reviewLogPath, statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import type { StatsSummary } from '@repentitor/core/store/stats';
+import { SCHEMA_VERSION } from '@repentitor/core/store/version';
+import type { WriteOp } from './port.ts';
+
+export type Known = {
+  progress: ReadonlySet<string>;
+  months: ReadonlySet<string>;
+  logDays: ReadonlySet<string>;
+};
+
+type Field = WriteOp['fields'][number];
+
+const value = (path: readonly string[], each: unknown): Field => ({ path, value: { kind: 'value', value: each } });
+
+const schemaVersion = (): Field => value(['schemaVersion'], SCHEMA_VERSION);
+
+const build = (path: string, known: boolean, fields: Field[]): WriteOp =>
+  known ? { path, mode: 'update', fields } : { path, mode: 'merge', fields: [...fields, schemaVersion()] };
+
+const progressOps = (uid: string, states: Readonly<Record<string, EntryState>>, known: Known): WriteOp[] => {
+  const byLesson = new Map<string, Field[]>();
+  for (const [key, state] of Object.entries(states)) {
+    const place = placeOf(key);
+    if (place.collection !== 'progress') throw new Error(`${key}: not a progress key`);
+    const fields = byLesson.get(place.doc) ?? [];
+    fields.push(value([place.map, place.id], state));
+    byLesson.set(place.doc, fields);
+  }
+  return [...byLesson].map(([lessonId, fields]) =>
+    build(progressPath(uid, lessonId), known.progress.has(lessonId), [...fields, { path: ['updatedAt'], value: { kind: 'serverTime' } }]),
+  );
+};
+
+export const answerOps = (input: {
+  uid: string;
+  day: string;
+  states: Readonly<Record<string, EntryState>>;
+  records: Readonly<Record<string, ReviewLogRecord>>;
+  known: Known;
+}): WriteOp[] => {
+  const { uid, day, states, records, known } = input;
+  const ops = progressOps(uid, states, known);
+  const log = Object.entries(records).map(([reviewId, record]) => value(['r', reviewId], record));
+  if (log.length > 0) ops.push(build(reviewLogPath(uid, day), known.logDays.has(day), log));
+  return ops;
+};
+
+export const flushOps = (input: { uid: string; day: string; counters: DayCounters; buckets: Buckets; known: Known }): WriteOp[] => {
+  const { uid, day, counters, buckets, known } = input;
+  const writes = dayWrites(day, counters, buckets);
+  if (writes.buckets === null) return [];
+  const fields: Field[] = writes.increments.map(({ path, value: by }) => ({ path, value: { kind: 'increment', by } }));
+  fields.push(value(writes.buckets.path, writes.buckets.value));
+  if (counters.n > 0) fields.push({ path: ['activeDays'], value: { kind: 'union', values: [day] } });
+  return [build(statsMonthPath(uid, writes.month), known.months.has(writes.month), fields)];
+};
+
+export const summaryOp = (uid: string, summary: StatsSummary): WriteOp => ({
+  path: statsSummaryPath(uid),
+  mode: 'set',
+  fields: Object.entries(summary).map(([key, each]) => value([key], each)),
+});

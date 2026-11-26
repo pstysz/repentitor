@@ -1,14 +1,17 @@
-import { render, screen } from '@testing-library/react';
+import type { SessionCard } from '@repentitor/core/session/card';
+import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
 import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { signedIn } from '../test-auth.ts';
-import { fakeLearner } from '../test-learner.ts';
+import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import { LearnerDataProvider, useLearnerData } from './LearnerData.tsx';
+import { LearnerDataProvider, useLearnerData, useTraining } from './LearnerData.tsx';
 import type { LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -47,7 +50,7 @@ test('children render while loading', () => {
 
 test('unmount stops the watch', () => {
   const stop = vi.fn();
-  const view = mount({ watch: vi.fn(() => stop) });
+  const view = mount({ watch: vi.fn(() => stop), write: vi.fn(() => Promise.resolve()) });
   view.unmount();
   expect(stop).toHaveBeenCalled();
 });
@@ -55,4 +58,130 @@ test('unmount stops the watch', () => {
 test('useLearnerData outside the provider throws', () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   expect(() => render(<Probe />)).toThrow('useLearnerData outside LearnerDataProvider');
+});
+
+const empty = { lessons: {}, progress: {}, words: {}, stats: {} };
+
+const vocab: SessionCard = {
+  key: 'L01:c01',
+  type: 'vocab',
+  prompt: 'p',
+  cue: null,
+  answer: 'a',
+  target: { accept: ['a'], alt: [], strictPunct: false, strictSpelling: false },
+  options: null,
+  reveal: null,
+  explain: '',
+  linkedKey: null,
+  category: 'vocab',
+};
+
+let trainer: ReturnType<typeof useTraining> = null;
+let progress: string[] = [];
+
+function Trained(): string {
+  const state = useLearnerData();
+  trainer = useTraining();
+  progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
+  return `${state.status}:${trainer === null ? 'no-trainer' : 'trainer'}`;
+}
+
+function mountTrained(port: LearnerPort) {
+  return render(
+    <AuthGate auth={signedIn}>
+      <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+        <LearnerDataProvider port={port}>
+          <Trained />
+        </LearnerDataProvider>
+      </ProfileGate>
+    </AuthGate>,
+  );
+}
+
+const ready = async (port: LearnerPort) => {
+  const view = mountTrained(port);
+  await waitFor(() => expect(trainer).not.toBeNull());
+  return view;
+};
+
+const answer = (): void => {
+  act(() => {
+    trainer?.answer(vocab, 'correct', false, 900);
+  });
+};
+
+const hide = (state: 'hidden' | 'visible'): void => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+};
+
+const written = (port: LearnerPort) => vi.mocked(port.write).mock.calls.flatMap(([ops]) => ops);
+const summaries = (port: LearnerPort) => written(port).filter((op) => op.path.endsWith('/summary'));
+
+test('useTraining is null while loading', () => {
+  mountTrained(fakeLearner({ status: 'loading' }));
+  expect(screen.getByText('loading:no-trainer')).toBeTruthy();
+});
+
+test('an answer changes the learner data without a new watch', async () => {
+  const port = fakeLearner({ status: 'cached', data: empty });
+  await ready(port);
+  expect(progress).toEqual([]);
+  answer();
+  expect(progress).toEqual(['L01']);
+  expect(port.watch).toHaveBeenCalledTimes(1);
+});
+
+test('a fresh emission keeps the answered state', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  answer();
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(progress).toEqual(['L01']);
+});
+
+test('the first fresh state writes one summary and a later emission none', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  expect(summaries(port)).toHaveLength(0);
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(summaries(port)).toHaveLength(1);
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(summaries(port)).toHaveLength(1);
+});
+
+test('an offline first state writes one summary', async () => {
+  const port = fakeLearner({ status: 'offline', data: empty });
+  await ready(port);
+  expect(summaries(port)).toHaveLength(1);
+});
+
+test('hiding the page after an answer writes the flush and a summary', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse('2026-03-10T12:00:00+01:00'));
+  const port = fakeLearner({ status: 'fresh', data: empty });
+  await ready(port);
+  answer();
+  vi.mocked(port.write).mockClear();
+  hide('hidden');
+  expect(written(port).map((op) => op.path)).toEqual([statsMonthPath('learner-1', '2026-03'), statsSummaryPath('learner-1')]);
+});
+
+test('a visible page writes nothing on visibilitychange', async () => {
+  const port = fakeLearner({ status: 'cached', data: empty });
+  await ready(port);
+  hide('visible');
+  expect(port.write).not.toHaveBeenCalled();
+});
+
+test('unmount removes the visibilitychange listener', async () => {
+  const port = fakeLearner({ status: 'cached', data: empty });
+  const view = await ready(port);
+  answer();
+  vi.mocked(port.write).mockClear();
+  view.unmount();
+  hide('hidden');
+  expect(port.write).not.toHaveBeenCalled();
 });
