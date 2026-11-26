@@ -34,9 +34,5 @@ export const shareIcon = style({
 
 export const reason = style({
   margin: `${vars.space['space-2']} 0 0`,
-  fontFamily: vars.type.small.fontFamily,
-  fontSize: vars.type.small.fontSize,
-  fontWeight: vars.type.small.fontWeight,
-  lineHeight: vars.type.small.lineHeight,
   color: vars.color['ink-2'],
 });

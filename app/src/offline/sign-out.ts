@@ -27,6 +27,8 @@ export function removeAppKeys(storage: Storage): void {
   for (const key of keys) storage.removeItem(key);
 }
 
+export const reloadTab = (): void => location.reload();
+
 export async function leave(deps: { close(): Promise<void>; signOut(): Promise<void>; storage: Storage }): Promise<void> {
   await settlesWithin(
     Promise.resolve().then(() => deps.close()),
@@ -34,8 +36,6 @@ export async function leave(deps: { close(): Promise<void>; signOut(): Promise<v
   );
   try {
     removeAppKeys(deps.storage);
-  } catch {
-    // Safari private mode and a full quota throw, and sign-out must still happen.
-  }
+  } catch {}
   await deps.signOut();
 }

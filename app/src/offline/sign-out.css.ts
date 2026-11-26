@@ -1,4 +1,5 @@
 import { style } from '@vanilla-extract/css';
+import { destructive } from '../theme/button.css.ts';
 import {
   floatingFar,
   floatingFarAlphaDark,
@@ -6,6 +7,7 @@ import {
   floatingNear,
   floatingNearAlphaDark,
   floatingNearAlphaLight,
+  googleGap,
   scrimBlack,
   scrimDarkAlpha,
   scrimLightAlpha,
@@ -27,6 +29,14 @@ export const wrapper = style({
   gap: vars.space['space-4'],
   marginTop: vars.space['space-10'],
 });
+
+export const trigger = style([
+  destructive,
+  {
+    columnGap: googleGap,
+    selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
+  },
+]);
 
 export const scrim = style({
   position: 'fixed',

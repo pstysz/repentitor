@@ -124,7 +124,6 @@
   "signOut.dialog.generic": "Some changes are not uploaded yet. Signing out now deletes them.",
   "signOut.stay": "Stay",
   "signOut.anyway": "Sign out anyway",
-  "signOut.error": "Sign-out failed. Try again.",
   "homeScreen.title": "Add RepENtitor to your Home Screen",
   "homeScreen.step.share.before": "Tap Share",
   "homeScreen.step.share.after": "in Safari.",

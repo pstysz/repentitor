@@ -7,7 +7,13 @@ import type { LearnerPort } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import { reloadTab } from './sign-out.ts';
 import { UNSYNCED_KEY } from './unsynced.ts';
+
+vi.mock('./sign-out.ts', async (original) => ({
+  ...(await original<typeof import('./sign-out.ts')>()),
+  reloadTab: vi.fn(),
+}));
 
 let auth: AuthPort;
 let learner: LearnerPort;
@@ -126,27 +132,11 @@ test('Escape acts as Stay', async () => {
   expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
 });
 
-test('a retry after a failed sign-out opens the warning', async () => {
+test('a failed sign-out reloads the tab', async () => {
   vi.mocked(auth.signOut).mockRejectedValue(new Error('network'));
   mount();
   await act(async () => fireEvent.click(signOutButton()));
-  await screen.findByText('Sign-out failed. Try again.');
-  vi.mocked(learner.pendingWrites).mockImplementation(() => {
-    throw new Error('The client has already been terminated.');
-  });
-  await act(async () => fireEvent.click(signOutButton()));
-  expect(await screen.findByRole('alertdialog', { name: 'Answers not uploaded' })).toBeDefined();
-  fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
-  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
-});
-
-test('a failed sign-out shows the error toast', async () => {
-  vi.mocked(auth.signOut).mockRejectedValue(new Error('network'));
-  mount();
-  await act(async () => fireEvent.click(signOutButton()));
-  expect(await screen.findByText('Sign-out failed. Try again.')).toBeDefined();
-  expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
+  expect(reloadTab).toHaveBeenCalledOnce();
 });
 
 test('the sync note sits above Sign out', () => {

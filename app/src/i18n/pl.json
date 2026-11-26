@@ -124,7 +124,6 @@
   "signOut.dialog.generic": "Część zmian czeka na wysłanie. Wylogowanie teraz je usunie.",
   "signOut.stay": "Zostań",
   "signOut.anyway": "Wyloguj mimo to",
-  "signOut.error": "Nie udało się wylogować. Spróbuj ponownie.",
   "homeScreen.title": "Dodaj RepENtitor do ekranu początkowego",
   "homeScreen.step.share.before": "Stuknij Udostępnij",
   "homeScreen.step.share.after": "w Safari.",

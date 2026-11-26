@@ -16,7 +16,7 @@ function restoredFrom(storage: Storage): number {
   }
 }
 
-export function createUnsynced(storage: Storage): Unsynced {
+export function createUnsynced(storage: Storage, report: (error: unknown) => void): Unsynced {
   let restored = restoredFrom(storage);
   let inFlight = 0;
   const listeners = new Set<() => void>();
@@ -40,7 +40,10 @@ export function createUnsynced(storage: Storage): Unsynced {
     track(write) {
       inFlight += 1;
       changed();
-      write.then(settled, settled);
+      write.then(settled, (error) => {
+        settled();
+        report(error);
+      });
     },
     synced() {
       restored = 0;

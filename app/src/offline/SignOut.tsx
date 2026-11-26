@@ -3,11 +3,10 @@ import { type JSX, useRef, useState } from 'react';
 import { useAuthPort } from '../auth/auth.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useLearnerPort, useUnsyncedCount } from '../learner/LearnerData.tsx';
-import { useToast } from '../notices/toast.tsx';
 import { destructive, primary, spinner } from '../theme/button.css.ts';
 import { SyncNote } from './SyncNote.tsx';
 import * as styles from './sign-out.css.ts';
-import { leave, SIGN_OUT_WAIT_MS, settlesWithin } from './sign-out.ts';
+import { leave, reloadTab, SIGN_OUT_WAIT_MS, settlesWithin } from './sign-out.ts';
 
 function deviceStorage(): Storage {
   try {
@@ -19,7 +18,6 @@ function deviceStorage(): Storage {
 
 export function SignOut(): JSX.Element {
   const t = useT();
-  const toast = useToast();
   const auth = useAuthPort();
   const learner = useLearnerPort();
   const count = useUnsyncedCount();
@@ -32,8 +30,7 @@ export function SignOut(): JSX.Element {
     try {
       await leave({ close: () => learner.close(), signOut: () => auth.signOut(), storage: deviceStorage() });
     } catch {
-      setBusy(false);
-      toast(t('signOut.error'));
+      reloadTab();
     }
   }
 
@@ -53,7 +50,7 @@ export function SignOut(): JSX.Element {
   return (
     <div className={styles.wrapper}>
       <SyncNote />
-      <button type="button" className={destructive} disabled={busy} aria-busy={busy || undefined} onClick={start}>
+      <button type="button" className={styles.trigger} disabled={busy} aria-busy={busy || undefined} onClick={start}>
         {busy && <span className={spinner} data-testid="spinner" aria-hidden="true" />}
         {t('signOut.button')}
       </button>

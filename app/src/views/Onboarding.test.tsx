@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { ProfilePort } from '../profile/port.ts';
@@ -19,7 +19,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  Reflect.deleteProperty(navigator, 'storage');
 });
 
 function start(): HTMLButtonElement {
@@ -105,28 +104,4 @@ test('a rejected save shows the error and enables Start again', async () => {
   await act(async () => fireEvent.click(start()));
   expect(screen.getByRole('alert').textContent).toBe('Your profile was not saved. Try again.');
   expect(start().disabled).toBe(false);
-});
-
-function stubStorage(): ReturnType<typeof vi.fn> {
-  const persist = vi.fn(() => Promise.resolve(true));
-  Object.defineProperty(navigator, 'storage', {
-    value: { persisted: vi.fn(() => Promise.resolve(false)), persist },
-    configurable: true,
-  });
-  return persist;
-}
-
-test('a successful onboard requests persistent storage once', async () => {
-  const persist = stubStorage();
-  fillForm();
-  await act(async () => fireEvent.click(start()));
-  await waitFor(() => expect(persist).toHaveBeenCalledOnce());
-});
-
-test('a failed onboard does not request it', async () => {
-  const persist = stubStorage();
-  vi.mocked(port.onboard).mockRejectedValue(new Error('denied'));
-  fillForm();
-  await act(async () => fireEvent.click(start()));
-  expect(persist).not.toHaveBeenCalled();
 });

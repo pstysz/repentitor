@@ -10,7 +10,7 @@ const { process } = globalThis as unknown as { process: Emitter };
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 test('a tracked write counts until it resolves', async () => {
-  const store = createUnsynced(localStorage);
+  const store = createUnsynced(localStorage, vi.fn());
   let resolve: () => void = () => undefined;
   store.track(new Promise<void>((done) => (resolve = done)));
   expect(store.count()).toBe(1);
@@ -24,18 +24,21 @@ test('a tracked write counts until it resolves', async () => {
 test('a rejected write stops counting', async () => {
   const unhandled = vi.fn();
   process.on('unhandledRejection', unhandled);
-  const store = createUnsynced(localStorage);
-  store.track(Promise.reject(new Error('offline')));
+  const report = vi.fn();
+  const failure = new Error('offline');
+  const store = createUnsynced(localStorage, report);
+  store.track(Promise.reject(failure));
   expect(store.count()).toBe(1);
   await settle();
   process.off('unhandledRejection', unhandled);
   expect(store.count()).toBe(0);
   expect(unhandled).not.toHaveBeenCalled();
+  expect(report).toHaveBeenCalledWith(failure);
 });
 
 test('the stored count shows until synced', () => {
   localStorage.setItem(UNSYNCED_KEY, '3');
-  const store = createUnsynced(localStorage);
+  const store = createUnsynced(localStorage, vi.fn());
   expect(store.count()).toBe(3);
   store.track(new Promise<void>(() => undefined));
   expect(store.count()).toBe(4);
@@ -45,11 +48,11 @@ test('the stored count shows until synced', () => {
 
 test('an invalid stored value counts as 0', () => {
   localStorage.setItem(UNSYNCED_KEY, 'abc');
-  expect(createUnsynced(localStorage).count()).toBe(0);
+  expect(createUnsynced(localStorage, vi.fn()).count()).toBe(0);
 });
 
 test('a change notifies the listeners until they unsubscribe', () => {
-  const store = createUnsynced(localStorage);
+  const store = createUnsynced(localStorage, vi.fn());
   const listener = vi.fn();
   const unsubscribe = store.subscribe(listener);
   store.track(new Promise<void>(() => undefined));
@@ -71,7 +74,7 @@ test('a storage that throws keeps the count in memory', () => {
       throw new Error('denied');
     },
   } as unknown as Storage;
-  const store = createUnsynced(broken);
+  const store = createUnsynced(broken, vi.fn());
   expect(store.count()).toBe(0);
   store.track(new Promise<void>(() => undefined));
   expect(store.count()).toBe(1);

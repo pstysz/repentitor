@@ -1,6 +1,8 @@
 import { createScheduler, type Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useReport } from '../errors/ReportContext.tsx';
+import { requestPersist } from '../offline/persist.ts';
 import { createUnsynced, type Unsynced } from '../offline/unsynced.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { withNewer } from './apply.ts';
@@ -55,16 +57,17 @@ function knownZone(timeZone: string): string {
 
 export function LearnerDataProvider({ port, children }: { port: LearnerPort; children?: ReactNode }): JSX.Element {
   const { uid, data } = useProfile();
+  const report = useReport();
   const timezone = knownZone(data.timezone);
   const [state, setState] = useState<LearnerState>({ status: 'loading' });
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [trainer, setTrainer] = useState<Trainer | null>(null);
   const latest = useRef<LearnerData | null>(null);
-  const [unsynced, setUnsynced] = useState(() => createUnsynced(deviceStorage()));
+  const [unsynced, setUnsynced] = useState(() => createUnsynced(deviceStorage(), report));
   const [owner, setOwner] = useState(uid);
   if (owner !== uid) {
     setOwner(uid);
-    setUnsynced(createUnsynced(deviceStorage()));
+    setUnsynced(createUnsynced(deviceStorage(), report));
   }
   const written = useRef<Record<string, EntryState>>({});
   const started = useRef(false);
@@ -72,6 +75,10 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
 
   useEffect(() => {
     void createScheduler().then(setScheduler);
+  }, []);
+
+  useEffect(() => {
+    void requestPersist(navigator.storage);
   }, []);
 
   useEffect(() => {

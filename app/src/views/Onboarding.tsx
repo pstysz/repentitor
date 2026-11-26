@@ -1,7 +1,6 @@
 import { type FormEvent, type JSX, useState } from 'react';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { requestPersist } from '../offline/persist.ts';
 import { cleanName, firstWord, MIN_AGE, newAccount, newLearner, parseInterests } from '../profile/fields.ts';
 import { defaultNativeLanguage } from '../profile/languages.ts';
 import type { ProfilePort } from '../profile/port.ts';
@@ -37,7 +36,6 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
     const learner = newLearner({ displayName: cleanedName, nativeLanguage, level, interests: parseInterests(values.interests) });
     try {
       await port.onboard(uid, account, learner);
-      void requestPersist(navigator.storage);
     } catch {
       setFailed(true);
       setSaving(false);

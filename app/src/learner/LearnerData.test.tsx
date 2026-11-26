@@ -12,6 +12,7 @@ import { LearnerDataProvider, useLearnerData, useLearnerPort, useTraining, useUn
 import type { LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
+  Reflect.deleteProperty(navigator, 'storage');
   localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -256,4 +257,26 @@ test('an answer counts until its write settles', async () => {
 test('useLearnerPort outside the provider throws', () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   expect(() => render(<PortProbe />)).toThrow('useLearnerPort outside LearnerDataProvider');
+});
+
+function stubStorage(persisted: boolean): ReturnType<typeof vi.fn> {
+  const persist = vi.fn(() => Promise.resolve(true));
+  Object.defineProperty(navigator, 'storage', {
+    value: { persisted: vi.fn(() => Promise.resolve(persisted)), persist },
+    configurable: true,
+  });
+  return persist;
+}
+
+test('the provider requests persistent storage on mount', async () => {
+  const persist = stubStorage(false);
+  mount(fakeLearner({ status: 'loading' }));
+  await waitFor(() => expect(persist).toHaveBeenCalledOnce());
+});
+
+test('the provider skips the request when storage is already persisted', async () => {
+  const persist = stubStorage(true);
+  mount(fakeLearner({ status: 'loading' }));
+  await waitFor(() => expect(navigator.storage.persisted).toHaveBeenCalledOnce());
+  expect(persist).not.toHaveBeenCalled();
 });
