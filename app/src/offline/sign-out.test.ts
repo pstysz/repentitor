@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { leave, removeAppKeys, settlesWithin } from './sign-out.ts';
+import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin } from './sign-out.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -50,6 +50,28 @@ test('leave closes, removes keys, then signs out', async () => {
 test('leave signs out when close rejects', async () => {
   const signOut = vi.fn(async () => undefined);
   await leave({ close: () => Promise.reject(new Error('busy')), signOut, storage: localStorage });
+  expect(signOut).toHaveBeenCalledOnce();
+});
+
+test('leave signs out when close never settles', async () => {
+  localStorage.setItem('repentitor.perf', '1');
+  const signOut = vi.fn(async () => undefined);
+  const done = leave({ close: () => new Promise(() => undefined), signOut, storage: localStorage });
+  await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+  await done;
+  expect(localStorage.getItem('repentitor.perf')).toBeNull();
+  expect(signOut).toHaveBeenCalledOnce();
+});
+
+test('leave signs out when close throws synchronously', async () => {
+  const signOut = vi.fn(async () => undefined);
+  await leave({
+    close: () => {
+      throw new Error('terminated');
+    },
+    signOut,
+    storage: localStorage,
+  });
   expect(signOut).toHaveBeenCalledOnce();
 });
 

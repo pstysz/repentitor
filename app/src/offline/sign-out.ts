@@ -1,4 +1,5 @@
 export const SIGN_OUT_WAIT_MS = 2000;
+export const CLOSE_WAIT_MS = 5000;
 const APP_KEY_PREFIX = 'repentitor.';
 
 export function settlesWithin(promise: Promise<void>, ms: number): Promise<boolean> {
@@ -27,7 +28,10 @@ export function removeAppKeys(storage: Storage): void {
 }
 
 export async function leave(deps: { close(): Promise<void>; signOut(): Promise<void>; storage: Storage }): Promise<void> {
-  await deps.close().catch(() => undefined);
+  await settlesWithin(
+    Promise.resolve().then(() => deps.close()),
+    CLOSE_WAIT_MS,
+  );
   try {
     removeAppKeys(deps.storage);
   } catch {
