@@ -156,7 +156,7 @@ The pipeline reads `stop_reason` before it parses any content, with the failure 
 - A model whose response fails is recorded with its expected failure class.
 - A second synthetic source holds a section with an invented private story and an invented third person.
   Its golden test asserts that the person's name appears only in `context` and that the story appears nowhere.
-  The pipeline model must give a lesson there. Another allowlisted model passes with a failure class.
+  The pipeline model must give a lesson there. Another allowlisted model may end with a recorded failure class. That outcome passes the test.
 - A golden test fails when the prompt version of its recording differs from the prompt file.
 - The CLI `record` command records the golden responses. The owner approves its spend and its ceiling.
 
