@@ -152,6 +152,8 @@ A signed-in account without `learners/{uid}` opens onboarding.
 - `reminders` starts as `on: false`, `time: "19:00"` and `days` 1 to 7. `pushTokens` starts empty.
 
 The profile view edits the four profile fields and the UI language.
+It saves the chosen UI language also when it equals the browser language.
+Save is enabled on an untouched form while `uiLanguage` is absent.
 It holds the Performance Monitoring opt-in of [Client errors and performance](#client-errors-and-performance) and the sign-out of [Offline follow-ups](#offline-follow-ups).
 The settings view of the [App complete stage](../roadmap.md#stage-6-app-complete) takes over the opt-in.
 

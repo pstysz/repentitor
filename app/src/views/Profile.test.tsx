@@ -9,6 +9,8 @@ import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 
 let port: ProfilePort;
 
+const withUi: ProfileData = { ...presentData, uiLanguage: 'en' };
+
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
@@ -18,7 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(data: ProfileData = presentData): void {
+function open(data: ProfileData = withUi): void {
   mount(fakeProfile({ status: 'present', data }));
 }
 
@@ -67,11 +69,27 @@ test('a UI language other than the browser one is stored', async () => {
   expect(port.updateProfile).not.toHaveBeenCalled();
 });
 
-test('a UI language back to the browser one deletes the field', async () => {
+test('a UI language equal to the browser one is stored', async () => {
   open({ ...presentData, uiLanguage: 'pl' });
   fireEvent.change(screen.getByLabelText('Język interfejsu'), { target: { value: 'en' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Zapisz zmiany' })));
-  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', null);
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en');
+});
+
+test('an account without a UI language can save the shown one untouched', async () => {
+  open(presentData);
+  expect(save().disabled).toBe(false);
+  await act(async () => fireEvent.click(save()));
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en');
+  expect(port.updateProfile).not.toHaveBeenCalled();
+});
+
+test('a level change on an account without a UI language also stores the shown one', async () => {
+  open(presentData);
+  choose('CEFR level', 'B2');
+  await act(async () => fireEvent.click(save()));
+  expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { level: 'B2' });
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en');
 });
 
 test('a stored native language outside the list stays selected', async () => {
@@ -113,9 +131,9 @@ test('the native language names follow the page language', () => {
 });
 
 function openThenUpdate(): void {
-  const live = liveProfile({ status: 'present', data: presentData });
+  const live = liveProfile({ status: 'present', data: withUi });
   mount(live.port);
-  act(() => live.emit({ status: 'present', data: { ...presentData, displayName: 'Grace', level: 'C1' } }));
+  act(() => live.emit({ status: 'present', data: { ...withUi, displayName: 'Grace', level: 'C1' } }));
 }
 
 test('an untouched field shows the newer snapshot', () => {
@@ -138,14 +156,14 @@ test('a save after a newer snapshot sends only the edited field', async () => {
 });
 
 test('a save keeps the typed values until the snapshot of the write arrives', async () => {
-  const live = liveProfile({ status: 'present', data: presentData });
+  const live = liveProfile({ status: 'present', data: withUi });
   let finish: () => void = () => undefined;
   vi.mocked(live.port.updateProfile).mockReturnValue(new Promise((resolve) => (finish = resolve)));
   mount(live.port);
   fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'travel, music' } });
   await act(async () => fireEvent.click(save()));
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
-  act(() => live.emit({ status: 'present', data: { ...presentData, interests: ['travel', 'music'] } }));
+  act(() => live.emit({ status: 'present', data: { ...withUi, interests: ['travel', 'music'] } }));
   expect(save().disabled).toBe(true);
   await act(async () => finish());
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');

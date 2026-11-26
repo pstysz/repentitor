@@ -31,7 +31,7 @@ export function Profile(): JSX.Element {
     displayName !== null && nativeLanguage !== '' && level !== ''
       ? changedFields(data, { displayName, nativeLanguage, level, interests: parseInterests(values.interests) })
       : null;
-  const uiChanged = uiLanguage !== storedUi;
+  const uiChanged = uiLanguage !== data.uiLanguage;
   const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);
 
   function submit(event: FormEvent): void {
@@ -39,7 +39,7 @@ export function Profile(): JSX.Element {
     if (!ready || changed === null) return;
     const writes: Promise<void>[] = [];
     if (Object.keys(changed).length > 0) writes.push(port.updateProfile(uid, changed));
-    if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage === browser ? null : uiLanguage));
+    if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage));
     toast(t('profile.saved'));
     const submitted = edits;
     Promise.all(writes).then(
