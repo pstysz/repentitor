@@ -9,7 +9,7 @@ import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
 import type { CostGuard } from '@repentitor/pipeline/guard';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
-import { type ModelPrices, readPrices } from '@repentitor/pipeline/prices';
+import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/prices';
 import { lessonCall, loadPrompt, toProfile } from '@repentitor/pipeline/request';
 import { type PlannedSection, runSource, type SendPort, type SourceState, type StoredLesson } from '@repentitor/pipeline/run';
 import { singleCalls } from '@repentitor/pipeline/single';
@@ -99,9 +99,9 @@ const readSources = (source: string | undefined): readonly GoldenSource[] => {
   return [found];
 };
 
-const pricesOf = (model: string): ModelPrices => {
+const pricesOf = (table: Prices, model: string): ModelPrices => {
   const name = Object.keys(MODEL_IDS).find((key) => MODEL_IDS[key] === model);
-  const prices = name === undefined ? undefined : readPrices().models.get(name);
+  const prices = name === undefined ? undefined : table.models.get(name);
   if (prices === undefined) throw new Error(`no prices for the model "${model}"`);
   return prices;
 };
@@ -137,6 +137,7 @@ type Recorder = {
   prompt: ReturnType<typeof readPrompt>;
   profile: ReturnType<typeof toProfile>;
   date: string;
+  runId: string;
   golden: string;
   log: (line: string) => void;
 };
@@ -150,9 +151,9 @@ const writeGolden = (golden: string, file: string, value: unknown): void => {
 };
 
 const recordJob = async (recorder: Recorder, { model, source, planned: { section, hash, fields } }: Job): Promise<Step> => {
-  const { settings, prompt, profile, date, golden, capture } = recorder;
+  const { settings, prompt, profile, date, runId, golden, capture } = recorder;
   const call = lessonCall(settings, { prompt: prompt.body, profile, date, section }, model);
-  const request = { id: `${model}-${source}-${section.id}`, sectionId: section.id, hash, call, context: { fields, previous: null } };
+  const request = { id: `${runId}-${model}-${source}-${section.id}`, sectionId: section.id, hash, call, context: { fields, previous: null } };
   capture.message = undefined;
   const result = await recorder.send({ learner: 'golden', budget: 'sync', requests: [request] });
   if (!result.ok) return { remaining: result.remaining };
@@ -176,21 +177,24 @@ async function record({ key, dir, ceiling, source }: Values, deps: Deps): Promis
   mkdirSync(dir, { recursive: true });
   const settings = readPipelineSettings();
   const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
+  const prices = readPrices();
+  const now = (deps.now ?? (() => new Date()))();
   const capture: Capture = {};
   const real = (deps.messages ?? ((secret) => createSdk(secret).messages))(apiKey);
   const recorder: Recorder = {
     send: singleCalls({
       messages: capturing(real, capture),
       guard: fileGuard(join(dir, 'ledger.json'), limit, settings.callTimeoutMs),
-      maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(model), promptTokens, maxTokens),
+      maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(prices, model), promptTokens, maxTokens),
       cost: (model, { input, output, cacheWrite, cacheRead }) =>
-        cost(pricesOf(model), { inputTokens: input, outputTokens: output, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead }),
+        cost(pricesOf(prices, model), { inputTokens: input, outputTokens: output, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead }),
     }),
     capture,
     settings,
     prompt: readPrompt(),
     profile: toProfile(learner),
-    date: dayKey((deps.now ?? (() => new Date()))().getTime(), profileSettings.timezone),
+    date: dayKey(now.getTime(), profileSettings.timezone),
+    runId: now.toISOString().replace(/[-:.]/g, ''),
     golden: deps.golden ?? fileURLToPath(GOLDEN_DIR),
     log: deps.log,
   };

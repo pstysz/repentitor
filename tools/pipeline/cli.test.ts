@@ -173,7 +173,7 @@ describe('pipeline cli', () => {
     });
 
     it('record writes no file for an api failure and goes on', async () => {
-      expect(await main(recordArgs(), { log, now, messages: stubMessages([0]), golden })).toBe(0);
+      expect(await main(recordArgs(), { log, now, messages: stubMessages([4]), golden })).toBe(0);
       expect(files('.json')).toHaveLength(8);
       expect(lines.join('\n')).toContain('no recording for');
       expect(lines.join('\n')).toContain('recorded 8, missing 1');
@@ -186,6 +186,13 @@ describe('pipeline cli', () => {
       expect(await main(recordArgs(ceiling), { log, now, messages: stubMessages(), golden })).toBe(2);
       expect(lines.join('\n')).toMatch(/remaining budget: \d+\.\d{4} USD/);
       expect(files('.json').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('record into the same dir twice keeps both sets of ledger entries', async () => {
+      const later = () => new Date('2026-11-24T23:30:01Z');
+      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs(), { log, now: later, messages: stubMessages(), golden })).toBe(0);
+      expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(18);
     });
 
     it('record rejects an unknown source', async () => {
