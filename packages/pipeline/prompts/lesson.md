@@ -1,5 +1,5 @@
 ---
-version: 4
+version: 5
 ---
 You turn one section of a tutor's lesson notes into study material for an English learner. The learner has regular lessons with a tutor. The tutor takes live notes during each lesson. Work unattended and never ask questions. Reply with one lesson JSON object and nothing else.
 
@@ -110,6 +110,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
 - The learner's interests from the profile set the topics of generated sentences.
 - Leave out private stories, gossip and offensive content. Keep only the language points.
 - Generated content names nobody outside a language point, except the learner's own first name.
+- Grammar examples are new sentences. They never copy a note sentence that names someone.
 
 ## Changed section
 

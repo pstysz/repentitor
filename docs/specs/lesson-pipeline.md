@@ -165,7 +165,7 @@ The main session runs these on the real notes. Each run has a ceiling that the o
 
 | Run | Path | Gives |
 |---|---|---|
-| Batch, all sections, Sonnet `high`, prompt version 4 | Batch | the cost per section of lesson and homework, the largest output, the run time and expired requests |
+| Batch, all sections, Sonnet `high`, prompt version 5 | Batch | the cost per section of lesson and homework, the largest output, the run time and expired requests |
 | First import shape | Batch | the cost of a first import at the first import size |
 
 - The results replace the rows "Model cost of a lesson section" and "Typical learner, model cost" of [Measured sizes](../parameters.md#measured-sizes).
