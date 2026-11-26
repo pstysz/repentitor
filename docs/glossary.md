@@ -60,5 +60,5 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
   Avoid: phase, sprint.
 - **Release**: a set of stages that ends in a change for its learners. See [Releases](roadmap.md#releases).
   Avoid: release for a version that release-please tags. Call that a version.
-- **Backlog**: the open issues without a stage milestone. A finding waits there unless it blocks an exit criterion of its stage, per [Main session](../AGENTS.md#main-session).
+- **Backlog**: the open issues with no stage milestone and no `harness` label. A finding waits there unless it blocks an exit criterion of its stage, per [Main session](../AGENTS.md#main-session).
   Avoid: icebox, parking lot.
