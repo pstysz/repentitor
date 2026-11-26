@@ -100,6 +100,7 @@ The reasons are in [Review log](../adr/0014-repetition-algorithm.md#review-log) 
 - The rules are in [Answer checking](../legacy-app.md#answer-checking) of legacy-app.md.
 - The fixture tests cover each verdict, both typo lengths and both strict flags.
 - The port reads the contraction tables by own keys only. Legacy also matched prototype names such as `constructor`.
+- The port tests every input variant for a typo. Legacy tested only the full input, so "to recive" against `receive` is `typo` in the port and `wrong` in legacy.
 
 ## Lesson split
 
