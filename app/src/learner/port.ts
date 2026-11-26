@@ -12,6 +12,18 @@ export type LearnerData = {
 
 export type LearnerState = { status: 'loading' } | { status: 'cached' | 'fresh' | 'offline'; data: LearnerData };
 
+type FieldSpec =
+  | { kind: 'value'; value: unknown }
+  | { kind: 'increment'; by: number }
+  | { kind: 'union'; values: readonly string[] }
+  | { kind: 'serverTime' };
+
+export type WriteOp = {
+  path: string;
+  mode: 'merge' | 'update' | 'set';
+  fields: readonly { path: readonly string[]; value: FieldSpec }[];
+};
+
 export type LearnerPort = {
   watch(uid: string, timeZone: string, listener: (state: LearnerState) => void): () => void;
 };

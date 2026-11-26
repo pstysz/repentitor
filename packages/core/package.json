@@ -44,6 +44,7 @@
     "./store/review-log": "./src/store/review-log.ts",
     "./store/rules": "./src/store/rules.ts",
     "./store/stats": "./src/store/stats.ts",
+    "./store/version": "./src/store/version.ts",
     "./store/words": "./src/store/words.ts"
   },
   "dependencies": {
