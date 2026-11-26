@@ -333,7 +333,7 @@ test('Skip opens the dialog with Cancel focused', async () => {
   const dialog = screen.getByRole('dialog', { name: 'Skip this card?' });
   expect(dialog.textContent).toContain('It leaves this session. Its schedule does not change.');
   expect(screen.getByRole('button', { name: 'Skip in this session' })).toBeDefined();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' })));
 });
 
 test('Skip in this session moves on with no mark and no state write', async () => {
@@ -348,7 +348,7 @@ test('Skip in this session moves on with no mark and no state write', async () =
   expect(screen.queryByText(first)).toBeNull();
   expect(screen.getByText('2 of 2')).toBeDefined();
   expect(field().value).toBe('');
-  expect(document.activeElement).toBe(field());
+  await waitFor(() => expect(document.activeElement).toBe(field()));
   expect(screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'))).toEqual([null, null]);
   const ops = vi.mocked(port.write).mock.calls.flatMap(([each]) => each);
   expect(ops.some((op) => op.path === progressPath('learner-1', 'L01'))).toBe(false);
@@ -501,6 +501,24 @@ test('Redo wrong after a StrictMode double mount ends each session once', async 
   expect(summaries(port)).toBe(redone + 1);
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(summaries(port)).toBe(redone + 1);
+});
+
+test('the session stays active across Redo wrong', async () => {
+  const sessionEnded = vi.fn();
+  const update: ReloadNoticeProps = {
+    updater: { onWaiting: vi.fn(), accept: vi.fn(), sessionEnded },
+    setSessionActive: vi.fn(),
+  };
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, update);
+  sessionEnded.mockClear();
+  await gapSummary(user);
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  expect(field()).toBeDefined();
+  expect(sessionEnded).not.toHaveBeenCalled();
+  await user.type(field(), 'works{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(sessionEnded).toHaveBeenCalledTimes(1);
 });
 
 test('the session stays active on the summary', async () => {
