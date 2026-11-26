@@ -194,6 +194,13 @@ test('Profile shows the toggle off by default', () => {
   expect(screen.getByText('Measures load times and network calls on this device.')).toBeDefined();
 });
 
+test('the toggle is described by its hint', () => {
+  openWithPerf();
+  const hint = screen.getByText('Measures load times and network calls on this device.');
+  expect(hint.id).not.toBe('');
+  expect(perfToggle().getAttribute('aria-describedby')).toBe(hint.id);
+});
+
 test('a click on the toggle stores the opt-in', async () => {
   openWithPerf();
   await act(async () => fireEvent.click(perfToggle()));

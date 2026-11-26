@@ -9,7 +9,8 @@ export type Report = (error: unknown) => void;
 
 export function framesOf(stack: string | undefined, message: string): string[] {
   if (!stack) return [];
-  const clean = message === '' ? stack : stack.replaceAll(message, '');
+  const at = message === '' ? -1 : stack.indexOf(`: ${message}`);
+  const clean = at >= 0 && !stack.slice(0, at).includes('\n') ? stack.slice(at + 2 + message.length) : stack;
   return clean
     .split('\n')
     .filter((line) => V8_FRAME.test(line) || GECKO_FRAME.test(line))

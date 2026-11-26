@@ -35,6 +35,15 @@ describe('framesOf', () => {
     expect(framesOf(stack, message)).toEqual(['    at f (https://x/a.js:1:2)']);
   });
 
+  test.each([['1'], ['a'], ['404']])('keeps frames when the message is %s', (message) => {
+    const frames = ['    at f (https://x/a.js:1:4041)', '    at g (https://x/a.js:31:4)'];
+    expect(framesOf(`Error: ${message}\n${frames.join('\n')}`, message)).toEqual(frames);
+  });
+
+  test('keeps Gecko frames when the message is a', () => {
+    expect(framesOf('f@https://x/a.js:1:2\n@https://x/a.js:3:4', 'a')).toEqual(['f@https://x/a.js:1:2', '@https://x/a.js:3:4']);
+  });
+
   test('keeps Gecko and WebKit frames', () => {
     expect(framesOf('f@https://x/a.js:1:2\n@https://x/a.js:3:4', '')).toEqual(['f@https://x/a.js:1:2', '@https://x/a.js:3:4']);
   });

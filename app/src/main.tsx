@@ -33,7 +33,15 @@ const update = startUpdater();
 function withErrorReporting(report: Report, children: ReactNode): JSX.Element {
   return (
     <ReportProvider report={report}>
-      <ErrorBoundary fallback={<ErrorNotice kind="app" />} onError={report}>
+      <ErrorBoundary
+        fallback={
+          <SessionProvider>
+            {update && <ReloadNotice {...update} />}
+            <ErrorNotice kind="app" />
+          </SessionProvider>
+        }
+        onError={report}
+      >
         {children}
       </ErrorBoundary>
     </ReportProvider>
