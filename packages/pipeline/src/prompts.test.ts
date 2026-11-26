@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { loadPrompt } from './request.ts';
 
-const LESSON_VERSIONS = [{ version: 3, sha256: 'c4ed26bc53d224ab45e878059c1018bd337c1e20e53a90da037d1adb322addd5' }];
+const LESSON_VERSIONS = [
+  { version: 3, sha256: 'c4ed26bc53d224ab45e878059c1018bd337c1e20e53a90da037d1adb322addd5' },
+  { version: 4, sha256: 'a8a22ccbf99fb3ee8d1e7bb7c8a4aa9774dc44cd4e93245393b5f4d1076ca1d0' },
+];
 
 const prompt = loadPrompt(readFileSync(new URL('../prompts/lesson.md', import.meta.url), 'utf8'));
 const last = LESSON_VERSIONS.at(-1);
@@ -33,6 +36,10 @@ describe('lesson prompt', () => {
 
   test('the prompt keeps the rule of people named in the notes of ADR 0011', () => {
     expect(prompt.body).toContain('Leave out private stories, gossip and offensive content. Keep only the language points.');
+  });
+
+  test('the prompt keeps the rule of generated names of ADR 0011', () => {
+    expect(prompt.body).toContain("Generated content names nobody outside a language point, except the learner's own first name.");
   });
 
   test('the prompt names the native field and no fixed language', () => {
