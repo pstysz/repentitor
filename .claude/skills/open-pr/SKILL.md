@@ -65,9 +65,9 @@ A round reads the diff between two commits. `git status --porcelain` prints noth
 
 The judge is a new `general-purpose` agent with `model: fable`. It makes no edits. It gets the round's diff file, each finding as its reviewer wrote it, the [record](#record) and the issue number. It reads the code to confirm each finding. The main session never changes a verdict.
 
-- `fix`: a confirmed break of a written rule, an unmet `Done when` item or spec acceptance criterion, or a concrete failure with its trigger. The branch causes it.
+- `fix`: a confirmed break of a written rule, an unmet `Done when` item or spec acceptance criterion, or a concrete failure with its trigger. The branch causes it. A confirmed finding outside the issue's scope is also a `fix` when it lies in a file the diff changes and its fix is up to about 20 lines.
 - `owner`: the fix needs a choice that no document or recorded owner answer settles.
-- `drop`: everything else, with a one-line reason. This covers an unconfirmed finding, a preference, a case without an observed or routine trigger, an out-of-scope finding and a repeat of a dropped or closed finding.
+- `drop`: everything else, with a one-line reason. This covers an unconfirmed finding, a preference, a case without an observed or routine trigger, any other out-of-scope finding and a repeat of a dropped or closed finding.
 
 In a verify round, an unresolved `fix` finding stays `fix`. Any other finding on lines the diff does not change is a `drop`.
 

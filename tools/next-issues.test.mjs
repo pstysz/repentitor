@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIssue, startable, waitingIssues } from './next-issues.mjs';
+import { byPlan, formatIssue, startable, waitingIssues } from './next-issues.mjs';
 
 /**
  * @param {Partial<import('./next-issues.mjs').Issue>} [overrides]
@@ -76,6 +76,31 @@ describe('waitingIssues', () => {
   it('returns only issues with the waiting label, whatever else blocks them', () => {
     const waiting = issue({ number: 13, labels: [{ name: 'waiting' }], assignees: [{ login: 'me' }] });
     expect(waitingIssues([issue(), waiting])).toEqual([waiting]);
+  });
+});
+
+describe('byPlan', () => {
+  it('splits issues by milestone', () => {
+    expect(byPlan([issue({ number: 5, milestone: null }), issue({ number: 3 })])).toEqual({
+      stage: [issue({ number: 3 })],
+      backlog: [issue({ number: 5, milestone: null })],
+    });
+  });
+
+  it('sorts each list by number ascending', () => {
+    const { stage, backlog } = byPlan([
+      issue({ number: 20 }),
+      issue({ number: 9, milestone: null }),
+      issue({ number: 4 }),
+      issue({ number: 2, milestone: null }),
+    ]);
+    expect(stage.map((item) => item.number)).toEqual([4, 20]);
+    expect(backlog.map((item) => item.number)).toEqual([2, 9]);
+  });
+
+  it('keeps harness work without a milestone in the stage list', () => {
+    const harness = issue({ number: 7, milestone: null, labels: [{ name: 'harness' }] });
+    expect(byPlan([harness])).toEqual({ stage: [harness], backlog: [] });
   });
 });
 

@@ -53,7 +53,7 @@ Steps 3 to 6 run with `dangerouslyDisableSandbox: true`. The sandbox keeps the w
 
 ## Next work
 
-1. Run `node tools/next-issues.mjs`. Never offer an issue it does not print. Never offer an issue under its `waiting:` line.
+1. Run `node tools/next-issues.mjs`. Never offer an issue it does not print. Never offer an issue under its `waiting:` line. Offer an issue under its `backlog:` line only when no issue above that line is left after steps 2 and 3.
 2. Drop an issue whose stage cannot start yet, per [Releases](../../../docs/roadmap.md#releases).
 3. Run `ListAgents`. Ask every other session that works on this repository which issue it works on and which comes next. Drop those issues.
 4. Send each question with `notify_when_idle: true`. The wait for a session ends at its answer or at its idle or expiry notice. A session without an answer is named to the owner.

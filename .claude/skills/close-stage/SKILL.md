@@ -12,4 +12,6 @@ description: Use when every issue of a stage milestone is closed. Checks the exi
 3. A `not met` criterion becomes an issue before the stage closes.
 4. Shrink the stage section in `docs/roadmap.md` to its outcome and links, per the stage rules there. This goes in a docs PR.
 5. Check the milestone's cleanup issues whose trigger is the stage close.
-6. Close the milestone: `gh api -X PATCH repos/<owner>/<repo>/milestones/<number> -f state=closed`.
+6. Run `ponytail-audit` in a new `general-purpose` agent that makes no edits.
+7. Read the backlog: `gh issue list --state open --search no:milestone --limit 500 --json number,title,labels`. Show the owner a table with one row per backlog issue and per audit finding. Each row proposes one action: the milestone of a stage whose exit criterion it blocks, the backlog, or close. A finding proposed for close gets no issue. One question that follows `ask-owner` approves the table. After the approval, apply each row: create an issue for a finding with its milestone or none, set the milestone of a backlog issue with `gh issue edit <N> --milestone "<title>"` and close a backlog issue with `gh issue close <N>`. Harness work stays without a milestone, per the stage rules.
+8. Close the milestone only when it holds no open issue: `gh api -X PATCH repos/<owner>/<repo>/milestones/<number> -f state=closed`. A milestone with an open issue stays open and the skill ends here.
