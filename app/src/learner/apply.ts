@@ -29,18 +29,22 @@ export const withStates = (data: LearnerData, states: Readonly<Record<string, En
 };
 
 export const withDay = (data: LearnerData, day: string, counters: DayCounters, buckets: Buckets): LearnerData => {
+  const { cat, ...flat } = counters;
+  const answered = Object.values(flat).some((value) => value !== 0) || Object.values(cat).some(({ n, ok }) => n !== 0 || ok !== 0);
+  if (!answered) return data;
   const month = day.slice(0, 7);
   const dd = day.slice(8);
   const stored = data.stats[month] ?? { schemaVersion: SCHEMA_VERSION };
   const before = stored.days?.[dd];
   const activeDays = stored.activeDays ?? [];
+  const active = counters.n > 0 && !activeDays.includes(day) ? { activeDays: [...activeDays, day] } : {};
   return {
     ...data,
     stats: {
       ...data.stats,
       [month]: {
         ...stored,
-        activeDays: counters.n > 0 && !activeDays.includes(day) ? [...activeDays, day] : activeDays,
+        ...active,
         days: { ...stored.days, [dd]: { ...before, ...addCounters({ ...emptyCounters(), ...before }, counters), buckets } },
       },
     },

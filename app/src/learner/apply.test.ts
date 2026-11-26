@@ -101,9 +101,19 @@ describe('withDay', () => {
     expect(next.stats['2026-11']?.days?.['26']).toMatchObject({ n: 1, ok: 2, wrong: 0, buckets });
   });
 
-  it('marks no active day when nothing was answered', () => {
-    const next = withDay(empty(), '2026-11-26', emptyCounters(), buckets);
-    expect(next.stats['2026-11']?.activeDays).toEqual([]);
+  it('returns the data unchanged when every counter is zero', () => {
+    const data = empty();
+    expect(withDay(data, '2026-11-26', emptyCounters(), buckets)).toBe(data);
+  });
+
+  it('counts a category change as a write', () => {
+    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), cat: { gram: { n: 0, ok: 1 } } }, buckets);
+    expect(next.stats['2026-11']?.days?.['26']).toMatchObject({ cat: { gram: { n: 0, ok: 1 } }, buckets });
+  });
+
+  it('leaves an absent active days list absent when only skips were counted', () => {
+    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), skip: 1 }, buckets);
+    expect(next.stats['2026-11']).toEqual({ schemaVersion: 1, days: { '26': { ...emptyCounters(), skip: 1, buckets } } });
   });
 
   it('keeps the category counters of a stored day', () => {
