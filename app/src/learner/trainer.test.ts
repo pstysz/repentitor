@@ -102,6 +102,14 @@ describe('answer', () => {
     expect(writes[0]?.[0]?.mode).toBe('update');
   });
 
+  it('starts a second answer from the state of the first', async () => {
+    const { trainer, setNow } = await setup();
+    const first = trainer.answer(vocab, 'correct', false, 900)['L01:c01'];
+    setNow(berlin('2026-03-12T12:00:00+01:00'));
+    const second = trainer.answer(vocab, 'correct', false, 900)['L01:c01'];
+    expect(second?.reps).toBe((first?.reps ?? 0) + 1);
+  });
+
   it('returns before a write promise settles', async () => {
     const { trainer, writes } = await setup({}, true);
     trainer.answer(vocab, 'correct', false, 900);

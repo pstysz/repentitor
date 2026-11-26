@@ -313,6 +313,19 @@ describe('write', () => {
     expect(stats?.days['26']).toMatchObject({ n: 2, ok: 2, ms: 1800, cat: { vocab: { n: 2, ok: 2 } }, buckets });
   });
 
+  it('two days of a new month in one batch keep both days and both active days', async () => {
+    const db = client();
+    const first = flushOps({ uid: UID, day: '2026-11-25', counters, buckets, known: nothingKnown });
+    const second = flushOps({ uid: UID, day: DAY, counters, buckets, known: monthKnown });
+
+    await port(db).write([...first, ...second]);
+
+    const stats = await dataAt(db, statsMonthPath(UID, MONTH));
+    expect(stats?.activeDays).toEqual(['2026-11-25', DAY]);
+    expect(stats?.days['25']).toMatchObject({ n: 1, ok: 1, ms: 900, buckets });
+    expect(stats?.days['26']).toMatchObject({ n: 1, ok: 1, ms: 900, buckets });
+  });
+
   it('summary write sets the document and the next one replaces it', async () => {
     const db = client();
     const summary: StatsSummary = { schemaVersion: 1, at: 1_000, streak: 4, lastDay: DAY, due: 7, hard: 2 };
