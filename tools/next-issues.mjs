@@ -48,9 +48,10 @@ export function waitingIssues(issues) {
  */
 export function byPlan(issues) {
   const sorted = issues.toSorted((a, b) => a.number - b.number);
+  const planned = (/** @type {Issue} */ issue) => issue.milestone !== null || issue.labels.some((label) => label.name === 'harness');
   return {
-    stage: sorted.filter((issue) => issue.milestone !== null),
-    backlog: sorted.filter((issue) => issue.milestone === null),
+    stage: sorted.filter(planned),
+    backlog: sorted.filter((issue) => !planned(issue)),
   };
 }
 

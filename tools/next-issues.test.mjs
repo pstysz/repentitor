@@ -97,6 +97,11 @@ describe('byPlan', () => {
     expect(stage.map((item) => item.number)).toEqual([4, 20]);
     expect(backlog.map((item) => item.number)).toEqual([2, 9]);
   });
+
+  it('keeps harness work without a milestone in the stage list', () => {
+    const harness = issue({ number: 7, milestone: null, labels: [{ name: 'harness' }] });
+    expect(byPlan([harness])).toEqual({ stage: [harness], backlog: [] });
+  });
 });
 
 describe('formatIssue', () => {
