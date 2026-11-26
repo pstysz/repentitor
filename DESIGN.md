@@ -500,14 +500,17 @@ The session drawn as a metro line, one station per card, under the band.
 - **Position label**: "7 of 18" in Small above the current station. It is the only count on a training card.
 - **Station mark**: a 6 px square under the station. Green for a passing rating: correct, alternative, typo, or first letters only. Red for Again: wrong, more letters, or Describe. No mark for a skip. The marks of hinted answers follow the rating of #260.
 - **Current mark**: the current station gets its mark only after its verdict.
+- **Long line**: every station shows at full size up to 25 stations. Above that the session shows a window of 17 stations around the current one. An edge fades only on a side with hidden stations.
 
-The session summary repeats the finished line above its tally.
+The session summary shows the whole finished line above its tally. Above 25 stations, stations become 6 px dots and marks 4 px squares.
+
+The summary tally holds "Passed" with the count of green marks and "Again" with the count of red marks. Under "Again" it lists each red-marked card with its prompt, card number and card type. Redo wrong shows only when a card is red. Done closes the summary. The tally has no skip row.
 
 ### Card stage
 
-The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 4 px underline in the line colour. A choice card puts its options in the answer position, in two columns for a pair.
+The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 4 px underline in the line colour. The cue of a card sits inside the prompt block, above the prompt. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
 
-Before the answer, a bottom action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has no Hint.
+Before the answer, a bottom action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 
 ### Verdict band
 
