@@ -29,6 +29,20 @@ const getUp: Item = {
   source: 'tutor',
 };
 
+const worksCloze: Item = {
+  id: 'c1',
+  kind: 'correction',
+  native: 'Ona pracuje w biurze.',
+  full: 'She WORKS in an office.',
+  cloze: 'She ___ in an office.',
+  answer: 'works',
+  accept: ['works'],
+  alt: [],
+  note: 'Third person adds -s.',
+  tags: [],
+  source: 'tutor',
+};
+
 const works: Exercise = {
   id: 'e1',
   type: 'gap',
@@ -81,6 +95,8 @@ const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonD
 });
 
 const vocabLesson = lessonOf('L01', 1, { items: [getUp] });
+const clozeLesson = lessonOf('L01', 1, { items: [worksCloze] });
+const instructedLesson = lessonOf('L01', 1, { exercises: [{ ...works, prompt: 'Fill in the sentence.' }] });
 const gapLesson = lessonOf('L01', 1, { exercises: [works] });
 const choiceLesson = lessonOf('L01', 1, { exercises: [pick] });
 const livedLesson = lessonOf('L01', 1, { exercises: [lived] });
@@ -227,19 +243,25 @@ test('End after a StrictMode double mount ends the session once', async () => {
   expect(summaries(port)).toBe(before + 1);
 });
 
-test('the cue sits in the fixed prompt block, so the field never moves between card types', async () => {
+test('a cloze card shows its native sentence above the prompt in the fixed prompt block', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
-  const vocabBlock = screen.getByText('wstawać').parentElement as HTMLElement;
-  expect(vocabBlock.parentElement?.children).toHaveLength(2);
-  expect(field().parentElement?.previousElementSibling).toBe(vocabBlock);
-  const blockClass = vocabBlock.className;
+  const blockClass = (screen.getByText('wstawać').parentElement as HTMLElement).className;
   cleanup();
-  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
-  const gapBlock = screen.getByText('Fill the gap.').parentElement as HTMLElement;
-  expect(gapBlock.className).toBe(blockClass);
-  expect(gapBlock.textContent).toContain('in an office.');
-  expect(gapBlock.parentElement?.children).toHaveLength(2);
-  expect(field().parentElement?.previousElementSibling).toBe(gapBlock);
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: clozeLesson }) }));
+  const cue = screen.getByText('Ona pracuje w biurze.');
+  const block = cue.parentElement as HTMLElement;
+  expect(block.className).toBe(blockClass);
+  expect(cue.nextElementSibling?.textContent).toContain('in an office.');
+  expect(block.parentElement?.children).toHaveLength(2);
+  expect(field().parentElement?.previousElementSibling).toBe(block);
+});
+
+test('an exercise card shows no cue, so the prompt block holds only the prompt', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: instructedLesson }) }));
+  expect(screen.queryByText('Fill in the sentence.')).toBeNull();
+  const block = field().parentElement?.previousElementSibling as HTMLElement;
+  expect(block.children).toHaveLength(1);
+  expect(block.textContent).toContain('in an office.');
 });
 
 test('the verdict label fills a status region that exists before the answer', async () => {

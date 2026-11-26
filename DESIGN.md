@@ -508,7 +508,7 @@ The summary tally holds "Passed" with the count of green marks and "Again" with 
 
 ### Card stage
 
-The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 4 px underline in the line colour. The cue of a card sits inside the prompt block, above the prompt. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
+The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 4 px underline in the line colour. A lesson item card shows its native sentence inside the prompt block, above the prompt. An exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
 
 Before the answer, a bottom action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 

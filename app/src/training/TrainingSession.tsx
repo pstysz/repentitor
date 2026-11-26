@@ -1,4 +1,5 @@
 import { outcomeOf } from '@repentitor/core/answer/check';
+import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
@@ -166,7 +167,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
           <div className={styles.promptBlock}>
-            {card.cue && <p className={styles.cue}>{card.cue}</p>}
+            {card.cue && parseKey(card.key).kind !== 'exercise' && <p className={styles.cue}>{card.cue}</p>}
             <Prompt text={card.prompt} />
           </div>
           {card.options === null ? (
