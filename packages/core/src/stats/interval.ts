@@ -1,7 +1,7 @@
 import type { EntryState } from '../srs/state.ts';
 import { DAY } from '../srs/time.ts';
 
-const EDGES = [1, 3, 7, 16, 35, 90];
+export const EDGES = [1, 3, 7, 16, 35, 90];
 const MASTERED_BUCKET = 3;
 
 export type Buckets = readonly [number, number, number, number, number, number, number];

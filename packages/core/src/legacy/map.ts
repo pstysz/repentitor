@@ -5,8 +5,9 @@ import { ratingOf } from '../srs/outcome.ts';
 import { RECENT_LIMIT } from '../srs/review.ts';
 import type { Scheduler } from '../srs/scheduler.ts';
 import { answeredEntry, type EntryState, newEntry } from '../srs/state.ts';
+import { EDGES } from '../stats/interval.ts';
 
-const BOX_DAYS = [0, 1, 3, 7, 16, 35, 90];
+const BOX_DAYS = [0, ...EDGES];
 
 const legacySrs = z.object({
   box: z
