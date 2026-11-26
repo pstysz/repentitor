@@ -20,7 +20,9 @@ export function localMarkStore(storage: Storage): MarkStore {
       }
     },
     write(uid, marks) {
-      storage.setItem(keyOf(uid), JSON.stringify(marks));
+      try {
+        storage.setItem(keyOf(uid), JSON.stringify(marks));
+      } catch {}
     },
   };
 }
