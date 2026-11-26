@@ -53,6 +53,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
   let now = berlin('2026-03-10T12:00:00+01:00');
   let id = 0;
   const writes: (readonly WriteOp[])[] = [];
+  const tracked: Promise<void>[] = [];
   const trainer = createTrainer({
     uid: 'u1',
     timeZone: 'Europe/Berlin',
@@ -63,6 +64,9 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
       writes.push(ops);
       return pending ? new Promise<void>(() => {}) : Promise.resolve();
     },
+    track: (write) => {
+      tracked.push(write);
+    },
     data: () => data,
     update: (change) => {
       data = change(data);
@@ -71,6 +75,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
   return {
     trainer,
     writes,
+    tracked,
     data: () => data,
     setNow: (t: number) => {
       now = t;
@@ -263,5 +268,27 @@ describe('hide, end and start', () => {
     trainer.end();
     expect(writes[0]?.[0]?.mode).toBe('update');
     expect(statsWrites(writes)[0]?.mode).toBe('update');
+  });
+});
+
+describe('track', () => {
+  it('answer passes its write to track', async () => {
+    const { trainer, tracked } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    expect(tracked).toHaveLength(1);
+  });
+
+  it('skip passes its write to track', async () => {
+    const { trainer, tracked } = await setup();
+    trainer.skip(vocab, 900);
+    expect(tracked).toHaveLength(1);
+  });
+
+  it('the flush is not tracked', async () => {
+    const { trainer, tracked } = await setup();
+    trainer.end();
+    trainer.hide();
+    trainer.start();
+    expect(tracked).toHaveLength(0);
   });
 });

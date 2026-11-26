@@ -9,6 +9,7 @@ import { chip } from '../lessons/chip.css.ts';
 import { formatLessonDate, sortedLessons } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
 import { ChevronIcon } from '../nav/icons.tsx';
+import { SyncNote } from '../offline/SyncNote.tsx';
 import { TrainingEmpty } from './TrainingEmpty.tsx';
 import * as styles from './training.css.ts';
 
@@ -64,6 +65,7 @@ export function Training(): JSX.Element {
   return (
     <ViewFrame title={t('view.training.title')}>
       {loading ? <Loading /> : latest === undefined ? <TrainingEmpty /> : <LatestLesson lesson={latest} />}
+      <SyncNote />
     </ViewFrame>
   );
 }

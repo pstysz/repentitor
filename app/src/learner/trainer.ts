@@ -29,6 +29,7 @@ type Deps = {
   now: () => number;
   newId: () => string;
   write: (ops: readonly WriteOp[]) => Promise<void>;
+  track: (write: Promise<void>) => void;
   data: () => LearnerData;
   update: (change: (data: LearnerData) => LearnerData) => void;
 };
@@ -41,8 +42,10 @@ export function createTrainer(deps: Deps): Trainer {
   let calls = 0;
   let unsummarised = false;
 
-  const send = (ops: readonly WriteOp[]): void => {
-    if (ops.length > 0) void deps.write(ops);
+  const send = (ops: readonly WriteOp[], tracked = false): void => {
+    if (ops.length === 0) return;
+    const write = deps.write(ops);
+    if (tracked) deps.track(write);
   };
 
   const targetsOf = (card: SessionCard) => {
@@ -85,7 +88,7 @@ export function createTrainer(deps: Deps): Trainer {
       const day = dayKey(now, timeZone);
       const { states, records } = reviewAnswer(scheduler, { targets: targetsOf(card), outcome, now, ms });
       deps.update((data) => withStates(data, states));
-      send(answerOps({ uid, day, states, records, known }));
+      send(answerOps({ uid, day, states, records, known }), true);
       for (const key of Object.keys(states)) {
         const place = placeOf(key);
         if (place.collection === 'progress') known.progress.add(place.doc);
@@ -98,7 +101,7 @@ export function createTrainer(deps: Deps): Trainer {
       const now = deps.now();
       const day = dayKey(now, timeZone);
       const { records } = skipAnswer({ targets: targetsOf(card), now, ms });
-      send(answerOps({ uid, day, states: {}, records, known }));
+      send(answerOps({ uid, day, states: {}, records, known }), true);
       known.logDays.add(day);
       buffered(day, { ...emptyCounters(), skip: 1 });
     },

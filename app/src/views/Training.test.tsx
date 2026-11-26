@@ -113,3 +113,10 @@ test('Training shows loading on loading and on cached data with zero lessons', (
     cleanup();
   }
 });
+
+test('Training shows the sync note', () => {
+  localStorage.setItem('repentitor.unsynced', '3');
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }));
+  expect(screen.getByText('3 answers not uploaded yet')).toBeDefined();
+  localStorage.clear();
+});

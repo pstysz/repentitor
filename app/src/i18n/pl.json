@@ -71,5 +71,6 @@
   "profile.save": "Zapisz zmiany",
   "profile.saved": "Zapisano zmiany.",
   "profile.error.save": "Nie zapisano zmian. Spróbuj ponownie.",
-  "form.choose": "Wybierz"
+  "form.choose": "Wybierz",
+  "offline.unsynced": "{count, plural, one {# odpowiedź czeka na wysłanie} few {# odpowiedzi czekają na wysłanie} many {# odpowiedzi czeka na wysłanie} other {# odpowiedzi czeka na wysłanie}}"
 }
