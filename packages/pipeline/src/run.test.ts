@@ -242,11 +242,34 @@ describe('runSource', () => {
   });
 
   test('a refused reservation returns the remaining budget and keeps the state', async () => {
-    const send: SendPort = async () => ({ ok: false, remaining: 0.25 });
+    const send: SendPort = async () => ({ ok: false, remaining: 0.25, outcomes: [] });
     const state: SourceState = { sections: {} };
     const result = await runSource(inputOf({ doc: docOf(LINES), state, send }));
-    expect(result).toEqual({ ok: false, remaining: 0.25 });
+    if (result.ok) throw new Error('the run was not refused');
+    expect(result.remaining).toBe(0.25);
+    expect(result.lessons).toEqual([]);
+    expect(result.report.sent).toEqual([]);
+    expect(result.state).toEqual({ sections: { L02: { notImported: true }, L01: { notImported: true } } });
     expect(state).toEqual({ sections: {} });
+  });
+
+  test('a refusal keeps the lessons of the finished calls', async () => {
+    const state = await storedState();
+    const lines = ['# Lesson 1', 'apricot', '# Lesson 2', 'blueberry', '# HOMEWORK 1', 'cherry', '# Lesson 3', 'date'];
+    const send: SendPort = async ({ requests }) => ({
+      ok: false,
+      remaining: 0.1,
+      outcomes: requests.slice(0, 1).map(({ id }) => ({ id, outcome: { kind: 'lesson', lesson, cleaned: false } })),
+    });
+    const result = await runSource(inputOf({ doc: docOf(lines), state, send }));
+    if (result.ok) throw new Error('the run was not refused');
+    const hash = await hashSection('# Lesson 1\napricot');
+    expect(result.remaining).toBe(0.1);
+    expect(result.lessons).toEqual([{ sectionId: 'L01', stored: { lesson, hash, promptVersion: 3 } }]);
+    expect(result.state.sections.L01).toEqual({ hash });
+    expect(result.state.sections.L02).toEqual(state.sections.L02);
+    expect(result.report.sent).toEqual(['L01']);
+    expect(result.report.written).toEqual(['L01']);
   });
 
   test('a passing lesson is written with its hash and the prompt version', async () => {
