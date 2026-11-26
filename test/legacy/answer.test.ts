@@ -122,6 +122,13 @@ const expectTypoUnderLooseFlags = (input: string, accept: string, typo: boolean)
   }
 };
 
+const portVerdict = (input: string, card: CheckTarget, legacyVerdict: string): string => {
+  if (legacyVerdict !== 'wrong' || card.strictPunct || card.strictSpelling) return legacyVerdict;
+  const mine = legacy.variants(input, false);
+  const typo = card.accept.some((entry) => legacy.variants(entry, false).some((target) => mine.some((each) => legacy.isTypo(each, target))));
+  return typo ? 'typo' : legacyVerdict;
+};
+
 const flagName = ({ strictPunct, strictSpelling }: CheckTarget): string => `strictPunct ${strictPunct}, strictSpelling ${strictSpelling}`;
 
 describe('checkAnswer against legacy checkText', () => {
@@ -132,7 +139,7 @@ describe('checkAnswer against legacy checkText', () => {
       const card = cardFor(random);
       const input = inputFor(random, card);
       const result = both(input, card);
-      expect(result.port, `seed ${seed}, case ${i}: ${JSON.stringify({ input, card })}`).toBe(result.legacy);
+      expect(result.port, `seed ${seed}, case ${i}: ${JSON.stringify({ input, card })}`).toBe(portVerdict(input, card, result.legacy));
       seen.set(flagName(card), (seen.get(flagName(card)) ?? new Set()).add(result.port));
     }
     for (const flags of FLAGS) {
@@ -155,7 +162,10 @@ describe('checkAnswer against legacy checkText', () => {
       expectTypoUnderLooseFlags(changed, each, typo);
       expectTypoUnderLooseFlags(`I see the ${changed} today.`, `I see the ${each} today.`, typo);
       expectTypoUnderLooseFlags(changed, `an ${each}`, typo);
-      expectTypoUnderLooseFlags(`to ${changed}`, each, false);
+      for (const flags of FLAGS) {
+        const port = typo && !flags.strictPunct && !flags.strictSpelling ? 'typo' : 'wrong';
+        expect(both(`to ${changed}`, target([each], flags)), `to ${changed} against ${each}`).toEqual({ legacy: 'wrong', port });
+      }
     }
   });
 

@@ -120,7 +120,6 @@ export const checkAnswer = (input: string, target: CheckTarget): Verdict => {
   if (!raw) return 'empty';
   const strict = target.strictPunct;
   const mineSet = variants(raw, strict);
-  const mine = mineSet.values().next().value as string;
   const hit = (list: readonly string[]): boolean =>
     list.some((entry) => {
       const set = variants(entry, strict);
@@ -131,7 +130,7 @@ export const checkAnswer = (input: string, target: CheckTarget): Verdict => {
   if (!strict && !target.strictSpelling) {
     for (const entry of target.accept) {
       for (const variant of variants(entry, false)) {
-        if (isTypo(mine, variant)) return 'typo';
+        if ([...mineSet].some((x) => isTypo(x, variant))) return 'typo';
       }
     }
   }
