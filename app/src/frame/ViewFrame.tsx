@@ -12,10 +12,11 @@ type Props = {
   back?: string;
   line?: 'items' | 'grammar';
   roundel?: Pick<LessonDoc, 'kind' | 'number'>;
+  action?: ReactNode;
   children?: ReactNode;
 };
 
-export function ViewFrame({ title, back, line = 'items', roundel, children }: Props): JSX.Element {
+export function ViewFrame({ title, back, line = 'items', roundel, action, children }: Props): JSX.Element {
   const t = useT();
   return (
     <>
@@ -29,6 +30,7 @@ export function ViewFrame({ title, back, line = 'items', roundel, children }: Pr
           )}
           {roundel && <Roundel lesson={roundel} band />}
           <h1 className={styles.title}>{title}</h1>
+          {action && <div className={styles.action}>{action}</div>}
         </div>
       </header>
       <FlashSlot />

@@ -1,0 +1,664 @@
+import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
+import { hintLadder } from '@repentitor/core/hint/ladder';
+import type { LessonDoc } from '@repentitor/core/store/lesson';
+import { progressPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { expect, test, vi } from 'vitest';
+import { App } from '../App.tsx';
+import type { LearnerData, LearnerPort, WriteOp } from '../learner/port.ts';
+import type { ReloadNoticeProps } from '../pwa/ReloadNotice.tsx';
+import { signedIn } from '../test-auth.ts';
+import { fakeLearner, liveLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
+
+type Item = LessonDoc['items'][number];
+type Exercise = LessonDoc['exercises'][number];
+
+const getUp: Item = {
+  id: 'v1',
+  kind: 'vocab',
+  native: 'wstawać',
+  en: 'get up',
+  accept: ['get up'],
+  alt: [],
+  context: 'I GET UP at seven.',
+  note: 'A phrasal verb.',
+  tags: [],
+  source: 'tutor',
+};
+
+const worksCloze: Item = {
+  id: 'c1',
+  kind: 'correction',
+  native: 'Ona pracuje w biurze.',
+  full: 'She WORKS in an office.',
+  cloze: 'She ___ in an office.',
+  answer: 'works',
+  accept: ['works'],
+  alt: [],
+  note: 'Third person adds -s.',
+  tags: [],
+  source: 'tutor',
+};
+
+const works: Exercise = {
+  id: 'e1',
+  type: 'gap',
+  prompt: 'Fill the gap.',
+  explain: 'Present simple for habits.',
+  sentence: 'She ___ in an office.',
+  answer: 'works',
+  accept: ['works'],
+  alt: [],
+};
+
+const pick: Exercise = {
+  id: 'e2',
+  type: 'choice',
+  prompt: 'Choose the form.',
+  explain: 'Past simple for finished time.',
+  sentence: 'She ___ yesterday.',
+  options: ['came', 'comes'],
+  answer: 'came',
+  accept: ['came'],
+  alt: [],
+};
+
+const lived: Exercise = {
+  id: 'e3',
+  type: 'gap',
+  prompt: 'Fill the gap.',
+  explain: 'Present perfect.',
+  sentence: 'They ___ here for years.',
+  answer: 'have lived',
+  accept: ['have lived'],
+  alt: [],
+};
+
+const oneLetter: Exercise = { ...works, id: 'e4', sentence: 'She has ___ cat.', answer: 'a', accept: ['a'] };
+
+const nearAcronym: Exercise = { ...works, id: 'e5', sentence: 'She works at the BBC and ___ in London.', answer: 'lives', accept: ['lives'] };
+
+const late: Exercise = { ...pick, id: 'e6', sentence: 'They ___ late.', options: ['were', 'was'], answer: 'were', accept: ['were'] };
+
+const oftenFix: Item = {
+  id: 'c2',
+  kind: 'correction',
+  native: 'Często tam chodzę.',
+  full: 'I OFTEN GO there.',
+  wrong: 'I go often there.',
+  answer: 'I often go there.',
+  accept: ['I often go there.'],
+  alt: [],
+  note: '',
+  tags: [],
+  source: 'tutor',
+};
+
+const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonDoc => ({
+  schemaVersion: 1,
+  id,
+  kind: 'lesson',
+  number,
+  title: `Lesson ${number}`,
+  topic: 'Topic',
+  date: '2026-01-12',
+  dateApprox: false,
+  order: number,
+  items: [],
+  grammar: [],
+  exercises: [],
+  updatedAt: 1,
+  ...over,
+});
+
+const vocabLesson = lessonOf('L01', 1, { items: [getUp] });
+const clozeLesson = lessonOf('L01', 1, { items: [worksCloze] });
+const instructedLesson = lessonOf('L01', 1, { exercises: [{ ...works, prompt: 'Fill in the sentence.' }] });
+const gapLesson = lessonOf('L01', 1, { exercises: [works] });
+const choiceLesson = lessonOf('L01', 1, { exercises: [pick] });
+const livedLesson = lessonOf('L01', 1, { exercises: [lived] });
+const oneLetterLesson = lessonOf('L01', 1, { exercises: [oneLetter] });
+const acronymLesson = lessonOf('L01', 1, { exercises: [nearAcronym] });
+const twoChoiceLesson = lessonOf('L01', 1, { exercises: [pick, late] });
+const fixLesson = lessonOf('L01', 1, { items: [oftenFix] });
+
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
+
+const summaryPath = statsSummaryPath('learner-1');
+
+const summaries = (port: LearnerPort): number => vi.mocked(port.write).mock.calls.filter(([ops]) => ops.some((op) => op.path === summaryPath)).length;
+
+const field = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('textbox', { name: 'Your answer' });
+
+const nav = (): HTMLElement | null => screen.queryByRole('navigation', { name: 'Main' });
+
+async function startSession(port: LearnerPort, strict = false, update?: ReloadNoticeProps): Promise<UserEvent> {
+  const user = userEvent.setup();
+  history.replaceState(null, '', '#/training');
+  const app = <App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} update={update} />;
+  render(strict ? <StrictMode>{app}</StrictMode> : app);
+  await user.click(screen.getByRole('radio', { name: /^15 min/ }));
+  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
+  await waitFor(() => expect(start.disabled).toBe(false));
+  await user.click(start);
+  return user;
+}
+
+test('a correct answer shows the green verdict, the reveal and Next', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  expect(screen.getByText('wstawać')).toBeDefined();
+  await user.type(field(), 'get up{Enter}');
+  const verdict = screen.getByRole('region', { name: 'Correct' });
+  expect(verdict.getAttribute('data-tone')).toBe('ok');
+  expect(screen.getByText('Correct answer')).toBeDefined();
+  expect(verdict.textContent).toContain('get up');
+  expect(verdict.textContent).not.toContain('I GET UP at seven.');
+  expect(verdict.textContent).toContain('A phrasal verb.');
+  expect(screen.getByRole('button', { name: 'Next' })).toBeDefined();
+  expect(field().readOnly).toBe(true);
+  expect(field().value).toBe('get up');
+  expect(vi.mocked(port.write).mock.calls.some(([ops]) => ops.some((op) => op.path === progressPath('learner-1', 'L01')))).toBe(true);
+});
+
+test('a blank answer is ignored', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.type(field(), '   {Enter}');
+  expect(screen.queryByText('Not quite')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+test('a wrong answer comes back once in the session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port);
+  expect(screen.getByRole('heading', { level: 1, name: 'Fill the gap' })).toBeDefined();
+  expect(screen.getByRole('banner').getAttribute('data-line')).toBe('grammar');
+  await user.type(field(), 'sleeps{Enter}');
+  expect(screen.getByRole('region', { name: 'Not quite' }).getAttribute('data-tone')).toBe('bad');
+  expect(screen.getByText('1 of 2')).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('2 of 2')).toBeDefined();
+  expect(screen.getByText('in an office.', { exact: false })).toBeDefined();
+  expect(field().value).toBe('');
+  expect(document.activeElement).toBe(field());
+  await user.type(field(), 'sleeps{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+});
+
+test('one Enter press does one step', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get up');
+  await user.keyboard('{Enter}');
+  const next = screen.getByRole('button', { name: 'Next' });
+  expect(document.activeElement).toBe(next);
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
+  expect(fireEvent.keyDown(next, { key: 'Enter', repeat: true })).toBe(false);
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
+  expect(nav()).toBeNull();
+});
+
+test('the last card keeps its verdict until Next', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const before = summaries(port);
+  await user.type(field(), 'get up{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  expect(nav()).toBeNull();
+  expect(summaries(port)).toBe(before);
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(nav()).toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('a learner data update keeps the card and the typed text', async () => {
+  const { port, emit } = liveLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get');
+  act(() => emit({ status: 'fresh', data: data({ L01: vocabLesson, L02: lessonOf('L02', 2, { items: [{ ...getUp, native: 'iść' }] }) }) }));
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(field().value).toBe('get');
+  expect(document.activeElement).toBe(field());
+});
+
+test('End leaves the session and shows the Training view with navigation', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const before = summaries(port);
+  expect(nav()).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('a route change ends the session once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  await startSession(port);
+  const before = summaries(port);
+  act(() => {
+    location.hash = '#/library';
+  });
+  await waitFor(() => expect(nav()).not.toBeNull());
+  expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('End after a StrictMode double mount ends the session once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port, true);
+  const before = summaries(port);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('a cloze card shows its native sentence above the prompt in the fixed prompt block', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  const blockClass = (screen.getByText('wstawać').parentElement as HTMLElement).className;
+  cleanup();
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: clozeLesson }) }));
+  const cue = screen.getByText('Ona pracuje w biurze.');
+  const block = cue.parentElement as HTMLElement;
+  expect(block.className).toBe(blockClass);
+  expect(cue.nextElementSibling?.textContent).toContain('in an office.');
+  const frame = block.parentElement as HTMLElement;
+  expect(frame.children).toHaveLength(1);
+  expect(frame.parentElement?.children).toHaveLength(2);
+  expect(field().parentElement?.previousElementSibling).toBe(frame);
+});
+
+test('an exercise card shows no cue, so the prompt block holds only the prompt', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: instructedLesson }) }));
+  expect(screen.queryByText('Fill in the sentence.')).toBeNull();
+  const block = field().parentElement?.previousElementSibling?.firstElementChild as HTMLElement;
+  expect(block.children).toHaveLength(1);
+  expect(block.textContent).toContain('in an office.');
+  expect(block.tabIndex).toBe(0);
+});
+
+test('the verdict label fills a status region that exists before the answer', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  const regions = screen.getAllByRole('status');
+  expect(regions.map((region) => region.textContent)).not.toContain('Correct');
+  await user.type(field(), 'get up{Enter}');
+  expect(regions.map((region) => region.textContent)).toContain('Correct');
+});
+
+test('a choice card grades on the tap of an option', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'came' }));
+  expect(screen.getByRole('region', { name: 'Correct' }).getAttribute('data-tone')).toBe('ok');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next' }));
+});
+
+test('a wrong option marks the pick and the right option', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'comes' }));
+  expect(screen.getByRole('button', { name: 'comes' }).getAttribute('data-result')).toBe('wrong');
+  expect(screen.getByRole('button', { name: 'came' }).getAttribute('data-result')).toBe('right');
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+});
+
+test('the options of a choice card are locked after the answer', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) });
+  const user = await startSession(port);
+  await user.click(screen.getByRole('button', { name: 'comes' }));
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.click(screen.getByRole('button', { name: 'came' }));
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+const marked = (name: string): (string | null)[] =>
+  Array.from(screen.getByRole('region', { name }).querySelectorAll('b'), (part) => part.textContent);
+
+test('a one-letter gap answer is marked in the reveal', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: oneLetterLesson }) }));
+  await user.type(field(), 'a{Enter}');
+  expect(marked('Correct')).toEqual(['A']);
+  expect(screen.getByRole('region', { name: 'Correct' }).textContent).toContain('She has A cat.');
+});
+
+test('an acronym in a gap sentence is not marked as the answer', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: acronymLesson }) }));
+  await user.type(field(), 'lives{Enter}');
+  expect(marked('Correct')).toEqual(['LIVES']);
+  expect(screen.getByRole('region', { name: 'Correct' }).textContent).toContain('She works at the BBC and LIVES in London.');
+});
+
+const optionsGroup = (): HTMLElement => screen.getAllByRole('button', { name: /^(came|comes|were|was)$/ })[0]?.parentElement as HTMLElement;
+
+test('Next or a skip onto a choice card moves focus to its options group', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: twoChoiceLesson }) }));
+  await user.click(screen.getByRole('button', { name: screen.queryByRole('button', { name: 'came' }) === null ? 'was' : 'comes' }));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(document.activeElement).toBe(optionsGroup());
+  expect(optionsGroup().tabIndex).toBe(-1);
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByText('3 of 3')).toBeDefined();
+  await waitFor(() => expect(document.activeElement).toBe(optionsGroup()));
+});
+
+const livedPatterns = hintLadder('gap', 'have lived', exerciseKey('L01', 'e3')).map((step) => step.pattern);
+
+test('the hint ladder shows first letters, then one letter per tap, then ends', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  expect(livedPatterns).toHaveLength(3);
+  expect(screen.queryByText('Letters')).toBeNull();
+  for (const [at, pattern] of livedPatterns.entries()) {
+    await user.click(screen.getByRole('button', { name: at === 0 ? 'Hint' : 'Next letter' }));
+    expect(screen.getByText('Letters')).toBeDefined();
+    expect(screen.getByRole('img', { name: pattern })).toBeDefined();
+  }
+  const done = screen.getByRole<HTMLButtonElement>('button', { name: 'No more hints' });
+  expect(done.disabled).toBe(true);
+  expect(screen.getByText('Letter hints are used up.')).toBeDefined();
+});
+
+test('a correct answer after first letters shows Correct with first letters and a green mark', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'have lived{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct with first letters' }).getAttribute('data-tone')).toBe('warn');
+  expect(screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'))).toContain('pass');
+});
+
+test('a correct answer after more letters shows Correct after hints and a red mark', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.type(field(), 'have lived{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct after hints' })).toBeDefined();
+  const marks = screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'));
+  expect(marks).toContain('again');
+  expect(marks).not.toContain('pass');
+});
+
+test('Hint is gone after the verdict', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await user.type(field(), 'have lived{Enter}');
+  expect(screen.queryByRole('button', { name: /Hint|Next letter|No more hints/ })).toBeNull();
+});
+
+test('a fix card with no word to add shows one note in place of the letter hints', async () => {
+  expect(hintLadder('fix', oftenFix.answer, itemKey('L01', 'c2'), oftenFix.wrong)).toEqual([{ pattern: '', hints: 'initials' }]);
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: fixLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  expect(screen.getByText('No word to add. Change the word order or the form.')).toBeDefined();
+  expect(screen.queryByText('Letters')).toBeNull();
+  expect(screen.queryByText('Letter hints are used up.')).toBeNull();
+  expect(document.querySelector('[role="img"][aria-label=""]')).toBeNull();
+});
+
+const sitDown: Item = { ...getUp, id: 'v2', native: 'siadać', en: 'sit down', accept: ['sit down'], context: 'Please SIT DOWN.', note: '' };
+const twoVocabLesson = lessonOf('L01', 1, { items: [getUp, sitDown] });
+
+const skipDialog = (): HTMLElement | null => screen.queryByRole('dialog', { name: 'Skip this card?' });
+
+const isSkipRecord = (op: WriteOp): boolean =>
+  op.fields.some(({ path, value }) => path[0] === 'r' && value.kind === 'value' && (value.value as { o?: string }).o === 'skip');
+
+test('Skip opens the dialog with Cancel focused', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  expect(skipDialog()).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  const dialog = screen.getByRole('dialog', { name: 'Skip this card?' });
+  expect(dialog.textContent).toContain('It leaves this session. Its schedule does not change.');
+  expect(screen.getByRole('button', { name: 'Skip in this session' })).toBeDefined();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' })));
+});
+
+test('Skip in this session moves on with no mark and no state write', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: twoVocabLesson }) });
+  const user = await startSession(port);
+  const first = screen.queryByText('wstawać') === null ? 'siadać' : 'wstawać';
+  const second = first === 'wstawać' ? 'siadać' : 'wstawać';
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText(second)).toBeDefined();
+  expect(screen.queryByText(first)).toBeNull();
+  expect(screen.getByText('2 of 2')).toBeDefined();
+  expect(field().value).toBe('');
+  await waitFor(() => expect(document.activeElement).toBe(field()));
+  expect(screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'))).toEqual([null, null]);
+  const ops = vi.mocked(port.write).mock.calls.flatMap(([each]) => each);
+  expect(ops.some((op) => op.path === progressPath('learner-1', 'L01'))).toBe(false);
+  expect(ops.some(isSkipRecord)).toBe(true);
+});
+
+test('skipping the last card shows the summary', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const before = summaries(port);
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(nav()).toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('0 cards in 1 min')));
+});
+
+test('the skip dialog takes the line of the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(screen.getByRole('dialog', { name: 'Skip this card?' }).getAttribute('data-line')).toBe('grammar');
+});
+
+test('Escape closes the dialog and keeps the card', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.keyboard('{Escape}');
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+test('Cancel closes the dialog and keeps the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText('wstawać')).toBeDefined();
+});
+
+test('a choice card has Skip and no Hint', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(skipDialog()).not.toBeNull();
+});
+
+test('Skip is gone after the verdict', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  expect(screen.getByRole('button', { name: 'Skip' })).toBeDefined();
+  await user.type(field(), 'get up{Enter}');
+  expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+});
+
+const gapSummary = async (user: UserEvent): Promise<void> => {
+  await user.type(field(), 'sleeps{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.type(field(), 'works{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+};
+
+const row = (label: string): HTMLElement => screen.getByText(label).closest('li') as HTMLElement;
+
+test('the summary shows the passed and again counts and the red card list', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await gapSummary(user);
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(screen.getByText('2 cards in 1 min')).toBeDefined();
+  const stations = within(screen.getByRole('list', { name: '2 of 2' })).getAllByRole('listitem');
+  expect(stations.map((station) => station.getAttribute('data-mark'))).toEqual(['again', 'pass']);
+  expect(row('Passed').textContent).toBe('Passed1');
+  expect(row('Again').textContent).toBe('Again1');
+  const card = screen.getByText('Card 1 · Fill the gap').closest('li') as HTMLElement;
+  expect(card.textContent).toContain('She ___ in an office.');
+  expect(screen.getByRole('button', { name: 'Redo wrong' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
+  expect(nav()).toBeNull();
+});
+
+const mixedLesson = lessonOf('L01', 1, { items: [getUp], exercises: [works] });
+
+test('the summary sets the line of each red card on its row', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: mixedLesson }) }));
+  const wrong = new Set<string>();
+  for (let step = 0; step < 4; step += 1) {
+    const shown = screen.queryByText('wstawać') === null ? 'works' : 'get up';
+    await user.type(field(), `${wrong.has(shown) ? shown : 'stand'}{Enter}`);
+    wrong.add(shown);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  }
+  expect(row('Again').textContent).toBe('Again2');
+  const lineOf = (meta: RegExp): string | null => screen.getByText(meta).closest('li')?.getAttribute('data-line') ?? null;
+  expect(lineOf(/· Translate$/)).toBe('items');
+  expect(lineOf(/· Fill the gap$/)).toBe('grammar');
+});
+
+test('the summary has no skip row', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: twoVocabLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByText('0 cards in 1 min')).toBeDefined();
+  expect(row('Passed').textContent).toBe('Passed0');
+  expect(row('Again').textContent).toBe('Again0');
+  expect(screen.queryByText(/skip/i)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
+});
+
+const answerShown = async (user: UserEvent, wrongOnce: { done: boolean }): Promise<void> => {
+  const shown = screen.queryByText('wstawać') === null ? 'sit down' : 'get up';
+  const wrong = shown === 'get up' && !wrongOnce.done;
+  if (wrong) wrongOnce.done = true;
+  await user.type(field(), `${wrong ? 'stand' : shown}{Enter}`);
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+};
+
+test('Redo wrong starts a session with the red cards only', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: twoVocabLesson }) });
+  const user = await startSession(port);
+  const wrongOnce = { done: false };
+  for (let step = 0; step < 3; step += 1) await answerShown(user, wrongOnce);
+  expect(row('Passed').textContent).toBe('Passed2');
+  expect(row('Again').textContent).toBe('Again1');
+  const before = summaries(port);
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  expect(screen.queryByRole('heading', { level: 1, name: 'Session done' })).toBeNull();
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(screen.queryByText('siadać')).toBeNull();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  expect(nav()).toBeNull();
+  expect(document.activeElement).toBe(field());
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('1 card in 1 min')).toBeDefined();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('Redo wrong is hidden when no mark is red', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('1 card in 1 min')).toBeDefined();
+  expect(row('Again').textContent).toBe('Again0');
+  expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
+});
+
+test('the summary head takes focus when the summary replaces the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  const head = screen.getByText('1 card in 1 min');
+  expect(document.activeElement).toBe(head);
+  expect(head.tabIndex).toBe(-1);
+});
+
+test('a skipped relearn copy does not come back in Redo wrong', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.type(field(), 'sleeps{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(row('Passed').textContent).toBe('Passed0');
+  expect(row('Again').textContent).toBe('Again1');
+  expect(screen.getByText('1 card in 1 min')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
+});
+
+test('Redo wrong after a StrictMode double mount ends each session once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port, true);
+  const before = summaries(port);
+  await gapSummary(user);
+  expect(summaries(port)).toBe(before + 1);
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  const redone = summaries(port);
+  await user.type(field(), 'works{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(summaries(port)).toBe(redone + 1);
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(summaries(port)).toBe(redone + 1);
+});
+
+test('the session stays active across Redo wrong', async () => {
+  const sessionEnded = vi.fn();
+  const update: ReloadNoticeProps = {
+    updater: { onWaiting: vi.fn(), accept: vi.fn(), sessionEnded },
+    setSessionActive: vi.fn(),
+  };
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, update);
+  sessionEnded.mockClear();
+  await gapSummary(user);
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  expect(field()).toBeDefined();
+  expect(sessionEnded).not.toHaveBeenCalled();
+  await user.type(field(), 'works{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(sessionEnded).toHaveBeenCalledTimes(1);
+});
+
+test('the session stays active on the summary', async () => {
+  const sessionEnded = vi.fn();
+  const update: ReloadNoticeProps = {
+    updater: { onWaiting: vi.fn(), accept: vi.fn(), sessionEnded },
+    setSessionActive: vi.fn(),
+  };
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }), false, update);
+  sessionEnded.mockClear();
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(sessionEnded).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(sessionEnded).toHaveBeenCalledTimes(1);
+});

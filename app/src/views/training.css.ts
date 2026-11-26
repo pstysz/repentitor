@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { focusOffset, focusRing, hairline } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, hairline, listRowMin } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 export const subhead = style({
@@ -69,3 +69,55 @@ export const counts = style({
 });
 
 export const number = style({ color: vars.color.ink, fontWeight: 800 });
+
+export const quick = style({ display: 'grid', gap: vars.space['space-4'] });
+
+export const lengths = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  border: `${controlBorder} solid ${vars.color.ink}`,
+  borderRadius: vars.radius.sm,
+  overflow: 'hidden',
+});
+
+export const length = style({
+  position: 'relative',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: listRowMin,
+  paddingInline: vars.space['space-2'],
+  color: vars.color.ink,
+  textAlign: 'center',
+  cursor: 'pointer',
+  selectors: {
+    '& + &': { borderInlineStart: `${controlBorder} solid ${vars.color.ink}` },
+    '&:hover:not(:has(:checked))': { background: vars.color['surface-2'] },
+    '&:has(:checked)': { background: vars.color.current, color: vars.color['on-current'] },
+    '&:has(:focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
+  },
+});
+
+export const lengthInput = style({
+  position: 'absolute',
+  inset: 0,
+  margin: 0,
+  opacity: 0,
+  cursor: 'pointer',
+});
+
+export const minutes = style({
+  fontFamily: vars.type.button.fontFamily,
+  fontSize: vars.type.button.fontSize,
+  fontWeight: vars.type.button.fontWeight,
+  lineHeight: vars.type.button.lineHeight,
+  letterSpacing: vars.type.button.letterSpacing,
+});
+
+export const cards = style({
+  fontFamily: vars.type.small.fontFamily,
+  fontSize: vars.type.small.fontSize,
+  fontWeight: vars.type.small.fontWeight,
+  lineHeight: vars.type.small.lineHeight,
+});
