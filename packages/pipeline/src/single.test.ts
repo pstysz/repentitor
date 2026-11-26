@@ -150,7 +150,7 @@ describe('singleCalls', () => {
     expect(h.signals[0]?.aborted).toBe(true);
     expect(result).toStrictEqual({ ok: true, outcomes: [{ id: 'A', outcome: { kind: 'api', type: 'timeout' } }] });
     expect(h.events).toStrictEqual(['reserve', 'stream', 'settle']);
-    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 10 + 40 + 2000 + 3000 }]);
+    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 1234 + 32000 }]);
   });
 
   test('a passing response gives a lesson outcome and settles its cost', async () => {
@@ -162,7 +162,7 @@ describe('singleCalls', () => {
     expect(h.settles).toStrictEqual([{ learner: 'learner-1', costs: [{ id: 'A', actual: 10 + 500 + 2000 + 3000 }] }]);
   });
 
-  test('a failed stream gives the api outcome, settles the partial usage and goes on', async () => {
+  test('a failed stream after the response started settles the full reservation and goes on', async () => {
     const h = harness();
     h.finalMessages.push(async () => {
       throw new APIConnectionError({ message: 'x' });
@@ -173,11 +173,11 @@ describe('singleCalls', () => {
       ['A', 'api'],
       ['B', 'lesson'],
     ]);
-    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 10 + 40 + 2000 + 3000 }]);
+    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 1234 + 32000 }]);
     expect(h.stream).toHaveBeenCalledTimes(2);
   });
 
-  test('a failed stream without partial usage settles zero', async () => {
+  test('a failed stream before any response settles 0', async () => {
     const h = harness();
     h.finalMessages.push(async () => {
       throw new Error('boom');

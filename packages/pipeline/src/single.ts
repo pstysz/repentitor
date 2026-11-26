@@ -46,7 +46,7 @@ export const singleCalls =
         },
       );
       if (!reserved.ok) return { ok: false, remaining: reserved.remaining, outcomes };
-      const section = settleOutcome(request, reserved.value, controller.signal.aborted, cost);
+      const section = settleOutcome(request, reserved.value, controller.signal.aborted, cost, ceiling);
       outcomes.push(section.outcome);
       await guard.settle({ learner, costs: [{ id, actual: section.actual }] });
     }
@@ -58,9 +58,12 @@ const settleOutcome = (
   result: Awaited<ReturnType<typeof streamCall>>,
   aborted: boolean,
   cost: SingleCallDeps['cost'],
+  ceiling: number,
 ): { outcome: SectionOutcome; actual: number } => {
-  const actual = result.usage === null ? 0 : cost(call.model, result.usage);
-  if (!result.ok) return { outcome: { id, outcome: aborted ? { kind: 'api', type: 'timeout' } : failureOf(result.error) }, actual };
+  if (!result.ok) {
+    const outcome = aborted ? ({ kind: 'api', type: 'timeout' } as const) : failureOf(result.error);
+    return { outcome: { id, outcome }, actual: result.usage === null ? 0 : ceiling };
+  }
   const { outcome, differed } = checkResponse({ message: result.message, usage: result.usage }, context);
-  return { outcome: { id, outcome, ...(differed === undefined ? {} : { differed }) }, actual };
+  return { outcome: { id, outcome, ...(differed === undefined ? {} : { differed }) }, actual: cost(call.model, result.usage) };
 };
