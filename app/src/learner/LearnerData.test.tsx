@@ -86,10 +86,10 @@ function Trained(): string {
   return `${state.status}:${trainer === null ? 'no-trainer' : 'trainer'}`;
 }
 
-function mountTrained(port: LearnerPort) {
+function mountTrained(port: LearnerPort, timezone = presentData.timezone) {
   return render(
     <AuthGate auth={signedIn}>
-      <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+      <ProfileGate profile={fakeProfile({ status: 'present', data: { ...presentData, timezone } })}>
         <LearnerDataProvider port={port}>
           <Trained />
         </LearnerDataProvider>
@@ -98,8 +98,8 @@ function mountTrained(port: LearnerPort) {
   );
 }
 
-const ready = async (port: LearnerPort) => {
-  const view = mountTrained(port);
+const ready = async (port: LearnerPort, timezone?: string) => {
+  const view = mountTrained(port, timezone);
   await waitFor(() => expect(trainer).not.toBeNull());
   return view;
 };
@@ -155,6 +155,13 @@ test('the first fresh state writes one summary and a later emission none', async
 test('an offline first state writes one summary', async () => {
   const port = fakeLearner({ status: 'offline', data: empty });
   await ready(port);
+  expect(summaries(port)).toHaveLength(1);
+});
+
+test('an offline first state with an unknown account time zone uses the device zone', async () => {
+  const port = fakeLearner({ status: 'offline', data: empty });
+  await ready(port, 'Mars/Olympus');
+  expect(port.watch).toHaveBeenCalledWith('learner-1', Intl.DateTimeFormat().resolvedOptions().timeZone, expect.any(Function));
   expect(summaries(port)).toHaveLength(1);
 });
 

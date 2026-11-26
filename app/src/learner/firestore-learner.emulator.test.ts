@@ -68,10 +68,10 @@ const lesson = (id: 'L01' | 'L02', title: string, updatedAt: unknown, extra: Doc
 
 const month = (activeDays: string[]) => ({ schemaVersion: 1, activeDays });
 
-const start = (db: Firestore, marks: MarkStore, at: string) =>
+const start = (db: Firestore, marks: MarkStore, at: string, zone = BERLIN) =>
   new Promise<LearnerState[]>((resolve) => {
     const states: LearnerState[] = [];
-    firestoreLearnerPort(db, marks, () => Date.parse(at)).watch(UID, BERLIN, (state) => {
+    firestoreLearnerPort(db, marks, () => Date.parse(at)).watch(UID, zone, (state) => {
       states.push(state);
       if (state.status === 'fresh' || state.status === 'offline') resolve(states);
     });
@@ -215,6 +215,20 @@ describe('firestoreLearnerPort', () => {
 
     expect(states.map((state) => state.status)).toEqual(['loading', 'cached', 'offline']);
     expect(states[2]).toEqual({ ...states[1], status: 'offline' });
+    expect(titles(states)).toEqual({ L01: 'One', L02: 'Two' });
+    expect(marks.read(UID)).toEqual(before);
+  });
+
+  it('unknown time zone gives offline with the cache', async () => {
+    await seedLessons();
+    const db = client();
+    const marks = memoryMarkStore();
+    await start(db, marks, NOVEMBER);
+    const before = structuredClone(marks.read(UID));
+
+    const states = await start(db, marks, NOVEMBER, 'Mars/Olympus');
+
+    expect(states.map((state) => state.status)).toEqual(['loading', 'cached', 'offline']);
     expect(titles(states)).toEqual({ L01: 'One', L02: 'Two' });
     expect(marks.read(UID)).toEqual(before);
   });

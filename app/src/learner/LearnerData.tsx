@@ -19,9 +19,18 @@ export function useTraining(): Trainer | null {
   return useContext(TrainingContext);
 }
 
+function knownZone(timeZone: string): string {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone });
+    return timeZone;
+  } catch {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+}
+
 export function LearnerDataProvider({ port, children }: { port: LearnerPort; children?: ReactNode }): JSX.Element {
   const { uid, data } = useProfile();
-  const { timezone } = data;
+  const timezone = knownZone(data.timezone);
   const [state, setState] = useState<LearnerState>({ status: 'loading' });
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [trainer, setTrainer] = useState<Trainer | null>(null);

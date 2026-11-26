@@ -107,8 +107,8 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     const cachedData = present({ lessons, progress, words, stats: withoutSummary(stats) });
     emit({ status: 'cached', data: cachedData });
     const previous = marks.read(uid);
-    const current = dayKey(now(), timeZone).slice(0, 7);
     try {
+      const current = dayKey(now(), timeZone).slice(0, 7);
       const [lessonRead, progressRead, wordRead, statsRead] = await Promise.all([
         refresh(`${base}/lessons`, lessons, previous.lessons),
         refresh(`${base}/progress`, progress, previous.progress),

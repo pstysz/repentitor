@@ -21,6 +21,19 @@ describe('localMarkStore', () => {
     expect(localMarkStore(localStorage).read('u1')).toEqual({});
   });
 
+  it('keeps the earlier marks when the storage write throws', () => {
+    localStorage.setItem('repentitor.marks.u1', JSON.stringify({ statsMonth: '2026-10' }));
+    const failing = Object.assign(Object.create(localStorage), {
+      getItem: (key: string) => localStorage.getItem(key),
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    }) as Storage;
+    const store = localMarkStore(failing);
+    expect(() => store.write('u1', { statsMonth: '2026-11' })).not.toThrow();
+    expect(store.read('u1')).toEqual({ statsMonth: '2026-10' });
+  });
+
   it('keeps separate values per uid', () => {
     const store = localMarkStore(localStorage);
     store.write('u1', { statsMonth: '2026-10' });
