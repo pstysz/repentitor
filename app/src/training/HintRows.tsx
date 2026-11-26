@@ -17,6 +17,13 @@ export function HintButton({ shown, total, onTap }: HintButtonProps): JSX.Elemen
 
 export function HintRows({ step, used }: { step: HintStep; used: boolean }): JSX.Element {
   const t = useT();
+  if (step.pattern === '') {
+    return (
+      <div className={styles.hintRows}>
+        <p className={styles.hintNote}>{t('session.hint.noLetters')}</p>
+      </div>
+    );
+  }
   const slots = Array.from(step.pattern, (char, id) => ({ char, id }));
   return (
     <div className={styles.hintRows}>

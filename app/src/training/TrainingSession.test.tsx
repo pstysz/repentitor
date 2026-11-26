@@ -1,4 +1,4 @@
-import { exerciseKey } from '@repentitor/core/entry/key';
+import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import { hintLadder } from '@repentitor/core/hint/ladder';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath, statsSummaryPath } from '@repentitor/core/store/paths';
@@ -77,6 +77,26 @@ const lived: Exercise = {
   alt: [],
 };
 
+const oneLetter: Exercise = { ...works, id: 'e4', sentence: 'She has ___ cat.', answer: 'a', accept: ['a'] };
+
+const nearAcronym: Exercise = { ...works, id: 'e5', sentence: 'She works at the BBC and ___ in London.', answer: 'lives', accept: ['lives'] };
+
+const late: Exercise = { ...pick, id: 'e6', sentence: 'They ___ late.', options: ['were', 'was'], answer: 'were', accept: ['were'] };
+
+const oftenFix: Item = {
+  id: 'c2',
+  kind: 'correction',
+  native: 'Często tam chodzę.',
+  full: 'I OFTEN GO there.',
+  wrong: 'I go often there.',
+  answer: 'I often go there.',
+  accept: ['I often go there.'],
+  alt: [],
+  note: '',
+  tags: [],
+  source: 'tutor',
+};
+
 const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonDoc => ({
   schemaVersion: 1,
   id,
@@ -100,6 +120,10 @@ const instructedLesson = lessonOf('L01', 1, { exercises: [{ ...works, prompt: 'F
 const gapLesson = lessonOf('L01', 1, { exercises: [works] });
 const choiceLesson = lessonOf('L01', 1, { exercises: [pick] });
 const livedLesson = lessonOf('L01', 1, { exercises: [lived] });
+const oneLetterLesson = lessonOf('L01', 1, { exercises: [oneLetter] });
+const acronymLesson = lessonOf('L01', 1, { exercises: [nearAcronym] });
+const twoChoiceLesson = lessonOf('L01', 1, { exercises: [pick, late] });
+const fixLesson = lessonOf('L01', 1, { items: [oftenFix] });
 
 const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
 
@@ -262,6 +286,7 @@ test('an exercise card shows no cue, so the prompt block holds only the prompt',
   const block = field().parentElement?.previousElementSibling as HTMLElement;
   expect(block.children).toHaveLength(1);
   expect(block.textContent).toContain('in an office.');
+  expect(block.tabIndex).toBe(0);
 });
 
 test('the verdict label fills a status region that exists before the answer', async () => {
@@ -298,6 +323,37 @@ test('the options of a choice card are locked after the answer', async () => {
   await user.click(screen.getByRole('button', { name: 'came' }));
   expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
   expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+const marked = (name: string): (string | null)[] =>
+  Array.from(screen.getByRole('region', { name }).querySelectorAll('b'), (part) => part.textContent);
+
+test('a one-letter gap answer is marked in the reveal', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: oneLetterLesson }) }));
+  await user.type(field(), 'a{Enter}');
+  expect(marked('Correct')).toEqual(['A']);
+  expect(screen.getByRole('region', { name: 'Correct' }).textContent).toContain('She has A cat.');
+});
+
+test('an acronym in a gap sentence is not marked as the answer', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: acronymLesson }) }));
+  await user.type(field(), 'lives{Enter}');
+  expect(marked('Correct')).toEqual(['LIVES']);
+  expect(screen.getByRole('region', { name: 'Correct' }).textContent).toContain('She works at the BBC and LIVES in London.');
+});
+
+const optionsGroup = (): HTMLElement => screen.getAllByRole('button', { name: /^(came|comes|were|was)$/ })[0]?.parentElement as HTMLElement;
+
+test('Next or a skip onto a choice card moves focus to its options group', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: twoChoiceLesson }) }));
+  await user.click(screen.getByRole('button', { name: screen.queryByRole('button', { name: 'came' }) === null ? 'was' : 'comes' }));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(document.activeElement).toBe(optionsGroup());
+  expect(optionsGroup().tabIndex).toBe(-1);
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByText('3 of 3')).toBeDefined();
+  await waitFor(() => expect(document.activeElement).toBe(optionsGroup()));
 });
 
 const livedPatterns = hintLadder('gap', 'have lived', exerciseKey('L01', 'e3')).map((step) => step.pattern);
@@ -339,6 +395,16 @@ test('Hint is gone after the verdict', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
   await user.type(field(), 'have lived{Enter}');
   expect(screen.queryByRole('button', { name: /Hint|Next letter|No more hints/ })).toBeNull();
+});
+
+test('a fix card with no word to add shows one note in place of the letter hints', async () => {
+  expect(hintLadder('fix', oftenFix.answer, itemKey('L01', 'c2'), oftenFix.wrong)).toEqual([{ pattern: '', hints: 'initials' }]);
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: fixLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  expect(screen.getByText('No word to add. Change the word order or the form.')).toBeDefined();
+  expect(screen.queryByText('Letters')).toBeNull();
+  expect(screen.queryByText('Letter hints are used up.')).toBeNull();
+  expect(document.querySelector('[role="img"][aria-label=""]')).toBeNull();
 });
 
 const sitDown: Item = { ...getUp, id: 'v2', native: 'siadać', en: 'sit down', accept: ['sit down'], context: 'Please SIT DOWN.', note: '' };
@@ -387,6 +453,13 @@ test('skipping the last card shows the summary', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
   expect(nav()).toBeNull();
   expect(summaries(port)).toBe(before + 1);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('1 card in 1 min')));
+});
+
+test('the skip dialog takes the line of the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(screen.getByRole('dialog', { name: 'Skip this card?' }).getAttribute('data-line')).toBe('grammar');
 });
 
 test('Escape closes the dialog and keeps the card', async () => {
@@ -515,6 +588,15 @@ test('Redo wrong is hidden when no mark is red', async () => {
   expect(row('Again').textContent).toBe('Again0');
   expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
+});
+
+test('the summary head takes focus when the summary replaces the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  const head = screen.getByText('1 card in 1 min');
+  expect(document.activeElement).toBe(head);
+  expect(head.tabIndex).toBe(-1);
 });
 
 test('a skipped relearn copy does not come back in Redo wrong', async () => {

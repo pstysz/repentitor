@@ -1,6 +1,6 @@
 import type { SessionCard } from '@repentitor/core/session/card';
 import { type Run, redoWrong } from '@repentitor/core/session/run';
-import type { JSX } from 'react';
+import { type JSX, useEffect, useRef } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useCardLesson } from './card-lesson.ts';
@@ -37,6 +37,10 @@ function RedCard({ card, station }: { card: SessionCard; station: number }): JSX
 export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
   const t = useT();
   const { line, lesson } = useCardLesson(run.queue[0] as SessionCard);
+  const headRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    headRef.current?.focus();
+  }, []);
   const count = (mark: 'pass' | 'again'): number => run.marks.filter((each) => each === mark).length;
   const red = redMarked(run);
   const tallies = [
@@ -46,7 +50,9 @@ export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
   return (
     <ViewFrame title={t('session.summary.title')} line={line} {...(lesson && { roundel: lesson })}>
       <SessionLine marks={run.marks} total={run.queue.length} at={null} line={line} />
-      <p className={styles.head}>{t('session.summary.head', { count: run.marks.length, minutes })}</p>
+      <p ref={headRef} tabIndex={-1} className={styles.head}>
+        {t('session.summary.head', { count: run.marks.length, minutes })}
+      </p>
       <ul className={styles.tally}>
         {tallies.map(({ key, mark, tone }) => (
           <li key={key} className={styles.row}>

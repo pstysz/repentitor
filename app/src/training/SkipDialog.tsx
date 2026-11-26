@@ -3,9 +3,9 @@ import { type JSX, useRef } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import * as styles from './session.css.ts';
 
-type Props = { open: boolean; onSkip: () => void; onCancel: () => void };
+type Props = { open: boolean; line: 'items' | 'grammar'; onSkip: () => void; onCancel: () => void };
 
-export function SkipDialog({ open, onSkip, onCancel }: Props): JSX.Element {
+export function SkipDialog({ open, line, onSkip, onCancel }: Props): JSX.Element {
   const t = useT();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const skipped = useRef(false);
@@ -23,7 +23,7 @@ export function SkipDialog({ open, onSkip, onCancel }: Props): JSX.Element {
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.scrim} />
         <Dialog.Viewport className={styles.dialogViewport}>
-          <Dialog.Popup className={styles.dialog} initialFocus={cancelRef} finalFocus={restoreFocus}>
+          <Dialog.Popup className={styles.dialog} data-line={line} initialFocus={cancelRef} finalFocus={restoreFocus}>
             <Dialog.Title className={styles.dialogTitle}>{t('session.skipDialog.title')}</Dialog.Title>
             <button type="button" className={styles.dialogPrimary} onClick={skip}>
               {t('session.skipDialog.session')}

@@ -99,6 +99,7 @@
   "session.hint.none": "No more hints",
   "session.hint.letters": "Letters",
   "session.hint.used": "Letter hints are used up.",
+  "session.hint.noLetters": "No word to add. Change the word order or the form.",
   "session.skipDialog.title": "Skip this card?",
   "session.skipDialog.session": "Skip in this session",
   "session.skipDialog.sessionNote": "It leaves this session. Its schedule does not change.",

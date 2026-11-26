@@ -78,6 +78,6 @@ export const cardMeta = style({
   lineHeight: vars.type.body.lineHeight,
 });
 
-export const buttons = style([actions, { flexDirection: 'column' }]);
+export const buttons = style([actions, { flexDirection: 'column', alignItems: 'stretch' }]);
 
 export const done = style([secondary, { minHeight: vars.layout['control-h'] }]);

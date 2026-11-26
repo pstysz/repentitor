@@ -25,9 +25,34 @@ test('revealOf returns the item text of other types', () => {
   expect(revealOf(card({ type: 'fix', reveal: 'She WORKS here.' }))).toBe('She WORKS here.');
 });
 
-test('revealOf fills the gap of an exercise with the answer in capitals', () => {
-  expect(revealOf(card({}))).toBe('I usually GET UP at seven.');
-  expect(revealOf(card({ type: 'choice', options: ['get up', 'gets up'] }))).toBe('I usually GET UP at seven.');
+test('revealOf splits a gap exercise at the gap with the answer in capitals as the marked part', () => {
+  const parts = [
+    { text: 'I usually ', caps: false },
+    { text: 'GET UP', caps: true },
+    { text: ' at seven.', caps: false },
+  ];
+  expect(revealOf(card({}))).toEqual(parts);
+  expect(revealOf(card({ type: 'choice', options: ['get up', 'gets up'] }))).toEqual(parts);
+});
+
+test('revealOf marks a one-letter answer and leaves an acronym of the sentence unmarked', () => {
+  expect(revealOf(card({ prompt: 'She has ___ cat.', answer: 'a' }))).toEqual([
+    { text: 'She has ', caps: false },
+    { text: 'A', caps: true },
+    { text: ' cat.', caps: false },
+  ]);
+  expect(revealOf(card({ prompt: 'The BBC ___ news.', answer: 'reads' }))).toEqual([
+    { text: 'The BBC ', caps: false },
+    { text: 'READS', caps: true },
+    { text: ' news.', caps: false },
+  ]);
+});
+
+test('revealOf drops an empty part at the edge of the sentence', () => {
+  expect(revealOf(card({ prompt: '___ here.', answer: 'sit' }))).toEqual([
+    { text: 'SIT', caps: true },
+    { text: ' here.', caps: false },
+  ]);
 });
 
 test('revealOf returns the answer of a fix exercise', () => {

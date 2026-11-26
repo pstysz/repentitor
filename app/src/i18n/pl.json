@@ -99,6 +99,7 @@
   "session.hint.none": "Brak podpowiedzi",
   "session.hint.letters": "Litery",
   "session.hint.used": "Podpowiedzi liter się skończyły.",
+  "session.hint.noLetters": "Nie trzeba dodawać słowa. Zmień szyk lub formę.",
   "session.skipDialog.title": "Pominąć tę kartę?",
   "session.skipDialog.session": "Pomiń w tej sesji",
   "session.skipDialog.sessionNote": "Wypada z tej sesji. Jej harmonogram się nie zmienia.",

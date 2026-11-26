@@ -86,6 +86,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
   const shownAt = useRef(0);
   const fieldRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
@@ -95,7 +96,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
       return;
     }
     shownAt.current = Date.now();
-    if (card.options === null) fieldRef.current?.focus();
+    (card.options === null ? fieldRef : optionsRef).current?.focus();
   }, [answered, card]);
 
   const steps = useMemo(() => hintLadder(card.type, card.answer, card.key, card.type === 'fix' ? card.prompt : ''), [card]);
@@ -166,14 +167,15 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
         </p>
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
-          <div className={styles.promptBlock}>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
+          <div className={styles.promptBlock} tabIndex={0}>
             {card.cue && parseKey(card.key).kind !== 'exercise' && <p className={styles.cue}>{card.cue}</p>}
             <Prompt text={card.prompt} />
           </div>
           {card.options === null ? (
             <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />
           ) : (
-            <ChoiceOptions card={card} picked={answered === null ? null : input} onPick={pick} />
+            <ChoiceOptions groupRef={optionsRef} card={card} picked={answered === null ? null : input} onPick={pick} />
           )}
           {answered === null && shown > 0 && <HintRows step={steps[shown - 1] as HintStep} used={shown === steps.length} />}
         </div>
@@ -199,7 +201,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
             </button>
           )}
         </div>
-        <SkipDialog open={skipping} onSkip={skip} onCancel={() => setSkipping(false)} />
+        <SkipDialog open={skipping} line={line} onSkip={skip} onCancel={() => setSkipping(false)} />
       </div>
     </ViewFrame>
   );

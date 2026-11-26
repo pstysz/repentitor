@@ -20,6 +20,7 @@ const shadowFar = '16%';
 const shadowNear = '10%';
 const scrimLight = '55%';
 const scrimDark = '62%';
+const wipeTime = '420ms';
 
 const lineColor = createVar();
 const buttonFill = createVar();
@@ -79,14 +80,35 @@ export const cue = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
+const promptFade = vars.space['space-7'];
+const fadeStart = createVar({ syntax: '<length>', inherits: false, initialValue: '0px' });
+const fadeEnd = createVar({ syntax: '<length>', inherits: false, initialValue: '0px' });
+
+const promptEdges = keyframes({
+  from: { vars: { [fadeStart]: '0px', [fadeEnd]: promptFade } },
+  '10%': { vars: { [fadeStart]: promptFade } },
+  '90%': { vars: { [fadeEnd]: promptFade } },
+  to: { vars: { [fadeStart]: promptFade, [fadeEnd]: '0px' } },
+});
+
 export const promptBlock = style({
   display: 'grid',
   alignContent: 'start',
   gap: vars.space['space-2'],
   height: `calc(${promptLines} * ${vars.type.prompt.lineHeight} * ${vars.type.prompt.fontSize})`,
   overflowY: 'auto',
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset, maskImage: 'none' },
   '@media': {
     [wide]: { height: `calc(${promptLinesWide} * ${vars.type['prompt-wide'].lineHeight} * ${vars.type['prompt-wide'].fontSize})` },
+  },
+  '@supports': {
+    '(animation-timeline: scroll())': {
+      maskImage: `linear-gradient(to bottom, transparent, ${vars.color.ink} ${fadeStart}, ${vars.color.ink} calc(100% - ${fadeEnd}), transparent)`,
+      animationName: promptEdges,
+      animationTimingFunction: 'linear',
+      animationFillMode: 'both',
+      animationTimeline: 'scroll(self block)',
+    },
   },
 });
 
@@ -154,6 +176,7 @@ export const actions = style({
   position: 'sticky',
   bottom: 0,
   display: 'flex',
+  alignItems: 'center',
   gap: vars.space['space-3'],
   marginBlockStart: 'auto',
   paddingBlock: vars.space['space-4'],
@@ -229,30 +252,33 @@ export const dialogViewport = style({
   padding: vars.space['space-4'],
 });
 
-export const dialog = style({
-  ...floating,
-  boxSizing: 'border-box',
-  display: 'grid',
-  gap: vars.space['space-3'],
-  width: '100%',
-  maxWidth: dialogWidth,
-  padding: vars.space['space-6'],
-  background: vars.color.raised,
-  borderRadius: vars.radius.md,
-  boxShadow: `0 16px 40px color-mix(in srgb, ${shadowTint} ${shadowFar}, transparent), 0 2px 6px color-mix(in srgb, ${shadowTint} ${shadowNear}, transparent)`,
-  color: vars.color.ink,
-});
+export const dialog = style([
+  lined,
+  {
+    ...floating,
+    boxSizing: 'border-box',
+    display: 'grid',
+    gap: vars.space['space-3'],
+    width: '100%',
+    maxWidth: dialogWidth,
+    padding: vars.space['space-6'],
+    background: vars.color.raised,
+    borderRadius: vars.radius.md,
+    boxShadow: `0 16px 40px color-mix(in srgb, ${shadowTint} ${shadowFar}, transparent), 0 2px 6px color-mix(in srgb, ${shadowTint} ${shadowNear}, transparent)`,
+    color: vars.color.ink,
+  },
+]);
 
 export const dialogTitle = style({
   margin: 0,
-  fontFamily: vars.type.title.fontFamily,
-  fontSize: vars.type.title.fontSize,
-  fontWeight: vars.type.title.fontWeight,
-  lineHeight: vars.type.title.lineHeight,
-  letterSpacing: vars.type.title.letterSpacing,
+  fontFamily: vars.type.heading.fontFamily,
+  fontSize: vars.type.heading.fontSize,
+  fontWeight: vars.type.heading.fontWeight,
+  lineHeight: vars.type.heading.lineHeight,
+  letterSpacing: vars.type.heading.letterSpacing,
 });
 
-export const dialogPrimary = style([primary, { width: '100%' }]);
+export const dialogPrimary = style([action, { width: '100%' }]);
 
 export const dialogNote = style({
   margin: 0,
@@ -293,7 +319,7 @@ export const plate = style({
   fontWeight: vars.type.verdict.fontWeight,
   lineHeight: vars.type.verdict.lineHeight,
   letterSpacing: vars.type.verdict.letterSpacing,
-  animation: `${wipe} 0.2s ease-out`,
+  animation: `${wipe} ${wipeTime} ease-out`,
   '@media': { '(prefers-reduced-motion: reduce)': { animation: 'none' } },
 });
 
