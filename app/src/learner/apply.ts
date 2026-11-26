@@ -17,6 +17,12 @@ export const statesOf = (data: LearnerData): Record<string, EntryState> => {
 export const itemKeysOf = (data: LearnerData): string[] =>
   Object.values(data.lessons).flatMap((lesson) => lesson.items.map((item) => itemKey(lesson.id, item.id)));
 
+export const entryKeysOf = (data: LearnerData): string[] =>
+  Object.values(data.lessons).flatMap((lesson) => [
+    ...lesson.items.map((item) => itemKey(lesson.id, item.id)),
+    ...lesson.exercises.map((exercise) => exerciseKey(lesson.id, exercise.id)),
+  ]);
+
 export const withStates = (data: LearnerData, states: Readonly<Record<string, EntryState>>): LearnerData => {
   const progress = { ...data.progress };
   for (const [key, state] of Object.entries(states)) {

@@ -2,7 +2,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { answerCounters, emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { describe, expect, it } from 'vitest';
-import { itemKeysOf, statesOf, withDay, withNewer, withStates } from './apply.ts';
+import { entryKeysOf, itemKeysOf, statesOf, withDay, withNewer, withStates } from './apply.ts';
 import type { LearnerData } from './port.ts';
 
 const state = (reps: number, lastReviewAt: number | null = 500): EntryState => ({
@@ -22,7 +22,12 @@ const state = (reps: number, lastReviewAt: number | null = 500): EntryState => (
   hard: null,
 });
 
-const lesson = (id: string, itemIds: string[]) => ({ id, items: itemIds.map((item) => ({ id: item })) }) as unknown as LearnerData['lessons'][string];
+const lesson = (id: string, itemIds: string[], exerciseIds: string[] = []) =>
+  ({
+    id,
+    items: itemIds.map((item) => ({ id: item })),
+    exercises: exerciseIds.map((exercise) => ({ id: exercise })),
+  }) as unknown as LearnerData['lessons'][string];
 
 const empty = (): LearnerData => ({ lessons: {}, progress: {}, words: {}, stats: {} });
 
@@ -40,6 +45,13 @@ describe('statesOf', () => {
       },
     };
     expect(statesOf(data)).toEqual({ 'L01:c01': state(1), 'L01:ex:e01': state(2), 'L02:c05': state(3) });
+  });
+});
+
+describe('entryKeysOf', () => {
+  it('lists the item and exercise keys of every lesson', () => {
+    const data: LearnerData = { ...empty(), lessons: { L01: lesson('L01', ['c01'], ['e01']), L02: lesson('L02', ['c01']) } };
+    expect(entryKeysOf(data)).toEqual(['L01:c01', 'L01:ex:e01', 'L02:c01']);
   });
 });
 

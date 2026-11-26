@@ -23,7 +23,8 @@ const card = (key: string, linkedKey: string | null = null): SessionCard => ({
 const vocab = card('L01:c01');
 const exercise = card('L01:ex:e01', 'L01:c01');
 
-const lesson = (id: string, itemIds: string[]) => ({ id, items: itemIds.map((item) => ({ id: item })) }) as unknown as LearnerData['lessons'][string];
+const lesson = (id: string, itemIds: string[]) =>
+  ({ id, items: itemIds.map((item) => ({ id: item })), exercises: [] }) as unknown as LearnerData['lessons'][string];
 
 const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
   let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, stats: {}, ...initial };
