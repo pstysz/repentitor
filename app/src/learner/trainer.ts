@@ -1,0 +1,116 @@
+import { placeOf } from '@repentitor/core/entry/key';
+import type { SessionCard } from '@repentitor/core/session/card';
+import { reviewAnswer, skipAnswer } from '@repentitor/core/srs/answer';
+import type { RatedOutcome } from '@repentitor/core/srs/outcome';
+import type { Scheduler } from '@repentitor/core/srs/scheduler';
+import type { EntryState } from '@repentitor/core/srs/state';
+import { addCounters, answerCounters, type DayCounters, emptyCounters } from '@repentitor/core/stats/day';
+import { dayKey } from '@repentitor/core/stats/flush';
+import { intervalHistogram } from '@repentitor/core/stats/interval';
+import { summaryOf } from '@repentitor/core/stats/summary';
+import { itemKeysOf, statesOf, withDay, withStates } from './apply.ts';
+import type { LearnerData, WriteOp } from './port.ts';
+import { answerOps, flushOps, summaryOp } from './writes.ts';
+
+export const FLUSH_EVERY = 20;
+
+export type Trainer = {
+  answer(card: SessionCard, outcome: RatedOutcome, hinted: boolean, ms: number): Readonly<Record<string, EntryState>>;
+  skip(card: SessionCard, ms: number): void;
+  end(): void;
+  hide(): void;
+  start(): void;
+};
+
+type Deps = {
+  uid: string;
+  timeZone: string;
+  scheduler: Scheduler;
+  now: () => number;
+  newId: () => string;
+  write: (ops: readonly WriteOp[]) => Promise<void>;
+  data: () => LearnerData;
+  update: (change: (data: LearnerData) => LearnerData) => void;
+};
+
+export function createTrainer(deps: Deps): Trainer {
+  const { uid, timeZone, scheduler } = deps;
+  const initial = deps.data();
+  const known = { progress: new Set(Object.keys(initial.progress)), months: new Set(Object.keys(initial.stats)), logDays: new Set<string>() };
+  const buffer = new Map<string, DayCounters>();
+  let calls = 0;
+  let unsummarised = false;
+
+  const send = (ops: readonly WriteOp[]): void => {
+    if (ops.length > 0) void deps.write(ops);
+  };
+
+  const targetsOf = (card: SessionCard) => {
+    const states = statesOf(deps.data());
+    const keys = card.linkedKey === null ? [card.key] : [card.key, card.linkedKey];
+    const [own, ...linked] = keys.map((key) => ({ key, state: states[key] ?? null, reviewId: deps.newId() }));
+    return [own as NonNullable<typeof own>, ...linked] as const;
+  };
+
+  const buffered = (day: string, counters: DayCounters): void => {
+    buffer.set(day, addCounters(buffer.get(day) ?? emptyCounters(), counters));
+    unsummarised = true;
+    if (++calls % FLUSH_EVERY === 0) send(flush());
+  };
+
+  const flush = (): WriteOp[] => {
+    const days = [...buffer];
+    buffer.clear();
+    const data = deps.data();
+    const states = statesOf(data);
+    const buckets = intervalHistogram(itemKeysOf(data).map((key) => states[key] ?? null));
+    return days.flatMap(([day, counters]) => {
+      const written = flushOps({ uid, day, counters, buckets, known });
+      if (written.length > 0) known.months.add(day.slice(0, 7));
+      deps.update((current) => withDay(current, day, counters, buckets));
+      return written;
+    });
+  };
+
+  const summarise = (): WriteOp => {
+    const data = deps.data();
+    const summary = summaryOf({ months: data.stats, states: statesOf(data), keys: itemKeysOf(data), now: deps.now(), timeZone });
+    unsummarised = false;
+    return summaryOp(uid, summary);
+  };
+
+  return {
+    answer(card, outcome, hinted, ms) {
+      const now = deps.now();
+      const day = dayKey(now, timeZone);
+      const { states, records } = reviewAnswer(scheduler, { targets: targetsOf(card), outcome, now, ms });
+      deps.update((data) => withStates(data, states));
+      send(answerOps({ uid, day, states, records, known }));
+      for (const key of Object.keys(states)) {
+        const place = placeOf(key);
+        if (place.collection === 'progress') known.progress.add(place.doc);
+      }
+      known.logDays.add(day);
+      buffered(day, answerCounters({ outcome, hinted, ms, category: card.category }));
+      return states;
+    },
+    skip(card, ms) {
+      const now = deps.now();
+      const day = dayKey(now, timeZone);
+      const { records } = skipAnswer({ targets: targetsOf(card), now, ms });
+      send(answerOps({ uid, day, states: {}, records, known }));
+      known.logDays.add(day);
+      buffered(day, { ...emptyCounters(), skip: 1 });
+    },
+    end() {
+      send([...flush(), summarise()]);
+    },
+    hide() {
+      const ops = flush();
+      send(unsummarised ? [...ops, summarise()] : ops);
+    },
+    start() {
+      send([summarise()]);
+    },
+  };
+}

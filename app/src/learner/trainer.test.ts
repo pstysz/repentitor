@@ -1,0 +1,210 @@
+import type { SessionCard } from '@repentitor/core/session/card';
+import { createScheduler } from '@repentitor/core/srs/scheduler';
+import { describe, expect, it } from 'vitest';
+import type { LearnerData, WriteOp } from './port.ts';
+import { createTrainer, FLUSH_EVERY } from './trainer.ts';
+
+const berlin = (iso: string): number => Date.parse(iso);
+
+const card = (key: string, linkedKey: string | null = null): SessionCard => ({
+  key,
+  type: linkedKey === null ? 'vocab' : 'gap',
+  prompt: 'p',
+  cue: null,
+  answer: 'a',
+  target: { accept: ['a'], alt: [], strictPunct: false, strictSpelling: false },
+  options: null,
+  reveal: null,
+  explain: '',
+  linkedKey,
+  category: linkedKey === null ? 'vocab' : 'gram',
+});
+
+const vocab = card('L01:c01');
+const exercise = card('L01:ex:e01', 'L01:c01');
+
+const lesson = (id: string, itemIds: string[]) => ({ id, items: itemIds.map((item) => ({ id: item })) }) as unknown as LearnerData['lessons'][string];
+
+const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
+  let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, stats: {}, ...initial };
+  let now = berlin('2026-03-10T12:00:00+01:00');
+  let id = 0;
+  const writes: (readonly WriteOp[])[] = [];
+  const trainer = createTrainer({
+    uid: 'u1',
+    timeZone: 'Europe/Berlin',
+    scheduler: await createScheduler({ fuzz: false }),
+    now: () => now,
+    newId: () => `r${++id}`,
+    write: (ops) => {
+      writes.push(ops);
+      return pending ? new Promise<void>(() => {}) : Promise.resolve();
+    },
+    data: () => data,
+    update: (change) => {
+      data = change(data);
+    },
+  });
+  return {
+    trainer,
+    writes,
+    data: () => data,
+    setNow: (t: number) => {
+      now = t;
+    },
+  };
+};
+
+const paths = (ops: readonly WriteOp[]): string[] => ops.map((op) => op.path);
+const statsWrites = (writes: (readonly WriteOp[])[]): WriteOp[] =>
+  writes.flat().filter((op) => op.path.includes('/stats/') && !op.path.endsWith('/summary'));
+
+describe('answer', () => {
+  it('merges on the first answer to a lesson and updates on the second', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.answer(vocab, 'correct', false, 900);
+    expect(writes[0]?.map((op) => [op.path, op.mode])).toEqual([
+      ['learners/u1/progress/L01', 'merge'],
+      ['learners/u1/reviewLog/2026-03-10', 'merge'],
+    ]);
+    expect(writes[1]?.map((op) => [op.path, op.mode])).toEqual([
+      ['learners/u1/progress/L01', 'update'],
+      ['learners/u1/reviewLog/2026-03-10', 'update'],
+    ]);
+  });
+
+  it('returns the states and applies them to the learner data at once', async () => {
+    const { trainer, data } = await setup();
+    const states = trainer.answer(vocab, 'correct', false, 900);
+    expect(Object.keys(states)).toEqual(['L01:c01']);
+    expect(data().progress.L01?.items?.c01).toEqual(states['L01:c01']);
+  });
+
+  it('writes two states and two records for an exercise with a linked item and buffers one answer', async () => {
+    const { trainer, writes } = await setup();
+    const states = trainer.answer(exercise, 'correct', false, 900);
+    expect(Object.keys(states)).toEqual(['L01:ex:e01', 'L01:c01']);
+    const [progress, log] = writes[0] ?? [];
+    expect(progress?.fields.map((field) => field.path)).toEqual([['exercises', 'e01'], ['items', 'c01'], ['updatedAt'], ['schemaVersion']]);
+    expect(log?.fields.map((field) => field.path)).toEqual([['r', 'r1'], ['r', 'r2'], ['schemaVersion']]);
+    trainer.end();
+    const flush = statsWrites(writes)[0];
+    expect(flush?.fields).toContainEqual({ path: ['days', '10', 'n'], value: { kind: 'increment', by: 1 } });
+    expect(flush?.fields).toContainEqual({ path: ['days', '10', 'cat', 'gram', 'n'], value: { kind: 'increment', by: 1 } });
+  });
+
+  it('continues from a state already in the learner data', async () => {
+    const first = await setup();
+    const states = first.trainer.answer(vocab, 'correct', false, 900);
+    const { trainer, writes } = await setup({ progress: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: states['L01:c01'] as never } } } });
+    trainer.answer(vocab, 'correct', false, 900);
+    expect(writes[0]?.[0]?.mode).toBe('update');
+  });
+
+  it('returns before a write promise settles', async () => {
+    const { trainer, writes } = await setup({}, true);
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.answer(vocab, 'wrong', false, 900);
+    expect(writes).toHaveLength(2);
+  });
+});
+
+describe('skip', () => {
+  it('writes only a log record and counts a skip', async () => {
+    const { trainer, writes, data } = await setup();
+    trainer.skip(vocab, 400);
+    expect(paths(writes[0] ?? [])).toEqual(['learners/u1/reviewLog/2026-03-10']);
+    expect(data().progress).toEqual({});
+    trainer.end();
+    const flush = statsWrites(writes)[0];
+    expect(flush?.fields).toContainEqual({ path: ['days', '10', 'skip'], value: { kind: 'increment', by: 1 } });
+    expect(flush?.fields.some((field) => field.path[0] === 'activeDays')).toBe(false);
+  });
+});
+
+describe('flush', () => {
+  it('writes no stats before the 20th call and one flush on it', async () => {
+    const { trainer, writes, data } = await setup();
+    for (let i = 1; i < FLUSH_EVERY; i++) trainer.answer(vocab, 'correct', false, 900);
+    expect(statsWrites(writes)).toEqual([]);
+    trainer.answer(vocab, 'correct', false, 900);
+    const [flush, ...rest] = statsWrites(writes);
+    expect(rest).toEqual([]);
+    expect(flush?.path).toBe('learners/u1/stats/2026-03');
+    expect(flush?.mode).toBe('merge');
+    expect(flush?.fields).toContainEqual({ path: ['days', '10', 'n'], value: { kind: 'increment', by: FLUSH_EVERY } });
+    expect(data().stats['2026-03']?.days?.['10']?.n).toBe(FLUSH_EVERY);
+  });
+
+  it('counts skips toward the 20 calls and updates a known month afterwards', async () => {
+    const { trainer, writes } = await setup();
+    for (let i = 0; i < FLUSH_EVERY; i++) trainer.skip(vocab, 100);
+    for (let i = 0; i < FLUSH_EVERY; i++) trainer.skip(vocab, 100);
+    expect(statsWrites(writes).map((op) => op.mode)).toEqual(['merge', 'update']);
+  });
+
+  it('flushes across a month end into two months', async () => {
+    const { trainer, writes, setNow } = await setup();
+    setNow(berlin('2026-03-31T23:59:00+02:00'));
+    trainer.answer(vocab, 'correct', false, 900);
+    setNow(berlin('2026-04-01T00:01:00+02:00'));
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end();
+    expect(statsWrites(writes).map((op) => op.path)).toEqual(['learners/u1/stats/2026-03', 'learners/u1/stats/2026-04']);
+  });
+
+  it('writes the interval histogram of the lesson items', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end();
+    const buckets = statsWrites(writes)[0]?.fields.find((field) => field.path.join('.') === 'days.10.buckets');
+    expect(buckets?.value).toEqual({ kind: 'value', value: [1, 0, 1, 0, 0, 0, 0] });
+  });
+});
+
+describe('hide, end and start', () => {
+  it('hide with nothing new writes nothing', async () => {
+    const { trainer, writes } = await setup();
+    trainer.hide();
+    expect(writes).toEqual([]);
+  });
+
+  it('hide after an answer writes a flush and a summary, and a second hide writes nothing', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.hide();
+    expect(writes).toHaveLength(2);
+    expect(paths(writes[1] ?? [])).toEqual(['learners/u1/stats/2026-03', 'learners/u1/stats/summary']);
+    trainer.hide();
+    expect(writes).toHaveLength(2);
+  });
+
+  it('end writes the summary with a never practised item due', async () => {
+    const { trainer, writes } = await setup();
+    trainer.end();
+    expect(writes).toHaveLength(1);
+    const summary = writes[0]?.[0];
+    expect(summary?.path).toBe('learners/u1/stats/summary');
+    expect(summary?.mode).toBe('set');
+    expect(summary?.fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 2 } });
+  });
+
+  it('start writes the summary and makes a following hide silent', async () => {
+    const { trainer, writes } = await setup();
+    trainer.start();
+    trainer.hide();
+    expect(writes.map(paths)).toEqual([['learners/u1/stats/summary']]);
+  });
+
+  it('knows the documents of the initial learner data', async () => {
+    const { trainer, writes } = await setup({
+      progress: { L01: { schemaVersion: 1, updatedAt: null } },
+      stats: { '2026-03': { schemaVersion: 1 } },
+    });
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end();
+    expect(writes[0]?.[0]?.mode).toBe('update');
+    expect(statsWrites(writes)[0]?.mode).toBe('update');
+  });
+});
