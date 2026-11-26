@@ -12,4 +12,5 @@ description: Use when every issue of a stage milestone is closed. Checks the exi
 3. A `not met` criterion becomes an issue before the stage closes.
 4. Shrink the stage section in `docs/roadmap.md` to its outcome and links, per the stage rules there. This goes in a docs PR.
 5. Check the milestone's cleanup issues whose trigger is the stage close.
-6. Close the milestone: `gh api -X PATCH repos/<owner>/<repo>/milestones/<number> -f state=closed`.
+6. Read the backlog: `gh issue list --state open --search no:milestone --json number,title,labels`. Show the owner a table with one proposed action per issue: the milestone of a later stage, stay in the backlog, or close. One question that follows `ask-owner` approves the table. Harness work stays without a milestone, per the stage rules.
+7. Close the milestone: `gh api -X PATCH repos/<owner>/<repo>/milestones/<number> -f state=closed`.

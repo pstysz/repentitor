@@ -66,7 +66,8 @@ Read a file when the task touches its subject.
 - Every "Depends on" item of a new or edited issue also gets a native "blocked by" link. Add it with `gh issue create --blocked-by` or `gh issue edit --add-blocked-by`. Read blockers, the parent and sub-issues with `gh issue view N --json blockedBy,parent,subIssues`. The lists are under `.nodes`. Never use `gh api graphql` for them.
 - A "Depends on" item with no issue yet gets the `waiting` label on the issue instead of a link. The label goes when the link is added.
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
-- A finding outside the stage's spec does not change the stage. It becomes an issue only when it is actionable and no document covers it.
+- An issue outside the stage's spec, such as a review or audit finding, gets the stage milestone only when it blocks an exit criterion of that stage in `docs/roadmap.md`. Otherwise it has no milestone and waits in the backlog. It becomes an issue only when it is actionable and no document covers it.
+- A finding with a fix of up to about 20 lines in a file the branch already changes is fixed in that branch. It gets no issue.
 - A review finding that touches a decision of the owner is a question for the owner, never a fix.
 - Name work by its GitHub issue and PR numbers, never by a step, task or table row number.
 - A required skill the session did not load still runs. Read its `SKILL.md` from the plugin cache and follow it.
