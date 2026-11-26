@@ -195,6 +195,21 @@ describe('pipeline cli', () => {
       expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(18);
     });
 
+    it('record with --source doc-private and --model claude-sonnet-5-5 records one file', async () => {
+      const args = recordArgs('10', '--source', 'doc-private', '--model', 'claude-sonnet-5-5');
+      expect(await main(args, { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(files('.json')).toStrictEqual(['claude-sonnet-5-5/doc-private-L01.json']);
+      expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(1);
+    });
+
+    it('record rejects a model outside the allowlist', async () => {
+      const stream = vi.fn();
+      const messages = () => ({ countTokens: vi.fn(), stream }) as unknown as MessagesApi;
+      expect(await main(recordArgs('10', '--model', 'claude-other'), { log, now, messages, golden })).toBe(1);
+      expect(lines.join('\n')).toContain(`--model must be one of ${readPipelineSettings().allowlist.join(', ')}`);
+      expect(stream).not.toHaveBeenCalled();
+    });
+
     it('record rejects an unknown source', async () => {
       expect(await main(recordArgs('10', '--source', 'other'), { log, now, messages: stubMessages(), golden })).toBe(1);
       expect(lines.join('\n')).toContain('--source must be one of doc-flatten, doc-private');

@@ -28,11 +28,11 @@ type Profile = {
   learner: { displayName: string; nativeLanguage: string; level: string; interests: string[] };
 };
 
-type Values = { doc?: string; dir?: string; profile?: string; ceiling?: string; key?: string; source?: string };
+type Values = { doc?: string; dir?: string; profile?: string; ceiling?: string; key?: string; source?: string; model?: string };
 
 const USAGE = [
   'usage: node tools/pipeline/cli.ts run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD>',
-  '       node tools/pipeline/cli.ts record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private]',
+  '       node tools/pipeline/cli.ts record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>]',
 ].join('\n');
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
@@ -99,6 +99,12 @@ const readSources = (source: string | undefined): readonly GoldenSource[] => {
   return [found];
 };
 
+const readModels = (model: string | undefined, allowlist: readonly string[]): readonly string[] => {
+  if (model === undefined) return allowlist;
+  if (!allowlist.includes(model)) throw new Error(`--model must be one of ${allowlist.join(', ')}`);
+  return [model];
+};
+
 const pricesOf = (table: Prices, model: string): ModelPrices => {
   const name = Object.keys(MODEL_IDS).find((key) => MODEL_IDS[key] === model);
   const prices = name === undefined ? undefined : table.models.get(name);
@@ -121,11 +127,11 @@ const capturing = (real: MessagesApi, capture: Capture): MessagesApi => ({
 
 type Job = { model: string; source: GoldenSource; planned: PlannedSection };
 
-const plannedJobs = async (sources: readonly GoldenSource[], { allowlist, firstImportSize }: PipelineSettings): Promise<Job[]> => {
+const plannedJobs = async (sources: readonly GoldenSource[], models: readonly string[], firstImportSize: number): Promise<Job[]> => {
   const jobs: Job[] = [];
   for (const source of sources) {
     const sections = await goldenSections(source, firstImportSize);
-    for (const model of allowlist) jobs.push(...sections.map((planned) => ({ model, source, planned })));
+    for (const model of models) jobs.push(...sections.map((planned) => ({ model, source, planned })));
   }
   return jobs;
 };
@@ -169,13 +175,14 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   return 'recorded';
 };
 
-async function record({ key, dir, ceiling, source }: Values, deps: Deps): Promise<number> {
+async function record({ key, dir, ceiling, source, model }: Values, deps: Deps): Promise<number> {
   if (key === undefined || dir === undefined || ceiling === undefined) throw new Error(USAGE);
   const limit = readCeiling(ceiling);
   const sources = readSources(source);
+  const settings = readPipelineSettings();
+  const models = readModels(model, settings.allowlist);
   const apiKey = readKey(key);
   mkdirSync(dir, { recursive: true });
-  const settings = readPipelineSettings();
   const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
   const prices = readPrices();
   const now = (deps.now ?? (() => new Date()))();
@@ -200,7 +207,7 @@ async function record({ key, dir, ceiling, source }: Values, deps: Deps): Promis
   };
   let recorded = 0;
   let missing = 0;
-  for (const job of await plannedJobs(sources, settings)) {
+  for (const job of await plannedJobs(sources, models, settings.firstImportSize)) {
     const step = await recordJob(recorder, job);
     if (typeof step === 'object') {
       deps.log(`reservation refused, remaining budget: ${step.remaining.toFixed(4)} USD`);
@@ -225,6 +232,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         ceiling: { type: 'string' },
         key: { type: 'string' },
         source: { type: 'string' },
+        model: { type: 'string' },
       },
     });
     if (positionals.length === 1 && positionals[0] === 'run') return await run(values, deps);
