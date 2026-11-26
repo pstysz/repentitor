@@ -69,10 +69,19 @@ export const cue = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
-export const prompt = style({
-  margin: 0,
+export const promptBlock = style({
+  display: 'grid',
+  alignContent: 'start',
+  gap: vars.space['space-2'],
   height: `calc(${promptLines} * ${vars.type.prompt.lineHeight} * ${vars.type.prompt.fontSize})`,
   overflowY: 'auto',
+  '@media': {
+    [wide]: { height: `calc(${promptLinesWide} * ${vars.type['prompt-wide'].lineHeight} * ${vars.type['prompt-wide'].fontSize})` },
+  },
+});
+
+export const prompt = style({
+  margin: 0,
   overflowWrap: 'anywhere',
   fontFamily: vars.type.prompt.fontFamily,
   fontSize: vars.type.prompt.fontSize,
@@ -80,10 +89,7 @@ export const prompt = style({
   lineHeight: vars.type.prompt.lineHeight,
   letterSpacing: vars.type.prompt.letterSpacing,
   '@media': {
-    [wide]: {
-      height: `calc(${promptLinesWide} * ${vars.type['prompt-wide'].lineHeight} * ${vars.type['prompt-wide'].fontSize})`,
-      fontSize: vars.type['prompt-wide'].fontSize,
-    },
+    [wide]: { fontSize: vars.type['prompt-wide'].fontSize },
   },
 });
 

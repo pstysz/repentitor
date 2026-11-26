@@ -19,7 +19,7 @@ export function VerdictBand({ card, outcome }: { card: SessionCard; outcome: Rat
   const t = useT();
   const id = useId();
   return (
-    <div role="status" aria-labelledby={id} className={styles.verdict} data-tone={toneOf(outcome)}>
+    <section aria-labelledby={id} className={styles.verdict} data-tone={toneOf(outcome)}>
       <p id={id} className={styles.plate}>
         <span className={styles.plateMark}>
           <ToneIcon outcome={outcome} />
@@ -31,6 +31,6 @@ export function VerdictBand({ card, outcome }: { card: SessionCard; outcome: Rat
         <CapsText text={revealOf(card)} ok />
       </p>
       {card.explain && <p className={styles.explain}>{card.explain}</p>}
-    </div>
+    </section>
   );
 }

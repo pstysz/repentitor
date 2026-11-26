@@ -130,10 +130,15 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
         </button>
       }
     >
+      <p role="status" className={styles.hidden}>
+        {answered === null ? '' : t(`session.verdict.${answered.outcome}`)}
+      </p>
       <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
       <div className={styles.stage} data-line={line}>
-        {card.cue && <p className={styles.cue}>{card.cue}</p>}
-        <Prompt text={card.prompt} />
+        <div className={styles.promptBlock}>
+          {card.cue && <p className={styles.cue}>{card.cue}</p>}
+          <Prompt text={card.prompt} />
+        </div>
         <div className={styles.fieldBox} data-tone={answered === null ? undefined : toneOf(answered.outcome)}>
           <input
             ref={fieldRef}

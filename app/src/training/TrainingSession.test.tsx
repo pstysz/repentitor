@@ -1,6 +1,6 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath, statsSummaryPath } from '@repentitor/core/store/paths';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -84,9 +84,8 @@ test('a correct answer shows the green verdict, the reveal and Next', async () =
   const user = await startSession(port);
   expect(screen.getByText('wstawać')).toBeDefined();
   await user.type(field(), 'get up{Enter}');
-  const verdict = screen.getByRole('status', { name: 'Correct' });
+  const verdict = screen.getByRole('region', { name: 'Correct' });
   expect(verdict.getAttribute('data-tone')).toBe('ok');
-  expect(screen.getByText('Correct')).toBeDefined();
   expect(screen.getByText('Correct answer')).toBeDefined();
   expect(verdict.textContent).toContain('I GET UP at seven.');
   expect(verdict.textContent).toContain('A phrasal verb.');
@@ -112,8 +111,7 @@ test('a wrong answer comes back once in the session', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Fill the gap' })).toBeDefined();
   expect(screen.getByRole('banner').getAttribute('data-line')).toBe('grammar');
   await user.type(field(), 'sleeps{Enter}');
-  expect(screen.getByRole('status', { name: 'Not quite' }).getAttribute('data-tone')).toBe('bad');
-  expect(screen.getByText('Not quite')).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Not quite' }).getAttribute('data-tone')).toBe('bad');
   expect(screen.getByText('1 of 2')).toBeDefined();
   await user.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.getByText('2 of 2')).toBeDefined();
@@ -132,9 +130,9 @@ test('one Enter press does one step', async () => {
   await user.keyboard('{Enter}');
   const next = screen.getByRole('button', { name: 'Next' });
   expect(document.activeElement).toBe(next);
-  expect(screen.getByRole('status', { name: 'Correct' })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
   expect(fireEvent.keyDown(next, { key: 'Enter', repeat: true })).toBe(false);
-  expect(screen.getByRole('status', { name: 'Correct' })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
   expect(nav()).toBeNull();
 });
 
@@ -143,7 +141,7 @@ test('the last card keeps its verdict until Next', async () => {
   const user = await startSession(port);
   const before = summaries(port);
   await user.type(field(), 'get up{Enter}');
-  expect(screen.getByRole('status', { name: 'Correct' })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
   expect(screen.getByText('wstawać')).toBeDefined();
   expect(screen.getByText('1 of 1')).toBeDefined();
   expect(nav()).toBeNull();
@@ -194,4 +192,27 @@ test('End after a StrictMode double mount ends the session once', async () => {
   await user.click(screen.getByRole('button', { name: 'End' }));
   expect(nav()).not.toBeNull();
   expect(summaries(port)).toBe(before + 1);
+});
+
+test('the cue sits in the fixed prompt block, so the field never moves between card types', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  const vocabBlock = screen.getByText('wstawać').parentElement as HTMLElement;
+  expect(vocabBlock.parentElement?.children).toHaveLength(2);
+  expect(field().parentElement?.previousElementSibling).toBe(vocabBlock);
+  const blockClass = vocabBlock.className;
+  cleanup();
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  const gapBlock = screen.getByText('Fill the gap.').parentElement as HTMLElement;
+  expect(gapBlock.className).toBe(blockClass);
+  expect(gapBlock.textContent).toContain('in an office.');
+  expect(gapBlock.parentElement?.children).toHaveLength(2);
+  expect(field().parentElement?.previousElementSibling).toBe(gapBlock);
+});
+
+test('the verdict label fills a status region that exists before the answer', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  const regions = screen.getAllByRole('status');
+  expect(regions.map((region) => region.textContent)).not.toContain('Correct');
+  await user.type(field(), 'get up{Enter}');
+  expect(regions.map((region) => region.textContent)).toContain('Correct');
 });
