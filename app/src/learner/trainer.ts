@@ -110,7 +110,7 @@ export function createTrainer(deps: Deps): Trainer {
       send(unsummarised ? [...ops, summarise()] : ops);
     },
     start() {
-      send([summarise()]);
+      send([...flush(), summarise()]);
     },
   };
 }

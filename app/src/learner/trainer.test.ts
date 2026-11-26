@@ -205,6 +205,18 @@ describe('hide, end and start', () => {
     expect(writes.map(paths)).toEqual([['learners/u1/stats/summary']]);
   });
 
+  it('start flushes buffered answers before it writes the summary', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.start();
+    const started = writes[1] ?? [];
+    expect(paths(started)).toEqual(['learners/u1/stats/2026-03', 'learners/u1/stats/summary']);
+    expect(started[1]?.fields).toContainEqual({ path: ['lastDay'], value: { kind: 'value', value: '2026-03-10' } });
+    expect(started[1]?.fields).toContainEqual({ path: ['streak'], value: { kind: 'value', value: 1 } });
+    trainer.hide();
+    expect(writes).toHaveLength(2);
+  });
+
   it('knows the documents of the initial learner data', async () => {
     const { trainer, writes } = await setup({
       progress: { L01: { schemaVersion: 1, updatedAt: null } },
