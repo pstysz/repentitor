@@ -191,12 +191,16 @@ test('Profile hides the toggle without an opt-in', () => {
 test('Profile shows the toggle off by default', () => {
   openWithPerf();
   expect(perfToggle().checked).toBe(false);
-  expect(screen.getByText('Measures load times and network calls on this device.')).toBeDefined();
+  expect(
+    screen.getByText('Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.'),
+  ).toBeDefined();
 });
 
 test('the toggle is described by its hint', () => {
   openWithPerf();
-  const hint = screen.getByText('Measures load times and network calls on this device.');
+  const hint = screen.getByText(
+    'Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.',
+  );
   expect(hint.id).not.toBe('');
   expect(perfToggle().getAttribute('aria-describedby')).toBe(hint.id);
 });

@@ -10,6 +10,7 @@
   "toast.label": "Notifications",
   "boot.error.title": "The app could not start.",
   "boot.error.reload": "Reload",
+  "error.view.band": "Error",
   "error.view.title": "This view could not be shown.",
   "error.app.title": "Something went wrong.",
   "error.reload": "Reload",
@@ -75,6 +76,6 @@
   "profile.saved": "Changes saved.",
   "profile.error.save": "Your changes were not saved. Try again.",
   "profile.perf.label": "Share performance data",
-  "profile.perf.hint": "Measures load times and network calls on this device.",
+  "profile.perf.hint": "Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.",
   "form.choose": "Choose"
 }

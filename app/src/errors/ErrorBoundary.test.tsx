@@ -78,6 +78,7 @@ test('ErrorBoundary resets when resetKey changes', () => {
 
 test('a view error keeps the navigation', () => {
   const report = openViews();
+  expect(screen.getByRole('heading', { level: 1, name: 'Error' })).toBeDefined();
   expect(screen.getByText('This view could not be shown.')).toBeDefined();
   expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
   expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();

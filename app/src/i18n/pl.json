@@ -10,6 +10,7 @@
   "toast.label": "Powiadomienia",
   "boot.error.title": "Nie udało się uruchomić aplikacji.",
   "boot.error.reload": "Odśwież",
+  "error.view.band": "Błąd",
   "error.view.title": "Nie udało się wyświetlić tego widoku.",
   "error.app.title": "Coś poszło nie tak.",
   "error.reload": "Odśwież",
@@ -75,6 +76,6 @@
   "profile.saved": "Zapisano zmiany.",
   "profile.error.save": "Nie zapisano zmian. Spróbuj ponownie.",
   "profile.perf.label": "Udostępniaj dane o wydajności",
-  "profile.perf.hint": "Mierzy czas ładowania i wywołania sieciowe na tym urządzeniu.",
+  "profile.perf.hint": "Wysyła czasy ładowania i połączeń do Google Firebase, z identyfikatorem urządzenia i adresem IP. Dotyczy tylko tego urządzenia.",
   "form.choose": "Wybierz"
 }

@@ -4,6 +4,7 @@ import { useHashLocation } from 'wouter/use-hash-location';
 import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
 import { useReport } from './errors/ReportContext.tsx';
 import * as frame from './frame/frame.css.ts';
+import { ViewFrame } from './frame/ViewFrame.tsx';
 import { useT } from './i18n/LanguageProvider.tsx';
 import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
@@ -39,7 +40,15 @@ function Views(): JSX.Element {
   const report = useReport();
   const [path] = useLocation();
   return (
-    <ErrorBoundary fallback={<ErrorNotice kind="view" />} onError={report} resetKey={path}>
+    <ErrorBoundary
+      fallback={
+        <ViewFrame title={t('error.view.band')}>
+          <ErrorNotice kind="view" bare />
+        </ViewFrame>
+      }
+      onError={report}
+      resetKey={path}
+    >
       <Switch>
         <Route path="/training">
           <Training />

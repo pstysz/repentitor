@@ -28,10 +28,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-export function ErrorNotice({ kind }: { kind: 'view' | 'app' }): JSX.Element {
+export function ErrorNotice({ kind, bare = false }: { kind: 'view' | 'app'; bare?: boolean }): JSX.Element {
   const t = useT();
   return (
-    <div className={column} role="alert">
+    <div className={bare ? undefined : column} role="alert">
       <Notice
         tone="bad"
         title={t(`error.${kind}.title`)}
