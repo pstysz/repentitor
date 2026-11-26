@@ -71,5 +71,6 @@
   "profile.save": "Zapisz zmiany",
   "profile.saved": "Zapisano zmiany.",
   "profile.error.save": "Nie zapisano zmian. Spróbuj ponownie.",
-  "form.choose": "Wybierz"
+  "form.choose": "Wybierz",
+  "session.position": "{at} z {total}"
 }

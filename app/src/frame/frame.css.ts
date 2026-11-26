@@ -62,6 +62,8 @@ export const title = style({
   },
 });
 
+export const action = style({ flexShrink: 0, marginInlineStart: 'auto' });
+
 export const back = style({
   display: 'inline-flex',
   alignItems: 'center',
