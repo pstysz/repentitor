@@ -1,7 +1,7 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 import { bandOn } from '../frame/frame.css.ts';
 import { primary, secondary } from '../theme/button.css.ts';
-import { focusRing, hoverTint, ruleMeasure } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, hoverTint, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
 
@@ -12,6 +12,8 @@ const verdictBorder = '3px';
 const promptLines = 4;
 const promptLinesWide = 3;
 const bleed = '100vmax';
+const slotWidth = '1.1em';
+const slotUnderline = '3px';
 
 const lineColor = createVar();
 const buttonFill = createVar();
@@ -214,4 +216,90 @@ export const explain = style({
   fontSize: vars.type['body-large'].fontSize,
   fontWeight: vars.type['body-large'].fontWeight,
   lineHeight: vars.type['body-large'].lineHeight,
+});
+
+export const hintButton = style([secondary, { flex: '0 0 auto' }]);
+
+export const hintRows = style({ display: 'grid', gap: vars.space['space-2'] });
+
+export const hintRow = style({ display: 'flex', alignItems: 'baseline', gap: vars.space['space-3'], margin: 0 });
+
+export const hintLabel = style({
+  color: vars.color['ink-2'],
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+});
+
+export const slots = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'flex-end',
+  gap: vars.space['space-1'],
+  fontFamily: vars.type.verdict.fontFamily,
+  fontSize: vars.type.verdict.fontSize,
+  fontWeight: vars.type.verdict.fontWeight,
+  lineHeight: vars.type.verdict.lineHeight,
+});
+
+export const slotBlank = style({
+  display: 'inline-block',
+  boxSizing: 'border-box',
+  width: slotWidth,
+  height: '1em',
+  borderBottom: `${slotUnderline} solid ${vars.color['ink-2']}`,
+});
+
+export const slotLetter = style({ display: 'inline-block', width: slotWidth, textAlign: 'center' });
+
+export const slotSpace = style({ display: 'inline-block', width: slotWidth });
+
+export const hintNote = style({
+  margin: 0,
+  color: vars.color['ink-3'],
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
+export const options = style({
+  ...lines,
+  display: 'grid',
+  gap: vars.space['space-3'],
+  selectors: { '&[data-pair]': { gridTemplateColumns: '1fr 1fr' } },
+});
+
+export const optionMark = style({ display: 'flex', flexShrink: 0, color: toneColor });
+
+globalStyle(`${optionMark} path`, { stroke: vars.color.surface });
+
+export const option = style({
+  boxSizing: 'border-box',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: vars.space['space-2'],
+  minHeight: vars.layout['control-h'],
+  margin: 0,
+  paddingInline: vars.space['space-4'],
+  background: vars.color.surface,
+  border: `${controlBorder} solid ${vars.color['rule-strong']}`,
+  borderRadius: vars.radius.sm,
+  color: vars.color.ink,
+  cursor: 'pointer',
+  fontFamily: vars.type['body-large'].fontFamily,
+  fontSize: vars.type['body-large'].fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type['body-large'].lineHeight,
+  vars: { [toneColor]: vars.color.ok },
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+  selectors: {
+    '&:hover:not([data-result])': { borderColor: vars.color['ink-2'] },
+    '&[data-result]': { cursor: 'default' },
+    '&[data-result="right"]': { borderColor: vars.color.ok, background: vars.color['ok-bg'] },
+    '&[data-result="wrong"]': { borderColor: vars.color.bad, background: vars.color['bad-bg'], vars: { [toneColor]: vars.color.bad } },
+    '&[data-result="rest"]': { color: vars.color['ink-3'] },
+  },
 });

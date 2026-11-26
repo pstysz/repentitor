@@ -1,13 +1,16 @@
 import { outcomeOf } from '@repentitor/core/answer/check';
 import { parseKey } from '@repentitor/core/entry/key';
+import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { answerRun, currentCard, startRun } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
-import { Fragment, type JSX, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, type JSX, type KeyboardEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import { useSession } from '../session.tsx';
+import { ChoiceOptions } from './ChoiceOptions.tsx';
+import { HintButton, HintRows } from './HintRows.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import * as styles from './session.css.ts';
 import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
@@ -36,6 +39,45 @@ function Prompt({ text }: { text: string }): JSX.Element {
   );
 }
 
+type TypedFieldProps = {
+  fieldRef: RefObject<HTMLInputElement | null>;
+  value: string;
+  outcome: RatedOutcome | undefined;
+  onChange: (value: string) => void;
+  onEnter: () => void;
+};
+
+function TypedField({ fieldRef, value, outcome, onChange, onEnter }: TypedFieldProps): JSX.Element {
+  const t = useT();
+  const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== 'Enter' || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onEnter();
+  };
+  return (
+    <div className={styles.fieldBox} data-tone={outcome === undefined ? undefined : toneOf(outcome)}>
+      <input
+        ref={fieldRef}
+        className={styles.field}
+        aria-label={t('session.answer')}
+        value={value}
+        readOnly={outcome !== undefined}
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKey}
+      />
+      {outcome !== undefined && (
+        <span className={styles.fieldMark}>
+          <ToneIcon outcome={outcome} />
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard[]; onExit: () => void }): JSX.Element {
   const t = useT();
   const learner = useLearnerData();
@@ -44,6 +86,7 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
   const [run, setRun] = useState(() => startRun(cards));
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
   const [input, setInput] = useState('');
+  const [shown, setShown] = useState(0);
   const shownAt = useRef(0);
   const ended = useRef(false);
   const latestTrainer = useRef(trainer);
@@ -84,16 +127,28 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
     onExit();
   };
 
-  const check = (): void => {
-    const card = currentCard(run);
-    if (card === null || answered !== null || input.trim() === '') return;
-    const verdict = gradeCard(card, input);
+  const card = answered?.card ?? (currentCard(run) as SessionCard);
+  const steps = useMemo(() => hintLadder(card.type, card.answer, card.key, card.type === 'fix' ? card.prompt : ''), [card]);
+
+  const answer = (given: string): void => {
+    if (answered !== null) return;
+    const verdict = gradeCard(card, given);
     if (verdict === 'empty') return;
-    const outcome = outcomeOf(verdict, 'none') as RatedOutcome;
+    const outcome = outcomeOf(verdict, shown === 0 ? 'none' : (steps[shown - 1] as HintStep).hints) as RatedOutcome;
     const ms = Date.now() - shownAt.current;
-    trainer?.answer(card, outcome, false, ms);
-    setRun(answerRun(run, { outcome, hinted: false, ms }));
+    trainer?.answer(card, outcome, shown > 0, ms);
+    setRun(answerRun(run, { outcome, hinted: shown > 0, ms }));
     setAnswered({ card, outcome });
+  };
+
+  const check = (): void => {
+    if (input.trim() !== '') answer(input);
+  };
+
+  const pick = (option: string): void => {
+    if (answered !== null) return;
+    setInput(option);
+    answer(option);
   };
 
   const next = (): void => {
@@ -103,19 +158,13 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
     }
     setAnswered(null);
     setInput('');
-  };
-
-  const onFieldKey = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key !== 'Enter' || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    check();
+    setShown(0);
   };
 
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.repeat) event.preventDefault();
   };
 
-  const card = answered?.card ?? (currentCard(run) as SessionCard);
   const entry = parseKey(card.key);
   const lesson = entry.kind === 'own' || learner.status === 'loading' ? undefined : learner.data.lessons[entry.lessonId];
   const line = entry.kind === 'exercise' ? 'grammar' : 'items';
@@ -139,33 +188,24 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
           {card.cue && <p className={styles.cue}>{card.cue}</p>}
           <Prompt text={card.prompt} />
         </div>
-        <div className={styles.fieldBox} data-tone={answered === null ? undefined : toneOf(answered.outcome)}>
-          <input
-            ref={fieldRef}
-            className={styles.field}
-            aria-label={t('session.answer')}
-            value={input}
-            readOnly={answered !== null}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={onFieldKey}
-          />
-          {answered !== null && (
-            <span className={styles.fieldMark}>
-              <ToneIcon outcome={answered.outcome} />
-            </span>
-          )}
-        </div>
+        {card.options === null ? (
+          <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />
+        ) : (
+          <ChoiceOptions card={card} picked={answered === null ? null : input} onPick={pick} />
+        )}
+        {answered === null && shown > 0 && <HintRows step={steps[shown - 1] as HintStep} used={shown === steps.length} />}
       </div>
       {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
       <div className={styles.actions} data-line={line}>
         {answered === null ? (
-          <button key="check" type="button" className={styles.action} onClick={check}>
-            {t('session.check')}
-          </button>
+          card.options === null && (
+            <>
+              <HintButton key="hint" shown={shown} total={steps.length} onTap={() => setShown(shown + 1)} />
+              <button key="check" type="button" className={styles.action} onClick={check}>
+                {t('session.check')}
+              </button>
+            </>
+          )
         ) : (
           <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
             {t('session.next')}

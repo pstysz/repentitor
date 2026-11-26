@@ -1,3 +1,5 @@
+import { exerciseKey } from '@repentitor/core/entry/key';
+import { hintLadder } from '@repentitor/core/hint/ladder';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -37,6 +39,29 @@ const works: Exercise = {
   alt: [],
 };
 
+const pick: Exercise = {
+  id: 'e2',
+  type: 'choice',
+  prompt: 'Choose the form.',
+  explain: 'Past simple for finished time.',
+  sentence: 'She ___ yesterday.',
+  options: ['came', 'comes'],
+  answer: 'came',
+  accept: ['came'],
+  alt: [],
+};
+
+const lived: Exercise = {
+  id: 'e3',
+  type: 'gap',
+  prompt: 'Fill the gap.',
+  explain: 'Present perfect.',
+  sentence: 'They ___ here for years.',
+  answer: 'have lived',
+  accept: ['have lived'],
+  alt: [],
+};
+
 const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonDoc => ({
   schemaVersion: 1,
   id,
@@ -56,6 +81,8 @@ const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonD
 
 const vocabLesson = lessonOf('L01', 1, { items: [getUp] });
 const gapLesson = lessonOf('L01', 1, { exercises: [works] });
+const choiceLesson = lessonOf('L01', 1, { exercises: [pick] });
+const livedLesson = lessonOf('L01', 1, { exercises: [lived] });
 
 const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
 
@@ -215,4 +242,73 @@ test('the verdict label fills a status region that exists before the answer', as
   expect(regions.map((region) => region.textContent)).not.toContain('Correct');
   await user.type(field(), 'get up{Enter}');
   expect(regions.map((region) => region.textContent)).toContain('Correct');
+});
+
+test('a choice card grades on the tap of an option', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'came' }));
+  expect(screen.getByRole('region', { name: 'Correct' }).getAttribute('data-tone')).toBe('ok');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next' }));
+});
+
+test('a wrong option marks the pick and the right option', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'comes' }));
+  expect(screen.getByRole('button', { name: 'comes' }).getAttribute('data-result')).toBe('wrong');
+  expect(screen.getByRole('button', { name: 'came' }).getAttribute('data-result')).toBe('right');
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+});
+
+test('the options of a choice card are locked after the answer', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) });
+  const user = await startSession(port);
+  await user.click(screen.getByRole('button', { name: 'comes' }));
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.click(screen.getByRole('button', { name: 'came' }));
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+const livedPatterns = hintLadder('gap', 'have lived', exerciseKey('L01', 'e3')).map((step) => step.pattern);
+
+test('the hint ladder shows first letters, then one letter per tap, then ends', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  expect(livedPatterns).toHaveLength(3);
+  expect(screen.queryByText('Letters')).toBeNull();
+  for (const [at, pattern] of livedPatterns.entries()) {
+    await user.click(screen.getByRole('button', { name: at === 0 ? 'Hint' : 'Next letter' }));
+    expect(screen.getByText('Letters')).toBeDefined();
+    expect(screen.getByRole('img', { name: pattern })).toBeDefined();
+  }
+  const done = screen.getByRole<HTMLButtonElement>('button', { name: 'No more hints' });
+  expect(done.disabled).toBe(true);
+  expect(screen.getByText('Letter hints are used up.')).toBeDefined();
+});
+
+test('a correct answer after first letters shows Correct with first letters and a green mark', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'have lived{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct with first letters' }).getAttribute('data-tone')).toBe('warn');
+  expect(screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'))).toContain('pass');
+});
+
+test('a correct answer after more letters shows Correct after hints and a red mark', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.type(field(), 'have lived{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct after hints' })).toBeDefined();
+  const marks = screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'));
+  expect(marks).toContain('again');
+  expect(marks).not.toContain('pass');
+});
+
+test('Hint is gone after the verdict', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await user.type(field(), 'have lived{Enter}');
+  expect(screen.queryByRole('button', { name: /Hint|Next letter|No more hints/ })).toBeNull();
 });

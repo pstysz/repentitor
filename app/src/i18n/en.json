@@ -92,5 +92,10 @@
   "session.verdict.typo": "Almost: check the spelling",
   "session.verdict.initials": "Correct with first letters",
   "session.verdict.hint": "Correct after hints",
-  "session.verdict.wrong": "Not quite"
+  "session.verdict.wrong": "Not quite",
+  "session.hint.start": "Hint",
+  "session.hint.next": "Next letter",
+  "session.hint.none": "No more hints",
+  "session.hint.letters": "Letters",
+  "session.hint.used": "Letter hints are used up."
 }

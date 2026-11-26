@@ -92,5 +92,10 @@
   "session.verdict.typo": "Prawie: sprawdź pisownię",
   "session.verdict.initials": "Dobrze z pierwszymi literami",
   "session.verdict.hint": "Dobrze po podpowiedziach",
-  "session.verdict.wrong": "Nie całkiem"
+  "session.verdict.wrong": "Nie całkiem",
+  "session.hint.start": "Podpowiedź",
+  "session.hint.next": "Kolejna litera",
+  "session.hint.none": "Brak podpowiedzi",
+  "session.hint.letters": "Litery",
+  "session.hint.used": "Podpowiedzi liter się skończyły."
 }
