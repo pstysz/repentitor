@@ -67,7 +67,7 @@ test('opens the warning after 2 s with pending writes', async () => {
   await clickAndWait();
   const dialog = await screen.findByRole('dialog', { name: 'Answers not uploaded' });
   expect(dialog.textContent).toContain('3 answers are not uploaded yet. Signing out now deletes them.');
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay' }));
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay' })));
   expect(auth.signOut).not.toHaveBeenCalled();
 });
 
@@ -104,11 +104,41 @@ test('a zero count shows the generic text', async () => {
 test('a second click does nothing while busy', async () => {
   pendWrites('3');
   mount();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const before = vi.mocked(learner.pendingWrites).mock.calls.length;
-  fireEvent.click(signOutButton());
-  fireEvent.click(signOutButton());
+  await act(async () => fireEvent.click(signOutButton()));
+  await act(async () => fireEvent.click(signOutButton()));
   expect(vi.mocked(learner.pendingWrites).mock.calls.length - before).toBe(1);
   expect((signOutButton() as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+});
+
+test('Escape acts as Stay', async () => {
+  pendWrites('3');
+  mount();
+  await clickAndWait();
+  await screen.findByRole('dialog');
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(auth.signOut).not.toHaveBeenCalled();
+  expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
+});
+
+test('a retry after a failed sign-out opens the warning', async () => {
+  vi.mocked(auth.signOut).mockRejectedValue(new Error('network'));
+  mount();
+  await act(async () => fireEvent.click(signOutButton()));
+  await screen.findByText('Sign-out failed. Try again.');
+  vi.mocked(learner.pendingWrites).mockImplementation(() => {
+    throw new Error('The client has already been terminated.');
+  });
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(await screen.findByRole('dialog', { name: 'Answers not uploaded' })).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('a failed sign-out shows the error toast', async () => {

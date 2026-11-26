@@ -40,7 +40,8 @@ export function SignOut(): JSX.Element {
   async function start(): Promise<void> {
     if (busy) return;
     setBusy(true);
-    if (await settlesWithin(learner.pendingWrites(), SIGN_OUT_WAIT_MS)) return exit();
+    const pending = Promise.resolve().then(() => learner.pendingWrites());
+    if (await settlesWithin(pending, SIGN_OUT_WAIT_MS)) return exit();
     setWarning(true);
   }
 

@@ -1,11 +1,23 @@
 import { style } from '@vanilla-extract/css';
+import {
+  floatingFar,
+  floatingFarAlphaDark,
+  floatingFarAlphaLight,
+  floatingNear,
+  floatingNearAlphaDark,
+  floatingNearAlphaLight,
+  scrimBlack,
+  scrimDarkAlpha,
+  scrimLightAlpha,
+} from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const dialogMax = '440px';
-const scrimLight = 'color-mix(in srgb, #0b1626 55%, transparent)';
-const scrimDark = 'color-mix(in srgb, #000000 62%, transparent)';
-const shadowLight = '0 16px 40px color-mix(in srgb, #0b1626 28%, transparent), 0 2px 6px color-mix(in srgb, #0b1626 18%, transparent)';
-const shadowDark = '0 16px 40px color-mix(in srgb, #000000 60%, transparent), 0 2px 6px color-mix(in srgb, #000000 40%, transparent)';
+const tint = (color: string, alpha: string): string => `color-mix(in srgb, ${color} ${alpha}, transparent)`;
+const scrimLight = tint(vars.color.ink, scrimLightAlpha);
+const scrimDark = tint(scrimBlack, scrimDarkAlpha);
+const shadowLight = `${floatingFar} ${tint(vars.color.ink, floatingFarAlphaLight)}, ${floatingNear} ${tint(vars.color.ink, floatingNearAlphaLight)}`;
+const shadowDark = `${floatingFar} ${tint(scrimBlack, floatingFarAlphaDark)}, ${floatingNear} ${tint(scrimBlack, floatingNearAlphaDark)}`;
 const dark = '(prefers-color-scheme: dark)';
 
 export const wrapper = style({
