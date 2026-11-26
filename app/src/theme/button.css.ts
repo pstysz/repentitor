@@ -38,6 +38,32 @@ export const secondary = style({
   },
 });
 
+export const plain = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: vars.layout.tap,
+  margin: 0,
+  paddingInline: vars.space['space-4'],
+  background: 'transparent',
+  border: 'none',
+  borderRadius: vars.radius.sm,
+  color: vars.color['ink-2'],
+  cursor: 'pointer',
+  fontFamily: vars.type.button.fontFamily,
+  fontSize: vars.type.button.fontSize,
+  fontWeight: vars.type.button.fontWeight,
+  lineHeight: vars.type.button.lineHeight,
+  letterSpacing: vars.type.button.letterSpacing,
+  fontVariantNumeric: 'tabular-nums',
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+  ':disabled': { opacity: disabledOpacity, cursor: 'default' },
+  selectors: {
+    '&:hover:not(:disabled)': { background: `color-mix(in srgb, ${vars.color.ink} ${hoverTint}, transparent)` },
+    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+  },
+});
+
 export const primary = style({
   display: 'inline-flex',
   alignItems: 'center',

@@ -20,3 +20,23 @@ export const icon = style({
 });
 
 export const mark = style({ stroke: vars.color['on-warn'] });
+
+export const steps = style({
+  margin: 0,
+  paddingInlineStart: vars.space['space-6'],
+});
+
+export const shareIcon = style({
+  display: 'inline-block',
+  verticalAlign: 'text-bottom',
+  marginInline: vars.space['space-1'],
+});
+
+export const reason = style({
+  margin: `${vars.space['space-2']} 0 0`,
+  fontFamily: vars.type.small.fontFamily,
+  fontSize: vars.type.small.fontSize,
+  fontWeight: vars.type.small.fontWeight,
+  lineHeight: vars.type.small.lineHeight,
+  color: vars.color['ink-2'],
+});

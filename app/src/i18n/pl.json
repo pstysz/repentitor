@@ -79,5 +79,12 @@
   "signOut.dialog.generic": "Część zmian czeka na wysłanie. Wylogowanie teraz je usunie.",
   "signOut.stay": "Zostań",
   "signOut.anyway": "Wyloguj mimo to",
-  "signOut.error": "Nie udało się wylogować. Spróbuj ponownie."
+  "signOut.error": "Nie udało się wylogować. Spróbuj ponownie.",
+  "homeScreen.title": "Dodaj RepENtitor do ekranu początkowego",
+  "homeScreen.step.share.before": "Stuknij Udostępnij",
+  "homeScreen.step.share.after": "w Safari.",
+  "homeScreen.step.add": "Stuknij „Do ekranu początkowego”.",
+  "homeScreen.step.open": "Otwórz RepENtitor z nowej ikony.",
+  "homeScreen.reason": "Safari usuwa dane zapisane przez strony po 7 dniach bez użycia. Aplikacja z ekranu początkowego zachowuje Twoje odpowiedzi. Tylko ona może pokazywać przypomnienia.",
+  "homeScreen.dismiss": "Nie teraz"
 }

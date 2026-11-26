@@ -79,5 +79,12 @@
   "signOut.dialog.generic": "Some changes are not uploaded yet. Signing out now deletes them.",
   "signOut.stay": "Stay",
   "signOut.anyway": "Sign out anyway",
-  "signOut.error": "Sign-out failed. Try again."
+  "signOut.error": "Sign-out failed. Try again.",
+  "homeScreen.title": "Add RepENtitor to your Home Screen",
+  "homeScreen.step.share.before": "Tap Share",
+  "homeScreen.step.share.after": "in Safari.",
+  "homeScreen.step.add": "Tap “Add to Home Screen”.",
+  "homeScreen.step.open": "Open RepENtitor from the new icon.",
+  "homeScreen.reason": "Safari deletes data stored by websites after 7 days without use. The Home Screen app keeps your answers. Only the Home Screen app can show reminders.",
+  "homeScreen.dismiss": "Not now"
 }
