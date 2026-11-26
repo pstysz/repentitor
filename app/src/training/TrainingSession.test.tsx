@@ -276,14 +276,16 @@ test('a cloze card shows its native sentence above the prompt in the fixed promp
   const block = cue.parentElement as HTMLElement;
   expect(block.className).toBe(blockClass);
   expect(cue.nextElementSibling?.textContent).toContain('in an office.');
-  expect(block.parentElement?.children).toHaveLength(2);
-  expect(field().parentElement?.previousElementSibling).toBe(block);
+  const frame = block.parentElement as HTMLElement;
+  expect(frame.children).toHaveLength(1);
+  expect(frame.parentElement?.children).toHaveLength(2);
+  expect(field().parentElement?.previousElementSibling).toBe(frame);
 });
 
 test('an exercise card shows no cue, so the prompt block holds only the prompt', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: instructedLesson }) }));
   expect(screen.queryByText('Fill in the sentence.')).toBeNull();
-  const block = field().parentElement?.previousElementSibling as HTMLElement;
+  const block = field().parentElement?.previousElementSibling?.firstElementChild as HTMLElement;
   expect(block.children).toHaveLength(1);
   expect(block.textContent).toContain('in an office.');
   expect(block.tabIndex).toBe(0);

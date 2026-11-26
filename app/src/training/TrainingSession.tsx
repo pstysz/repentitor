@@ -167,10 +167,12 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
         </p>
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
-          <div className={styles.promptBlock} tabIndex={0}>
-            {card.cue && parseKey(card.key).kind !== 'exercise' && <p className={styles.cue}>{card.cue}</p>}
-            <Prompt text={card.prompt} />
+          <div className={styles.promptFrame}>
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
+            <div className={styles.promptBlock} tabIndex={0}>
+              {card.cue && parseKey(card.key).kind !== 'exercise' && <p className={styles.cue}>{card.cue}</p>}
+              <Prompt text={card.prompt} />
+            </div>
           </div>
           {card.options === null ? (
             <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />

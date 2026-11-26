@@ -91,13 +91,17 @@ const promptEdges = keyframes({
   to: { vars: { [fadeStart]: promptFade, [fadeEnd]: '0px' } },
 });
 
+export const promptFrame = style({
+  selectors: { '&:has(> :focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset } },
+});
+
 export const promptBlock = style({
   display: 'grid',
   alignContent: 'start',
   gap: vars.space['space-2'],
   height: `calc(${promptLines} * ${vars.type.prompt.lineHeight} * ${vars.type.prompt.fontSize})`,
   overflowY: 'auto',
-  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset, maskImage: 'none' },
+  ':focus-visible': { outline: 'none' },
   '@media': {
     [wide]: { height: `calc(${promptLinesWide} * ${vars.type['prompt-wide'].lineHeight} * ${vars.type['prompt-wide'].fontSize})` },
   },
