@@ -2,16 +2,24 @@ import '@fontsource/archivo/500.css';
 import '@fontsource/archivo/700.css';
 import '@fontsource/archivo/800.css';
 import './theme/global.css.ts';
+import { CLIENT_ERROR_CALLABLE, type ClientErrorPayload, FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { type JSX, StrictMode } from 'react';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { type JSX, type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { firebaseAuthPort } from './auth/firebase-auth.ts';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
+import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
+import { installErrorReporting } from './errors/install.ts';
+import { ReportProvider } from './errors/ReportContext.tsx';
+import { createReporter, type Report, routeOf } from './errors/report.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
+import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
@@ -22,18 +30,66 @@ if (!root) throw new Error('missing #root');
 
 const update = startUpdater();
 
+function withErrorReporting(report: Report, children: ReactNode): JSX.Element {
+  return (
+    <ReportProvider report={report}>
+      <ErrorBoundary
+        fallback={
+          <SessionProvider>
+            {update && <ReloadNotice {...update} />}
+            <ErrorNotice kind="app" />
+          </SessionProvider>
+        }
+        onError={report}
+      >
+        {children}
+      </ErrorBoundary>
+    </ReportProvider>
+  );
+}
+
 function startApp(): JSX.Element {
+  let report: Report | undefined;
   try {
     const app = boot(import.meta.env);
+    const send = httpsCallable<ClientErrorPayload>(getFunctions(app, FUNCTIONS_REGION), CLIENT_ERROR_CALLABLE);
+    report = createReporter({
+      send,
+      signedIn: () => getAuth(app).currentUser !== null,
+      route: () => routeOf(location.hash),
+      version: __APP_VERSION__,
+    });
+    installErrorReporting(window, report);
     const learner = firestoreLearnerPort(getFirestore(app), localMarkStore(localStorage), Date.now);
-    return <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} />;
+    let perf: PerfOptIn | undefined;
+    if (import.meta.env.VITE_TARGET !== 'production') {
+      perf = createPerfOptIn({
+        storage: localStorage,
+        load: () => import('firebase/performance').then((sdk) => sdk.initializePerformance(app)),
+      });
+      perf.start().catch(report);
+    }
+    return withErrorReporting(
+      report,
+      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} />,
+    );
   } catch (error) {
     console.error(error);
-    return (
+    if (!report) {
+      report = createReporter({
+        send: () => Promise.resolve(),
+        signedIn: () => false,
+        route: () => routeOf(location.hash),
+        version: __APP_VERSION__,
+      });
+      installErrorReporting(window, report);
+    }
+    return withErrorReporting(
+      report,
       <SessionProvider>
         {update && <ReloadNotice {...update} />}
         <BootError />
-      </SessionProvider>
+      </SessionProvider>,
     );
   }
 }

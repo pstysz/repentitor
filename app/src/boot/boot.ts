@@ -1,3 +1,4 @@
+import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { type FirebaseApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import {
@@ -7,6 +8,7 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 import { parseFirebaseConfig } from './firebase-config.ts';
 
 type BootEnv = { VITE_FIREBASE_CONFIG?: string; VITE_EMULATORS?: string };
@@ -30,5 +32,6 @@ export function boot(env: BootEnv): FirebaseApp {
   const app = initializeApp({ projectId: 'demo-repentitor', apiKey: 'demo-key', appId: 'demo-app', authDomain: '127.0.0.1' });
   connectFirestoreEmulator(initializeFirestore(app, persistentCache()), '127.0.0.1', 8080);
   connectAuthEmulator(getAuth(app), 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFunctionsEmulator(getFunctions(app, FUNCTIONS_REGION), '127.0.0.1', 5001);
   return app;
 }

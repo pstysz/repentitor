@@ -25,17 +25,45 @@ function assetSource(result: Rolldown.RolldownOutput, fileName: string): string 
   return typeof asset.source === 'string' ? asset.source : new TextDecoder().decode(asset.source);
 }
 
-beforeAll(async () => {
-  output = (await build({
+const productionDir = mkdtempSync(join(tmpdir(), 'app-build-production-'));
+let productionOutput: Rolldown.RolldownOutput;
+
+function buildTo(dir: string): Promise<Rolldown.RolldownOutput> {
+  return build({
     configFile: `${appRoot}vite.config.ts`,
     root: appRoot,
     logLevel: 'silent',
-    build: { outDir, emptyOutDir: true },
-  })) as Rolldown.RolldownOutput;
+    build: { outDir: dir, emptyOutDir: true },
+  }) as Promise<Rolldown.RolldownOutput>;
+}
+
+function chunkCode(result: Rolldown.RolldownOutput): string {
+  return result.output.flatMap((item) => (item.type === 'chunk' ? [item.code] : [])).join('\n');
+}
+
+beforeAll(async () => {
+  output = await buildTo(outDir);
+  const target = process.env.VITE_TARGET;
+  process.env.VITE_TARGET = 'production';
+  try {
+    productionOutput = await buildTo(productionDir);
+  } finally {
+    if (target === undefined) delete process.env.VITE_TARGET;
+    else process.env.VITE_TARGET = target;
+  }
 }, 0);
 
 afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
+  rmSync(productionDir, { recursive: true, force: true });
+});
+
+test('the default build has the Performance SDK', () => {
+  expect(chunkCode(output).includes('fireperf')).toBe(true);
+});
+
+test('a production build has no Performance SDK', () => {
+  expect(chunkCode(productionOutput).includes('fireperf')).toBe(false);
 });
 
 test('the build writes the root package version into the app-version meta', () => {

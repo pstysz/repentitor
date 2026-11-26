@@ -1,7 +1,10 @@
 import type { JSX } from 'react';
-import { Redirect, Route, Router, Switch } from 'wouter';
+import { Redirect, Route, Router, Switch, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
+import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
+import { useReport } from './errors/ReportContext.tsx';
 import * as frame from './frame/frame.css.ts';
+import { ViewFrame } from './frame/ViewFrame.tsx';
 import { useT } from './i18n/LanguageProvider.tsx';
 import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
@@ -32,47 +35,65 @@ function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
   return { keys, pattern: new RegExp(`^${segments.join('')}/?$`) };
 }
 
-export function AppRoutes(): JSX.Element {
+function Views(): JSX.Element {
   const t = useT();
+  const report = useReport();
+  const [path] = useLocation();
+  return (
+    <ErrorBoundary
+      fallback={
+        <ViewFrame title={t('error.view.band')}>
+          <ErrorNotice kind="view" bare />
+        </ViewFrame>
+      }
+      onError={report}
+      resetKey={path}
+    >
+      <Switch>
+        <Route path="/training">
+          <Training />
+        </Route>
+        <Route path="/review">
+          <Placeholder title={t('view.review.title')} />
+        </Route>
+        <Route path="/library">
+          <Library />
+        </Route>
+        <Route path="/library/words">
+          <ComingLater title={t('view.words.title')} back="/library" />
+        </Route>
+        <Route path="/library/tricky">
+          <ComingLater title={t('view.tricky.title')} back="/library" />
+        </Route>
+        <Route path="/lesson/:id">{(params) => <Lesson key={params.id} id={params.id} />}</Route>
+        <Route path="/profile">
+          <Profile />
+        </Route>
+        <Route path="/progress">
+          <ComingLater title={t('view.progress.title')} />
+        </Route>
+        <Route path="/export">
+          <ComingLater title={t('view.export.title')} back="/profile" />
+        </Route>
+        <Route path="/sync">
+          <ComingLater title={t('view.sync.title')} back="/profile" />
+        </Route>
+        <Route>
+          <Redirect to="/training" replace />
+        </Route>
+      </Switch>
+    </ErrorBoundary>
+  );
+}
+
+export function AppRoutes(): JSX.Element {
   return (
     <Router hook={useHashLocation} parser={parseRoute}>
       <LastLessonProvider>
         <div className={frame.shell}>
           <Nav />
           <main className={frame.main}>
-            <Switch>
-              <Route path="/training">
-                <Training />
-              </Route>
-              <Route path="/review">
-                <Placeholder title={t('view.review.title')} />
-              </Route>
-              <Route path="/library">
-                <Library />
-              </Route>
-              <Route path="/library/words">
-                <ComingLater title={t('view.words.title')} back="/library" />
-              </Route>
-              <Route path="/library/tricky">
-                <ComingLater title={t('view.tricky.title')} back="/library" />
-              </Route>
-              <Route path="/lesson/:id">{(params) => <Lesson key={params.id} id={params.id} />}</Route>
-              <Route path="/profile">
-                <Profile />
-              </Route>
-              <Route path="/progress">
-                <ComingLater title={t('view.progress.title')} />
-              </Route>
-              <Route path="/export">
-                <ComingLater title={t('view.export.title')} back="/profile" />
-              </Route>
-              <Route path="/sync">
-                <ComingLater title={t('view.sync.title')} back="/profile" />
-              </Route>
-              <Route>
-                <Redirect to="/training" replace />
-              </Route>
-            </Switch>
+            <Views />
           </main>
         </div>
       </LastLessonProvider>
