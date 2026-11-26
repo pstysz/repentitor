@@ -1,4 +1,5 @@
 import type { SessionCard } from '@repentitor/core/session/card';
+import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
@@ -10,6 +11,7 @@ import { LearnerDataProvider, useLearnerData, useTraining } from './LearnerData.
 import type { LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -157,13 +159,14 @@ test('an offline first state writes one summary', async () => {
 });
 
 test('hiding the page after an answer writes the flush and a summary', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse('2026-03-10T12:00:00+01:00'));
   const port = fakeLearner({ status: 'fresh', data: empty });
   await ready(port);
   answer();
   vi.mocked(port.write).mockClear();
   hide('hidden');
-  expect(written(port).some((op) => op.path.includes('/stats/'))).toBe(true);
-  expect(summaries(port)).toHaveLength(1);
+  expect(written(port).map((op) => op.path)).toEqual([statsMonthPath('learner-1', '2026-03'), statsSummaryPath('learner-1')]);
 });
 
 test('a visible page writes nothing on visibilitychange', async () => {

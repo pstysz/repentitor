@@ -61,7 +61,7 @@ function tokensPlugin(): Plugin {
 }
 
 export default defineConfig({
-  build: { rolldownOptions: { output: { inlineDynamicImports: true } } },
+  build: { rolldownOptions: { output: { codeSplitting: false } } },
   plugins: [
     react(),
     vanillaExtractPlugin(),
