@@ -43,6 +43,18 @@ export function waitingIssues(issues) {
 }
 
 /**
+ * @param {Issue[]} issues
+ * @returns {{ stage: Issue[], backlog: Issue[] }}
+ */
+export function byPlan(issues) {
+  const sorted = issues.toSorted((a, b) => a.number - b.number);
+  return {
+    stage: sorted.filter((issue) => issue.milestone !== null),
+    backlog: sorted.filter((issue) => issue.milestone === null),
+  };
+}
+
+/**
  * @param {Issue} issue
  * @returns {string}
  */
@@ -79,7 +91,12 @@ function main() {
     local: read(['git', 'branch', '--format=%(refname:short)']),
     remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
   };
-  for (const issue of startable(issues, refs)) console.log(formatIssue(issue));
+  const { stage, backlog } = byPlan(startable(issues, refs));
+  for (const issue of stage) console.log(formatIssue(issue));
+  if (backlog.length > 0) {
+    console.log('backlog:');
+    for (const issue of backlog) console.log(formatIssue(issue));
+  }
   const waiting = waitingIssues(issues);
   if (waiting.length > 0) {
     console.log('waiting:');
