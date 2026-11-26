@@ -159,45 +159,47 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
         </button>
       }
     >
-      <p role="status" className={styles.hidden}>
-        {answered === null ? '' : t(`session.verdict.${answered.outcome}`)}
-      </p>
-      <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
-      <div className={styles.stage} data-line={line}>
-        <div className={styles.promptBlock}>
-          {card.cue && <p className={styles.cue}>{card.cue}</p>}
-          <Prompt text={card.prompt} />
+      <div className={styles.page}>
+        <p role="status" className={styles.hidden}>
+          {answered === null ? '' : t(`session.verdict.${answered.outcome}`)}
+        </p>
+        <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
+        <div className={styles.stage} data-line={line}>
+          <div className={styles.promptBlock}>
+            {card.cue && <p className={styles.cue}>{card.cue}</p>}
+            <Prompt text={card.prompt} />
+          </div>
+          {card.options === null ? (
+            <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />
+          ) : (
+            <ChoiceOptions card={card} picked={answered === null ? null : input} onPick={pick} />
+          )}
+          {answered === null && shown > 0 && <HintRows step={steps[shown - 1] as HintStep} used={shown === steps.length} />}
         </div>
-        {card.options === null ? (
-          <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />
-        ) : (
-          <ChoiceOptions card={card} picked={answered === null ? null : input} onPick={pick} />
-        )}
-        {answered === null && shown > 0 && <HintRows step={steps[shown - 1] as HintStep} used={shown === steps.length} />}
-      </div>
-      {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
-      <div className={styles.actions} data-line={line}>
-        {answered === null ? (
-          <>
-            <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
-              {t('session.skip')}
+        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
+        <div className={styles.actions} data-line={line}>
+          {answered === null ? (
+            <>
+              <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
+                {t('session.skip')}
+              </button>
+              {card.options === null && (
+                <>
+                  <HintButton key="hint" shown={shown} total={steps.length} onTap={() => setShown(shown + 1)} />
+                  <button key="check" type="button" className={styles.action} onClick={check}>
+                    {t('session.check')}
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
+              {t('session.next')}
             </button>
-            {card.options === null && (
-              <>
-                <HintButton key="hint" shown={shown} total={steps.length} onTap={() => setShown(shown + 1)} />
-                <button key="check" type="button" className={styles.action} onClick={check}>
-                  {t('session.check')}
-                </button>
-              </>
-            )}
-          </>
-        ) : (
-          <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
-            {t('session.next')}
-          </button>
-        )}
+          )}
+        </div>
+        <SkipDialog open={skipping} onSkip={skip} onCancel={() => setSkipping(false)} />
       </div>
-      <SkipDialog open={skipping} onSkip={skip} onCancel={() => setSkipping(false)} />
     </ViewFrame>
   );
 }

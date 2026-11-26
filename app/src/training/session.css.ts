@@ -141,14 +141,24 @@ export const fieldMark = style({
 
 globalStyle(`${fieldMark} path`, { stroke: vars.color.surface });
 
+export const page = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space['space-6'],
+  minHeight: `calc(100dvh - ${vars.layout['band-h']} - ${vars.space['space-6']})`,
+  marginBlockEnd: `calc(-1 * ${vars.space['space-6']})`,
+});
+
 export const actions = style({
   ...lines,
   position: 'sticky',
   bottom: 0,
   display: 'flex',
   gap: vars.space['space-3'],
+  marginBlockStart: 'auto',
   paddingBlock: vars.space['space-4'],
   background: vars.color.bg,
+  borderImage: `linear-gradient(${vars.color.bg} 0 0) fill 0 / 0 / 0 ${bleed}`,
   '::before': {
     content: '""',
     position: 'absolute',
@@ -156,7 +166,7 @@ export const actions = style({
     right: 0,
     bottom: '100%',
     height: vars.space['space-6'],
-    background: `linear-gradient(to top, ${vars.color.bg}, transparent)`,
+    borderImage: `linear-gradient(to top, ${vars.color.bg}, transparent) fill 0 / 0 / 0 ${bleed}`,
     pointerEvents: 'none',
   },
 });
