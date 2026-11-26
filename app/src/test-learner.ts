@@ -10,3 +10,13 @@ export function fakeLearner(state: LearnerState): LearnerPort {
     write: vi.fn(() => Promise.resolve()),
   };
 }
+
+export function liveLearner(state: LearnerState): { port: LearnerPort; emit: (next: LearnerState) => void } {
+  const port = fakeLearner(state);
+  return {
+    port,
+    emit: (next) => {
+      for (const [, , listener] of vi.mocked(port.watch).mock.calls) listener(next);
+    },
+  };
+}

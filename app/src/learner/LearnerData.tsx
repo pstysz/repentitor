@@ -1,8 +1,13 @@
-import { createContext, type JSX, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createScheduler, type Scheduler } from '@repentitor/core/srs/scheduler';
+import type { EntryState } from '@repentitor/core/srs/state';
+import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import type { LearnerPort, LearnerState } from './port.ts';
+import { withNewer } from './apply.ts';
+import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
+import { createTrainer, type Trainer } from './trainer.ts';
 
 const LearnerContext = createContext<LearnerState | null>(null);
+const TrainingContext = createContext<Trainer | null>(null);
 
 export function useLearnerData(): LearnerState {
   const state = useContext(LearnerContext);
@@ -10,12 +15,80 @@ export function useLearnerData(): LearnerState {
   return state;
 }
 
+export function useTraining(): Trainer | null {
+  return useContext(TrainingContext);
+}
+
 export function LearnerDataProvider({ port, children }: { port: LearnerPort; children?: ReactNode }): JSX.Element {
   const { uid, data } = useProfile();
   const { timezone } = data;
   const [state, setState] = useState<LearnerState>({ status: 'loading' });
+  const [scheduler, setScheduler] = useState<Scheduler | null>(null);
+  const [trainer, setTrainer] = useState<Trainer | null>(null);
+  const latest = useRef<LearnerData | null>(null);
+  const written = useRef<Record<string, EntryState>>({});
+  const started = useRef(false);
+  const loaded = state.status !== 'loading';
 
-  useEffect(() => port.watch(uid, timezone, setState), [port, uid, timezone]);
+  useEffect(() => {
+    void createScheduler().then(setScheduler);
+  }, []);
 
-  return <LearnerContext value={state}>{children}</LearnerContext>;
+  useEffect(() => {
+    written.current = {};
+    started.current = false;
+    return port.watch(uid, timezone, (next) => {
+      if (next.status === 'loading') return setState(next);
+      latest.current = withNewer(next.data, written.current);
+      setState({ status: next.status, data: latest.current });
+    });
+  }, [port, uid, timezone]);
+
+  useEffect(() => {
+    if (scheduler === null || !loaded) return;
+    const created = createTrainer({
+      uid,
+      timeZone: timezone,
+      scheduler,
+      now: Date.now,
+      newId: () => crypto.randomUUID(),
+      write: (ops) => port.write(ops),
+      data: () => latest.current as LearnerData,
+      update: (change) => {
+        latest.current = change(latest.current as LearnerData);
+        const next = latest.current;
+        setState((current) => ({ ...current, data: next }) as LearnerState);
+      },
+    });
+    setTrainer({
+      ...created,
+      answer: (card, outcome, hinted, ms) => {
+        const states = created.answer(card, outcome, hinted, ms);
+        Object.assign(written.current, states);
+        return states;
+      },
+    });
+    return () => setTrainer(null);
+  }, [port, uid, timezone, scheduler, loaded]);
+
+  useEffect(() => {
+    if (trainer === null || started.current || (state.status !== 'fresh' && state.status !== 'offline')) return;
+    started.current = true;
+    trainer.start();
+  }, [trainer, state.status]);
+
+  useEffect(() => {
+    if (trainer === null) return;
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') trainer.hide();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [trainer]);
+
+  return (
+    <LearnerContext value={state}>
+      <TrainingContext value={trainer}>{children}</TrainingContext>
+    </LearnerContext>
+  );
 }
