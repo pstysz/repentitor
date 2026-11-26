@@ -199,6 +199,9 @@ Unit tests prove the mechanisms of the stage:
 - 3 API failures in a row hold no section.
 - "Refresh" on a source with an open batch sends single calls only for sections outside it.
 - A sync batch of N sections counts N daily requests and no burst requests.
+- Single calls run one after another. Each reserves one entry and settles it.
+- A single call aborts before the model call timeout and settles its partial usage.
+- A refused reservation during single calls keeps the lessons of the finished calls.
 - A section edited during its batch is written with the hash it was built from.
 - A model outside the allowlist sends no request.
 - The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
