@@ -68,6 +68,7 @@ Read a file when the task touches its subject.
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
 - An issue outside the stage's spec, such as a review or audit finding, gets the stage milestone only when it blocks an exit criterion of that stage in `docs/roadmap.md`. Otherwise it has no milestone and waits in the backlog. It becomes an issue only when it is actionable and no document covers it.
 - A finding with a fix of up to about 20 lines in a file the branch already changes is fixed in that branch. It gets no issue.
+- A whole-repository audit runs at a stage close, in `close-stage`, not during a stage.
 - A review finding that touches a decision of the owner is a question for the owner, never a fix.
 - Name work by its GitHub issue and PR numbers, never by a step, task or table row number.
 - A required skill the session did not load still runs. Read its `SKILL.md` from the plugin cache and follow it.
