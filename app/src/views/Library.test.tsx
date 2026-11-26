@@ -103,6 +103,7 @@ test('search text survives a data update', async () => {
       listener({ status: 'cached', data: data(lessons) });
       return () => undefined;
     },
+    write: () => Promise.resolve(),
   };
   openAt('#/library', learner);
   await user.type(screen.getByRole('searchbox', { name: 'Search lessons' }), 'WAKE');

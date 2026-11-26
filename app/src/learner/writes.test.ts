@@ -4,7 +4,7 @@ import { emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import { describe, expect, it } from 'vitest';
-import { answerOps, flushOps, type Known, summaryOp } from './writes';
+import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
 
 const state = (reps: number): EntryState => ({
   state: 2,

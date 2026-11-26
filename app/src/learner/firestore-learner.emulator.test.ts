@@ -1,11 +1,17 @@
 import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { learnerPath, lessonPath, progressPath, statsMonthPath, statsSummaryPath, wordPagePath } from '@repentitor/core/store/paths';
+import type { ReviewLogRecord } from '@repentitor/core/log/record';
+import type { EntryState } from '@repentitor/core/srs/state';
+import { emptyCounters } from '@repentitor/core/stats/day';
+import type { Buckets } from '@repentitor/core/stats/interval';
+import { learnerPath, lessonPath, progressPath, reviewLogPath, statsMonthPath, statsSummaryPath, wordPagePath } from '@repentitor/core/store/paths';
+import type { StatsSummary } from '@repentitor/core/store/stats';
 import {
   collection,
   type DocumentData,
   disableNetwork,
   doc,
   type Firestore,
+  getDoc,
   getDocs,
   getDocsFromCache,
   getDocsFromServer,
@@ -17,6 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { firestoreLearnerPort } from './firestore-learner.ts';
 import { type MarkStore, memoryMarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
+import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
 
 const UID = 'u1';
 const BERLIN = 'Europe/Berlin';
@@ -223,5 +230,127 @@ describe('firestoreLearnerPort', () => {
     await start(db, marks, NOVEMBER);
 
     expect(states).toEqual([{ status: 'loading' }]);
+  });
+});
+
+describe('write', () => {
+  const DAY = '2026-11-26';
+  const MONTH = '2026-11';
+  const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
+  const counters = { ...emptyCounters(), n: 1, ok: 1, ms: 900, cat: { vocab: { n: 1, ok: 1 } } };
+  const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set() };
+  const progressKnown: Known = { progress: new Set(['L01']), months: new Set(), logDays: new Set([DAY]) };
+  const monthKnown: Known = { progress: new Set(), months: new Set([MONTH]), logDays: new Set() };
+
+  const state = (reps: number): EntryState => ({
+    state: 2,
+    scheduleStatus: 'review',
+    stability: 3,
+    stabilityFast: 2,
+    difficulty: 5,
+    dueAt: 1_000,
+    lastReviewAt: 500,
+    reps,
+    lapses: 0,
+    scheduledDays: 3,
+    learningStep: 0,
+    v: 1,
+    recent: [],
+    hard: null,
+  });
+
+  const record = (k: string, g: 1 | 2 | 3 = 3): ReviewLogRecord => ({ k, t: 500, g, o: 'correct', ms: 900, fix: null });
+
+  const port = (db: Firestore) => firestoreLearnerPort(db, memoryMarkStore(), () => Date.parse(NOVEMBER));
+
+  const answer = (known: Known, key: string, reps: number, records: Record<string, ReviewLogRecord> = {}) =>
+    answerOps({ uid: UID, day: DAY, states: { [key]: state(reps) }, records, known });
+
+  const dataAt = async (db: Firestore, path: string) => (await getDoc(doc(db, path))).data();
+
+  it('merge answer creates the progress and log documents', async () => {
+    const db = client();
+
+    await port(db).write(answer(nothingKnown, 'L01:c01', 1, { rv1: record('L01:c01') }));
+
+    const progress = await dataAt(db, progressPath(UID, 'L01'));
+    expect(progress?.schemaVersion).toBe(1);
+    expect(progress?.items).toEqual({ c01: state(1) });
+    expect(progress?.updatedAt).toBeInstanceOf(Timestamp);
+    expect(await dataAt(db, reviewLogPath(UID, DAY))).toEqual({ schemaVersion: 1, r: { rv1: record('L01:c01') } });
+  });
+
+  it('update answer adds a field and keeps the first one', async () => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:c01', 1, { rv1: record('L01:c01') }));
+
+    await port(db).write(answer(progressKnown, 'L01:ex:e01', 2, { rv2: record('L01:ex:e01') }));
+
+    const progress = await dataAt(db, progressPath(UID, 'L01'));
+    expect(progress?.items).toEqual({ c01: state(1) });
+    expect(progress?.exercises).toEqual({ e01: state(2) });
+    expect((await dataAt(db, reviewLogPath(UID, DAY)))?.r).toEqual({ rv1: record('L01:c01'), rv2: record('L01:ex:e01') });
+  });
+
+  it('log update that changes an existing record fails under the rules', async () => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:c01', 1, { rv1: record('L01:c01') }));
+
+    await assertFails(port(db).write(answer(progressKnown, 'L01:c01', 2, { rv1: record('L01:c01', 1) })));
+
+    expect((await dataAt(db, reviewLogPath(UID, DAY)))?.r).toEqual({ rv1: record('L01:c01') });
+    expect((await dataAt(db, progressPath(UID, 'L01')))?.items).toEqual({ c01: state(1) });
+  });
+
+  it('two flushes of one day sum the counters and keep one active day', async () => {
+    const db = client();
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: nothingKnown }));
+
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: monthKnown }));
+
+    const stats = await dataAt(db, statsMonthPath(UID, MONTH));
+    expect(stats?.activeDays).toEqual([DAY]);
+    expect(stats?.days['26']).toMatchObject({ n: 2, ok: 2, ms: 1800, cat: { vocab: { n: 2, ok: 2 } }, buckets });
+  });
+
+  it('summary write sets the document and the next one replaces it', async () => {
+    const db = client();
+    const summary: StatsSummary = { schemaVersion: 1, at: 1_000, streak: 4, lastDay: DAY, due: 7, hard: 2 };
+
+    await port(db).write([summaryOp(UID, summary)]);
+    await port(db).write([summaryOp(UID, { ...summary, streak: 5, due: 0 })]);
+
+    expect(await dataAt(db, statsSummaryPath(UID))).toEqual({ ...summary, streak: 5, due: 0 });
+  });
+
+  it('offline answer reaches the next offline start', async () => {
+    const db = client();
+    await disableNetwork(db);
+
+    void port(db).write(answer(nothingKnown, 'L01:c01', 1, { rv1: record('L01:c01') }));
+    const states = await start(db, memoryMarkStore(), NOVEMBER);
+
+    expect(states.at(-1)?.status).toBe('offline');
+    expect(dataOf(states).progress.L01?.items).toEqual({ c01: state(1) });
+  });
+
+  it.each([
+    ['merge', nothingKnown],
+    ['update', progressKnown],
+  ])('map keys with a dash and an underscore stay one segment in %s mode', async (_mode, known) => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:first', 1));
+
+    await port(db).write(answer(known, 'L01:a-b_c', 1));
+
+    const items = (await dataAt(db, progressPath(UID, 'L01')))?.items;
+    expect(Object.keys(items).sort()).toEqual(['a-b_c', 'first']);
+  });
+
+  it.each([
+    ['merge', nothingKnown],
+    ['update', progressKnown],
+  ])('a reserved map key is rejected by the client in %s mode', (_mode, known) => {
+    expect(() => port(client()).write(answer(known, 'L01:__proto__', 1))).toThrow('cannot begin and end with "__"');
   });
 });

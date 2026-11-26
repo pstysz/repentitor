@@ -7,5 +7,6 @@ export function fakeLearner(state: LearnerState): LearnerPort {
       listener(state);
       return () => undefined;
     }),
+    write: vi.fn(() => Promise.resolve()),
   };
 }

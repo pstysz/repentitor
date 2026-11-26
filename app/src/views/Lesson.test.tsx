@@ -259,6 +259,7 @@ test('an expanded row survives a data update', async () => {
       listener({ status: 'cached', data: data({ L01: lesson }) });
       return () => undefined;
     },
+    write: () => Promise.resolve(),
   };
   openAt('#/lesson/L01', learner);
   await user.click(rowButton(/She WORKS in an office/));

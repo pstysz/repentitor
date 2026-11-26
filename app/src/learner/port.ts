@@ -12,7 +12,7 @@ export type LearnerData = {
 
 export type LearnerState = { status: 'loading' } | { status: 'cached' | 'fresh' | 'offline'; data: LearnerData };
 
-type FieldSpec =
+export type FieldSpec =
   | { kind: 'value'; value: unknown }
   | { kind: 'increment'; by: number }
   | { kind: 'union'; values: readonly string[] }
@@ -26,4 +26,5 @@ export type WriteOp = {
 
 export type LearnerPort = {
   watch(uid: string, timeZone: string, listener: (state: LearnerState) => void): () => void;
+  write(ops: readonly WriteOp[]): Promise<void>;
 };
