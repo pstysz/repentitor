@@ -1,0 +1,197 @@
+import type { LessonDoc } from '@repentitor/core/store/lesson';
+import { progressPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { expect, test, vi } from 'vitest';
+import { App } from '../App.tsx';
+import type { LearnerData, LearnerPort } from '../learner/port.ts';
+import { signedIn } from '../test-auth.ts';
+import { fakeLearner, liveLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
+
+type Item = LessonDoc['items'][number];
+type Exercise = LessonDoc['exercises'][number];
+
+const getUp: Item = {
+  id: 'v1',
+  kind: 'vocab',
+  native: 'wstawać',
+  en: 'get up',
+  accept: ['get up'],
+  alt: [],
+  context: 'I GET UP at seven.',
+  note: 'A phrasal verb.',
+  tags: [],
+  source: 'tutor',
+};
+
+const works: Exercise = {
+  id: 'e1',
+  type: 'gap',
+  prompt: 'Fill the gap.',
+  explain: 'Present simple for habits.',
+  sentence: 'She ___ in an office.',
+  answer: 'works',
+  accept: ['works'],
+  alt: [],
+};
+
+const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonDoc => ({
+  schemaVersion: 1,
+  id,
+  kind: 'lesson',
+  number,
+  title: `Lesson ${number}`,
+  topic: 'Topic',
+  date: '2026-01-12',
+  dateApprox: false,
+  order: number,
+  items: [],
+  grammar: [],
+  exercises: [],
+  updatedAt: 1,
+  ...over,
+});
+
+const vocabLesson = lessonOf('L01', 1, { items: [getUp] });
+const gapLesson = lessonOf('L01', 1, { exercises: [works] });
+
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
+
+const summaryPath = statsSummaryPath('learner-1');
+
+const summaries = (port: LearnerPort): number => vi.mocked(port.write).mock.calls.filter(([ops]) => ops.some((op) => op.path === summaryPath)).length;
+
+const field = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('textbox', { name: 'Your answer' });
+
+const nav = (): HTMLElement | null => screen.queryByRole('navigation', { name: 'Main' });
+
+async function startSession(port: LearnerPort, strict = false): Promise<UserEvent> {
+  const user = userEvent.setup();
+  history.replaceState(null, '', '#/training');
+  const app = <App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />;
+  render(strict ? <StrictMode>{app}</StrictMode> : app);
+  await user.click(screen.getByRole('radio', { name: /^15 min/ }));
+  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
+  await waitFor(() => expect(start.disabled).toBe(false));
+  await user.click(start);
+  return user;
+}
+
+test('a correct answer shows the green verdict, the reveal and Next', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  expect(screen.getByText('wstawać')).toBeDefined();
+  await user.type(field(), 'get up{Enter}');
+  const verdict = screen.getByRole('status', { name: 'Correct' });
+  expect(verdict.getAttribute('data-tone')).toBe('ok');
+  expect(screen.getByText('Correct')).toBeDefined();
+  expect(screen.getByText('Correct answer')).toBeDefined();
+  expect(verdict.textContent).toContain('I GET UP at seven.');
+  expect(verdict.textContent).toContain('A phrasal verb.');
+  expect(screen.getByRole('button', { name: 'Next' })).toBeDefined();
+  expect(field().readOnly).toBe(true);
+  expect(field().value).toBe('get up');
+  expect(vi.mocked(port.write).mock.calls.some(([ops]) => ops.some((op) => op.path === progressPath('learner-1', 'L01')))).toBe(true);
+});
+
+test('a blank answer is ignored', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.type(field(), '   {Enter}');
+  expect(screen.queryByText('Not quite')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+});
+
+test('a wrong answer comes back once in the session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port);
+  expect(screen.getByRole('heading', { level: 1, name: 'Fill the gap' })).toBeDefined();
+  expect(screen.getByRole('banner').getAttribute('data-line')).toBe('grammar');
+  await user.type(field(), 'sleeps{Enter}');
+  expect(screen.getByRole('status', { name: 'Not quite' }).getAttribute('data-tone')).toBe('bad');
+  expect(screen.getByText('Not quite')).toBeDefined();
+  expect(screen.getByText('1 of 2')).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('2 of 2')).toBeDefined();
+  expect(screen.getByText('in an office.', { exact: false })).toBeDefined();
+  expect(field().value).toBe('');
+  expect(document.activeElement).toBe(field());
+  await user.type(field(), 'sleeps{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+});
+
+test('one Enter press does one step', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get up');
+  await user.keyboard('{Enter}');
+  const next = screen.getByRole('button', { name: 'Next' });
+  expect(document.activeElement).toBe(next);
+  expect(screen.getByRole('status', { name: 'Correct' })).toBeDefined();
+  expect(fireEvent.keyDown(next, { key: 'Enter', repeat: true })).toBe(false);
+  expect(screen.getByRole('status', { name: 'Correct' })).toBeDefined();
+  expect(nav()).toBeNull();
+});
+
+test('the last card keeps its verdict until Next', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const before = summaries(port);
+  await user.type(field(), 'get up{Enter}');
+  expect(screen.getByRole('status', { name: 'Correct' })).toBeDefined();
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  expect(nav()).toBeNull();
+  expect(summaries(port)).toBe(before);
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('a learner data update keeps the card and the typed text', async () => {
+  const { port, emit } = liveLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get');
+  act(() => emit({ status: 'fresh', data: data({ L01: vocabLesson, L02: lessonOf('L02', 2, { items: [{ ...getUp, native: 'iść' }] }) }) }));
+  expect(screen.getByText('wstawać')).toBeDefined();
+  expect(field().value).toBe('get');
+  expect(document.activeElement).toBe(field());
+});
+
+test('End leaves the session and shows the Training view with navigation', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  const before = summaries(port);
+  expect(nav()).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('a route change ends the session once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  await startSession(port);
+  const before = summaries(port);
+  act(() => {
+    location.hash = '#/library';
+  });
+  await waitFor(() => expect(nav()).not.toBeNull());
+  expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
+
+test('End after a StrictMode double mount ends the session once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port, true);
+  const before = summaries(port);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(nav()).not.toBeNull();
+  expect(summaries(port)).toBe(before + 1);
+});
