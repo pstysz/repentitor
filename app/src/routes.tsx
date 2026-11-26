@@ -37,9 +37,9 @@ function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
 function Views(): JSX.Element {
   const t = useT();
   const report = useReport();
-  const [location] = useLocation();
+  const [path] = useLocation();
   return (
-    <ErrorBoundary fallback={<ErrorNotice kind="view" />} onError={report} resetKey={location}>
+    <ErrorBoundary fallback={<ErrorNotice kind="view" />} onError={report} resetKey={path}>
       <Switch>
         <Route path="/training">
           <Training />

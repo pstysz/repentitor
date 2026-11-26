@@ -6,7 +6,11 @@ export type PerfOptIn = { enabled(): boolean; set(on: boolean): Promise<void>; s
 
 export function createPerfOptIn({ storage, load }: { storage: Storage; load: () => Promise<PerfControl> }): PerfOptIn {
   let loading: Promise<PerfControl> | undefined;
-  const sdk = (): Promise<PerfControl> => (loading ??= load());
+  const sdk = (): Promise<PerfControl> =>
+    (loading ??= load().catch((error: unknown) => {
+      loading = undefined;
+      throw error;
+    }));
 
   function enabled(): boolean {
     try {

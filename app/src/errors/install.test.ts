@@ -1,5 +1,12 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { installErrorReporting } from './install.ts';
+
+let remove: (() => void) | undefined;
+
+afterEach(() => {
+  remove?.();
+  remove = undefined;
+});
 
 function uncaught(error: unknown): ErrorEvent {
   return new ErrorEvent('error', { error, cancelable: true });
@@ -16,12 +23,11 @@ function rejection(reason: unknown): Event {
 test('feeds error and unhandledrejection to the reporter', () => {
   const report = vi.fn();
   window.addEventListener('error', swallowDefault, { once: true });
-  const remove = installErrorReporting(window, report);
+  remove = installErrorReporting(window, report);
   const error = new Error('a');
   window.dispatchEvent(uncaught(error));
   window.dispatchEvent(rejection('b'));
   expect(report.mock.calls).toEqual([[error], ['b']]);
-  remove();
 });
 
 test('the returned function removes both listeners', () => {

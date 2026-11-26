@@ -82,6 +82,13 @@ describe('createReporter', () => {
     expect(send).toHaveBeenCalledWith({ name: 'NonError', frames: [], route: '/training', version: '1.2.3' });
   });
 
+  test('survives a custom error with a non-string name and stack', () => {
+    const { send, report } = setup();
+    const error = Object.assign(new Error('m'), { name: 42, stack: { not: 'a string' } });
+    report(error);
+    expect(send).toHaveBeenCalledWith({ name: 'Error', frames: [], route: '/training', version: '1.2.3' });
+  });
+
   test('sends a distinct stack once', () => {
     const { send, report } = setup();
     report(distinct(1));

@@ -59,3 +59,12 @@ test('a stored value other than on reads as off', () => {
   localStorage.setItem(PERF_KEY, 'yes');
   expect(optIn().enabled()).toBe(false);
 });
+
+test('a failed load is retried by the next set(true)', async () => {
+  load.mockRejectedValueOnce(new Error('offline'));
+  const perf = optIn();
+  await expect(perf.set(true)).rejects.toThrow('offline');
+  await perf.set(true);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(control).toEqual({ instrumentationEnabled: true, dataCollectionEnabled: true });
+});

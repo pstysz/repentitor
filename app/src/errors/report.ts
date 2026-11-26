@@ -1,10 +1,6 @@
-import type { ClientErrorPayload } from '@repentitor/core/platform/client-error';
+import { type ClientErrorPayload, MAX_FRAME_LENGTH, MAX_FRAMES, MAX_NAME_LENGTH, MAX_ROUTE_LENGTH } from '@repentitor/core/platform/client-error';
 
 export const CLIENT_ERRORS_PER_PAGE = 5;
-const MAX_FRAMES = 50;
-const MAX_FRAME_LENGTH = 500;
-const MAX_NAME_LENGTH = 100;
-const MAX_ROUTE_LENGTH = 200;
 
 const V8_FRAME = /^\s+at .+:\d+:\d+\)?$/;
 const GECKO_FRAME = /^[^\s@]*@.+:\d+:\d+$/;
@@ -37,9 +33,10 @@ export function createReporter({ send, signedIn, route, version }: ReporterOptio
   const seen = new Set<string>();
   return (error) => {
     const known = error instanceof Error;
+    const name = known ? (typeof error.name === 'string' ? error.name : 'Error') : 'NonError';
     const payload: ClientErrorPayload = {
-      name: (known ? error.name : 'NonError').slice(0, MAX_NAME_LENGTH),
-      frames: known ? framesOf(error.stack, error.message) : [],
+      name: name.slice(0, MAX_NAME_LENGTH),
+      frames: known && typeof error.stack === 'string' ? framesOf(error.stack, error.message) : [],
       route: route(),
       version,
     };

@@ -16,6 +16,8 @@ function readRootVersion(): string {
   return version;
 }
 
+const rootVersion = readRootVersion();
+
 function versionPlugin(version: string): Plugin {
   return {
     name: 'version',
@@ -61,12 +63,12 @@ function tokensPlugin(): Plugin {
 }
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(readRootVersion()) },
+  define: { __APP_VERSION__: JSON.stringify(rootVersion) },
   build: { rolldownOptions: { output: { codeSplitting: false } } },
   plugins: [
     react(),
     vanillaExtractPlugin(),
-    versionPlugin(readRootVersion()),
+    versionPlugin(rootVersion),
     tokensPlugin(),
     VitePWA({
       registerType: 'prompt',
