@@ -25,7 +25,9 @@ Each section below that has repository files ships in one PR, in this order.
 3. Sign-in and registration, then Admin claim script.
 4. Onboarding and profile, then Production entry, then Seeded content.
 5. Lessons and search, then Training.
-6. Offline follow-ups, Telemetry counters, Client errors and performance, App Check. These four have no order between them.
+6. Offline follow-ups, Telemetry counters, Client errors and performance, App Check.
+   Offline follow-ups and Client errors and performance need no part of Training beyond its answer writes.
+   Telemetry counters come after the Training session view. App Check comes after Client errors and performance.
 7. Storage inventory, after App Check and the Performance Monitoring opt-in.
 8. Playwright paths, then README, then Exit checks.
 
