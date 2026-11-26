@@ -61,6 +61,7 @@ function tokensPlugin(): Plugin {
 }
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(readRootVersion()) },
   build: { rolldownOptions: { output: { codeSplitting: false } } },
   plugins: [
     react(),
