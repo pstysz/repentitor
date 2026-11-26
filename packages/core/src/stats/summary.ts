@@ -30,15 +30,16 @@ const lastCountingDay = (months: Months): string | null => {
 };
 
 export const summaryOf = (input: { months: Months; states: States; keys: readonly string[]; now: number; timeZone: string }): StatsSummary => {
-  const states = Object.values(input.states);
+  const live = new Set(input.keys);
+  const counted = (key: string): boolean => live.has(key) || parseKey(key).kind === 'own';
   return {
     schemaVersion: SCHEMA_VERSION,
     at: input.now,
     streak: streakOf(input.months, dayKey(input.now, input.timeZone)),
     lastDay: lastCountingDay(input.months),
-    due: [...new Set([...input.keys, ...Object.keys(input.states)])].filter(
+    due: [...new Set([...input.keys, ...Object.keys(input.states).filter(counted)])].filter(
       (key) => parseKey(key).kind !== 'exercise' && isDue(input.states[key] ?? null, input.now),
     ).length,
-    hard: states.filter((state) => state.hard?.state === 'hard').length,
+    hard: Object.entries(input.states).filter(([key, state]) => counted(key) && state.hard?.state === 'hard').length,
   };
 };
