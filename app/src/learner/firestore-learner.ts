@@ -141,7 +141,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         stopped = true;
       };
     },
-    write(ops) {
+    async write(ops) {
       const batch = writeBatch(db);
       for (const op of ops) {
         const ref = doc(db, op.path);

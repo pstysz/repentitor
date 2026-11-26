@@ -350,7 +350,78 @@ describe('write', () => {
   it.each([
     ['merge', nothingKnown],
     ['update', progressKnown],
-  ])('a reserved map key is rejected by the client in %s mode', (_mode, known) => {
-    expect(() => port(client()).write(answer(known, 'L01:__proto__', 1))).toThrow('cannot begin and end with "__"');
+  ])('a reserved map key comes back as a rejected promise in %s mode', async (_mode, known) => {
+    await expect(port(client()).write(answer(known, 'L01:__proto__', 1))).rejects.toThrow('cannot begin and end with "__"');
+  });
+
+  it('log merge onto an existing day appends the record and keeps the old one', async () => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:c01', 1, { rv1: record('L01:c01') }));
+
+    await port(db).write(answerOps({ uid: UID, day: DAY, states: {}, records: { rv2: record('L01:c02') }, known: nothingKnown }));
+
+    expect(await dataAt(db, reviewLogPath(UID, DAY))).toEqual({ schemaVersion: 1, r: { rv1: record('L01:c01'), rv2: record('L01:c02') } });
+  });
+
+  it('month merge onto an existing month sums the counters and keeps one active day', async () => {
+    const db = client();
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: nothingKnown }));
+
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: nothingKnown }));
+
+    const stats = await dataAt(db, statsMonthPath(UID, MONTH));
+    expect(stats?.schemaVersion).toBe(1);
+    expect(stats?.activeDays).toEqual([DAY]);
+    expect(stats?.days['26']).toEqual({ n: 2, ok: 2, typo: 0, wrong: 0, hint: 0, ms: 1800, skip: 0, cat: { vocab: { n: 2, ok: 2 } }, buckets });
+  });
+
+  it('progress merge onto an existing document keeps the old field', async () => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:c01', 1));
+
+    await port(db).write(answer(nothingKnown, 'L01:c02', 2));
+
+    const progress = await dataAt(db, progressPath(UID, 'L01'));
+    expect(progress?.schemaVersion).toBe(1);
+    expect(progress?.items).toEqual({ c01: state(1), c02: state(2) });
+  });
+
+  it('skip writes only the log document', async () => {
+    const db = client();
+    const skip: ReviewLogRecord = { k: 'L01:c01', t: 500, g: null, o: 'skip', ms: 300, fix: null };
+
+    await port(db).write(answerOps({ uid: UID, day: DAY, states: {}, records: { rv1: skip }, known: nothingKnown }));
+
+    expect(await dataAt(db, reviewLogPath(UID, DAY))).toEqual({ schemaVersion: 1, r: { rv1: skip } });
+    expect((await getDoc(doc(db, progressPath(UID, 'L01')))).exists()).toBe(false);
+  });
+
+  it('skips-only flush counts the skip and leaves the active days absent', async () => {
+    const db = client();
+
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters: { ...emptyCounters(), skip: 1 }, buckets, known: nothingKnown }));
+
+    const stats = await dataAt(db, statsMonthPath(UID, MONTH));
+    expect(stats?.activeDays).toBeUndefined();
+    expect(stats?.days['26'].skip).toBe(1);
+  });
+
+  it('exercise and linked item land together in one update op', async () => {
+    const db = client();
+    await port(db).write(answer(nothingKnown, 'L01:first', 1));
+    const ops = answerOps({ uid: UID, day: DAY, states: { 'L01:ex:e01': state(2), 'L01:c01': state(3) }, records: {}, known: progressKnown });
+
+    await port(db).write(ops);
+
+    expect(ops).toHaveLength(1);
+    const progress = await dataAt(db, progressPath(UID, 'L01'));
+    expect(progress?.items).toEqual({ first: state(1), c01: state(3) });
+    expect(progress?.exercises).toEqual({ e01: state(2) });
+  });
+
+  it("write to another learner's progress document fails under the rules", async () => {
+    const ops = answerOps({ uid: 'u2', day: DAY, states: { 'L01:c01': state(1) }, records: {}, known: nothingKnown });
+
+    await assertFails(port(client()).write(ops));
   });
 });
