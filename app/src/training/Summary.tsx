@@ -1,0 +1,68 @@
+import type { SessionCard } from '@repentitor/core/session/card';
+import { type Run, redoWrong } from '@repentitor/core/session/run';
+import type { JSX } from 'react';
+import { ViewFrame } from '../frame/ViewFrame.tsx';
+import { useT } from '../i18n/LanguageProvider.tsx';
+import { useCardLesson } from './card-lesson.ts';
+import { Prompt } from './Prompt.tsx';
+import { SessionLine } from './SessionLine.tsx';
+import * as session from './session.css.ts';
+import * as styles from './summary.css.ts';
+
+type Props = { run: Run; minutes: number; onRedo: () => void; onDone: () => void };
+
+const redMarked = (run: Run): { card: SessionCard; station: number }[] => {
+  const seen = new Set<string>();
+  const red: { card: SessionCard; station: number }[] = [];
+  run.marks.forEach((mark, index) => {
+    const card = run.queue[index] as SessionCard;
+    if (mark !== 'again' || seen.has(card.key)) return;
+    seen.add(card.key);
+    red.push({ card, station: index + 1 });
+  });
+  return red;
+};
+
+export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
+  const t = useT();
+  const { line, lesson } = useCardLesson(run.queue[0] as SessionCard);
+  const count = (mark: 'pass' | 'again'): number => run.marks.filter((each) => each === mark).length;
+  const red = redMarked(run);
+  const tallies = [
+    { key: 'passed', mark: 'pass', tone: 'ok' },
+    { key: 'again', mark: 'again', tone: 'bad' },
+  ] as const;
+  return (
+    <ViewFrame title={t('session.summary.title')} line={line} {...(lesson && { roundel: lesson })}>
+      <SessionLine marks={run.marks} total={run.queue.length} at={null} line={line} />
+      <p className={styles.head}>{t('session.summary.head', { count: run.marks.length, minutes })}</p>
+      <ul className={styles.tally}>
+        {tallies.map(({ key, mark, tone }) => (
+          <li key={key} className={styles.row}>
+            <span className={styles.swatch} data-tone={tone} />
+            <span>{t(`session.summary.${key}`)}</span>
+            <b className={styles.count} data-tone={tone}>
+              {count(mark)}
+            </b>
+          </li>
+        ))}
+        {red.map(({ card, station }) => (
+          <li key={card.key} className={styles.card}>
+            <Prompt text={card.prompt} className={styles.cardPrompt} />
+            <p className={styles.cardMeta}>{t('session.summary.card', { n: station, type: t(`session.type.${card.type}`) })}</p>
+          </li>
+        ))}
+      </ul>
+      <div className={styles.buttons} data-line={line}>
+        {redoWrong(run).length > 0 && (
+          <button type="button" className={session.action} onClick={onRedo}>
+            {t('session.summary.redo')}
+          </button>
+        )}
+        <button type="button" className={styles.done} onClick={onDone}>
+          {t('session.summary.done')}
+        </button>
+      </div>
+    </ViewFrame>
+  );
+}

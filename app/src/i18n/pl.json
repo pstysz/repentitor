@@ -102,5 +102,12 @@
   "session.skipDialog.title": "Pominąć tę kartę?",
   "session.skipDialog.session": "Pomiń w tej sesji",
   "session.skipDialog.sessionNote": "Wypada z tej sesji. Jej harmonogram się nie zmienia.",
-  "session.skipDialog.cancel": "Anuluj"
+  "session.skipDialog.cancel": "Anuluj",
+  "session.summary.title": "Sesja zakończona",
+  "session.summary.head": "{count, plural, one {# karta} few {# karty} many {# kart} other {# karty}} w {minutes} min",
+  "session.summary.passed": "Zaliczone",
+  "session.summary.again": "Do powtórki",
+  "session.summary.card": "Karta {n} · {type}",
+  "session.summary.redo": "Powtórz błędne",
+  "session.summary.done": "Gotowe"
 }

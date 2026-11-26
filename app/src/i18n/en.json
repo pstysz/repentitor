@@ -102,5 +102,12 @@
   "session.skipDialog.title": "Skip this card?",
   "session.skipDialog.session": "Skip in this session",
   "session.skipDialog.sessionNote": "It leaves this session. Its schedule does not change.",
-  "session.skipDialog.cancel": "Cancel"
+  "session.skipDialog.cancel": "Cancel",
+  "session.summary.title": "Session done",
+  "session.summary.head": "{count, plural, one {# card} other {# cards}} in {minutes} min",
+  "session.summary.passed": "Passed",
+  "session.summary.again": "Again",
+  "session.summary.card": "Card {n} · {type}",
+  "session.summary.redo": "Redo wrong",
+  "session.summary.done": "Done"
 }

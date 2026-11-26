@@ -1,44 +1,33 @@
 import { outcomeOf } from '@repentitor/core/answer/check';
-import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
-import { answerRun, currentCard, skipRun, startRun } from '@repentitor/core/session/run';
+import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
-import { Fragment, type JSX, type KeyboardEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type JSX,
+  type KeyboardEvent,
+  type RefObject,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
+import { useTraining } from '../learner/LearnerData.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
+import { useCardLesson } from './card-lesson.ts';
 import { HintButton, HintRows } from './HintRows.tsx';
+import { Prompt } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
+import { Summary } from './Summary.tsx';
 import * as styles from './session.css.ts';
 import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
-
-const GAP = '___';
-
-function Prompt({ text }: { text: string }): JSX.Element {
-  let start = 0;
-  return (
-    <p className={styles.prompt}>
-      {text.split(GAP).map((part, index) => {
-        const key = start;
-        start += part.length + GAP.length;
-        return (
-          <Fragment key={key}>
-            {index > 0 && (
-              <span className={styles.gap}>
-                <span className={styles.hidden}>{GAP}</span>
-              </span>
-            )}
-            {part}
-          </Fragment>
-        );
-      })}
-    </p>
-  );
-}
 
 type TypedFieldProps = {
   fieldRef: RefObject<HTMLInputElement | null>;
@@ -79,40 +68,23 @@ function TypedField({ fieldRef, value, outcome, onChange, onEnter }: TypedFieldP
   );
 }
 
-export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard[]; onExit: () => void }): JSX.Element {
+type CardViewProps = {
+  run: Run;
+  setRun: Dispatch<SetStateAction<Run>>;
+  onEnd: () => void;
+  onFinish: () => void;
+};
+
+function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
-  const learner = useLearnerData();
   const trainer = useTraining();
-  const { setActive } = useSession();
-  const [run, setRun] = useState(() => startRun(cards));
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
   const [skipping, setSkipping] = useState(false);
   const shownAt = useRef(0);
-  const ended = useRef(false);
-  const latestTrainer = useRef(trainer);
   const fieldRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    latestTrainer.current = trainer;
-  }, [trainer]);
-
-  const finish = useCallback((): void => {
-    if (ended.current) return;
-    ended.current = true;
-    latestTrainer.current?.end();
-  }, []);
-
-  useEffect(() => {
-    ended.current = false;
-    setActive(true);
-    return () => {
-      finish();
-      setActive(false);
-    };
-  }, [finish, setActive]);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
@@ -125,11 +97,6 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
     if (card.options === null) fieldRef.current?.focus();
   }, [answered, card]);
 
-  const end = (): void => {
-    finish();
-    setActive(false);
-    onExit();
-  };
   const steps = useMemo(() => hintLadder(card.type, card.answer, card.key, card.type === 'fix' ? card.prompt : ''), [card]);
 
   const answer = (given: string): void => {
@@ -155,7 +122,7 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
 
   const next = (): void => {
     if (currentCard(run) === null) {
-      end();
+      onFinish();
       return;
     }
     setAnswered(null);
@@ -167,11 +134,11 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
     trainer?.skip(card, Date.now() - shownAt.current);
     setSkipping(false);
     const after = skipRun(run);
+    setRun(after);
     if (currentCard(after) === null) {
-      end();
+      onFinish();
       return;
     }
-    setRun(after);
     setInput('');
     setShown(0);
   };
@@ -180,16 +147,14 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
     if (event.repeat) event.preventDefault();
   };
 
-  const entry = parseKey(card.key);
-  const lesson = entry.kind === 'own' || learner.status === 'loading' ? undefined : learner.data.lessons[entry.lessonId];
-  const line = entry.kind === 'exercise' ? 'grammar' : 'items';
+  const { line, lesson } = useCardLesson(card);
   return (
     <ViewFrame
       title={t(`session.type.${card.type}`)}
       line={line}
       {...(lesson && { roundel: lesson })}
       action={
-        <button type="button" className={styles.end} onClick={end}>
+        <button type="button" className={styles.end} onClick={onEnd}>
           {t('session.end')}
         </button>
       }
@@ -235,4 +200,63 @@ export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard
       <SkipDialog open={skipping} onSkip={skip} onCancel={() => setSkipping(false)} />
     </ViewFrame>
   );
+}
+
+function Round({
+  cards,
+  onExit,
+  onRedo,
+}: {
+  cards: readonly SessionCard[];
+  onExit: () => void;
+  onRedo: (cards: SessionCard[]) => void;
+}): JSX.Element {
+  const trainer = useTraining();
+  const { setActive } = useSession();
+  const [run, setRun] = useState(() => startRun(cards));
+  const [startedAt] = useState(() => Date.now());
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const ended = useRef(false);
+  const latestTrainer = useRef(trainer);
+
+  useEffect(() => {
+    latestTrainer.current = trainer;
+  }, [trainer]);
+
+  const finish = useCallback((): void => {
+    if (ended.current) return;
+    ended.current = true;
+    latestTrainer.current?.end();
+  }, []);
+
+  useEffect(() => {
+    ended.current = false;
+    setActive(true);
+    return () => {
+      finish();
+      setActive(false);
+    };
+  }, [finish, setActive]);
+
+  const end = (): void => {
+    finish();
+    setActive(false);
+    onExit();
+  };
+
+  const finishRound = (): void => {
+    finish();
+    setFinishedAt(Date.now());
+  };
+
+  if (finishedAt !== null) {
+    const minutes = Math.max(1, Math.round((finishedAt - startedAt) / 60000));
+    return <Summary run={run} minutes={minutes} onRedo={() => onRedo(redoWrong(run))} onDone={end} />;
+  }
+  return <CardView run={run} setRun={setRun} onEnd={end} onFinish={finishRound} />;
+}
+
+export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard[]; onExit: () => void }): JSX.Element {
+  const [round, setRound] = useState({ id: 0, cards });
+  return <Round key={round.id} cards={round.cards} onExit={onExit} onRedo={(redo) => setRound({ id: round.id + 1, cards: redo })} />;
 }
