@@ -44,6 +44,10 @@ const rows: Row[] = [
   ['typed skip', 'skip', ['wake up'], {}, 'wrong'],
   ['word naming a prototype member', 'constructor', ['constructor'], {}, 'correct'],
   ['typo in a word naming a prototype member', 'constructr', ['constructor'], {}, 'typo'],
+  ['typo after leading to', 'to recive', ['receive'], {}, 'typo'],
+  ['typo after leading an', 'an aple', ['apple'], {}, 'typo'],
+  ['strictSpelling turns typo off after leading to', 'to recive', ['receive'], { strictSpelling: true }, 'wrong'],
+  ['short word after leading a', 'a cat', ['act'], {}, 'wrong'],
 ];
 
 describe('checkAnswer', () => {
