@@ -74,5 +74,7 @@
   "profile.save": "Save changes",
   "profile.saved": "Changes saved.",
   "profile.error.save": "Your changes were not saved. Try again.",
+  "profile.perf.label": "Share performance data",
+  "profile.perf.hint": "Measures load times and network calls on this device.",
   "form.choose": "Choose"
 }

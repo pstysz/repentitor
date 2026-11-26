@@ -19,6 +19,7 @@ import { createReporter, type Report, routeOf } from './errors/report.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
+import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
@@ -52,7 +53,18 @@ function startApp(): JSX.Element {
     });
     installErrorReporting(window, report);
     const learner = firestoreLearnerPort(getFirestore(app), localMarkStore(localStorage), Date.now);
-    return withErrorReporting(report, <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} />);
+    let perf: PerfOptIn | undefined;
+    if (import.meta.env.VITE_TARGET !== 'production') {
+      perf = createPerfOptIn({
+        storage: localStorage,
+        load: () => import('firebase/performance').then((sdk) => sdk.initializePerformance(app)),
+      });
+      perf.start().catch(report);
+    }
+    return withErrorReporting(
+      report,
+      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} />,
+    );
   } catch (error) {
     console.error(error);
     if (!report) {

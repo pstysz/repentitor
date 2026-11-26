@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
+import { createPerfOptIn, PERF_KEY, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
@@ -24,12 +25,12 @@ function open(data: ProfileData = withUi): void {
   mount(fakeProfile({ status: 'present', data }));
 }
 
-function mount(profile: ProfilePort): void {
+function mount(profile: ProfilePort, perf?: PerfOptIn): void {
   history.replaceState(null, '', '#/profile');
   port = profile;
   render(
     <LanguageProvider>
-      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} />
+      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} perf={perf} />
     </LanguageProvider>,
   );
 }
@@ -167,5 +168,49 @@ test('a save keeps the typed values until the snapshot of the write arrives', as
   expect(save().disabled).toBe(true);
   await act(async () => finish());
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
+  expect(save().disabled).toBe(true);
+});
+
+function openWithPerf(): PerfControl {
+  localStorage.clear();
+  const control: PerfControl = { instrumentationEnabled: true, dataCollectionEnabled: true };
+  const perf = createPerfOptIn({ storage: localStorage, load: () => Promise.resolve(control) });
+  mount(fakeProfile({ status: 'present', data: withUi }), perf);
+  return control;
+}
+
+function perfToggle(): HTMLInputElement {
+  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share performance data' });
+}
+
+test('Profile hides the toggle without an opt-in', () => {
+  open();
+  expect(screen.queryByRole('checkbox', { name: 'Share performance data' })).toBeNull();
+});
+
+test('Profile shows the toggle off by default', () => {
+  openWithPerf();
+  expect(perfToggle().checked).toBe(false);
+  expect(screen.getByText('Measures load times and network calls on this device.')).toBeDefined();
+});
+
+test('a click on the toggle stores the opt-in', async () => {
+  openWithPerf();
+  await act(async () => fireEvent.click(perfToggle()));
+  expect(localStorage.getItem(PERF_KEY)).toBe('1');
+  expect(perfToggle().checked).toBe(true);
+});
+
+test('a second click turns both flags off', async () => {
+  const control = openWithPerf();
+  await act(async () => fireEvent.click(perfToggle()));
+  await act(async () => fireEvent.click(perfToggle()));
+  expect(localStorage.getItem(PERF_KEY)).toBeNull();
+  expect(control).toEqual({ instrumentationEnabled: false, dataCollectionEnabled: false });
+});
+
+test('the toggle leaves Save disabled', async () => {
+  openWithPerf();
+  await act(async () => fireEvent.click(perfToggle()));
   expect(save().disabled).toBe(true);
 });

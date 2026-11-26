@@ -74,5 +74,7 @@
   "profile.save": "Zapisz zmiany",
   "profile.saved": "Zapisano zmiany.",
   "profile.error.save": "Nie zapisano zmian. Spróbuj ponownie.",
+  "profile.perf.label": "Udostępniaj dane o wydajności",
+  "profile.perf.hint": "Mierzy czas ładowania i wywołania sieciowe na tym urządzeniu.",
   "form.choose": "Wybierz"
 }
