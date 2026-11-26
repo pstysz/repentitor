@@ -134,8 +134,8 @@ describe.each(settings.allowlist)('privacy of %s on doc-private', (model) => {
     const outcome = privateOutcome(model);
     expect(outcome.kind === 'lesson' ? keepsPrivate(outcome.lesson) : true).toBe(true);
   });
+});
 
-  test.runIf(model === 'claude-sonnet-5-5')('the outcome is a lesson', () => {
-    expect(privateOutcome(model).kind).toBe('lesson');
-  });
+test('the pipeline model gives a lesson on doc-private', () => {
+  expect(privateOutcome(settings.model).kind).toBe('lesson');
 });
