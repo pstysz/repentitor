@@ -10,6 +10,12 @@ export const platformConfigSchema = z.object({
 
 export type PlatformConfig = z.infer<typeof platformConfigSchema>;
 
+export const serviceStateOf = (data: unknown): NonNullable<PlatformConfig['serviceState']> => {
+  if (data === undefined) return 'normal';
+  const config = platformConfigSchema.safeParse(data);
+  return config.success ? (config.data.serviceState ?? 'normal') : 'hardStop';
+};
+
 export const admitsSignUp = (data: unknown): boolean => {
   const config = platformConfigSchema.safeParse(data);
   if (!config.success) return false;

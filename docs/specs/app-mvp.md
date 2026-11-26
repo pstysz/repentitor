@@ -256,6 +256,8 @@ The client handler follows [Observability](../architecture.md#observability).
 - It drops the error message and the message line of the stack, because a message can quote profile, lesson or answer text.
   Function logs then carry ids and code locations only, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
 - It sends at most the client errors per page load of [Project limits](../parameters.md#project-limits), each distinct stack once.
+- A view boundary around the routes shows a notice with Reload. The navigation stays, and a route change clears the notice.
+- An app boundary shows a full-screen notice with Reload for an error outside the views.
 - `clientError` needs a signed-in account. An error before sign-in stays in the browser console.
 - It writes one structured log entry that Error Reporting groups as an error event.
 - It counts calls per uid in instance memory. Over the client error rate limit it returns without a log entry.
