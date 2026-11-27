@@ -69,6 +69,7 @@ The Firebase terms can be accepted only in the console.
 | `GCP_PROJECT_ID` | Project id |
 | `FIREBASE_WEB_CONFIG` | Firebase web app config JSON that the app build reads |
 | `REVIEW_SITE_ID` | Hosting site id of the review site |
+| `RECAPTCHA_SITE_KEY` | reCAPTCHA Enterprise site key that the preview build reads |
 
 ## PR previews
 

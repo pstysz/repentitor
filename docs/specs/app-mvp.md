@@ -284,8 +284,10 @@ The operator sets it up once:
 3. Leave enforcement off for Firestore in the console.
 
 - `clientError` sets `enforceAppCheck: false`. Functions enforcement is set in code.
-- The site key reaches the build from a repository variable.
+- The site key reaches the build from the repository variable `RECAPTCHA_SITE_KEY`.
 - The app calls `initializeAppCheck` with `ReCaptchaEnterpriseProvider` and token auto-refresh, before it uses Firestore or Functions.
+- The app hides the reCAPTCHA badge. The sign-in view shows the branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
+- A preview build without the site key shows the boot error notice.
 - The App Check metrics in the Firebase console show the share of verified requests.
 - Enforcement is the "Full App Check" of the [Platform stage](../roadmap.md#stage-9-platform).
 - Emulator builds skip App Check.
