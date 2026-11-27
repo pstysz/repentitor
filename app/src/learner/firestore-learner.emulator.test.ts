@@ -314,6 +314,22 @@ describe('firestoreLearnerPort', () => {
       expect(remove).toHaveBeenCalledWith('online', expect.any(Function));
     });
 
+    it('stop before an offline load ends arms no online listener', async () => {
+      await seedLessons();
+      const db = client();
+      const marks = memoryMarkStore();
+      await start(db, marks, NOVEMBER);
+      await disableNetwork(db);
+      const online = new EventTarget();
+      const add = vi.spyOn(online, 'addEventListener');
+      const { stop } = watching(db, marks, NOVEMBER, online);
+
+      stop();
+      await start(db, marks, NOVEMBER);
+
+      expect(add).not.toHaveBeenCalled();
+    });
+
     it('two online events run one re-read', async () => {
       const { db, marks, online, states, next } = await offlineStart();
       await enableNetwork(db);
