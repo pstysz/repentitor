@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,16 @@ function freshDir() {
 
 /**
  * @param {string} dir
+ * @param {number} issue
+ */
+function endStart(dir, issue) {
+  const path = join(dir, `${issue}.json`);
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pid }));
+}
+
+/**
+ * @param {string} dir
  * @param {[number, string][]} claims
  */
 async function claimInParallel(dir, claims) {
@@ -28,6 +38,7 @@ async function claimInParallel(dir, claims) {
     const [dir, issue, branch, start] = process.argv.slice(1);
     while (Date.now() < Number(start)) {}
     console.log(claim(dir, Number(issue), branch, () => false).status);
+    while (Date.now() < Number(start) + 500) {}
   `;
   const runs = claims.map(([issue, branch]) =>
     run(process.execPath, ['--input-type=module', '-e', script, dir, String(issue), branch, String(start)]),
@@ -78,7 +89,17 @@ describe('claim', () => {
   it('continues a rerun of the same branch before ready', () => {
     const dir = freshDir();
     claim(dir, 12, 'chore/12-x', () => false);
+    endStart(dir, 12);
     expect(claim(dir, 12, 'chore/12-x', () => false)).toEqual({ status: 'rerun' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, pid: process.pid }]);
+  });
+
+  it('refuses a same-branch claim while its start runs', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false);
+    const result = claim(dir, 12, 'chore/12-x', () => false);
+    expect(result).toMatchObject({ status: 'refused' });
+    expect(/** @type {{ reason: string }} */ (result).reason).toContain('starting');
   });
 
   it('refuses another branch', () => {
@@ -169,6 +190,15 @@ describe('parallel claims', () => {
       [9, 'chore/9-b'],
     ]);
     expect(results.filter((status) => status === 'claimed')).toHaveLength(1);
+  });
+
+  it('gives one winner among parallel claims of one branch', async () => {
+    const dir = freshDir();
+    const results = await claimInParallel(dir, [
+      [9, 'chore/9-a'],
+      [9, 'chore/9-a'],
+    ]);
+    expect(results.sort()).toEqual(['claimed', 'refused']);
   });
 
   it('caps parallel claims at the slot cap', async () => {

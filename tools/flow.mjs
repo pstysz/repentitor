@@ -21,7 +21,7 @@ const config = parseConfig(readFileSync(new URL('../flow.config.json', import.me
 
 export const SLOT_CAP = config.slotCap;
 
-/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean }} Slot */
+/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean, pid: number }} Slot */
 
 /**
  * @param {string} gitCommonDir
@@ -110,12 +110,27 @@ export function markReady(dir, issue) {
 }
 
 /**
- * @param {{ branch: string, ready: boolean }} held
+ * @param {number} pid
+ * @returns {boolean}
+ */
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (hasCode(error, 'ESRCH')) return false;
+    if (hasCode(error, 'EPERM')) return true;
+    throw error;
+  }
+}
+
+/**
+ * @param {{ branch: string, ready: boolean, pid: number }} held
  * @param {string} branch
  * @returns {boolean}
  */
 export function isRerun(held, branch) {
-  return held.branch === branch && !held.ready;
+  return held.branch === branch && !held.ready && !isRunning(held.pid);
 }
 
 /**
@@ -129,14 +144,19 @@ export function claim(dir, issue, branch, isClosed) {
   mkdirSync(dir, { recursive: true });
   const tmp = tempPath(dir, issue);
   /** @type {Slot} */
-  const slot = { issue, branch, claimedAt: new Date().toISOString(), ready: false };
+  const slot = { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid };
   writeFileSync(tmp, JSON.stringify(slot));
   try {
     linkSync(tmp, slotPath(dir, issue));
   } catch (error) {
     if (!hasCode(error, 'EEXIST')) throw error;
     const held = /** @type {Slot} */ (JSON.parse(readFileSync(slotPath(dir, issue), 'utf8')));
-    if (isRerun(held, branch)) return { status: 'rerun' };
+    if (isRerun(held, branch)) {
+      const own = tempPath(dir, issue);
+      writeFileSync(own, JSON.stringify({ ...held, pid: process.pid }));
+      renameSync(own, slotPath(dir, issue));
+      return { status: 'rerun' };
+    }
     return { status: 'refused', reason: `issue ${issue} is held by ${held.branch}, ${held.ready ? 'ready' : 'starting'}` };
   } finally {
     unlinkSync(tmp);

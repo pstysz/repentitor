@@ -1,4 +1,5 @@
-import { mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +16,16 @@ import {
   start,
   waitingProblem,
 } from './start-issue.mjs';
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ */
+function endStart(dir, issue) {
+  const path = join(dir, `${issue}.json`);
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pid }));
+}
 
 describe('parseBranch', () => {
   it('returns the issue number and the worktree path', () => {
@@ -249,6 +260,7 @@ describe('start', () => {
     env.failNpm = true;
     expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
     expect(listSlots(dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: false }]);
+    endStart(dir, 12);
     env.failNpm = false;
     env.exists = true;
     env.local = 'main\nchore/12-x';
@@ -256,7 +268,7 @@ describe('start', () => {
     writes.length = 0;
     expect(start(['chore/12-x'], io)).toBe(path);
     expect(writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
-    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true }]);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
 
   it('refuses a second start', () => {
@@ -284,11 +296,12 @@ describe('start', () => {
     const { io, env, path, dir } = fake();
     env.failNpm = true;
     expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    endStart(dir, 12);
     env.failNpm = false;
     env.exists = true;
     env.board = 'In Progress';
     expect(start(['chore/12-x'], io)).toBe(path);
-    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true }]);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
 
   it('writes no slot on dry run', () => {
@@ -302,6 +315,7 @@ describe('start', () => {
     const { io, env, writes, path, dir } = fake();
     env.failNpm = true;
     expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    endStart(dir, 12);
     env.failNpm = false;
     env.exists = true;
     env.local = 'main\nchore/12-x';
