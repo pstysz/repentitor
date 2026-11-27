@@ -151,22 +151,25 @@ describe('report rules', () => {
   describe.each(capped)('the %s cap', (field) => {
     const base = field === 'pageId' ? ownWordReport : report;
     const filing = (value: string) => ({ reports: [[reportPath(OWNER, 1), { ...base, [field]: value }]] as [string, DocumentData][] });
+    const letter = ['key', 'lessonId', 'pageId'].includes(field) ? 'x' : 'ą';
 
     it('lets the owner file a value at the cap', async () => {
       await seeded();
-      await assertSucceeds(file(owner(), filing('x'.repeat(REPORT_TEXT_MAX[field]))));
+      await assertSucceeds(file(owner(), filing(letter.repeat(REPORT_TEXT_MAX[field]))));
     });
 
     it('rejects a value over the cap', async () => {
       await seeded();
-      await assertFails(file(owner(), filing('x'.repeat(REPORT_TEXT_MAX[field] + 1))));
+      await assertFails(file(owner(), filing(letter.repeat(REPORT_TEXT_MAX[field] + 1))));
     });
   });
 
-  it('rejects a comment that is a list or a map', async () => {
+  it('rejects a field of the wrong type', async () => {
     await seeded();
     await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: ['x'] }]] }));
     await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: { a: 'x' } }]] }));
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, userAnswer: 5 }]] }));
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, reason: null }]] }));
   });
 
   it('lets the owner file a report without an answer and a verdict', async () => {
