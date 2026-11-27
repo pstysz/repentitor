@@ -2,7 +2,10 @@ import type { ComponentType, JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { MessageKey } from '../i18n/catalogs.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { useSession } from '../session.tsx';
+import { countsOf } from '../training/counts.ts';
+import { hidden } from '../training/session.css.ts';
 import { LibraryIcon, ProfileIcon, ReviewIcon, TrainingIcon } from './icons.tsx';
 import * as styles from './nav.css.ts';
 
@@ -22,20 +25,32 @@ export function Nav(): JSX.Element | null {
   const [location] = useLocation();
   const { active } = useSession();
   const t = useT();
+  const learner = useLearnerData();
+  const timeZone = useTimeZone();
   if (active) return null;
+  const due = learner.status === 'loading' ? 0 : countsOf(learner.data, Date.now(), timeZone).due;
   return (
     <nav className={styles.nav} aria-label={t('nav.label')}>
       <ul className={styles.list}>
-        {tabs.map(({ path, label, icon: Icon }) => (
-          <li key={path} className={styles.item}>
-            <Link href={path} className={styles.tab} aria-current={isActive(path, location) ? 'page' : undefined}>
-              <span className={styles.pill}>
-                <Icon />
-              </span>
-              {t(label)}
-            </Link>
-          </li>
-        ))}
+        {tabs.map(({ path, label, icon: Icon }) => {
+          const current = isActive(path, location);
+          return (
+            <li key={path} className={styles.item}>
+              <Link href={path} className={styles.tab} aria-current={current ? 'page' : undefined}>
+                <span className={styles.pill}>
+                  <Icon />
+                  {path === '/review' && due > 0 && !current && (
+                    <span className={styles.badge}>
+                      <span className={hidden}>{`${t('nav.due')} `}</span>
+                      {due}
+                    </span>
+                  )}
+                </span>
+                {t(label)}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

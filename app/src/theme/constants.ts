@@ -86,5 +86,16 @@ export const lineFade = '32px';
 export const currentRing = '3px';
 export const upcomingRing = '2px';
 export const labelRow = '24px';
+// DESIGN.md#tabs-and-navigation, the tab badge
+export const badgeMinWidth = '24px';
+export const badgeHeight = '20px';
+export const badgePadding = '6px';
+export const badgeTop = '-6px';
+export const badgeLeft = '40px';
+
+// DESIGN.md#charts, the interval histogram
+export const barMaxHeight = 160;
+export const chartGap = '2px';
+export const chartBaseline = '2px';
 export const stationRow = '24px';
 export const markRow = '12px';

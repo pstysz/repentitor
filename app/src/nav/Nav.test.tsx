@@ -1,4 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { EntryState } from '@repentitor/core/srs/state';
+import { DAY } from '@repentitor/core/srs/time';
+import type { LessonDoc } from '@repentitor/core/store/lesson';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from '../App.tsx';
 import { AuthGate } from '../auth/auth.tsx';
@@ -35,6 +38,79 @@ test('the active tab carries aria-current page', () => {
 test('a lesson marks Library active', () => {
   openAt('#/lesson/3');
   expectOnlyActive('Library');
+});
+
+const vocab = (n: number): LessonDoc['items'][number] => ({
+  id: `v${n}`,
+  kind: 'vocab',
+  native: `Native ${n}`,
+  en: `word ${n}`,
+  accept: [`word ${n}`],
+  alt: [],
+  context: `I use word ${n}.`,
+  note: '',
+  tags: [],
+  source: 'tutor',
+});
+
+const dueState = (dueAt: number): EntryState => ({
+  state: 2,
+  scheduleStatus: 'review',
+  stability: 1,
+  stabilityFast: 1,
+  difficulty: 5,
+  scheduledDays: 1,
+  learningStep: 0,
+  reps: 4,
+  lapses: 0,
+  lastReviewAt: dueAt - DAY,
+  dueAt,
+  v: 1,
+  recent: [],
+  hard: null,
+});
+
+const lesson: LessonDoc = {
+  schemaVersion: 1,
+  id: 'L03',
+  kind: 'lesson',
+  number: 3,
+  title: 'Lesson 3',
+  topic: 'Future plans',
+  date: '2026-01-12',
+  dateApprox: false,
+  order: 3,
+  items: [vocab(1), vocab(2), vocab(3)],
+  grammar: [],
+  exercises: [],
+  updatedAt: 1,
+};
+
+function openWithData(hash: string, dueAts: Record<string, number>): void {
+  history.replaceState(null, '', hash);
+  const items = Object.fromEntries(Object.entries(dueAts).map(([id, dueAt]) => [id, dueState(dueAt)]));
+  const data = {
+    lessons: { L03: lesson },
+    progress: { L03: { schemaVersion: 1 as const, updatedAt: null, items, exercises: {} } },
+    words: {},
+    stats: {},
+  };
+  render(<App learner={fakeLearner({ status: 'fresh', data })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+}
+
+test('shows the due count on the Review tab', () => {
+  const past = Date.now() - 1000;
+  openWithData('#/training', { v1: past, v2: past, v3: Date.now() + DAY });
+  expect(screen.getByRole('link', { name: /^due:\s*2\s*Review$/ })).toBeDefined();
+});
+
+test('hides the badge on Review and at zero', () => {
+  const past = Date.now() - 1000;
+  openWithData('#/review', { v1: past, v2: past, v3: past });
+  expect(screen.getByRole('link', { name: 'Review' })).toBeDefined();
+  cleanup();
+  openWithData('#/training', { v1: Date.now() + DAY, v2: Date.now() + DAY, v3: Date.now() + DAY });
+  expect(screen.getByRole('link', { name: 'Review' })).toBeDefined();
 });
 
 let session: ReturnType<typeof useSession> | undefined;

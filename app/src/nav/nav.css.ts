@@ -1,5 +1,16 @@
 import { style } from '@vanilla-extract/css';
-import { focusRing, hairline, railTabHeight, tabPillWidth } from '../theme/constants.ts';
+import {
+  badgeHeight,
+  badgeLeft,
+  badgeMinWidth,
+  badgePadding,
+  badgeTop,
+  controlBorder,
+  focusRing,
+  hairline,
+  railTabHeight,
+  tabPillWidth,
+} from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -59,7 +70,29 @@ export const tab = style({
   },
 });
 
+export const badge = style({
+  position: 'absolute',
+  top: badgeTop,
+  left: badgeLeft,
+  boxSizing: 'border-box',
+  minWidth: badgeMinWidth,
+  height: badgeHeight,
+  paddingInline: badgePadding,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  borderRadius: vars.radius.pill,
+  outline: `${controlBorder} solid ${vars.color.bg}`,
+  background: vars.color.badge,
+  color: vars.color['on-badge'],
+  fontFamily: vars.type.small.fontFamily,
+  fontSize: vars.type.small.fontSize,
+  fontWeight: 900,
+  lineHeight: vars.type.small.lineHeight,
+});
+
 export const pill = style({
+  position: 'relative',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
