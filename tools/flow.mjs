@@ -45,6 +45,15 @@ function slotPath(dir, issue) {
  * @param {number} issue
  * @returns {string}
  */
+function lockPath(dir, issue) {
+  return join(dir, `.${issue}.rerun`);
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {string}
+ */
 function tempPath(dir, issue) {
   return join(dir, `.${issue}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
 }
@@ -89,6 +98,11 @@ export function listSlots(dir) {
  * @returns {boolean}
  */
 export function release(dir, issue) {
+  try {
+    unlinkSync(lockPath(dir, issue));
+  } catch (error) {
+    if (!hasCode(error, 'ENOENT')) throw error;
+  }
   try {
     unlinkSync(slotPath(dir, issue));
     return true;
@@ -136,6 +150,52 @@ export function isRerun(held, branch) {
 /**
  * @param {string} dir
  * @param {number} issue
+ * @returns {Slot}
+ */
+function readSlot(dir, issue) {
+  return JSON.parse(readFileSync(slotPath(dir, issue), 'utf8'));
+}
+
+/**
+ * @param {number} issue
+ * @param {Slot} held
+ * @returns {{ status: 'refused', reason: string }}
+ */
+function refusal(issue, held) {
+  return { status: 'refused', reason: `issue ${issue} is held by ${held.branch}, ${held.ready ? 'ready' : 'starting'}` };
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} branch
+ * @param {string} tmp
+ * @returns {{ status: 'rerun' } | { status: 'refused', reason: string }}
+ */
+function takeOver(dir, issue, branch, tmp) {
+  const held = readSlot(dir, issue);
+  if (!isRerun(held, branch)) return refusal(issue, held);
+  try {
+    linkSync(tmp, lockPath(dir, issue));
+  } catch (error) {
+    if (hasCode(error, 'EEXIST')) return refusal(issue, held);
+    throw error;
+  }
+  try {
+    const current = readSlot(dir, issue);
+    if (!isRerun(current, branch)) return refusal(issue, current);
+    const own = tempPath(dir, issue);
+    writeFileSync(own, JSON.stringify({ ...current, pid: process.pid }));
+    renameSync(own, slotPath(dir, issue));
+    return { status: 'rerun' };
+  } finally {
+    unlinkSync(lockPath(dir, issue));
+  }
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
  * @param {string} branch
  * @param {(issue: number) => boolean} isClosed
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
@@ -150,14 +210,7 @@ export function claim(dir, issue, branch, isClosed) {
     linkSync(tmp, slotPath(dir, issue));
   } catch (error) {
     if (!hasCode(error, 'EEXIST')) throw error;
-    const held = /** @type {Slot} */ (JSON.parse(readFileSync(slotPath(dir, issue), 'utf8')));
-    if (isRerun(held, branch)) {
-      const own = tempPath(dir, issue);
-      writeFileSync(own, JSON.stringify({ ...held, pid: process.pid }));
-      renameSync(own, slotPath(dir, issue));
-      return { status: 'rerun' };
-    }
-    return { status: 'refused', reason: `issue ${issue} is held by ${held.branch}, ${held.ready ? 'ready' : 'starting'}` };
+    return takeOver(dir, issue, branch, tmp);
   } finally {
     unlinkSync(tmp);
   }

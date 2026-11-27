@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,6 +167,15 @@ describe('release', () => {
     expect(release(dir, 12)).toBe(true);
     expect(release(dir, 12)).toBe(false);
   });
+
+  it('release removes a left rerun lock', () => {
+    const dir = freshDir();
+    mkdirSync(dir, { recursive: true });
+    const lock = join(dir, '.9.rerun');
+    writeFileSync(lock, '');
+    release(dir, 9);
+    expect(existsSync(lock)).toBe(false);
+  });
 });
 
 describe('formatStatus', () => {
@@ -199,6 +208,17 @@ describe('parallel claims', () => {
       [9, 'chore/9-a'],
     ]);
     expect(results.sort()).toEqual(['claimed', 'refused']);
+  });
+
+  it('gives one winner among parallel reruns of one branch', async () => {
+    const dir = freshDir();
+    claim(dir, 9, 'chore/9-a', () => false);
+    endStart(dir, 9);
+    const results = await claimInParallel(dir, [
+      [9, 'chore/9-a'],
+      [9, 'chore/9-a'],
+    ]);
+    expect(results.sort()).toEqual(['refused', 'rerun']);
   });
 
   it('caps parallel claims at the slot cap', async () => {
