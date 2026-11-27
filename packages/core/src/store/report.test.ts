@@ -84,6 +84,15 @@ describe('reportSchema', () => {
     expect(tooBig(max + 1)).toHaveLength(1);
   });
 
+  test('counts a character outside the Basic Multilingual Plane as 2 units', () => {
+    const tooBig = (count: number) =>
+      reportSchema
+        .safeParse({ ...created, comment: '😀'.repeat(count) })
+        .error?.issues.filter((issue) => issue.code === 'too_big' && issue.path.join('.') === 'comment') ?? [];
+    expect(tooBig(REPORT_TEXT_MAX.comment / 2)).toHaveLength(0);
+    expect(tooBig(REPORT_TEXT_MAX.comment / 2 + 1)).toHaveLength(1);
+  });
+
   test('every verdict fits its cap', () => {
     for (const verdict of reportSchema.shape.verdict.unwrap().options) {
       expect(verdict.length).toBeLessThanOrEqual(REPORT_TEXT_MAX.verdict);

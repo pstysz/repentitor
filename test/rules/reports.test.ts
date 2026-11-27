@@ -164,6 +164,20 @@ describe('report rules', () => {
     });
   });
 
+  describe('a character outside the Basic Multilingual Plane', () => {
+    const emoji = (count: number) => ({ reports: [[reportPath(OWNER, 1), { ...report, comment: '😀'.repeat(count) }]] as [string, DocumentData][] });
+
+    it('counts as 2 units at the cap', async () => {
+      await seeded();
+      await assertSucceeds(file(owner(), emoji(REPORT_TEXT_MAX.comment / 2)));
+    });
+
+    it('counts as 2 units over the cap', async () => {
+      await seeded();
+      await assertFails(file(owner(), emoji(REPORT_TEXT_MAX.comment / 2 + 1)));
+    });
+  });
+
   it('rejects a field of the wrong type', async () => {
     await seeded();
     await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: ['x'] }]] }));

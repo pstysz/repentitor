@@ -128,7 +128,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 - That `getAfter()` read enforces the batch rule of [ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap).
 - The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
 - Offline batches apply in order, so a queued report over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
-- `reportSchema` and the rules cap the 9 text fields at the [Report text caps](../parameters.md#project-limits) and check that each is a string.
+- `reportSchema` and the rules cap the 9 text fields at the [Report text caps](../parameters.md#project-limits) and check that each is a string. Both count UTF-16 units, so an emoji counts as 2.
 - `snapshot` has no cap in the rules. The reports trigger caps its serialized form before a model call.
 
 ### Report targets

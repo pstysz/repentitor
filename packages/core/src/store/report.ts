@@ -17,16 +17,22 @@ export const REPORT_TEXT_MAX = {
   verdict: 8,
 } as const;
 
+const maxUnits = (max: number) => (ctx: z.core.ParsePayload<string>) => {
+  if (ctx.value.length > max) {
+    ctx.issues.push({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: ctx.value });
+  }
+};
+
 export const reportSchema = z
   .strictObject({
-    key: learner(entryKey.max(REPORT_TEXT_MAX.key)),
-    lessonId: learner(z.string().max(REPORT_TEXT_MAX.lessonId).regex(LESSON_ID).exactOptional()),
-    pageId: learner(z.string().max(REPORT_TEXT_MAX.pageId).regex(PAGE_ID).exactOptional()),
-    kind: learner(z.string().max(REPORT_TEXT_MAX.kind)),
-    targetId: learner(z.string().max(REPORT_TEXT_MAX.targetId)),
-    reason: learner(z.string().max(REPORT_TEXT_MAX.reason)),
-    comment: learner(z.string().max(REPORT_TEXT_MAX.comment)),
-    userAnswer: learner(z.string().max(REPORT_TEXT_MAX.userAnswer).nullable()),
+    key: learner(entryKey.check(maxUnits(REPORT_TEXT_MAX.key))),
+    lessonId: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.lessonId)).regex(LESSON_ID).exactOptional()),
+    pageId: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.pageId)).regex(PAGE_ID).exactOptional()),
+    kind: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.kind))),
+    targetId: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.targetId))),
+    reason: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.reason))),
+    comment: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.comment))),
+    userAnswer: learner(z.string().check(maxUnits(REPORT_TEXT_MAX.userAnswer)).nullable()),
     verdict: learner(z.enum(['empty', 'correct', 'alt', 'typo', 'wrong']).nullable()),
     snapshot: learner(z.record(z.string(), z.unknown()).nullable()),
     createdAt: learner(serverTime),
