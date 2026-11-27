@@ -1,11 +1,11 @@
-import { execFile, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { claim, formatStatus, listSlots, markReady, parseConfig, release, SLOT_CAP, slotsDir, staleLookup } from './flow.mjs';
+import { claim, formatStatus, listSlots, markReady, parseConfig, release, SLOT_CAP, slotsDir, staleLookup, unlock } from './flow.mjs';
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -95,7 +95,7 @@ describe('claim', () => {
     for (const issue of issues) claim(dir, issue, `chore/${issue}-x`, () => false);
     const result = claim(dir, extra, `chore/${extra}-x`, () => false);
     expect(result).toMatchObject({ status: 'refused' });
-    expect(/** @type {{ reason: string }} */ (result).reason).toBe(`${extra} of ${SLOT_CAP} slots are held`);
+    expect(/** @type {{ reason: string }} */ (result).reason).toBe(`${SLOT_CAP} of ${SLOT_CAP} slots are held`);
     expect(listSlots(dir)).toHaveLength(SLOT_CAP);
   });
 
@@ -154,6 +154,27 @@ describe('claim', () => {
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
   });
 
+  it('restarts an abandoned issue', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false);
+    markReady(dir, 12);
+    endStart(dir, 12);
+    expect(claim(dir, 12, 'chore/12-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false, pid: process.pid }]);
+  });
+
+  it('keeps a stale slot changed since the snapshot', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false);
+    const path = join(dir, '1.json');
+    const isStale = () => {
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), claimedAt: 'later' }));
+      return true;
+    };
+    expect(claim(dir, 2, 'chore/2-x', isStale)).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
+  });
+
   it('keeps a slot whose branch has a worktree', () => {
     const dir = freshDir();
     claim(dir, 1, 'chore/1-x', () => false);
@@ -181,7 +202,7 @@ describe('staleLookup', () => {
 });
 
 describe('claim failure', () => {
-  it('releases its own slot when the stale lookup throws', () => {
+  it('holds nothing when the stale lookup throws', () => {
     const dir = freshDir();
     claim(dir, 1, 'chore/1-x', () => false);
     expect(() =>
@@ -190,6 +211,69 @@ describe('claim failure', () => {
       }),
     ).toThrow('gh failed');
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1]);
+    expect(existsSync(join(dir, '.lock'))).toBe(false);
+  });
+});
+
+describe('lock', () => {
+  it('waits for the lock and then claims', () => {
+    const dir = freshDir();
+    mkdirSync(dir, { recursive: true });
+    const lock = join(dir, '.lock');
+    const holder = `
+      const fs = require('node:fs');
+      fs.writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+      setTimeout(() => fs.unlinkSync(process.argv[1]), 300);
+    `;
+    spawn(process.execPath, ['-e', holder, lock], { stdio: 'ignore' });
+    const deadline = Date.now() + 5000;
+    while (!existsSync(lock) && Date.now() < deadline) {}
+    expect(existsSync(lock)).toBe(true);
+    const startedAt = Date.now();
+    expect(claim(dir, 12, 'chore/12-x', () => false)).toEqual({ status: 'claimed' });
+    expect(Date.now() - startedAt).toBeGreaterThan(100);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('refuses with the unlock hint when the lock stays held', { timeout: 8000 }, () => {
+    const dir = freshDir();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid: process.ppid, at: '2026-11-27T10:00:00.000Z' }));
+    expect(() => claim(dir, 12, 'chore/12-x', () => false)).toThrow(
+      `flow lock held by pid ${process.ppid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node tools/flow.mjs unlock`,
+    );
+    expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('unlock removes the lock and accepts a missing one', () => {
+    const dir = freshDir();
+    mkdirSync(dir, { recursive: true });
+    const lock = join(dir, '.lock');
+    writeFileSync(lock, '{}');
+    expect(unlock(dir)).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+    expect(unlock(dir)).toBe(false);
+  });
+});
+
+describe('markReady', () => {
+  it('marks its own slot ready', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false);
+    markReady(dir, 12);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true }]);
+  });
+
+  it('markReady refuses a slot held by another process', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false);
+    endStart(dir, 12);
+    expect(() => markReady(dir, 12)).toThrow('slot of issue 12 is not held by this process');
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
+  });
+
+  it('refuses a missing slot', () => {
+    expect(() => markReady(freshDir(), 12)).toThrow('slot of issue 12 is not held by this process');
   });
 });
 
@@ -219,15 +303,6 @@ describe('release', () => {
     claim(dir, 12, 'chore/12-x', () => false);
     expect(release(dir, 12)).toBe(true);
     expect(release(dir, 12)).toBe(false);
-  });
-
-  it('release removes a left rerun lock', () => {
-    const dir = freshDir();
-    mkdirSync(dir, { recursive: true });
-    const lock = join(dir, '.9.rerun');
-    writeFileSync(lock, '');
-    release(dir, 9);
-    expect(existsSync(lock)).toBe(false);
   });
 });
 
@@ -283,5 +358,175 @@ describe('parallel claims', () => {
     const claimed = results.filter((status) => status === 'claimed').length;
     expect(claimed).toBeLessThanOrEqual(SLOT_CAP);
     expect(listSlots(dir)).toHaveLength(claimed);
+  });
+});
+
+/** @typedef {{ op: string, issue: number, branch: string }} ProbeOp */
+/** @typedef {ProbeOp & { pid: number, result?: { status?: string, reason?: string, released?: boolean }, error?: { code?: string, message: string } }} ProbeResult */
+/** @typedef {{ wt: string[], ops: ProbeOp[], expectClaimed?: number }} ProbeSetup */
+/** @typedef {(dir: string, cleanup: (() => void)[]) => ProbeSetup} ProbeScenario */
+
+const probeChild = `
+const cfg = JSON.parse(process.env.PROBE_CFG);
+const m = await import(cfg.mod);
+const isStale = (slot) => {
+  let dead = false;
+  try { process.kill(slot.pid, 0); } catch (e) { dead = e.code === 'ESRCH'; }
+  return dead && !cfg.wt.includes(slot.branch);
+};
+while (Date.now() < cfg.t0) {}
+const out = { op: cfg.op, issue: cfg.issue, branch: cfg.branch, pid: process.pid };
+try {
+  if (cfg.op === 'release') out.result = { released: m.release(cfg.dir, cfg.issue) };
+  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale);
+} catch (e) {
+  out.error = { code: e && e.code, message: String(e && e.message) };
+}
+console.log(JSON.stringify(out));
+setTimeout(() => {}, 500);
+`;
+
+/** @param {number} issue */
+const branchOf = (issue) => `chore/${issue}-x`;
+
+/**
+ * @param {number} issue
+ * @returns {ProbeOp}
+ */
+const claimOp = (issue) => ({ op: 'claim', issue, branch: branchOf(issue) });
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {number} pid
+ * @param {boolean} [ready]
+ */
+function probeSlot(dir, issue, pid, ready = false) {
+  writeFileSync(join(dir, `${issue}.json`), JSON.stringify({ issue, branch: branchOf(issue), claimedAt: new Date().toISOString(), ready, pid }));
+}
+
+function deadPid() {
+  return spawnSync(process.execPath, ['-e', '']).pid;
+}
+
+/** @param {(() => void)[]} cleanup */
+function livePid(cleanup) {
+  const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  cleanup.push(() => helper.kill('SIGKILL'));
+  return /** @type {number} */ (helper.pid);
+}
+
+/** @type {[string, ProbeScenario][]} */
+const probeScenarios = [
+  ['six fresh claims', () => ({ wt: [], ops: [1, 2, 3, 4, 5, 6].map(claimOp), expectClaimed: Math.min(SLOT_CAP, 6) })],
+  [
+    'four live, two claim',
+    (dir, cleanup) => {
+      for (const issue of [101, 102, 103, 104]) probeSlot(dir, issue, livePid(cleanup));
+      return { wt: [], ops: [201, 202].map(claimOp), expectClaimed: Math.min(Math.max(SLOT_CAP - 4, 0), 2) };
+    },
+  ],
+  [
+    'two reruns same',
+    (dir) => {
+      probeSlot(dir, 31, deadPid());
+      return { wt: [branchOf(31)], ops: [claimOp(31), claimOp(31)] };
+    },
+  ],
+  [
+    'rerun vs reaper',
+    (dir) => {
+      probeSlot(dir, 41, deadPid());
+      return { wt: [], ops: [claimOp(41), claimOp(42)] };
+    },
+  ],
+  [
+    'mixed',
+    (dir, cleanup) => {
+      for (const issue of [51, 52, 53]) probeSlot(dir, issue, deadPid());
+      probeSlot(dir, 54, livePid(cleanup));
+      return {
+        wt: [],
+        ops: [claimOp(51), claimOp(52), claimOp(61), claimOp(62), { op: 'release', issue: 53, branch: branchOf(53) }],
+      };
+    },
+  ],
+  [
+    'abandoned ready',
+    (dir) => {
+      probeSlot(dir, 71, deadPid(), true);
+      return { wt: [], ops: [claimOp(71)] };
+    },
+  ],
+];
+
+/**
+ * @param {Record<string, unknown>} cfg
+ * @returns {Promise<ProbeResult>}
+ */
+async function probeRun(cfg) {
+  const { stdout } = await run(process.execPath, ['--input-type=module', '-e', probeChild], {
+    env: { ...process.env, PROBE_CFG: JSON.stringify(cfg) },
+  });
+  return JSON.parse(/** @type {string} */ (stdout.trim().split('\n').pop()));
+}
+
+/**
+ * @param {string} name
+ * @param {string} dir
+ * @param {ProbeResult[]} results
+ * @param {number} [expectClaimed]
+ * @returns {string[]}
+ */
+function probeBreaks(name, dir, results, expectClaimed) {
+  const files = readdirSync(dir).filter((file) => /^\d+\.json$/.test(file));
+  const slots = listSlots(dir);
+  const breaks = [];
+  if (files.length > SLOT_CAP) breaks.push(`I1 ${files.length} slot files over the cap`);
+  const won = results.filter((result) => result.result?.status === 'claimed' || result.result?.status === 'rerun');
+  for (const issue of new Set(won.map((result) => result.issue))) {
+    const count = won.filter((result) => result.issue === issue).length;
+    if (count > 1) breaks.push(`I2 issue ${issue} won by ${count} children`);
+  }
+  const released = new Set(results.filter((result) => result.op === 'release').map((result) => result.issue));
+  for (const result of won.filter((candidate) => !released.has(candidate.issue))) {
+    const slot = slots.find((candidate) => candidate.issue === result.issue);
+    if (slot?.pid !== result.pid) breaks.push(`I3 issue ${result.issue} won by pid ${result.pid}, slot pid ${slot?.pid}`);
+  }
+  for (const result of results.filter((candidate) => candidate.error)) {
+    breaks.push(`I4 ${result.op} ${result.issue}: ${result.error?.message}`);
+  }
+  const claimed = results.filter((result) => result.result?.status === 'claimed').length;
+  if (expectClaimed !== undefined && claimed !== expectClaimed) breaks.push(`I5 claimed ${claimed}, expected ${expectClaimed}`);
+  const first = results[0];
+  if (name === 'abandoned ready' && (first?.result?.status === 'refused' || first?.error)) breaks.push('I6 abandoned issue refused');
+  return breaks;
+}
+
+/**
+ * @param {string} name
+ * @param {ProbeScenario} setup
+ * @returns {Promise<string[]>}
+ */
+async function probeOnce(name, setup) {
+  const dir = freshDir();
+  mkdirSync(dir, { recursive: true });
+  /** @type {(() => void)[]} */
+  const cleanup = [];
+  try {
+    const { wt, ops, expectClaimed } = setup(dir, cleanup);
+    const t0 = Date.now() + 1000;
+    const mod = pathToFileURL(flowPath).href;
+    const results = await Promise.all(ops.map((op) => probeRun({ ...op, dir, mod, t0, wt })));
+    return probeBreaks(name, dir, results, expectClaimed);
+  } finally {
+    for (const done of cleanup) done();
+  }
+}
+
+describe('parallel invariants', () => {
+  it.each(probeScenarios)('%s holds I1 to I6 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+    const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
+    expect(runs.flat()).toEqual([]);
   });
 });

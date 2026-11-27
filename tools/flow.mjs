@@ -42,20 +42,11 @@ function slotPath(dir, issue) {
 
 /**
  * @param {string} dir
- * @param {number} issue
+ * @param {string} name
  * @returns {string}
  */
-function lockPath(dir, issue) {
-  return join(dir, `.${issue}.rerun`);
-}
-
-/**
- * @param {string} dir
- * @param {number} issue
- * @returns {string}
- */
-function tempPath(dir, issue) {
-  return join(dir, `.${issue}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
+function tempPath(dir, name) {
+  return join(dir, `.${name}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
 }
 
 /**
@@ -93,18 +84,12 @@ export function listSlots(dir) {
 }
 
 /**
- * @param {string} dir
- * @param {number} issue
+ * @param {string} path
  * @returns {boolean}
  */
-export function release(dir, issue) {
+function remove(path) {
   try {
-    unlinkSync(lockPath(dir, issue));
-  } catch (error) {
-    if (!hasCode(error, 'ENOENT')) throw error;
-  }
-  try {
-    unlinkSync(slotPath(dir, issue));
+    unlinkSync(path);
     return true;
   } catch (error) {
     if (hasCode(error, 'ENOENT')) return false;
@@ -114,13 +99,126 @@ export function release(dir, issue) {
 
 /**
  * @param {string} dir
+ * @returns {string}
+ */
+function lockPath(dir) {
+  return join(dir, '.lock');
+}
+
+/**
+ * @param {string} dir
+ * @returns {boolean}
+ */
+function tryLock(dir) {
+  const tmp = tempPath(dir, 'lock');
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+  try {
+    linkSync(tmp, lockPath(dir));
+    return true;
+  } catch (error) {
+    if (hasCode(error, 'EEXIST')) return false;
+    throw error;
+  } finally {
+    unlinkSync(tmp);
+  }
+}
+
+/**
+ * @param {string} dir
+ * @returns {{ pid: number, at: string } | undefined}
+ */
+function lockHolder(dir) {
+  try {
+    return JSON.parse(readFileSync(lockPath(dir), 'utf8'));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined;
+    throw error;
+  }
+}
+
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+/**
+ * @param {string} dir
+ */
+function acquire(dir) {
+  const deadline = Date.now() + 5000;
+  while (!tryLock(dir)) {
+    const holder = Date.now() >= deadline ? lockHolder(dir) : undefined;
+    if (holder) {
+      throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node tools/flow.mjs unlock`);
+    }
+    Atomics.wait(pause, 0, 0, 20);
+  }
+}
+
+/**
+ * @template T
+ * @param {string} dir
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function withLock(dir, fn) {
+  mkdirSync(dir, { recursive: true });
+  acquire(dir);
+  try {
+    return fn();
+  } finally {
+    unlinkSync(lockPath(dir));
+  }
+}
+
+/**
+ * @param {string} dir
+ * @returns {boolean}
+ */
+export function unlock(dir) {
+  return remove(lockPath(dir));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {Slot | undefined}
+ */
+function findSlot(dir, issue) {
+  try {
+    return JSON.parse(readFileSync(slotPath(dir, issue), 'utf8'));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * @param {string} dir
+ * @param {Slot} slot
+ */
+function writeSlot(dir, slot) {
+  const tmp = tempPath(dir, String(slot.issue));
+  writeFileSync(tmp, JSON.stringify(slot));
+  renameSync(tmp, slotPath(dir, slot.issue));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {boolean}
+ */
+export function release(dir, issue) {
+  return withLock(dir, () => remove(slotPath(dir, issue)));
+}
+
+/**
+ * @param {string} dir
  * @param {number} issue
  */
 export function markReady(dir, issue) {
-  const slot = /** @type {Slot} */ (JSON.parse(readFileSync(slotPath(dir, issue), 'utf8')));
-  const tmp = tempPath(dir, issue);
-  writeFileSync(tmp, JSON.stringify({ ...slot, ready: true }));
-  renameSync(tmp, slotPath(dir, issue));
+  withLock(dir, () => {
+    const slot = findSlot(dir, issue);
+    if (slot?.pid !== process.pid) throw new Error(`slot of issue ${issue} is not held by this process`);
+    writeSlot(dir, { ...slot, ready: true });
+  });
 }
 
 /**
@@ -148,15 +246,6 @@ export function isRerun(held, branch) {
 }
 
 /**
- * @param {string} dir
- * @param {number} issue
- * @returns {Slot}
- */
-function readSlot(dir, issue) {
-  return JSON.parse(readFileSync(slotPath(dir, issue), 'utf8'));
-}
-
-/**
  * @param {number} issue
  * @param {Slot} held
  * @returns {{ status: 'refused', reason: string }}
@@ -167,29 +256,12 @@ function refusal(issue, held) {
 
 /**
  * @param {string} dir
- * @param {number} issue
- * @param {string} branch
- * @param {string} tmp
- * @returns {{ status: 'rerun' } | { status: 'refused', reason: string }}
+ * @param {Slot[]} stale
  */
-function takeOver(dir, issue, branch, tmp) {
-  const held = readSlot(dir, issue);
-  if (!isRerun(held, branch)) return refusal(issue, held);
-  try {
-    linkSync(tmp, lockPath(dir, issue));
-  } catch (error) {
-    if (hasCode(error, 'EEXIST')) return refusal(issue, held);
-    throw error;
-  }
-  try {
-    const current = readSlot(dir, issue);
-    if (!isRerun(current, branch)) return refusal(issue, current);
-    const own = tempPath(dir, issue);
-    writeFileSync(own, JSON.stringify({ ...current, pid: process.pid }));
-    renameSync(own, slotPath(dir, issue));
-    return { status: 'rerun' };
-  } finally {
-    unlinkSync(lockPath(dir, issue));
+function reap(dir, stale) {
+  for (const old of stale) {
+    const current = findSlot(dir, old.issue);
+    if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) remove(slotPath(dir, old.issue));
   }
 }
 
@@ -201,33 +273,20 @@ function takeOver(dir, issue, branch, tmp) {
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
 export function claim(dir, issue, branch, isStale) {
-  mkdirSync(dir, { recursive: true });
-  const tmp = tempPath(dir, issue);
-  /** @type {Slot} */
-  const slot = { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid };
-  writeFileSync(tmp, JSON.stringify(slot));
-  try {
-    linkSync(tmp, slotPath(dir, issue));
-  } catch (error) {
-    if (!hasCode(error, 'EEXIST')) throw error;
-    return takeOver(dir, issue, branch, tmp);
-  } finally {
-    unlinkSync(tmp);
-  }
-  try {
-    for (const other of listSlots(dir)) {
-      if (other.issue !== issue && isStale(other)) release(dir, other.issue);
+  const stale = listSlots(dir).filter((slot) => isStale(slot));
+  return withLock(dir, () => {
+    reap(dir, stale);
+    const slots = listSlots(dir);
+    const held = slots.find((slot) => slot.issue === issue);
+    if (held) {
+      if (!isRerun(held, branch)) return refusal(issue, held);
+      writeSlot(dir, { ...held, pid: process.pid });
+      return { status: 'rerun' };
     }
-  } catch (error) {
-    release(dir, issue);
-    throw error;
-  }
-  const held = listSlots(dir).length;
-  if (held > SLOT_CAP) {
-    release(dir, issue);
-    return { status: 'refused', reason: `${held} of ${SLOT_CAP} slots are held` };
-  }
-  return { status: 'claimed' };
+    if (slots.length >= SLOT_CAP) return { status: 'refused', reason: `${slots.length} of ${SLOT_CAP} slots are held` };
+    writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid });
+    return { status: 'claimed' };
+  });
 }
 
 /**
@@ -262,7 +321,7 @@ export function staleLookup(read) {
  */
 function main(argv) {
   const [command, issueArg, branch] = argv;
-  const usage = 'usage: node tools/flow.mjs claim <issue> <branch> | release <issue> | status';
+  const usage = 'usage: node tools/flow.mjs claim <issue> <branch> | release <issue> | status | unlock';
   const gitCommonDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -270,6 +329,10 @@ function main(argv) {
   const dir = slotsDir(gitCommonDir);
   if (command === 'status') {
     console.log(formatStatus(listSlots(dir)));
+    return;
+  }
+  if (command === 'unlock') {
+    console.log(unlock(dir) ? 'unlocked' : 'not locked');
     return;
   }
   const issue = Number(issueArg);

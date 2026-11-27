@@ -299,6 +299,7 @@ describe('start', () => {
     endStart(dir, 12);
     env.failNpm = false;
     env.exists = true;
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     env.board = 'In Progress';
     expect(start(['chore/12-x'], io)).toBe(path);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
