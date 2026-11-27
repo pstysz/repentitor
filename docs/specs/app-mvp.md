@@ -224,8 +224,8 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
   It also covers a failed or slow clear in sign-out.
 - The cleanup never runs while a learner is signed in.
-- In non-production builds the app reads the Performance Monitoring opt-in before the first auth state.
-  After a sign-out the app did not start, the old opt-in holds for that one page load.
+- In non-production builds the app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
+  The cleanup then turns Performance Monitoring off again.
 - Persistent storage: at every app start of a signed-in learner the app calls `navigator.storage.persist()` if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
   The reasons are the 7-day storage deletion and push. Its dismissal is kept in local storage.

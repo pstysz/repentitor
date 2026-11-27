@@ -74,6 +74,7 @@ function startApp(): JSX.Element {
       try {
         removeAppKeys(localStorage);
       } catch {}
+      perf?.set(false).catch(() => undefined);
       await clearIndexedDbPersistence(getFirestore(app));
     };
     return withErrorReporting(
