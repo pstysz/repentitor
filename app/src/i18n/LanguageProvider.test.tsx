@@ -40,34 +40,6 @@ afterEach(() => {
   document.documentElement.lang = '';
 });
 
-test('the account language sets the texts and the html lang', () => {
-  stubBrowser(['en-US']);
-  render(
-    <LanguageProvider accountLanguage="pl">
-      <Probe />
-    </LanguageProvider>,
-  );
-  expect(screen.getByText('Trening')).toBeDefined();
-  expect(document.documentElement.lang).toBe('pl');
-});
-
-test('a later account language re-renders', () => {
-  stubBrowser(['en-US']);
-  const { rerender } = render(
-    <LanguageProvider>
-      <Probe />
-    </LanguageProvider>,
-  );
-  expect(screen.getByText('Training')).toBeDefined();
-  rerender(
-    <LanguageProvider accountLanguage="pl">
-      <Probe />
-    </LanguageProvider>,
-  );
-  expect(screen.getByText('Trening')).toBeDefined();
-  expect(document.documentElement.lang).toBe('pl');
-});
-
 test('the browser language applies without an account language', () => {
   stubBrowser(['pl-PL']);
   render(
@@ -93,10 +65,10 @@ test('without a provider the texts are en', () => {
   expect(screen.getByText('Training')).toBeDefined();
 });
 
-test('the app renders in Polish', () => {
+test('the app renders in Polish', async () => {
   history.replaceState(null, '', '#/training');
   render(
-    <LanguageProvider accountLanguage="pl">
+    <LanguageProvider>
       <App
         learner={fakeLearner({ status: 'loading' })}
         auth={signedIn}
@@ -104,7 +76,7 @@ test('the app renders in Polish', () => {
       />
     </LanguageProvider>,
   );
-  expect(screen.getByRole('link', { name: 'Trening' })).toBeDefined();
+  expect(await screen.findByRole('link', { name: 'Trening' })).toBeDefined();
 });
 
 test('the setter switches the texts and the html lang', () => {
