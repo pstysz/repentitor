@@ -37,11 +37,6 @@ export const countPromptTokens = async (api: MessagesApi, call: ModelCall): Prom
   return result.input_tokens;
 };
 
-export const send = async (api: MessagesApi, call: ModelCall): Promise<{ message: Anthropic.Message; usage: TokenUsage }> => {
-  const message = await api.stream(buildParams(call)).finalMessage();
-  return { message, usage: readUsage(message.usage) };
-};
-
 export type CallOutcome = { ok: true; message: Anthropic.Message; usage: TokenUsage } | { ok: false; error: unknown; usage: TokenUsage | null };
 
 export const streamCall = async (api: MessagesApi, call: ModelCall, signal: AbortSignal): Promise<CallOutcome> => {

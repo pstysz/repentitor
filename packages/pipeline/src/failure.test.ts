@@ -2,7 +2,7 @@ import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
-import type { send } from './client.ts';
+import type { CallOutcome } from './client.ts';
 import { apiFailure, type CallResult, checkResponse, classifyResponse, countChecks } from './failure.ts';
 
 const text = (value: unknown) => ({ type: 'text', text: JSON.stringify(value) });
@@ -206,7 +206,7 @@ describe('apiFailure', () => {
 });
 
 describe('CallResult', () => {
-  test('the send result assigns to CallResult', () => {
-    expectTypeOf<Awaited<ReturnType<typeof send>>>().toExtend<CallResult>();
+  test('the ok outcome of streamCall assigns to CallResult', () => {
+    expectTypeOf<Extract<CallOutcome, { ok: true }>>().toExtend<CallResult>();
   });
 });

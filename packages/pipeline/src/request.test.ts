@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
 import { describe, expect, test, vi } from 'vitest';
-import { buildParams, countPromptTokens, type MessagesApi, send } from './client.ts';
+import { buildParams, countPromptTokens, type MessagesApi, streamCall } from './client.ts';
 import type { PipelineSettings } from './models.ts';
 import {
   applyCodeFields,
@@ -186,7 +186,7 @@ describe('lessonCall', () => {
     const stream = vi.fn();
     const countTokens = vi.fn();
     const api = { stream, countTokens } as unknown as MessagesApi;
-    expect(() => send(api, lessonCall(settings, input, 'claude-opus-test'))).toThrow('not in the allowlist');
+    expect(() => streamCall(api, lessonCall(settings, input, 'claude-opus-test'), new AbortController().signal)).toThrow('not in the allowlist');
     expect(() => countPromptTokens(api, lessonCall(settings, input, 'claude-opus-test'))).toThrow('not in the allowlist');
     expect(stream).not.toHaveBeenCalled();
     expect(countTokens).not.toHaveBeenCalled();
