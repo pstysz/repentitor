@@ -323,8 +323,11 @@ The training session needs one lesson in production. The PR adds the production 
 2. The operator runs the training session of the inventory, waits until the unsynced answers count is 0 and signs out.
    A write still queued in the browser could recreate a removed document.
 3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
-   It also deletes the review log day of the session, and `days.{DD}` and its `activeDays` entry in `stats/{YYYY-MM}`.
-4. `--check` reports that none of these documents and fields remain.
+   It also deletes every review log day, and the `days` and `activeDays` fields of every stats month.
+   Production holds no other progress before cutover, per the [Review site](delivery.md#review-site).
+4. `--check --project <id> --uid <uid>` reports each document and field that remains, or that none remain.
+
+Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a `--check` never passes on the emulator.
 
 - `--check` is the gate. The verify step of [Cutover](../migration.md#cutover) is a second net for a leftover entry, review log record or day, because it compares their counts.
 - A cleanup issue in the stage milestone removes the three production flags after the clean `--check`.
