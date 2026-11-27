@@ -248,6 +248,28 @@ describe('telemetry', () => {
     expect(data().stats).toEqual({});
   });
 
+  it('sends a hint flushed before the first answer with that answer', async () => {
+    const { trainer, writes } = await setup();
+    trainer.hint(vocab);
+    trainer.hide();
+    expect(statsWrites(writes)).toEqual([]);
+    trainer.answer(vocab, 'correct', true, 900);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBe(1);
+  });
+
+  it('files the session under the day of the last answer after midnight', async () => {
+    const { trainer, writes, setNow } = await setup();
+    setNow(berlin('2026-03-10T23:58:00+01:00'));
+    trainer.answer(vocab, 'correct', false, 900);
+    setNow(berlin('2026-03-11T00:02:00+01:00'));
+    trainer.end('quick');
+    const flushes = statsWrites(writes);
+    expect(flushes).toHaveLength(1);
+    expect(incrementOf(flushes[0], 'days.10.telemetry.sessions.quick')).toBe(1);
+    expect(flushes.some((op) => op.fields.some((field) => field.path.join('.').startsWith('days.11.')))).toBe(false);
+  });
+
   it('keeps a hint on a day that already exists', async () => {
     const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } });
     trainer.hint(vocab);

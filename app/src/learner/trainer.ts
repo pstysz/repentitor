@@ -43,6 +43,7 @@ export function createTrainer(deps: Deps): Trainer {
   const buffer = new Map<string, { counters: DayCounters; telemetry: Telemetry }>();
   let calls = 0;
   let unsummarised = false;
+  let lastAnswerDay: string | null = null;
 
   const send = (ops: readonly WriteOp[], tracked = false): void => {
     if (ops.length === 0) return;
@@ -64,6 +65,7 @@ export function createTrainer(deps: Deps): Trainer {
 
   const buffered = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
     addToDay(day, counters, telemetry);
+    lastAnswerDay = day;
     unsummarised = true;
     if (++calls % FLUSH_EVERY === 0) send(flush());
   };
@@ -77,6 +79,7 @@ export function createTrainer(deps: Deps): Trainer {
     return days.flatMap(([day, { counters, telemetry: pending }]) => {
       const exists = data.stats[day.slice(0, 7)]?.days?.[day.slice(8)] !== undefined;
       const telemetry = hasCounts(counters) || exists ? pending : null;
+      if (telemetry === null && Object.keys(pending).length > 0) buffer.set(day, { counters: emptyCounters(), telemetry: pending });
       const written = flushOps({ uid, day, counters, buckets, telemetry, known });
       if (written.length > 0) known.months.add(day.slice(0, 7));
       deps.update((current) => withDay(current, day, counters, buckets, telemetry));
@@ -118,7 +121,7 @@ export function createTrainer(deps: Deps): Trainer {
       addToDay(dayKey(deps.now(), timeZone), emptyCounters(), HINT_TELEMETRY);
     },
     end(mode) {
-      if (mode !== null) addToDay(dayKey(deps.now(), timeZone), emptyCounters(), sessionTelemetry(mode));
+      if (mode !== null) addToDay(lastAnswerDay ?? dayKey(deps.now(), timeZone), emptyCounters(), sessionTelemetry(mode));
       send([...flush(), summarise()]);
     },
     hide() {

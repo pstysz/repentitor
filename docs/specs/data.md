@@ -194,7 +194,7 @@ Maps that no query filters are exempt from indexing.
 ### Day counters and summary
 
 - The app flushes day counters every 20 answers, at session end and when the page is hidden.
-- Each flush also sets `days.{DD}.buckets`, the interval histogram. It is a snapshot, so the last write wins.
+- A flush that carries day counters also sets `days.{DD}.buckets`, the interval histogram. It is a snapshot, so the last write wins.
 - A crash can lose up to 19 answers of counters, never review state.
 - The app writes `stats/summary` at session end and on hide.
 - Each start recomputes it from the stats months and writes it once after the start read.
