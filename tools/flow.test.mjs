@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { claim, formatStatus, listSlots, markReady, parseConfig, release, SLOT_CAP, slotsDir } from './flow.mjs';
+import { claim, formatStatus, listSlots, markReady, parseConfig, release, SLOT_CAP, slotsDir, staleLookup } from './flow.mjs';
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -25,6 +25,19 @@ function endStart(dir, issue) {
   const path = join(dir, `${issue}.json`);
   const { pid } = spawnSync(process.execPath, ['-e', '']);
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pid }));
+}
+
+/**
+ * @param {string} worktrees
+ * @returns {(command: string[]) => string}
+ */
+function fakeRead(worktrees) {
+  return (command) => {
+    const key = command.join(' ');
+    if (key === 'git worktree list --porcelain') return worktrees;
+    if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
+    throw new Error(`unexpected read: ${key}`);
+  };
 }
 
 /**
@@ -122,13 +135,53 @@ describe('claim', () => {
   it('reaps closed issues', () => {
     const dir = freshDir();
     for (const issue of issues) claim(dir, issue, `chore/${issue}-x`, () => false);
-    expect(claim(dir, extra, `chore/${extra}-x`, (issue) => issue === 3)).toEqual({ status: 'claimed' });
+    expect(claim(dir, extra, `chore/${extra}-x`, (slot) => slot.issue === 3)).toEqual({ status: 'claimed' });
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([...issues.filter((issue) => issue !== 3), extra]);
+  });
+
+  it('reaps a slot without a worktree whose start is gone', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false);
+    endStart(dir, 1);
+    expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2]);
+  });
+
+  it('keeps a slot without a worktree whose start runs', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false);
+    expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
+  });
+
+  it('keeps a slot whose branch has a worktree', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false);
+    endStart(dir, 1);
+    const worktrees = 'worktree /repo/.claude/worktrees/chore+1-x\nHEAD abc\nbranch refs/heads/chore/1-x';
+    expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead(worktrees)))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
+  });
+});
+
+describe('staleLookup', () => {
+  it('reads the worktree list once for two slots', () => {
+    /** @type {string[]} */
+    const reads = [];
+    const isStale = staleLookup((command) => {
+      reads.push(command.join(' '));
+      return fakeRead('')(command);
+    });
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    const slot = { claimedAt: '', ready: false, pid };
+    expect(isStale({ ...slot, issue: 1, branch: 'chore/1-x' })).toBe(true);
+    expect(isStale({ ...slot, issue: 2, branch: 'chore/2-x' })).toBe(true);
+    expect(reads).toEqual(['git worktree list --porcelain']);
   });
 });
 
 describe('claim failure', () => {
-  it('releases its own slot when the closed lookup throws', () => {
+  it('releases its own slot when the stale lookup throws', () => {
     const dir = freshDir();
     claim(dir, 1, 'chore/1-x', () => false);
     expect(() =>

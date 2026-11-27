@@ -197,10 +197,10 @@ function takeOver(dir, issue, branch, tmp) {
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
- * @param {(issue: number) => boolean} isClosed
+ * @param {(slot: Slot) => boolean} isStale
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
-export function claim(dir, issue, branch, isClosed) {
+export function claim(dir, issue, branch, isStale) {
   mkdirSync(dir, { recursive: true });
   const tmp = tempPath(dir, issue);
   /** @type {Slot} */
@@ -216,7 +216,7 @@ export function claim(dir, issue, branch, isClosed) {
   }
   try {
     for (const other of listSlots(dir)) {
-      if (other.issue !== issue && isClosed(other.issue)) release(dir, other.issue);
+      if (other.issue !== issue && isStale(other)) release(dir, other.issue);
     }
   } catch (error) {
     release(dir, issue);
@@ -243,10 +243,18 @@ export function formatStatus(slots) {
 
 /**
  * @param {(command: string[]) => string} read
- * @returns {(issue: number) => boolean}
+ * @returns {(slot: Slot) => boolean}
  */
-export function closedLookup(read) {
-  return (issue) => read(['gh', 'issue', 'view', String(issue), '--json', 'state', '--jq', '.state']) !== 'OPEN';
+export function staleLookup(read) {
+  /** @type {string[] | undefined} */
+  let worktrees;
+  return (slot) => {
+    if (!isRunning(slot.pid)) {
+      worktrees ??= read(['git', 'worktree', 'list', '--porcelain']).split('\n');
+      if (!worktrees.includes(`branch refs/heads/${slot.branch}`)) return true;
+    }
+    return read(['gh', 'issue', 'view', String(slot.issue), '--json', 'state', '--jq', '.state']) !== 'OPEN';
+  };
 }
 
 /**
@@ -271,7 +279,7 @@ function main(argv) {
       const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
       return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
     };
-    const result = claim(dir, issue, branch, closedLookup(read));
+    const result = claim(dir, issue, branch, staleLookup(read));
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
   } else if (command === 'release') {

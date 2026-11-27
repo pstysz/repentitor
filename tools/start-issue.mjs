@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { claim, closedLookup, isRerun, listSlots, markReady, release, slotsDir } from './flow.mjs';
+import { claim, isRerun, listSlots, markReady, release, slotsDir, staleLookup } from './flow.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
@@ -222,7 +222,7 @@ function claimSlot(io, dryRun, dir, issue, branch, url) {
     console.error(`would claim ${issue} ${branch}`);
     return listSlots(dir).some((slot) => slot.issue === issue && isRerun(slot, branch));
   }
-  const result = claim(dir, issue, branch, closedLookup(io.read));
+  const result = claim(dir, issue, branch, staleLookup(io.read));
   if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
   return result.status === 'rerun';
 }
