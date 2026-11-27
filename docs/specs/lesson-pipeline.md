@@ -52,7 +52,7 @@ One run handles one source of one learner.
 3. Compare the hashes with the stored ones. Only new or changed sections continue. An empty section is skipped and counted.
 4. A source is a first import when it has no stored sections, or when its first import mark is set and no section holds a hash. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
    The other sections are stored as not imported, by id. A later run skips a not imported section, even when its text changes.
-   A first import sets the mark. A later run drops it. A first import whose sends all failed stays a first import, so its retry uses the first import pool.
+   A first import sets the mark. A run that is not a first import drops it. A first import whose sends all failed stays a first import, so its retry uses the first import pool.
 5. Build one request per section, as in [Requests](#requests).
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
 7. Check each response, as in [Response check](#response-check).
