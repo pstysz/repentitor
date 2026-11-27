@@ -210,7 +210,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - The interval of an entry is its due date minus its last review, rounded to whole days.
 - Rounding absorbs the legacy due dates, which sit one hour early. A mapped box 3 entry then counts as mastered.
 - The interval histogram has 7 buckets with the edges 1, 3, 7, 16, 35 and 90 days.
-- Each day flush stores the histogram as `buckets` in its day, as legacy stored `boxes`.
+- Each flush that carries day counters stores the histogram as `buckets` in its day, as legacy stored `boxes`.
 - "Mastered" counts entries with an interval of at least 7 days.
 - Tests cover both legacy daily-stats bugs of issue #9.
 

@@ -3,6 +3,7 @@ import type { SessionCard } from '@repentitor/core/session/card';
 import { RANDOM_LIMIT, REVIEW_LIMIT, randomSet, reviewSet } from '@repentitor/core/session/sets';
 import { DAY } from '@repentitor/core/srs/time';
 import { dayKey } from '@repentitor/core/stats/flush';
+import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import { type JSX, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
@@ -21,6 +22,8 @@ import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import * as styles from './review.css.ts';
 import { TrainingEmpty } from './TrainingEmpty.tsx';
+
+type Started = { cards: SessionCard[]; mode: Extract<SessionMode, 'review' | 'random'> };
 
 const RANGES: readonly MessageKey[] = [
   'review.range.0',
@@ -74,7 +77,7 @@ function Histogram({ buckets, mastered, total }: { buckets: readonly number[]; m
   );
 }
 
-function Content({ data, onStart }: { data: LearnerData; onStart: (cards: SessionCard[]) => void }): JSX.Element {
+function Content({ data, onStart }: { data: LearnerData; onStart: (started: Started) => void }): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const trainer = useTraining();
@@ -110,7 +113,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
               type="button"
               className={primary}
               disabled={trainer === null || buildReview(now).length === 0}
-              onClick={() => onStart(buildReview(Date.now()))}
+              onClick={() => onStart({ cards: buildReview(Date.now()), mode: 'review' })}
             >
               {t('review.start')}
             </button>
@@ -119,7 +122,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
             type="button"
             className={secondary}
             disabled={trainer === null || buildRandom().length === 0}
-            onClick={() => onStart(buildRandom())}
+            onClick={() => onStart({ cards: buildRandom(), mode: 'random' })}
           >
             {t('review.random', { count: RANDOM_LIMIT })}
           </button>
@@ -133,10 +136,10 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
 export function Review(): JSX.Element {
   const t = useT();
   const learner = useLearnerData();
-  const [cards, setCards] = useState<SessionCard[] | null>(null);
+  const [started, setStarted] = useState<Started | null>(null);
   const data = learner.status === 'loading' ? undefined : learner.data;
   const empty = data !== undefined && Object.keys(data.lessons).length === 0;
-  if (cards !== null) return <TrainingSession cards={cards} onExit={() => setCards(null)} />;
+  if (started !== null) return <TrainingSession cards={started.cards} mode={started.mode} onExit={() => setStarted(null)} />;
   return (
     <ViewFrame title={t('view.review.title')}>
       {data === undefined || (learner.status === 'cached' && empty) ? (
@@ -144,7 +147,7 @@ export function Review(): JSX.Element {
       ) : empty ? (
         <TrainingEmpty />
       ) : (
-        <Content data={data} onStart={setCards} />
+        <Content data={data} onStart={setStarted} />
       )}
       <SyncNote />
     </ViewFrame>

@@ -129,6 +129,31 @@ describe('storedDaySchema', () => {
     expect(storedDaySchema.parse({})).toEqual({});
   });
 
+  test('accepts a day with telemetry', () => {
+    const day: StoredDay = {
+      ...fullDay,
+      telemetry: {
+        sessions: { quick: 1, redo: 2 },
+        answers: { translate: { skip: 1 } },
+        hints: { l1: 3, l2: 1 },
+        ask: 1,
+        reports: 1,
+      },
+    };
+    expect(storedDaySchema.parse(day)).toEqual(day);
+  });
+
+  test.each([
+    ['an unknown session mode', { sessions: { practise: 1 } }],
+    ['an unknown outcome', { answers: { vocab: { maybe: 1 } } }],
+    ['an unknown card type', { answers: { quiz: { correct: 1 } } }],
+    ['an unknown hint level', { hints: { l3: 1 } }],
+    ['a negative ask', { ask: -1 }],
+    ['an extra field', { extra: 1 }],
+  ])('rejects telemetry with %s', (_name, telemetry) => {
+    expect(storedDaySchema.safeParse({ ...fullDay, telemetry }).success).toBe(false);
+  });
+
   test('accepts a stored day with skip', () => {
     const day = { ...fullDay, skip: 2 };
     expect(storedDaySchema.parse(day)).toEqual(day);

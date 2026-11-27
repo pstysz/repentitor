@@ -89,14 +89,14 @@ describe('withStates', () => {
 describe('withDay', () => {
   it('creates a missing month with the day, its buckets and one active day', () => {
     const data = empty();
-    const next = withDay(data, '2026-11-26', right, buckets);
+    const next = withDay(data, '2026-11-26', right, buckets, null);
     expect(next.stats['2026-11']).toEqual({ schemaVersion: 1, activeDays: ['2026-11-26'], days: { '26': { ...right, buckets } } });
     expect(data).toEqual(empty());
   });
 
   it('sums two answers of one day and keeps one active day', () => {
     const newer: Buckets = [0, 1, 0, 0, 0, 0, 0];
-    const next = withDay(withDay(empty(), '2026-11-26', right, buckets), '2026-11-26', right, newer);
+    const next = withDay(withDay(empty(), '2026-11-26', right, buckets, null), '2026-11-26', right, newer, null);
     const month = next.stats['2026-11'];
     expect(month?.activeDays).toEqual(['2026-11-26']);
     expect(month?.days?.['26']).toMatchObject({ n: 2, ok: 2, ms: 2_000, cat: { vocab: { n: 2, ok: 2 } }, buckets: newer });
@@ -107,7 +107,7 @@ describe('withDay', () => {
       ...empty(),
       stats: { '2026-11': { schemaVersion: 1, activeDays: ['2026-11-25'], days: { '25': { n: 3 }, '26': { ok: 1 } } } },
     };
-    const next = withDay(data, '2026-11-26', right, buckets);
+    const next = withDay(data, '2026-11-26', right, buckets, null);
     expect(next.stats['2026-11']?.activeDays).toEqual(['2026-11-25', '2026-11-26']);
     expect(next.stats['2026-11']?.days?.['25']).toEqual({ n: 3 });
     expect(next.stats['2026-11']?.days?.['26']).toMatchObject({ n: 1, ok: 2, wrong: 0, buckets });
@@ -115,16 +115,39 @@ describe('withDay', () => {
 
   it('returns the data unchanged when every counter is zero', () => {
     const data = empty();
-    expect(withDay(data, '2026-11-26', emptyCounters(), buckets)).toBe(data);
+    expect(withDay(data, '2026-11-26', emptyCounters(), buckets, null)).toBe(data);
+  });
+
+  it('adds telemetry to a stored day with zero counters and keeps its counters and buckets', () => {
+    const data: LearnerData = {
+      ...empty(),
+      stats: { '2026-11': { schemaVersion: 1, days: { '26': { n: 3, buckets } } } },
+    };
+    const next = withDay(data, '2026-11-26', emptyCounters(), [0, 0, 0, 0, 0, 0, 9], { hints: { l1: 2 } });
+    expect(next.stats['2026-11']?.days?.['26']).toEqual({ n: 3, buckets, telemetry: { hints: { l1: 2 } } });
+  });
+
+  it('sums telemetry into the stored one on an answered day', () => {
+    const data: LearnerData = {
+      ...empty(),
+      stats: { '2026-11': { schemaVersion: 1, days: { '26': { n: 1, telemetry: { hints: { l1: 1 } } } } } },
+    };
+    const next = withDay(data, '2026-11-26', right, buckets, { hints: { l1: 2 }, ask: 1 });
+    expect(next.stats['2026-11']?.days?.['26']?.telemetry).toEqual({ hints: { l1: 3 }, ask: 1 });
+  });
+
+  it('returns the data unchanged when every counter is zero and telemetry is null', () => {
+    const data: LearnerData = { ...empty(), stats: { '2026-11': { schemaVersion: 1, days: { '26': { n: 3 } } } } };
+    expect(withDay(data, '2026-11-26', emptyCounters(), buckets, null)).toBe(data);
   });
 
   it('counts a category change as a write', () => {
-    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), cat: { gram: { n: 0, ok: 1 } } }, buckets);
+    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), cat: { gram: { n: 0, ok: 1 } } }, buckets, null);
     expect(next.stats['2026-11']?.days?.['26']).toMatchObject({ cat: { gram: { n: 0, ok: 1 } }, buckets });
   });
 
   it('leaves an absent active days list absent when only skips were counted', () => {
-    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), skip: 1 }, buckets);
+    const next = withDay(empty(), '2026-11-26', { ...emptyCounters(), skip: 1 }, buckets, null);
     expect(next.stats['2026-11']).toEqual({ schemaVersion: 1, days: { '26': { ...emptyCounters(), skip: 1, buckets } } });
   });
 
@@ -133,7 +156,7 @@ describe('withDay', () => {
       ...empty(),
       stats: { '2026-11': { schemaVersion: 1, days: { '26': { n: 1, cat: { gram: { n: 1, ok: 0 } } } } } },
     };
-    const next = withDay(data, '2026-11-26', right, buckets);
+    const next = withDay(data, '2026-11-26', right, buckets, null);
     expect(next.stats['2026-11']?.days?.['26']?.cat).toEqual({ vocab: { n: 1, ok: 1 }, gram: { n: 1, ok: 0 } });
   });
 });

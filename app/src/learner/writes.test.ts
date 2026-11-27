@@ -116,7 +116,7 @@ describe('flushOps', () => {
   const counters = { ...emptyCounters(), n: 1, ok: 1, ms: 900, cat: { vocab: { n: 1, ok: 1 } } };
 
   it('increments each counter, sets the buckets and unions the active day', () => {
-    const [op] = flushOps({ uid: 'u1', day, counters, buckets, known: everythingKnown });
+    const [op] = flushOps({ uid: 'u1', day, counters, buckets, telemetry: null, known: everythingKnown });
     expect(op?.path).toBe('learners/u1/stats/2026-11');
     expect(op?.mode).toBe('update');
     expect(op?.fields).toContainEqual({ path: ['days', '26', 'n'], value: { kind: 'increment', by: 1 } });
@@ -127,20 +127,42 @@ describe('flushOps', () => {
   });
 
   it('merges an unknown month with the schema version', () => {
-    const [op] = flushOps({ uid: 'u1', day, counters, buckets, known: nothingKnown });
+    const [op] = flushOps({ uid: 'u1', day, counters, buckets, telemetry: null, known: nothingKnown });
     expect(op?.mode).toBe('merge');
     expect(op?.fields.at(-1)).toEqual({ path: ['schemaVersion'], value: { kind: 'value', value: 1 } });
   });
 
   it('leaves the active days alone when only skips were counted', () => {
-    const [op] = flushOps({ uid: 'u1', day, counters: { ...emptyCounters(), skip: 1 }, buckets, known: everythingKnown });
+    const [op] = flushOps({ uid: 'u1', day, counters: { ...emptyCounters(), skip: 1 }, buckets, telemetry: null, known: everythingKnown });
     expect(op?.fields).toContainEqual({ path: ['days', '26', 'skip'], value: { kind: 'increment', by: 1 } });
     expect(op?.fields).toContainEqual({ path: ['days', '26', 'buckets'], value: { kind: 'value', value: buckets } });
     expect(op?.fields.some((field) => field.path[0] === 'activeDays')).toBe(false);
   });
 
   it('writes nothing when every counter is 0', () => {
-    expect(flushOps({ uid: 'u1', day, counters: emptyCounters(), buckets, known: nothingKnown })).toEqual([]);
+    expect(flushOps({ uid: 'u1', day, counters: emptyCounters(), buckets, telemetry: null, known: nothingKnown })).toEqual([]);
+  });
+
+  it('adds one increment per telemetry leaf beside the day counters', () => {
+    const telemetry = { answers: { vocab: { correct: 1 } }, hints: { l1: 2 } };
+    const [op] = flushOps({ uid: 'u1', day, counters, buckets, telemetry, known: everythingKnown });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'telemetry', 'answers', 'vocab', 'correct'], value: { kind: 'increment', by: 1 } });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'telemetry', 'hints', 'l1'], value: { kind: 'increment', by: 2 } });
+    expect(op?.fields).toContainEqual({ path: ['days', '26', 'buckets'], value: { kind: 'value', value: buckets } });
+    expect(op?.fields).toContainEqual({ path: ['activeDays'], value: { kind: 'union', values: ['2026-11-26'] } });
+  });
+
+  it('writes only the telemetry increments when every counter is 0', () => {
+    const [op, ...rest] = flushOps({
+      uid: 'u1',
+      day,
+      counters: emptyCounters(),
+      buckets,
+      telemetry: { sessions: { quick: 1 } },
+      known: everythingKnown,
+    });
+    expect(rest).toEqual([]);
+    expect(op?.fields).toEqual([{ path: ['days', '26', 'telemetry', 'sessions', 'quick'], value: { kind: 'increment', by: 1 } }]);
   });
 });
 

@@ -116,7 +116,7 @@ describe('answer', () => {
     const [progress, log] = writes[0] ?? [];
     expect(progress?.fields.map((field) => field.path)).toEqual([['exercises', 'e01'], ['items', 'c01'], ['updatedAt'], ['schemaVersion']]);
     expect(log?.fields.map((field) => field.path)).toEqual([['r', 'r1'], ['r', 'r2'], ['schemaVersion']]);
-    trainer.end();
+    trainer.end(null);
     const flush = statsWrites(writes)[0];
     expect(flush?.fields).toContainEqual({ path: ['days', '10', 'n'], value: { kind: 'increment', by: 1 } });
     expect(flush?.fields).toContainEqual({ path: ['days', '10', 'cat', 'gram', 'n'], value: { kind: 'increment', by: 1 } });
@@ -152,7 +152,7 @@ describe('skip', () => {
     trainer.skip(vocab, 400);
     expect(paths(writes[0] ?? [])).toEqual(['learners/u1/reviewLog/2026-03-10']);
     expect(data().progress).toEqual({});
-    trainer.end();
+    trainer.end(null);
     const flush = statsWrites(writes)[0];
     expect(flush?.fields).toContainEqual({ path: ['days', '10', 'skip'], value: { kind: 'increment', by: 1 } });
     expect(flush?.fields.some((field) => field.path[0] === 'activeDays')).toBe(false);
@@ -186,16 +186,118 @@ describe('flush', () => {
     trainer.answer(vocab, 'correct', false, 900);
     setNow(berlin('2026-04-01T00:01:00+02:00'));
     trainer.answer(vocab, 'correct', false, 900);
-    trainer.end();
+    trainer.end(null);
     expect(statsWrites(writes).map((op) => op.path)).toEqual(['learners/u1/stats/2026-03', 'learners/u1/stats/2026-04']);
   });
 
   it('writes the interval histogram of the lesson items', async () => {
     const { trainer, writes } = await setup();
     trainer.answer(vocab, 'correct', false, 900);
-    trainer.end();
+    trainer.end(null);
     const buckets = statsWrites(writes)[0]?.fields.find((field) => field.path.join('.') === 'days.10.buckets');
     expect(buckets?.value).toEqual({ kind: 'value', value: [1, 0, 1, 0, 0, 0, 0] });
+  });
+});
+
+const incrementOf = (op: WriteOp | undefined, path: string): number | undefined => {
+  const field = op?.fields.find((each) => each.path.join('.') === path);
+  return field?.value.kind === 'increment' ? field.value.by : undefined;
+};
+
+describe('telemetry', () => {
+  it('counts an answer by card type and outcome', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.answers.vocab.correct')).toBe(1);
+  });
+
+  it('counts a skip as an answer outcome', async () => {
+    const { trainer, writes } = await setup();
+    trainer.skip(vocab, 400);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.answers.vocab.skip')).toBe(1);
+  });
+
+  it('sums hints and does not advance the flush count', async () => {
+    const { trainer, writes } = await setup();
+    for (let i = 0; i < FLUSH_EVERY; i++) trainer.hint(vocab);
+    expect(statsWrites(writes)).toEqual([]);
+    for (let i = 1; i < FLUSH_EVERY; i++) trainer.answer(vocab, 'correct', true, 900);
+    expect(statsWrites(writes)).toEqual([]);
+    trainer.answer(vocab, 'correct', true, 900);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBe(FLUSH_EVERY);
+  });
+
+  it('writes three hints with the next answer', async () => {
+    const { trainer, writes } = await setup();
+    trainer.hint(vocab);
+    trainer.hint(vocab);
+    trainer.hint(vocab);
+    trainer.answer(vocab, 'correct', true, 900);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBe(3);
+  });
+
+  it('drops a hint on a day with no stored day and no answer', async () => {
+    const { trainer, writes, data } = await setup();
+    trainer.hint(vocab);
+    trainer.hide();
+    trainer.end(null);
+    expect(statsWrites(writes)).toEqual([]);
+    expect(data().stats).toEqual({});
+  });
+
+  it('sends a hint flushed before the first answer with that answer', async () => {
+    const { trainer, writes } = await setup();
+    trainer.hint(vocab);
+    trainer.hide();
+    expect(statsWrites(writes)).toEqual([]);
+    trainer.answer(vocab, 'correct', true, 900);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBe(1);
+  });
+
+  it('files the session under the day of the last answer after midnight', async () => {
+    const { trainer, writes, setNow } = await setup();
+    setNow(berlin('2026-03-10T23:58:00+01:00'));
+    trainer.answer(vocab, 'correct', false, 900);
+    setNow(berlin('2026-03-11T00:02:00+01:00'));
+    trainer.end('quick');
+    const flushes = statsWrites(writes);
+    expect(flushes).toHaveLength(1);
+    expect(incrementOf(flushes[0], 'days.10.telemetry.sessions.quick')).toBe(1);
+    expect(flushes.some((op) => op.fields.some((field) => field.path.join('.').startsWith('days.11.')))).toBe(false);
+  });
+
+  it('keeps a hint on a day that already exists', async () => {
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } });
+    trainer.hint(vocab);
+    trainer.end(null);
+    const flush = statsWrites(writes)[0];
+    expect(flush?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.hints.l1']);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { hints: { l1: 1 } } });
+  });
+
+  it('writes the session with no buckets when the answers were flushed before', async () => {
+    const { trainer, writes } = await setup();
+    for (let i = 0; i < FLUSH_EVERY; i++) trainer.answer(vocab, 'correct', false, 900);
+    trainer.end('quick');
+    const flush = statsWrites(writes)[1];
+    expect(flush?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.sessions.quick']);
+  });
+
+  it('writes no session field for a null mode', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end(null);
+    expect(statsWrites(writes)[0]?.fields.some((field) => field.path.includes('sessions'))).toBe(false);
+  });
+
+  it('drops a session on a day with no stored day and no answer', async () => {
+    const { trainer, writes } = await setup();
+    trainer.end('quick');
+    expect(statsWrites(writes)).toEqual([]);
   });
 });
 
@@ -218,7 +320,7 @@ describe('hide, end and start', () => {
 
   it('end writes the summary with a never practised item not due', async () => {
     const { trainer, writes } = await setup();
-    trainer.end();
+    trainer.end(null);
     expect(writes).toHaveLength(1);
     const summary = writes[0]?.[0];
     expect(summary?.path).toBe('learners/u1/stats/summary');
@@ -234,7 +336,7 @@ describe('hide, end and start', () => {
         L05: { schemaVersion: 1, updatedAt: null, items: { v1: hardState(berlin('2026-03-09T12:00:00+01:00')) } },
       },
     });
-    trainer.end();
+    trainer.end(null);
     const fields = writes[0]?.[0]?.fields;
     expect(fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 1 } });
     expect(fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 0 } });
@@ -265,7 +367,7 @@ describe('hide, end and start', () => {
       stats: { '2026-03': { schemaVersion: 1 } },
     });
     trainer.answer(vocab, 'correct', false, 900);
-    trainer.end();
+    trainer.end(null);
     expect(writes[0]?.[0]?.mode).toBe('update');
     expect(statsWrites(writes)[0]?.mode).toBe('update');
   });
@@ -286,7 +388,7 @@ describe('track', () => {
 
   it('the flush is not tracked', async () => {
     const { trainer, tracked } = await setup();
-    trainer.end();
+    trainer.end(null);
     trainer.hide();
     trainer.start();
     expect(tracked).toHaveLength(0);

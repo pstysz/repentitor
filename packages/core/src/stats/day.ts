@@ -23,6 +23,16 @@ const CATEGORIES: readonly Category[] = ['vocab', 'corr', 'gram'];
 
 export const emptyCounters = (): DayCounters => ({ n: 0, ok: 0, typo: 0, wrong: 0, hint: 0, ms: 0, skip: 0, cat: {} });
 
+export const hasCounts = (counters: DayCounters): boolean =>
+  counters.n !== 0 ||
+  counters.ok !== 0 ||
+  counters.typo !== 0 ||
+  counters.wrong !== 0 ||
+  counters.hint !== 0 ||
+  counters.ms !== 0 ||
+  counters.skip !== 0 ||
+  Object.values(counters.cat).some((each) => each.n !== 0 || each.ok !== 0);
+
 export const categoryOf = (key: string, kind: ItemKind | undefined): Category => {
   if (parseKey(key).kind === 'exercise') return 'gram';
   return kind === 'correction' ? 'corr' : 'vocab';

@@ -316,6 +316,21 @@ test('starts the vocabulary tab with its cards only', async () => {
   expect(screen.getByText('1 of 1')).toBeDefined();
 });
 
+test('a lesson practice session counts as a lesson session', async () => {
+  const learner = fresh();
+  openAt('#/lesson/L01', learner);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+  await practise('Practise vocabulary');
+  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'wake up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  const modes = vi
+    .mocked(learner.write)
+    .mock.calls.flatMap(([ops]) => ops.flatMap((op) => op.fields))
+    .flatMap(({ path }) => (path[2] === 'telemetry' && path[3] === 'sessions' ? [String(path[4])] : []));
+  expect(modes).toEqual(['lesson']);
+});
+
 test('offers no Practise button on the Grammar tab', async () => {
   const user = userEvent.setup();
   openAt('#/lesson/H01', fresh());

@@ -4,6 +4,7 @@ import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
+import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import {
   type Dispatch,
   type JSX,
@@ -116,6 +117,11 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
     if (input.trim() !== '') answer(input);
   };
 
+  const hint = (): void => {
+    trainer?.hint(card);
+    setShown(shown + 1);
+  };
+
   const pick = (option: string): void => {
     if (answered !== null) return;
     setInput(option);
@@ -190,7 +196,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
               </button>
               {card.options === null && (
                 <>
-                  <HintButton key="hint" shown={shown} total={steps.length} onTap={() => setShown(shown + 1)} />
+                  <HintButton key="hint" shown={shown} total={steps.length} onTap={hint} />
                   <button key="check" type="button" className={styles.action} onClick={check}>
                     {t('session.check')}
                   </button>
@@ -211,10 +217,12 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
 
 function Round({
   cards,
+  mode,
   onExit,
   onRedo,
 }: {
   cards: readonly SessionCard[];
+  mode: SessionMode;
   onExit: () => void;
   onRedo: (cards: SessionCard[]) => void;
 }): JSX.Element {
@@ -225,34 +233,39 @@ function Round({
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const ended = useRef(false);
   const latestTrainer = useRef(trainer);
+  const latestRun = useRef(run);
 
   useEffect(() => {
     latestTrainer.current = trainer;
-  }, [trainer]);
+    latestRun.current = run;
+  }, [trainer, run]);
 
-  const finish = useCallback((): void => {
-    if (ended.current) return;
-    ended.current = true;
-    latestTrainer.current?.end();
-  }, []);
+  const finish = useCallback(
+    (counts: boolean): void => {
+      if (ended.current) return;
+      ended.current = true;
+      latestTrainer.current?.end(counts && latestRun.current.tally.n > 0 ? mode : null);
+    },
+    [mode],
+  );
 
   useEffect(() => {
     ended.current = false;
     setActive(true);
     return () => {
-      finish();
+      finish(false);
       setActive(false);
     };
   }, [finish, setActive]);
 
   const end = (): void => {
-    finish();
+    finish(true);
     setActive(false);
     onExit();
   };
 
   const finishRound = (): void => {
-    finish();
+    finish(true);
     setFinishedAt(Date.now());
   };
 
@@ -263,7 +276,17 @@ function Round({
   return <CardView run={run} setRun={setRun} onEnd={end} onFinish={finishRound} />;
 }
 
-export function TrainingSession({ cards, onExit }: { cards: readonly SessionCard[]; onExit: () => void }): JSX.Element {
+type TrainingSessionProps = { cards: readonly SessionCard[]; mode: Exclude<SessionMode, 'redo'>; onExit: () => void };
+
+export function TrainingSession({ cards, mode, onExit }: TrainingSessionProps): JSX.Element {
   const [round, setRound] = useState({ id: 0, cards });
-  return <Round key={round.id} cards={round.cards} onExit={onExit} onRedo={(redo) => setRound({ id: round.id + 1, cards: redo })} />;
+  return (
+    <Round
+      key={round.id}
+      cards={round.cards}
+      mode={round.id === 0 ? mode : 'redo'}
+      onExit={onExit}
+      onRedo={(redo) => setRound({ id: round.id + 1, cards: redo })}
+    />
+  );
 }
