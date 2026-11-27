@@ -47,6 +47,22 @@ export const reviewLogRecordSchema = z
 
 const categoryCounters = z.strictObject({ n: z.int(), ok: z.int() }).readonly();
 
+const telemetrySchema = z
+  .strictObject({
+    sessions: z
+      .partialRecord(z.enum(['quick', 'review', 'random', 'lesson', 'redo']), count)
+      .readonly()
+      .exactOptional(),
+    answers: z
+      .partialRecord(z.enum(['vocab', 'cloze', 'fix', 'gap', 'choice', 'translate']), z.partialRecord(outcome, count).readonly())
+      .readonly()
+      .exactOptional(),
+    hints: z.strictObject({ l1: count.exactOptional(), l2: count.exactOptional() }).readonly().exactOptional(),
+    ask: count.exactOptional(),
+    reports: count.exactOptional(),
+  })
+  .readonly();
+
 export const storedDaySchema = z
   .strictObject({
     n: z.int().exactOptional(),
@@ -62,5 +78,6 @@ export const storedDaySchema = z
       .exactOptional(),
     buckets: z.tuple([count, count, count, count, count, count, count]).readonly().exactOptional(),
     approx: z.literal(true).exactOptional(),
+    telemetry: telemetrySchema.exactOptional(),
   })
   .readonly();

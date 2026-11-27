@@ -20,10 +20,11 @@ const mergeEntries = (live: ProgressCopy['entries'], recovered: ProgressCopy['en
   return merged;
 };
 
-const mergeDay = (live: StoredDay, recovered: StoredDay): StoredDay => ({
-  ...emptyCounters(),
-  ...((recovered.n ?? 0) > (live.n ?? 0) ? recovered : live),
-});
+const mergeDay = (live: StoredDay, recovered: StoredDay): StoredDay => {
+  const chosen = (recovered.n ?? 0) > (live.n ?? 0) ? recovered : live;
+  const telemetry = chosen.telemetry ?? live.telemetry;
+  return { ...emptyCounters(), ...chosen, ...(telemetry === undefined ? {} : { telemetry }) };
+};
 
 const mergeDays = (live: ProgressCopy['days'], recovered: ProgressCopy['days']): ProgressCopy['days'] => {
   const merged = { ...live };

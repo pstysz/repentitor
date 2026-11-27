@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Outcome } from '../srs/outcome.ts';
-import { addCounters, answerCounters, type Category, categoryOf, type DayCounters, emptyCounters, overrideCounters } from './day.ts';
+import { addCounters, answerCounters, type Category, categoryOf, type DayCounters, emptyCounters, hasCounts, overrideCounters } from './day.ts';
 
 const answer = (category: Category, outcome: Outcome, hinted: boolean, ms: number) => answerCounters({ outcome, hinted, ms, category });
 
@@ -93,5 +93,19 @@ describe('categoryOf', () => {
 
   test('throws on a key that is not an entry key', () => {
     expect(() => categoryOf('L01-c01', 'correction')).toThrow('L01-c01: not an entry key');
+  });
+});
+
+describe('hasCounts', () => {
+  test('is false for empty counters', () => {
+    expect(hasCounts(emptyCounters())).toBe(false);
+  });
+
+  test('is true for a flat counter', () => {
+    expect(hasCounts({ ...emptyCounters(), skip: 1 })).toBe(true);
+  });
+
+  test('is true for a category value', () => {
+    expect(hasCounts({ ...emptyCounters(), cat: { vocab: { n: 0, ok: 1 } } })).toBe(true);
   });
 });

@@ -110,6 +110,14 @@ describe('mergeProgress days', () => {
     expect(mergeProgress(copy({ days: { d: withoutBuckets } }), copy({ days: { d: live } })).days.d?.buckets).toBeUndefined();
   });
 
+  test('keeps the live telemetry when the recovered day wins without it', () => {
+    const live = day({ n: 1, telemetry: { sessions: { quick: 1 } } });
+    const recovered = day({ n: 5 });
+    const merged = mergeProgress(copy({ days: { d: live } }), copy({ days: { d: recovered } })).days.d;
+    expect(merged?.n).toBe(5);
+    expect(merged?.telemetry).toEqual({ sessions: { quick: 1 } });
+  });
+
   test('keeps a day that only one copy holds', () => {
     const live = day({ n: 2 });
     const recovered = day({ n: 4 });

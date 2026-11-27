@@ -33,6 +33,7 @@
     "./stats/interval": "./src/stats/interval.ts",
     "./stats/rebuild": "./src/stats/rebuild.ts",
     "./stats/summary": "./src/stats/summary.ts",
+    "./stats/telemetry": "./src/stats/telemetry.ts",
     "./store/account": "./src/store/account.ts",
     "./store/entry": "./src/store/entry.ts",
     "./store/ids": "./src/store/ids.ts",

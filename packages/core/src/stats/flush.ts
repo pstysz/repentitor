@@ -1,7 +1,12 @@
 import { type Category, type DayCounters, overrideCounters } from './day.ts';
 import type { Buckets } from './interval.ts';
+import type { Telemetry } from './telemetry.ts';
 
-export type StoredDay = Partial<DayCounters> & { readonly buckets?: Buckets; readonly approx?: true };
+export type StoredDay = Partial<DayCounters> & {
+  readonly buckets?: Buckets;
+  readonly approx?: true;
+  readonly telemetry?: Telemetry;
+};
 
 export type FieldWrite<T> = { readonly path: readonly string[]; readonly value: T };
 
