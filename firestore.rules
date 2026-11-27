@@ -77,6 +77,22 @@ service cloud.firestore {
           return ('lessonId' in request.resource.data) != ('pageId' in request.resource.data);
         }
 
+        function text(field, max) {
+          return request.resource.data[field] is string && request.resource.data[field].size() <= max;
+        }
+
+        function sized() {
+          return text('key', 64)
+            && (!('lessonId' in request.resource.data) || text('lessonId', 16))
+            && (!('pageId' in request.resource.data) || text('pageId', 16))
+            && text('kind', 16)
+            && text('targetId', 32)
+            && text('reason', 32)
+            && text('comment', 1000)
+            && (request.resource.data.userAnswer == null || text('userAnswer', 500))
+            && (request.resource.data.verdict == null || text('verdict', 8));
+        }
+
         function numbered() {
           let seq = getAfter(learnerDoc()).data.reportSeq;
           return reportId == 'r' + string(seq) && seq == get(learnerDoc()).data.reportSeq + 1;
@@ -87,6 +103,7 @@ service cloud.firestore {
           && request.resource.data.status == 'open'
           && request.resource.data.createdAt == request.time
           && placed()
+          && sized()
           && numbered();
       }
 

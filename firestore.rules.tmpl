@@ -76,6 +76,22 @@ service cloud.firestore {
           return ('{{report.lessonId}}' in request.resource.data) != ('{{report.pageId}}' in request.resource.data);
         }
 
+        function text(field, max) {
+          return request.resource.data[field] is string && request.resource.data[field].size() <= max;
+        }
+
+        function sized() {
+          return text('{{report.key}}', {{reportMax.key}})
+            && (!('{{report.lessonId}}' in request.resource.data) || text('{{report.lessonId}}', {{reportMax.lessonId}}))
+            && (!('{{report.pageId}}' in request.resource.data) || text('{{report.pageId}}', {{reportMax.pageId}}))
+            && text('{{report.kind}}', {{reportMax.kind}})
+            && text('{{report.targetId}}', {{reportMax.targetId}})
+            && text('{{report.reason}}', {{reportMax.reason}})
+            && text('{{report.comment}}', {{reportMax.comment}})
+            && (request.resource.data.{{report.userAnswer}} == null || text('{{report.userAnswer}}', {{reportMax.userAnswer}}))
+            && (request.resource.data.{{report.verdict}} == null || text('{{report.verdict}}', {{reportMax.verdict}}));
+        }
+
         function numbered() {
           let seq = getAfter(learnerDoc()).data.{{learner.reportSeq}};
           return reportId == 'r' + string(seq) && seq == get(learnerDoc()).data.{{learner.reportSeq}} + 1;
@@ -86,6 +102,7 @@ service cloud.firestore {
           && request.resource.data.{{report.status}} == 'open'
           && request.resource.data.{{report.createdAt}} == request.time
           && placed()
+          && sized()
           && numbered();
       }
 

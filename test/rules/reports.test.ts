@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { describe, it } from 'vitest';
 import { learnerPath, reportPath } from '../../packages/core/src/store/paths.ts';
+import { REPORT_TEXT_MAX } from '../../packages/core/src/store/report.ts';
 import { NOW } from '../../packages/core/src/test-support.ts';
 import { OWNER, rulesEnv } from './env.ts';
 
@@ -143,6 +144,34 @@ describe('report rules', () => {
   it('rejects claudeVerdict on create', async () => {
     await seeded();
     await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, claudeVerdict: { ok: true } }]] }));
+  });
+
+  const capped = Object.keys(REPORT_TEXT_MAX) as (keyof typeof REPORT_TEXT_MAX)[];
+
+  describe.each(capped)('the %s cap', (field) => {
+    const base = field === 'pageId' ? ownWordReport : report;
+    const filing = (value: string) => ({ reports: [[reportPath(OWNER, 1), { ...base, [field]: value }]] as [string, DocumentData][] });
+
+    it('lets the owner file a value at the cap', async () => {
+      await seeded();
+      await assertSucceeds(file(owner(), filing('x'.repeat(REPORT_TEXT_MAX[field]))));
+    });
+
+    it('rejects a value over the cap', async () => {
+      await seeded();
+      await assertFails(file(owner(), filing('x'.repeat(REPORT_TEXT_MAX[field] + 1))));
+    });
+  });
+
+  it('rejects a comment that is a list or a map', async () => {
+    await seeded();
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: ['x'] }]] }));
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: { a: 'x' } }]] }));
+  });
+
+  it('lets the owner file a report without an answer and a verdict', async () => {
+    await seeded();
+    await assertSucceeds(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, userAnswer: null, verdict: null }]] }));
   });
 
   it('rejects a report update and delete', async () => {
