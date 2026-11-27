@@ -282,6 +282,7 @@ The operator sets it up once:
    The host of the review site is not a subdomain of the default domain, so it is listed on its own.
 2. Register the web app in App Check with that key and the [App Check token TTL](../parameters.md#project-limits).
 3. Leave enforcement off for Firestore in the console.
+4. Set the repository variable `RECAPTCHA_SITE_KEY` to the site key.
 
 - `clientError` sets `enforceAppCheck: false`. Functions enforcement is set in code.
 - The site key reaches the build from the repository variable `RECAPTCHA_SITE_KEY`.
