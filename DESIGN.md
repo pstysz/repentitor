@@ -597,7 +597,7 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 
 ### List rows and lesson card
 
-List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. An expandable task row has no chevron. The expanded row fills with `surface`. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button.
+List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. An expandable task row has no chevron. The expanded row fills with `surface`. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button. An expanded task row ends with the destructive Remove this task. A removed row dims to `ink-3` and carries a Removed chip. Expanded, it shows the removal date and a secondary Restore. Grammar cards have no Remove.
 
 ### Charts
 

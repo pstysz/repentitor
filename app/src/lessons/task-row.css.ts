@@ -1,4 +1,5 @@
 import { style } from '@vanilla-extract/css';
+import { destructive, secondary } from '../theme/button.css.ts';
 import {
   capsUnderline,
   capsUnderlineOffset,
@@ -39,6 +40,8 @@ export const row = style({
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `calc(-1 * ${focusOffset})` },
 });
 
+export const removed = style({ color: vars.color['ink-3'] });
+
 export const title = style({
   fontFamily: vars.type['body-large'].fontFamily,
   fontSize: vars.type['body-large'].fontSize,
@@ -51,7 +54,10 @@ export const sub = style({
   fontSize: vars.type.body.fontSize,
   fontWeight: vars.type.body.fontWeight,
   lineHeight: vars.type.body.lineHeight,
+  selectors: { [`${removed} &`]: { color: vars.color['ink-3'] } },
 });
+
+export const mark = style({ marginInlineStart: vars.space['space-2'], verticalAlign: 'middle' });
 
 export const detail = style({
   display: 'flex',
@@ -95,3 +101,15 @@ export const caps = style({
 });
 
 export const capsOk = style([caps, { textDecorationColor: vars.color.ok }]);
+
+export const note = style({
+  margin: 0,
+  color: vars.color['ink-2'],
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
+export const removeButton = style([destructive, { width: '100%' }]);
+
+export const restoreButton = style([secondary, { width: '100%' }]);

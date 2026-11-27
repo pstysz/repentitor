@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { CapsText } from './CapsText.tsx';
 import { chip } from './chip.css.ts';
-import { Field, type RowState, TaskRow } from './TaskRow.tsx';
+import { Field, type RowProps, TaskRow } from './TaskRow.tsx';
 import * as styles from './task-row.css.ts';
 
 type Item = LessonDoc['items'][number];
@@ -25,7 +25,7 @@ function Chips({ source, result }: { source: Item['source']; result: Result }): 
   );
 }
 
-export function CorrectionRow({ item, result, ...row }: { item: Extract<Item, { kind: 'correction' }>; result: Result } & RowState): JSX.Element {
+export function CorrectionRow({ item, result, ...row }: { item: Extract<Item, { kind: 'correction' }>; result: Result } & RowProps): JSX.Element {
   const t = useT();
   return (
     <TaskRow title={<CapsText text={item.full} ok />} sub={item.native} {...row}>
@@ -47,7 +47,7 @@ export function CorrectionRow({ item, result, ...row }: { item: Extract<Item, { 
   );
 }
 
-export function VocabRow({ item, result, ...row }: { item: Extract<Item, { kind: 'vocab' }>; result: Result } & RowState): JSX.Element {
+export function VocabRow({ item, result, ...row }: { item: Extract<Item, { kind: 'vocab' }>; result: Result } & RowProps): JSX.Element {
   const t = useT();
   return (
     <TaskRow title={item.en} sub={item.native} {...row}>
@@ -60,7 +60,7 @@ export function VocabRow({ item, result, ...row }: { item: Extract<Item, { kind:
   );
 }
 
-export function ExerciseRow({ exercise, result, ...row }: { exercise: LessonDoc['exercises'][number]; result: Result } & RowState): JSX.Element {
+export function ExerciseRow({ exercise, result, ...row }: { exercise: LessonDoc['exercises'][number]; result: Result } & RowProps): JSX.Element {
   const t = useT();
   return (
     <TaskRow

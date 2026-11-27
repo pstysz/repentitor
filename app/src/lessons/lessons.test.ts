@@ -1,6 +1,6 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { expect, test } from 'vitest';
-import { formatLessonDate, lastResult, matchesLesson, sortedLessons } from './lessons.ts';
+import { formatLessonDate, formatRemovalDate, lastResult, matchesLesson, sortedLessons } from './lessons.ts';
 
 const lesson = {
   id: 'L01',
@@ -63,4 +63,9 @@ test('a last answer of wrong gives wrong', () => {
 
 test('a last answer of hint gives done', () => {
   expect(lastResult(entryWith('wrong', 'hint'))).toBe('done');
+});
+
+test('formatRemovalDate follows the time zone', () => {
+  expect(formatRemovalDate(Date.parse('2026-02-04T23:30:00Z'), 'Europe/Berlin', 'en')).toBe('Feb 5');
+  expect(formatRemovalDate(Date.parse('2026-02-04T23:30:00Z'), 'UTC', 'en')).toBe('Feb 4');
 });

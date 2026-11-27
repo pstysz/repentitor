@@ -16,7 +16,7 @@ export const statesOf = (data: LearnerData): Record<string, EntryState> => {
   return states;
 };
 
-const removalsOf = (data: LearnerData): Record<string, number> => {
+export const removalsOf = (data: LearnerData): Record<string, number> => {
   const removals: Record<string, number> = {};
   for (const lesson of Object.values(data.lessons)) {
     const marks = data.removed[lesson.id];

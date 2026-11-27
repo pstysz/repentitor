@@ -1,3 +1,4 @@
+import { dayKey } from '@repentitor/core/stats/flush';
 import type { entryStateSchema } from '@repentitor/core/store/entry';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import type { z } from 'zod';
@@ -21,6 +22,8 @@ export const formatLessonDate = (date: string, approx: boolean, language: string
   const text = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   return approx ? `~${text}` : text;
 };
+
+export const formatRemovalDate = (at: number, timeZone: string, language: string): string => formatLessonDate(dayKey(at, timeZone), false, language);
 
 export const lastResult = (entry: Pick<EntryState, 'recent'> | undefined): 'wrong' | 'done' | null => {
   const last = entry?.recent.at(-1);
