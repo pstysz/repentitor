@@ -1,12 +1,14 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { withoutRemoved } from '@repentitor/core/session/removed';
 import { type LessonPart, lessonSet } from '@repentitor/core/session/sets';
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
+import { removedKeysOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import { chip } from '../lessons/chip.css.ts';
 import { GrammarCard } from '../lessons/GrammarCard.tsx';
@@ -38,7 +40,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
 
   const data = learner.status === 'loading' ? undefined : learner.data;
   const lesson = data !== undefined && Object.hasOwn(data.lessons, id) ? data.lessons[id] : undefined;
-  if (lesson === undefined) {
+  if (data === undefined || lesson === undefined) {
     const settled = learner.status === 'fresh' || learner.status === 'offline';
     return (
       <ViewFrame title={t('view.lesson.title')} back="/library">
@@ -72,7 +74,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     );
   }
 
-  const cards = lessonCards(lesson);
+  const cards = withoutRemoved(lessonCards(lesson), removedKeysOf(data));
   const practise = (part: LessonPart, className: string): JSX.Element => {
     const set = lessonSet(cards, part, mulberry32(seed));
     return (

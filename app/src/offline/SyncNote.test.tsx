@@ -13,7 +13,7 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 function mount(pending: Promise<void>) {
-  const port = fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, stats: {} } });
+  const port = fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} } });
   vi.mocked(port.pendingWrites).mockReturnValue(pending);
   return render(
     <AuthGate auth={signedIn}>

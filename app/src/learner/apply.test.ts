@@ -2,7 +2,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { answerCounters, emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { describe, expect, it } from 'vitest';
-import { entryKeysOf, itemKeysOf, statesOf, withDay, withNewer, withStates } from './apply.ts';
+import { entryKeysOf, itemKeysOf, removedKeysOf, statesOf, withDay, withNewer, withStates } from './apply.ts';
 import type { LearnerData } from './port.ts';
 
 const state = (reps: number, lastReviewAt: number | null = 500): EntryState => ({
@@ -29,7 +29,7 @@ const lesson = (id: string, itemIds: string[], exerciseIds: string[] = []) =>
     exercises: exerciseIds.map((exercise) => ({ id: exercise })),
   }) as unknown as LearnerData['lessons'][string];
 
-const empty = (): LearnerData => ({ lessons: {}, progress: {}, words: {}, stats: {} });
+const empty = (): LearnerData => ({ lessons: {}, progress: {}, words: {}, removed: {}, stats: {} });
 
 const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
 const right = answerCounters({ outcome: 'correct', hinted: false, ms: 1_000, category: 'vocab' });
@@ -53,12 +53,53 @@ describe('entryKeysOf', () => {
     const data: LearnerData = { ...empty(), lessons: { L01: lesson('L01', ['c01'], ['e01']), L02: lesson('L02', ['c01']) } };
     expect(entryKeysOf(data)).toEqual(['L01:c01', 'L01:ex:e01', 'L02:c01']);
   });
+
+  it('leaves out a removed entry', () => {
+    const data: LearnerData = {
+      ...empty(),
+      lessons: { L01: lesson('L01', ['c01', 'c02'], ['e01']) },
+      removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: 5 }, exercises: { e01: 6 } } },
+    };
+    expect(entryKeysOf(data)).toEqual(['L01:c02']);
+  });
+});
+
+describe('removedKeysOf', () => {
+  it('lists the marked items and exercises of loaded lessons', () => {
+    const data: LearnerData = {
+      ...empty(),
+      lessons: { L01: lesson('L01', ['c01', 'c02'], ['e01', 'e02']) },
+      removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c02: 5 }, exercises: { e01: 6 } } },
+    };
+    expect(removedKeysOf(data)).toEqual(new Set(['L01:c02', 'L01:ex:e01']));
+  });
+
+  it('leaves out a mark of an unloaded lesson and of an entry id the lesson lacks', () => {
+    const data: LearnerData = {
+      ...empty(),
+      lessons: { L01: lesson('L01', ['c01'], ['e01']) },
+      removed: {
+        L01: { schemaVersion: 1, updatedAt: null, items: { c09: 5 }, exercises: { e09: 6 } },
+        L02: { schemaVersion: 1, updatedAt: null, items: { c01: 5 } },
+      },
+    };
+    expect(removedKeysOf(data)).toEqual(new Set());
+  });
 });
 
 describe('itemKeysOf', () => {
   it('lists the key of every lesson item', () => {
     const data: LearnerData = { ...empty(), lessons: { L01: lesson('L01', ['c01', 'c02']), L02: lesson('L02', ['c01']) } };
     expect(itemKeysOf(data)).toEqual(['L01:c01', 'L01:c02', 'L02:c01']);
+  });
+
+  it('leaves out a removed entry', () => {
+    const data: LearnerData = {
+      ...empty(),
+      lessons: { L01: lesson('L01', ['c01', 'c02']) },
+      removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c02: 5 } } },
+    };
+    expect(itemKeysOf(data)).toEqual(['L01:c01']);
   });
 });
 

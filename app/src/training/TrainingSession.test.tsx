@@ -125,7 +125,7 @@ const acronymLesson = lessonOf('L01', 1, { exercises: [nearAcronym] });
 const twoChoiceLesson = lessonOf('L01', 1, { exercises: [pick, late] });
 const fixLesson = lessonOf('L01', 1, { items: [oftenFix] });
 
-const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, removed: {}, stats: {} });
 
 const summaryPath = statsSummaryPath('learner-1');
 

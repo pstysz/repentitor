@@ -1,5 +1,6 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import type { Progress } from '@repentitor/core/store/progress';
+import type { Removed } from '@repentitor/core/store/removed';
 import type { StatsMonth } from '@repentitor/core/store/stats';
 import type { WordPage } from '@repentitor/core/store/words';
 
@@ -7,6 +8,7 @@ export type LearnerData = {
   lessons: Record<string, LessonDoc>;
   progress: Record<string, Progress>;
   words: Record<string, WordPage>;
+  removed: Record<string, Removed>;
   stats: Record<string, StatsMonth>;
 };
 

@@ -49,7 +49,7 @@ const hardState = (dueAt: number): EntryState => ({
 });
 
 const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
-  let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, stats: {}, ...initial };
+  let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, removed: {}, stats: {}, ...initial };
   let now = berlin('2026-03-10T12:00:00+01:00');
   let id = 0;
   const writes: (readonly WriteOp[])[] = [];
@@ -199,6 +199,24 @@ describe('flush', () => {
   });
 });
 
+describe('removed entries', () => {
+  const removedItem = (id: string) => ({ L01: { schemaVersion: 1 as const, updatedAt: null, items: { [id]: 5 } } });
+
+  it('the flush histogram leaves out a removed item', async () => {
+    const { trainer, writes } = await setup({ removed: removedItem('c02') });
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end(null);
+    const buckets = statsWrites(writes)[0]?.fields.find((field) => field.path.join('.') === 'days.10.buckets');
+    expect(buckets?.value).toEqual({ kind: 'value', value: [0, 0, 1, 0, 0, 0, 0] });
+  });
+
+  it('an answer to an exercise still writes the state of its removed linked item', async () => {
+    const { trainer } = await setup({ lessons: { L01: lesson('L01', ['c01'], ['e01']) }, removed: removedItem('c01') });
+    const states = trainer.answer(exercise, 'correct', false, 900);
+    expect(Object.keys(states)).toEqual(['L01:ex:e01', 'L01:c01']);
+  });
+});
+
 const incrementOf = (op: WriteOp | undefined, path: string): number | undefined => {
   const field = op?.fields.find((each) => each.path.join('.') === path);
   return field?.value.kind === 'increment' ? field.value.by : undefined;
@@ -340,6 +358,17 @@ describe('hide, end and start', () => {
     const fields = writes[0]?.[0]?.fields;
     expect(fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 1 } });
     expect(fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 0 } });
+  });
+
+  it('end writes a summary that leaves out a removed due entry', async () => {
+    const { trainer, writes } = await setup({
+      progress: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: hardState(berlin('2026-03-09T12:00:00+01:00')) } } },
+      removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: 5 } } },
+    });
+    trainer.end(null);
+    const fields = writes[0]?.[0]?.fields;
+    expect(fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 0 } });
+    expect(fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 0 } });
   });
 
   it('start writes the summary and makes a following hide silent', async () => {

@@ -3,7 +3,16 @@ import type { ReviewLogRecord } from '@repentitor/core/log/record';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
-import { learnerPath, lessonPath, progressPath, reviewLogPath, statsMonthPath, statsSummaryPath, wordPagePath } from '@repentitor/core/store/paths';
+import {
+  learnerPath,
+  lessonPath,
+  progressPath,
+  removedPath,
+  reviewLogPath,
+  statsMonthPath,
+  statsSummaryPath,
+  wordPagePath,
+} from '@repentitor/core/store/paths';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import {
   collection,
@@ -155,6 +164,7 @@ describe('firestoreLearnerPort', () => {
     await seed(progressPath(UID, 'L01'), { schemaVersion: 1, updatedAt: serverTimestamp() });
     await seed(progressPath(UID, 'L02'), { schemaVersion: 99, updatedAt: serverTimestamp() });
     await seed(wordPagePath(UID, '2026-11'), { schemaVersion: 1, updatedAt: serverTimestamp(), words: {} });
+    await seed(removedPath(UID, 'L01'), { schemaVersion: 1, updatedAt: serverTimestamp(), items: { c01: 1_790_000_000_000 } });
     await seed(statsMonthPath(UID, '2026-10'), month(['2026-10-01']));
     await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-01']));
     await seed(statsSummaryPath(UID), { schemaVersion: 1, at: 0, streak: 1, lastDay: '2026-11-16', due: 2, hard: 0 });
@@ -167,8 +177,10 @@ describe('firestoreLearnerPort', () => {
     expect(Object.keys(data.lessons).sort()).toEqual(['L01', 'L02']);
     expect(Object.keys(data.progress)).toEqual(['L01']);
     expect(Object.keys(data.words)).toEqual(['2026-11']);
+    expect(Object.keys(data.removed)).toEqual(['L01']);
     expect(Object.keys(data.stats).sort()).toEqual(['2026-10', '2026-11']);
     expect(marks.read(UID).progress?.count).toBe(2);
+    expect(marks.read(UID).removed?.count).toBe(1);
     expect(marks.read(UID).statsMonth).toBe('2026-11');
   });
 

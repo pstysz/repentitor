@@ -9,7 +9,7 @@ test('Training shows the empty state', () => {
   history.replaceState(null, '', '#/training');
   render(
     <App
-      learner={fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, stats: {} } })}
+      learner={fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} } })}
       auth={signedIn}
       profile={fakeProfile({ status: 'present', data: presentData })}
     />,

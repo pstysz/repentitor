@@ -47,7 +47,7 @@ const lessons: Record<string, LessonDoc> = {
   L03: lessonDoc('lesson', 3, 3, 'Future plans', 'tomorrow'),
 };
 
-const data = (entries: Record<string, LessonDoc>): LearnerData => ({ lessons: entries, progress: {}, words: {}, stats: {} });
+const data = (entries: Record<string, LessonDoc>): LearnerData => ({ lessons: entries, progress: {}, words: {}, removed: {}, stats: {} });
 
 function openAt(hash: string, learner: LearnerPort): void {
   history.replaceState(null, '', hash);

@@ -125,7 +125,7 @@ const progress: Record<string, Progress> = {
   L01: { schemaVersion: 1, updatedAt: 1, items: { c01: entryWith('correct') }, exercises: { e01: entryWith('wrong') } },
 };
 
-const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress, words: {}, stats: {} });
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress, words: {}, removed: {}, stats: {} });
 
 function openAt(hash: string, learner: LearnerPort): void {
   history.replaceState(null, '', hash);
@@ -306,6 +306,14 @@ test('starts the whole lesson with every card', async () => {
   await practise('Practise whole lesson');
   expect(screen.getByText('1 of 5')).toBeDefined();
   expect(screen.getByRole('button', { name: 'End' })).toBeDefined();
+});
+
+test('Practise whole lesson leaves out a removed task and the tab count keeps it', async () => {
+  const marked: LearnerData = { ...data({ L01: lesson }), removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: 5 } } } };
+  openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: marked }));
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Corrections 3', 'Vocabulary 1', 'Exercises 2']);
+  await practise('Practise whole lesson');
+  expect(screen.getByText('1 of 4')).toBeDefined();
 });
 
 test('starts the vocabulary tab with its cards only', async () => {

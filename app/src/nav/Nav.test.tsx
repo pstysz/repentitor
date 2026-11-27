@@ -93,6 +93,7 @@ function openWithData(hash: string, dueAts: Record<string, number>): void {
     lessons: { L03: lesson },
     progress: { L03: { schemaVersion: 1 as const, updatedAt: null, items, exercises: {} } },
     words: {},
+    removed: {},
     stats: {},
   };
   render(<App learner={fakeLearner({ status: 'fresh', data })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);

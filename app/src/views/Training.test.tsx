@@ -73,7 +73,7 @@ const lesson: LessonDoc = {
 
 const older: LessonDoc = { ...lesson, id: 'L02', number: 2, title: 'Lesson 2', topic: 'Past simple', order: 2 };
 
-const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, removed: {}, stats: {} });
 
 const sessionModes = (port: LearnerPort): string[] =>
   vi
@@ -243,6 +243,23 @@ test('starts the whole latest lesson from its Practise button', async () => {
   expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
 });
 
+test('the latest lesson Practise leaves out a removed task and its counts keep it', async () => {
+  const user = userEvent.setup();
+  const marked: LearnerData = {
+    ...data({ L02: older, L03: lesson }),
+    removed: { L03: { schemaVersion: 1, updatedAt: null, items: { c1: 5 } } },
+  };
+  openTraining(fakeLearner({ status: 'fresh', data: marked }));
+  const counts = within(screen.getByRole('link', { name: /Lesson 3/ }))
+    .getAllByRole('listitem')
+    .map((entry) => entry.textContent);
+  expect(counts).toEqual(['5 Corrections', '12 Vocabulary', '1 Grammar', '6 Exercises']);
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 3' });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  await user.click(button);
+  expect(screen.getByText('1 of 16')).toBeDefined();
+});
+
 test('a latest lesson session counts as a lesson session', async () => {
   const user = userEvent.setup();
   const learner = fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) });
@@ -266,6 +283,7 @@ test('shows the stats line with due and new apart', () => {
         lessons: { L03: lesson },
         progress: { L03: { schemaVersion: 1, updatedAt: null, items: states, exercises: {} } },
         words: {},
+        removed: {},
         stats: {},
       },
     }),

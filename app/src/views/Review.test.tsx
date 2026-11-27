@@ -71,6 +71,7 @@ const dataOf = (count: number, states: Record<string, EntryState>): LearnerData 
   lessons: { L03: lessonOf(count) },
   progress: { L03: { schemaVersion: 1, updatedAt: null, items: states, exercises: {} } },
   words: {},
+  removed: {},
   stats: {},
 });
 
@@ -135,6 +136,27 @@ test('shows no lead when cards are due and none is new', () => {
   expect(screen.queryByText(/A session takes at most/)).toBeNull();
 });
 
+const withRemoved = (data: LearnerData, ...ids: string[]): LearnerData => ({
+  ...data,
+  removed: { L03: { schemaVersion: 1, updatedAt: null, items: Object.fromEntries(ids.map((id) => [id, NOW])) } },
+});
+
+test('a removed due entry leaves the due count and the review set', async () => {
+  openReview(withRemoved(dataOf(2, { v1: reviewState(1, NOW - 1000), v2: reviewState(1, NOW - 2000) }), 'v2'));
+  expect(screen.getByRole('heading', { level: 2, name: '1 card due' })).toBeDefined();
+  await waitFor(() => expect(startButton().disabled).toBe(false));
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.click(startButton());
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  expect(screen.getByText('Native 1')).toBeDefined();
+});
+
+test('shows Nothing due when the only due entry is removed', () => {
+  openReview(withRemoved(dataOf(1, { v1: reviewState(1, NOW - 1000) }), 'v1'));
+  expect(screen.getByRole('heading', { level: 2, name: 'Nothing due' })).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+});
+
 test('says today when the next cards are due later today', () => {
   openReview(dataOf(1, { v1: reviewState(1, NOW + 3_600_000) }));
   expect(screen.getByText('The next card is due today.')).toBeDefined();
@@ -188,7 +210,7 @@ test('draws zero-height bars when every bucket is zero', () => {
 });
 
 test('shows the empty state without lessons', () => {
-  openReview({ lessons: {}, progress: {}, words: {}, stats: {} });
+  openReview({ lessons: {}, progress: {}, words: {}, removed: {}, stats: {} });
   expect(screen.getByRole('heading', { level: 2, name: 'No lessons yet' })).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   expect(screen.queryByRole('figure')).toBeNull();

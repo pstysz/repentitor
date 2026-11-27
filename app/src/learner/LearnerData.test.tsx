@@ -41,7 +41,7 @@ test('watches with the uid and the account time zone', () => {
 });
 
 test('children read the emitted state', () => {
-  const state: LearnerState = { status: 'fresh', data: { lessons: {}, progress: {}, words: {}, stats: {} } };
+  const state: LearnerState = { status: 'fresh', data: { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} } };
   mount(fakeLearner(state));
   expect(screen.getByText('fresh')).toBeTruthy();
 });
@@ -68,7 +68,7 @@ test('useLearnerData outside the provider throws', () => {
   expect(() => render(<Probe />)).toThrow('useLearnerData outside LearnerDataProvider');
 });
 
-const empty = { lessons: {}, progress: {}, words: {}, stats: {} };
+const empty = { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} };
 
 const vocab: SessionCard = {
   key: 'L01:c01',

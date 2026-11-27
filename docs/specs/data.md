@@ -214,8 +214,8 @@ Maps that no query filters are exempt from indexing.
 
 ## Delta loading
 
-- At start the app renders from the cache, then queries lessons, progress documents and word pages for `updatedAt` after the watermark of each collection.
-- Delta loading covers only these three collections, the ones that carry `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+- At start the app renders from the cache, then queries lessons, progress documents, word pages and removal documents for `updatedAt` after the watermark of each collection.
+- Delta loading covers only these four collections, the ones that carry `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 - A start reads from the server the stats months from the month of the last server read through the current month.
 - That server read is usually 1 document, and 2 at a month change.
 - Older stats months come from the persistent cache.

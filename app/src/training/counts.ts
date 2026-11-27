@@ -1,3 +1,4 @@
+import { parseKey } from '@repentitor/core/entry/key';
 import { isNew } from '@repentitor/core/session/sets';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { type Buckets, intervalHistogram, masteredCount } from '@repentitor/core/stats/interval';
@@ -29,7 +30,7 @@ export const countsOf = (data: LearnerData, now: number, timeZone: string): Coun
     tricky: hard,
     mastered: masteredCount(itemStates),
     total: itemStates.length,
-    exercises: Object.values(data.lessons).reduce((sum, lesson) => sum + lesson.exercises.length, 0),
+    exercises: entryKeysOf(data).filter((key) => parseKey(key).kind === 'exercise').length,
     ownWords: Object.values(data.words).reduce((sum, page) => sum + Object.keys(page.words ?? {}).length, 0),
     buckets: intervalHistogram(itemStates),
     next: day === undefined ? null : { day, count: days.filter((each) => each === day).length },

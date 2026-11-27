@@ -93,6 +93,7 @@ const data = (patch: Partial<LearnerData> = {}): LearnerData => ({
   lessons: { L03: lesson },
   progress: { L03: progress },
   words: {},
+  removed: {},
   stats: {},
   ...patch,
 });
@@ -133,4 +134,13 @@ test('returns zero buckets for no lessons', () => {
   const counts = countsOf(data({ lessons: {}, progress: {} }), NOW, BERLIN);
   expect(counts.buckets).toEqual([0, 0, 0, 0, 0, 0, 0]);
   expect([counts.total, counts.mastered, counts.exercises]).toEqual([0, 0, 0]);
+});
+
+test('leaves a removed entry out of due, new, tricky, mastered, total, exercises, next and buckets', () => {
+  const marks = { c1: NOW, c2: NOW, c3: NOW, c4: NOW, c5: NOW };
+  const removed = { L03: { schemaVersion: 1 as const, updatedAt: null, items: marks, exercises: { e1: NOW } } };
+  const counts = countsOf(data({ removed }), NOW, BERLIN);
+  expect([counts.due, counts.new, counts.tricky, counts.mastered, counts.total, counts.exercises]).toEqual([0, 0, 0, 0, 0, 1]);
+  expect(counts.next).toBeNull();
+  expect(counts.buckets).toEqual([0, 0, 0, 0, 0, 0, 0]);
 });
