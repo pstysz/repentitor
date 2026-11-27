@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMainModule } from './main-module.mjs';
 
 const SKIPPED_DIRS = new Set(['node_modules', '.git', 'private', '.superpowers', 'coverage', '.tsbuild']);
 const SKIPPED_PATHS = new Set(['.claude/worktrees']);
@@ -229,16 +230,7 @@ export async function checkLinks(rootDir) {
   return findMarkdown(root).flatMap((file) => fileMessages(file, root, anchorsFor));
 }
 
-/** @returns {boolean} */
-function isMainModule() {
-  try {
-    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const messages = await checkLinks(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
   for (const message of messages) console.error(message);
   process.exit(messages.length > 0 ? 1 : 0);

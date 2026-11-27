@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IntlMessageFormat } from 'intl-messageformat';
+import { isMainModule } from './main-module.mjs';
 
 /**
  * @param {string} dir folder of `<language>.json` catalogs, `en.json` is the reference
@@ -49,16 +50,7 @@ export function checkCatalogs(dir) {
   return errors;
 }
 
-/** @returns {boolean} */
-function isMainModule() {
-  try {
-    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const errors = checkCatalogs(join(root, 'app/src/i18n'));
   for (const error of errors) console.error(error);

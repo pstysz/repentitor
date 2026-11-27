@@ -167,6 +167,7 @@ describe('command line', () => {
   it('runs the check when started through a symlink', () => {
     mkdirSync(join(root, 'repo/tools'), { recursive: true });
     copyFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'check-docs-links.mjs'), join(root, 'repo/tools/check-docs-links.mjs'));
+    copyFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'main-module.mjs'), join(root, 'repo/tools/main-module.mjs'));
     write('repo/a.md', '[x](missing.md)\n');
     mkdirSync(join(root, 'bin'));
     const link = join(root, 'bin/check.mjs');
