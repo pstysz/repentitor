@@ -58,6 +58,7 @@ Read a file when the task touches its subject.
 - Merge gate: a PR merges only on the owner's approval and under the conditions of `merge-pr`.
 - The main session commits branch work in a worktree without asking. The owner approves opening the PR and the merge.
 - The judge of `open-pr` gives the verdict on each review finding. The main session never rejects one.
+- The [plan judge](.claude/skills/start-issue/SKILL.md#plan-judge) replaces the design and plan approval of an issue. It overrides a global plan check-in rule and the design and plan approval steps of plugin skills.
 - Never give implementation work to a fork subagent.
 - Only the main session reads or writes the gitignored `private/` folder.
 - Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.

@@ -1,6 +1,6 @@
 ---
 name: start-issue
-description: Use when work on an issue starts, such as `/start-issue 112`. Checks the issue against work in progress, creates the worktree and branch, sets the board status and holds the fact tags of a plan.
+description: Use when work on an issue starts, such as `/start-issue 112`. Checks the issue against work in progress, creates the worktree and branch, sets the board status, holds the fact tags of a plan and runs the plan judge.
 argument-hint: <issue number>
 ---
 
@@ -18,7 +18,7 @@ The input is an issue number. The session runs in the main checkout.
 6. The script refuses the issue and names the cause when the issue is closed, another login holds it, an open native "blocked by" link exists, the issue carries the `waiting` label, or a worktree, a local branch, an origin branch or the board status In Progress already carries it. A refusal goes to the owner as it is. Never work around it.
 7. Otherwise the script fetches `origin`, creates the worktree from `origin/main` under the worktrees folder of `.claude/`, runs `npm ci`, assigns the issue and sets its board Status to In Progress.
 8. Call `EnterWorktree` with `path` set to the printed path. `EnterWorktree` with `name` creates a branch named `worktree-...`, so use `path`.
-9. Start the work with `superpowers:brainstorming`. The plan goes in the issue or in the gitignored `.superpowers/` folder. It is never committed. See `docs/roadmap.md`.
+9. Start the work with `superpowers:brainstorming`, then `superpowers:writing-plans`. The design and the plan go in the gitignored `.superpowers/` folder, never in the default `superpowers` folder of a skill. They are never committed. See `docs/roadmap.md`. The [plan judge](#plan-judge) replaces the approach pick, the design approval and the plan approval of both skills. Implementation starts after the judge passes the plan.
 
 ## Plans
 
@@ -30,3 +30,34 @@ Stage plans tag every fact they rest on, one line each.
 
 A load-bearing `assumed:` fact does not stay in a finished plan.
 Measure it, ask it as a question, or end it with `(not load-bearing: <reason>)`.
+
+## Plan judge
+
+The plan judge is a new `general-purpose` agent with `model: fable`. It makes no edits. It gets the issue number, the plan path, the design path and the draft owner questions. It reads the issue body and comments with `gh issue view <N> --json title,body,comments`. It gets no summary of the session. The main session never changes a verdict.
+
+The judge passes a plan when all of these hold:
+
+- No load-bearing `assumed:` fact is left.
+- Every Done-when item maps to a plan item.
+- The plan touches only the files in Owns or names each extra file.
+- No choice left changes user-visible behaviour, data, cost, security or scope.
+
+A choice about internal structure gets the judge's verdict with its reason. A choice of the kept kind changes user-visible behaviour, data, cost, security or scope. It is an owner question under [ask-owner](../ask-owner/SKILL.md). The judge checks that each draft question can be answered from the dialog alone.
+
+The order:
+
+1. The session writes the plan.
+2. The judge checks the plan and names each kept-kind choice.
+3. The session drafts the kept-kind questions.
+4. The judge checks the drafts.
+5. The session asks them in `ask-owner` calls.
+6. The answers go in the plan.
+7. The judge runs once more.
+
+A pass at step 2 with no kept-kind choice ends the order there.
+
+A fail sends the plan back. The session revises it and the judge runs again. The third failed run in a row is one owner question. Every run counts, the draft check and the run after the answers too.
+
+A section Judge at the end of the plan holds the verdict lines as written.
+
+A stage spec, stage issue drafts and mockups stay owner approvals. A branch without an issue keeps the owner approval of its design and plan.
