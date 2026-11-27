@@ -1,6 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { localMarkStore, memoryMarkStore, monthsThrough, watermark } from './marks';
+import { localMarkStore, monthsThrough, watermark } from './marks';
 
 describe('localMarkStore', () => {
   beforeEach(() => localStorage.clear());
@@ -40,15 +40,6 @@ describe('localMarkStore', () => {
     store.write('u2', { statsMonth: '2026-11' });
     expect(store.read('u1')).toEqual({ statsMonth: '2026-10' });
     expect(store.read('u2')).toEqual({ statsMonth: '2026-11' });
-  });
-});
-
-describe('memoryMarkStore', () => {
-  it('keeps separate values per uid', () => {
-    const store = memoryMarkStore();
-    store.write('u1', { statsMonth: '2026-10' });
-    expect(store.read('u1')).toEqual({ statsMonth: '2026-10' });
-    expect(store.read('u2')).toEqual({});
   });
 });
 

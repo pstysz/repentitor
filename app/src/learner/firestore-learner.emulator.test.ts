@@ -20,8 +20,9 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { memoryMarkStore } from '../test-learner.ts';
 import { firestoreLearnerPort } from './firestore-learner.ts';
-import { type MarkStore, memoryMarkStore } from './marks.ts';
+import type { MarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
 import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
 
