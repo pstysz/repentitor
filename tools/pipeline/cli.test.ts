@@ -109,6 +109,50 @@ describe('pipeline cli', () => {
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
   });
 
+  it("a second run on a locked folder exits 1 and keeps the first run's lock", async () => {
+    const lock = join(dir, 'ledger.lock');
+    const inner: string[] = [];
+    let innerCode = -1;
+    let lockedInside = false;
+    const sendPath =
+      (): SendPort =>
+      async ({ requests }) => {
+        innerCode = await main(args(), { log: (line) => inner.push(line), now });
+        lockedInside = existsSync(lock);
+        return lessonOutcomes(requests);
+      };
+    expect(await main(args(), { log, now, sendPath })).toBe(0);
+    expect(innerCode).toBe(1);
+    expect(inner.join('\n')).toContain(lock);
+    expect(lockedInside).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('the lock is removed after exit 2', async () => {
+    const sendPath =
+      (): SendPort =>
+      async ({ requests }) => ({ ok: false, remaining: 0.5, outcomes: lessonOutcomes(requests.slice(0, 1)).outcomes });
+    expect(await main(args(), { log, now, sendPath })).toBe(2);
+    expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
+  });
+
+  it('the lock is removed after a throw inside the run', async () => {
+    const missingProfile = join(root, 'missing.json');
+    expect(await main(['run', '--doc', docPath, '--dir', dir, '--profile', missingProfile, '--ceiling', '1'], { log, now })).toBe(1);
+    expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
+  });
+
+  it('a leftover lock stops the run with its path', async () => {
+    const lock = join(dir, 'ledger.lock');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(lock, '');
+    expect(await main(args(), { log, now })).toBe(1);
+    expect(lines.join('\n')).toContain(lock);
+    expect(lines.join('\n')).toContain('when no run is active');
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(join(dir, 'source.json'))).toBe(false);
+  });
+
   it('an unchanged source sends nothing', async () => {
     const stub = vi.fn<SendPort>(async ({ requests }) => lessonOutcomes(requests));
     const sendPath = () => stub;
@@ -187,6 +231,13 @@ describe('pipeline cli', () => {
       readdirSync(golden, { recursive: true, encoding: 'utf8' })
         .filter((file) => file.endsWith(suffix) && (suffix === '.expected.json' || !file.endsWith('.expected.json')))
         .sort();
+
+    it('record on a locked folder exits 1 before any model call', async () => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'ledger.lock'), '');
+      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(1);
+      expect(existsSync(golden)).toBe(false);
+    });
 
     it('record writes a recording and an expected file per allowlisted model and section', async () => {
       expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(0);
