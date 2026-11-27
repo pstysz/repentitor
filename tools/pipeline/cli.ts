@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -8,12 +8,14 @@ import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/clien
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
 import type { CostGuard } from '@repentitor/pipeline/guard';
+import { writeJson } from '@repentitor/pipeline/ledger';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
 import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/prices';
 import { lessonCall, loadPrompt, toProfile } from '@repentitor/pipeline/request';
 import { type PlannedSection, runSource, type SendPort, type SourceState, type StoredLesson } from '@repentitor/pipeline/run';
 import { singleCalls } from '@repentitor/pipeline/single';
 import { fileGuard } from './guard.ts';
+import { withLock } from './lock.ts';
 
 export type Deps = {
   log: (line: string) => void;
@@ -39,10 +41,6 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
 
-const writeJson = (path: string, value: unknown): void => {
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
-};
-
 const noRequestPath: SendPort = async ({ requests }) => {
   throw new Error(`no request path is available. Sections to send: ${requests.map(({ sectionId }) => sectionId).join(', ')}`);
 };
@@ -59,39 +57,41 @@ async function run({ doc, dir, profile, ceiling }: Values, deps: Deps): Promise<
   if (doc === undefined || dir === undefined || profile === undefined || ceiling === undefined) throw new Error(USAGE);
   const limit = readCeiling(ceiling);
   mkdirSync(dir, { recursive: true });
-  const { settings, learner } = readJson<Profile>(profile);
-  const now = (deps.now ?? (() => new Date()))();
-  const sourcePath = join(dir, 'source.json');
-  const lessonsDir = join(dir, 'lessons');
-  const lessonPath = (sectionId: string): string => join(lessonsDir, `${sectionId}.json`);
-  const pipelineSettings = readPipelineSettings();
-  const result = await runSource({
-    doc: readJson<GoogleDoc>(doc),
-    state: existsSync(sourcePath) ? readJson<SourceState>(sourcePath) : { sections: {} },
-    settings: pipelineSettings,
-    prompt: readPrompt(),
-    profile: toProfile(learner),
-    date: dayKey(now.getTime(), settings.timezone),
-    runId: now.toISOString().replace(/[-:.]/g, ''),
-    learner: basename(dir),
-    previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
-    send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
+  return withLock(dir, async () => {
+    const { settings, learner } = readJson<Profile>(profile);
+    const now = (deps.now ?? (() => new Date()))();
+    const sourcePath = join(dir, 'source.json');
+    const lessonsDir = join(dir, 'lessons');
+    const lessonPath = (sectionId: string): string => join(lessonsDir, `${sectionId}.json`);
+    const pipelineSettings = readPipelineSettings();
+    const result = await runSource({
+      doc: readJson<GoogleDoc>(doc),
+      state: existsSync(sourcePath) ? readJson<SourceState>(sourcePath) : { sections: {} },
+      settings: pipelineSettings,
+      prompt: readPrompt(),
+      profile: toProfile(learner),
+      date: dayKey(now.getTime(), settings.timezone),
+      runId: now.toISOString().replace(/[-:.]/g, ''),
+      learner: basename(dir),
+      previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
+      send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
+    });
+    if (result.ok || result.report.sent.length > 0) {
+      mkdirSync(lessonsDir, { recursive: true });
+      for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
+      writeJson(sourcePath, result.state);
+      writeJson(join(dir, 'report.json'), result.report);
+    }
+    const { sent, written, unchanged, held, failures } = result.report;
+    deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
+    if (result.ok) return 0;
+    if ('error' in result) {
+      deps.log(`stopped on an error: ${messageOf(result.error)}`);
+      return 1;
+    }
+    deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
+    return 2;
   });
-  if (result.ok || result.report.sent.length > 0) {
-    mkdirSync(lessonsDir, { recursive: true });
-    for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
-    writeJson(sourcePath, result.state);
-    writeJson(join(dir, 'report.json'), result.report);
-  }
-  const { sent, written, unchanged, held, failures } = result.report;
-  deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
-  if (result.ok) return 0;
-  if ('error' in result) {
-    deps.log(`stopped on an error: ${messageOf(result.error)}`);
-    return 1;
-  }
-  deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
-  return 2;
 }
 
 const readSources = (source: string | undefined): readonly GoldenSource[] => {
@@ -185,46 +185,48 @@ async function record({ key, dir, ceiling, source, model }: Values, deps: Deps):
   const settings = readPipelineSettings();
   const models = readModels(model, settings.allowlist);
   const apiKey = readKey(key);
-  mkdirSync(dir, { recursive: true });
-  const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
-  const prices = readPrices();
-  const now = (deps.now ?? (() => new Date()))();
-  const capture: Capture = {};
   const real = (deps.messages ?? ((secret) => createSdk(secret).messages))(apiKey);
-  const recorder: Recorder = {
-    send: singleCalls({
-      messages: capturing(real, capture),
-      guard: fileGuard(join(dir, 'ledger.json'), limit, settings.callTimeoutMs),
-      maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(prices, model), promptTokens, maxTokens),
-      cost: (model, { input, output, cacheWrite, cacheRead }) =>
-        cost(pricesOf(prices, model), { inputTokens: input, outputTokens: output, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead }),
-    }),
-    capture,
-    settings,
-    prompt: readPrompt(),
-    profile: toProfile(learner),
-    date: dayKey(now.getTime(), profileSettings.timezone),
-    runId: now.toISOString().replace(/[-:.]/g, ''),
-    golden: deps.golden ?? fileURLToPath(GOLDEN_DIR),
-    log: deps.log,
-  };
-  let recorded = 0;
-  let missing = 0;
-  for (const job of await plannedJobs(sources, models, settings.firstImportSize)) {
-    const step = await recordJob(recorder, job);
-    if (typeof step === 'object' && 'error' in step) {
-      deps.log(`stopped on an error: ${messageOf(step.error)}`);
-      return 1;
+  mkdirSync(dir, { recursive: true });
+  return withLock(dir, async () => {
+    const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
+    const prices = readPrices();
+    const now = (deps.now ?? (() => new Date()))();
+    const capture: Capture = {};
+    const recorder: Recorder = {
+      send: singleCalls({
+        messages: capturing(real, capture),
+        guard: fileGuard(join(dir, 'ledger.json'), limit, settings.callTimeoutMs),
+        maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(prices, model), promptTokens, maxTokens),
+        cost: (model, { input, output, cacheWrite, cacheRead }) =>
+          cost(pricesOf(prices, model), { inputTokens: input, outputTokens: output, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead }),
+      }),
+      capture,
+      settings,
+      prompt: readPrompt(),
+      profile: toProfile(learner),
+      date: dayKey(now.getTime(), profileSettings.timezone),
+      runId: now.toISOString().replace(/[-:.]/g, ''),
+      golden: deps.golden ?? fileURLToPath(GOLDEN_DIR),
+      log: deps.log,
+    };
+    let recorded = 0;
+    let missing = 0;
+    for (const job of await plannedJobs(sources, models, settings.firstImportSize)) {
+      const step = await recordJob(recorder, job);
+      if (typeof step === 'object' && 'error' in step) {
+        deps.log(`stopped on an error: ${messageOf(step.error)}`);
+        return 1;
+      }
+      if (typeof step === 'object') {
+        deps.log(`reservation refused, remaining budget: ${step.remaining.toFixed(4)} USD`);
+        return 2;
+      }
+      if (step === 'recorded') recorded += 1;
+      else missing += 1;
     }
-    if (typeof step === 'object') {
-      deps.log(`reservation refused, remaining budget: ${step.remaining.toFixed(4)} USD`);
-      return 2;
-    }
-    if (step === 'recorded') recorded += 1;
-    else missing += 1;
-  }
-  deps.log(`recorded ${recorded}, missing ${missing}`);
-  return 0;
+    deps.log(`recorded ${recorded}, missing ${missing}`);
+    return 0;
+  });
 }
 
 export async function main(argv: string[], deps: Deps): Promise<number> {
