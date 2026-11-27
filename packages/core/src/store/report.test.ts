@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, test } from 'vitest';
 import type { z } from 'zod';
 import type { Verdict } from '../answer/check.ts';
 import { NOW } from '../test-support.ts';
-import { reportSchema } from './report.ts';
+import { REPORT_TEXT_MAX, reportSchema } from './report.ts';
 
 const unplaced = {
   key: 'L01:ex:L01-e01',
@@ -71,5 +71,31 @@ describe('reportSchema', () => {
   ])('rejects %s', (_name, input, path) => {
     const result = reportSchema.safeParse(input);
     expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual([path]);
+  });
+
+  const textFields = Object.entries(REPORT_TEXT_MAX).filter(([field]) => field !== 'verdict');
+
+  test.each(textFields)('caps %s at %i characters', (field, max) => {
+    const tooBig = (length: number) =>
+      reportSchema
+        .safeParse({ ...created, [field]: 'ą'.repeat(length) })
+        .error?.issues.filter((issue) => issue.code === 'too_big' && issue.path.join('.') === field) ?? [];
+    expect(tooBig(max)).toHaveLength(0);
+    expect(tooBig(max + 1)).toHaveLength(1);
+  });
+
+  test('counts a character outside the Basic Multilingual Plane as 2 units', () => {
+    const tooBig = (count: number) =>
+      reportSchema
+        .safeParse({ ...created, comment: '😀'.repeat(count) })
+        .error?.issues.filter((issue) => issue.code === 'too_big' && issue.path.join('.') === 'comment') ?? [];
+    expect(tooBig(REPORT_TEXT_MAX.comment / 2)).toHaveLength(0);
+    expect(tooBig(REPORT_TEXT_MAX.comment / 2 + 1)).toHaveLength(1);
+  });
+
+  test('every verdict fits its cap', () => {
+    for (const verdict of reportSchema.shape.verdict.unwrap().options) {
+      expect(verdict.length).toBeLessThanOrEqual(REPORT_TEXT_MAX.verdict);
+    }
   });
 });

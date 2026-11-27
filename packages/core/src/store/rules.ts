@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { accountSchema } from './account.ts';
 import { learnerSchema } from './learner.ts';
 import { progressSchema } from './progress.ts';
-import { OPEN_REPORT_CAP, reportSchema } from './report.ts';
+import { OPEN_REPORT_CAP, REPORT_TEXT_MAX, reportSchema } from './report.ts';
 import { reviewLogDaySchema } from './review-log.ts';
 import { statsMonthSchema, statsSummarySchema } from './stats.ts';
 import { ACCEPTED_SCHEMA_VERSIONS } from './version.ts';
@@ -42,5 +42,8 @@ export const ruleConstants = (): RuleConstants => ({
     ),
     schemaVersions: ACCEPTED_SCHEMA_VERSIONS,
   },
-  scalars: { openReportCap: OPEN_REPORT_CAP },
+  scalars: {
+    openReportCap: OPEN_REPORT_CAP,
+    ...Object.fromEntries(Object.entries(REPORT_TEXT_MAX).map(([field, max]) => [`reportMax.${field}`, max])),
+  },
 });

@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { describe, it } from 'vitest';
 import { learnerPath, reportPath } from '../../packages/core/src/store/paths.ts';
+import { REPORT_TEXT_MAX } from '../../packages/core/src/store/report.ts';
 import { NOW } from '../../packages/core/src/test-support.ts';
 import { OWNER, rulesEnv } from './env.ts';
 
@@ -143,6 +144,51 @@ describe('report rules', () => {
   it('rejects claudeVerdict on create', async () => {
     await seeded();
     await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, claudeVerdict: { ok: true } }]] }));
+  });
+
+  const capped = Object.keys(REPORT_TEXT_MAX) as (keyof typeof REPORT_TEXT_MAX)[];
+
+  describe.each(capped)('the %s cap', (field) => {
+    const base = field === 'pageId' ? ownWordReport : report;
+    const filing = (value: string) => ({ reports: [[reportPath(OWNER, 1), { ...base, [field]: value }]] as [string, DocumentData][] });
+    const letter = ['key', 'lessonId', 'pageId'].includes(field) ? 'x' : 'ą';
+
+    it('lets the owner file a value at the cap', async () => {
+      await seeded();
+      await assertSucceeds(file(owner(), filing(letter.repeat(REPORT_TEXT_MAX[field]))));
+    });
+
+    it('rejects a value over the cap', async () => {
+      await seeded();
+      await assertFails(file(owner(), filing(letter.repeat(REPORT_TEXT_MAX[field] + 1))));
+    });
+  });
+
+  describe('a character outside the Basic Multilingual Plane', () => {
+    const emoji = (count: number) => ({ reports: [[reportPath(OWNER, 1), { ...report, comment: '😀'.repeat(count) }]] as [string, DocumentData][] });
+
+    it('counts as 2 units at the cap', async () => {
+      await seeded();
+      await assertSucceeds(file(owner(), emoji(REPORT_TEXT_MAX.comment / 2)));
+    });
+
+    it('counts as 2 units over the cap', async () => {
+      await seeded();
+      await assertFails(file(owner(), emoji(REPORT_TEXT_MAX.comment / 2 + 1)));
+    });
+  });
+
+  it('rejects a field of the wrong type', async () => {
+    await seeded();
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: ['x'] }]] }));
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, comment: { a: 'x' } }]] }));
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, userAnswer: 5 }]] }));
+    await assertFails(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, reason: null }]] }));
+  });
+
+  it('lets the owner file a report without an answer and a verdict', async () => {
+    await seeded();
+    await assertSucceeds(file(owner(), { reports: [[reportPath(OWNER, 1), { ...report, userAnswer: null, verdict: null }]] }));
   });
 
   it('rejects a report update and delete', async () => {

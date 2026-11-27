@@ -52,7 +52,18 @@ describe('ruleConstants', () => {
     });
   });
 
-  test('holds the open report cap as a scalar', () => {
-    expect(ruleConstants().scalars).toEqual({ openReportCap: 5 });
+  test('holds the open report cap and the report text caps as scalars', () => {
+    expect(ruleConstants().scalars).toEqual({
+      openReportCap: 5,
+      'reportMax.key': 64,
+      'reportMax.lessonId': 16,
+      'reportMax.pageId': 16,
+      'reportMax.kind': 16,
+      'reportMax.targetId': 32,
+      'reportMax.reason': 32,
+      'reportMax.comment': 1000,
+      'reportMax.userAnswer': 500,
+      'reportMax.verdict': 8,
+    });
   });
 });
