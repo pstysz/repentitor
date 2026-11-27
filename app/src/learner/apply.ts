@@ -1,7 +1,8 @@
 import { exerciseKey, itemKey, placeOf } from '@repentitor/core/entry/key';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { addCounters, type DayCounters, emptyCounters } from '@repentitor/core/stats/day';
+import { addCounters, type DayCounters, emptyCounters, hasCounts } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
+import { addTelemetry, type Telemetry, telemetryIncrements } from '@repentitor/core/stats/telemetry';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
 import type { LearnerData } from './port.ts';
 
@@ -34,25 +35,23 @@ export const withStates = (data: LearnerData, states: Readonly<Record<string, En
   return { ...data, progress };
 };
 
-export const withDay = (data: LearnerData, day: string, counters: DayCounters, buckets: Buckets): LearnerData => {
-  const { cat, ...flat } = counters;
-  const answered = Object.values(flat).some((value) => value !== 0) || Object.values(cat).some(({ n, ok }) => n !== 0 || ok !== 0);
-  if (!answered) return data;
+export const withDay = (data: LearnerData, day: string, counters: DayCounters, buckets: Buckets, telemetry: Telemetry | null): LearnerData => {
+  const counted = hasCounts(counters);
+  const telemetered = telemetry !== null && telemetryIncrements(day, telemetry).length > 0;
+  if (!counted && !telemetered) return data;
   const month = day.slice(0, 7);
   const dd = day.slice(8);
   const stored = data.stats[month] ?? { schemaVersion: SCHEMA_VERSION };
   const before = stored.days?.[dd];
   const activeDays = stored.activeDays ?? [];
   const active = counters.n > 0 && !activeDays.includes(day) ? { activeDays: [...activeDays, day] } : {};
+  const counts = counted ? { ...addCounters({ ...emptyCounters(), ...before }, counters), buckets } : {};
+  const sums = telemetered ? { telemetry: addTelemetry(before?.telemetry ?? {}, telemetry) } : {};
   return {
     ...data,
     stats: {
       ...data.stats,
-      [month]: {
-        ...stored,
-        ...active,
-        days: { ...stored.days, [dd]: { ...before, ...addCounters({ ...emptyCounters(), ...before }, counters), buckets } },
-      },
+      [month]: { ...stored, ...active, days: { ...stored.days, [dd]: { ...before, ...counts, ...sums } } },
     },
   };
 };

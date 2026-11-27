@@ -4,6 +4,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import type { DayCounters } from '@repentitor/core/stats/day';
 import { dayWrites } from '@repentitor/core/stats/flush';
 import type { Buckets } from '@repentitor/core/stats/interval';
+import { type Telemetry, telemetryIncrements } from '@repentitor/core/stats/telemetry';
 import { progressPath, reviewLogPath, statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
@@ -52,13 +53,23 @@ export const answerOps = (input: {
   return ops;
 };
 
-export const flushOps = (input: { uid: string; day: string; counters: DayCounters; buckets: Buckets; known: Known }): WriteOp[] => {
-  const { uid, day, counters, buckets, known } = input;
+export const flushOps = (input: {
+  uid: string;
+  day: string;
+  counters: DayCounters;
+  buckets: Buckets;
+  telemetry: Telemetry | null;
+  known: Known;
+}): WriteOp[] => {
+  const { uid, day, counters, buckets, telemetry, known } = input;
   const writes = dayWrites(day, counters, buckets);
-  if (writes.buckets === null) return [];
   const fields: Field[] = writes.increments.map(({ path, value: by }) => ({ path, value: { kind: 'increment', by } }));
-  fields.push(value(writes.buckets.path, writes.buckets.value));
+  if (writes.buckets !== null) fields.push(value(writes.buckets.path, writes.buckets.value));
   if (counters.n > 0) fields.push({ path: ['activeDays'], value: { kind: 'union', values: [day] } });
+  if (telemetry !== null) {
+    for (const { path, value: by } of telemetryIncrements(day, telemetry)) fields.push({ path, value: { kind: 'increment', by } });
+  }
+  if (fields.length === 0) return [];
   return [build(statsMonthPath(uid, writes.month), known.months.has(writes.month), fields)];
 };
 

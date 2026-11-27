@@ -318,9 +318,9 @@ describe('write', () => {
 
   it('two flushes of one day sum the counters and keep one active day', async () => {
     const db = client();
-    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: nothingKnown }));
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, telemetry: null, known: nothingKnown }));
 
-    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: monthKnown }));
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, telemetry: null, known: monthKnown }));
 
     const stats = await dataAt(db, statsMonthPath(UID, MONTH));
     expect(stats?.activeDays).toEqual([DAY]);
@@ -329,8 +329,8 @@ describe('write', () => {
 
   it('two days of a new month in one batch keep both days and both active days', async () => {
     const db = client();
-    const first = flushOps({ uid: UID, day: '2026-11-25', counters, buckets, known: nothingKnown });
-    const second = flushOps({ uid: UID, day: DAY, counters, buckets, known: monthKnown });
+    const first = flushOps({ uid: UID, day: '2026-11-25', counters, buckets, telemetry: null, known: nothingKnown });
+    const second = flushOps({ uid: UID, day: DAY, counters, buckets, telemetry: null, known: monthKnown });
 
     await port(db).write([...first, ...second]);
 
@@ -392,9 +392,9 @@ describe('write', () => {
 
   it('month merge onto an existing month sums the counters and keeps one active day', async () => {
     const db = client();
-    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: nothingKnown }));
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, telemetry: null, known: nothingKnown }));
 
-    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, known: nothingKnown }));
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters, buckets, telemetry: null, known: nothingKnown }));
 
     const stats = await dataAt(db, statsMonthPath(UID, MONTH));
     expect(stats?.schemaVersion).toBe(1);
@@ -426,7 +426,7 @@ describe('write', () => {
   it('skips-only flush counts the skip and leaves the active days absent', async () => {
     const db = client();
 
-    await port(db).write(flushOps({ uid: UID, day: DAY, counters: { ...emptyCounters(), skip: 1 }, buckets, known: nothingKnown }));
+    await port(db).write(flushOps({ uid: UID, day: DAY, counters: { ...emptyCounters(), skip: 1 }, buckets, telemetry: null, known: nothingKnown }));
 
     const stats = await dataAt(db, statsMonthPath(UID, MONTH));
     expect(stats?.activeDays).toBeUndefined();

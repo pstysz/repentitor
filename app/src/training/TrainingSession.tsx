@@ -233,7 +233,7 @@ function Round({
   const finish = useCallback((): void => {
     if (ended.current) return;
     ended.current = true;
-    latestTrainer.current?.end();
+    latestTrainer.current?.end(null);
   }, []);
 
   useEffect(() => {

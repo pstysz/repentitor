@@ -4,10 +4,11 @@ import { reviewAnswer, skipAnswer } from '@repentitor/core/srs/answer';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { addCounters, answerCounters, type DayCounters, emptyCounters } from '@repentitor/core/stats/day';
+import { addCounters, answerCounters, type DayCounters, emptyCounters, hasCounts } from '@repentitor/core/stats/day';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import { summaryOf } from '@repentitor/core/stats/summary';
+import { addTelemetry, answerTelemetry, HINT_TELEMETRY, type SessionMode, sessionTelemetry, type Telemetry } from '@repentitor/core/stats/telemetry';
 import { entryKeysOf, itemKeysOf, statesOf, withDay, withStates } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
 import { answerOps, flushOps, summaryOp } from './writes.ts';
@@ -17,7 +18,8 @@ export const FLUSH_EVERY = 20;
 export type Trainer = {
   answer(card: SessionCard, outcome: RatedOutcome, hinted: boolean, ms: number): Readonly<Record<string, EntryState>>;
   skip(card: SessionCard, ms: number): void;
-  end(): void;
+  hint(card: SessionCard): void;
+  end(mode: SessionMode | null): void;
   hide(): void;
   start(): void;
 };
@@ -38,7 +40,7 @@ export function createTrainer(deps: Deps): Trainer {
   const { uid, timeZone, scheduler } = deps;
   const initial = deps.data();
   const known = { progress: new Set(Object.keys(initial.progress)), months: new Set(Object.keys(initial.stats)), logDays: new Set<string>() };
-  const buffer = new Map<string, DayCounters>();
+  const buffer = new Map<string, { counters: DayCounters; telemetry: Telemetry }>();
   let calls = 0;
   let unsummarised = false;
 
@@ -55,8 +57,13 @@ export function createTrainer(deps: Deps): Trainer {
     return [own as NonNullable<typeof own>, ...linked] as const;
   };
 
-  const buffered = (day: string, counters: DayCounters): void => {
-    buffer.set(day, addCounters(buffer.get(day) ?? emptyCounters(), counters));
+  const addToDay = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
+    const before = buffer.get(day) ?? { counters: emptyCounters(), telemetry: {} };
+    buffer.set(day, { counters: addCounters(before.counters, counters), telemetry: addTelemetry(before.telemetry, telemetry) });
+  };
+
+  const buffered = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
+    addToDay(day, counters, telemetry);
     unsummarised = true;
     if (++calls % FLUSH_EVERY === 0) send(flush());
   };
@@ -67,10 +74,12 @@ export function createTrainer(deps: Deps): Trainer {
     const data = deps.data();
     const states = statesOf(data);
     const buckets = intervalHistogram(itemKeysOf(data).map((key) => states[key] ?? null));
-    return days.flatMap(([day, counters]) => {
-      const written = flushOps({ uid, day, counters, buckets, known });
+    return days.flatMap(([day, { counters, telemetry: pending }]) => {
+      const exists = data.stats[day.slice(0, 7)]?.days?.[day.slice(8)] !== undefined;
+      const telemetry = hasCounts(counters) || exists ? pending : null;
+      const written = flushOps({ uid, day, counters, buckets, telemetry, known });
       if (written.length > 0) known.months.add(day.slice(0, 7));
-      deps.update((current) => withDay(current, day, counters, buckets));
+      deps.update((current) => withDay(current, day, counters, buckets, telemetry));
       return written;
     });
   };
@@ -94,7 +103,7 @@ export function createTrainer(deps: Deps): Trainer {
         if (place.collection === 'progress') known.progress.add(place.doc);
       }
       known.logDays.add(day);
-      buffered(day, answerCounters({ outcome, hinted, ms, category: card.category }));
+      buffered(day, answerCounters({ outcome, hinted, ms, category: card.category }), answerTelemetry(card.type, outcome));
       return states;
     },
     skip(card, ms) {
@@ -103,9 +112,13 @@ export function createTrainer(deps: Deps): Trainer {
       const { records } = skipAnswer({ targets: targetsOf(card), now, ms });
       send(answerOps({ uid, day, states: {}, records, known }), true);
       known.logDays.add(day);
-      buffered(day, { ...emptyCounters(), skip: 1 });
+      buffered(day, { ...emptyCounters(), skip: 1 }, answerTelemetry(card.type, 'skip'));
     },
-    end() {
+    hint() {
+      addToDay(dayKey(deps.now(), timeZone), emptyCounters(), HINT_TELEMETRY);
+    },
+    end(mode) {
+      if (mode !== null) addToDay(dayKey(deps.now(), timeZone), emptyCounters(), sessionTelemetry(mode));
       send([...flush(), summarise()]);
     },
     hide() {
