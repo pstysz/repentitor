@@ -10,6 +10,7 @@ import {
   type DocumentData,
   disableNetwork,
   doc,
+  enableNetwork,
   type Firestore,
   getDoc,
   getDocs,
@@ -19,7 +20,7 @@ import {
   setDoc,
   Timestamp,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firestoreLearnerPort } from './firestore-learner.ts';
 import { type MarkStore, memoryMarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
@@ -71,11 +72,22 @@ const month = (activeDays: string[]) => ({ schemaVersion: 1, activeDays });
 const start = (db: Firestore, marks: MarkStore, at: string, zone = BERLIN) =>
   new Promise<LearnerState[]>((resolve) => {
     const states: LearnerState[] = [];
-    firestoreLearnerPort(db, marks, () => Date.parse(at)).watch(UID, zone, (state) => {
+    firestoreLearnerPort(db, marks, () => Date.parse(at), new EventTarget()).watch(UID, zone, (state) => {
       states.push(state);
       if (state.status === 'fresh' || state.status === 'offline') resolve(states);
     });
   });
+
+const watching = (db: Firestore, marks: MarkStore, at: string, online: EventTarget) => {
+  const states: LearnerState[] = [];
+  const waiting: { status: LearnerState['status']; resolve: () => void }[] = [];
+  const stop = firestoreLearnerPort(db, marks, () => Date.parse(at), online).watch(UID, BERLIN, (state) => {
+    states.push(state);
+    for (const each of waiting.filter(({ status }) => status === state.status)) each.resolve();
+  });
+  const next = (status: LearnerState['status']) => new Promise<void>((resolve) => waiting.push({ status, resolve }));
+  return { stop, states, next };
+};
 
 const dataOf = (states: LearnerState[]) => {
   const state = states.at(-1);
@@ -238,12 +250,82 @@ describe('firestoreLearnerPort', () => {
     const db = client();
     const marks = memoryMarkStore();
     const states: LearnerState[] = [];
-    const stop = firestoreLearnerPort(db, marks, () => Date.parse(NOVEMBER)).watch(UID, BERLIN, (state) => states.push(state));
+    const stop = firestoreLearnerPort(db, marks, () => Date.parse(NOVEMBER), new EventTarget()).watch(UID, BERLIN, (state) => states.push(state));
     stop();
 
     await start(db, marks, NOVEMBER);
 
     expect(states).toEqual([{ status: 'loading' }]);
+  });
+
+  describe('after an offline start', () => {
+    const offlineStart = async () => {
+      await seedLessons();
+      const db = client();
+      const marks = memoryMarkStore();
+      await start(db, marks, NOVEMBER);
+      await disableNetwork(db);
+      const online = new EventTarget();
+      const watch = watching(db, marks, NOVEMBER, online);
+      await watch.next('offline');
+      return { db, marks, online, ...watch };
+    };
+
+    const statuses = (states: LearnerState[]) => states.map((state) => state.status);
+
+    it('offline start reads again on the next online event', async () => {
+      const { db, online, states, next } = await offlineStart();
+      await enableNetwork(db);
+      await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
+      const fresh = next('fresh');
+
+      online.dispatchEvent(new Event('online'));
+      await fresh;
+
+      expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'fresh']);
+      expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two' });
+    });
+
+    it('failed re-read waits for the next online event', async () => {
+      const { db, online, states, next } = await offlineStart();
+      const second = next('offline');
+      online.dispatchEvent(new Event('online'));
+      await second;
+      await enableNetwork(db);
+      const fresh = next('fresh');
+
+      online.dispatchEvent(new Event('online'));
+      await fresh;
+
+      expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'offline', 'fresh']);
+    });
+
+    it('stop after an offline start removes the online listener', async () => {
+      const { db, marks, online, stop, states } = await offlineStart();
+      const remove = vi.spyOn(online, 'removeEventListener');
+
+      stop();
+      await enableNetwork(db);
+      online.dispatchEvent(new Event('online'));
+      await start(db, marks, NOVEMBER);
+
+      expect(statuses(states)).toEqual(['loading', 'cached', 'offline']);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledWith('online', expect.any(Function));
+    });
+
+    it('two online events run one re-read', async () => {
+      const { db, marks, online, states, next } = await offlineStart();
+      await enableNetwork(db);
+      const fresh = next('fresh');
+
+      online.dispatchEvent(new Event('online'));
+      online.dispatchEvent(new Event('online'));
+      await fresh;
+      await start(db, marks, NOVEMBER);
+
+      expect(statuses(states).filter((status) => status === 'fresh')).toHaveLength(1);
+    });
   });
 });
 
@@ -275,7 +357,7 @@ describe('write', () => {
 
   const record = (k: string, g: 1 | 2 | 3 = 3): ReviewLogRecord => ({ k, t: 500, g, o: 'correct', ms: 900, fix: null });
 
-  const port = (db: Firestore) => firestoreLearnerPort(db, memoryMarkStore(), () => Date.parse(NOVEMBER));
+  const port = (db: Firestore) => firestoreLearnerPort(db, memoryMarkStore(), () => Date.parse(NOVEMBER), new EventTarget());
 
   const answer = (known: Known, key: string, reps: number, records: Record<string, ReviewLogRecord> = {}) =>
     answerOps({ uid: UID, day: DAY, states: { [key]: state(reps) }, records, known });

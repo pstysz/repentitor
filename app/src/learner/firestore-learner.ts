@@ -75,7 +75,7 @@ const nested = (fields: WriteOp['fields']): Record<string, unknown> => {
   return root;
 };
 
-export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number): LearnerPort {
+export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number, online: EventTarget = window): LearnerPort {
   async function refresh(path: string, cached: Raw, mark: Mark | undefined) {
     const full = mark === undefined || cached.size < mark.count;
     const ref = collection(db, path);
@@ -97,8 +97,8 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return merged;
   }
 
-  async function load(uid: string, timeZone: string, emit: (state: LearnerState) => void) {
-    emit({ status: 'loading' });
+  async function load(uid: string, timeZone: string, emit: (state: LearnerState) => void, again: boolean): Promise<LearnerState['status']> {
+    if (!again) emit({ status: 'loading' });
     const base = learnerPath(uid);
     const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
     const [lessons, progress, words, stats] = await Promise.all([
@@ -108,7 +108,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       fromCache('stats'),
     ]);
     const cachedData = present({ lessons, progress, words, stats: withoutSummary(stats) });
-    emit({ status: 'cached', data: cachedData });
+    if (!again) emit({ status: 'cached', data: cachedData });
     const previous = marks.read(uid);
     try {
       const current = dayKey(now(), timeZone).slice(0, 7);
@@ -129,19 +129,30 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         status: 'fresh',
         data: present({ lessons: lessonRead.merged, progress: progressRead.merged, words: wordRead.merged, stats: statsRead }),
       });
+      return 'fresh';
     } catch {
       emit({ status: 'offline', data: cachedData });
+      return 'offline';
     }
   }
 
   return {
     watch(uid, timeZone, listener) {
       let stopped = false;
-      void load(uid, timeZone, (state) => {
+      let disarm = () => {};
+      const emit = (state: LearnerState) => {
         if (!stopped) listener(state);
-      });
+      };
+      const run = async (again: boolean) => {
+        if ((await load(uid, timeZone, emit, again)) !== 'offline' || stopped) return;
+        const onOnline = () => void run(true);
+        online.addEventListener('online', onOnline, { once: true });
+        disarm = () => online.removeEventListener('online', onOnline);
+      };
+      void run(false);
       return () => {
         stopped = true;
+        disarm();
       };
     },
     async write(ops) {
