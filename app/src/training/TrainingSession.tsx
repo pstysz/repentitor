@@ -222,7 +222,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
           open={skipping}
           line={line}
           onSkip={skip}
-          onRemove={parseKey(card.key).kind === 'own' ? undefined : remove}
+          onRemove={trainer === null || parseKey(card.key).kind === 'own' ? undefined : remove}
           onCancel={() => setSkipping(false)}
         />
       </div>

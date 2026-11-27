@@ -430,7 +430,7 @@ test('the tab count keeps a removed task', () => {
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Corrections 3', 'Vocabulary 1', 'Exercises 2']);
 });
 
-test('a removed exercise row can be restored', async () => {
+test('a removed exercise row shows the chip and Restore deletes its mark', async () => {
   const user = userEvent.setup();
   const learner = fakeLearner({
     status: 'fresh',
@@ -440,6 +440,13 @@ test('a removed exercise row can be restored', async () => {
   await user.click(screen.getByRole('tab', { name: /Exercises/ }));
   expect(within(rowButton(/Pracuję w domu/)).getByText('Removed')).toBeDefined();
   expect(within(rowButton(/She ___ at nine/)).queryByText('Removed')).toBeNull();
+  await user.click(rowButton(/Pracuję w domu/));
+  const restore = screen.getByRole<HTMLButtonElement>('button', { name: 'Restore' });
+  await waitFor(() => expect(restore.disabled).toBe(false));
+  await user.click(restore);
+  const ops = removedOps(learner);
+  expect(ops).toHaveLength(1);
+  expect(ops[0]?.fields.find(({ path }) => path[0] === 'exercises')).toEqual({ path: ['exercises', 'e02'], value: { kind: 'delete' } });
 });
 
 test('a new practice session shuffles again after End', async () => {

@@ -16,7 +16,7 @@ import { primary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
-import * as removed from './removed.css.ts';
+import * as styles from './profile.css.ts';
 
 export function Profile(): JSX.Element {
   const t = useT();
@@ -74,11 +74,11 @@ export function Profile(): JSX.Element {
           {t('profile.save')}
         </button>
       </form>
-      <section className={removed.dataSection}>
-        <h2 className={removed.dataHeading}>{t('profile.data.title')}</h2>
+      <section className={styles.dataSection}>
+        <h2 className={styles.dataHeading}>{t('profile.data.title')}</h2>
         <ul className={library.list}>
           <li>
-            <Link href="/profile/removed" className={removed.dataRow}>
+            <Link href="/profile/removed" className={styles.dataRow}>
               <span>
                 <span className={library.title}>{t('profile.data.removed')}</span>
                 {learner.status !== 'loading' && (

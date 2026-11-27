@@ -49,6 +49,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test('the view shows Loading while the learner state loads', () => {
+  open(fakeLearner({ status: 'loading' }));
+  expect(screen.getByText('Loading…')).toBeDefined();
+  expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull();
+});
+
 const rows = (): HTMLElement[] => within(screen.getByRole('main')).getAllByRole('listitem');
 
 test('the band holds Back to Profile and the title Removed tasks', () => {

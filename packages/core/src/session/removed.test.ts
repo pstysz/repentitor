@@ -37,6 +37,7 @@ describe('withoutRemoved', () => {
 
   test('reviewSet of the kept cards leaves out a removed due item', () => {
     const states = { [VOCAB]: dueState(), [CORRECTION]: dueState() };
+    expect(keys(reviewSet(cards, states, NOW, random))).toContain(VOCAB);
     const set = reviewSet(withoutRemoved(cards, new Set([VOCAB])), states, NOW, random);
     expect(keys(set)).toEqual([CORRECTION]);
   });
@@ -54,7 +55,7 @@ describe('withoutRemoved', () => {
 
   test('buildMix of the kept cards never picks a removed entry', () => {
     const all: MixCard[] = cards.map((card) => ({ key: card.key, type: card.type, state: null }));
-    const items = all.filter((card) => card.key !== EXERCISE && !card.key.includes(':ex:'));
+    const items = all.filter((card) => !card.key.includes(':ex:'));
     const exercises = all.filter((card) => card.key.includes(':ex:'));
     const removed = new Set([VOCAB, EXERCISE]);
     const mixOf = (kept: (list: MixCard[]) => MixCard[]) =>

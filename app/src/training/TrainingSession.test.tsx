@@ -501,6 +501,7 @@ test('removing the last card shows the summary', async () => {
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   await user.click(screen.getByRole('button', { name: 'Remove this task' }));
   expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('0 cards in 1 min')));
 });
 
 test('the skip dialog takes the line of the card', async () => {
