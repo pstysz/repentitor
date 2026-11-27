@@ -37,13 +37,17 @@ export function readLedger(path: string): Ledger {
   }
 }
 
-export function writeLedger(path: string, ledger: Ledger): void {
+export function writeJson(path: string, value: unknown): void {
   const temp = `${path}.${process.pid}.tmp`;
   try {
-    writeFileSync(temp, `${JSON.stringify(ledger, null, 2)}\n`);
+    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`);
     renameSync(temp, path);
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
   }
+}
+
+export function writeLedger(path: string, ledger: Ledger): void {
+  writeJson(path, ledger);
 }

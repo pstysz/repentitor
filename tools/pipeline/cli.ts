@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,7 @@ import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/clien
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
 import type { CostGuard } from '@repentitor/pipeline/guard';
+import { writeJson } from '@repentitor/pipeline/ledger';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
 import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/prices';
 import { lessonCall, loadPrompt, toProfile } from '@repentitor/pipeline/request';
@@ -39,10 +40,6 @@ const USAGE = [
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
-
-const writeJson = (path: string, value: unknown): void => {
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
-};
 
 const noRequestPath: SendPort = async ({ requests }) => {
   throw new Error(`no request path is available. Sections to send: ${requests.map(({ sectionId }) => sectionId).join(', ')}`);

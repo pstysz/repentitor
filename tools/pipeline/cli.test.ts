@@ -163,6 +163,7 @@ describe('pipeline cli', () => {
     expect(existsSync(join(dir, 'source.json'))).toBe(true);
     expect(existsSync(join(dir, 'report.json'))).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, 'lessons', 'L01.json'), 'utf8'))).toMatchObject({ lesson: { id: 'L01' } });
+    expect(readdirSync(dir, { recursive: true }).filter((name) => String(name).endsWith('.tmp'))).toEqual([]);
     expect(await main(args(), { log, now, sendPath })).toBe(0);
     expect(stub).toHaveBeenCalledTimes(1);
   });
