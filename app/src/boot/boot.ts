@@ -9,9 +9,10 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
-import { parseFirebaseConfig } from './firebase-config.ts';
+import { startAppCheck } from './app-check.ts';
+import { BootError, parseFirebaseConfig } from './firebase-config.ts';
 
-type BootEnv = { VITE_FIREBASE_CONFIG?: string; VITE_EMULATORS?: string };
+type BootEnv = { VITE_FIREBASE_CONFIG?: string; VITE_EMULATORS?: string; VITE_RECAPTCHA_SITE_KEY?: string };
 
 function usesEmulators(env: BootEnv): boolean {
   return env.VITE_EMULATORS === '1';
@@ -26,6 +27,10 @@ function persistentCache() {
 export function boot(env: BootEnv): FirebaseApp {
   if (!usesEmulators(env)) {
     const app = initializeApp(parseFirebaseConfig(env.VITE_FIREBASE_CONFIG));
+    if (import.meta.env.VITE_TARGET !== 'production') {
+      if (!env.VITE_RECAPTCHA_SITE_KEY) throw new BootError('VITE_RECAPTCHA_SITE_KEY is missing');
+      startAppCheck(app, env.VITE_RECAPTCHA_SITE_KEY);
+    }
     initializeFirestore(app, persistentCache());
     return app;
   }

@@ -65,6 +65,12 @@ const sink = createClientErrorSink({
 });
 
 export const clientError = onCall(
-  { region: FUNCTIONS_REGION, timeoutSeconds: 10, maxInstances: 2, serviceAccount: 'functions-runtime@' },
+  {
+    region: FUNCTIONS_REGION,
+    timeoutSeconds: 10,
+    maxInstances: 2,
+    serviceAccount: 'functions-runtime@',
+    enforceAppCheck: false,
+  },
   (request) => sink(request.auth?.uid, request.data),
 );

@@ -66,6 +66,19 @@ test('a production build has no Performance SDK', () => {
   expect(chunkCode(productionOutput).includes('fireperf')).toBe(false);
 });
 
+test('the default build has the reCAPTCHA Enterprise provider', () => {
+  expect(chunkCode(output).includes('exchangeRecaptchaEnterpriseToken')).toBe(true);
+});
+
+test('a production build has no reCAPTCHA Enterprise provider', () => {
+  expect(chunkCode(productionOutput).includes('exchangeRecaptchaEnterpriseToken')).toBe(false);
+});
+
+test('the build hides the reCAPTCHA badge', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  expect(css).toMatch(/\.grecaptcha-badge\s*\{\s*visibility:\s*hidden/);
+});
+
 test('the build writes the root package version into the app-version meta', () => {
   const html = assetSource(output, 'index.html');
   expect(html).toContain(`<meta name="app-version" content="${version}">`);
