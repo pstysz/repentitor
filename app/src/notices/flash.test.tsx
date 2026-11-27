@@ -26,7 +26,7 @@ beforeEach(() => {
         <Probe />
         <AuthGate auth={signedIn}>
           <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
-            <LearnerDataProvider port={fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, stats: {} } })}>
+            <LearnerDataProvider port={fakeLearner({ status: 'fresh', data: { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} } })}>
               <AppRoutes />
             </LearnerDataProvider>
           </ProfileGate>

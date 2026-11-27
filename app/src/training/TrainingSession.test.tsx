@@ -1,7 +1,7 @@
 import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import { hintLadder } from '@repentitor/core/hint/ladder';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { progressPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { progressPath, removedPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -125,7 +125,7 @@ const acronymLesson = lessonOf('L01', 1, { exercises: [nearAcronym] });
 const twoChoiceLesson = lessonOf('L01', 1, { exercises: [pick, late] });
 const fixLesson = lessonOf('L01', 1, { items: [oftenFix] });
 
-const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, removed: {}, stats: {} });
 
 const summaryPath = statsSummaryPath('learner-1');
 
@@ -471,6 +471,39 @@ test('skipping the last card shows the summary', async () => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByText('0 cards in 1 min')));
 });
 
+test('Remove this task shows with its note in the skip dialog', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  const dialog = screen.getByRole('dialog', { name: 'Skip this card?' });
+  expect(within(dialog).getByRole('button', { name: 'Remove this task' })).toBeDefined();
+  expect(dialog.textContent).toContain('It never comes back. You can restore it in Profile.');
+});
+
+test('Remove this task leaves the session and writes the mark with no skip record', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: twoVocabLesson }) });
+  const user = await startSession(port);
+  const first = screen.queryByText('wstawać') === null ? 'siadać' : 'wstawać';
+  const second = first === 'wstawać' ? 'siadać' : 'wstawać';
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Remove this task' }));
+  expect(skipDialog()).toBeNull();
+  expect(screen.getByText(second)).toBeDefined();
+  expect(screen.queryByText(first)).toBeNull();
+  expect(screen.getByText('2 of 2')).toBeDefined();
+  const ops = vi.mocked(port.write).mock.calls.flatMap(([each]) => each);
+  expect(ops.some((op) => op.path === removedPath('learner-1', 'L01'))).toBe(true);
+  expect(ops.some(isSkipRecord)).toBe(false);
+  expect(ops.some((op) => op.path === progressPath('learner-1', 'L01'))).toBe(false);
+});
+
+test('removing the last card shows the summary', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Remove this task' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('0 cards in 1 min')));
+});
+
 test('the skip dialog takes the line of the card', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
   await user.click(screen.getByRole('button', { name: 'Skip' }));
@@ -624,6 +657,18 @@ test('a skipped relearn copy does not come back in Redo wrong', async () => {
   expect(row('Passed').textContent).toBe('Passed0');
   expect(row('Again').textContent).toBe('Again1');
   expect(screen.getByText('1 card in 1 min')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
+});
+
+test('a removed relearn copy does not come back in Redo wrong', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.type(field(), 'sleeps{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Remove this task' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(row('Passed').textContent).toBe('Passed0');
+  expect(row('Again').textContent).toBe('Again1');
   expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
 });
 

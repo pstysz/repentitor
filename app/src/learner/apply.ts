@@ -1,4 +1,5 @@
 import { exerciseKey, itemKey, placeOf } from '@repentitor/core/entry/key';
+import { withoutRemoved } from '@repentitor/core/session/removed';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { addCounters, type DayCounters, emptyCounters, hasCounts } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
@@ -15,14 +16,38 @@ export const statesOf = (data: LearnerData): Record<string, EntryState> => {
   return states;
 };
 
+export const removalsOf = (data: LearnerData): Record<string, number> => {
+  const removals: Record<string, number> = {};
+  for (const lesson of Object.values(data.lessons)) {
+    const marks = data.removed[lesson.id];
+    for (const item of lesson.items) {
+      const at = marks?.items?.[item.id];
+      if (at !== undefined) removals[itemKey(lesson.id, item.id)] = at;
+    }
+    for (const exercise of lesson.exercises) {
+      const at = marks?.exercises?.[exercise.id];
+      if (at !== undefined) removals[exerciseKey(lesson.id, exercise.id)] = at;
+    }
+  }
+  return removals;
+};
+
+export const removedKeysOf = (data: LearnerData): ReadonlySet<string> => new Set(Object.keys(removalsOf(data)));
+
 export const itemKeysOf = (data: LearnerData): string[] =>
-  Object.values(data.lessons).flatMap((lesson) => lesson.items.map((item) => itemKey(lesson.id, item.id)));
+  withoutRemoved(
+    Object.values(data.lessons).flatMap((lesson) => lesson.items.map((item) => itemKey(lesson.id, item.id))),
+    removedKeysOf(data),
+  );
 
 export const entryKeysOf = (data: LearnerData): string[] =>
-  Object.values(data.lessons).flatMap((lesson) => [
-    ...lesson.items.map((item) => itemKey(lesson.id, item.id)),
-    ...lesson.exercises.map((exercise) => exerciseKey(lesson.id, exercise.id)),
-  ]);
+  withoutRemoved(
+    Object.values(data.lessons).flatMap((lesson) => [
+      ...lesson.items.map((item) => itemKey(lesson.id, item.id)),
+      ...lesson.exercises.map((exercise) => exerciseKey(lesson.id, exercise.id)),
+    ]),
+    removedKeysOf(data),
+  );
 
 export const withStates = (data: LearnerData, states: Readonly<Record<string, EntryState>>): LearnerData => {
   const progress = { ...data.progress };
@@ -33,6 +58,20 @@ export const withStates = (data: LearnerData, states: Readonly<Record<string, En
     progress[place.doc] = { ...doc, [place.map]: { ...doc[place.map], [place.id]: state } };
   }
   return { ...data, progress };
+};
+
+export type Removals = Readonly<Record<string, number | null>>;
+
+export const withRemovals = (data: LearnerData, removals: Removals): LearnerData => {
+  const removed = { ...data.removed };
+  for (const [key, at] of Object.entries(removals)) {
+    const place = placeOf(key);
+    if (place.collection !== 'progress') throw new Error(`${key}: not a lesson entry key`);
+    const doc = removed[place.doc] ?? { schemaVersion: SCHEMA_VERSION, updatedAt: null };
+    const { [place.id]: _, ...rest } = doc[place.map] ?? {};
+    removed[place.doc] = { ...doc, [place.map]: at === null ? rest : { ...rest, [place.id]: at } };
+  }
+  return { ...data, removed };
 };
 
 export const withDay = (data: LearnerData, day: string, counters: DayCounters, buckets: Buckets, telemetry: Telemetry | null): LearnerData => {

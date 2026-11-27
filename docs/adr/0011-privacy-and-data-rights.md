@@ -178,3 +178,4 @@ The repository holds synthetic fixtures only.
   - The level suggestion sends stored lessons with their homework.
   - Prompts still never carry the email or the uid.
 - 2026-11-25: [ADR 0016](0016-required-log-bucket-location.md) supersedes the log location of [Data locations and processors](#data-locations-and-processors) and the `_Required` lines of [Retention](#retention).
+- 2026-11-27: [ADR 0017](0017-removal-marks.md) adds the `removed` subcollection. [Locations of account data](#locations-of-account-data) includes it under `learners/{uid}`.

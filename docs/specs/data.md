@@ -46,6 +46,7 @@ Neither check needs a lookup read.
 | `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, sync state, lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
+| `removed/{lessonId}` | removal marks of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}`, each the removal time | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. A restore removes a mark with `deleteField()`. See [ADR 0017](../adr/0017-removal-marks.md#decision) |
 | `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | cache: `schemaVersion`, `at`, `streak`, `lastDay`, `due` and `hard` counts | all | last write wins. `schemaVersion` never drops |
@@ -171,7 +172,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 
 Maps that no query filters are exempt from indexing.
 
-- `firestore.indexes.json` exempts `items` and `exercises` in `progress`.
+- `firestore.indexes.json` exempts `items` and `exercises` in `progress` and `removed`.
 - It also exempts `words`, `items` and `explanations` in word pages, `days` in `stats`, `r` in `reviewLog` and `sections` in `sources`.
 - The content arrays and `explanations` in `lessons` are exempt too. `updatedAt` stays indexed.
 - The daily sum needs a collection-group index on `activeDays` in `stats`.
@@ -192,6 +193,9 @@ Maps that no query filters are exempt from indexing.
 - The `increment()` writes of ADR 0007 target `days.{DD}.{counter}`, so counters stay correct across devices.
 - Map keys go into field paths as `FieldPath` segments.
 - The app never awaits a write in the answer path, because the promise waits for the server.
+- The first write to a removal document is a merge write.
+- Later marks are field-path updates.
+- No process deletes a removal document.
 
 ### Day counters and summary
 
@@ -213,8 +217,8 @@ Maps that no query filters are exempt from indexing.
 
 ## Delta loading
 
-- At start the app renders from the cache, then queries lessons, progress documents and word pages for `updatedAt` after the watermark of each collection.
-- Delta loading covers only these three collections, the ones that carry `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+- At start the app renders from the cache, then queries lessons, progress documents, word pages and removal documents for `updatedAt` after the watermark of each collection.
+- Delta loading covers only these four collections, the ones that carry `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 - A start reads from the server the stats months from the month of the last server read through the current month.
 - That server read is usually 1 document, and 2 at a month change.
 - Older stats months come from the persistent cache.
@@ -238,6 +242,7 @@ Maps that no query filters are exempt from indexing.
 - The report list reads `reports` from the server when it opens. That read is outside the start.
 - A finished sync updates the source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
+- A removal or a restore applies to local data at once and survives the next load.
 
 ## Offline cache
 
@@ -416,7 +421,7 @@ Emulator rule tests prove the rules of the [Data stage](../roadmap.md#stage-3-da
 - The `admin` claim reads a single document of any account by path. Its list query of a learner collection is rejected.
 - A client read of `docLinks` is rejected.
 - A `schemaVersion` other than the current or the previous value is rejected.
-- A progress or word page write with `updatedAt` other than `request.time`, a report create with a status other than `open` and a learner update or delete of a report are rejected.
+- A progress, removal or word page write with `updatedAt` other than `request.time`, a report create with a status other than `open` and a learner update or delete of a report are rejected.
 
 ## Sources
 

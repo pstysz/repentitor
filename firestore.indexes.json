@@ -3,6 +3,8 @@
   "fieldOverrides": [
     { "collectionGroup": "progress", "fieldPath": "items", "indexes": [] },
     { "collectionGroup": "progress", "fieldPath": "exercises", "indexes": [] },
+    { "collectionGroup": "removed", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "removed", "fieldPath": "exercises", "indexes": [] },
     { "collectionGroup": "words", "fieldPath": "words", "indexes": [] },
     { "collectionGroup": "words", "fieldPath": "items", "indexes": [] },
     { "collectionGroup": "words", "fieldPath": "explanations", "indexes": [] },

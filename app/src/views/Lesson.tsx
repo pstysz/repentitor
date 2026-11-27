@@ -1,12 +1,15 @@
 import { Tabs } from '@base-ui/react/tabs';
+import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { withoutRemoved } from '@repentitor/core/session/removed';
 import { type LessonPart, lessonSet } from '@repentitor/core/session/sets';
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
+import { removalsOf, removedKeysOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import { chip } from '../lessons/chip.css.ts';
 import { GrammarCard } from '../lessons/GrammarCard.tsx';
@@ -14,7 +17,7 @@ import * as grammar from '../lessons/grammar.css.ts';
 import { useLastLesson } from '../lessons/LastLesson.tsx';
 import { CorrectionRow, ExerciseRow, VocabRow } from '../lessons/LessonRows.tsx';
 import { formatLessonDate, lastResult } from '../lessons/lessons.ts';
-import type { RowState } from '../lessons/TaskRow.tsx';
+import type { RowProps } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
 import { Notice } from '../notices/Notice.tsx';
 import { secondary } from '../theme/button.css.ts';
@@ -38,7 +41,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
 
   const data = learner.status === 'loading' ? undefined : learner.data;
   const lesson = data !== undefined && Object.hasOwn(data.lessons, id) ? data.lessons[id] : undefined;
-  if (lesson === undefined) {
+  if (data === undefined || lesson === undefined) {
     const settled = learner.status === 'fresh' || learner.status === 'offline';
     return (
       <ViewFrame title={t('view.lesson.title')} back="/library">
@@ -72,7 +75,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     );
   }
 
-  const cards = lessonCards(lesson);
+  const cards = withoutRemoved(lessonCards(lesson), removedKeysOf(data));
   const practise = (part: LessonPart, className: string): JSX.Element => {
     const set = lessonSet(cards, part, mulberry32(seed));
     return (
@@ -82,7 +85,8 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     );
   };
   const progress = data?.progress[id];
-  const row = (key: string): RowState => ({
+  const removals = removalsOf(data);
+  const row = (key: string, entryKey: string): RowProps => ({
     expanded: expanded.has(key),
     onToggle: () =>
       setExpanded((current) => {
@@ -90,6 +94,12 @@ export function Lesson({ id }: { id: string }): JSX.Element {
         if (!next.delete(key)) next.add(key);
         return next;
       }),
+    removal: {
+      at: removals[entryKey] ?? null,
+      ready: trainer !== null,
+      onRemove: () => trainer?.remove(entryKey),
+      onRestore: () => trainer?.restore(entryKey),
+    },
   });
 
   const corrections = lesson.items.filter((item) => item.kind === 'correction');
@@ -103,7 +113,12 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           {practise('corrections', styles.panelAction)}
           <ul className={rows.list}>
             {corrections.map((item) => (
-              <CorrectionRow key={item.id} item={item} result={lastResult(progress?.items?.[item.id])} {...row(`items:${item.id}`)} />
+              <CorrectionRow
+                key={item.id}
+                item={item}
+                result={lastResult(progress?.items?.[item.id])}
+                {...row(`items:${item.id}`, itemKey(id, item.id))}
+              />
             ))}
           </ul>
         </>
@@ -117,7 +132,12 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           {practise('vocabulary', styles.panelAction)}
           <ul className={rows.list}>
             {vocabulary.map((item) => (
-              <VocabRow key={item.id} item={item} result={lastResult(progress?.items?.[item.id])} {...row(`items:${item.id}`)} />
+              <VocabRow
+                key={item.id}
+                item={item}
+                result={lastResult(progress?.items?.[item.id])}
+                {...row(`items:${item.id}`, itemKey(id, item.id))}
+              />
             ))}
           </ul>
         </>
@@ -146,7 +166,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
                 key={exercise.id}
                 exercise={exercise}
                 result={lastResult(progress?.exercises?.[exercise.id])}
-                {...row(`exercises:${exercise.id}`)}
+                {...row(`exercises:${exercise.id}`, exerciseKey(id, exercise.id))}
               />
             ))}
           </ul>

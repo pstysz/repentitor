@@ -2,12 +2,14 @@ import { dayKey } from '@repentitor/core/stats/flush';
 import { lessonDocSchema } from '@repentitor/core/store/lesson';
 import { learnerPath, statsMonthPath } from '@repentitor/core/store/paths';
 import { progressSchema } from '@repentitor/core/store/progress';
+import { removedSchema } from '@repentitor/core/store/removed';
 import { statsMonthSchema } from '@repentitor/core/store/stats';
 import { wordPageSchema } from '@repentitor/core/store/words';
 import {
   arrayUnion,
   clearIndexedDbPersistence,
   collection,
+  deleteField,
   doc,
   FieldPath,
   type Firestore,
@@ -52,6 +54,7 @@ const present = (raw: Record<keyof LearnerData, Raw>): LearnerData => ({
   lessons: parsed(raw.lessons, lessonDocSchema, (lesson) => lesson.deletedAt === undefined),
   progress: parsed(raw.progress, progressSchema),
   words: parsed(raw.words, wordPageSchema),
+  removed: parsed(raw.removed, removedSchema),
   stats: parsed(raw.stats, statsMonthSchema),
 });
 
@@ -59,6 +62,7 @@ const sentinel = (spec: FieldSpec): unknown => {
   if (spec.kind === 'increment') return increment(spec.by);
   if (spec.kind === 'union') return arrayUnion(...spec.values);
   if (spec.kind === 'serverTime') return serverTimestamp();
+  if (spec.kind === 'delete') return deleteField();
   return spec.value;
 };
 
@@ -114,33 +118,42 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     if (!again) emit({ status: 'loading' });
     const base = learnerPath(uid);
     const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
-    const [lessons, progress, words, stats] = await Promise.all([
+    const [lessons, progress, words, removed, stats] = await Promise.all([
       fromCache('lessons'),
       fromCache('progress'),
       fromCache('words'),
+      fromCache('removed'),
       fromCache('stats'),
     ]);
-    const cachedData = present({ lessons, progress, words, stats: withoutSummary(stats) });
+    const cachedData = present({ lessons, progress, words, removed, stats: withoutSummary(stats) });
     if (!again) emit({ status: 'cached', data: cachedData });
     const previous = marks.read(uid);
     try {
       const current = dayKey(now(), timeZone).slice(0, 7);
-      const [lessonRead, progressRead, wordRead, statsRead] = await Promise.all([
+      const [lessonRead, progressRead, wordRead, removedRead, statsRead] = await Promise.all([
         refresh(`${base}/lessons`, lessons, previous.lessons),
         refresh(`${base}/progress`, progress, previous.progress),
         refresh(`${base}/words`, words, previous.words),
+        refresh(`${base}/removed`, removed, previous.removed),
         refreshStats(uid, stats, previous, current),
       ]);
       marks.write(uid, {
         ...(lessonRead.mark && { lessons: lessonRead.mark }),
         ...(progressRead.mark && { progress: progressRead.mark }),
         ...(wordRead.mark && { words: wordRead.mark }),
+        ...(removedRead.mark && { removed: removedRead.mark }),
         statsMonth: current,
         statsCount: statsRead.size,
       });
       emit({
         status: 'fresh',
-        data: present({ lessons: lessonRead.merged, progress: progressRead.merged, words: wordRead.merged, stats: statsRead }),
+        data: present({
+          lessons: lessonRead.merged,
+          progress: progressRead.merged,
+          words: wordRead.merged,
+          removed: removedRead.merged,
+          stats: statsRead,
+        }),
       });
       return 'fresh';
     } catch {

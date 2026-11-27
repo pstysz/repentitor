@@ -3,9 +3,15 @@ import { type JSX, useRef } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import * as styles from './session.css.ts';
 
-type Props = { open: boolean; line: 'items' | 'grammar'; onSkip: () => void; onCancel: () => void };
+type Props = {
+  open: boolean;
+  line: 'items' | 'grammar';
+  onSkip: () => void;
+  onRemove?: (() => void) | undefined;
+  onCancel: () => void;
+};
 
-export function SkipDialog({ open, line, onSkip, onCancel }: Props): JSX.Element {
+export function SkipDialog({ open, line, onSkip, onRemove, onCancel }: Props): JSX.Element {
   const t = useT();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const skipped = useRef(false);
@@ -18,6 +24,10 @@ export function SkipDialog({ open, line, onSkip, onCancel }: Props): JSX.Element
     skipped.current = true;
     onSkip();
   };
+  const remove = (): void => {
+    skipped.current = true;
+    onRemove?.();
+  };
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onCancel()}>
       <Dialog.Portal>
@@ -29,6 +39,14 @@ export function SkipDialog({ open, line, onSkip, onCancel }: Props): JSX.Element
               {t('session.skipDialog.session')}
             </button>
             <p className={styles.dialogNote}>{t('session.skipDialog.sessionNote')}</p>
+            {onRemove && (
+              <>
+                <button type="button" className={styles.dialogDestructive} onClick={remove}>
+                  {t('session.skipDialog.remove')}
+                </button>
+                <p className={styles.dialogNote}>{t('session.skipDialog.removeNote')}</p>
+              </>
+            )}
             <button ref={cancelRef} type="button" className={styles.plain} onClick={onCancel}>
               {t('session.skipDialog.cancel')}
             </button>

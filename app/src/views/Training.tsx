@@ -1,5 +1,6 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { withoutRemoved } from '@repentitor/core/session/removed';
 import { lessonSet } from '@repentitor/core/session/sets';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
@@ -8,6 +9,7 @@ import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
+import { removedKeysOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
 import { chip } from '../lessons/chip.css.ts';
@@ -89,13 +91,21 @@ function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (started
   );
 }
 
-function LatestLesson({ lesson, onStart }: { lesson: LessonDoc; onStart: (started: Started) => void }): JSX.Element {
+function LatestLesson({
+  lesson,
+  removed,
+  onStart,
+}: {
+  lesson: LessonDoc;
+  removed: ReadonlySet<string>;
+  onStart: (started: Started) => void;
+}): JSX.Element {
   const t = useT();
   const trainer = useTraining();
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const language = useLanguage();
   const date = formatLessonDate(lesson.date, lesson.dateApprox, language);
-  const cards = lessonSet(lessonCards(lesson), 'all', mulberry32(seed));
+  const cards = lessonSet(withoutRemoved(lessonCards(lesson), removed), 'all', mulberry32(seed));
   const counts = [
     { key: 'corrections', count: lesson.items.filter((item) => item.kind === 'correction').length },
     { key: 'vocabulary', count: lesson.items.filter((item) => item.kind === 'vocab').length },
@@ -162,7 +172,7 @@ export function Training(): JSX.Element {
       ) : (
         <>
           <QuickTraining data={data} onStart={setStarted} />
-          <LatestLesson lesson={latest} onStart={setStarted} />
+          <LatestLesson lesson={latest} removed={removedKeysOf(data)} onStart={setStarted} />
         </>
       )}
       <SyncNote />

@@ -1,4 +1,5 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
+import { removedPath } from '@repentitor/core/store/paths';
 import type { Progress } from '@repentitor/core/store/progress';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -125,7 +126,7 @@ const progress: Record<string, Progress> = {
   L01: { schemaVersion: 1, updatedAt: 1, items: { c01: entryWith('correct') }, exercises: { e01: entryWith('wrong') } },
 };
 
-const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress, words: {}, stats: {} });
+const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress, words: {}, removed: {}, stats: {} });
 
 function openAt(hash: string, learner: LearnerPort): void {
   history.replaceState(null, '', hash);
@@ -308,6 +309,14 @@ test('starts the whole lesson with every card', async () => {
   expect(screen.getByRole('button', { name: 'End' })).toBeDefined();
 });
 
+test('Practise whole lesson leaves out a removed task and the tab count keeps it', async () => {
+  const marked: LearnerData = { ...data({ L01: lesson }), removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: 5 } } } };
+  openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: marked }));
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Corrections 3', 'Vocabulary 1', 'Exercises 2']);
+  await practise('Practise whole lesson');
+  expect(screen.getByText('1 of 4')).toBeDefined();
+});
+
 test('starts the vocabulary tab with its cards only', async () => {
   const user = userEvent.setup();
   openAt('#/lesson/L01', fresh());
@@ -351,6 +360,94 @@ test('ends the practice session on a route change', async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+const removeButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Remove this task' });
+
+const removedOps = (learner: LearnerPort) =>
+  vi
+    .mocked(learner.write)
+    .mock.calls.flatMap(([ops]) => ops)
+    .filter((op) => op.path === removedPath('learner-1', 'L01'));
+
+const marked = (at: number): LearnerData => ({
+  ...data({ L01: lesson }),
+  removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: at } } },
+});
+
+test('an expanded task row ends with Remove this task, and the Grammar tab has none', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/H01', fresh());
+  expect(screen.queryByRole('button', { name: 'Remove this task' })).toBeNull();
+  await user.click(rowButton(/She WORKS in an office/));
+  expect(removeButton()).toBeDefined();
+  await user.click(screen.getByRole('tab', { name: /Grammar/ }));
+  expect(screen.queryByRole('button', { name: 'Remove this task' })).toBeNull();
+});
+
+test('Remove this task dims the row, shows the Removed chip and writes the mark', async () => {
+  const user = userEvent.setup();
+  const learner = fresh();
+  openAt('#/lesson/L01', learner);
+  await user.click(rowButton(/She WORKS in an office/));
+  await waitFor(() => expect(removeButton().disabled).toBe(false));
+  await user.click(removeButton());
+  expect(within(rowButton(/She WORKS in an office/)).getByText('Removed')).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Remove this task' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restore' }));
+  const [op] = removedOps(learner);
+  const field = op?.fields.find(({ path }) => path[0] === 'items' && path[1] === 'c01');
+  expect(field?.value.kind).toBe('value');
+});
+
+test('an expanded removed row shows the removal date and Restore', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: marked(Date.parse('2026-02-04T23:30:00Z')) }));
+  expect(within(rowButton(/She WORKS in an office/)).getByText('Removed')).toBeDefined();
+  expect(screen.queryByText(/Out of training and review since/)).toBeNull();
+  await user.click(rowButton(/She WORKS in an office/));
+  expect(screen.getByText('Out of training and review since Feb 5')).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
+  expect(screen.getByText('Third person adds -s.')).toBeDefined();
+});
+
+test('Restore brings the row back and deletes the mark', async () => {
+  const user = userEvent.setup();
+  const learner = fakeLearner({ status: 'fresh', data: marked(5) });
+  openAt('#/lesson/L01', learner);
+  await user.click(rowButton(/She WORKS in an office/));
+  const restore = screen.getByRole<HTMLButtonElement>('button', { name: 'Restore' });
+  await waitFor(() => expect(restore.disabled).toBe(false));
+  await user.click(restore);
+  expect(within(rowButton(/She WORKS in an office/)).queryByText('Removed')).toBeNull();
+  expect(removeButton()).toBeDefined();
+  const [op] = removedOps(learner);
+  expect(op?.fields.find(({ path }) => path[0] === 'items' && path[1] === 'c01')?.value).toEqual({ kind: 'delete' });
+});
+
+test('the tab count keeps a removed task', () => {
+  openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: marked(5) }));
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Corrections 3', 'Vocabulary 1', 'Exercises 2']);
+});
+
+test('a removed exercise row shows the chip and Restore deletes its mark', async () => {
+  const user = userEvent.setup();
+  const learner = fakeLearner({
+    status: 'fresh',
+    data: { ...data({ L01: lesson }), removed: { L01: { schemaVersion: 1, updatedAt: null, exercises: { e02: 5 } } } },
+  });
+  openAt('#/lesson/L01', learner);
+  await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+  expect(within(rowButton(/Pracuję w domu/)).getByText('Removed')).toBeDefined();
+  expect(within(rowButton(/She ___ at nine/)).queryByText('Removed')).toBeNull();
+  await user.click(rowButton(/Pracuję w domu/));
+  const restore = screen.getByRole<HTMLButtonElement>('button', { name: 'Restore' });
+  await waitFor(() => expect(restore.disabled).toBe(false));
+  await user.click(restore);
+  const ops = removedOps(learner);
+  expect(ops).toHaveLength(1);
+  expect(ops[0]?.fields.find(({ path }) => path[0] === 'exercises')).toEqual({ path: ['exercises', 'e02'], value: { kind: 'delete' } });
 });
 
 test('a new practice session shuffles again after End', async () => {

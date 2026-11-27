@@ -141,6 +141,7 @@ A row of stage 1 is done, so its release is `done`.
 | Anki export: lesson and own word selection, a tab-separated `.txt` file, the deck and tag scheme | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
 | JSON backup export | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | The export holds every collection of the account, per [Backups and export](adr/0011-privacy-and-data-rights.md#backups-and-export). |
 | Download fallback: a textarea with Copy | A | [6: App complete](roadmap.md#stage-6-app-complete) | ported | |
+| Remove a task and restore it from Profile | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Legacy had no removal. A removal mark keeps the entry out of training and review, per [ADR 0017](adr/0017-removal-marks.md#decision). |
 | Backup import with a format check and "also load lessons" | none | none | dropped | Account data lives in the database. The operator's legacy data moves once through the import of [Before cutover](migration.md#before-cutover). |
 | Stored days and the approximate days before 2026-11-02 | A | [3: Data](roadmap.md#stage-3-data) | changed | Stored legacy days are copied, and older days are rebuilt once as approximate, per [Before cutover](migration.md#before-cutover). A restore takes a day whole, per the [invariants of ADR 0007](adr/0007-data-model.md#invariants). |
 | Own words of the legacy data | none | none | dropped | The legacy import brings no own words, per [Word pages, hard flags and level](specs/data.md#word-pages-hard-flags-and-level). |

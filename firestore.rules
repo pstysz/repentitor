@@ -117,6 +117,16 @@ service cloud.firestore {
         allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk() && stamped();
       }
 
+      match /removed/{lessonId} {
+        function fields() {
+          return ['schemaVersion', 'updatedAt', 'items', 'exercises'];
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(fields(), ['schemaVersion', 'updatedAt']) && versionOk() && stamped();
+        allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk() && stamped();
+      }
+
       match /words/{pageId} {
         function fields() {
           return ['schemaVersion', 'updatedAt', 'words', 'items'];

@@ -21,6 +21,8 @@ export const lessonPath = (uid: string, lessonId: string): string => `${learnerP
 
 export const progressPath = (uid: string, lessonId: string): string => `${learnerPath(uid)}/progress/${part(lessonId, LESSON_ID, 'lesson id')}`;
 
+export const removedPath = (uid: string, lessonId: string): string => `${learnerPath(uid)}/removed/${part(lessonId, LESSON_ID, 'lesson id')}`;
+
 export const wordPagePath = (uid: string, pageId: string): string => `${learnerPath(uid)}/words/${part(pageId, PAGE_ID, 'page id')}`;
 
 export const statsMonthPath = (uid: string, month: string): string => `${learnerPath(uid)}/stats/${part(month, MONTH_KEY, 'month key')}`;

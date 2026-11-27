@@ -5,7 +5,7 @@ import { useReport } from '../errors/ReportContext.tsx';
 import { requestPersist } from '../offline/persist.ts';
 import { createUnsynced, type Unsynced } from '../offline/unsynced.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { withNewer } from './apply.ts';
+import { withNewer, withRemovals } from './apply.ts';
 import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
 import { createTrainer, type Trainer } from './trainer.ts';
 
@@ -74,6 +74,7 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
     setUnsynced(createUnsynced(deviceStorage(), report));
   }
   const written = useRef<Record<string, EntryState>>({});
+  const removals = useRef<Record<string, number | null>>({});
   const started = useRef(false);
   const loaded = state.status !== 'loading';
 
@@ -87,10 +88,11 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
 
   useEffect(() => {
     written.current = {};
+    removals.current = {};
     started.current = false;
     return port.watch(uid, timezone, (next) => {
       if (next.status === 'loading') return setState(next);
-      latest.current = withNewer(next.data, written.current);
+      latest.current = withRemovals(withNewer(next.data, written.current), removals.current);
       setState({ status: next.status, data: latest.current });
     });
   }, [port, uid, timezone]);
@@ -122,6 +124,16 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
         const states = created.answer(card, outcome, hinted, ms);
         Object.assign(written.current, states);
         return states;
+      },
+      remove: (key) => {
+        const marked = created.remove(key);
+        Object.assign(removals.current, marked);
+        return marked;
+      },
+      restore: (key) => {
+        const restored = created.restore(key);
+        Object.assign(removals.current, restored);
+        return restored;
       },
     });
     return () => setTrainer(null);

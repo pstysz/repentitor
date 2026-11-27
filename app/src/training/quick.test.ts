@@ -65,6 +65,7 @@ const data: LearnerData = {
   },
   progress: {},
   words: {},
+  removed: {},
   stats: {},
 };
 
@@ -89,4 +90,15 @@ test('quickCards builds the mix from every lesson with no translate cards', () =
 test('quickCards gives the same cards for the same random seed', () => {
   const keys = () => quickCards(data, 10, NOW, mulberry32(7)).map((card) => card.key);
   expect(keys()).toEqual(keys());
+});
+
+test('quickCards never picks a removed entry', () => {
+  const removedItems = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`v${i + 1}`, 5]));
+  const marked: LearnerData = {
+    ...data,
+    removed: { L01: { schemaVersion: 1, updatedAt: null, items: removedItems, exercises: { e1: 5 } } },
+  };
+  const keys = quickCards(marked, 15, NOW, mulberry32(1)).map((card) => card.key);
+  expect(keys.length).toBeGreaterThan(0);
+  expect(keys.filter((key) => key.startsWith('L01:') && key !== 'L01:ex:e2')).toEqual([]);
 });
