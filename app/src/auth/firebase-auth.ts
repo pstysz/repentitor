@@ -1,5 +1,5 @@
 import type { FirebaseApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
+import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import type { AuthPort, AuthUser } from './auth.tsx';
 
 export function toAuthUser(user: User | null): AuthUser | null {
@@ -13,5 +13,6 @@ export function firebaseAuthPort(app: FirebaseApp): AuthPort {
     signIn: async () => {
       await signInWithPopup(auth, new GoogleAuthProvider());
     },
+    signOut: () => signOut(auth),
   };
 }

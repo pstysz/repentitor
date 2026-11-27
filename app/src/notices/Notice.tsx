@@ -27,7 +27,19 @@ const iconPaths: Record<Tone, ReactNode> = {
   ),
 };
 
-export function Notice({ tone, title, children, actions }: { tone: Tone; title: string; children?: ReactNode; actions?: ReactNode }): JSX.Element {
+export function Notice({
+  tone,
+  title,
+  children,
+  actions,
+  icon,
+}: {
+  tone: Tone;
+  title: string;
+  children?: ReactNode;
+  actions?: ReactNode;
+  icon?: ReactNode;
+}): JSX.Element {
   return (
     <div className={styles.notice[tone]}>
       <span className={styles.icon[tone]}>
@@ -42,7 +54,7 @@ export function Notice({ tone, title, children, actions }: { tone: Tone; title: 
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {iconPaths[tone]}
+          {icon ?? iconPaths[tone]}
         </svg>
       </span>
       <div className={styles.content}>

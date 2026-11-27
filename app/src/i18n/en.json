@@ -116,5 +116,19 @@
   "session.summary.again": "Again",
   "session.summary.card": "Card {n} · {type}",
   "session.summary.redo": "Redo wrong",
-  "session.summary.done": "Done"
+  "session.summary.done": "Done",
+  "offline.unsynced": "{count, plural, one {# answer not uploaded yet} other {# answers not uploaded yet}}",
+  "signOut.button": "Sign out",
+  "signOut.dialog.title": "Answers not uploaded",
+  "signOut.dialog.text": "{count, plural, one {# answer is not uploaded yet. Signing out now deletes it.} other {# answers are not uploaded yet. Signing out now deletes them.}}",
+  "signOut.dialog.generic": "Some changes are not uploaded yet. Signing out now deletes them.",
+  "signOut.stay": "Stay",
+  "signOut.anyway": "Sign out anyway",
+  "homeScreen.title": "Add RepENtitor to your Home Screen",
+  "homeScreen.step.share.before": "Tap Share",
+  "homeScreen.step.share.after": "in Safari.",
+  "homeScreen.step.add": "Tap “Add to Home Screen”.",
+  "homeScreen.step.open": "Open RepENtitor from the new icon.",
+  "homeScreen.reason": "Safari deletes data stored by websites after 7 days without use. The Home Screen app keeps your answers. Only the Home Screen app can show reminders.",
+  "homeScreen.dismiss": "Not now"
 }

@@ -1,6 +1,9 @@
 import { createScheduler, type Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useReport } from '../errors/ReportContext.tsx';
+import { requestPersist } from '../offline/persist.ts';
+import { createUnsynced, type Unsynced } from '../offline/unsynced.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { withNewer } from './apply.ts';
 import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
@@ -8,11 +11,35 @@ import { createTrainer, type Trainer } from './trainer.ts';
 
 const LearnerContext = createContext<LearnerState | null>(null);
 const TrainingContext = createContext<Trainer | null>(null);
+const PortContext = createContext<LearnerPort | null>(null);
+const UnsyncedContext = createContext<Unsynced | null>(null);
+
+const unavailable = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } as unknown as Storage;
+
+function deviceStorage(): Storage {
+  try {
+    return localStorage;
+  } catch {
+    return unavailable;
+  }
+}
 
 export function useLearnerData(): LearnerState {
   const state = useContext(LearnerContext);
   if (state === null) throw new Error('useLearnerData outside LearnerDataProvider');
   return state;
+}
+
+export function useLearnerPort(): LearnerPort {
+  const port = useContext(PortContext);
+  if (port === null) throw new Error('useLearnerPort outside LearnerDataProvider');
+  return port;
+}
+
+export function useUnsyncedCount(): number {
+  const unsynced = useContext(UnsyncedContext);
+  if (unsynced === null) throw new Error('useUnsyncedCount outside LearnerDataProvider');
+  return useSyncExternalStore(unsynced.subscribe, unsynced.count);
 }
 
 export function useTraining(): Trainer | null {
@@ -30,17 +57,28 @@ function knownZone(timeZone: string): string {
 
 export function LearnerDataProvider({ port, children }: { port: LearnerPort; children?: ReactNode }): JSX.Element {
   const { uid, data } = useProfile();
+  const report = useReport();
   const timezone = knownZone(data.timezone);
   const [state, setState] = useState<LearnerState>({ status: 'loading' });
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [trainer, setTrainer] = useState<Trainer | null>(null);
   const latest = useRef<LearnerData | null>(null);
+  const [unsynced, setUnsynced] = useState(() => createUnsynced(deviceStorage(), report));
+  const [owner, setOwner] = useState(uid);
+  if (owner !== uid) {
+    setOwner(uid);
+    setUnsynced(createUnsynced(deviceStorage(), report));
+  }
   const written = useRef<Record<string, EntryState>>({});
   const started = useRef(false);
   const loaded = state.status !== 'loading';
 
   useEffect(() => {
     void createScheduler().then(setScheduler);
+  }, []);
+
+  useEffect(() => {
+    void requestPersist(navigator.storage);
   }, []);
 
   useEffect(() => {
@@ -54,6 +92,10 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   }, [port, uid, timezone]);
 
   useEffect(() => {
+    port.pendingWrites().then(unsynced.synced, () => undefined);
+  }, [port, unsynced]);
+
+  useEffect(() => {
     if (scheduler === null || !loaded) return;
     const created = createTrainer({
       uid,
@@ -62,6 +104,7 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
       now: Date.now,
       newId: () => crypto.randomUUID(),
       write: (ops) => port.write(ops),
+      track: unsynced.track,
       data: () => latest.current as LearnerData,
       update: (change) => {
         latest.current = change(latest.current as LearnerData);
@@ -78,7 +121,7 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
       },
     });
     return () => setTrainer(null);
-  }, [port, uid, timezone, scheduler, loaded]);
+  }, [port, uid, timezone, scheduler, loaded, unsynced]);
 
   useEffect(() => {
     if (trainer === null || started.current || (state.status !== 'fresh' && state.status !== 'offline')) return;
@@ -96,8 +139,12 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   }, [trainer]);
 
   return (
-    <LearnerContext value={state}>
-      <TrainingContext value={trainer}>{children}</TrainingContext>
-    </LearnerContext>
+    <PortContext value={port}>
+      <UnsyncedContext value={unsynced}>
+        <LearnerContext value={state}>
+          <TrainingContext value={trainer}>{children}</TrainingContext>
+        </LearnerContext>
+      </UnsyncedContext>
+    </PortContext>
   );
 }

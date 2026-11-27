@@ -218,7 +218,7 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Sign-out then calls `terminate()`, `clearIndexedDbPersistence()` and `signOut()`, in that order, per the [Offline cache](data.md#offline-cache).
   The clear works only on a terminated instance, and it deletes the pending writes.
 - Sign-out also removes the app's local storage keys, so the next account on the device starts with the Performance Monitoring opt-in off.
-- Persistent storage: after onboarding the app calls `navigator.storage.persist()` once if `navigator.storage.persisted()` is false.
+- Persistent storage: at every app start of a signed-in learner the app calls `navigator.storage.persist()` if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
   The reasons are the 7-day storage deletion and push. Its dismissal is kept in local storage.
 

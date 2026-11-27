@@ -1,12 +1,17 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 type Item = LessonDoc['items'][number];
 
@@ -112,6 +117,20 @@ test('Training shows loading on loading and on cached data with zero lessons', (
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     cleanup();
   }
+});
+
+test('Training shows the sync note', () => {
+  localStorage.setItem('repentitor.unsynced', '3');
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }));
+  expect(screen.getByText('3 answers not uploaded yet')).toBeDefined();
+});
+
+test('Training shows the card on iOS', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+  );
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }));
+  expect(screen.getByText('Add RepENtitor to your Home Screen')).toBeDefined();
 });
 
 const vocabOnly: LessonDoc = {

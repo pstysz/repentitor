@@ -12,6 +12,8 @@ import { chip } from '../lessons/chip.css.ts';
 import { formatLessonDate, sortedLessons } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
 import { ChevronIcon } from '../nav/icons.tsx';
+import { HomeScreenCard } from '../offline/HomeScreenCard.tsx';
+import { SyncNote } from '../offline/SyncNote.tsx';
 import { primary } from '../theme/button.css.ts';
 import { quickCards } from '../training/quick.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -104,6 +106,7 @@ export function Training(): JSX.Element {
   if (cards !== null) return <TrainingSession cards={cards} onExit={() => setCards(null)} />;
   return (
     <ViewFrame title={t('view.training.title')}>
+      <HomeScreenCard />
       {data === undefined || (learner.status === 'cached' && latest === undefined) ? (
         <Loading />
       ) : latest === undefined ? (
@@ -114,6 +117,7 @@ export function Training(): JSX.Element {
           <LatestLesson lesson={latest} />
         </>
       )}
+      <SyncNote />
     </ViewFrame>
   );
 }

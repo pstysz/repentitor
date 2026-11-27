@@ -104,6 +104,8 @@ test('search text survives a data update', async () => {
       return () => undefined;
     },
     write: () => Promise.resolve(),
+    pendingWrites: () => Promise.resolve(),
+    close: () => Promise.resolve(),
   };
   openAt('#/library', learner);
   await user.type(screen.getByRole('searchbox', { name: 'Search lessons' }), 'WAKE');

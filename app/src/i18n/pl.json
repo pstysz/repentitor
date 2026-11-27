@@ -116,5 +116,19 @@
   "session.summary.again": "Do powtórki",
   "session.summary.card": "Karta {n} · {type}",
   "session.summary.redo": "Powtórz błędne",
-  "session.summary.done": "Gotowe"
+  "session.summary.done": "Gotowe",
+  "offline.unsynced": "{count, plural, one {# odpowiedź czeka na wysłanie} few {# odpowiedzi czekają na wysłanie} many {# odpowiedzi czeka na wysłanie} other {# odpowiedzi czeka na wysłanie}}",
+  "signOut.button": "Wyloguj się",
+  "signOut.dialog.title": "Niewysłane odpowiedzi",
+  "signOut.dialog.text": "{count, plural, one {# odpowiedź czeka na wysłanie. Wylogowanie teraz ją usunie.} few {# odpowiedzi czekają na wysłanie. Wylogowanie teraz je usunie.} many {# odpowiedzi czeka na wysłanie. Wylogowanie teraz je usunie.} other {# odpowiedzi czeka na wysłanie. Wylogowanie teraz je usunie.}}",
+  "signOut.dialog.generic": "Część zmian czeka na wysłanie. Wylogowanie teraz je usunie.",
+  "signOut.stay": "Zostań",
+  "signOut.anyway": "Wyloguj mimo to",
+  "homeScreen.title": "Dodaj RepENtitor do ekranu początkowego",
+  "homeScreen.step.share.before": "Stuknij Udostępnij",
+  "homeScreen.step.share.after": "w Safari.",
+  "homeScreen.step.add": "Stuknij „Do ekranu początkowego”.",
+  "homeScreen.step.open": "Otwórz RepENtitor z nowej ikony.",
+  "homeScreen.reason": "Safari usuwa dane zapisane przez strony po 7 dniach bez użycia. Aplikacja z ekranu początkowego zachowuje Twoje odpowiedzi. Tylko ona może pokazywać przypomnienia.",
+  "homeScreen.dismiss": "Nie teraz"
 }

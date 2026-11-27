@@ -3,6 +3,7 @@ import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useToast } from '../notices/toast.tsx';
+import { SignOut } from '../offline/SignOut.tsx';
 import { usePerf } from '../perf/PerfContext.tsx';
 import { PerfToggle } from '../perf/PerfToggle.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
@@ -67,6 +68,7 @@ export function Profile(): JSX.Element {
         </button>
       </form>
       {perf && <PerfToggle perf={perf} />}
+      <SignOut />
     </ViewFrame>
   );
 }

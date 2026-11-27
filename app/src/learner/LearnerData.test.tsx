@@ -3,14 +3,17 @@ import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
+import { UNSYNCED_KEY } from '../offline/unsynced.ts';
 import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import { LearnerDataProvider, useLearnerData, useTraining } from './LearnerData.tsx';
+import { LearnerDataProvider, useLearnerData, useLearnerPort, useTraining, useUnsyncedCount } from './LearnerData.tsx';
 import type { LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
+  Reflect.deleteProperty(navigator, 'storage');
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -50,7 +53,12 @@ test('children render while loading', () => {
 
 test('unmount stops the watch', () => {
   const stop = vi.fn();
-  const view = mount({ watch: vi.fn(() => stop), write: vi.fn(() => Promise.resolve()) });
+  const view = mount({
+    watch: vi.fn(() => stop),
+    write: vi.fn(() => Promise.resolve()),
+    pendingWrites: vi.fn(() => Promise.resolve()),
+    close: vi.fn(() => Promise.resolve()),
+  });
   view.unmount();
   expect(stop).toHaveBeenCalled();
 });
@@ -191,4 +199,84 @@ test('unmount removes the visibilitychange listener', async () => {
   view.unmount();
   hide('hidden');
   expect(port.write).not.toHaveBeenCalled();
+});
+
+function Counted(): string {
+  return `${useUnsyncedCount()}:${useLearnerPort() === port ? 'port' : 'other'}`;
+}
+
+function PortProbe(): string {
+  useLearnerPort();
+  return '';
+}
+
+let port: LearnerPort;
+
+function mountCounted(next: LearnerPort) {
+  port = next;
+  return render(
+    <AuthGate auth={signedIn}>
+      <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+        <LearnerDataProvider port={next}>
+          <Counted />
+        </LearnerDataProvider>
+      </ProfileGate>
+    </AuthGate>,
+  );
+}
+
+test('the stored count clears when pending writes resolve', async () => {
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  mountCounted(fakeLearner({ status: 'cached', data: empty }));
+  await waitFor(() => expect(screen.getByText('0:port')).toBeTruthy());
+  expect(localStorage.getItem(UNSYNCED_KEY)).toBeNull();
+});
+
+test('a rejected pendingWrites keeps the stored count', async () => {
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  const next = fakeLearner({ status: 'cached', data: empty });
+  vi.mocked(next.pendingWrites).mockReturnValue(Promise.reject(new Error('closed')));
+  mountCounted(next);
+  await act(() => Promise.resolve());
+  expect(screen.getByText('3:port')).toBeTruthy();
+  expect(localStorage.getItem(UNSYNCED_KEY)).toBe('3');
+});
+
+test('an answer counts until its write settles', async () => {
+  const next = fakeLearner({ status: 'cached', data: empty });
+  let settle: () => void = () => undefined;
+  vi.mocked(next.write).mockReturnValue(new Promise<void>((done) => (settle = done)));
+  const view = await ready(next);
+  answer();
+  expect(localStorage.getItem(UNSYNCED_KEY)).toBe('1');
+  view.unmount();
+  await act(async () => settle());
+  expect(localStorage.getItem(UNSYNCED_KEY)).toBeNull();
+});
+
+test('useLearnerPort outside the provider throws', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(() => render(<PortProbe />)).toThrow('useLearnerPort outside LearnerDataProvider');
+});
+
+function stubStorage(persisted: boolean): ReturnType<typeof vi.fn> {
+  const persist = vi.fn(() => Promise.resolve(true));
+  Object.defineProperty(navigator, 'storage', {
+    value: { persisted: vi.fn(() => Promise.resolve(persisted)), persist },
+    configurable: true,
+  });
+  return persist;
+}
+
+test('the provider requests persistent storage on mount', async () => {
+  const persist = stubStorage(false);
+  mount(fakeLearner({ status: 'loading' }));
+  await waitFor(() => expect(persist).toHaveBeenCalledOnce());
+});
+
+test('the provider skips the request when storage is already persisted', async () => {
+  const persist = stubStorage(true);
+  mount(fakeLearner({ status: 'loading' }));
+  await waitFor(() => expect(navigator.storage.persisted).toHaveBeenCalledOnce());
+  expect(persist).not.toHaveBeenCalled();
 });

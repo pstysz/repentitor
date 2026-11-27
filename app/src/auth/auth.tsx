@@ -1,4 +1,4 @@
-import { createContext, type JSX, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { vars } from '../theme/theme.css.ts';
 import { SignIn } from '../views/SignIn.tsx';
@@ -8,14 +8,22 @@ export type AuthUser = { uid: string; name: string | null };
 export type AuthPort = {
   onChange(listener: (user: AuthUser | null) => void): () => void;
   signIn(): Promise<void>;
+  signOut(): Promise<void>;
 };
 
 const AuthUserContext = createContext<AuthUser | null>(null);
+const AuthPortContext = createContext<AuthPort | null>(null);
 
 export function useAuthUser(): AuthUser {
   const user = useContext(AuthUserContext);
   if (user === null) throw new Error('useAuthUser outside AuthGate');
   return user;
+}
+
+export function useAuthPort(): AuthPort {
+  const port = useContext(AuthPortContext);
+  if (port === null) throw new Error('useAuthPort outside AuthGate');
+  return port;
 }
 
 export function Loading(): JSX.Element {
@@ -27,10 +35,33 @@ export function Loading(): JSX.Element {
   );
 }
 
-export function AuthGate({ auth, children }: { auth: AuthPort; children?: ReactNode }): JSX.Element {
+const reloadTab = (): void => location.reload();
+
+export function AuthGate({
+  auth,
+  onSignedOut = reloadTab,
+  children,
+}: {
+  auth: AuthPort;
+  onSignedOut?: () => void;
+  children?: ReactNode;
+}): JSX.Element {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
-  useEffect(() => auth.onChange(setUser), [auth]);
+  const signedOut = useRef(onSignedOut);
+  signedOut.current = onSignedOut;
+  useEffect(() => {
+    let previous: AuthUser | null | undefined;
+    return auth.onChange((next) => {
+      if (previous && next === null) signedOut.current();
+      previous = next;
+      setUser(next);
+    });
+  }, [auth]);
   if (user === undefined) return <Loading />;
   if (user === null) return <SignIn signIn={() => auth.signIn()} />;
-  return <AuthUserContext value={user}>{children}</AuthUserContext>;
+  return (
+    <AuthPortContext value={auth}>
+      <AuthUserContext value={user}>{children}</AuthUserContext>
+    </AuthPortContext>
+  );
 }
