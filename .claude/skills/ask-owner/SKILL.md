@@ -5,7 +5,9 @@ description: Use before every AskUserQuestion call to the owner, such as a desig
 
 # Ask the owner
 
-The owner may see only the dialog. It hides the chat while it is open. The owner knows neither the code nor the context of the session. A question that needs the chat, a file or an earlier session to be understood is not finished.
+The owner answers by a pick from the list. The owner knows neither the code nor the context of the session. A question that needs the chat, a file or an earlier session to be understood is not finished.
+
+The dialog shows the question text in full, with its line breaks. A `preview` beside the options cuts long text and hides the row for a typed answer. So every option is described in the question text.
 
 ## The dialog
 
@@ -13,13 +15,15 @@ Each field has one job.
 
 | Field | Holds |
 |---|---|
-| `question` | The problem in plain words. What the app or the process does today, which case needs a choice, what happens when nobody decides. A file, function or field name appears only with a plain explanation. |
+| `question` | The problem in plain words. What the app or the process does today, which case needs a choice, what happens when nobody decides. Then one block per option, as in the [example](#example). A file, function or field name appears only with a plain explanation. |
 | `header` | The subject, up to 12 characters. |
-| `multiSelect` | `false`, unless the calling skill sets `true`. `preview` renders only for a single choice. With `true`, options have no `preview` and the `description` is the whole summary. |
+| `multiSelect` | `false`, unless the calling skill sets `true`. |
 | `options` | At least 3 real choices, unless the calling skill sets fewer. Then a last option to discuss another approach. The tool allows 4 options. |
-| `label` | The choice, up to 5 words. The recommended choice is first and ends with `(Recommended)`. |
-| `description` | One line: what the choice does. The recommended choice adds its reason: a measurement, a documented line or a cost. |
-| `preview` | Five blocks: Now, After, Cost, Gain, Risk. Each starts with its name in the owner's language. Now and After describe what the app or the process does, not the code. The discuss option has none. |
+| `label` | The letter and the name of the option block, up to 5 words. The recommended choice is first and ends with `(Recommended)`. |
+| `description` | An empty string. |
+| `preview` | Never set. |
+
+An option block starts with a line holding its letter and name. The recommended block marks it in the owner's language. Indented lines follow: After, Cost and Risk. Each starts with its name in the owner's language. After describes what the app or the process does, not the code. The recommended block adds a Reason line: a measurement, a documented line or a cost. The discuss option has no block.
 
 ## Rules
 
@@ -44,40 +48,36 @@ options:
 Finished:
 
 ```
-question: The database rules decide which fields of a document a learner may change from the app.
+question: |
+  The database rules decide which fields of a document a learner may change from the app.
   Example: on a word page the learner writes notes, but only the server writes the AI explanations.
   Today the rules file repeats these field lists by hand, next to the full field lists in core.
   #152 generates the rules from core. Which list says what a learner may write?
   It decides what happens when someone adds a field later. Until then #152 waits.
+
+  A. Separate learner list (recommended)
+     After: core holds a learner field list per document. A new field stays closed until it is listed.
+     Cost: a field name sits in two places in core.
+     Risk: a learner feature fails until the list is updated.
+     Reason: a mistake breaks a feature loudly, never opens a write.
+
+  B. All fields minus server list
+     After: every field is open except a list of server-only fields.
+     Cost: a field name sits in one place.
+     Risk: a new server field left off the list is open to every learner. Nothing reports it.
+
+  C. Writer mark in the schema
+     After: each field carries a required mark that says who writes it.
+     Cost: changes all 5 document schemas and their tests.
+     Risk: the largest change of the three.
 header: Field lists
 options:
-  - label: Separate learner list (Recommended)
-    description: Core lists the learner fields per document. A new field stays closed. Reason: a mistake breaks a feature loudly, never opens a write.
-    preview: |
-      Now    The rules file lists learner fields by hand.
-      After  Core holds a learner field list per document.
-             A test checks each name is a real field.
-             A new field stays closed until it is listed.
-      Cost   A field name sits in two places in core.
-      Gain   A forgotten field breaks a feature visibly.
-      Risk   A learner feature fails until the list is updated.
-  - label: All fields minus server list
-    description: The learner may write every field except a list of server-only fields.
-    preview: |
-      Now    The rules file lists learner fields by hand.
-      After  Every field is open except the server-only list.
-      Cost   A field name sits in one place.
-      Gain   Less to maintain.
-      Risk   A new server field left off the list is open
-             to every learner. Nothing reports it.
-  - label: Writer mark in the schema
-    description: Each schema field says who writes it, learner or server.
-    preview: |
-      Now    The rules file lists learner fields by hand.
-      After  Each field carries a required writer mark.
-      Cost   Changes all 5 document schemas and their tests.
-      Gain   One place per field, closed unless marked.
-      Risk   The largest change of the three.
+  - label: A. Separate learner list (Recommended)
+    description: ""
+  - label: B. All fields minus server list
+    description: ""
+  - label: C. Writer mark in the schema
+    description: ""
   - label: Discuss
-    description: Another approach.
+    description: ""
 ```
