@@ -1,6 +1,5 @@
 import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { forgetDevice } from '../offline/sign-out.ts';
 import { vars } from '../theme/theme.css.ts';
 import { SignIn } from '../views/SignIn.tsx';
 
@@ -36,21 +35,34 @@ export function Loading(): JSX.Element {
   );
 }
 
+const reloadTab = (): void => location.reload();
+
 export function AuthGate({
   auth,
-  onSignedOut = forgetDevice,
+  onSignedOut = reloadTab,
+  cleanup,
   children,
 }: {
   auth: AuthPort;
   onSignedOut?: () => void;
+  cleanup?: (() => Promise<void>) | undefined;
   children?: ReactNode;
 }): JSX.Element {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
+  const clean = useRef(cleanup);
+  clean.current = cleanup;
+  const known = useRef(false);
   useEffect(() => {
     let previous: AuthUser | null | undefined;
     return auth.onChange((next) => {
+      if (!known.current && next === null) {
+        try {
+          clean.current?.().catch(() => undefined);
+        } catch {}
+      }
+      known.current = true;
       if (previous && next === null) signedOut.current();
       previous = next;
       setUser(next);

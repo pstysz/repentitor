@@ -19,7 +19,7 @@ import { createReporter, type Report, routeOf } from './errors/report.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
-import { wipeAtStart } from './offline/sign-out.ts';
+import { removeAppKeys } from './offline/sign-out.ts';
 import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
@@ -49,11 +49,10 @@ function withErrorReporting(report: Report, children: ReactNode): JSX.Element {
   );
 }
 
-async function startApp(): Promise<JSX.Element> {
+function startApp(): JSX.Element {
   let report: Report | undefined;
   try {
     const app = boot(import.meta.env);
-    await wipeAtStart(localStorage, () => clearIndexedDbPersistence(getFirestore(app)));
     const send = httpsCallable<ClientErrorPayload>(getFunctions(app, FUNCTIONS_REGION), CLIENT_ERROR_CALLABLE);
     report = createReporter({
       send,
@@ -71,9 +70,15 @@ async function startApp(): Promise<JSX.Element> {
       });
       perf.start().catch(report);
     }
+    const cleanup = async (): Promise<void> => {
+      try {
+        removeAppKeys(localStorage);
+      } catch {}
+      await clearIndexedDbPersistence(getFirestore(app));
+    };
     return withErrorReporting(
       report,
-      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} />,
+      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} cleanup={cleanup} />,
     );
   } catch (error) {
     console.error(error);
@@ -96,10 +101,8 @@ async function startApp(): Promise<JSX.Element> {
   }
 }
 
-void startApp().then((app) =>
-  createRoot(root).render(
-    <StrictMode>
-      <LanguageProvider>{app}</LanguageProvider>
-    </StrictMode>,
-  ),
+createRoot(root).render(
+  <StrictMode>
+    <LanguageProvider>{startApp()}</LanguageProvider>
+  </StrictMode>,
 );

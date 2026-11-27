@@ -218,11 +218,14 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Sign-out then calls `terminate()`, `clearIndexedDbPersistence()` and `signOut()`, in that order, per the [Offline cache](data.md#offline-cache).
   The clear works only on a terminated or an unused instance, and it deletes the pending writes.
 - Sign-out also removes the app's local storage keys, so the next account on the device starts with the Performance Monitoring opt-in off.
-- Every change from a signed-in user to no user sets the wipe mark `repentitor-wipe` in local storage, removes the app's keys and reloads the tab.
-  This covers a sign-out the app did not start, such as a failed token refresh. It also covers a failed or slow clear in sign-out.
-- The wipe mark is outside the `repentitor.` prefix, so the key removal keeps it.
-- At app start, before any Firestore use, a marked device calls `clearIndexedDbPersistence()` and then removes the mark.
-  A clear that fails or takes over 5 s keeps the mark for the next start.
+- Signed-out start: when the first auth state of a browser tab has no signed-in learner, the app calls `clearIndexedDbPersistence()` and removes the app's local storage keys.
+  Firestore is still unused at that point. A failure is ignored and not retried in that browser tab. The next signed-out start tries again.
+- Every change from a signed-in learner to no signed-in learner reloads the browser tab. The reloaded tab starts signed out and runs the cleanup.
+- The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
+  It also covers a failed or slow clear in sign-out.
+- The cleanup never runs while a learner is signed in.
+- In non-production builds the app reads the Performance Monitoring opt-in before the first auth state.
+  After a sign-out the app did not start, the old opt-in holds for that one page load.
 - Persistent storage: at every app start of a signed-in learner the app calls `navigator.storage.persist()` if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
   The reasons are the 7-day storage deletion and push. Its dismissal is kept in local storage.

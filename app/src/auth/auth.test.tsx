@@ -1,13 +1,11 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
-import { leave } from '../offline/sign-out.ts';
+import { signedOut } from '../test-auth.ts';
 import { AuthGate, type AuthPort, type AuthUser } from './auth.tsx';
 
-afterEach(() => {
-  cleanup();
-  localStorage.clear();
-});
+afterEach(cleanup);
 
 function controlled(): { auth: AuthPort; emit: (user: AuthUser | null) => void } {
   let listener: (user: AuthUser | null) => void = () => undefined;
@@ -22,10 +20,10 @@ function controlled(): { auth: AuthPort; emit: (user: AuthUser | null) => void }
   return { auth, emit: (user) => listener(user) };
 }
 
-function mount(auth: AuthPort, onSignedOut?: () => void): void {
+function mount(auth: AuthPort, onSignedOut: () => void, clean: () => Promise<void> = async () => undefined): void {
   render(
     <LanguageProvider>
-      <AuthGate auth={auth} {...(onSignedOut && { onSignedOut })} />
+      <AuthGate auth={auth} onSignedOut={onSignedOut} cleanup={clean} />
     </LanguageProvider>,
   );
 }
@@ -48,20 +46,59 @@ test('a first null does not call onSignedOut', () => {
   expect(onSignedOut).not.toHaveBeenCalled();
 });
 
-test('a sign-out the app did not start removes the app keys and sets the wipe mark', () => {
-  localStorage.setItem('repentitor.perf', '1');
+test('a first null calls the cleanup once', () => {
   const { auth, emit } = controlled();
-  mount(auth);
-  act(() => emit({ uid: 'u1', name: null }));
+  const clean = vi.fn(async () => undefined);
+  mount(auth, vi.fn(), clean);
   act(() => emit(null));
-  expect(localStorage.getItem('repentitor.perf')).toBeNull();
-  expect(localStorage.getItem('repentitor-wipe')).toBe('1');
+  act(() => emit(null));
+  expect(clean).toHaveBeenCalledOnce();
 });
 
-test('a failed clear in leave leaves the wipe mark after the sign-out', async () => {
+test('a first signed-in state does not call the cleanup', () => {
   const { auth, emit } = controlled();
-  mount(auth);
+  const clean = vi.fn(async () => undefined);
+  mount(auth, vi.fn(), clean);
   act(() => emit({ uid: 'u1', name: null }));
-  await act(() => leave({ close: () => Promise.reject(new Error('busy')), signOut: async () => emit(null), storage: localStorage }));
-  expect(localStorage.getItem('repentitor-wipe')).toBe('1');
+  expect(clean).not.toHaveBeenCalled();
+});
+
+test('a change from signed in to null reloads without the cleanup', () => {
+  const { auth, emit } = controlled();
+  const onSignedOut = vi.fn();
+  const clean = vi.fn(async () => undefined);
+  mount(auth, onSignedOut, clean);
+  act(() => emit({ uid: 'u1', name: null }));
+  act(() => emit(null));
+  expect(onSignedOut).toHaveBeenCalledOnce();
+  expect(clean).not.toHaveBeenCalled();
+});
+
+test('a first null under StrictMode calls the cleanup once', () => {
+  const clean = vi.fn(async () => undefined);
+  render(
+    <StrictMode>
+      <LanguageProvider>
+        <AuthGate auth={signedOut} cleanup={clean} />
+      </LanguageProvider>
+    </StrictMode>,
+  );
+  expect(clean).toHaveBeenCalledOnce();
+});
+
+test('a cleanup that throws still shows the sign-in view', () => {
+  const { auth, emit } = controlled();
+  mount(auth, vi.fn(), () => {
+    throw new Error('blocked');
+  });
+  act(() => emit(null));
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeDefined();
+});
+
+test('a cleanup that rejects still shows the sign-in view', async () => {
+  const { auth, emit } = controlled();
+  mount(auth, vi.fn(), () => Promise.reject(new Error('blocked')));
+  act(() => emit(null));
+  await Promise.resolve();
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeDefined();
 });

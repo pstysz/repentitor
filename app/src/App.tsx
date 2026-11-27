@@ -19,12 +19,14 @@ export function App({
   profile,
   learner,
   perf,
+  cleanup,
 }: {
   update?: ReloadNoticeProps | undefined;
   auth: AuthPort;
   profile: ProfilePort;
   learner: LearnerPort;
   perf?: PerfOptIn | undefined;
+  cleanup?: (() => Promise<void>) | undefined;
 }): JSX.Element {
   return (
     <SessionProvider>
@@ -32,7 +34,7 @@ export function App({
       <FlashProvider>
         <ToastProvider>
           <PerfProvider perf={perf}>
-            <AuthGate auth={auth}>
+            <AuthGate auth={auth} cleanup={cleanup}>
               <ProfileGate profile={profile}>
                 <LearnerDataProvider port={learner}>
                   <AppRoutes />
