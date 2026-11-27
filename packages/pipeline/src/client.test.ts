@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import { buildParams, countPromptTokens, createSdk, type MessagesApi, type ModelCall, readKey, readUsage, send, streamCall } from './client.ts';
+import { buildParams, countPromptTokens, createSdk, type MessagesApi, type ModelCall, readKey, readUsage, streamCall } from './client.ts';
 
 const MODEL = 'claude-sonnet-test';
 
@@ -69,24 +69,6 @@ describe('buildParams', () => {
   });
 });
 
-describe('send', () => {
-  test('send streams once with the built params and returns the final message', async () => {
-    const { api, stream, finalMessage } = stub();
-    const result = await send(api, call());
-    expect(stream).toHaveBeenCalledTimes(1);
-    expect(stream).toHaveBeenCalledWith(buildParams(call()));
-    expect(stream.mock.calls[0]).toHaveLength(1);
-    expect(finalMessage).toHaveBeenCalledTimes(1);
-    expect(result.message).toBe(message);
-  });
-
-  test('send reads the usage of the response', async () => {
-    const { api } = stub();
-    const result = await send(api, call());
-    expect(result.usage).toStrictEqual({ input: 10, output: 500, cacheWrite: 2000, cacheRead: 3000, thinking: 300 });
-  });
-});
-
 describe('streamCall', () => {
   test('streamCall passes the signal as a request option', async () => {
     const { api, stream } = stub();
@@ -148,13 +130,9 @@ describe('countPromptTokens', () => {
 });
 
 describe('errors', () => {
-  test('send and countPromptTokens let an SDK error through', async () => {
+  test('countPromptTokens lets an SDK error through', async () => {
     const error = new Error('api failure');
-    const api = {
-      stream: vi.fn(() => ({ finalMessage: async () => Promise.reject(error) })),
-      countTokens: vi.fn(async () => Promise.reject(error)),
-    } as unknown as MessagesApi;
-    await expect(send(api, call())).rejects.toBe(error);
+    const api = { countTokens: vi.fn(async () => Promise.reject(error)) } as unknown as MessagesApi;
     await expect(countPromptTokens(api, call())).rejects.toBe(error);
   });
 });

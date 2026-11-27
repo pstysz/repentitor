@@ -65,6 +65,7 @@ describe('pipeline cli', () => {
       };
     expect(await main(args('0.0001'), { log, now, sendPath })).toBe(2);
     expect(lines.join('\n')).toContain('remaining budget: 0.0001 USD');
+    expect(lines.at(-2)).toMatch(/^sent 0, written 0, /);
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
     expect(existsSync(join(dir, 'ledger.json'))).toBe(false);
   });
@@ -78,6 +79,8 @@ describe('pipeline cli', () => {
       };
     expect(await main(args(), { log, now, sendPath })).toBe(2);
     expect(lines.join('\n')).toContain('remaining budget: 0.5000 USD');
+    expect(lines.at(-2)).toMatch(/^sent 1, written 1, /);
+    expect(lines.at(-1)).toContain('remaining budget: 0.5000 USD');
     const sent = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { sent: string[] };
     expect(sent.sent).toHaveLength(1);
     expect(existsSync(join(dir, 'lessons', `${sent.sent[0]}.json`))).toBe(true);
@@ -90,6 +93,8 @@ describe('pipeline cli', () => {
       async ({ requests }) => ({ ok: false, error: new Error('store down'), outcomes: lessonOutcomes(requests.slice(0, 1)).outcomes });
     expect(await main(args(), { log, now, sendPath })).toBe(1);
     expect(lines.join('\n')).toContain('store down');
+    expect(lines.at(-2)).toMatch(/^sent 1, written 1, /);
+    expect(lines.at(-1)).toContain('store down');
     const sent = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { sent: string[] };
     expect(sent.sent).toHaveLength(1);
     expect(existsSync(join(dir, 'lessons', `${sent.sent[0]}.json`))).toBe(true);
@@ -100,6 +105,7 @@ describe('pipeline cli', () => {
     const sendPath = (): SendPort => async () => ({ ok: false, error: new Error('store down'), outcomes: [] });
     expect(await main(args(), { log, now, sendPath })).toBe(1);
     expect(lines.join('\n')).toContain('store down');
+    expect(lines.at(-2)).toMatch(/^sent 0, written 0, /);
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
   });
 
