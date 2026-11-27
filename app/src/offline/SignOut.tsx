@@ -24,8 +24,13 @@ export function SignOut(): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState(false);
   const stay = useRef<HTMLButtonElement>(null);
+  const watched = useRef<Promise<void> | null>(null);
+  const leaving = useRef(false);
 
   async function exit(): Promise<void> {
+    if (leaving.current) return;
+    leaving.current = true;
+    watched.current = null;
     setWarning(false);
     try {
       await leave({ close: () => learner.close(), signOut: () => auth.signOut(), storage: deviceStorage() });
@@ -39,10 +44,18 @@ export function SignOut(): JSX.Element {
     setBusy(true);
     const pending = Promise.resolve().then(() => learner.pendingWrites());
     if (await settlesWithin(pending, SIGN_OUT_WAIT_MS)) return exit();
+    watched.current = pending;
     setWarning(true);
+    pending.then(
+      () => {
+        if (watched.current === pending) void exit();
+      },
+      () => undefined,
+    );
   }
 
   function cancel(): void {
+    watched.current = null;
     setWarning(false);
     setBusy(false);
   }

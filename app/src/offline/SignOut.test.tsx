@@ -99,6 +99,58 @@ test('Sign out anyway signs out', async () => {
   expect(auth.signOut).toHaveBeenCalledOnce();
 });
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test('the sign-out goes on when uploads finish under the warning', async () => {
+  const pending = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  mount();
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  expect(auth.signOut).not.toHaveBeenCalled();
+  await act(async () => pending.resolve());
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(learner.close).toHaveBeenCalledOnce();
+  expect(auth.signOut).toHaveBeenCalledOnce();
+});
+
+test('a resolve after Stay does nothing', async () => {
+  const pending = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  mount();
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await act(async () => pending.resolve());
+  expect(auth.signOut).not.toHaveBeenCalled();
+  expect(learner.close).not.toHaveBeenCalled();
+});
+
+test('a resolve during Sign out anyway signs out once', async () => {
+  const pending = deferred();
+  const closing = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  vi.mocked(learner.close).mockReturnValue(closing.promise);
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  mount();
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign out anyway' })));
+  await act(async () => pending.resolve());
+  await act(async () => closing.resolve());
+  await vi.waitFor(() => expect(auth.signOut).toHaveBeenCalledOnce());
+  expect(learner.close).toHaveBeenCalledOnce();
+});
+
 test('a zero count shows the generic text', async () => {
   pendWrites(null);
   mount();

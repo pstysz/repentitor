@@ -16,7 +16,7 @@ export const note = style({
 export const icon = style({
   display: 'flex',
   flexShrink: 0,
-  color: vars.color.warn,
+  color: vars.color['warn-plate'],
 });
 
 export const mark = style({ stroke: vars.color['on-warn'] });
