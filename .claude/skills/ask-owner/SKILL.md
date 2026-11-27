@@ -1,6 +1,6 @@
 ---
 name: ask-owner
-description: Use before every AskUserQuestion call to the owner, such as a design choice, a scope question or a review finding. The action question of task-end-report follows that skill instead.
+description: Use before every question to the owner, such as a design choice, a scope question, a review finding or the approval of a spec, a plan or a design. The action question of task-end-report follows that skill instead.
 ---
 
 # Ask the owner
@@ -32,6 +32,14 @@ An option block starts with a line holding its letter and name. The recommended 
 - The recommendation is checked in this repository first: a command output, a file line or a recorded owner answer.
 - A question about review findings names each finding: where it is, what it says, what breaks.
 - Chat text before the dialog is extra. It never replaces a field.
+
+## Approval
+
+A request to approve a spec, a plan, a design or the next step of a skill is an `AskUserQuestion` call, never a chat question. This holds when a plugin skill asks for the approval in chat.
+
+- `question`: what is approved, its absolute path when it is a file, and what it decides in plain words. Then what happens after each answer.
+- `options`: accept, reject and discuss, with labels in the owner's language. Accept is first and has no `(Recommended)` mark. There are no option blocks.
+- Reject keeps the work unchanged and the session asks what to change. Discuss starts the talk.
 
 ## Example
 
