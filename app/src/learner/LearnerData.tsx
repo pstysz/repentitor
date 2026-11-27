@@ -55,6 +55,10 @@ function knownZone(timeZone: string): string {
   }
 }
 
+export function useTimeZone(): string {
+  return knownZone(useProfile().data.timezone);
+}
+
 export function LearnerDataProvider({ port, children }: { port: LearnerPort; children?: ReactNode }): JSX.Element {
   const { uid, data } = useProfile();
   const report = useReport();
