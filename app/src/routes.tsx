@@ -11,8 +11,8 @@ import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Lesson } from './views/Lesson.tsx';
 import { Library } from './views/Library.tsx';
-import { Placeholder } from './views/Placeholder.tsx';
 import { Profile } from './views/Profile.tsx';
+import { Review } from './views/Review.tsx';
 import { Training } from './views/Training.tsx';
 
 // The default wouter parser matches case-insensitively. Routes here are case-sensitive.
@@ -54,7 +54,7 @@ function Views(): JSX.Element {
           <Training />
         </Route>
         <Route path="/review">
-          <Placeholder title={t('view.review.title')} />
+          <Review />
         </Route>
         <Route path="/library">
           <Library />

@@ -5,7 +5,7 @@ import type { Lesson } from '../lesson/schema.ts';
 import { DAY } from '../srs/time.ts';
 import { NOW, reviewState } from '../test-support.ts';
 import { lessonCards, type SessionCard } from './card.ts';
-import { isDue, lessonSet, randomSet, reviewSet } from './sets.ts';
+import { isDue, isNew, lessonSet, randomSet, reviewSet } from './sets.ts';
 
 const SEQ = [0.1, 0.9, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.0];
 
@@ -25,8 +25,8 @@ const exerciseCards = (count: number): SessionCard[] =>
 const keys = (cards: readonly SessionCard[]): string[] => cards.map((card) => card.key);
 
 describe('isDue', () => {
-  test('a card without a state is due', () => {
-    expect(isDue(null, NOW)).toBe(true);
+  test('a card without a state is not due', () => {
+    expect(isDue(null, NOW)).toBe(false);
   });
 
   test('a card due exactly now is due', () => {
@@ -35,6 +35,24 @@ describe('isDue', () => {
 
   test('a card due one millisecond later is not due', () => {
     expect(isDue(reviewState(3, { dueAt: NOW + 1 }), NOW)).toBe(false);
+  });
+
+  test('a state without a review is not due', () => {
+    expect(isDue(reviewState(3, { dueAt: NOW - DAY, lastReviewAt: null }), NOW)).toBe(false);
+  });
+});
+
+describe('isNew', () => {
+  test('a card without a state is new', () => {
+    expect(isNew(null)).toBe(true);
+  });
+
+  test('a card with a state is not new', () => {
+    expect(isNew(reviewState(3))).toBe(false);
+  });
+
+  test('a state without a review is new', () => {
+    expect(isNew(reviewState(3, { dueAt: NOW - DAY, lastReviewAt: null }))).toBe(true);
   });
 });
 
@@ -64,6 +82,33 @@ describe('reviewSet', () => {
     };
     const set = reviewSet(cards, states, NOW, cycling());
     expect(keys(set).sort()).toEqual(keys(cards.slice(0, 3)).sort());
+  });
+
+  test('puts due cards before new cards', () => {
+    const cards = itemCards(35);
+    const states = {
+      [cards[0]?.key as string]: reviewState(3, { dueAt: NOW - DAY }),
+      [cards[1]?.key as string]: reviewState(3, { dueAt: NOW - DAY }),
+      [cards[2]?.key as string]: reviewState(3, { dueAt: NOW - DAY }),
+      [cards[3]?.key as string]: reviewState(3, { dueAt: NOW + DAY }),
+      [cards[4]?.key as string]: reviewState(3, { dueAt: NOW + DAY }),
+    };
+    const set = reviewSet(cards, states, NOW, cycling());
+    expect(set).toHaveLength(25);
+    expect(new Set(keys(set).slice(0, 3))).toEqual(new Set(keys(cards.slice(0, 3))));
+    expect(keys(set)).not.toContain(cards[3]?.key);
+    expect(keys(set)).not.toContain(cards[4]?.key);
+  });
+
+  test('puts a state without a review after the due cards', () => {
+    const cards = itemCards(30);
+    const states = {
+      [cards[0]?.key as string]: reviewState(3, { dueAt: NOW - DAY, lastReviewAt: null }),
+      [cards[1]?.key as string]: reviewState(3, { dueAt: NOW - DAY }),
+    };
+    const set = reviewSet(cards, states, NOW, cycling());
+    expect(keys(set)[0]).toBe(cards[1]?.key);
+    expect(keys(set)).toContain(cards[0]?.key);
   });
 
   test('the same random sequence gives the same order', () => {

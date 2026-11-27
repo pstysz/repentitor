@@ -8,7 +8,9 @@ export const RANDOM_LIMIT = 20;
 export type States = Readonly<Record<string, EntryState>>;
 export type LessonPart = 'corrections' | 'vocabulary' | 'exercises' | 'all';
 
-export const isDue = (state: EntryState | null, now: number): boolean => state === null || state.dueAt <= now;
+export const isNew = (state: EntryState | null): boolean => state === null || state.lastReviewAt === null;
+
+export const isDue = (state: EntryState | null, now: number): boolean => state !== null && !isNew(state) && state.dueAt <= now;
 
 const isItem = (card: SessionCard): boolean => parseKey(card.key).kind === 'item';
 
@@ -23,11 +25,18 @@ const shuffled = (cards: readonly SessionCard[], random: () => number): SessionC
   return result;
 };
 
-export const reviewSet = (cards: readonly SessionCard[], states: States, now: number, random: () => number): SessionCard[] =>
-  shuffled(
-    cards.filter((card) => !isExercise(card) && isDue(states[card.key] ?? null, now)),
+export const reviewSet = (cards: readonly SessionCard[], states: States, now: number, random: () => number): SessionCard[] => {
+  const entries = cards.filter((card) => !isExercise(card));
+  const due = shuffled(
+    entries.filter((card) => isDue(states[card.key] ?? null, now)),
     random,
-  ).slice(0, REVIEW_LIMIT);
+  );
+  const fresh = shuffled(
+    entries.filter((card) => isNew(states[card.key] ?? null)),
+    random,
+  );
+  return [...due, ...fresh].slice(0, REVIEW_LIMIT);
+};
 
 export const randomSet = (cards: readonly SessionCard[], random: () => number): SessionCard[] =>
   shuffled(

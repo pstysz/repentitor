@@ -1,14 +1,20 @@
 import { act, render, screen } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from 'vitest';
+import { AuthGate } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
+import { LearnerDataProvider } from '../learner/LearnerData.tsx';
+import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider } from '../session.tsx';
+import { signedIn } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
 import { ErrorBoundary, ErrorNotice } from './ErrorBoundary.tsx';
 import { ReportProvider } from './ReportContext.tsx';
 
-vi.mock('../views/Placeholder.tsx', () => ({
-  Placeholder: () => {
+vi.mock('../views/Review.tsx', () => ({
+  Review: () => {
     throw new Error('view failed');
   },
 }));
@@ -40,7 +46,13 @@ function openViews(report = vi.fn()): ReturnType<typeof vi.fn> {
     <LanguageProvider>
       <SessionProvider>
         <ReportProvider report={report}>
-          <AppRoutes />
+          <AuthGate auth={signedIn}>
+            <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+              <LearnerDataProvider port={fakeLearner({ status: 'loading' })}>
+                <AppRoutes />
+              </LearnerDataProvider>
+            </ProfileGate>
+          </AuthGate>
         </ReportProvider>
       </SessionProvider>
     </LanguageProvider>,

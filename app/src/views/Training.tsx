@@ -1,12 +1,13 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
-import type { SessionCard } from '@repentitor/core/session/card';
+import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { lessonSet } from '@repentitor/core/session/sets';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { type JSX, useId, useState } from 'react';
+import { Fragment, type JSX, useId, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
+import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
 import { chip } from '../lessons/chip.css.ts';
 import { formatLessonDate, sortedLessons } from '../lessons/lessons.ts';
@@ -14,8 +15,10 @@ import { Roundel } from '../lessons/Roundel.tsx';
 import { ChevronIcon } from '../nav/icons.tsx';
 import { HomeScreenCard } from '../offline/HomeScreenCard.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
-import { primary } from '../theme/button.css.ts';
+import { primary, secondary } from '../theme/button.css.ts';
+import { countsOf } from '../training/counts.ts';
 import { quickCards } from '../training/quick.ts';
+import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import { TrainingEmpty } from './TrainingEmpty.tsx';
 import * as styles from './training.css.ts';
@@ -23,6 +26,29 @@ import * as styles from './training.css.ts';
 const LENGTHS = [5, 10, 15] as const;
 
 type Length = (typeof LENGTHS)[number];
+
+function Stats({ data }: { data: LearnerData }): JSX.Element {
+  const t = useT();
+  const counts = countsOf(data, Date.now(), useTimeZone());
+  const parts = [
+    ['due', t('training.stats.due', { count: counts.due })],
+    ['new', t('training.stats.new', { count: counts.new })],
+    ['mastered', t('training.stats.mastered', { mastered: counts.mastered, total: counts.total })],
+    ['exercises', t('training.stats.exercises', { count: counts.exercises })],
+    ['ownWords', t('training.stats.ownWords', { count: counts.ownWords })],
+    ['tricky', t('training.stats.tricky', { count: counts.tricky })],
+  ] as const;
+  return (
+    <p className={styles.stats}>
+      {parts.map(([key, text], index) => (
+        <Fragment key={key}>
+          {index > 0 && <span aria-hidden="true">·</span>}
+          <span className={styles.stat}>{text}</span>
+        </Fragment>
+      ))}
+    </p>
+  );
+}
 
 function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (cards: SessionCard[]) => void }): JSX.Element {
   const t = useT();
@@ -50,14 +76,18 @@ function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (cards: 
       <button type="button" className={primary} disabled={trainer === null || empty} onClick={() => onStart(build(minutes))}>
         {t('training.quick.start')}
       </button>
+      <Stats data={data} />
     </section>
   );
 }
 
-function LatestLesson({ lesson }: { lesson: LessonDoc }): JSX.Element {
+function LatestLesson({ lesson, onStart }: { lesson: LessonDoc; onStart: (cards: SessionCard[]) => void }): JSX.Element {
   const t = useT();
+  const trainer = useTraining();
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const language = useLanguage();
   const date = formatLessonDate(lesson.date, lesson.dateApprox, language);
+  const cards = lessonSet(lessonCards(lesson), 'all', mulberry32(seed));
   const counts = [
     { key: 'corrections', count: lesson.items.filter((item) => item.kind === 'correction').length },
     { key: 'vocabulary', count: lesson.items.filter((item) => item.kind === 'vocab').length },
@@ -67,32 +97,42 @@ function LatestLesson({ lesson }: { lesson: LessonDoc }): JSX.Element {
   return (
     <section>
       <h2 className={styles.subhead}>{t('training.latest')}</h2>
-      <Link href={`/lesson/${lesson.id}`} className={styles.card}>
-        <span className={styles.head}>
-          <Roundel lesson={lesson} />
-          <span>
-            <span className={styles.title}>{lesson.title}</span>
-            {lesson.kind === 'homework' ? (
-              <span className={styles.meta}>
-                <span className={chip.plain}>{t('library.homework')}</span>
-                {date}
-              </span>
-            ) : (
-              <span className={styles.meta}>{`${lesson.topic} · ${date}`}</span>
-            )}
+      <article className={styles.latest}>
+        <Link href={`/lesson/${lesson.id}`} className={styles.card}>
+          <span className={styles.head}>
+            <Roundel lesson={lesson} />
+            <span>
+              <span className={styles.title}>{lesson.title}</span>
+              {lesson.kind === 'homework' ? (
+                <span className={styles.meta}>
+                  <span className={chip.plain}>{t('library.homework')}</span>
+                  {date}
+                </span>
+              ) : (
+                <span className={styles.meta}>{`${lesson.topic} · ${date}`}</span>
+              )}
+            </span>
+            <span className={styles.chevron}>
+              <ChevronIcon />
+            </span>
           </span>
-          <span className={styles.chevron}>
-            <ChevronIcon />
-          </span>
-        </span>
-        <ul className={styles.counts}>
-          {counts.map(({ key, count }) => (
-            <li key={key}>
-              <b className={styles.number}>{count}</b> {t(`training.count.${key}`, { count })}
-            </li>
-          ))}
-        </ul>
-      </Link>
+          <ul className={styles.counts}>
+            {counts.map(({ key, count }) => (
+              <li key={key}>
+                <b className={styles.number}>{count}</b> {t(`training.count.${key}`, { count })}
+              </li>
+            ))}
+          </ul>
+        </Link>
+        <button
+          type="button"
+          className={`${secondary} ${styles.practise}`}
+          disabled={trainer === null || cards.length === 0}
+          onClick={() => onStart(cards)}
+        >
+          {t('training.latest.practise')} <span className={hidden}>{lesson.title}</span>
+        </button>
+      </article>
     </section>
   );
 }
@@ -114,7 +154,7 @@ export function Training(): JSX.Element {
       ) : (
         <>
           <QuickTraining data={data} onStart={setCards} />
-          <LatestLesson lesson={latest} />
+          <LatestLesson lesson={latest} onStart={setCards} />
         </>
       )}
       <SyncNote />

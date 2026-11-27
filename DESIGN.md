@@ -551,7 +551,7 @@ Skip opens a dialog titled "Skip this card?". "Skip in this session" is the prim
 
 - **Primary**: `ink` fill in light, the plate of the current line in dark, 56 px, Button type. One per screen or dialog.
 - **Google sign-in**: the Primary button with the standard colour Google G on a white 26 px tile left of the text. Google's branding guidelines require the G on white.
-- **Secondary**: transparent with a 2 px outline in the text colour, 44 px. End, Hint and Practise use it.
+- **Secondary**: transparent with a 2 px outline in the text colour, 44 px. End, Hint and the Practise buttons of lesson tabs and the lesson card use it. Practise whole lesson is the Primary of the lesson view.
 - **Plain**: borderless, `ink-2` text. Skip, Cancel and More use it.
 - **Text**: a quiet action in Label type, `ink-2`, 44 px.
 - **Destructive**: transparent with a 2 px `ink` outline, 56 px. Sign out, Sign out anyway and Remove this task use it. Never filled red.

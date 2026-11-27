@@ -216,14 +216,14 @@ describe('hide, end and start', () => {
     expect(writes).toHaveLength(2);
   });
 
-  it('end writes the summary with a never practised item due', async () => {
+  it('end writes the summary with a never practised item not due', async () => {
     const { trainer, writes } = await setup();
     trainer.end();
     expect(writes).toHaveLength(1);
     const summary = writes[0]?.[0];
     expect(summary?.path).toBe('learners/u1/stats/summary');
     expect(summary?.mode).toBe('set');
-    expect(summary?.fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 2 } });
+    expect(summary?.fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 0 } });
   });
 
   it('end writes a summary that counts a hard exercise of a live lesson and leaves out a removed lesson', async () => {
@@ -237,7 +237,7 @@ describe('hide, end and start', () => {
     trainer.end();
     const fields = writes[0]?.[0]?.fields;
     expect(fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 1 } });
-    expect(fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 1 } });
+    expect(fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 0 } });
   });
 
   it('start writes the summary and makes a following hide silent', async () => {
