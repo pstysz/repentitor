@@ -90,14 +90,16 @@ test('shows the due and new counts and starts a session of due first', async () 
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await user.click(startButton());
   expect(screen.getByText('1 of 3')).toBeDefined();
+  expect(screen.queryAllByText(/^Native [12]$/)).toHaveLength(1);
   expect(screen.queryByText('Native 3')).toBeNull();
+  expect(screen.queryByText('Native 4')).toBeNull();
 });
 
-test('keeps Start for new cards when nothing is due', () => {
+test('keeps Start for new cards when nothing is due', async () => {
   openReview(dataOf(3, { v1: reviewState(1, NOW + DAY) }));
   expect(screen.getByRole('heading', { level: 2, name: 'Nothing due' })).toBeDefined();
   expect(screen.getByText('2 new cards wait. A session takes at most 25.')).toBeDefined();
-  expect(startButton()).toBeDefined();
+  await waitFor(() => expect(startButton().disabled).toBe(false));
 });
 
 test('shows the next due day and no Start when nothing waits', () => {

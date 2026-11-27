@@ -6,6 +6,7 @@ import {
   badgePadding,
   badgeTop,
   controlBorder,
+  countWeight,
   focusRing,
   hairline,
   railTabHeight,
@@ -87,7 +88,7 @@ export const badge = style({
   color: vars.color['on-badge'],
   fontFamily: vars.type.small.fontFamily,
   fontSize: vars.type.small.fontSize,
-  fontWeight: 900,
+  fontWeight: countWeight,
   lineHeight: vars.type.small.lineHeight,
 });
 

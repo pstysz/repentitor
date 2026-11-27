@@ -1,5 +1,5 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
-import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import type { SessionCard } from '@repentitor/core/session/card';
 import { RANDOM_LIMIT, REVIEW_LIMIT, randomSet, reviewSet } from '@repentitor/core/session/sets';
 import { DAY } from '@repentitor/core/srs/time';
 import { dayKey } from '@repentitor/core/stats/flush';
@@ -15,6 +15,7 @@ import { formatLessonDate } from '../lessons/lessons.ts';
 import { SyncNote } from '../offline/SyncNote.tsx';
 import { primary, secondary } from '../theme/button.css.ts';
 import { barMaxHeight } from '../theme/constants.ts';
+import { cardsOf } from '../training/cards.ts';
 import { countsOf } from '../training/counts.ts';
 import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -32,12 +33,6 @@ const RANGES: readonly MessageKey[] = [
 ];
 
 const LABELS = ['<1', '1–3', '3–7', '7–16', '16–35', '35–90', '90+'] as const;
-
-const cardsOf = (data: LearnerData): SessionCard[] => {
-  const byKey = new Map<string, SessionCard>();
-  for (const lesson of Object.values(data.lessons)) for (const card of lessonCards(lesson)) byKey.set(card.key, card);
-  return [...byKey.values()];
-};
 
 function Histogram({ buckets, mastered, total }: { buckets: readonly number[]; mastered: number; total: number }): JSX.Element {
   const t = useT();
