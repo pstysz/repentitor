@@ -74,7 +74,10 @@ export type RunRequest = { id: string; sectionId: string; hash: string; call: Le
 
 export type SectionOutcome = { id: string; outcome: Outcome; differed?: readonly string[] };
 
-export type SendResult = { ok: true; outcomes: readonly SectionOutcome[] } | { ok: false; remaining: number; outcomes: readonly SectionOutcome[] };
+export type SendResult =
+  | { ok: true; outcomes: readonly SectionOutcome[] }
+  | { ok: false; remaining: number; outcomes: readonly SectionOutcome[] }
+  | { ok: false; error: unknown; outcomes: readonly SectionOutcome[] };
 
 export type SendPort = (call: { learner: string; budget: Budget; requests: readonly RunRequest[] }) => Promise<SendResult>;
 
@@ -105,7 +108,8 @@ export type RunInput = {
 
 export type RunResult =
   | { ok: true; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
-  | { ok: false; remaining: number; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
+  | { ok: false; remaining: number; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
+  | { ok: false; error: unknown; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
 
 const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSection): RunRequest => {
   const stored = change === 'changed' ? input.previous(section.id) : undefined;
@@ -167,5 +171,6 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
   }
   report.checks = countChecks(finished.map(({ found }) => found));
   const result = { state: plan.state, lessons, report };
-  return sent.ok ? { ok: true, ...result } : { ok: false, remaining: sent.remaining, ...result };
+  if (sent.ok) return { ok: true, ...result };
+  return 'error' in sent ? { ok: false, error: sent.error, ...result } : { ok: false, remaining: sent.remaining, ...result };
 };

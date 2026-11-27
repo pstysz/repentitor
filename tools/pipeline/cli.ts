@@ -35,6 +35,8 @@ const USAGE = [
   '       node tools/pipeline/cli.ts record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>]',
 ].join('\n');
 
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
 
 const writeJson = (path: string, value: unknown): void => {
@@ -75,18 +77,21 @@ async function run({ doc, dir, profile, ceiling }: Values, deps: Deps): Promise<
     previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
     send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
   });
-  if (!result.ok && result.report.sent.length === 0) {
+  const stopped = (): number => {
+    if (result.ok) return 0;
+    if ('error' in result) {
+      deps.log(`stopped on an error: ${messageOf(result.error)}`);
+      return 1;
+    }
     deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
     return 2;
-  }
+  };
+  if (!result.ok && result.report.sent.length === 0) return stopped();
   mkdirSync(lessonsDir, { recursive: true });
   for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
   writeJson(sourcePath, result.state);
   writeJson(join(dir, 'report.json'), result.report);
-  if (!result.ok) {
-    deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
-    return 2;
-  }
+  if (!result.ok) return stopped();
   const { sent, written, unchanged, held, failures } = result.report;
   deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
   return 0;
@@ -148,7 +153,7 @@ type Recorder = {
   log: (line: string) => void;
 };
 
-type Step = 'recorded' | 'missing' | { remaining: number };
+type Step = 'recorded' | 'missing' | { remaining: number } | { error: unknown };
 
 const writeGolden = (golden: string, file: string, value: unknown): void => {
   const path = join(golden, file);
@@ -162,9 +167,10 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   const request = { id: `${runId}-${model}-${source}-${section.id}`, sectionId: section.id, hash, call, context: { fields, previous: null } };
   capture.message = undefined;
   const result = await recorder.send({ learner: 'golden', budget: 'sync', requests: [request] });
-  if (!result.ok) return { remaining: result.remaining };
+  if (!result.ok && !('error' in result)) return { remaining: result.remaining };
   const { message } = capture;
   if (message === undefined) {
+    if (!result.ok) return { error: result.error };
     const outcome = result.outcomes[0]?.outcome;
     recorder.log(`no recording for ${model} ${source} ${section.id}: ${outcome?.kind}${outcome?.kind === 'api' ? ` ${outcome.type}` : ''}`);
     return 'missing';
@@ -172,7 +178,7 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   const recording = { model, promptVersion: prompt.version, source, sectionId: section.id, message };
   writeGolden(golden, goldenFile(model, source, section.id, 'recording'), recording);
   writeGolden(golden, goldenFile(model, source, section.id, 'expected'), replay(recording, { promptVersion: prompt.version, fields }));
-  return 'recorded';
+  return result.ok ? 'recorded' : { error: result.error };
 };
 
 async function record({ key, dir, ceiling, source, model }: Values, deps: Deps): Promise<number> {
@@ -209,6 +215,10 @@ async function record({ key, dir, ceiling, source, model }: Values, deps: Deps):
   let missing = 0;
   for (const job of await plannedJobs(sources, models, settings.firstImportSize)) {
     const step = await recordJob(recorder, job);
+    if (typeof step === 'object' && 'error' in step) {
+      deps.log(`stopped on an error: ${messageOf(step.error)}`);
+      return 1;
+    }
     if (typeof step === 'object') {
       deps.log(`reservation refused, remaining budget: ${step.remaining.toFixed(4)} USD`);
       return 2;
@@ -239,7 +249,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     if (positionals.length === 1 && positionals[0] === 'record') return await record(values, deps);
     throw new Error(USAGE);
   } catch (error) {
-    deps.log(error instanceof Error ? error.message : String(error));
+    deps.log(messageOf(error));
     return 1;
   }
 }

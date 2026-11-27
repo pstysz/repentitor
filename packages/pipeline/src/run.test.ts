@@ -245,7 +245,7 @@ describe('runSource', () => {
     const send: SendPort = async () => ({ ok: false, remaining: 0.25, outcomes: [] });
     const state: SourceState = { sections: {} };
     const result = await runSource(inputOf({ doc: docOf(LINES), state, send }));
-    if (result.ok) throw new Error('the run was not refused');
+    if (result.ok || 'error' in result) throw new Error('the run was not refused');
     expect(result.remaining).toBe(0.25);
     expect(result.lessons).toEqual([]);
     expect(result.report.sent).toEqual([]);
@@ -262,9 +262,29 @@ describe('runSource', () => {
       outcomes: requests.slice(0, 1).map(({ id }) => ({ id, outcome: { kind: 'lesson', lesson, cleaned: false } })),
     });
     const result = await runSource(inputOf({ doc: docOf(lines), state, send }));
-    if (result.ok) throw new Error('the run was not refused');
+    if (result.ok || 'error' in result) throw new Error('the run was not refused');
     const hash = await hashSection('# Lesson 1\napricot');
     expect(result.remaining).toBe(0.1);
+    expect(result.lessons).toEqual([{ sectionId: 'L01', stored: { lesson, hash, promptVersion: 3 } }]);
+    expect(result.state.sections.L01).toEqual({ hash });
+    expect(result.state.sections.L02).toEqual(state.sections.L02);
+    expect(result.report.sent).toEqual(['L01']);
+    expect(result.report.written).toEqual(['L01']);
+  });
+
+  test('an error from the request path keeps the lessons of the finished calls', async () => {
+    const state = await storedState();
+    const lines = ['# Lesson 1', 'apricot', '# Lesson 2', 'blueberry', '# HOMEWORK 1', 'cherry', '# Lesson 3', 'date'];
+    const error = new Error('store down');
+    const send: SendPort = async ({ requests }) => ({
+      ok: false,
+      error,
+      outcomes: requests.slice(0, 1).map(({ id }) => ({ id, outcome: { kind: 'lesson', lesson, cleaned: false } })),
+    });
+    const result = await runSource(inputOf({ doc: docOf(lines), state, send }));
+    if (result.ok) throw new Error('the run did not stop');
+    const hash = await hashSection('# Lesson 1\napricot');
+    expect('error' in result && result.error === error).toBe(true);
     expect(result.lessons).toEqual([{ sectionId: 'L01', stored: { lesson, hash, promptVersion: 3 } }]);
     expect(result.state.sections.L01).toEqual({ hash });
     expect(result.state.sections.L02).toEqual(state.sections.L02);
