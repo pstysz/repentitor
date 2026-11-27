@@ -113,6 +113,11 @@ test('shows the next due day and no Start when nothing waits', () => {
   expect(screen.getByText('The next card is due Nov 21.')).toBeDefined();
 });
 
+test('says today when the next cards are due later today', () => {
+  openReview(dataOf(1, { v1: reviewState(1, NOW + 3_600_000) }));
+  expect(screen.getByText('The next card is due today.')).toBeDefined();
+});
+
 test('starts Random 20', async () => {
   openReview(dataOf(25, {}));
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Random 20' }).disabled).toBe(false));
@@ -146,6 +151,16 @@ test('shows the histogram values and the mastered caption', () => {
     expect(within(figure).getByText(label).closest('[aria-hidden="true"]')).not.toBeNull();
   }
   expect(within(figure).getByText('Cards by interval in days. 2 of 5 are mastered, with an interval of 7 days or more.')).toBeDefined();
+});
+
+test('draws zero-height bars when every bucket is zero', () => {
+  openReview(dataOf(0, {}));
+  const columns = within(screen.getByRole('figure')).getAllByRole('listitem');
+  expect(columns).toHaveLength(7);
+  for (const column of columns) {
+    const bar = column.lastElementChild as HTMLElement;
+    expect(bar.style.height).toMatch(/^0(px)?$/);
+  }
 });
 
 test('shows the empty state without lessons', () => {

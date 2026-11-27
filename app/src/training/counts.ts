@@ -1,3 +1,4 @@
+import { isNew } from '@repentitor/core/session/sets';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { type Buckets, intervalHistogram, masteredCount } from '@repentitor/core/stats/interval';
 import { entryCounts } from '@repentitor/core/stats/summary';
@@ -20,7 +21,7 @@ export const countsOf = (data: LearnerData, now: number, timeZone: string): Coun
   const states = statesOf(data);
   const { due, new: fresh, hard } = entryCounts({ states, keys: entryKeysOf(data), now });
   const itemStates = itemKeysOf(data).map((key) => states[key] ?? null);
-  const days = itemStates.flatMap((state) => (state !== null && state.dueAt > now ? [dayKey(state.dueAt, timeZone)] : []));
+  const days = itemStates.flatMap((state) => (state !== null && !isNew(state) && state.dueAt > now ? [dayKey(state.dueAt, timeZone)] : []));
   const day = days.sort()[0];
   return {
     due,

@@ -36,6 +36,10 @@ describe('isDue', () => {
   test('a card due one millisecond later is not due', () => {
     expect(isDue(reviewState(3, { dueAt: NOW + 1 }), NOW)).toBe(false);
   });
+
+  test('a state without a review is not due', () => {
+    expect(isDue(reviewState(3, { dueAt: NOW - DAY, lastReviewAt: null }), NOW)).toBe(false);
+  });
 });
 
 describe('isNew', () => {
@@ -45,6 +49,10 @@ describe('isNew', () => {
 
   test('a card with a state is not new', () => {
     expect(isNew(reviewState(3))).toBe(false);
+  });
+
+  test('a state without a review is new', () => {
+    expect(isNew(reviewState(3, { dueAt: NOW - DAY, lastReviewAt: null }))).toBe(true);
   });
 });
 
@@ -90,6 +98,17 @@ describe('reviewSet', () => {
     expect(new Set(keys(set).slice(0, 3))).toEqual(new Set(keys(cards.slice(0, 3))));
     expect(keys(set)).not.toContain(cards[3]?.key);
     expect(keys(set)).not.toContain(cards[4]?.key);
+  });
+
+  test('puts a state without a review after the due cards', () => {
+    const cards = itemCards(30);
+    const states = {
+      [cards[0]?.key as string]: reviewState(3, { dueAt: NOW - DAY, lastReviewAt: null }),
+      [cards[1]?.key as string]: reviewState(3, { dueAt: NOW - DAY }),
+    };
+    const set = reviewSet(cards, states, NOW, cycling());
+    expect(keys(set)[0]).toBe(cards[1]?.key);
+    expect(keys(set)).toContain(cards[0]?.key);
   });
 
   test('the same random sequence gives the same order', () => {

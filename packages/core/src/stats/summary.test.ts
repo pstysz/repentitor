@@ -51,6 +51,11 @@ describe('entryCounts', () => {
     const keys = ['L01:v1', 'L01:v2', 'L01:v3', 'L01:ex:e1'];
     expect(entryCounts({ states, keys, now: NOW })).toEqual({ due: 1, new: 1, hard: 0 });
   });
+
+  test('counts a state without a review as new, not due', () => {
+    const states = { 'L01:v1': reviewState(5, { dueAt: NOW - 1, lastReviewAt: null }) };
+    expect(entryCounts({ states, keys: ['L01:v1'], now: NOW })).toEqual({ due: 0, new: 1, hard: 0 });
+  });
 });
 
 describe('summaryOf', () => {

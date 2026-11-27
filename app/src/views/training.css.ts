@@ -32,17 +32,19 @@ export const card = style({
 
 export const practise = style({ justifySelf: 'start' });
 
-export const stats = style({
+export const meta = style({
   display: 'flex',
   flexWrap: 'wrap',
-  columnGap: vars.space['space-2'],
-  margin: 0,
+  alignItems: 'center',
+  gap: vars.space['space-2'],
   color: vars.color['ink-3'],
   fontFamily: vars.type.body.fontFamily,
   fontSize: vars.type.body.fontSize,
   fontWeight: vars.type.body.fontWeight,
   lineHeight: vars.type.body.lineHeight,
 });
+
+export const stats = style([meta, { margin: 0 }]);
 
 export const stat = style({ whiteSpace: 'nowrap' });
 
@@ -59,18 +61,6 @@ export const title = style({
   fontSize: vars.type.verdict.fontSize,
   fontWeight: vars.type.verdict.fontWeight,
   lineHeight: '1.15',
-});
-
-export const meta = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: vars.space['space-2'],
-  color: vars.color['ink-3'],
-  fontFamily: vars.type.body.fontFamily,
-  fontSize: vars.type.body.fontSize,
-  fontWeight: vars.type.body.fontWeight,
-  lineHeight: vars.type.body.lineHeight,
 });
 
 export const chevron = style({ display: 'flex', color: vars.color['ink-3'] });

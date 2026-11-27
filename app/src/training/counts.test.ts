@@ -117,6 +117,13 @@ test('finds the next due day and its count', () => {
   expect(countsOf(data(), NOW, BERLIN).next).toEqual({ day: '2026-11-17', count: 2 });
 });
 
+test('leaves a state without a review out of the next day', () => {
+  const imported = {
+    L03: { ...progress, items: { c1: reviewState(10), c2: reviewState(1, { dueAt: NOW + DAY, lastReviewAt: null }) }, exercises: {} },
+  };
+  expect(countsOf(data({ progress: imported }), NOW, BERLIN).next).toBeNull();
+});
+
 test('has no next day when nothing is scheduled ahead', () => {
   const due = { L03: { ...progress, items: { c1: reviewState(10) }, exercises: {} } };
   expect(countsOf(data({ progress: due }), NOW, BERLIN).next).toBeNull();

@@ -79,7 +79,12 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
   const buildReview = (at: number): SessionCard[] => reviewSet(cards, states, at, mulberry32(seed));
   const buildRandom = (): SessionCard[] => randomSet(cards, mulberry32(seed));
   const waiting = counts.due + counts.new;
-  const when = (day: string): string => (day === dayKey(now + DAY, timeZone) ? t('review.when.tomorrow') : formatLessonDate(day, false, language));
+  const when = (day: string): string =>
+    day === dayKey(now, timeZone)
+      ? t('review.when.today')
+      : day === dayKey(now + DAY, timeZone)
+        ? t('review.when.tomorrow')
+        : formatLessonDate(day, false, language);
   const lead =
     counts.due > 0
       ? t('review.lead.new', { count: counts.new, limit: REVIEW_LIMIT })

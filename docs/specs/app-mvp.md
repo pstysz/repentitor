@@ -190,7 +190,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - A tap on a task row of Corrections, Vocabulary or Exercises expands it in place. A second tap collapses it.
 - Library marks the lesson the learner last opened.
 - Library shows the Training empty state when the Training view would.
-- Training shows the latest lesson card once lessons exist. The whole card opens the lesson. It shows the empty state only when a server read or an offline start holds zero lessons.
+- Training shows the latest lesson card once lessons exist. The card head opens the lesson. A Practise button below it starts the whole lesson. It shows the empty state only when a server read or an offline start holds zero lessons.
 - Search filters the lesson list of the Library view on the cached lessons. It matches the lesson id, title, topic and item text, case-insensitive. It sends no query to the server.
 
 ## Training

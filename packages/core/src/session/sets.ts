@@ -8,9 +8,9 @@ export const RANDOM_LIMIT = 20;
 export type States = Readonly<Record<string, EntryState>>;
 export type LessonPart = 'corrections' | 'vocabulary' | 'exercises' | 'all';
 
-export const isDue = (state: EntryState | null, now: number): boolean => state !== null && state.dueAt <= now;
+export const isNew = (state: EntryState | null): boolean => state === null || state.lastReviewAt === null;
 
-export const isNew = (state: EntryState | null): boolean => state === null;
+export const isDue = (state: EntryState | null, now: number): boolean => state !== null && !isNew(state) && state.dueAt <= now;
 
 const isItem = (card: SessionCard): boolean => parseKey(card.key).kind === 'item';
 

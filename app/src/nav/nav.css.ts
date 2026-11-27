@@ -90,6 +90,9 @@ export const badge = style({
   fontSize: vars.type.small.fontSize,
   fontWeight: countWeight,
   lineHeight: vars.type.small.lineHeight,
+  '@media': {
+    [wide]: { outlineColor: vars.color.surface },
+  },
 });
 
 export const pill = style({

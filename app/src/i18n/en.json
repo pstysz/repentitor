@@ -101,6 +101,7 @@
   "review.lead.wait": "{count, plural, one {# new card waits} other {# new cards wait}}. A session takes at most {limit}.",
   "review.lead.next": "{count, plural, one {The next card is due} other {The next # cards are due}} {when}.",
   "review.when.tomorrow": "tomorrow",
+  "review.when.today": "today",
   "review.start": "Start",
   "review.random": "Random {count}",
   "review.intervals.title": "Intervals",

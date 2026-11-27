@@ -113,6 +113,12 @@ test('hides the badge on Review and at zero', () => {
   expect(screen.getByRole('link', { name: 'Review' })).toBeDefined();
 });
 
+test('shows no badge while learner data is loading', () => {
+  openAt('#/training');
+  expect(screen.getByRole('link', { name: 'Review' })).toBeDefined();
+  expect(screen.queryByRole('link', { name: /due:/ })).toBeNull();
+});
+
 let session: ReturnType<typeof useSession> | undefined;
 
 function Probe(): null {

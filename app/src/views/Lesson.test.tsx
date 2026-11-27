@@ -294,6 +294,13 @@ const practise = async (name: string): Promise<ReturnType<typeof userEvent.setup
   return user;
 };
 
+test('a Practise button is disabled while the trainer is not ready', async () => {
+  openAt('#/lesson/L01', fresh());
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise whole lesson' });
+  expect(button.disabled).toBe(true);
+  await waitFor(() => expect(button.disabled).toBe(false));
+});
+
 test('starts the whole lesson with every card', async () => {
   openAt('#/lesson/L01', fresh());
   await practise('Practise whole lesson');
