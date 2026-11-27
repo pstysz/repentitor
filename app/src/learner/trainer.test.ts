@@ -2,6 +2,7 @@ import type { SessionCard } from '@repentitor/core/session/card';
 import { createScheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { describe, expect, it } from 'vitest';
+import { removedKeysOf } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
 import { createTrainer, FLUSH_EVERY } from './trainer.ts';
 
@@ -214,6 +215,75 @@ describe('removed entries', () => {
     const { trainer } = await setup({ lessons: { L01: lesson('L01', ['c01'], ['e01']) }, removed: removedItem('c01') });
     const states = trainer.answer(exercise, 'correct', false, 900);
     expect(Object.keys(states)).toEqual(['L01:ex:e01', 'L01:c01']);
+  });
+});
+
+describe('remove and restore', () => {
+  const marked = berlin('2026-03-10T12:00:00+01:00');
+  const updatedAt = { path: ['updatedAt'], value: { kind: 'serverTime' } };
+
+  it('remove merges the mark, applies it at once and writes no log or stats', async () => {
+    const { trainer, writes, data } = await setup();
+    expect(trainer.remove('L01:c01')).toEqual({ 'L01:c01': marked });
+    expect(writes).toEqual([
+      [
+        {
+          path: 'learners/u1/removed/L01',
+          mode: 'merge',
+          fields: [
+            { path: ['items', 'c01'], value: { kind: 'value', value: marked } },
+            updatedAt,
+            { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+          ],
+        },
+      ],
+    ]);
+    expect(removedKeysOf(data())).toEqual(new Set(['L01:c01']));
+    trainer.end(null);
+    expect(writes.flat().some((op) => op.path.includes('/reviewLog/') || (op.path.includes('/stats/') && !op.path.endsWith('/summary')))).toBe(false);
+  });
+
+  it('restore after a remove updates the known document with a delete field', async () => {
+    const { trainer, writes, data } = await setup();
+    trainer.remove('L01:c01');
+    expect(trainer.restore('L01:c01')).toEqual({ 'L01:c01': null });
+    expect(writes[1]).toEqual([
+      { path: 'learners/u1/removed/L01', mode: 'update', fields: [{ path: ['items', 'c01'], value: { kind: 'delete' } }, updatedAt] },
+    ]);
+    expect(removedKeysOf(data())).toEqual(new Set());
+  });
+
+  it('remove does not advance the flush count', async () => {
+    const { trainer, writes } = await setup();
+    for (let i = 1; i < FLUSH_EVERY; i++) trainer.answer(vocab, 'correct', false, 900);
+    trainer.remove('L01:c02');
+    expect(statsWrites(writes)).toEqual([]);
+  });
+
+  it('hide after a remove writes a summary without the removed entry', async () => {
+    const { trainer, writes } = await setup({
+      progress: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: hardState(berlin('2026-03-09T12:00:00+01:00')) } } },
+    });
+    trainer.start();
+    expect(writes[0]?.[0]?.fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 1 } });
+    trainer.remove('L01:c01');
+    trainer.hide();
+    const summary = writes[2]?.[0];
+    expect(summary?.path).toBe('learners/u1/stats/summary');
+    expect(summary?.fields).toContainEqual({ path: ['due'], value: { kind: 'value', value: 0 } });
+    expect(summary?.fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 0 } });
+  });
+
+  it('knows the removal documents of the initial learner data', async () => {
+    const { trainer, writes } = await setup({ removed: { L01: { schemaVersion: 1, updatedAt: null } } });
+    trainer.remove('L01:c01');
+    expect(writes[0]?.[0]?.mode).toBe('update');
+  });
+
+  it('remove passes its write to track', async () => {
+    const { trainer, tracked } = await setup();
+    trainer.remove('L01:c01');
+    expect(tracked).toHaveLength(1);
   });
 });
 

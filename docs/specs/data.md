@@ -193,6 +193,9 @@ Maps that no query filters are exempt from indexing.
 - The `increment()` writes of ADR 0007 target `days.{DD}.{counter}`, so counters stay correct across devices.
 - Map keys go into field paths as `FieldPath` segments.
 - The app never awaits a write in the answer path, because the promise waits for the server.
+- The first write to a removal document is a merge write.
+- Later marks are field-path updates.
+- No process deletes a removal document.
 
 ### Day counters and summary
 
@@ -239,6 +242,7 @@ Maps that no query filters are exempt from indexing.
 - The report list reads `reports` from the server when it opens. That read is outside the start.
 - A finished sync updates the source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
+- A removal or a restore applies to local data at once and survives the next load.
 
 ## Offline cache
 

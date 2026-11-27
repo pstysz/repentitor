@@ -18,7 +18,8 @@ export type FieldSpec =
   | { kind: 'value'; value: unknown }
   | { kind: 'increment'; by: number }
   | { kind: 'union'; values: readonly string[] }
-  | { kind: 'serverTime' };
+  | { kind: 'serverTime' }
+  | { kind: 'delete' };
 
 export type WriteOp = {
   path: string;

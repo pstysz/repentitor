@@ -34,7 +34,7 @@ import { memoryMarkStore } from '../test-learner.ts';
 import { firestoreLearnerPort, type Net } from './firestore-learner.ts';
 import type { MarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
-import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
+import { answerOps, flushOps, type Known, removalOps, summaryOp } from './writes.ts';
 
 const UID = 'u1';
 const BERLIN = 'Europe/Berlin';
@@ -491,9 +491,11 @@ describe('write', () => {
   const MONTH = '2026-11';
   const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
   const counters = { ...emptyCounters(), n: 1, ok: 1, ms: 900, cat: { vocab: { n: 1, ok: 1 } } };
-  const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set() };
-  const progressKnown: Known = { progress: new Set(['L01']), months: new Set(), logDays: new Set([DAY]) };
-  const monthKnown: Known = { progress: new Set(), months: new Set([MONTH]), logDays: new Set() };
+  const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set() };
+  const progressKnown: Known = { progress: new Set(['L01']), months: new Set(), logDays: new Set([DAY]), removed: new Set() };
+  const monthKnown: Known = { progress: new Set(), months: new Set([MONTH]), logDays: new Set(), removed: new Set() };
+  const removedKnown: Known = { ...nothingKnown, removed: new Set(['L01']) };
+  const MARKED = Date.parse('2026-11-27T21:00:00+01:00');
 
   const state = (reps: number): EntryState => ({
     state: 2,
@@ -689,6 +691,31 @@ describe('write', () => {
     const ops = answerOps({ uid: 'u2', day: DAY, states: { 'L01:c01': state(1) }, records: {}, known: nothingKnown });
 
     await assertFails(port(client()).write(ops));
+  });
+
+  it('a removal and a restore round trip through the port', async () => {
+    await port(client()).write(removalOps(UID, { 'L01:L01-v1': MARKED }, nothingKnown));
+
+    const marked = dataOf(await start(client(), memoryMarkStore(), NOVEMBER));
+    expect(marked.removed.L01?.items).toEqual({ 'L01-v1': MARKED });
+
+    await port(client()).write(removalOps(UID, { 'L01:L01-v1': null }, removedKnown));
+
+    const restored = dataOf(await start(client(), memoryMarkStore(), NOVEMBER));
+    expect(Object.keys(restored.removed)).toEqual(['L01']);
+    expect(restored.removed.L01?.items).toEqual({});
+  });
+
+  it('a restore merge onto a stored document removes the mark', async () => {
+    await seed(removedPath(UID, 'L01'), { schemaVersion: 1, updatedAt: serverTimestamp(), items: { 'L01-v1': MARKED } });
+    const ops = removalOps(UID, { 'L01:L01-v1': null }, nothingKnown);
+
+    await port(client()).write(ops);
+
+    expect(ops[0]?.mode).toBe('merge');
+    const data = dataOf(await start(client(), memoryMarkStore(), NOVEMBER));
+    expect(Object.keys(data.removed)).toEqual(['L01']);
+    expect(data.removed.L01?.items).toEqual({});
   });
 
   it('pendingWrites resolves after the server acknowledges a write', async () => {

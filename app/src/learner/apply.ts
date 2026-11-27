@@ -60,6 +60,20 @@ export const withStates = (data: LearnerData, states: Readonly<Record<string, En
   return { ...data, progress };
 };
 
+export type Removals = Readonly<Record<string, number | null>>;
+
+export const withRemovals = (data: LearnerData, removals: Removals): LearnerData => {
+  const removed = { ...data.removed };
+  for (const [key, at] of Object.entries(removals)) {
+    const place = placeOf(key);
+    if (place.collection !== 'progress') throw new Error(`${key}: not a lesson entry key`);
+    const doc = removed[place.doc] ?? { schemaVersion: SCHEMA_VERSION, updatedAt: null };
+    const { [place.id]: _, ...rest } = doc[place.map] ?? {};
+    removed[place.doc] = { ...doc, [place.map]: at === null ? rest : { ...rest, [place.id]: at } };
+  }
+  return { ...data, removed };
+};
+
 export const withDay = (data: LearnerData, day: string, counters: DayCounters, buckets: Buckets, telemetry: Telemetry | null): LearnerData => {
   const counted = hasCounts(counters);
   const telemetered = telemetry !== null && telemetryIncrements(day, telemetry).length > 0;

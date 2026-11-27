@@ -9,9 +9,9 @@ import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import { summaryOf } from '@repentitor/core/stats/summary';
 import { addTelemetry, answerTelemetry, HINT_TELEMETRY, type SessionMode, sessionTelemetry, type Telemetry } from '@repentitor/core/stats/telemetry';
-import { entryKeysOf, itemKeysOf, statesOf, withDay, withStates } from './apply.ts';
+import { entryKeysOf, itemKeysOf, type Removals, statesOf, withDay, withRemovals, withStates } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
-import { answerOps, flushOps, summaryOp } from './writes.ts';
+import { answerOps, flushOps, removalOps, summaryOp } from './writes.ts';
 
 export const FLUSH_EVERY = 20;
 
@@ -22,6 +22,8 @@ export type Trainer = {
   end(mode: SessionMode | null): void;
   hide(): void;
   start(): void;
+  remove(key: string): Removals;
+  restore(key: string): Removals;
 };
 
 type Deps = {
@@ -39,7 +41,12 @@ type Deps = {
 export function createTrainer(deps: Deps): Trainer {
   const { uid, timeZone, scheduler } = deps;
   const initial = deps.data();
-  const known = { progress: new Set(Object.keys(initial.progress)), months: new Set(Object.keys(initial.stats)), logDays: new Set<string>() };
+  const known = {
+    progress: new Set(Object.keys(initial.progress)),
+    months: new Set(Object.keys(initial.stats)),
+    logDays: new Set<string>(),
+    removed: new Set(Object.keys(initial.removed)),
+  };
   const buffer = new Map<string, { counters: DayCounters; telemetry: Telemetry }>();
   let calls = 0;
   let unsummarised = false;
@@ -94,6 +101,17 @@ export function createTrainer(deps: Deps): Trainer {
     return summaryOp(uid, summary);
   };
 
+  const mark = (removals: Removals): Removals => {
+    deps.update((data) => withRemovals(data, removals));
+    send(removalOps(uid, removals, known), true);
+    for (const key of Object.keys(removals)) {
+      const place = placeOf(key);
+      if (place.collection === 'progress') known.removed.add(place.doc);
+    }
+    unsummarised = true;
+    return removals;
+  };
+
   return {
     answer(card, outcome, hinted, ms) {
       const now = deps.now();
@@ -130,6 +148,12 @@ export function createTrainer(deps: Deps): Trainer {
     },
     start() {
       send([...flush(), summarise()]);
+    },
+    remove(key) {
+      return mark({ [key]: deps.now() });
+    },
+    restore(key) {
+      return mark({ [key]: null });
     },
   };
 }

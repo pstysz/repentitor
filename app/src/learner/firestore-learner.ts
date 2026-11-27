@@ -9,6 +9,7 @@ import {
   arrayUnion,
   clearIndexedDbPersistence,
   collection,
+  deleteField,
   doc,
   FieldPath,
   type Firestore,
@@ -61,6 +62,7 @@ const sentinel = (spec: FieldSpec): unknown => {
   if (spec.kind === 'increment') return increment(spec.by);
   if (spec.kind === 'union') return arrayUnion(...spec.values);
   if (spec.kind === 'serverTime') return serverTimestamp();
+  if (spec.kind === 'delete') return deleteField();
   return spec.value;
 };
 

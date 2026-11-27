@@ -9,7 +9,7 @@ import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import { LearnerDataProvider, useLearnerData, useLearnerPort, useTraining, useUnsyncedCount } from './LearnerData.tsx';
-import type { LearnerPort, LearnerState } from './port.ts';
+import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'storage');
@@ -86,11 +86,13 @@ const vocab: SessionCard = {
 
 let trainer: ReturnType<typeof useTraining> = null;
 let progress: string[] = [];
+let removed: LearnerData['removed'] = {};
 
 function Trained(): string {
   const state = useLearnerData();
   trainer = useTraining();
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
+  removed = state.status === 'loading' ? {} : state.data.removed;
   return `${state.status}:${trainer === null ? 'no-trainer' : 'trainer'}`;
 }
 
@@ -148,6 +150,31 @@ test('a fresh emission keeps the answered state', async () => {
   answer();
   act(() => emit({ status: 'fresh', data: empty }));
   expect(progress).toEqual(['L01']);
+});
+
+test('a fresh emission keeps a pending removal and a pending restore', async () => {
+  const stored = { ...empty, removed: { L02: { schemaVersion: 1 as const, updatedAt: 7, items: { c01: 5 } } } };
+  const { port, emit } = liveLearner({ status: 'cached', data: stored });
+  await ready(port);
+  act(() => {
+    trainer?.remove('L01:c01');
+    trainer?.restore('L02:c01');
+  });
+  act(() => emit({ status: 'fresh', data: stored }));
+  expect(Object.keys(removed.L01?.items ?? {})).toEqual(['c01']);
+  expect(removed.L02?.items).toEqual({});
+});
+
+test('remove, restore and remove of one key keep the last action after a fresh emission', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  act(() => {
+    trainer?.remove('L01:c01');
+    trainer?.restore('L01:c01');
+    trainer?.remove('L01:c01');
+  });
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(Object.keys(removed.L01?.items ?? {})).toEqual(['c01']);
 });
 
 test('the first fresh state writes one summary and a later emission none', async () => {

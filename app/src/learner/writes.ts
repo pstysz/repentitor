@@ -5,15 +5,17 @@ import type { DayCounters } from '@repentitor/core/stats/day';
 import { dayWrites } from '@repentitor/core/stats/flush';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { type Telemetry, telemetryIncrements } from '@repentitor/core/stats/telemetry';
-import { progressPath, reviewLogPath, statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { progressPath, removedPath, reviewLogPath, statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
+import type { Removals } from './apply.ts';
 import type { WriteOp } from './port.ts';
 
 export type Known = {
   progress: ReadonlySet<string>;
   months: ReadonlySet<string>;
   logDays: ReadonlySet<string>;
+  removed: ReadonlySet<string>;
 };
 
 type Field = WriteOp['fields'][number];
@@ -36,6 +38,20 @@ const progressOps = (uid: string, states: Readonly<Record<string, EntryState>>, 
   }
   return [...byLesson].map(([lessonId, fields]) =>
     build(progressPath(uid, lessonId), known.progress.has(lessonId), [...fields, { path: ['updatedAt'], value: { kind: 'serverTime' } }]),
+  );
+};
+
+export const removalOps = (uid: string, removals: Removals, known: Known): WriteOp[] => {
+  const byLesson = new Map<string, Field[]>();
+  for (const [key, at] of Object.entries(removals)) {
+    const place = placeOf(key);
+    if (place.collection !== 'progress') throw new Error(`${key}: not a lesson entry key`);
+    const fields = byLesson.get(place.doc) ?? [];
+    fields.push(at === null ? { path: [place.map, place.id], value: { kind: 'delete' } } : value([place.map, place.id], at));
+    byLesson.set(place.doc, fields);
+  }
+  return [...byLesson].map(([lessonId, fields]) =>
+    build(removedPath(uid, lessonId), known.removed.has(lessonId), [...fields, { path: ['updatedAt'], value: { kind: 'serverTime' } }]),
   );
 };
 

@@ -2,7 +2,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { answerCounters, emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { describe, expect, it } from 'vitest';
-import { entryKeysOf, itemKeysOf, removedKeysOf, statesOf, withDay, withNewer, withStates } from './apply.ts';
+import { entryKeysOf, itemKeysOf, removedKeysOf, statesOf, withDay, withNewer, withRemovals, withStates } from './apply.ts';
 import type { LearnerData } from './port.ts';
 
 const state = (reps: number, lastReviewAt: number | null = 500): EntryState => ({
@@ -124,6 +124,28 @@ describe('withStates', () => {
 
   it('rejects a key outside the progress documents', () => {
     expect(() => withStates(empty(), { 'own:w1': state(1) })).toThrow('own:w1: not a progress key');
+  });
+});
+
+describe('withRemovals', () => {
+  it('sets a mark and creates a missing document with a pending update time', () => {
+    const data = empty();
+    const next = withRemovals(data, { 'L01:c01': 5, 'L01:ex:e01': 6 });
+    expect(next.removed.L01).toEqual({ schemaVersion: 1, updatedAt: null, items: { c01: 5 }, exercises: { e01: 6 } });
+    expect(data).toEqual(empty());
+  });
+
+  it('deletes a mark and keeps the document', () => {
+    const data: LearnerData = { ...empty(), removed: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: 5, c02: 6 } } } };
+    const before = structuredClone(data);
+    const next = withRemovals(data, { 'L01:c01': null });
+    expect(next.removed.L01).toEqual({ schemaVersion: 1, updatedAt: 7, items: { c02: 6 } });
+    expect(withRemovals(next, { 'L01:c02': null }).removed.L01).toEqual({ schemaVersion: 1, updatedAt: 7, items: {} });
+    expect(data).toEqual(before);
+  });
+
+  it('rejects an own word key', () => {
+    expect(() => withRemovals(empty(), { 'own:w1': 5 })).toThrow('own:w1: not a lesson entry key');
   });
 });
 

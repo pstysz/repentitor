@@ -4,7 +4,7 @@ import { emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import { describe, expect, it } from 'vitest';
-import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
+import { answerOps, flushOps, type Known, removalOps, summaryOp } from './writes.ts';
 
 const state = (reps: number): EntryState => ({
   state: 2,
@@ -25,8 +25,13 @@ const state = (reps: number): EntryState => ({
 
 const record = (k: string): ReviewLogRecord => ({ k, t: 500, g: 3, o: 'correct', ms: 900, fix: null });
 
-const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set() };
-const everythingKnown: Known = { progress: new Set(['L01']), months: new Set(['2026-11']), logDays: new Set(['2026-11-26']) };
+const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set() };
+const everythingKnown: Known = {
+  progress: new Set(['L01']),
+  months: new Set(['2026-11']),
+  logDays: new Set(['2026-11-26']),
+  removed: new Set(['L01']),
+};
 const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
 const day = '2026-11-26';
 
@@ -163,6 +168,53 @@ describe('flushOps', () => {
     });
     expect(rest).toEqual([]);
     expect(op?.fields).toEqual([{ path: ['days', '26', 'telemetry', 'sessions', 'quick'], value: { kind: 'increment', by: 1 } }]);
+  });
+});
+
+describe('removalOps', () => {
+  const at = Date.parse('2026-11-27T21:00:00+01:00');
+  const updatedAt = { path: ['updatedAt'], value: { kind: 'serverTime' } };
+
+  it('merges an unknown removal document with the schema version and the server time', () => {
+    expect(removalOps('u1', { 'L01:c01': at }, nothingKnown)).toEqual([
+      {
+        path: 'learners/u1/removed/L01',
+        mode: 'merge',
+        fields: [
+          { path: ['items', 'c01'], value: { kind: 'value', value: at } },
+          updatedAt,
+          { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+        ],
+      },
+    ]);
+  });
+
+  it('updates a known removal document by field path', () => {
+    expect(removalOps('u1', { 'L01:ex:e01': at }, everythingKnown)).toEqual([
+      {
+        path: 'learners/u1/removed/L01',
+        mode: 'update',
+        fields: [{ path: ['exercises', 'e01'], value: { kind: 'value', value: at } }, updatedAt],
+      },
+    ]);
+  });
+
+  it('deletes the mark of a restore with a delete field', () => {
+    expect(removalOps('u1', { 'L01:c01': null }, everythingKnown)).toEqual([
+      { path: 'learners/u1/removed/L01', mode: 'update', fields: [{ path: ['items', 'c01'], value: { kind: 'delete' } }, updatedAt] },
+    ]);
+  });
+
+  it('writes one op per lesson', () => {
+    const ops = removalOps('u1', { 'L01:c01': at, 'L02:c01': at, 'L01:c02': null }, everythingKnown);
+    expect(ops.map((op) => [op.path, op.mode, op.fields.length])).toEqual([
+      ['learners/u1/removed/L01', 'update', 3],
+      ['learners/u1/removed/L02', 'merge', 3],
+    ]);
+  });
+
+  it('rejects an own word key', () => {
+    expect(() => removalOps('u1', { 'own:w1': at }, nothingKnown)).toThrow('own:w1: not a lesson entry key');
   });
 });
 
