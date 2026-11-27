@@ -88,6 +88,7 @@ describe('planRun', () => {
   test('a first import with an edited failed section is still a first import', async () => {
     const plan = await planRun(docOf(LINES), { firstImport: true, sections: { L03: {} } }, 2);
     expect(plan.firstImport).toBe(true);
+    expect(plan.state.firstImport).toBe(true);
   });
 
   test('a marked source with a stored hash is not a first import', async () => {
