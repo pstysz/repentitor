@@ -59,6 +59,19 @@ function hasCode(error, code) {
 }
 
 /**
+ * @param {string} path
+ * @returns {any}
+ */
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined;
+    throw error;
+  }
+}
+
+/**
  * @param {string} dir
  * @returns {Slot[]}
  */
@@ -74,11 +87,8 @@ export function listSlots(dir) {
   /** @type {Slot[]} */
   const slots = [];
   for (const name of names.filter((candidate) => /^\d+\.json$/.test(candidate))) {
-    try {
-      slots.push(JSON.parse(readFileSync(join(dir, name), 'utf8')));
-    } catch (error) {
-      if (!hasCode(error, 'ENOENT')) throw error;
-    }
+    const slot = readJson(join(dir, name));
+    if (slot !== undefined) slots.push(slot);
   }
   return slots.sort((a, b) => a.issue - b.issue);
 }
@@ -128,12 +138,7 @@ function tryLock(dir) {
  * @returns {{ pid: number, at: string } | undefined}
  */
 function lockHolder(dir) {
-  try {
-    return JSON.parse(readFileSync(lockPath(dir), 'utf8'));
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) return undefined;
-    throw error;
-  }
+  return readJson(lockPath(dir));
 }
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -182,12 +187,7 @@ export function unlock(dir) {
  * @returns {Slot | undefined}
  */
 function findSlot(dir, issue) {
-  try {
-    return JSON.parse(readFileSync(slotPath(dir, issue), 'utf8'));
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) return undefined;
-    throw error;
-  }
+  return readJson(slotPath(dir, issue));
 }
 
 /**
@@ -241,7 +241,7 @@ function isRunning(pid) {
  * @param {string} branch
  * @returns {boolean}
  */
-export function isRerun(held, branch) {
+function isRerun(held, branch) {
   return held.branch === branch && !held.ready && !isRunning(held.pid);
 }
 
@@ -266,6 +266,19 @@ function reap(dir, stale) {
 }
 
 /**
+ * @param {Slot[]} slots
+ * @param {number} issue
+ * @param {string} branch
+ * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
+ */
+export function decide(slots, issue, branch) {
+  const held = slots.find((slot) => slot.issue === issue);
+  if (held) return isRerun(held, branch) ? { status: 'rerun' } : refusal(issue, held);
+  if (slots.length >= SLOT_CAP) return { status: 'refused', reason: `${slots.length} of ${SLOT_CAP} slots are held` };
+  return { status: 'claimed' };
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
@@ -277,15 +290,14 @@ export function claim(dir, issue, branch, isStale) {
   return withLock(dir, () => {
     reap(dir, stale);
     const slots = listSlots(dir);
-    const held = slots.find((slot) => slot.issue === issue);
-    if (held) {
-      if (!isRerun(held, branch)) return refusal(issue, held);
+    const result = decide(slots, issue, branch);
+    if (result.status === 'rerun') {
+      const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
       writeSlot(dir, { ...held, pid: process.pid });
-      return { status: 'rerun' };
+    } else if (result.status === 'claimed') {
+      writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid });
     }
-    if (slots.length >= SLOT_CAP) return { status: 'refused', reason: `${slots.length} of ${SLOT_CAP} slots are held` };
-    writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid });
-    return { status: 'claimed' };
+    return result;
   });
 }
 
@@ -301,6 +313,31 @@ export function formatStatus(slots) {
 }
 
 /**
+ * @param {string} branch
+ * @returns {string}
+ */
+export function worktreeFolder(branch) {
+  return branch.replace('/', '+');
+}
+
+/**
+ * @param {string[]} command
+ * @returns {string}
+ */
+export function readCommand(command) {
+  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
+  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+}
+
+/**
+ * @param {(command: string[]) => string} read
+ * @returns {string}
+ */
+export function gitCommonDir(read) {
+  return read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']);
+}
+
+/**
  * @param {(command: string[]) => string} read
  * @returns {(slot: Slot) => boolean}
  */
@@ -310,7 +347,10 @@ export function staleLookup(read) {
   return (slot) => {
     if (!isRunning(slot.pid)) {
       worktrees ??= read(['git', 'worktree', 'list', '--porcelain']).split('\n');
-      if (!worktrees.includes(`branch refs/heads/${slot.branch}`)) return true;
+      const branchLine = `branch refs/heads/${slot.branch}`;
+      const folder = `/${worktreeFolder(slot.branch)}`;
+      const listed = worktrees.some((line) => line === branchLine || (line.startsWith('worktree ') && line.endsWith(folder)));
+      if (!listed) return true;
     }
     return read(['gh', 'issue', 'view', String(slot.issue), '--json', 'state', '--jq', '.state']) !== 'OPEN';
   };
@@ -322,11 +362,7 @@ export function staleLookup(read) {
 function main(argv) {
   const [command, issueArg, branch] = argv;
   const usage = 'usage: node tools/flow.mjs claim <issue> <branch> | release <issue> | status | unlock';
-  const gitCommonDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  }).trim();
-  const dir = slotsDir(gitCommonDir);
+  const dir = slotsDir(gitCommonDir(readCommand));
   if (command === 'status') {
     console.log(formatStatus(listSlots(dir)));
     return;
@@ -338,11 +374,7 @@ function main(argv) {
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (command === 'claim' && branch) {
-    const read = (/** @type {string[]} */ command) => {
-      const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-      return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
-    };
-    const result = claim(dir, issue, branch, staleLookup(read));
+    const result = claim(dir, issue, branch, staleLookup(readCommand));
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
   } else if (command === 'release') {

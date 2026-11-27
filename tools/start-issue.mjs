@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { claim, isRerun, listSlots, markReady, release, slotsDir, staleLookup } from './flow.mjs';
+import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
@@ -14,7 +14,7 @@ import { isMainModule } from './main-module.mjs';
 export function parseBranch(branch, mainRoot) {
   const match = /^[a-z]+\/(\d+)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(branch);
   if (!match) throw new Error(`branch ${branch} does not match <type>/<issue>-<slug>`);
-  return { issue: Number(match[1]), path: join(mainRoot, '.claude/worktrees', branch.replace('/', '+')) };
+  return { issue: Number(match[1]), path: join(mainRoot, '.claude/worktrees', worktreeFolder(branch)) };
 }
 
 /**
@@ -126,8 +126,7 @@ export function findStatusOption(list) {
  */
 function read(command) {
   console.error(`read: ${command.join(' ')}`);
-  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return readCommand(command);
 }
 
 /**
@@ -218,12 +217,16 @@ function readIssue(io, issue) {
  * @returns {boolean}
  */
 function claimSlot(io, dryRun, dir, issue, branch, url) {
-  if (dryRun) {
-    console.error(`would claim ${issue} ${branch}`);
-    return listSlots(dir).some((slot) => slot.issue === issue && isRerun(slot, branch));
-  }
-  const result = claim(dir, issue, branch, staleLookup(io.read));
+  const isStale = staleLookup(io.read);
+  const result = dryRun
+    ? decide(
+        listSlots(dir).filter((slot) => !isStale(slot)),
+        issue,
+        branch,
+      )
+    : claim(dir, issue, branch, isStale);
   if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
+  if (dryRun) console.error(`would claim ${issue} ${branch}`);
   return result.status === 'rerun';
 }
 
@@ -236,10 +239,10 @@ export function start(argv, io) {
   const dryRun = argv.includes('--dry-run');
   const branch = argv.find((arg) => arg !== '--dry-run');
   if (!branch) throw new Error('usage: node tools/start-issue.mjs <type>/<issue>-<slug> [--dry-run]');
-  const gitCommonDir = io.read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']);
-  const { issue, path } = parseBranch(branch, dirname(gitCommonDir));
+  const commonDir = gitCommonDir(io.read);
+  const { issue, path } = parseBranch(branch, dirname(commonDir));
   const { repo, state } = readIssue(io, issue);
-  const dir = slotsDir(gitCommonDir);
+  const dir = slotsDir(commonDir);
   const rerun = claimSlot(io, dryRun, dir, issue, branch, state.url);
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = [

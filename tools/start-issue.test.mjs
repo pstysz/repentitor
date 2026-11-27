@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { listSlots, slotsDir } from './flow.mjs';
+import { claim, listSlots, SLOT_CAP, slotsDir } from './flow.mjs';
 import {
   blockerProblem,
   boardProblem,
@@ -324,6 +324,26 @@ describe('start', () => {
     writes.length = 0;
     expect(start(['chore/12-x', '--dry-run'], io)).toBe(path);
     expect(writes).toEqual([]);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
+  });
+
+  it('refuses a dry run over the cap without writing', () => {
+    const { io, writes, dir } = fake();
+    for (let issue = 100; issue < 100 + SLOT_CAP; issue++) claim(dir, issue, `chore/${issue}-x`, () => false);
+    const before = listSlots(dir);
+    expect(() => start(['chore/12-x', '--dry-run'], io)).toThrow('slots are held');
+    expect(writes).toEqual([]);
+    expect(listSlots(dir)).toEqual(before);
+  });
+
+  it('refuses a dry run on an abandoned own slot In Progress', () => {
+    const { io, env, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    endStart(dir, 12);
+    env.failNpm = false;
+    env.board = 'In Progress';
+    expect(() => start(['chore/12-x', '--dry-run'], io)).toThrow(/already In Progress/);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
 

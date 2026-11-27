@@ -183,6 +183,16 @@ describe('claim', () => {
     expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead(worktrees)))).toEqual({ status: 'claimed' });
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
   });
+
+  it('keeps a slot whose worktree is detached in a rebase', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false);
+    markReady(dir, 1);
+    endStart(dir, 1);
+    const worktrees = 'worktree /repo/.claude/worktrees/chore+1-x\nHEAD abc\ndetached';
+    expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead(worktrees)))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
+  });
 });
 
 describe('staleLookup', () => {
