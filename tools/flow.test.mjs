@@ -1,17 +1,20 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { claim, formatStatus, listSlots, markReady, release, slotsDir } from './flow.mjs';
+import { claim, formatStatus, listSlots, markReady, parseConfig, release, SLOT_CAP, slotsDir } from './flow.mjs';
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
+const { stateDir } = parseConfig(readFileSync(new URL('../flow.config.json', import.meta.url), 'utf8'));
+const issues = Array.from({ length: SLOT_CAP }, (_, index) => index + 1);
+const extra = SLOT_CAP + 1;
 
 function freshDir() {
-  return join(mkdtempSync(join(tmpdir(), 'flow-')), 'flow', 'slots');
+  return join(mkdtempSync(join(tmpdir(), 'flow-')), stateDir, 'slots');
 }
 
 /**
@@ -33,8 +36,24 @@ async function claimInParallel(dir, claims) {
 }
 
 describe('slotsDir', () => {
-  it('nests the slots in the git common dir', () => {
-    expect(slotsDir('/repo/.git')).toBe('/repo/.git/flow/slots');
+  it('nests the slots in the state dir of the git common dir', () => {
+    expect(slotsDir('/repo/.git')).toBe(join('/repo/.git', stateDir, 'slots'));
+  });
+});
+
+describe('parseConfig', () => {
+  it('parses a valid file', () => {
+    expect(parseConfig('{ "slotCap": 3, "stateDir": "state" }')).toEqual({ slotCap: 3, stateDir: 'state' });
+  });
+
+  it.each([
+    ['a missing slotCap', '{ "stateDir": "flow" }', 'slotCap'],
+    ['a zero slotCap', '{ "slotCap": 0, "stateDir": "flow" }', 'slotCap'],
+    ['a non-integer slotCap', '{ "slotCap": 2.5, "stateDir": "flow" }', 'slotCap'],
+    ['an empty stateDir', '{ "slotCap": 5, "stateDir": "" }', 'stateDir'],
+    ['an absolute stateDir', '{ "slotCap": 5, "stateDir": "/flow" }', 'stateDir'],
+  ])('rejects %s', (_name, text, key) => {
+    expect(() => parseConfig(text)).toThrow(key);
   });
 });
 
@@ -47,13 +66,13 @@ describe('claim', () => {
     expect(slots[0]).toMatchObject({ issue: 12, branch: 'chore/12-x', ready: false });
   });
 
-  it('refuses the sixth issue', () => {
+  it('refuses the issue over the cap', () => {
     const dir = freshDir();
-    for (const issue of [1, 2, 3, 4, 5]) claim(dir, issue, `chore/${issue}-x`, () => false);
-    const result = claim(dir, 6, 'chore/6-x', () => false);
+    for (const issue of issues) claim(dir, issue, `chore/${issue}-x`, () => false);
+    const result = claim(dir, extra, `chore/${extra}-x`, () => false);
     expect(result).toMatchObject({ status: 'refused' });
-    expect(/** @type {{ reason: string }} */ (result).reason).toContain('5 of 5');
-    expect(listSlots(dir)).toHaveLength(5);
+    expect(/** @type {{ reason: string }} */ (result).reason).toContain(`${SLOT_CAP} of ${SLOT_CAP}`);
+    expect(listSlots(dir)).toHaveLength(SLOT_CAP);
   });
 
   it('continues a rerun of the same branch before ready', () => {
@@ -81,9 +100,9 @@ describe('claim', () => {
 
   it('reaps closed issues', () => {
     const dir = freshDir();
-    for (const issue of [1, 2, 3, 4, 5]) claim(dir, issue, `chore/${issue}-x`, () => false);
-    expect(claim(dir, 6, 'chore/6-x', (issue) => issue === 3)).toEqual({ status: 'claimed' });
-    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2, 4, 5, 6]);
+    for (const issue of issues) claim(dir, issue, `chore/${issue}-x`, () => false);
+    expect(claim(dir, extra, `chore/${extra}-x`, (issue) => issue === 3)).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([...issues.filter((issue) => issue !== 3), extra]);
   });
 });
 
@@ -136,7 +155,7 @@ describe('formatStatus', () => {
     claim(dir, 2, 'chore/2-x', () => false);
     markReady(dir, 2);
     const lines = formatStatus(listSlots(dir)).split('\n');
-    expect(lines[0]).toBe('2 of 5 slots');
+    expect(lines[0]).toBe(`2 of ${SLOT_CAP} slots`);
     expect(lines[1]).toMatch(/^#1 chore\/1-x claimed \S+ starting$/);
     expect(lines[2]).toMatch(/^#2 chore\/2-x claimed \S+ ready$/);
   });
@@ -152,14 +171,14 @@ describe('parallel claims', () => {
     expect(results.filter((status) => status === 'claimed')).toHaveLength(1);
   });
 
-  it('caps parallel claims at 5', async () => {
+  it('caps parallel claims at the slot cap', async () => {
     const dir = freshDir();
     const results = await claimInParallel(
       dir,
-      [1, 2, 3, 4, 5, 6].map((issue) => [issue, `chore/${issue}-x`]),
+      [...issues, extra].map((issue) => [issue, `chore/${issue}-x`]),
     );
     const claimed = results.filter((status) => status === 'claimed').length;
-    expect(claimed).toBeLessThanOrEqual(5);
+    expect(claimed).toBeLessThanOrEqual(SLOT_CAP);
     expect(listSlots(dir)).toHaveLength(claimed);
   });
 });

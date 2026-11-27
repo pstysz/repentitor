@@ -1,10 +1,25 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { isMainModule } from './main-module.mjs';
 
-export const SLOT_CAP = 5;
+/**
+ * @param {string} text
+ * @returns {{ slotCap: number, stateDir: string }}
+ */
+export function parseConfig(text) {
+  const { slotCap, stateDir } = JSON.parse(text);
+  if (!Number.isInteger(slotCap) || slotCap <= 0) throw new Error('flow.config.json: slotCap must be a positive integer');
+  if (typeof stateDir !== 'string' || stateDir === '' || isAbsolute(stateDir)) {
+    throw new Error('flow.config.json: stateDir must be a non-empty relative path');
+  }
+  return { slotCap, stateDir };
+}
+
+const config = parseConfig(readFileSync(new URL('../flow.config.json', import.meta.url), 'utf8'));
+
+export const SLOT_CAP = config.slotCap;
 
 /** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean }} Slot */
 
@@ -13,7 +28,7 @@ export const SLOT_CAP = 5;
  * @returns {string}
  */
 export function slotsDir(gitCommonDir) {
-  return join(gitCommonDir, 'flow', 'slots');
+  return join(gitCommonDir, config.stateDir, 'slots');
 }
 
 /**
