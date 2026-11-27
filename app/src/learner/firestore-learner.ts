@@ -75,7 +75,20 @@ const nested = (fields: WriteOp['fields']): Record<string, unknown> => {
   return root;
 };
 
-export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number): LearnerPort {
+export type Net = { target: EventTarget; onLine: () => boolean; later: (ms: number, run: () => void) => () => void };
+
+const RETRY_DELAYS = [5_000, 30_000, 120_000];
+
+const browserNet = (): Net => ({
+  target: window,
+  onLine: () => navigator.onLine,
+  later: (ms, run) => {
+    const id = setTimeout(run, ms);
+    return () => clearTimeout(id);
+  },
+});
+
+export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number, net: Net = browserNet()): LearnerPort {
   async function refresh(path: string, cached: Raw, mark: Mark | undefined) {
     const full = mark === undefined || cached.size < mark.count;
     const ref = collection(db, path);
@@ -97,8 +110,8 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return merged;
   }
 
-  async function load(uid: string, timeZone: string, emit: (state: LearnerState) => void) {
-    emit({ status: 'loading' });
+  async function load(uid: string, timeZone: string, emit: (state: LearnerState) => void, again: boolean): Promise<LearnerState['status']> {
+    if (!again) emit({ status: 'loading' });
     const base = learnerPath(uid);
     const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
     const [lessons, progress, words, stats] = await Promise.all([
@@ -108,7 +121,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       fromCache('stats'),
     ]);
     const cachedData = present({ lessons, progress, words, stats: withoutSummary(stats) });
-    emit({ status: 'cached', data: cachedData });
+    if (!again) emit({ status: 'cached', data: cachedData });
     const previous = marks.read(uid);
     try {
       const current = dayKey(now(), timeZone).slice(0, 7);
@@ -129,19 +142,72 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         status: 'fresh',
         data: present({ lessons: lessonRead.merged, progress: progressRead.merged, words: wordRead.merged, stats: statsRead }),
       });
+      return 'fresh';
     } catch {
       emit({ status: 'offline', data: cachedData });
+      return 'offline';
     }
   }
 
   return {
     watch(uid, timeZone, listener) {
       let stopped = false;
-      void load(uid, timeZone, (state) => {
+      let running = false;
+      let heard = false;
+      let listening = false;
+      let cancelRetry = () => {};
+      let attempt = 0;
+      const emit = (state: LearnerState) => {
         if (!stopped) listener(state);
-      });
+      };
+      const onOnline = () => {
+        attempt = 0;
+        if (running) {
+          heard = true;
+          return;
+        }
+        cancelRetry();
+        cancelRetry = () => {};
+        void run(true);
+      };
+      const unlisten = () => {
+        if (!listening) return;
+        listening = false;
+        net.target.removeEventListener('online', onOnline);
+      };
+      const listen = () => {
+        if (listening) return;
+        listening = true;
+        net.target.addEventListener('online', onOnline);
+      };
+      const retry = () => {
+        const delay = RETRY_DELAYS[attempt];
+        if (delay === undefined || !net.onLine()) return;
+        attempt += 1;
+        cancelRetry = net.later(delay, () => {
+          cancelRetry = () => {};
+          void run(true);
+        });
+      };
+      const run = async (again: boolean) => {
+        running = true;
+        heard = false;
+        const status = await load(uid, timeZone, emit, again);
+        running = false;
+        if (stopped) return;
+        if (status !== 'offline') {
+          unlisten();
+          return;
+        }
+        listen();
+        if (heard) void run(true);
+        else retry();
+      };
+      void run(false);
       return () => {
         stopped = true;
+        cancelRetry();
+        unlisten();
       };
     },
     async write(ops) {
