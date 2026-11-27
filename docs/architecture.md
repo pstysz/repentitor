@@ -459,6 +459,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0014. Repetition algorithm](adr/0014-repetition-algorithm.md) | Proposed | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 | [0015. Batch API for unattended syncs](adr/0015-batch-api-for-unattended-syncs.md) | Proposed | the Batch API for the sync check schedule and the first import, single calls for "Refresh", one reservation per batch |
 | [0016. Location of the _Required log bucket](adr/0016-required-log-bucket-location.md) | Accepted | the `_Required` bucket stays in `global` within measured bounds, with operator audit data only |
+| [0017. Removal marks](adr/0017-removal-marks.md) | Accepted | removal marks in their own learner collection, outside progress documents |
 
 ## Work plan
 

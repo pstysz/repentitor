@@ -221,3 +221,9 @@ Reference learners:
 - https://firebase.google.com/docs/firestore/manage-data/export-import (export billing)
 - https://firebase.google.com/docs/firestore/backups (schedules, 14-week retention, location, restore into a new database)
 - https://firebase.google.com/docs/firestore/pitr (7-day window, minute versions)
+
+## Amendments
+
+- 2026-11-27: [ADR 0017](0017-removal-marks.md) adds `learners/{uid}/removed/{lessonId}` to [Layout](#layout), written by the learner with field paths only.
+  - Own learning data in [Invariants](#invariants) includes removal marks.
+  - Removal documents carry a server `updatedAt` and `schemaVersion`, as progress documents do.
