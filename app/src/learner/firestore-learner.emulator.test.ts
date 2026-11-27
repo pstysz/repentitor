@@ -286,9 +286,12 @@ describe('firestoreLearnerPort', () => {
       await disableNetwork(db);
       const net = manualNet(onLine);
       const online = net.target;
+      const add = vi.spyOn(online, 'addEventListener');
+      const remove = vi.spyOn(online, 'removeEventListener');
       const watch = watching(db, marks, NOVEMBER, net);
       await watch.next('offline');
-      return { db, marks, net, online, ...watch };
+      await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+      return { db, marks, net, online, add, remove, ...watch };
     };
 
     const retried = (net: ReturnType<typeof manualNet>, count: number) => vi.waitFor(() => expect(net.timers).toHaveLength(count));
@@ -310,8 +313,7 @@ describe('firestoreLearnerPort', () => {
     });
 
     it('offline start while online retries after 5 s', async () => {
-      const { db, net, online, states, next } = await offlineStart(true);
-      const add = vi.spyOn(online, 'addEventListener');
+      const { db, net, add, states, next } = await offlineStart(true);
       await retried(net, 1);
       await enableNetwork(db);
       await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
@@ -321,29 +323,28 @@ describe('firestoreLearnerPort', () => {
       await fresh;
 
       expect(net.timers.map(({ ms }) => ms)).toEqual([5000]);
-      expect(add).not.toHaveBeenCalled();
+      expect(add).toHaveBeenCalledTimes(1);
       expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'fresh']);
       expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two' });
     });
 
     const afterThreeRetries = async () => {
       const begun = await offlineStart(true);
-      const add = vi.spyOn(begun.online, 'addEventListener');
       for (const index of [0, 1, 2]) {
         await retried(begun.net, index + 1);
         const offline = begun.next('offline');
         begun.net.timers[index]?.run();
         await offline;
       }
-      await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
-      return { ...begun, add };
+      return begun;
     };
 
     it('three failed retries wait for the online event', async () => {
       const { net, add } = await afterThreeRetries();
 
       expect(net.timers.map(({ ms }) => ms)).toEqual([5000, 30000, 120000]);
-      expect(add).toHaveBeenCalledWith('online', expect.any(Function), { once: true });
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith('online', expect.any(Function));
     });
 
     it('online event restarts the retries', async () => {
@@ -357,15 +358,61 @@ describe('firestoreLearnerPort', () => {
       expect(net.timers.at(-1)?.ms).toBe(5000);
     });
 
-    it('stop cancels a pending retry', async () => {
-      const { net, online, stop } = await offlineStart(true);
-      const add = vi.spyOn(online, 'addEventListener');
+    it('stop removes the listener and cancels a pending retry', async () => {
+      const { net, remove, stop } = await offlineStart(true);
       await retried(net, 1);
 
       stop();
 
       expect(net.timers[0]?.cancelled).toBe(true);
-      expect(add).not.toHaveBeenCalled();
+      expect(remove).toHaveBeenCalledWith('online', expect.any(Function));
+    });
+
+    it('online event during a pending retry reads at once', async () => {
+      const { db, net, online, remove, states, next } = await offlineStart(true);
+      await retried(net, 1);
+      expect(net.timers[0]?.ms).toBe(5000);
+      await enableNetwork(db);
+      await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
+      const fresh = next('fresh');
+
+      online.dispatchEvent(new Event('online'));
+      await fresh;
+
+      expect(net.timers[0]?.cancelled).toBe(true);
+      expect(net.timers).toHaveLength(1);
+      expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two' });
+      await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('online', expect.any(Function)));
+    });
+
+    it('online event restarts the retry count', async () => {
+      const { net, online, next } = await offlineStart(true);
+      for (const index of [0, 1]) {
+        await retried(net, index + 1);
+        const offline = next('offline');
+        net.timers[index]?.run();
+        await offline;
+      }
+      await retried(net, 3);
+      const offline = next('offline');
+
+      online.dispatchEvent(new Event('online'));
+      await offline;
+
+      await retried(net, 4);
+      expect(net.timers.map(({ ms }) => ms)).toEqual([5000, 30000, 120000, 5000]);
+    });
+
+    it('online event during a running read reads once more', async () => {
+      const { db, marks, online, states } = await offlineStart();
+
+      online.dispatchEvent(new Event('online'));
+      online.dispatchEvent(new Event('online'));
+      online.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(statuses(states).filter((status) => status === 'offline')).toHaveLength(3));
+      await start(db, marks, NOVEMBER);
+
+      expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'offline', 'offline']);
     });
 
     it('failed re-read waits for the next online event', async () => {
@@ -383,8 +430,7 @@ describe('firestoreLearnerPort', () => {
     });
 
     it('stop after an offline start removes the online listener', async () => {
-      const { db, marks, online, stop, states } = await offlineStart();
-      const remove = vi.spyOn(online, 'removeEventListener');
+      const { db, marks, online, remove, stop, states } = await offlineStart();
 
       stop();
       await enableNetwork(db);

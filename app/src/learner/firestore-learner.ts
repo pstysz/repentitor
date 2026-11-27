@@ -152,30 +152,62 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
   return {
     watch(uid, timeZone, listener) {
       let stopped = false;
-      let disarm = () => {};
+      let running = false;
+      let heard = false;
+      let listening = false;
+      let cancelRetry = () => {};
       let attempt = 0;
       const emit = (state: LearnerState) => {
         if (!stopped) listener(state);
       };
-      const run = async (again: boolean) => {
-        if ((await load(uid, timeZone, emit, again)) !== 'offline' || stopped) return;
-        const delay = RETRY_DELAYS[attempt];
-        if (delay !== undefined && net.onLine()) {
-          attempt += 1;
-          disarm = net.later(delay, () => void run(true));
+      const onOnline = () => {
+        attempt = 0;
+        if (running) {
+          heard = true;
           return;
         }
-        const onOnline = () => {
-          attempt = 0;
+        cancelRetry();
+        cancelRetry = () => {};
+        void run(true);
+      };
+      const unlisten = () => {
+        if (!listening) return;
+        listening = false;
+        net.target.removeEventListener('online', onOnline);
+      };
+      const listen = () => {
+        if (listening) return;
+        listening = true;
+        net.target.addEventListener('online', onOnline);
+      };
+      const retry = () => {
+        const delay = RETRY_DELAYS[attempt];
+        if (delay === undefined || !net.onLine()) return;
+        attempt += 1;
+        cancelRetry = net.later(delay, () => {
+          cancelRetry = () => {};
           void run(true);
-        };
-        net.target.addEventListener('online', onOnline, { once: true });
-        disarm = () => net.target.removeEventListener('online', onOnline);
+        });
+      };
+      const run = async (again: boolean) => {
+        running = true;
+        heard = false;
+        const status = await load(uid, timeZone, emit, again);
+        running = false;
+        if (stopped) return;
+        if (status !== 'offline') {
+          unlisten();
+          return;
+        }
+        listen();
+        if (heard) void run(true);
+        else retry();
       };
       void run(false);
       return () => {
         stopped = true;
-        disarm();
+        cancelRetry();
+        unlisten();
       };
     },
     async write(ops) {

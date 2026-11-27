@@ -231,7 +231,7 @@ Maps that no query filters are exempt from indexing.
 - A start that ends offline reads again.
 - While the browser reports a network, the retries come after 5 s, 30 s and 2 min.
 - Without a network, or after the last retry, the read waits for the next `online` event.
-- An `online` event restarts the retries.
+- An `online` event after an offline read cancels a pending retry, restarts the retries and reads at once.
 - A re-read shows no loading state.
 - Listeners stay only on `accounts/{uid}`, the source document and `platform/config`.
 - The report list reads `reports` from the server when it opens. That read is outside the start.
