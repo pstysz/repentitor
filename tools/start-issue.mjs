@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { claim, markReady, release, slotsDir } from './flow.mjs';
+import { claim, closedLookup, isRerun, listSlots, markReady, release, slotsDir } from './flow.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
@@ -220,10 +220,9 @@ function readIssue(io, issue) {
 function claimSlot(io, dryRun, dir, issue, branch, url) {
   if (dryRun) {
     console.error(`would claim ${issue} ${branch}`);
-    return false;
+    return listSlots(dir).some((slot) => slot.issue === issue && isRerun(slot, branch));
   }
-  const isClosed = (/** @type {number} */ n) => io.read(['gh', 'issue', 'view', String(n), '--json', 'state', '--jq', '.state']) !== 'OPEN';
-  const result = claim(dir, issue, branch, isClosed);
+  const result = claim(dir, issue, branch, closedLookup(io.read));
   if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
   return result.status === 'rerun';
 }

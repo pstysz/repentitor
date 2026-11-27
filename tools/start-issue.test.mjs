@@ -298,6 +298,20 @@ describe('start', () => {
     expect(writes).toEqual([]);
   });
 
+  it('plans a rerun on dry run without writing', () => {
+    const { io, env, writes, path, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    env.failNpm = false;
+    env.exists = true;
+    env.local = 'main\nchore/12-x';
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+    writes.length = 0;
+    expect(start(['chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(writes).toEqual([]);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
+  });
+
   it('writes no slot when the issue waits', () => {
     const { io, env, dir } = fake();
     env.labels = [{ name: 'waiting' }];

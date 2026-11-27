@@ -110,6 +110,15 @@ export function markReady(dir, issue) {
 }
 
 /**
+ * @param {{ branch: string, ready: boolean }} held
+ * @param {string} branch
+ * @returns {boolean}
+ */
+export function isRerun(held, branch) {
+  return held.branch === branch && !held.ready;
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
@@ -127,7 +136,7 @@ export function claim(dir, issue, branch, isClosed) {
   } catch (error) {
     if (!hasCode(error, 'EEXIST')) throw error;
     const held = /** @type {Slot} */ (JSON.parse(readFileSync(slotPath(dir, issue), 'utf8')));
-    if (held.branch === branch && !held.ready) return { status: 'rerun' };
+    if (isRerun(held, branch)) return { status: 'rerun' };
     return { status: 'refused', reason: `issue ${issue} is held by ${held.branch}, ${held.ready ? 'ready' : 'starting'}` };
   } finally {
     unlinkSync(tmp);
@@ -160,15 +169,11 @@ export function formatStatus(slots) {
 }
 
 /**
- * @param {number} issue
- * @returns {boolean}
+ * @param {(command: string[]) => string} read
+ * @returns {(issue: number) => boolean}
  */
-function issueIsClosed(issue) {
-  const state = execFileSync('gh', ['issue', 'view', String(issue), '--json', 'state', '--jq', '.state'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  }).trim();
-  return state !== 'OPEN';
+export function closedLookup(read) {
+  return (issue) => read(['gh', 'issue', 'view', String(issue), '--json', 'state', '--jq', '.state']) !== 'OPEN';
 }
 
 /**
@@ -189,7 +194,11 @@ function main(argv) {
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (command === 'claim' && branch) {
-    const result = claim(dir, issue, branch, issueIsClosed);
+    const read = (/** @type {string[]} */ command) => {
+      const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
+      return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+    };
+    const result = claim(dir, issue, branch, closedLookup(read));
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
   } else if (command === 'release') {
