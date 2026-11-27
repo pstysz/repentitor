@@ -3,7 +3,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 
 export const RECAPTCHA_ENTERPRISE_SCRIPT = 'https://www.google.com/recaptcha/enterprise.js?render=explicit';
 
-type RecaptchaWindow = Window & { grecaptcha?: { enterprise?: unknown } };
+type RecaptchaWindow = Window & { grecaptcha?: { enterprise?: { ready: (callback: () => void) => void } } };
 
 export function startAppCheck(app: FirebaseApp, siteKey: string, win: Window = window): void {
   const script = win.document.createElement('script');
@@ -11,8 +11,9 @@ export function startAppCheck(app: FirebaseApp, siteKey: string, win: Window = w
   script.addEventListener(
     'load',
     () => {
-      if (!(win as RecaptchaWindow).grecaptcha?.enterprise) return;
-      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true });
+      (win as RecaptchaWindow).grecaptcha?.enterprise?.ready(() => {
+        initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true });
+      });
     },
     { once: true },
   );

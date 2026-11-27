@@ -16,8 +16,14 @@ afterEach(() => {
 
 const app = { name: 'test-app' } as FirebaseApp;
 
-function provideRecaptcha(): void {
-  Object.assign(window, { grecaptcha: { enterprise: {} } });
+function provideRecaptcha(): (() => void)[] {
+  const queued: (() => void)[] = [];
+  Object.assign(window, { grecaptcha: { enterprise: { ready: (callback: () => void) => queued.push(callback) } } });
+  return queued;
+}
+
+function runAll(callbacks: (() => void)[]): void {
+  for (const callback of callbacks) callback();
 }
 
 function recaptchaScripts(): HTMLScriptElement[] {
@@ -40,8 +46,10 @@ test('appends the reCAPTCHA Enterprise script and starts nothing before it loads
 
 test('starts App Check with the site key and auto-refresh after the script loads', () => {
   startAppCheck(app, 'site-key');
-  provideRecaptcha();
+  const queued = provideRecaptcha();
   onlyScript().dispatchEvent(new Event('load'));
+  expect(initializeAppCheck).not.toHaveBeenCalled();
+  runAll(queued);
   expect(ReCaptchaEnterpriseProvider).toHaveBeenCalledWith('site-key');
   const provider = vi.mocked(ReCaptchaEnterpriseProvider).mock.instances[0];
   expect(initializeAppCheck).toHaveBeenCalledOnce();
@@ -54,8 +62,9 @@ test('a failed load removes the script and retries on the next online event', ()
   expect(document.head.querySelectorAll('script')).toHaveLength(0);
   expect(initializeAppCheck).not.toHaveBeenCalled();
   window.dispatchEvent(new Event('online'));
-  provideRecaptcha();
+  const queued = provideRecaptcha();
   onlyScript().dispatchEvent(new Event('load'));
+  runAll(queued);
   expect(initializeAppCheck).toHaveBeenCalledOnce();
 });
 
@@ -75,4 +84,11 @@ test('a loaded script without grecaptcha.enterprise starts nothing', () => {
   onlyScript().dispatchEvent(new Event('load'));
   expect(initializeAppCheck).not.toHaveBeenCalled();
   expect(recaptchaScripts()).toHaveLength(1);
+});
+
+test('a loaded loader whose ready never fires starts nothing', () => {
+  startAppCheck(app, 'site-key');
+  provideRecaptcha();
+  onlyScript().dispatchEvent(new Event('load'));
+  expect(initializeAppCheck).not.toHaveBeenCalled();
 });
