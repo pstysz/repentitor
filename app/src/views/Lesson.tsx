@@ -1,10 +1,13 @@
 import { Tabs } from '@base-ui/react/tabs';
+import { mulberry32 } from '@repentitor/core/hint/ladder';
+import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { type LessonPart, lessonSet } from '@repentitor/core/session/sets';
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { useLearnerData } from '../learner/LearnerData.tsx';
+import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import { chip } from '../lessons/chip.css.ts';
 import { GrammarCard } from '../lessons/GrammarCard.tsx';
 import * as grammar from '../lessons/grammar.css.ts';
@@ -15,6 +18,7 @@ import type { RowState } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
 import { Notice } from '../notices/Notice.tsx';
 import { secondary } from '../theme/button.css.ts';
+import { TrainingSession } from '../training/TrainingSession.tsx';
 import * as styles from './lesson.css.ts';
 
 type Tab = 'corrections' | 'vocabulary' | 'grammar' | 'exercises';
@@ -26,6 +30,9 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const [, setLastLesson] = useLastLesson();
   const [chosen, setChosen] = useState<Tab | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const trainer = useTraining();
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
+  const [started, setStarted] = useState<{ id: string; cards: SessionCard[] } | null>(null);
 
   useEffect(() => setLastLesson(id), [id, setLastLesson]);
 
@@ -52,6 +59,17 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     );
   }
 
+  if (started?.id === id) return <TrainingSession cards={started.cards} onExit={() => setStarted(null)} />;
+
+  const cards = lessonCards(lesson);
+  const practise = (part: LessonPart, className: string): JSX.Element => {
+    const set = lessonSet(cards, part, mulberry32(seed));
+    return (
+      <button type="button" className={className} disabled={trainer === null || set.length === 0} onClick={() => setStarted({ id, cards: set })}>
+        {t(`lesson.practise.${part}`)}
+      </button>
+    );
+  };
   const progress = data?.progress[id];
   const row = (key: string): RowState => ({
     expanded: expanded.has(key),
@@ -70,22 +88,28 @@ export function Lesson({ id }: { id: string }): JSX.Element {
       tab: 'corrections',
       count: corrections.length,
       content: (
-        <ul className={rows.list}>
-          {corrections.map((item) => (
-            <CorrectionRow key={item.id} item={item} result={lastResult(progress?.items?.[item.id])} {...row(`items:${item.id}`)} />
-          ))}
-        </ul>
+        <>
+          {practise('corrections', styles.panelAction)}
+          <ul className={rows.list}>
+            {corrections.map((item) => (
+              <CorrectionRow key={item.id} item={item} result={lastResult(progress?.items?.[item.id])} {...row(`items:${item.id}`)} />
+            ))}
+          </ul>
+        </>
       ),
     },
     {
       tab: 'vocabulary',
       count: vocabulary.length,
       content: (
-        <ul className={rows.list}>
-          {vocabulary.map((item) => (
-            <VocabRow key={item.id} item={item} result={lastResult(progress?.items?.[item.id])} {...row(`items:${item.id}`)} />
-          ))}
-        </ul>
+        <>
+          {practise('vocabulary', styles.panelAction)}
+          <ul className={rows.list}>
+            {vocabulary.map((item) => (
+              <VocabRow key={item.id} item={item} result={lastResult(progress?.items?.[item.id])} {...row(`items:${item.id}`)} />
+            ))}
+          </ul>
+        </>
       ),
     },
     {
@@ -103,16 +127,19 @@ export function Lesson({ id }: { id: string }): JSX.Element {
       tab: 'exercises',
       count: lesson.exercises.length,
       content: (
-        <ul className={rows.list}>
-          {lesson.exercises.map((exercise) => (
-            <ExerciseRow
-              key={exercise.id}
-              exercise={exercise}
-              result={lastResult(progress?.exercises?.[exercise.id])}
-              {...row(`exercises:${exercise.id}`)}
-            />
-          ))}
-        </ul>
+        <>
+          {practise('exercises', styles.panelAction)}
+          <ul className={rows.list}>
+            {lesson.exercises.map((exercise) => (
+              <ExerciseRow
+                key={exercise.id}
+                exercise={exercise}
+                result={lastResult(progress?.exercises?.[exercise.id])}
+                {...row(`exercises:${exercise.id}`)}
+              />
+            ))}
+          </ul>
+        </>
       ),
     },
   ];
@@ -128,6 +155,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           {lesson.kind === 'homework' && <span className={chip.plain}>{t('library.homework')}</span>}
         </p>
       </div>
+      {practise('all', styles.practiseAll)}
       {selected !== undefined && (
         <Tabs.Root value={selected} onValueChange={(value: Tab) => setChosen(value)}>
           <Tabs.List className={styles.tabs}>

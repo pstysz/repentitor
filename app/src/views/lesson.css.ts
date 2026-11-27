@@ -1,4 +1,5 @@
 import { createVar, keyframes, style } from '@vanilla-extract/css';
+import { primary, secondary } from '../theme/button.css.ts';
 import {
   countHeight,
   countMinWidth,
@@ -107,3 +108,7 @@ export const count = style({
 });
 
 export const panel = style({ paddingTop: vars.space['space-5'] });
+
+export const practiseAll = style([primary, { width: '100%' }]);
+
+export const panelAction = style([secondary, { display: 'flex', width: 'fit-content', marginBottom: vars.space['space-4'] }]);

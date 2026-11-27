@@ -1,6 +1,6 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import type { Progress } from '@repentitor/core/store/progress';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import { App } from '../App.tsx';
@@ -284,4 +284,45 @@ test('an unknown lesson shows the unknown lesson state', () => {
 test.each(['constructor', 'toString', '__proto__'])('the inherited key %s shows the unknown lesson state', (id) => {
   openAt(`#/lesson/${id}`, fresh());
   expect(screen.getByText('This lesson does not exist.')).toBeDefined();
+});
+
+const practise = async (name: string): Promise<ReturnType<typeof userEvent.setup>> => {
+  const user = userEvent.setup();
+  const button = screen.getByRole<HTMLButtonElement>('button', { name });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  await user.click(button);
+  return user;
+};
+
+test('starts the whole lesson with every card', async () => {
+  openAt('#/lesson/L01', fresh());
+  await practise('Practise whole lesson');
+  expect(screen.getByText('1 of 5')).toBeDefined();
+  expect(screen.getByRole('button', { name: 'End' })).toBeDefined();
+});
+
+test('starts the vocabulary tab with its cards only', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+  await practise('Practise vocabulary');
+  expect(screen.getByText('1 of 1')).toBeDefined();
+});
+
+test('offers no Practise button on the Grammar tab', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/H01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Grammar/ }));
+  expect(screen.queryByRole('button', { name: /^Practise (corrections|vocabulary|exercises)$/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Practise whole lesson' })).toBeDefined();
+});
+
+test('ends the practice session on a route change', async () => {
+  openAt('#/lesson/L01', fresh());
+  await practise('Practise whole lesson');
+  act(() => {
+    location.hash = '#/lesson/H01';
+  });
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Homework 1' })).toBeDefined());
+  expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
 });
