@@ -117,8 +117,13 @@ export function claim(dir, issue, branch, isClosed) {
   } finally {
     unlinkSync(tmp);
   }
-  for (const other of listSlots(dir)) {
-    if (other.issue !== issue && isClosed(other.issue)) release(dir, other.issue);
+  try {
+    for (const other of listSlots(dir)) {
+      if (other.issue !== issue && isClosed(other.issue)) release(dir, other.issue);
+    }
+  } catch (error) {
+    release(dir, issue);
+    throw error;
   }
   if (listSlots(dir).length > SLOT_CAP) {
     release(dir, issue);

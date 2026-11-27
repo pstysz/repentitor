@@ -87,6 +87,19 @@ describe('claim', () => {
   });
 });
 
+describe('claim failure', () => {
+  it('releases its own slot when the closed lookup throws', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false);
+    expect(() =>
+      claim(dir, 2, 'chore/2-x', () => {
+        throw new Error('gh failed');
+      }),
+    ).toThrow('gh failed');
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1]);
+  });
+});
+
 describe('listSlots', () => {
   it('ignores temp files', () => {
     const dir = freshDir();
