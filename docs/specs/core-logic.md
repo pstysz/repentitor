@@ -212,6 +212,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - The interval histogram has 7 buckets with the edges 1, 3, 7, 16, 35 and 90 days.
 - Each flush that carries day counters stores the histogram as `buckets` in its day, as legacy stored `boxes`.
 - "Mastered" counts entries with an interval of at least 7 days.
+- A removed entry counts nowhere: due, new, hard, mastered, the histogram and the stored summary. See [ADR 0017](../adr/0017-removal-marks.md#decision).
 - Tests cover both legacy daily-stats bugs of issue #9.
 
 ## Session mix
@@ -220,6 +221,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Legacy weights an entry by `(6 - box) * 0.3`. The port uses the histogram bucket of the entry instead of `box`.
 - A mapped entry keeps its legacy bucket, so the mix matches legacy on the fixture.
 - The port gives +3 to every hard entry. Legacy skipped `translate` exercises.
+- A removed entry enters no card set and no mix. Removing an exercise keeps its linked item, and removing an item keeps the exercises that link to it.
 
 ## Branch review
 
