@@ -33,6 +33,7 @@ Read a file when the task touches its subject.
 - gh 2.94.0 or newer, because blocker links use `gh issue create --blocked-by` and `gh issue edit --add-blocked-by`.
 - Claude Code 2.1.325 or newer, because the Bash sandbox fully protects worktree settings and hooks from that version.
 - The Bash sandbox is on. `git worktree add` and `remove`, `git branch -D`, `npm ci` and a git command that rewrites harness files fail inside it. They run with `dangerouslyDisableSandbox: true`. In auto mode the classifier reviews each such call.
+- In a worktree, a Bash call holds one command or a pipe. It has no loop, heredoc, brace group or `$` expansion such as `$(...)`, `$?` or `$TMPDIR`. Multi-step work goes in a script file written with Write and run with one plain command.
 - Project settings hold no `allow` rule for Bash. Local settings must hold none either. Such a rule approves an unsandboxed call without the classifier.
 - A "don't ask again" answer in a permission dialog adds a local `allow` rule. Remove it from `settings.local.json`.
 - After a classifier block, stop and ask the owner. Never retry the action in another form.
