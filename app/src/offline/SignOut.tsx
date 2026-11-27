@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { type JSX, useRef, useState } from 'react';
+import { type JSX, useEffect, useRef, useState } from 'react';
 import { useAuthPort } from '../auth/auth.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useLearnerPort, useUnsyncedCount } from '../learner/LearnerData.tsx';
@@ -26,6 +26,14 @@ export function SignOut(): JSX.Element {
   const stay = useRef<HTMLButtonElement>(null);
   const watched = useRef<Promise<void> | null>(null);
   const leaving = useRef(false);
+  const unmounted = useRef(false);
+
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
 
   async function exit(): Promise<void> {
     if (leaving.current) return;
@@ -43,12 +51,14 @@ export function SignOut(): JSX.Element {
     if (busy) return;
     setBusy(true);
     const pending = Promise.resolve().then(() => learner.pendingWrites());
-    if (await settlesWithin(pending, SIGN_OUT_WAIT_MS)) return exit();
+    const settled = await settlesWithin(pending, SIGN_OUT_WAIT_MS);
+    if (unmounted.current) return;
+    if (settled) return exit();
     watched.current = pending;
     setWarning(true);
     pending.then(
       () => {
-        if (watched.current === pending) void exit();
+        if (!unmounted.current && watched.current === pending) void exit();
       },
       () => undefined,
     );

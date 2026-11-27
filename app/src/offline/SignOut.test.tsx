@@ -151,6 +151,42 @@ test('a resolve during Sign out anyway signs out once', async () => {
   expect(learner.close).toHaveBeenCalledOnce();
 });
 
+function goToTraining(): void {
+  history.replaceState(null, '', '#/training');
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+test('leaving Profile with the warning open cancels the sign-out', async () => {
+  const pending = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  mount();
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  await act(async () => goToTraining());
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  await act(async () => pending.resolve());
+  expect(learner.close).not.toHaveBeenCalled();
+  expect(auth.signOut).not.toHaveBeenCalled();
+});
+
+test('leaving Profile during the wait cancels the sign-out', async () => {
+  const pending = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  localStorage.setItem(UNSYNCED_KEY, '3');
+  mount();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await act(async () => fireEvent.click(signOutButton()));
+  await act(async () => goToTraining());
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  await act(async () => pending.resolve());
+  expect(learner.close).not.toHaveBeenCalled();
+  expect(auth.signOut).not.toHaveBeenCalled();
+});
+
 test('a zero count shows the generic text', async () => {
   pendWrites(null);
   mount();
