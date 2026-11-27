@@ -27,16 +27,6 @@ export function localMarkStore(storage: Storage): MarkStore {
   };
 }
 
-export function memoryMarkStore(): MarkStore {
-  const values = new Map<string, Marks>();
-  return {
-    read: (uid) => values.get(uid) ?? {},
-    write: (uid, marks) => {
-      values.set(uid, marks);
-    },
-  };
-}
-
 const isLater = (a: Instant, b: Instant) => a.seconds > b.seconds || (a.seconds === b.seconds && a.nanoseconds > b.nanoseconds);
 
 export function watermark(docs: { updatedAt: unknown; pending: boolean }[], previous: Instant | undefined): Instant | undefined {

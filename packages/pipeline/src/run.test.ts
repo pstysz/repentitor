@@ -65,7 +65,44 @@ describe('planRun', () => {
       ['H01', 2.5, 'new'],
     ]);
     expect(plan.notImported).toEqual(['L02', 'L01']);
-    expect(plan.state).toEqual({ sections: { L02: { notImported: true }, L01: { notImported: true } } });
+    expect(plan.state).toEqual({ firstImport: true, sections: { L02: { notImported: true }, L01: { notImported: true } } });
+  });
+
+  test('a first import whose sends all failed is still a first import', async () => {
+    const state: SourceState = {
+      firstImport: true,
+      sections: {
+        L03: { failures: { hash: await hashSection('# Lesson 3\ndate'), count: 1 } },
+        H01: { failures: { hash: await hashSection('# HOMEWORK 1\ncherry'), count: 1 } },
+        L02: { notImported: true },
+        L01: { notImported: true },
+      },
+    };
+    const plan = await planRun(docOf(LINES), state, 2);
+    expect(plan.firstImport).toBe(true);
+    expect(plan.send.map(({ section }) => section.id)).toEqual(['L03', 'H01']);
+    expect(plan.notImported).toEqual(['L01', 'L02']);
+    expect(plan.state.firstImport).toBe(true);
+  });
+
+  test('a first import with an edited failed section is still a first import', async () => {
+    const plan = await planRun(docOf(LINES), { firstImport: true, sections: { L03: {} } }, 2);
+    expect(plan.firstImport).toBe(true);
+    expect(plan.state.firstImport).toBe(true);
+  });
+
+  test('a marked source with a stored hash is not a first import', async () => {
+    const state: SourceState = { firstImport: true, sections: { L03: { hash: await hashSection('# Lesson 3\ndate') } } };
+    const plan = await planRun(docOf(LINES), state, 2);
+    expect(plan.firstImport).toBe(false);
+    expect(plan.state).not.toHaveProperty('firstImport');
+  });
+
+  test('a legacy source whose sections all failed is not a first import', async () => {
+    const state: SourceState = { sections: { L01: { failures: { hash: 'x', count: 1 } }, H01: { failures: { hash: 'y', count: 1 } } } };
+    const plan = await planRun(docOf(LINES), state, 1);
+    expect(plan.firstImport).toBe(false);
+    expect(plan.notImported).toEqual([]);
   });
 
   test('a legacy source without hashes is not a first import', async () => {
@@ -235,6 +272,21 @@ describe('runSource', () => {
     expect(result.state.sections.L02).toEqual({ notImported: true });
   });
 
+  test('a first import whose sends all failed retries on the first import budget', async () => {
+    const stub = stubSend(failWith({ kind: 'schema', paths: ['items'] }));
+    const first = okResult(await runSource(inputOf({ doc: docOf(LINES), state: { sections: {} }, send: stub.send })));
+    const second = okResult(await runSource(inputOf({ doc: docOf(LINES), state: first.state, send: stub.send })));
+    expect(stub.calls.map(({ budget }) => budget)).toEqual(['firstImport', 'firstImport']);
+    expect(second.report.sent).toEqual(['L03', 'H01']);
+  });
+
+  test('a first import with only API failures retries on the first import budget', async () => {
+    const stub = stubSend(failWith({ kind: 'api', type: 'overloaded_error' }));
+    const first = okResult(await runSource(inputOf({ doc: docOf(LINES), state: { sections: {} }, send: stub.send })));
+    await runSource(inputOf({ doc: docOf(LINES), state: first.state, send: stub.send }));
+    expect(stub.calls.map(({ budget }) => budget)).toEqual(['firstImport', 'firstImport']);
+  });
+
   test('a later run reserves on the sync budget', async () => {
     const stub = stubSend();
     await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stub.send }));
@@ -249,7 +301,7 @@ describe('runSource', () => {
     expect(result.remaining).toBe(0.25);
     expect(result.lessons).toEqual([]);
     expect(result.report.sent).toEqual([]);
-    expect(result.state).toEqual({ sections: { L02: { notImported: true }, L01: { notImported: true } } });
+    expect(result.state).toEqual({ firstImport: true, sections: { L02: { notImported: true }, L01: { notImported: true } } });
     expect(state).toEqual({ sections: {} });
   });
 

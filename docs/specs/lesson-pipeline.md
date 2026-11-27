@@ -50,8 +50,9 @@ One run handles one source of one learner.
 1. Read the source. The CLI reads a `documents.get` JSON file. Reading the Doc as `doc-sync` stays with Stage 8.
 2. Flatten, split and hash each section with `packages/core`.
 3. Compare the hashes with the stored ones. Only new or changed sections continue. An empty section is skipped and counted.
-4. A source with no stored sections is a first import. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
+4. A source is a first import when it has no stored sections, or when its first import mark is set and no section holds a hash. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
    The other sections are stored as not imported, by id. A later run skips a not imported section, even when its text changes.
+   A first import sets the mark. A run that is not a first import drops it. A first import whose sends all failed stays a first import, so its retry uses the first import pool.
 5. Build one request per section, as in [Requests](#requests).
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
 7. Check each response, as in [Response check](#response-check).
@@ -59,7 +60,7 @@ One run handles one source of one learner.
 9. A section that fails in 3 runs in a row is held. An API failure other than a timed-out single call does not count toward the 3 runs. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
-- The legacy import stores a state for every section, with or without a hash, so its source is never a first import. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
+- The legacy import stores a state for every section, with or without a hash, and no first import mark. So its source is never a first import. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
 - Loading not imported sections on demand is outside this stage.
 
 ## Requests
@@ -82,7 +83,7 @@ One run handles one source of one learner.
 | a Doc link to a source that the legacy import wrote | Batch |
 | "Refresh" | single calls |
 
-- The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored sections, never set by a flag.
+- The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored source state, never set by a CLI flag.
 - "Refresh" on a source with an open batch collects the batch if it has ended. It sends single calls only for changed sections outside the batch. Sections in the batch wait for it.
 
 ### Single calls
@@ -124,6 +125,7 @@ One run handles one source of one learner.
 - The maximum cost is the counted prompt tokens plus `max_tokens`, at the model's prices. A Batch entry takes the Batch prices.
 - A refused reservation starts nothing. The CLI prints the remaining budget and exits with code 2.
 - The CLI implements the port with a file ledger and a `--ceiling` in USD, as the spike did.
+- The CLI writes the ledger to a temporary file and renames it. A run holds a lock file in the ledger folder until it ends. A second run on that folder exits with code 1. A lock left by a stopped run stays until the operator removes it.
 - [Stage 7](../roadmap.md#stage-7-claude-integration) implements the port in Firestore, per the [cost guard](claude-integration.md#cost-guard). One reserve or one settle is one transaction.
 - A Batch reservation stays open until its batch is collected. It never counts as stale, so the daily release of stale reservations skips it.
 - An account deletion or an admin unlink deletes the source. It releases the reservation of the source's open or pending batch and records no cost.
@@ -180,7 +182,7 @@ The main session runs these on the real notes. Each run has a ceiling that the o
 
 - Stage 7 implements the cost guard port in Firestore.
 - Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open or pending batch outlives it, so a crashed run starts no second batch while one may exist.
-- A section state holds the hash, the not imported mark, and the count of failed runs in a row with the hash of the text that failed.
+- A section state holds the hash, the not imported mark, and the count of failed runs in a row with the hash of the text that failed. The source state holds the first import mark.
 - [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) skips batch reservations.
 
 ## Tests

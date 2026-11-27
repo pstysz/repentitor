@@ -13,7 +13,7 @@ export const HOLD_AFTER = 3;
 
 export type SectionState = { hash?: string; notImported?: true; failures?: { hash: string; count: number } };
 
-export type SourceState = { sections: Record<string, SectionState> };
+export type SourceState = { sections: Record<string, SectionState>; firstImport?: true };
 
 export type PlannedSection = { section: Section; fields: CodeFields; hash: string; change: 'new' | 'changed' };
 
@@ -38,11 +38,24 @@ const skipOf = (section: Section, stored: SectionState | undefined, hash: string
   return undefined;
 };
 
+const isFirstImport = (state: SourceState): boolean => {
+  const entries = Object.values(state.sections);
+  return entries.length === 0 || (state.firstImport === true && entries.every(({ hash }) => hash === undefined));
+};
+
 export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSize: number): Promise<Plan> => {
   const { sections, duplicates } = splitSections(flattenDoc(doc));
   if (duplicates.length > 0) throw new Error(`duplicate section headings: ${duplicates.join(', ')}`);
-  const firstImport = Object.keys(state.sections).length === 0;
-  const plan: Plan = { firstImport, send: [], unchanged: [], empty: [], notImported: [], held: [], state: { sections: { ...state.sections } } };
+  const firstImport = isFirstImport(state);
+  const plan: Plan = {
+    firstImport,
+    send: [],
+    unchanged: [],
+    empty: [],
+    notImported: [],
+    held: [],
+    state: firstImport ? { firstImport: true, sections: { ...state.sections } } : { sections: { ...state.sections } },
+  };
   const candidates: PlannedSection[] = [];
   for (const [index, section] of sections.entries()) {
     const stored = state.sections[section.id];

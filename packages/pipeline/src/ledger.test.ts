@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -67,4 +67,23 @@ test('writeLedger and readLedger round-trip', () => {
   const ledger: Ledger = [{ ...open('a', 2), actual: 0.5 }, open('b', 3)];
   writeLedger(path, ledger);
   expect(readLedger(path)).toEqual(ledger);
+});
+
+test('writeLedger replaces the ledger and leaves no temp file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+  const path = join(dir, 'ledger.json');
+  writeLedger(path, [open('a', 1)]);
+  const before = statSync(path).ino;
+  writeLedger(path, [open('b', 2)]);
+  expect(readLedger(path)).toEqual([open('b', 2)]);
+  expect(statSync(path).ino).not.toBe(before);
+  expect(readdirSync(dir)).toEqual(['ledger.json']);
+});
+
+test('a failed rename removes the temp file and rethrows', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+  const path = join(dir, 'ledger.json');
+  mkdirSync(join(path, 'blocker'), { recursive: true });
+  expect(() => writeLedger(path, [])).toThrow();
+  expect(readdirSync(dir)).toEqual(['ledger.json']);
 });

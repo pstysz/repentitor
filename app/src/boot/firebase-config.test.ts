@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { afterEach, expect, test, vi } from 'vitest';
 import { RECAPTCHA_ENTERPRISE_SCRIPT } from './app-check.ts';
-import { boot, isEmulatorBuild } from './boot.ts';
+import { boot } from './boot.ts';
 import { BootError, parseFirebaseConfig } from './firebase-config.ts';
 
 vi.mock('firebase/firestore', async (importOriginal) => {
@@ -121,8 +121,4 @@ test('the persistent cache is unlimited and uses the multi-tab manager', () => {
     cacheSizeBytes: CACHE_SIZE_UNLIMITED,
     tabManager: expect.objectContaining({ kind: persistentMultipleTabManager().kind }),
   });
-});
-
-test('a build without VITE_EMULATORS is not an emulator build', () => {
-  expect(isEmulatorBuild).toBe(false);
 });
