@@ -12,6 +12,7 @@ import { ComingLater } from './views/ComingLater.tsx';
 import { Lesson } from './views/Lesson.tsx';
 import { Library } from './views/Library.tsx';
 import { Profile } from './views/Profile.tsx';
+import { RemovedTasks } from './views/RemovedTasks.tsx';
 import { Review } from './views/Review.tsx';
 import { Training } from './views/Training.tsx';
 
@@ -68,6 +69,9 @@ function Views(): JSX.Element {
         <Route path="/lesson/:id">{(params) => <Lesson key={params.id} id={params.id} />}</Route>
         <Route path="/profile">
           <Profile />
+        </Route>
+        <Route path="/profile/removed">
+          <RemovedTasks />
         </Route>
         <Route path="/progress">
           <ComingLater title={t('view.progress.title')} />

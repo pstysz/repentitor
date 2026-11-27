@@ -553,7 +553,7 @@ Skip opens a dialog titled "Skip this card?". "Skip in this session" is the prim
 - **Google sign-in**: the Primary button with the standard colour Google G on a white 26 px tile left of the text. Google's branding guidelines require the G on white.
 - **Secondary**: transparent with a 2 px outline in the text colour, 44 px. End, Hint and the Practise buttons of lesson tabs and the lesson card use it. Practise whole lesson is the Primary of the lesson view.
 - **Plain**: borderless, `ink-2` text. Skip, Cancel and More use it.
-- **Text**: a quiet action in Label type, `ink-2`, 44 px.
+- **Text**: a quiet action in Label type, `ink-2`, 44 px. Restore of the Removed tasks view uses it.
 - **Destructive**: transparent with a 2 px `ink` outline, 56 px. Sign out, Sign out anyway and Remove this task use it. Never filled red.
 - **Icon**: a 44 px square, transparent.
 - **States**: hover fills `surface-2` or a 12 percent tint. Press shifts 1 px down. Disabled drops to 45 percent opacity. Focus is a 3 px `focus` ring at 3 px offset, in the band text colour inside the band. Loading shows a spinner.
@@ -598,6 +598,14 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 ### List rows and lesson card
 
 List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. An expandable task row has no chevron. The expanded row fills with `surface`. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button. An expanded task row ends with the destructive Remove this task. A removed row dims to `ink-3` and carries a Removed chip. Expanded, it shows the removal date and a secondary Restore. Grammar cards have no Remove.
+
+### Profile Data section
+
+A section headed "Data" follows the profile form. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The first row is "Removed tasks" with the count under it, such as "3 tasks". Sign out stays last.
+
+### Removed tasks view
+
+The band holds the title and Back to Profile. A lead paragraph in `ink-2` sits above a list with a top rule, newest removal first. Each row is a grid of the small lesson roundel, a text block and a Text button, Restore, at the end. The block holds the task title in Title type, the native text for vocabulary only, then two meta lines in `ink-3` at Small size, such as "Lesson 3 · Correction" and "Removed Feb 4". Restore carries a screen-reader suffix with the task title. An empty list shows one line.
 
 ### Charts
 

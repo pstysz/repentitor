@@ -1,7 +1,11 @@
 import { type FormEvent, type JSX, useState } from 'react';
+import { Link } from 'wouter';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { removalsOf } from '../learner/apply.ts';
+import { useLearnerData } from '../learner/LearnerData.tsx';
+import { ChevronIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { usePerf } from '../perf/PerfContext.tsx';
@@ -10,12 +14,15 @@ import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
+import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
+import * as removed from './removed.css.ts';
 
 export function Profile(): JSX.Element {
   const t = useT();
   const toast = useToast();
   const { uid, data, port } = useProfile();
+  const learner = useLearnerData();
   const perf = usePerf();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
@@ -67,6 +74,24 @@ export function Profile(): JSX.Element {
           {t('profile.save')}
         </button>
       </form>
+      <section className={removed.dataSection}>
+        <h2 className={removed.dataHeading}>{t('profile.data.title')}</h2>
+        <ul className={library.list}>
+          <li>
+            <Link href="/profile/removed" className={removed.dataRow}>
+              <span>
+                <span className={library.title}>{t('profile.data.removed')}</span>
+                {learner.status !== 'loading' && (
+                  <span className={library.sub}>{t('profile.data.removedCount', { count: Object.keys(removalsOf(learner.data)).length })}</span>
+                )}
+              </span>
+              <span className={library.chevron}>
+                <ChevronIcon />
+              </span>
+            </Link>
+          </li>
+        </ul>
+      </section>
       {perf && <PerfToggle perf={perf} />}
       <SignOut />
     </ViewFrame>

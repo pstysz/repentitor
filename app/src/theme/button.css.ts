@@ -64,6 +64,24 @@ export const primary = style({
   },
 });
 
+export const textButton = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: vars.layout.tap,
+  margin: 0,
+  padding: 0,
+  background: 'transparent',
+  border: 'none',
+  color: vars.color['ink-2'],
+  cursor: 'pointer',
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+  ':disabled': { opacity: disabledOpacity, cursor: 'default' },
+});
+
 export const destructive = style([secondary, { minHeight: vars.layout['control-h'] }]);
 
 const turn = keyframes({ to: { transform: 'rotate(360deg)' } });

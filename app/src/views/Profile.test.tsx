@@ -1,7 +1,9 @@
+import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
+import type { LearnerData, LearnerState } from '../learner/port.ts';
 import { createPerfOptIn, PERF_KEY, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
@@ -25,12 +27,12 @@ function open(data: ProfileData = withUi): void {
   mount(fakeProfile({ status: 'present', data }));
 }
 
-function mount(profile: ProfilePort, perf?: PerfOptIn): void {
+function mount(profile: ProfilePort, perf?: PerfOptIn, learner: LearnerState = { status: 'loading' }): void {
   history.replaceState(null, '', '#/profile');
   port = profile;
   render(
     <LanguageProvider>
-      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} perf={perf} />
+      <App learner={fakeLearner(learner)} auth={signedIn} profile={profile} perf={perf} />
     </LanguageProvider>,
   );
 }
@@ -224,4 +226,50 @@ test('the toggle leaves Save disabled', async () => {
   openWithPerf();
   await act(async () => fireEvent.click(perfToggle()));
   expect(save().disabled).toBe(true);
+});
+
+const lesson = {
+  id: 'L03',
+  kind: 'lesson',
+  number: 3,
+  items: [
+    { id: 'c01', kind: 'correction' },
+    { id: 'v01', kind: 'vocab' },
+  ],
+  exercises: [{ id: 'e01', type: 'gap' }],
+} as unknown as LessonDoc;
+
+const learnerWith = (removed: LearnerData['removed']): LearnerState => ({
+  status: 'fresh',
+  data: { lessons: { L03: lesson }, progress: {}, words: {}, stats: {}, removed },
+});
+
+const removedLink = (): HTMLElement => screen.getByRole('link', { name: /Removed tasks/ });
+
+test('the Data section links to Removed tasks with the count', () => {
+  mount(
+    fakeProfile({ status: 'present', data: withUi }),
+    undefined,
+    learnerWith({ L03: { schemaVersion: 1, updatedAt: null, items: { c01: 1, v01: 2 }, exercises: { e01: 3 } } }),
+  );
+  expect(screen.getByRole('heading', { level: 2, name: 'Data' })).toBeDefined();
+  expect(removedLink().getAttribute('href')).toBe('#/profile/removed');
+  expect(removedLink().textContent).toBe('Removed tasks3 tasks');
+});
+
+test('the count leaves out a mark of a tombstoned lesson and of an unknown entry id', () => {
+  mount(
+    fakeProfile({ status: 'present', data: withUi }),
+    undefined,
+    learnerWith({
+      L03: { schemaVersion: 1, updatedAt: null, items: { c01: 1, zz: 2 } },
+      L09: { schemaVersion: 1, updatedAt: null, items: { c01: 3 } },
+    }),
+  );
+  expect(removedLink().textContent).toBe('Removed tasks1 task');
+});
+
+test('the count is absent while the learner data loads', () => {
+  open();
+  expect(removedLink().textContent).toBe('Removed tasks');
 });
