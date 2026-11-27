@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { accountSchema } from './account.ts';
 import { learnerSchema } from './learner.ts';
 import { progressSchema } from './progress.ts';
+import { removedSchema } from './removed.ts';
 import { OPEN_REPORT_CAP, REPORT_TEXT_MAX, reportSchema } from './report.ts';
 import { reviewLogDaySchema } from './review-log.ts';
 import { statsMonthSchema, statsSummarySchema } from './stats.ts';
@@ -11,6 +12,7 @@ import { learnerFields } from './writer.ts';
 
 const documents: [string, z.ZodObject][] = [
   ['progress', progressSchema],
+  ['removed', removedSchema],
   ['words', wordPageSchema],
   ['statsMonth', statsMonthSchema],
   ['statsSummary', statsSummarySchema],

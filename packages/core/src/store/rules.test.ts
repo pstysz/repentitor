@@ -20,6 +20,7 @@ describe('ruleConstants', () => {
   test('lists every field of each learner document', () => {
     expect(ruleConstants().fields).toEqual({
       progress: ['schemaVersion', 'updatedAt', 'items', 'exercises'],
+      removed: ['schemaVersion', 'updatedAt', 'items', 'exercises'],
       words: ['schemaVersion', 'updatedAt', 'words', 'items', 'explanations'],
       statsMonth: ['schemaVersion', 'activeDays', 'days'],
       statsSummary: ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard'],
@@ -34,6 +35,8 @@ describe('ruleConstants', () => {
     expect(ruleConstants().lists).toEqual({
       'progress:learner': ['schemaVersion', 'updatedAt', 'items', 'exercises'],
       'progress:required': ['schemaVersion', 'updatedAt'],
+      'removed:learner': ['schemaVersion', 'updatedAt', 'items', 'exercises'],
+      'removed:required': ['schemaVersion', 'updatedAt'],
       'words:learner': ['schemaVersion', 'updatedAt', 'words', 'items'],
       'words:required': ['schemaVersion', 'updatedAt'],
       'statsMonth:learner': ['schemaVersion', 'activeDays', 'days'],

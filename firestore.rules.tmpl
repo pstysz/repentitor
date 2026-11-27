@@ -19,12 +19,12 @@ service cloud.firestore {
     }
 
     function versionOk() {
-      return request.resource.data.{{progress,words,statsMonth,statsSummary,reviewLog.schemaVersion}} in {{schemaVersions}}
-        && (resource == null || request.resource.data.{{progress,words,statsMonth,statsSummary,reviewLog.schemaVersion}} >= resource.data.{{progress,words,statsMonth,statsSummary,reviewLog.schemaVersion}});
+      return request.resource.data.{{progress,words,removed,statsMonth,statsSummary,reviewLog.schemaVersion}} in {{schemaVersions}}
+        && (resource == null || request.resource.data.{{progress,words,removed,statsMonth,statsSummary,reviewLog.schemaVersion}} >= resource.data.{{progress,words,removed,statsMonth,statsSummary,reviewLog.schemaVersion}});
     }
 
     function stamped() {
-      return request.resource.data.{{progress,words.updatedAt}} == request.time;
+      return request.resource.data.{{progress,words,removed.updatedAt}} == request.time;
     }
 
     match /accounts/{uid} {
@@ -113,6 +113,16 @@ service cloud.firestore {
 
         allow read: if signedInAs(uid);
         allow create: if signedInAs(uid) && createsOnly(fields(), {{progress:required}}) && versionOk() && stamped();
+        allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk() && stamped();
+      }
+
+      match /removed/{lessonId} {
+        function fields() {
+          return {{removed:learner}};
+        }
+
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && createsOnly(fields(), {{removed:required}}) && versionOk() && stamped();
         allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk() && stamped();
       }
 
