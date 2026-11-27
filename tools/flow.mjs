@@ -140,9 +140,10 @@ export function claim(dir, issue, branch, isClosed) {
     release(dir, issue);
     throw error;
   }
-  if (listSlots(dir).length > SLOT_CAP) {
+  const held = listSlots(dir).length;
+  if (held > SLOT_CAP) {
     release(dir, issue);
-    return { status: 'refused', reason: `${listSlots(dir).length} of ${SLOT_CAP} slots are held` };
+    return { status: 'refused', reason: `${held} of ${SLOT_CAP} slots are held` };
   }
   return { status: 'claimed' };
 }

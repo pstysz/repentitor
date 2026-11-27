@@ -185,7 +185,17 @@ describe('start', () => {
   function fake() {
     const gitDir = mkdtempSync(join(tmpdir(), 'start-issue-'));
     const path = join(gitDir, '..', '.claude/worktrees/chore+12-x');
-    const env = { worktrees: '', local: '', labels: [{ name: 'tools' }], failNpm: false, exists: false };
+    const dir = slotsDir(gitDir);
+    const env = {
+      worktrees: '',
+      local: '',
+      labels: [{ name: 'tools' }],
+      board: 'Todo',
+      failNpm: false,
+      exists: false,
+      /** @type {number[] | null} */
+      heldAtCheck: null,
+    };
     /** @type {string[][]} */
     const writes = [];
     /** @type {Record<string, string>} */
@@ -212,11 +222,14 @@ describe('start', () => {
             assignees: [],
             labels: env.labels,
             url: 'https://github.com/o/r/issues/12',
-            projectItems: [{ title: 'Board', status: { name: 'Todo' } }],
+            projectItems: [{ title: 'Board', status: { name: env.board } }],
           });
         }
         if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
-        if (key === 'git worktree list --porcelain') return env.worktrees;
+        if (key === 'git worktree list --porcelain') {
+          env.heldAtCheck = listSlots(dir).map((slot) => slot.issue);
+          return env.worktrees;
+        }
         if (key === 'git branch --format=%(refname:short)') return env.local;
         const answer = answers[key];
         if (answer !== undefined) return answer;
@@ -228,7 +241,7 @@ describe('start', () => {
       },
       exists: () => env.exists,
     };
-    return { io, env, writes, path, dir: slotsDir(gitDir) };
+    return { io, env, writes, path, dir };
   }
 
   it('continues after a failed npm ci', () => {
@@ -256,7 +269,26 @@ describe('start', () => {
     const { io, env, dir } = fake();
     env.local = 'chore/12-other';
     expect(() => start(['chore/12-x'], io)).toThrow(/already carried/);
+    expect(env.heldAtCheck).toEqual([12]);
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('releases a fresh claim refused by the board check', () => {
+    const { io, env, dir } = fake();
+    env.board = 'In Progress';
+    expect(() => start(['chore/12-x'], io)).toThrow(/already In Progress/);
+    expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('skips the board check on a rerun', () => {
+    const { io, env, path, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    env.failNpm = false;
+    env.exists = true;
+    env.board = 'In Progress';
+    expect(start(['chore/12-x'], io)).toBe(path);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true }]);
   });
 
   it('writes no slot on dry run', () => {

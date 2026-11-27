@@ -71,7 +71,7 @@ describe('claim', () => {
     for (const issue of issues) claim(dir, issue, `chore/${issue}-x`, () => false);
     const result = claim(dir, extra, `chore/${extra}-x`, () => false);
     expect(result).toMatchObject({ status: 'refused' });
-    expect(/** @type {{ reason: string }} */ (result).reason).toContain(`${SLOT_CAP} of ${SLOT_CAP}`);
+    expect(/** @type {{ reason: string }} */ (result).reason).toBe(`${extra} of ${SLOT_CAP} slots are held`);
     expect(listSlots(dir)).toHaveLength(SLOT_CAP);
   });
 
