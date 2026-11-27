@@ -65,6 +65,7 @@ describe('pipeline cli', () => {
       };
     expect(await main(args('0.0001'), { log, now, sendPath })).toBe(2);
     expect(lines.join('\n')).toContain('remaining budget: 0.0001 USD');
+    expect(lines.at(-2)).toMatch(/^sent 0, written 0, /);
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
     expect(existsSync(join(dir, 'ledger.json'))).toBe(false);
   });
@@ -104,6 +105,7 @@ describe('pipeline cli', () => {
     const sendPath = (): SendPort => async () => ({ ok: false, error: new Error('store down'), outcomes: [] });
     expect(await main(args(), { log, now, sendPath })).toBe(1);
     expect(lines.join('\n')).toContain('store down');
+    expect(lines.at(-2)).toMatch(/^sent 0, written 0, /);
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
   });
 
