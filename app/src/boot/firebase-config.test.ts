@@ -1,4 +1,5 @@
 import { deleteApp, getApps } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import {
   CACHE_SIZE_UNLIMITED,
   connectFirestoreEmulator,
@@ -20,7 +21,14 @@ vi.mock('firebase/firestore', async (importOriginal) => {
   };
 });
 
+vi.mock('firebase/app-check', () => ({
+  initializeAppCheck: vi.fn(),
+  ReCaptchaEnterpriseProvider: vi.fn(function ReCaptchaEnterpriseProvider() {}),
+}));
+
 afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
   await Promise.all(getApps().map((app) => deleteApp(app)));
 });
 
@@ -73,8 +81,33 @@ test('both builds turn on the persistent cache with the multi-tab manager', asyn
   const emulatorApp = boot({ VITE_EMULATORS: '1' });
   expect(initializeFirestore).toHaveBeenLastCalledWith(emulatorApp, persistent);
   await deleteApp(emulatorApp);
-  const productionApp = boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig) });
+  const productionApp = boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig), VITE_RECAPTCHA_SITE_KEY: 'site-key' });
   expect(initializeFirestore).toHaveBeenLastCalledWith(productionApp, persistent);
+});
+
+test('a non-emulator boot starts App Check with the site key before Firestore', () => {
+  const app = boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig), VITE_RECAPTCHA_SITE_KEY: 'site-key' });
+  expect(ReCaptchaEnterpriseProvider).toHaveBeenCalledWith('site-key');
+  const provider = vi.mocked(ReCaptchaEnterpriseProvider).mock.instances[0];
+  expect(initializeAppCheck).toHaveBeenCalledWith(app, { provider, isTokenAutoRefreshEnabled: true });
+  expect(vi.mocked(initializeAppCheck).mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(initializeFirestore).mock.invocationCallOrder[0] as number,
+  );
+});
+
+test('a non-emulator boot without a site key throws BootError', () => {
+  expect(() => boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig) })).toThrow(BootError);
+});
+
+test('an emulator build skips App Check', () => {
+  boot({ VITE_EMULATORS: '1' });
+  expect(initializeAppCheck).not.toHaveBeenCalled();
+});
+
+test('a production build skips App Check', () => {
+  vi.stubEnv('VITE_TARGET', 'production');
+  boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig), VITE_RECAPTCHA_SITE_KEY: 'site-key' });
+  expect(initializeAppCheck).not.toHaveBeenCalled();
 });
 
 test('the persistent cache is unlimited and uses the multi-tab manager', () => {

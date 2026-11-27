@@ -8,3 +8,5 @@ globalStyle('body', {
   fontFamily: vars.type.body.fontFamily,
   fontVariantNumeric: 'tabular-nums',
 });
+
+globalStyle('.grecaptcha-badge', { visibility: 'hidden' });
