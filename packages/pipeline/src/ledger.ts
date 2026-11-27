@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 export type Entry = { id: string; model: string; batch: boolean; reserved: number; actual?: number };
 export type Ledger = readonly Entry[];
@@ -38,5 +38,12 @@ export function readLedger(path: string): Ledger {
 }
 
 export function writeLedger(path: string, ledger: Ledger): void {
-  writeFileSync(path, `${JSON.stringify(ledger, null, 2)}\n`);
+  const temp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temp, `${JSON.stringify(ledger, null, 2)}\n`);
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
 }
