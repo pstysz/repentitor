@@ -77,24 +77,21 @@ async function run({ doc, dir, profile, ceiling }: Values, deps: Deps): Promise<
     previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
     send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
   });
-  const stopped = (): number => {
-    if (result.ok) return 0;
-    if ('error' in result) {
-      deps.log(`stopped on an error: ${messageOf(result.error)}`);
-      return 1;
-    }
-    deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
-    return 2;
-  };
-  if (!result.ok && result.report.sent.length === 0) return stopped();
-  mkdirSync(lessonsDir, { recursive: true });
-  for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
-  writeJson(sourcePath, result.state);
-  writeJson(join(dir, 'report.json'), result.report);
-  if (!result.ok) return stopped();
+  if (result.ok || result.report.sent.length > 0) {
+    mkdirSync(lessonsDir, { recursive: true });
+    for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
+    writeJson(sourcePath, result.state);
+    writeJson(join(dir, 'report.json'), result.report);
+  }
   const { sent, written, unchanged, held, failures } = result.report;
   deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
-  return 0;
+  if (result.ok) return 0;
+  if ('error' in result) {
+    deps.log(`stopped on an error: ${messageOf(result.error)}`);
+    return 1;
+  }
+  deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
+  return 2;
 }
 
 const readSources = (source: string | undefined): readonly GoldenSource[] => {
