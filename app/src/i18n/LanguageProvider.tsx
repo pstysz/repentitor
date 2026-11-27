@@ -11,9 +11,8 @@ const LanguageContext = createContext('en');
 const SetAccountLanguageContext = createContext<SetAccountLanguage>(() => undefined);
 
 export function LanguageProvider({ children }: { children?: ReactNode }): JSX.Element {
-  const [chosen, setChosen] = useState<{ language: string | undefined } | null>(null);
-  const setAccountLanguage = useCallback<SetAccountLanguage>((language) => setChosen({ language }), []);
-  const account = chosen?.language;
+  const [account, setAccount] = useState<string | undefined>();
+  const setAccountLanguage = useCallback<SetAccountLanguage>((language) => setAccount(language), []);
   const language = pickLanguage(account, [browserLanguage()], Object.keys(catalogs));
   const translate = useMemo(() => createTranslate(language), [language]);
 
