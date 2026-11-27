@@ -17,7 +17,7 @@ title: ""
 <!-- Issues that must close first, or "none". -->
 
 ## Owns
-<!-- Paths or resources this issue may change. -->
+<!-- Files or resources this issue may change. A folder only when the issue creates it. -->
 
 ## Done when
 <!-- Checks that prove the work is complete. -->

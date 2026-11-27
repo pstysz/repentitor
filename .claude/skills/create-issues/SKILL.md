@@ -20,7 +20,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
    - `context`: why the work is needed. It names the section as "the <Section> section of `docs/specs/<file>.md`", never as a URL.
    - `scope`: bullets that point to the spec lines.
    - `outOfScope`: what the neighbouring sections own.
-   - `owns`: the paths or resources the section names.
+   - `owns`: the files and resources the section changes. A folder the section names is listed as the files the section creates or extends in it. A folder stands alone only when the section creates it.
    - `doneWhen`: checks. It holds "`npm run check` passes." when code changes, and the operator steps of the section when it has them.
    - `labels`: one repo label per area the issue changes. An issue that changes no repository area gets `chore`. A draft that waits on work with no issue yet also gets `waiting`, per step 9.
    - Work that a section assigns to another section, such as "The X PR also adds Y", goes into the X draft.
@@ -44,7 +44,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
       "issues": [
         { "key": "app-shell", "title": "Add the app shell", "labels": ["app"], "dependsOn": ["design"],
           "context": "Why, naming the spec section.", "scope": ["item"], "outOfScope": ["item"],
-          "owns": ["`app/src/`"], "doneWhen": ["`npm run check` passes."] }
+          "owns": ["`app/src/main.tsx`"], "doneWhen": ["`npm run check` passes."] }
       ]
     }
     ```
