@@ -32,7 +32,15 @@ const RANGES: readonly MessageKey[] = [
   'review.range.6',
 ];
 
-const LABELS = ['<1', '1–3', '3–7', '7–16', '16–35', '35–90', '90+'] as const;
+const LABELS: readonly MessageKey[] = [
+  'review.label.0',
+  'review.label.1',
+  'review.label.2',
+  'review.label.3',
+  'review.label.4',
+  'review.label.5',
+  'review.label.6',
+];
 
 function Histogram({ buckets, mastered, total }: { buckets: readonly number[]; mastered: number; total: number }): JSX.Element {
   const t = useT();
@@ -54,7 +62,7 @@ function Histogram({ buckets, mastered, total }: { buckets: readonly number[]; m
         </ol>
         <div className={styles.labels} aria-hidden="true">
           {LABELS.map((label) => (
-            <span key={label}>{label}</span>
+            <span key={label}>{t(label)}</span>
           ))}
         </div>
         <div className={styles.masteredRow} aria-hidden="true">
@@ -86,13 +94,11 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
         ? t('review.when.tomorrow')
         : formatLessonDate(day, false, language);
   const lead =
-    counts.due > 0
-      ? t('review.lead.new', { count: counts.new, limit: REVIEW_LIMIT })
-      : counts.new > 0
-        ? t('review.lead.wait', { count: counts.new, limit: REVIEW_LIMIT })
-        : counts.next !== null
-          ? t('review.lead.next', { count: counts.next.count, when: when(counts.next.day) })
-          : null;
+    counts.new > 0
+      ? t(counts.due > 0 ? 'review.lead.new' : 'review.lead.wait', { count: counts.new, limit: REVIEW_LIMIT })
+      : counts.due === 0 && counts.next !== null
+        ? t('review.lead.next', { count: counts.next.count, when: when(counts.next.day) })
+        : null;
   return (
     <>
       <section className={styles.section}>

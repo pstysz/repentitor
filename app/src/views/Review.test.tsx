@@ -113,6 +113,12 @@ test('shows the next due day and no Start when nothing waits', () => {
   expect(screen.getByText('The next card is due Nov 21.')).toBeDefined();
 });
 
+test('shows no lead when cards are due and none is new', () => {
+  openReview(dataOf(2, { v1: reviewState(1, NOW - 1000), v2: reviewState(1, NOW + DAY) }));
+  expect(screen.getByRole('heading', { level: 2, name: '1 card due' })).toBeDefined();
+  expect(screen.queryByText(/A session takes at most/)).toBeNull();
+});
+
 test('says today when the next cards are due later today', () => {
   openReview(dataOf(1, { v1: reviewState(1, NOW + 3_600_000) }));
   expect(screen.getByText('The next card is due today.')).toBeDefined();

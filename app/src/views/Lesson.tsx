@@ -31,7 +31,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const [chosen, setChosen] = useState<Tab | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const trainer = useTraining();
-  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [started, setStarted] = useState<SessionCard[] | null>(null);
 
   useEffect(() => setLastLesson(id), [id, setLastLesson]);
@@ -59,7 +59,17 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     );
   }
 
-  if (started !== null) return <TrainingSession cards={started} onExit={() => setStarted(null)} />;
+  if (started !== null) {
+    return (
+      <TrainingSession
+        cards={started}
+        onExit={() => {
+          setSeed(Math.floor(Math.random() * 2 ** 32));
+          setStarted(null);
+        }}
+      />
+    );
+  }
 
   const cards = lessonCards(lesson);
   const practise = (part: LessonPart, className: string): JSX.Element => {

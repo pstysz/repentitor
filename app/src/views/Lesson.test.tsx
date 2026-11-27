@@ -2,7 +2,7 @@ import type { LessonDoc } from '@repentitor/core/store/lesson';
 import type { Progress } from '@repentitor/core/store/progress';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
@@ -332,4 +332,19 @@ test('ends the practice session on a route change', async () => {
   });
   await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Homework 1' })).toBeDefined());
   expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test('a new practice session shuffles again after End', async () => {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  openAt('#/lesson/L01', fresh());
+  const user = await practise('Practise corrections');
+  expect(screen.getByText('Idę do domu.')).toBeDefined();
+  random.mockReturnValue(0.25);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  await practise('Practise corrections');
+  expect(screen.queryByText('Idę do domu.')).toBeNull();
 });
