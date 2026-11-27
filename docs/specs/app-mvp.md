@@ -226,7 +226,7 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
   It also covers a failed or slow clear in sign-out.
 - The cleanup never runs while a learner is signed in.
-- In non-production builds the app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
+- The app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
   The cleanup then turns Performance Monitoring off again.
 - Persistent storage: at every app start of a signed-in learner the app calls `navigator.storage.persist()` if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
@@ -300,11 +300,11 @@ The operator sets it up once:
 - The app loads the reCAPTCHA Enterprise script itself. When reCAPTCHA reports ready, it calls `initializeAppCheck` with `ReCaptchaEnterpriseProvider` and token auto-refresh.
 - A failed load retries on the next `online` event. Until then, requests go without an App Check token, which monitor mode accepts.
 - The app hides the reCAPTCHA badge. The sign-in view shows the branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
-- A preview build without the site key shows the boot error notice.
+- A preview or production build without the site key shows the boot error notice.
 - The App Check metrics in the Firebase console show the share of verified requests.
 - Enforcement is the "Full App Check" of the [Platform stage](../roadmap.md#stage-9-platform).
 - Emulator builds skip App Check.
-- Preview and production builds load App Check and Performance Monitoring.
+- Preview and production builds load App Check and show the Performance Monitoring opt-in.
 
 ## Storage inventory
 
