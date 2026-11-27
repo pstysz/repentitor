@@ -26,9 +26,6 @@ function assetSource(result: Rolldown.RolldownOutput, fileName: string): string 
   return typeof asset.source === 'string' ? asset.source : new TextDecoder().decode(asset.source);
 }
 
-const productionDir = mkdtempSync(join(tmpdir(), 'app-build-production-'));
-let productionOutput: Rolldown.RolldownOutput;
-
 function buildTo(dir: string): Promise<Rolldown.RolldownOutput> {
   return build({
     configFile: `${appRoot}vite.config.ts`,
@@ -42,7 +39,7 @@ function chunkCode(result: Rolldown.RolldownOutput): string {
   return result.output.flatMap((item) => (item.type === 'chunk' ? [item.code] : [])).join('\n');
 }
 
-const buildEnvNames = ['VITE_TARGET', 'LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL'] as const;
+const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL'] as const;
 
 beforeAll(async () => {
   const saved = buildEnvNames.map((name) => [name, process.env[name]] as const);
@@ -50,8 +47,6 @@ beforeAll(async () => {
   process.env.LEGAL_CONTACT_EMAIL = 'contact@example.com';
   try {
     output = await buildTo(outDir);
-    process.env.VITE_TARGET = 'production';
-    productionOutput = await buildTo(productionDir);
   } finally {
     for (const [name, value] of saved) {
       if (value === undefined) delete process.env[name];
@@ -62,23 +57,14 @@ beforeAll(async () => {
 
 afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
-  rmSync(productionDir, { recursive: true, force: true });
 });
 
 test('the default build has the Performance SDK', () => {
   expect(chunkCode(output).includes('fireperf')).toBe(true);
 });
 
-test('a production build has no Performance SDK', () => {
-  expect(chunkCode(productionOutput).includes('fireperf')).toBe(false);
-});
-
 test('the default build has the reCAPTCHA Enterprise provider', () => {
   expect(chunkCode(output).includes('exchangeRecaptchaEnterpriseToken')).toBe(true);
-});
-
-test('a production build has no reCAPTCHA Enterprise provider', () => {
-  expect(chunkCode(productionOutput).includes('exchangeRecaptchaEnterpriseToken')).toBe(false);
 });
 
 test('the build hides the reCAPTCHA badge', () => {

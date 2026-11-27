@@ -282,8 +282,6 @@ The Performance Monitoring opt-in follows [ADR 0010](../adr/0010-app-check-and-c
 - The profile toggle is off by default. Its value is kept in local storage on the device.
 - Turning it on imports `firebase/performance` dynamically and calls `initializePerformance()` once.
 - Turning it off sets `instrumentationEnabled` and `dataCollectionEnabled` to false at once. The SDK stops loading at the next start.
-- Until the [Storage inventory](#storage-inventory) PR, a build with the `VITE_TARGET=production` switch of [App Check](#app-check) hides the toggle and never imports `firebase/performance`.
-  This PR sets the variable in the `production` job.
 
 ## App Check
 
@@ -306,9 +304,7 @@ The operator sets it up once:
 - The App Check metrics in the Firebase console show the share of verified requests.
 - Enforcement is the "Full App Check" of the [Platform stage](../roadmap.md#stage-9-platform).
 - Emulator builds skip App Check.
-- The `production` job of the [Delivery stage spec](delivery.md#production-deploy) builds with `VITE_TARGET=production`.
-  Until the [Storage inventory](#storage-inventory) PR, such a build loads neither App Check nor Performance Monitoring and hides the opt-in.
-  Preview builds load both, so the inventory runs on the review site.
+- Preview and production builds load App Check and Performance Monitoring.
 
 ## Storage inventory
 
@@ -335,7 +331,9 @@ Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a 
 - Each row names what sets it, its purpose and whether it is strictly necessary.
 - The table goes into this section. The same PR updates the status of ADR 0010, per its follow-up.
 - A comment on issue #15 links the table.
-- This PR deletes the `VITE_TARGET=production` switch of [App Check](#app-check). The next version then ships both to production.
+- This PR deletes the production switch of the build. Production builds then load [App Check](#app-check) and the Performance Monitoring opt-in.
+  The `production` job of the [Delivery stage spec](delivery.md#production-deploy) passes the site key.
+  The next version ships both to production.
   Release PRs merge as usual before it.
 
 ## Playwright paths

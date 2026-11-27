@@ -28,7 +28,6 @@ vi.mock('firebase/app-check', () => ({
 }));
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   vi.clearAllMocks();
   for (const script of document.head.querySelectorAll('script')) script.remove();
   await Promise.all(getApps().map((app) => deleteApp(app)));
@@ -104,13 +103,6 @@ test('a non-emulator boot without a site key throws BootError', () => {
 
 test('an emulator build skips App Check', () => {
   boot({ VITE_EMULATORS: '1' });
-  expect(initializeAppCheck).not.toHaveBeenCalled();
-  expect(recaptchaScripts()).toHaveLength(0);
-});
-
-test('a production build skips App Check', () => {
-  vi.stubEnv('VITE_TARGET', 'production');
-  boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig), VITE_RECAPTCHA_SITE_KEY: 'site-key' });
   expect(initializeAppCheck).not.toHaveBeenCalled();
   expect(recaptchaScripts()).toHaveLength(0);
 });

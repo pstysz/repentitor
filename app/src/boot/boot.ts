@@ -25,10 +25,8 @@ function persistentCache() {
 export function boot(env: BootEnv): FirebaseApp {
   if (!usesEmulators(env)) {
     const app = initializeApp(parseFirebaseConfig(env.VITE_FIREBASE_CONFIG));
-    if (import.meta.env.VITE_TARGET !== 'production') {
-      if (!env.VITE_RECAPTCHA_SITE_KEY) throw new BootError('VITE_RECAPTCHA_SITE_KEY is missing');
-      startAppCheck(app, env.VITE_RECAPTCHA_SITE_KEY);
-    }
+    if (!env.VITE_RECAPTCHA_SITE_KEY) throw new BootError('VITE_RECAPTCHA_SITE_KEY is missing');
+    startAppCheck(app, env.VITE_RECAPTCHA_SITE_KEY);
     initializeFirestore(app, persistentCache());
     return app;
   }

@@ -21,7 +21,7 @@ import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
 import type { ModelPort } from './model/ModelCalls.tsx';
 import { removeAppKeys } from './offline/sign-out.ts';
-import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
+import { createPerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
@@ -65,19 +65,16 @@ function startApp(): JSX.Element {
     });
     installErrorReporting(window, report);
     const learner = firestoreLearnerPort(getFirestore(app), localMarkStore(localStorage), Date.now);
-    let perf: PerfOptIn | undefined;
-    if (import.meta.env.VITE_TARGET !== 'production') {
-      perf = createPerfOptIn({
-        storage: localStorage,
-        load: () => import('firebase/performance').then((sdk) => sdk.initializePerformance(app)),
-      });
-      perf.start().catch(report);
-    }
+    const perf = createPerfOptIn({
+      storage: localStorage,
+      load: () => import('firebase/performance').then((sdk) => sdk.initializePerformance(app)),
+    });
+    perf.start().catch(report);
     const cleanup = async (): Promise<void> => {
       try {
         removeAppKeys(localStorage);
       } catch {}
-      perf?.set(false).catch(() => undefined);
+      perf.set(false).catch(() => undefined);
       await clearIndexedDbPersistence(getFirestore(app));
     };
     return withErrorReporting(
