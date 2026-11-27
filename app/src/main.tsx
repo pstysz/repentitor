@@ -4,7 +4,7 @@ import '@fontsource/archivo/800.css';
 import './theme/global.css.ts';
 import { CLIENT_ERROR_CALLABLE, type ClientErrorPayload, FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { clearIndexedDbPersistence, getFirestore } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { type JSX, type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,6 +19,7 @@ import { createReporter, type Report, routeOf } from './errors/report.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
+import { wipeAtStart } from './offline/sign-out.ts';
 import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
@@ -48,10 +49,11 @@ function withErrorReporting(report: Report, children: ReactNode): JSX.Element {
   );
 }
 
-function startApp(): JSX.Element {
+async function startApp(): Promise<JSX.Element> {
   let report: Report | undefined;
   try {
     const app = boot(import.meta.env);
+    await wipeAtStart(localStorage, () => clearIndexedDbPersistence(getFirestore(app)));
     const send = httpsCallable<ClientErrorPayload>(getFunctions(app, FUNCTIONS_REGION), CLIENT_ERROR_CALLABLE);
     report = createReporter({
       send,
@@ -94,8 +96,10 @@ function startApp(): JSX.Element {
   }
 }
 
-createRoot(root).render(
-  <StrictMode>
-    <LanguageProvider>{startApp()}</LanguageProvider>
-  </StrictMode>,
+void startApp().then((app) =>
+  createRoot(root).render(
+    <StrictMode>
+      <LanguageProvider>{app}</LanguageProvider>
+    </StrictMode>,
+  ),
 );

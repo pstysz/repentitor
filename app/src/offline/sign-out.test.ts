@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin } from './sign-out.ts';
+import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin, wipeAtStart } from './sign-out.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -84,4 +84,32 @@ test('leave signs out when storage throws', async () => {
   } as unknown as Storage;
   await leave({ close: async () => undefined, signOut, storage });
   expect(signOut).toHaveBeenCalledOnce();
+});
+
+test('wipeAtStart clears the cache and removes the wipe mark on a marked device', async () => {
+  localStorage.setItem('repentitor-wipe', '1');
+  const clear = vi.fn(async () => undefined);
+  await wipeAtStart(localStorage, clear);
+  expect(clear).toHaveBeenCalledOnce();
+  expect(localStorage.getItem('repentitor-wipe')).toBeNull();
+});
+
+test('wipeAtStart keeps the wipe mark when the clear fails', async () => {
+  localStorage.setItem('repentitor-wipe', '1');
+  await wipeAtStart(localStorage, () => Promise.reject(new Error('blocked')));
+  expect(localStorage.getItem('repentitor-wipe')).toBe('1');
+});
+
+test('wipeAtStart keeps the wipe mark when the clear never settles', async () => {
+  localStorage.setItem('repentitor-wipe', '1');
+  const done = wipeAtStart(localStorage, () => new Promise(() => undefined));
+  await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+  await done;
+  expect(localStorage.getItem('repentitor-wipe')).toBe('1');
+});
+
+test('wipeAtStart does nothing on an unmarked device', async () => {
+  const clear = vi.fn(async () => undefined);
+  await wipeAtStart(localStorage, clear);
+  expect(clear).not.toHaveBeenCalled();
 });

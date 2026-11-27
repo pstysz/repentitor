@@ -1,5 +1,6 @@
 import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { forgetDevice } from '../offline/sign-out.ts';
 import { vars } from '../theme/theme.css.ts';
 import { SignIn } from '../views/SignIn.tsx';
 
@@ -35,11 +36,9 @@ export function Loading(): JSX.Element {
   );
 }
 
-const reloadTab = (): void => location.reload();
-
 export function AuthGate({
   auth,
-  onSignedOut = reloadTab,
+  onSignedOut = forgetDevice,
   children,
 }: {
   auth: AuthPort;

@@ -216,8 +216,13 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Sign-out with pending writes: sign-out first awaits `waitForPendingWrites()` for at most 2 s.
   If it has not resolved, a dialog names the count. "Stay" is the default. "Sign out anyway" goes on.
 - Sign-out then calls `terminate()`, `clearIndexedDbPersistence()` and `signOut()`, in that order, per the [Offline cache](data.md#offline-cache).
-  The clear works only on a terminated instance, and it deletes the pending writes.
+  The clear works only on a terminated or an unused instance, and it deletes the pending writes.
 - Sign-out also removes the app's local storage keys, so the next account on the device starts with the Performance Monitoring opt-in off.
+- Every change from a signed-in user to no user sets the wipe mark `repentitor-wipe` in local storage, removes the app's keys and reloads the tab.
+  This covers a sign-out the app did not start, such as a failed token refresh. It also covers a failed or slow clear in sign-out.
+- The wipe mark is outside the `repentitor.` prefix, so the key removal keeps it.
+- At app start, before any Firestore use, a marked device calls `clearIndexedDbPersistence()` and then removes the mark.
+  A clear that fails or takes over 5 s keeps the mark for the next start.
 - Persistent storage: at every app start of a signed-in learner the app calls `navigator.storage.persist()` if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
   The reasons are the 7-day storage deletion and push. Its dismissal is kept in local storage.
