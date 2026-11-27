@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ruleConstants } from '@repentitor/core/store/rules';
+import { isMainModule } from './main-module.mjs';
 
 export const HEADER = '// Generated from firestore.rules.tmpl by `npm run rules:generate`. Do not edit.';
 
@@ -60,16 +61,7 @@ export function generate({ templatePath, outputPath, check }) {
   return true;
 }
 
-/** @returns {boolean} */
-function isMainModule() {
-  try {
-    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const check = process.argv.includes('--check');
   if (!generate({ templatePath: join(root, 'firestore.rules.tmpl'), outputPath: join(root, 'firestore.rules'), check })) {

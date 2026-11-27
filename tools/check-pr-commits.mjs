@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './main-module.mjs';
 
 const NOREPLY_SUFFIX = '@users.noreply.github.com';
 const GITHUB_COMMITTER = 'noreply@github.com';
@@ -38,16 +37,7 @@ export function checkCommits(range, cwd) {
   return messages;
 }
 
-/** @returns {boolean} */
-function isMainModule() {
-  try {
-    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   const range = process.argv[2];
   if (process.argv.length !== 3 || !range) {
     console.error('usage: node tools/check-pr-commits.mjs <range>');

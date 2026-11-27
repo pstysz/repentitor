@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join as joinPath, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './main-module.mjs';
 
 /**
  * @typedef {{ source: string, text: string }} Item
@@ -274,16 +274,7 @@ function fetchData(repo, workDir) {
   };
 }
 
-/** @returns {boolean} */
-function isMainModule() {
-  try {
-    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   if (process.argv.length !== 2) {
     console.error('usage: node tools/scan-github-text.mjs');
     process.exit(2);

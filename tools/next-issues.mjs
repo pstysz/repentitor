@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './main-module.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './start-issue.mjs';
 
 /**
@@ -105,16 +104,7 @@ function main() {
   }
 }
 
-/** @returns {boolean} */
-function isMainModule() {
-  try {
-    return realpathSync(/** @type {string} */ (process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     main();
   } catch (error) {
