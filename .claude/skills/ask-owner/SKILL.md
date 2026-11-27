@@ -15,7 +15,7 @@ Each field has one job.
 |---|---|
 | `question` | The problem in plain words. What the app or the process does today, which case needs a choice, what happens when nobody decides. A file, function or field name appears only with a plain explanation. |
 | `header` | The subject, up to 12 characters. |
-| `multiSelect` | `false`, unless the calling skill sets `true`. `preview` renders only for a single choice. |
+| `multiSelect` | `false`, unless the calling skill sets `true`. `preview` renders only for a single choice. With `true`, options have no `preview` and the `description` is the whole summary. |
 | `options` | At least 3 real choices, unless the calling skill sets fewer. Then a last option to discuss another approach. The tool allows 4 options. |
 | `label` | The choice, up to 5 words. The recommended choice is first and ends with `(Recommended)`. |
 | `description` | One line: what the choice does. The recommended choice adds its reason: a measurement, a documented line or a cost. |
