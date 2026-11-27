@@ -63,7 +63,8 @@ All steps run on one day.
    The [data spec](specs/data.md#word-pages-hard-flags-and-level) states that the import brings no own words.
    The step ends when the verify mode reports zero differences.
 4. Compare the due count both apps show on that same export. This check runs outside the import code.
-   The legacy count includes due own words, so they are subtracted from it first.
+   The legacy count includes new entries and due own words.
+   Compare it with due plus new of the new app, after subtracting the due own words.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
    So the first sync skips every seeded section.
