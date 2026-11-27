@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { MarkStore, Marks } from './learner/marks.ts';
 import type { LearnerPort, LearnerState } from './learner/port.ts';
 
 export function fakeLearner(state: LearnerState): LearnerPort {
@@ -19,6 +20,16 @@ export function liveLearner(state: LearnerState): { port: LearnerPort; emit: (ne
     port,
     emit: (next) => {
       for (const [, , listener] of vi.mocked(port.watch).mock.calls) listener(next);
+    },
+  };
+}
+
+export function memoryMarkStore(): MarkStore {
+  const values = new Map<string, Marks>();
+  return {
+    read: (uid) => values.get(uid) ?? {},
+    write: (uid, marks) => {
+      values.set(uid, marks);
     },
   };
 }

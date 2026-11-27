@@ -18,8 +18,6 @@ function usesEmulators(env: BootEnv): boolean {
   return env.VITE_EMULATORS === '1';
 }
 
-export const isEmulatorBuild: boolean = usesEmulators(import.meta.env);
-
 function persistentCache() {
   return { localCache: persistentLocalCache({ cacheSizeBytes: CACHE_SIZE_UNLIMITED, tabManager: persistentMultipleTabManager() }) };
 }
