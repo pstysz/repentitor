@@ -17,7 +17,7 @@ Each field has one job.
 |---|---|
 | `question` | The problem in plain words. What the app or the process does today, which case needs a choice, what happens when nobody decides. Then one block per option, as in the [example](#example). A file, function or field name appears only with a plain explanation. |
 | `header` | The subject, up to 12 characters. |
-| `multiSelect` | `false`, unless the calling skill sets `true`. |
+| `multiSelect` | `false`. |
 | `options` | At least 3 real choices, unless the calling skill sets fewer. Then a last option to discuss another approach. The tool allows 4 options. |
 | `label` | The letter and the name of the option block, up to 5 words. The recommended choice is first and ends with `(Recommended)`. |
 | `description` | An empty string. |
