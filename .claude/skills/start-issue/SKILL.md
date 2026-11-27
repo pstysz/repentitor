@@ -54,9 +54,9 @@ The order:
 6. The answers go in the plan.
 7. The judge runs once more.
 
-A pass at step 2 with no kept-kind choice ends the order there.
+A pass at step 2 ends the order there. A step 2 run that meets the first three conditions and names a kept-kind choice is not a fail. The order goes on to step 3.
 
-A fail sends the plan back. The session revises it and the judge runs again. The third failed run in a row is one owner question. Every run counts, the draft check and the run after the answers too.
+A fail sends the plan back. The session revises it and the judge runs again. The third failed run in a row is one owner question. Every run counts, the draft check and the run after the answers too. A step 2 run that only names kept-kind choices does not count as a failed run.
 
 A section Judge at the end of the plan holds the verdict lines as written.
 
