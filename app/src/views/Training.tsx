@@ -1,6 +1,7 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
 import { lessonSet } from '@repentitor/core/session/sets';
+import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { Fragment, type JSX, useId, useState } from 'react';
 import { Link } from 'wouter';
@@ -22,6 +23,8 @@ import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import { TrainingEmpty } from './TrainingEmpty.tsx';
 import * as styles from './training.css.ts';
+
+type Started = { cards: SessionCard[]; mode: Exclude<SessionMode, 'redo'> };
 
 const LENGTHS = [5, 10, 15] as const;
 
@@ -50,7 +53,7 @@ function Stats({ data }: { data: LearnerData }): JSX.Element {
   );
 }
 
-function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (cards: SessionCard[]) => void }): JSX.Element {
+function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (started: Started) => void }): JSX.Element {
   const t = useT();
   const trainer = useTraining();
   const id = useId();
@@ -73,7 +76,12 @@ function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (cards: 
           </label>
         ))}
       </div>
-      <button type="button" className={primary} disabled={trainer === null || empty} onClick={() => onStart(build(minutes))}>
+      <button
+        type="button"
+        className={primary}
+        disabled={trainer === null || empty}
+        onClick={() => onStart({ cards: build(minutes), mode: 'quick' })}
+      >
         {t('training.quick.start')}
       </button>
       <Stats data={data} />
@@ -81,7 +89,7 @@ function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (cards: 
   );
 }
 
-function LatestLesson({ lesson, onStart }: { lesson: LessonDoc; onStart: (cards: SessionCard[]) => void }): JSX.Element {
+function LatestLesson({ lesson, onStart }: { lesson: LessonDoc; onStart: (started: Started) => void }): JSX.Element {
   const t = useT();
   const trainer = useTraining();
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
@@ -128,7 +136,7 @@ function LatestLesson({ lesson, onStart }: { lesson: LessonDoc; onStart: (cards:
           type="button"
           className={`${secondary} ${styles.practise}`}
           disabled={trainer === null || cards.length === 0}
-          onClick={() => onStart(cards)}
+          onClick={() => onStart({ cards, mode: 'lesson' })}
         >
           {t('training.latest.practise')} <span className={hidden}>{lesson.title}</span>
         </button>
@@ -140,10 +148,10 @@ function LatestLesson({ lesson, onStart }: { lesson: LessonDoc; onStart: (cards:
 export function Training(): JSX.Element {
   const t = useT();
   const learner = useLearnerData();
-  const [cards, setCards] = useState<SessionCard[] | null>(null);
+  const [started, setStarted] = useState<Started | null>(null);
   const data = learner.status === 'loading' ? undefined : learner.data;
   const latest = sortedLessons(data?.lessons ?? {})[0];
-  if (cards !== null) return <TrainingSession cards={cards} onExit={() => setCards(null)} />;
+  if (started !== null) return <TrainingSession cards={started.cards} mode={started.mode} onExit={() => setStarted(null)} />;
   return (
     <ViewFrame title={t('view.training.title')}>
       <HomeScreenCard />
@@ -153,8 +161,8 @@ export function Training(): JSX.Element {
         <TrainingEmpty />
       ) : (
         <>
-          <QuickTraining data={data} onStart={setCards} />
-          <LatestLesson lesson={latest} onStart={setCards} />
+          <QuickTraining data={data} onStart={setStarted} />
+          <LatestLesson lesson={latest} onStart={setStarted} />
         </>
       )}
       <SyncNote />

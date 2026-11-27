@@ -75,6 +75,18 @@ const older: LessonDoc = { ...lesson, id: 'L02', number: 2, title: 'Lesson 2', t
 
 const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, stats: {} });
 
+const sessionModes = (port: LearnerPort): string[] =>
+  vi
+    .mocked(port.write)
+    .mock.calls.flatMap(([ops]) => ops.flatMap((op) => op.fields))
+    .flatMap(({ path }) => (path[2] === 'telemetry' && path[3] === 'sessions' ? [String(path[4])] : []));
+
+async function answerShownCard(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const shown = screen.getByText(/^Native \d+$/).textContent?.replace('Native', 'word');
+  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), `${shown}{Enter}`);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+}
+
 function openTraining(learner: LearnerPort): void {
   history.replaceState(null, '', '#/training');
   render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
@@ -165,13 +177,16 @@ test('Quick training offers 5, 10 and 15 minutes with card counts and 10 selecte
 
 test('Start opens the session and hides navigation', async () => {
   const user = userEvent.setup();
-  openTraining(fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) }));
+  const learner = fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) });
+  openTraining(learner);
   expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();
   await waitFor(() => expect(startButton().disabled).toBe(false));
   await user.click(startButton());
   expect(screen.getByRole('heading', { level: 1, name: 'Translate' })).toBeDefined();
   expect(screen.getByText('1 of 30')).toBeDefined();
   expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+  await answerShownCard(user);
+  expect(sessionModes(learner)).toEqual(['quick']);
 });
 
 test('Quick training never offers translate cards', async () => {
@@ -218,13 +233,25 @@ test('opens the lesson from the latest lesson card', async () => {
 
 test('starts the whole latest lesson from its Practise button', async () => {
   const user = userEvent.setup();
-  openTraining(fakeLearner({ status: 'fresh', data: data({ L02: older, L03: lesson }) }));
+  const learner = fakeLearner({ status: 'fresh', data: data({ L02: older, L03: lesson }) });
+  openTraining(learner);
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 3' });
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(button.closest('a')).toBeNull();
   await user.click(button);
   expect(screen.getByText('1 of 17')).toBeDefined();
   expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+});
+
+test('a latest lesson session counts as a lesson session', async () => {
+  const user = userEvent.setup();
+  const learner = fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) });
+  openTraining(learner);
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 4' });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  await user.click(button);
+  await answerShownCard(user);
+  expect(sessionModes(learner)).toEqual(['lesson']);
 });
 
 test('shows the stats line with due and new apart', () => {

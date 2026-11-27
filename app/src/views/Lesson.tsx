@@ -63,6 +63,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     return (
       <TrainingSession
         cards={started}
+        mode="lesson"
         onExit={() => {
           setSeed(Math.floor(Math.random() * 2 ** 32));
           setStarted(null);

@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
-import type { LearnerData } from '../learner/port.ts';
+import type { LearnerData, LearnerPort } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -74,15 +74,29 @@ const dataOf = (count: number, states: Record<string, EntryState>): LearnerData 
   stats: {},
 });
 
-function openReview(data: LearnerData): void {
+function openReview(data: LearnerData): LearnerPort {
   history.replaceState(null, '', '#/review');
-  render(<App learner={fakeLearner({ status: 'fresh', data })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  const learner = fakeLearner({ status: 'fresh', data });
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  return learner;
+}
+
+const sessionModes = (port: LearnerPort): string[] =>
+  vi
+    .mocked(port.write)
+    .mock.calls.flatMap(([ops]) => ops.flatMap((op) => op.fields))
+    .flatMap(({ path }) => (path[2] === 'telemetry' && path[3] === 'sessions' ? [String(path[4])] : []));
+
+async function answerShownCard(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const shown = screen.getByText(/^Native \d+$/).textContent?.replace('Native', 'word');
+  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), `${shown}{Enter}`);
+  await user.click(screen.getByRole('button', { name: 'End' }));
 }
 
 const startButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
 
 test('shows the due and new counts and starts a session of due first', async () => {
-  openReview(dataOf(4, { v1: reviewState(1, NOW - 1000), v2: reviewState(1, NOW - 2000), v3: reviewState(1, NOW + DAY) }));
+  const learner = openReview(dataOf(4, { v1: reviewState(1, NOW - 1000), v2: reviewState(1, NOW - 2000), v3: reviewState(1, NOW + DAY) }));
   expect(screen.getByRole('heading', { level: 1, name: 'Review' })).toBeDefined();
   expect(screen.getByRole('heading', { level: 2, name: '2 cards due' })).toBeDefined();
   expect(screen.getByText('1 new card. A session takes at most 25.')).toBeDefined();
@@ -93,6 +107,8 @@ test('shows the due and new counts and starts a session of due first', async () 
   expect(screen.queryAllByText(/^Native [12]$/)).toHaveLength(1);
   expect(screen.queryByText('Native 3')).toBeNull();
   expect(screen.queryByText('Native 4')).toBeNull();
+  await answerShownCard(user);
+  expect(sessionModes(learner)).toEqual(['review']);
 });
 
 test('keeps Start for new cards when nothing is due', async () => {
@@ -125,11 +141,13 @@ test('says today when the next cards are due later today', () => {
 });
 
 test('starts Random 20', async () => {
-  openReview(dataOf(25, {}));
+  const learner = openReview(dataOf(25, {}));
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Random 20' }).disabled).toBe(false));
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await user.click(screen.getByRole('button', { name: 'Random 20' }));
   expect(screen.getByText('1 of 20')).toBeDefined();
+  await answerShownCard(user);
+  expect(sessionModes(learner)).toEqual(['random']);
 });
 
 test('shows the histogram values and the mastered caption', () => {

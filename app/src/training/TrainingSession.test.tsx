@@ -131,6 +131,19 @@ const summaryPath = statsSummaryPath('learner-1');
 
 const summaries = (port: LearnerPort): number => vi.mocked(port.write).mock.calls.filter(([ops]) => ops.some((op) => op.path === summaryPath)).length;
 
+const telemetryFields = (port: LearnerPort): { path: readonly string[]; by: number }[] =>
+  vi
+    .mocked(port.write)
+    .mock.calls.flatMap(([ops]) => ops.flatMap((op) => op.fields))
+    .flatMap(({ path, value }) => (path[2] === 'telemetry' && value.kind === 'increment' ? [{ path: path.slice(3), by: value.by }] : []));
+
+const telemetryTotal = (port: LearnerPort, name: string): number =>
+  telemetryFields(port)
+    .filter(({ path }) => path.join('.') === name)
+    .reduce((sum, { by }) => sum + by, 0);
+
+const sessionFields = (port: LearnerPort): number => telemetryFields(port).filter(({ path }) => path[0] === 'sessions').length;
+
 const field = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('textbox', { name: 'Your answer' });
 
 const nav = (): HTMLElement | null => screen.queryByRole('navigation', { name: 'Main' });
@@ -661,4 +674,71 @@ test('the session stays active on the summary', async () => {
   expect(sessionEnded).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(sessionEnded).toHaveBeenCalledTimes(1);
+});
+
+test('one answer then End counts one quick session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'sessions.quick')).toBe(1);
+});
+
+test('skips to the last card count no session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(sessionFields(port)).toBe(0);
+});
+
+test('End before any answer counts no session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(sessionFields(port)).toBe(0);
+});
+
+test('answering every card and Done count the session once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get up{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(telemetryTotal(port, 'sessions.quick')).toBe(1);
+  expect(sessionFields(port)).toBe(1);
+});
+
+test('a route change after one answer counts no session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  await user.type(field(), 'get up{Enter}');
+  act(() => {
+    location.hash = '#/library';
+  });
+  await waitFor(() => expect(nav()).not.toBeNull());
+  expect(sessionFields(port)).toBe(0);
+});
+
+test('a redo round counts one redo session', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port);
+  await gapSummary(user);
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  await user.type(field(), 'works{Enter}');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'sessions.quick')).toBe(1);
+  expect(telemetryTotal(port, 'sessions.redo')).toBe(1);
+});
+
+test('each Hint tap counts one first-letters hint', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'hints.l1')).toBe(2);
 });
