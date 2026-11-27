@@ -1,6 +1,6 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 import { bandOn } from '../frame/frame.css.ts';
-import { primary, secondary } from '../theme/button.css.ts';
+import { destructive, primary, secondary } from '../theme/button.css.ts';
 import { controlBorder, focusOffset, focusRing, hoverTint, pressShift, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
@@ -283,6 +283,8 @@ export const dialogTitle = style({
 });
 
 export const dialogPrimary = style([action, { width: '100%' }]);
+
+export const dialogDestructive = style([destructive, { width: '100%' }]);
 
 export const dialogNote = style({
   margin: 0,

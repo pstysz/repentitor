@@ -203,7 +203,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - Before stage 7 the ladder ends at the last letter step. Choice cards and answered cards offer no hint.
 - The outcome after a hint follows [Rating](../adr/0014-repetition-algorithm.md#rating).
 - Skip opens the skip dialog of `DESIGN.md`. "Skip in this session" calls `skipAnswer` and takes the card out of the session. The app writes no entry state.
-- "Remove this task" shows from stage 6, per #261. Until then the dialog holds "Skip in this session" and Cancel.
+- "Remove this task" takes the card out of the session and sets a removal mark, per [ADR 0017](../adr/0017-removal-marks.md#decision). It writes no skip record.
 - A skipped card gets no station mark. Redo wrong does not bring it back. The session summary shows no skip count.
 - The review view shows the interval histogram of [Stats](core-logic.md#stats) instead of the box distribution.
 

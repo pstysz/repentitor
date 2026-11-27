@@ -148,6 +148,8 @@
   "session.skipDialog.title": "Pominąć tę kartę?",
   "session.skipDialog.session": "Pomiń w tej sesji",
   "session.skipDialog.sessionNote": "Wypada z tej sesji. Jej harmonogram się nie zmienia.",
+  "session.skipDialog.remove": "Usuń to zadanie",
+  "session.skipDialog.removeNote": "Już nie wróci. Możesz je przywrócić w Profilu.",
   "session.skipDialog.cancel": "Anuluj",
   "session.summary.title": "Sesja zakończona",
   "session.summary.head": "{count, plural, one {# karta} few {# karty} many {# kart} other {# karty}} w {minutes} min",

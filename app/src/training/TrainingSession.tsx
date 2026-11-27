@@ -138,8 +138,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
     setShown(0);
   };
 
-  const skip = (): void => {
-    trainer?.skip(card, Date.now() - shownAt.current);
+  const leave = (): void => {
     setSkipping(false);
     const after = skipRun(run);
     setRun(after);
@@ -149,6 +148,16 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
     }
     setInput('');
     setShown(0);
+  };
+
+  const skip = (): void => {
+    trainer?.skip(card, Date.now() - shownAt.current);
+    leave();
+  };
+
+  const remove = (): void => {
+    trainer?.remove(card.key);
+    leave();
   };
 
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -209,7 +218,13 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
             </button>
           )}
         </div>
-        <SkipDialog open={skipping} line={line} onSkip={skip} onCancel={() => setSkipping(false)} />
+        <SkipDialog
+          open={skipping}
+          line={line}
+          onSkip={skip}
+          onRemove={parseKey(card.key).kind === 'own' ? undefined : remove}
+          onCancel={() => setSkipping(false)}
+        />
       </div>
     </ViewFrame>
   );

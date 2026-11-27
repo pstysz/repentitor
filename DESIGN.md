@@ -545,7 +545,7 @@ Hints show as rows under the field, a label in `ink-2` and a pattern of letter s
 
 ### Skip dialog
 
-Skip opens a dialog titled "Skip this card?". "Skip in this session" is the primary, with a note that the schedule does not change. "Remove this task" is an outlined destructive button, with a note that it can be restored in Profile. Cancel is plain and takes focus. Remove this task lands in #261, in stage 6.
+Skip opens a dialog titled "Skip this card?". "Skip in this session" is the primary, with a note that the schedule does not change. "Remove this task" is an outlined destructive button, with the note "It never comes back. You can restore it in Profile." Cancel is plain and takes focus.
 
 ### Buttons
 

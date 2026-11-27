@@ -148,6 +148,8 @@
   "session.skipDialog.title": "Skip this card?",
   "session.skipDialog.session": "Skip in this session",
   "session.skipDialog.sessionNote": "It leaves this session. Its schedule does not change.",
+  "session.skipDialog.remove": "Remove this task",
+  "session.skipDialog.removeNote": "It never comes back. You can restore it in Profile.",
   "session.skipDialog.cancel": "Cancel",
   "session.summary.title": "Session done",
   "session.summary.head": "{count, plural, one {# card} other {# cards}} in {minutes} min",
