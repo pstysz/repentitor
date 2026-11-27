@@ -31,24 +31,28 @@ export const singleCalls =
         outcomes.push({ id, outcome: failureOf(error) });
         continue;
       }
-      const start = Date.now();
-      const controller = new AbortController();
-      const reserved = await reserveThen(
-        guard,
-        { learner, budget, entries: [{ id, model: call.model, batch: false, maxCost: ceiling }] },
-        async () => {
-          const timer = setTimeout(() => controller.abort(), start + guard.callTimeoutMs - SETTLE_MARGIN_MS - Date.now());
-          try {
-            return await streamCall(messages, call, controller.signal);
-          } finally {
-            clearTimeout(timer);
-          }
-        },
-      );
-      if (!reserved.ok) return { ok: false, remaining: reserved.remaining, outcomes };
-      const section = settleOutcome(request, reserved.value, controller.signal.aborted, cost, ceiling);
-      outcomes.push(section.outcome);
-      await guard.settle({ learner, costs: [{ id, actual: section.actual }] });
+      try {
+        const start = Date.now();
+        const controller = new AbortController();
+        const reserved = await reserveThen(
+          guard,
+          { learner, budget, entries: [{ id, model: call.model, batch: false, maxCost: ceiling }] },
+          async () => {
+            const timer = setTimeout(() => controller.abort(), start + guard.callTimeoutMs - SETTLE_MARGIN_MS - Date.now());
+            try {
+              return await streamCall(messages, call, controller.signal);
+            } finally {
+              clearTimeout(timer);
+            }
+          },
+        );
+        if (!reserved.ok) return { ok: false, remaining: reserved.remaining, outcomes };
+        const section = settleOutcome(request, reserved.value, controller.signal.aborted, cost, ceiling);
+        outcomes.push(section.outcome);
+        await guard.settle({ learner, costs: [{ id, actual: section.actual }] });
+      } catch (error) {
+        return { ok: false, error, outcomes };
+      }
     }
     return { ok: true, outcomes };
   };

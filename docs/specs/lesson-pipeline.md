@@ -96,6 +96,8 @@ One run handles one source of one learner.
 - A failed call without any response settles 0.
 - A failed token count or a prompt above the priced limit gives the `api` outcome with no reservation.
 - A refused reservation stops the run. The lessons of the finished calls are written. The unsent sections stay changed.
+- A throw from the reserve, the actual cost or the settle stops the run. The lessons of the finished calls are written. The CLI prints the error and exits with code 1.
+- A throw from the settle keeps the lesson of its call.
 
 ### Batch
 
@@ -205,6 +207,7 @@ Unit tests prove the mechanisms of the stage:
 - Single calls run one after another. Each reserves one entry and settles it.
 - A single call aborts before the model call timeout. A failed call settles its full reservation once its response started, else 0.
 - A refused reservation during single calls keeps the lessons of the finished calls.
+- A throw from the reserve or the settle during single calls keeps the lessons of the finished calls.
 - A section edited during its batch is written with the hash it was built from.
 - A model outside the allowlist sends no request.
 - The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.

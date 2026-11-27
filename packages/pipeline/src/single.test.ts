@@ -5,7 +5,7 @@ import type { MessagesApi, TokenUsage } from './client.ts';
 import type { ResponseContext } from './failure.ts';
 import type { ActualCost, Budget, CostGuard, ReserveCall } from './guard.ts';
 import type { RunRequest } from './run.ts';
-import { SETTLE_MARGIN_MS, singleCalls } from './single.ts';
+import { SETTLE_MARGIN_MS, type SingleCallDeps, singleCalls } from './single.ts';
 
 const MODEL = 'claude-sonnet-test';
 const CALL_TIMEOUT_MS = 300_000;
@@ -58,7 +58,7 @@ type Event = string;
 const cost = (model: string, { input, output, cacheWrite, cacheRead }: TokenUsage): number =>
   model === MODEL ? input + output + cacheWrite + cacheRead : -1;
 
-const harness = (options: { refuseAt?: number; remaining?: number; onReserve?: () => void } = {}) => {
+const harness = (options: { refuseAt?: number; remaining?: number; onReserve?: () => void; cost?: SingleCallDeps['cost'] } = {}) => {
   const events: Event[] = [];
   const reserves: ReserveCall[] = [];
   const settles: { learner: string; costs: readonly ActualCost[] }[] = [];
@@ -94,7 +94,7 @@ const harness = (options: { refuseAt?: number; remaining?: number; onReserve?: (
   });
   const messages = { stream, countTokens } as unknown as MessagesApi;
   const maxCost = vi.fn((_model: string, promptTokens: number, maxTokens: number) => promptTokens + maxTokens);
-  const send = singleCalls({ messages, guard, maxCost, cost });
+  const send = singleCalls({ messages, guard, maxCost, cost: options.cost ?? cost });
   return { send, events, reserves, settles, countTokens, stream, finalMessages, currents, signals, maxCost, guard };
 };
 
@@ -247,16 +247,47 @@ describe('singleCalls', () => {
     expect(h.reserves).toHaveLength(2);
   });
 
-  test('an error from reserve propagates', async () => {
-    const h = harness();
-    vi.mocked(h.guard.reserve).mockRejectedValueOnce(new Error('store down'));
-    await expect(run(h.send, ['A'])).rejects.toThrow('store down');
+  test('an error from reserve stops the run and returns the finished outcomes', async () => {
+    const error = new Error('store down');
+    let reserves = 0;
+    const h = harness({
+      onReserve: () => {
+        reserves += 1;
+        if (reserves === 2) throw error;
+      },
+    });
+    const result = await run(h.send, ['A', 'B', 'C']);
+    expect(result).toMatchObject({ ok: false, error });
+    expect(result.outcomes.map(({ id, outcome }) => [id, outcome.kind])).toStrictEqual([['A', 'lesson']]);
+    expect(h.stream).toHaveBeenCalledTimes(1);
   });
 
-  test('an error from settle propagates', async () => {
+  test('an error from settle returns the outcome of its call and stops the run', async () => {
+    const error = new Error('store down');
     const h = harness();
-    vi.mocked(h.guard.settle).mockRejectedValueOnce(new Error('store down'));
-    await expect(run(h.send, ['A'])).rejects.toThrow('store down');
+    vi.mocked(h.guard.settle)
+      .mockImplementationOnce(async () => undefined)
+      .mockRejectedValueOnce(error);
+    const result = await run(h.send, ['A', 'B', 'C']);
+    expect(result).toMatchObject({ ok: false, error });
+    expect(result.outcomes.map(({ id }) => id)).toStrictEqual(['A', 'B']);
+    expect(h.stream).toHaveBeenCalledTimes(2);
+  });
+
+  test('an error from the actual cost stops the run and returns the earlier outcomes', async () => {
+    const error = new Error('above the priced limit');
+    let calls = 0;
+    const h = harness({
+      cost: (model, usage) => {
+        calls += 1;
+        if (calls === 2) throw error;
+        return cost(model, usage);
+      },
+    });
+    const result = await run(h.send, ['A', 'B', 'C']);
+    expect(result).toMatchObject({ ok: false, error });
+    expect(result.outcomes.map(({ id }) => id)).toStrictEqual(['A']);
+    expect(h.settles).toHaveLength(1);
   });
 
   test('the model call is the one of the request', async () => {

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MessagesApi } from '@repentitor/pipeline/client';
@@ -84,6 +84,25 @@ describe('pipeline cli', () => {
     expect(existsSync(join(dir, 'source.json'))).toBe(true);
   });
 
+  it('an error after a finished call writes its lesson, prints the error and exits 1', async () => {
+    const sendPath =
+      (): SendPort =>
+      async ({ requests }) => ({ ok: false, error: new Error('store down'), outcomes: lessonOutcomes(requests.slice(0, 1)).outcomes });
+    expect(await main(args(), { log, now, sendPath })).toBe(1);
+    expect(lines.join('\n')).toContain('store down');
+    const sent = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { sent: string[] };
+    expect(sent.sent).toHaveLength(1);
+    expect(existsSync(join(dir, 'lessons', `${sent.sent[0]}.json`))).toBe(true);
+    expect(existsSync(join(dir, 'source.json'))).toBe(true);
+  });
+
+  it('an error before any finished call writes nothing and exits 1', async () => {
+    const sendPath = (): SendPort => async () => ({ ok: false, error: new Error('store down'), outcomes: [] });
+    expect(await main(args(), { log, now, sendPath })).toBe(1);
+    expect(lines.join('\n')).toContain('store down');
+    expect(existsSync(join(dir, 'source.json'))).toBe(false);
+  });
+
   it('an unchanged source sends nothing', async () => {
     const stub = vi.fn<SendPort>(async ({ requests }) => lessonOutcomes(requests));
     const sendPath = () => stub;
@@ -123,11 +142,21 @@ describe('pipeline cli', () => {
         usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, input_tokens: 1000, output_tokens: 500 },
       }) as unknown as Recording['message'];
 
-    const stubMessages = (failing: number[] = []) => {
+    const breakLedger = () => {
+      const ledger = join(dir, 'ledger.json');
+      rmSync(ledger, { force: true });
+      mkdirSync(ledger);
+    };
+
+    const stubMessages = (failing: number[] = [], hook: (point: 'count' | 'final', index: number) => void = () => undefined) => {
       let calls = 0;
+      let counts = 0;
       return () =>
         ({
-          countTokens: async () => ({ input_tokens: 1000 }),
+          countTokens: async () => {
+            hook('count', counts++);
+            return { input_tokens: 1000 };
+          },
           stream: () => {
             const index = calls++;
             const listeners: ((finished: Recording['message']) => void)[] = [];
@@ -137,6 +166,7 @@ describe('pipeline cli', () => {
               },
               currentMessage: undefined,
               finalMessage: async () => {
+                hook('final', index);
                 if (failing.includes(index)) throw new Error('x');
                 const finished = message();
                 for (const listener of listeners) listener(finished);
@@ -186,6 +216,25 @@ describe('pipeline cli', () => {
       expect(await main(recordArgs(ceiling), { log, now, messages: stubMessages(), golden })).toBe(2);
       expect(lines.join('\n')).toMatch(/remaining budget: \d+\.\d{4} USD/);
       expect(files('.json').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('record stops on a reserve error, keeps finished recordings and exits 1', async () => {
+      const hook = (point: string, index: number) => {
+        if (point === 'count' && index === 2) breakLedger();
+      };
+      expect(await main(recordArgs(), { log, now, messages: stubMessages([], hook), golden })).toBe(1);
+      expect(files('.json')).toHaveLength(2);
+      expect(lines.join('\n')).toContain('EISDIR');
+    });
+
+    it('record keeps the recording of a call whose settle fails and exits 1', async () => {
+      const hook = (point: string, index: number) => {
+        if (point === 'final' && index === 2) breakLedger();
+      };
+      expect(await main(recordArgs(), { log, now, messages: stubMessages([], hook), golden })).toBe(1);
+      expect(files('.json')).toHaveLength(3);
+      expect(files('.expected.json')).toHaveLength(3);
+      expect(lines.join('\n')).toContain('EISDIR');
     });
 
     it('record into the same dir twice keeps both sets of ledger entries', async () => {
