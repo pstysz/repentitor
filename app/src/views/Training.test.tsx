@@ -1,3 +1,5 @@
+import type { EntryState } from '@repentitor/core/srs/state';
+import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,6 +11,7 @@ import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -187,4 +190,59 @@ test('Quick training is absent from the empty state', () => {
   openTraining(fakeLearner({ status: 'fresh', data: data({}) }));
   expect(screen.queryByRole('heading', { level: 2, name: 'Quick training' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+});
+
+const reviewState = (interval: number, dueAt: number): EntryState => ({
+  state: 2,
+  scheduleStatus: 'review',
+  stability: interval,
+  stabilityFast: interval,
+  difficulty: 5,
+  scheduledDays: interval,
+  learningStep: 0,
+  reps: 4,
+  lapses: 0,
+  lastReviewAt: dueAt - interval * DAY,
+  dueAt,
+  v: 1,
+  recent: [],
+  hard: null,
+});
+
+test('opens the lesson from the latest lesson card', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L02: older, L03: lesson }) }));
+  await user.click(screen.getByRole('link', { name: /Lesson 3/ }));
+  expect(location.hash).toBe('#/lesson/L03');
+});
+
+test('starts the whole latest lesson from its Practise button', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L02: older, L03: lesson }) }));
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 3' });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(button.closest('a')).toBeNull();
+  await user.click(button);
+  expect(screen.getByText('1 of 17')).toBeDefined();
+  expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+});
+
+test('shows the stats line with due and new apart', () => {
+  const now = Date.parse('2026-11-16T10:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
+  const states = { c1: reviewState(1, now - DAY), v1: reviewState(10, now + 5 * DAY) };
+  openTraining(
+    fakeLearner({
+      status: 'fresh',
+      data: {
+        lessons: { L03: lesson },
+        progress: { L03: { schemaVersion: 1, updatedAt: null, items: states, exercises: {} } },
+        words: {},
+        stats: {},
+      },
+    }),
+  );
+  const line = screen.getByText('1 due').parentElement as HTMLElement;
+  expect(line.textContent).toBe('1 due·15 new·1 of 17 mastered·6 exercises·0 own words·0 tricky');
 });

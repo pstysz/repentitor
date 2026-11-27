@@ -12,18 +12,39 @@ export const subhead = style({
   letterSpacing: vars.type.title.letterSpacing,
 });
 
-export const card = style({
+export const latest = style({
   display: 'grid',
   gap: vars.space['space-4'],
   padding: vars.space['space-4'],
   border: `${hairline} solid ${vars.color.rule}`,
   borderRadius: vars.radius.md,
   background: vars.color.surface,
+  selectors: { '&:has(> a:hover)': { background: vars.color['surface-2'] } },
+});
+
+export const card = style({
+  display: 'grid',
+  gap: vars.space['space-4'],
   color: vars.color.ink,
   textDecoration: 'none',
-  ':hover': { background: vars.color['surface-2'] },
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
 });
+
+export const practise = style({ justifySelf: 'start' });
+
+export const stats = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: vars.space['space-2'],
+  margin: 0,
+  color: vars.color['ink-3'],
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
+export const stat = style({ whiteSpace: 'nowrap' });
 
 export const head = style({
   display: 'grid',
