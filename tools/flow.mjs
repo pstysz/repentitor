@@ -1,0 +1,188 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isMainModule } from './main-module.mjs';
+
+export const SLOT_CAP = 5;
+
+/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean }} Slot */
+
+/**
+ * @param {string} gitCommonDir
+ * @returns {string}
+ */
+export function slotsDir(gitCommonDir) {
+  return join(gitCommonDir, 'flow', 'slots');
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {string}
+ */
+function slotPath(dir, issue) {
+  return join(dir, `${issue}.json`);
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {string}
+ */
+function tempPath(dir, issue) {
+  return join(dir, `.${issue}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
+}
+
+/**
+ * @param {unknown} error
+ * @param {string} code
+ * @returns {boolean}
+ */
+function hasCode(error, code) {
+  return error instanceof Error && 'code' in error && error.code === code;
+}
+
+/**
+ * @param {string} dir
+ * @returns {Slot[]}
+ */
+export function listSlots(dir) {
+  /** @type {string[]} */
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  }
+  /** @type {Slot[]} */
+  const slots = [];
+  for (const name of names.filter((candidate) => /^\d+\.json$/.test(candidate))) {
+    try {
+      slots.push(JSON.parse(readFileSync(join(dir, name), 'utf8')));
+    } catch (error) {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    }
+  }
+  return slots.sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {boolean}
+ */
+export function release(dir, issue) {
+  try {
+    unlinkSync(slotPath(dir, issue));
+    return true;
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return false;
+    throw error;
+  }
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ */
+export function markReady(dir, issue) {
+  const slot = /** @type {Slot} */ (JSON.parse(readFileSync(slotPath(dir, issue), 'utf8')));
+  const tmp = tempPath(dir, issue);
+  writeFileSync(tmp, JSON.stringify({ ...slot, ready: true }));
+  renameSync(tmp, slotPath(dir, issue));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} branch
+ * @param {(issue: number) => boolean} isClosed
+ * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
+ */
+export function claim(dir, issue, branch, isClosed) {
+  mkdirSync(dir, { recursive: true });
+  const tmp = tempPath(dir, issue);
+  /** @type {Slot} */
+  const slot = { issue, branch, claimedAt: new Date().toISOString(), ready: false };
+  writeFileSync(tmp, JSON.stringify(slot));
+  try {
+    linkSync(tmp, slotPath(dir, issue));
+  } catch (error) {
+    if (!hasCode(error, 'EEXIST')) throw error;
+    const held = /** @type {Slot} */ (JSON.parse(readFileSync(slotPath(dir, issue), 'utf8')));
+    if (held.branch === branch && !held.ready) return { status: 'rerun' };
+    return { status: 'refused', reason: `issue ${issue} is held by ${held.branch}, ${held.ready ? 'ready' : 'starting'}` };
+  } finally {
+    unlinkSync(tmp);
+  }
+  for (const other of listSlots(dir)) {
+    if (other.issue !== issue && isClosed(other.issue)) release(dir, other.issue);
+  }
+  if (listSlots(dir).length > SLOT_CAP) {
+    release(dir, issue);
+    return { status: 'refused', reason: `${listSlots(dir).length} of ${SLOT_CAP} slots are held` };
+  }
+  return { status: 'claimed' };
+}
+
+/**
+ * @param {Slot[]} slots
+ * @returns {string}
+ */
+export function formatStatus(slots) {
+  return [
+    `${slots.length} of ${SLOT_CAP} slots`,
+    ...slots.map((slot) => `#${slot.issue} ${slot.branch} claimed ${slot.claimedAt} ${slot.ready ? 'ready' : 'starting'}`),
+  ].join('\n');
+}
+
+/**
+ * @param {number} issue
+ * @returns {boolean}
+ */
+function issueIsClosed(issue) {
+  const state = execFileSync('gh', ['issue', 'view', String(issue), '--json', 'state', '--jq', '.state'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim();
+  return state !== 'OPEN';
+}
+
+/**
+ * @param {string[]} argv
+ */
+function main(argv) {
+  const [command, issueArg, branch] = argv;
+  const usage = 'usage: node tools/flow.mjs claim <issue> <branch> | release <issue> | status';
+  const gitCommonDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim();
+  const dir = slotsDir(gitCommonDir);
+  if (command === 'status') {
+    console.log(formatStatus(listSlots(dir)));
+    return;
+  }
+  const issue = Number(issueArg);
+  if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
+  if (command === 'claim' && branch) {
+    const result = claim(dir, issue, branch, issueIsClosed);
+    if (result.status === 'refused') throw new Error(result.reason);
+    console.log(result.status);
+  } else if (command === 'release') {
+    console.log(release(dir, issue) ? 'released' : 'not held');
+  } else {
+    throw new Error(usage);
+  }
+}
+
+if (isMainModule(import.meta.url)) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
