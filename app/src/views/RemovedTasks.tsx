@@ -1,6 +1,6 @@
 import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import type { JSX } from 'react';
+import { type JSX, useRef } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
@@ -50,6 +50,7 @@ export function RemovedTasks(): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
+  const leadRef = useRef<HTMLParagraphElement>(null);
   const learner = useLearnerData();
   const trainer = useTraining();
   const entries = learner.status === 'loading' ? null : entriesOf(learner.data.lessons, removalsOf(learner.data));
@@ -59,7 +60,9 @@ export function RemovedTasks(): JSX.Element {
         <Loading />
       ) : (
         <>
-          <p className={styles.lead}>{t('removed.lead')}</p>
+          <p ref={leadRef} tabIndex={-1} className={styles.lead}>
+            {t('removed.lead')}
+          </p>
           {entries.length === 0 ? (
             <p role="status" className={library.empty}>
               {t('removed.empty')}
@@ -83,7 +86,10 @@ export function RemovedTasks(): JSX.Element {
                     type="button"
                     className={`${textButton} ${styles.action}`}
                     disabled={trainer === null}
-                    onClick={() => trainer?.restore(entry.key)}
+                    onClick={() => {
+                      trainer?.restore(entry.key);
+                      leadRef.current?.focus();
+                    }}
                   >
                     {t('lesson.restore')} <span className={hidden}>{entry.title}</span>
                   </button>

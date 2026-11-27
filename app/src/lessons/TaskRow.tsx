@@ -37,18 +37,18 @@ export function TaskRow({
       {expanded && (
         <div className={styles.detail}>
           {children}
-          {removal.at === null ? (
-            <button type="button" className={styles.removeButton} disabled={!removal.ready} onClick={removal.onRemove}>
-              {t('lesson.remove')}
-            </button>
-          ) : (
-            <>
-              <p className={styles.note}>{t('lesson.removedSince', { date: formatRemovalDate(removal.at, timeZone, language) })}</p>
-              <button type="button" className={styles.restoreButton} disabled={!removal.ready} onClick={removal.onRestore}>
-                {t('lesson.restore')}
-              </button>
-            </>
+          {removal.at !== null && (
+            <p className={styles.note}>{t('lesson.removedSince', { date: formatRemovalDate(removal.at, timeZone, language) })}</p>
           )}
+          <button
+            type="button"
+            className={removal.at === null ? styles.removeButton : styles.restoreButton}
+            disabled={!removal.ready}
+            onClick={removal.at === null ? removal.onRemove : removal.onRestore}
+            onKeyDown={(event) => event.repeat && event.preventDefault()}
+          >
+            {t(removal.at === null ? 'lesson.remove' : 'lesson.restore')}
+          </button>
         </div>
       )}
     </li>

@@ -221,7 +221,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - Legacy weights an entry by `(6 - box) * 0.3`. The port uses the histogram bucket of the entry instead of `box`.
 - A mapped entry keeps its legacy bucket, so the mix matches legacy on the fixture.
 - The port gives +3 to every hard entry. Legacy skipped `translate` exercises.
-- A removed entry enters no card set and no mix. Removing an exercise keeps its linked item, and removing an item keeps the exercises that link to it.
+- A removed entry enters no card set and no mix. Removing an exercise keeps its linked item, and removing an item keeps the exercises that link to it. An answer to an exercise still updates the review state of a removed linked item.
 
 ## Branch review
 

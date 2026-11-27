@@ -78,7 +78,12 @@ export const textButton = style({
   fontSize: vars.type.label.fontSize,
   fontWeight: vars.type.label.fontWeight,
   lineHeight: vars.type.label.lineHeight,
+  borderRadius: vars.radius.sm,
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+  selectors: {
+    '&:hover:not(:disabled)': { background: vars.color['surface-2'] },
+    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+  },
   ':disabled': { opacity: disabledOpacity, cursor: 'default' },
 });
 

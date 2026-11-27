@@ -103,6 +103,7 @@ test('Restore names the task for a screen reader, deletes the mark and drops the
   await user.click(restore);
   expect(screen.queryByRole('button', { name: 'Restore wake up' })).toBeNull();
   expect(rows()).toHaveLength(2);
+  expect(document.activeElement).toBe(screen.getByText(/^A removed task stays out/));
   const ops = vi
     .mocked(learner.write)
     .mock.calls.flatMap(([written]) => written)

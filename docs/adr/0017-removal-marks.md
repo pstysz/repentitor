@@ -51,7 +51,7 @@ The [Data stage spec](../specs/data.md#fields-per-document) holds the fields.
 - Restore removes the mark with `deleteField()` and keeps the document.
 - Removal writes no review log record and no day counter.
 - A removed entry leaves every card set and every learner count.
-- Its review state stays untouched.
+- Removal and restore leave its review state untouched.
 
 ### Bounds
 - Last write wins per mark across devices.

@@ -7,10 +7,11 @@ export const dataSection = style({ marginBlock: vars.space['space-7'] });
 export const dataHeading = style({
   margin: 0,
   color: vars.color['ink-2'],
-  fontFamily: vars.type.label.fontFamily,
-  fontSize: vars.type.label.fontSize,
-  fontWeight: vars.type.label.fontWeight,
-  lineHeight: vars.type.label.lineHeight,
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
 });
 
 export const dataRow = style([libraryRow, { gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }]);

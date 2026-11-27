@@ -395,6 +395,7 @@ test('Remove this task dims the row, shows the Removed chip and writes the mark'
   expect(within(rowButton(/She WORKS in an office/)).getByText('Removed')).toBeDefined();
   expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Remove this task' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restore' }));
   const [op] = removedOps(learner);
   const field = op?.fields.find(({ path }) => path[0] === 'items' && path[1] === 'c01');
   expect(field?.value.kind).toBe('value');
