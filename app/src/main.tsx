@@ -4,7 +4,7 @@ import '@fontsource/archivo/800.css';
 import './theme/global.css.ts';
 import { CLIENT_ERROR_CALLABLE, type ClientErrorPayload, FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { clearIndexedDbPersistence, getFirestore } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { type JSX, type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,6 +19,7 @@ import { createReporter, type Report, routeOf } from './errors/report.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
+import { removeAppKeys } from './offline/sign-out.ts';
 import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
@@ -69,9 +70,16 @@ function startApp(): JSX.Element {
       });
       perf.start().catch(report);
     }
+    const cleanup = async (): Promise<void> => {
+      try {
+        removeAppKeys(localStorage);
+      } catch {}
+      perf?.set(false).catch(() => undefined);
+      await clearIndexedDbPersistence(getFirestore(app));
+    };
     return withErrorReporting(
       report,
-      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} />,
+      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} cleanup={cleanup} />,
     );
   } catch (error) {
     console.error(error);

@@ -40,18 +40,29 @@ const reloadTab = (): void => location.reload();
 export function AuthGate({
   auth,
   onSignedOut = reloadTab,
+  cleanup,
   children,
 }: {
   auth: AuthPort;
   onSignedOut?: () => void;
+  cleanup?: (() => Promise<void>) | undefined;
   children?: ReactNode;
 }): JSX.Element {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
+  const clean = useRef(cleanup);
+  clean.current = cleanup;
+  const known = useRef(false);
   useEffect(() => {
     let previous: AuthUser | null | undefined;
     return auth.onChange((next) => {
+      if (!known.current && next === null) {
+        try {
+          clean.current?.().catch(() => undefined);
+        } catch {}
+      }
+      known.current = true;
       if (previous && next === null) signedOut.current();
       previous = next;
       setUser(next);
