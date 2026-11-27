@@ -21,7 +21,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { firestoreLearnerPort } from './firestore-learner.ts';
+import { firestoreLearnerPort, type Net } from './firestore-learner.ts';
 import { type MarkStore, memoryMarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
 import { answerOps, flushOps, type Known, summaryOp } from './writes.ts';
@@ -69,19 +69,38 @@ const lesson = (id: 'L01' | 'L02', title: string, updatedAt: unknown, extra: Doc
 
 const month = (activeDays: string[]) => ({ schemaVersion: 1, activeDays });
 
+const manualNet = (onLine: boolean) => {
+  const target = new EventTarget();
+  const timers: { ms: number; run: () => void; cancelled: boolean }[] = [];
+  const net: Net & { timers: typeof timers; state: { onLine: boolean } } = {
+    target,
+    state: { onLine },
+    onLine: () => net.state.onLine,
+    timers,
+    later: (ms, run) => {
+      const timer = { ms, run, cancelled: false };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    },
+  };
+  return net;
+};
+
 const start = (db: Firestore, marks: MarkStore, at: string, zone = BERLIN) =>
   new Promise<LearnerState[]>((resolve) => {
     const states: LearnerState[] = [];
-    firestoreLearnerPort(db, marks, () => Date.parse(at), new EventTarget()).watch(UID, zone, (state) => {
+    firestoreLearnerPort(db, marks, () => Date.parse(at), manualNet(false)).watch(UID, zone, (state) => {
       states.push(state);
       if (state.status === 'fresh' || state.status === 'offline') resolve(states);
     });
   });
 
-const watching = (db: Firestore, marks: MarkStore, at: string, online: EventTarget) => {
+const watching = (db: Firestore, marks: MarkStore, at: string, net: Net) => {
   const states: LearnerState[] = [];
   const waiting: { status: LearnerState['status']; resolve: () => void }[] = [];
-  const stop = firestoreLearnerPort(db, marks, () => Date.parse(at), online).watch(UID, BERLIN, (state) => {
+  const stop = firestoreLearnerPort(db, marks, () => Date.parse(at), net).watch(UID, BERLIN, (state) => {
     states.push(state);
     for (const each of waiting.filter(({ status }) => status === state.status)) each.resolve();
   });
@@ -250,7 +269,7 @@ describe('firestoreLearnerPort', () => {
     const db = client();
     const marks = memoryMarkStore();
     const states: LearnerState[] = [];
-    const stop = firestoreLearnerPort(db, marks, () => Date.parse(NOVEMBER), new EventTarget()).watch(UID, BERLIN, (state) => states.push(state));
+    const stop = firestoreLearnerPort(db, marks, () => Date.parse(NOVEMBER), manualNet(false)).watch(UID, BERLIN, (state) => states.push(state));
     stop();
 
     await start(db, marks, NOVEMBER);
@@ -259,22 +278,25 @@ describe('firestoreLearnerPort', () => {
   });
 
   describe('after an offline start', () => {
-    const offlineStart = async () => {
+    const offlineStart = async (onLine = false) => {
       await seedLessons();
       const db = client();
       const marks = memoryMarkStore();
       await start(db, marks, NOVEMBER);
       await disableNetwork(db);
-      const online = new EventTarget();
-      const watch = watching(db, marks, NOVEMBER, online);
+      const net = manualNet(onLine);
+      const online = net.target;
+      const watch = watching(db, marks, NOVEMBER, net);
       await watch.next('offline');
-      return { db, marks, online, ...watch };
+      return { db, marks, net, online, ...watch };
     };
+
+    const retried = (net: ReturnType<typeof manualNet>, count: number) => vi.waitFor(() => expect(net.timers).toHaveLength(count));
 
     const statuses = (states: LearnerState[]) => states.map((state) => state.status);
 
     it('offline start reads again on the next online event', async () => {
-      const { db, online, states, next } = await offlineStart();
+      const { db, net, online, states, next } = await offlineStart();
       await enableNetwork(db);
       await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
       const fresh = next('fresh');
@@ -284,6 +306,66 @@ describe('firestoreLearnerPort', () => {
 
       expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'fresh']);
       expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two' });
+      expect(net.timers).toHaveLength(0);
+    });
+
+    it('offline start while online retries after 5 s', async () => {
+      const { db, net, online, states, next } = await offlineStart(true);
+      const add = vi.spyOn(online, 'addEventListener');
+      await retried(net, 1);
+      await enableNetwork(db);
+      await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
+      const fresh = next('fresh');
+
+      net.timers[0]?.run();
+      await fresh;
+
+      expect(net.timers.map(({ ms }) => ms)).toEqual([5000]);
+      expect(add).not.toHaveBeenCalled();
+      expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'fresh']);
+      expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two' });
+    });
+
+    const afterThreeRetries = async () => {
+      const begun = await offlineStart(true);
+      const add = vi.spyOn(begun.online, 'addEventListener');
+      for (const index of [0, 1, 2]) {
+        await retried(begun.net, index + 1);
+        const offline = begun.next('offline');
+        begun.net.timers[index]?.run();
+        await offline;
+      }
+      await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+      return { ...begun, add };
+    };
+
+    it('three failed retries wait for the online event', async () => {
+      const { net, add } = await afterThreeRetries();
+
+      expect(net.timers.map(({ ms }) => ms)).toEqual([5000, 30000, 120000]);
+      expect(add).toHaveBeenCalledWith('online', expect.any(Function), { once: true });
+    });
+
+    it('online event restarts the retries', async () => {
+      const { net, online, next } = await afterThreeRetries();
+      const offline = next('offline');
+
+      online.dispatchEvent(new Event('online'));
+      await offline;
+
+      await retried(net, 4);
+      expect(net.timers.at(-1)?.ms).toBe(5000);
+    });
+
+    it('stop cancels a pending retry', async () => {
+      const { net, online, stop } = await offlineStart(true);
+      const add = vi.spyOn(online, 'addEventListener');
+      await retried(net, 1);
+
+      stop();
+
+      expect(net.timers[0]?.cancelled).toBe(true);
+      expect(add).not.toHaveBeenCalled();
     });
 
     it('failed re-read waits for the next online event', async () => {
@@ -320,9 +402,9 @@ describe('firestoreLearnerPort', () => {
       const marks = memoryMarkStore();
       await start(db, marks, NOVEMBER);
       await disableNetwork(db);
-      const online = new EventTarget();
-      const add = vi.spyOn(online, 'addEventListener');
-      const { stop } = watching(db, marks, NOVEMBER, online);
+      const net = manualNet(false);
+      const add = vi.spyOn(net.target, 'addEventListener');
+      const { stop } = watching(db, marks, NOVEMBER, net);
 
       stop();
       await start(db, marks, NOVEMBER);
@@ -373,7 +455,7 @@ describe('write', () => {
 
   const record = (k: string, g: 1 | 2 | 3 = 3): ReviewLogRecord => ({ k, t: 500, g, o: 'correct', ms: 900, fix: null });
 
-  const port = (db: Firestore) => firestoreLearnerPort(db, memoryMarkStore(), () => Date.parse(NOVEMBER), new EventTarget());
+  const port = (db: Firestore) => firestoreLearnerPort(db, memoryMarkStore(), () => Date.parse(NOVEMBER), manualNet(false));
 
   const answer = (known: Known, key: string, reps: number, records: Record<string, ReviewLogRecord> = {}) =>
     answerOps({ uid: UID, day: DAY, states: { [key]: state(reps) }, records, known });

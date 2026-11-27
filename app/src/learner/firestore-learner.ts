@@ -75,7 +75,20 @@ const nested = (fields: WriteOp['fields']): Record<string, unknown> => {
   return root;
 };
 
-export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number, online: EventTarget = window): LearnerPort {
+export type Net = { target: EventTarget; onLine: () => boolean; later: (ms: number, run: () => void) => () => void };
+
+const RETRY_DELAYS = [5_000, 30_000, 120_000];
+
+const browserNet = (): Net => ({
+  target: window,
+  onLine: () => navigator.onLine,
+  later: (ms, run) => {
+    const id = setTimeout(run, ms);
+    return () => clearTimeout(id);
+  },
+});
+
+export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number, net: Net = browserNet()): LearnerPort {
   async function refresh(path: string, cached: Raw, mark: Mark | undefined) {
     const full = mark === undefined || cached.size < mark.count;
     const ref = collection(db, path);
@@ -140,14 +153,24 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     watch(uid, timeZone, listener) {
       let stopped = false;
       let disarm = () => {};
+      let attempt = 0;
       const emit = (state: LearnerState) => {
         if (!stopped) listener(state);
       };
       const run = async (again: boolean) => {
         if ((await load(uid, timeZone, emit, again)) !== 'offline' || stopped) return;
-        const onOnline = () => void run(true);
-        online.addEventListener('online', onOnline, { once: true });
-        disarm = () => online.removeEventListener('online', onOnline);
+        const delay = RETRY_DELAYS[attempt];
+        if (delay !== undefined && net.onLine()) {
+          attempt += 1;
+          disarm = net.later(delay, () => void run(true));
+          return;
+        }
+        const onOnline = () => {
+          attempt = 0;
+          void run(true);
+        };
+        net.target.addEventListener('online', onOnline, { once: true });
+        disarm = () => net.target.removeEventListener('online', onOnline);
       };
       void run(false);
       return () => {
