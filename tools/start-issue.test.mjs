@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -303,6 +303,19 @@ describe('start', () => {
     env.board = 'In Progress';
     expect(start(['chore/12-x'], io)).toBe(path);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
+  });
+
+  it('runs every check on a reserved slot', () => {
+    const { io, env, dir } = fake();
+    mkdirSync(dir, { recursive: true });
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(
+      join(dir, '12.json'),
+      JSON.stringify({ issue: 12, branch: 'chore/12-x', claimedAt: new Date().toISOString(), ready: false, pid, reserved: true }),
+    );
+    env.board = 'In Progress';
+    expect(() => start(['chore/12-x'], io)).toThrow(/already In Progress/);
+    expect(listSlots(dir)).toEqual([]);
   });
 
   it('writes no slot on dry run', () => {

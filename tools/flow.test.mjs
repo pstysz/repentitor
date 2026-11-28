@@ -189,7 +189,7 @@ describe('claim', () => {
   it('a start takes over a reserved slot', () => {
     const dir = freshDir();
     claimReservedInChild(dir, 12, 'chore/12-x');
-    expect(claim(dir, 12, 'chore/12-x', staleLookup(fakeRead('')))).toEqual({ status: 'rerun' });
+    expect(claim(dir, 12, 'chore/12-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
     const [slot] = listSlots(dir);
     expect(slot).toMatchObject({ issue: 12, pid: process.pid });
     expect(slot).not.toHaveProperty('reserved');

@@ -269,11 +269,12 @@ function reap(dir, stale) {
  * @param {Slot[]} slots
  * @param {number} issue
  * @param {string} branch
+ * @param {boolean} [reserved]
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
-export function decide(slots, issue, branch) {
+export function decide(slots, issue, branch, reserved = false) {
   const held = slots.find((slot) => slot.issue === issue);
-  if (held) return isRerun(held, branch) ? { status: 'rerun' } : refusal(issue, held);
+  if (held) return isRerun(held, branch) ? { status: held.reserved && !reserved ? 'claimed' : 'rerun' } : refusal(issue, held);
   if (slots.length >= SLOT_CAP) return { status: 'refused', reason: `${slots.length} of ${SLOT_CAP} slots are held` };
   return { status: 'claimed' };
 }
@@ -291,9 +292,9 @@ export function claim(dir, issue, branch, isStale, reserved = false) {
   return withLock(dir, () => {
     reap(dir, stale);
     const slots = listSlots(dir);
-    const result = decide(slots, issue, branch);
+    const result = decide(slots, issue, branch, reserved);
     if (result.status === 'rerun') {
-      const { reserved: _held, ...held } = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
+      const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
       writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }) });
     } else if (result.status === 'claimed') {
       writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) });
