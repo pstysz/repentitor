@@ -6,6 +6,7 @@ import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { type Outcome, timedOut } from './failure.ts';
 import type { PipelineSettings } from './models.ts';
 import {
+  type BatchRecord,
   HOLD_AFTER,
   planRun,
   type RunInput,
@@ -175,6 +176,20 @@ describe('planRun', () => {
     expect(plan.state).toEqual(state);
     expect(plan.unchanged).toEqual(['L01', 'L02']);
   });
+
+  test('planRun keeps the batch record in the state', async () => {
+    const batch: BatchRecord = {
+      runId: 'run0',
+      model: 'claude-sonnet-5-5',
+      promptVersion: 2,
+      submittedAt: '2026-11-25T10:00:00+01:00',
+      batchId: 'msgbatch_1',
+      sections: { L02: { hash: 'h', fields: { id: 'L02', kind: 'lesson', number: 2, title: 'Lesson 2', order: 2 }, change: 'changed' } },
+    };
+    const state = { ...(await storedState()), batch };
+    const plan = await planRun(docOf(LINES), state, 2);
+    expect(plan.state.batch).toEqual(batch);
+  });
 });
 
 const lesson = lessonSchema.parse(lessonSeed);
@@ -186,6 +201,8 @@ const SETTINGS: PipelineSettings = {
   maxTokens: 32000,
   firstImportSize: 2,
   callTimeoutMs: 300000,
+  pendingBatchLifetimeMs: 90_000_000,
+  resultRetentionMs: 2_505_600_000,
 };
 
 const CHANGED_L02 = [...LINES.slice(0, 3), 'blueberry', ...LINES.slice(4)];
@@ -297,7 +314,7 @@ describe('runSource', () => {
     const send: SendPort = async () => ({ ok: false, remaining: 0.25, outcomes: [] });
     const state: SourceState = { sections: {} };
     const result = await runSource(inputOf({ doc: docOf(LINES), state, send }));
-    if (result.ok || 'error' in result) throw new Error('the run was not refused');
+    if (result.ok || 'error' in result || 'pending' in result) throw new Error('the run was not refused');
     expect(result.remaining).toBe(0.25);
     expect(result.lessons).toEqual([]);
     expect(result.report.sent).toEqual([]);
@@ -314,7 +331,7 @@ describe('runSource', () => {
       outcomes: requests.slice(0, 1).map(({ id }) => ({ id, outcome: { kind: 'lesson', lesson, cleaned: false } })),
     });
     const result = await runSource(inputOf({ doc: docOf(lines), state, send }));
-    if (result.ok || 'error' in result) throw new Error('the run was not refused');
+    if (result.ok || 'error' in result || 'pending' in result) throw new Error('the run was not refused');
     const hash = await hashSection('# Lesson 1\napricot');
     expect(result.remaining).toBe(0.1);
     expect(result.lessons).toEqual([{ sectionId: 'L01', stored: { lesson, hash, promptVersion: 3 } }]);

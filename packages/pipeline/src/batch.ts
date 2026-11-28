@@ -1,13 +1,32 @@
 import type Anthropic from '@anthropic-ai/sdk';
-import { buildParams, countPromptTokens, type MessagesApi, type ModelCall, readUsage, type TokenUsage } from './client.ts';
+import { APIError } from '@anthropic-ai/sdk';
+import { buildParams, countPromptTokens, type MessagesApi, readUsage, type TokenUsage } from './client.ts';
+import { cost } from './cost.ts';
 import { apiFailure, type CheckCounts, checkResponse, countChecks, type Outcome, type ResponseContext } from './failure.ts';
-import { type Ledger, reserve, settle } from './ledger.ts';
+import { type CostGuard, guardEntry, reserveThen } from './guard.ts';
+import type { ModelPrices } from './prices.ts';
+import {
+  applyOutcomes,
+  type BatchRecord,
+  type BatchSection,
+  type PlannedSection,
+  planRun,
+  type RunInput,
+  type RunReport,
+  type RunRequest,
+  type RunResult,
+  requestOf,
+  type SectionOutcome,
+  type SourceState,
+} from './run.ts';
+import { failureOf } from './single.ts';
+
+export const POLL_MS = 60_000;
 
 export type BatchesApi = Pick<Anthropic['messages']['batches'], 'create' | 'retrieve' | 'results' | 'list'>;
-export type BatchRequest = { id: string; call: ModelCall };
-export type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number; differed?: string[] };
+type BatchResult = { id: string; outcome: Outcome; usage: TokenUsage | null; cost: number; differed?: string[] };
 export type BatchReport = {
-  results: BatchResult[];
+  results: { id: string; kind: Outcome['kind']; type?: string; usage: TokenUsage | null; cost: number }[];
   expired: string[];
   runTimeMs: number;
   cost: number;
@@ -16,58 +35,49 @@ export type BatchReport = {
   checks: CheckCounts;
 };
 
-const customId = /^[a-zA-Z0-9_-]{1,64}$/;
-
-export const batchEntryId = (id: string): string => `batch-${id}`;
-
-const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
-
-export const submitBatch = async (input: {
+export type BatchDeps = {
   messages: MessagesApi;
   batches: BatchesApi;
-  requests: readonly BatchRequest[];
-  ledger: Ledger;
-  ceiling: number;
-  maxCost: (model: string, promptTokens: number, maxTokens: number) => number;
-  save: (ledger: Ledger) => void;
-}): Promise<{ ok: true; batchId: string; ledger: Ledger } | { ok: false; remaining: number }> => {
-  const { messages, batches, requests, maxCost } = input;
-  const invalid = requests.find(({ id }) => !customId.test(id));
-  if (invalid !== undefined) throw new Error(`the custom id "${invalid.id}" does not match ${customId}`);
-  const entries = await Promise.all(
-    requests.map(async ({ id, call }) => ({
-      id: batchEntryId(id),
-      model: call.model,
-      batch: true,
-      reserved: maxCost(call.model, await countPromptTokens(messages, call), buildParams(call).max_tokens),
-    })),
-  );
-  const reservation = reserve(input.ledger, entries, input.ceiling);
-  if (!reservation.ok) return reservation;
-  input.save(reservation.ledger);
-  const batch = await batches.create({ requests: requests.map(({ id, call }) => ({ custom_id: id, params: buildParams(call) })) });
-  return { ok: true, batchId: batch.id, ledger: reservation.ledger };
+  guard: CostGuard;
+  pricesOf: (model: string) => ModelPrices;
+  batchFactor: number;
+  now: () => number;
+  wait: (ms: number) => Promise<void>;
+  deadline: number;
+  save: (state: SourceState) => Promise<void>;
 };
+
+export type BatchRunInput = Omit<RunInput, 'send'> & { batch: BatchDeps };
+
+type Finished = { sectionId: string; hash: string; found: SectionOutcome };
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 export const readResult = (
   result: Anthropic.Messages.MessageBatchResult,
   model: string,
   cost: (model: string, usage: TokenUsage) => number,
-  context: ResponseContext,
+  context: () => ResponseContext,
 ): Omit<BatchResult, 'id'> => {
   if (result.type === 'succeeded') {
     const usage = readUsage(result.message.usage);
-    const { outcome, differed } = checkResponse({ message: result.message, usage }, context);
+    const { outcome, differed } = checkResponse({ message: result.message, usage }, context());
     return { outcome, usage, cost: cost(model, usage), ...(differed === undefined ? {} : { differed }) };
   }
   const type = result.type === 'errored' ? result.error.error.type : null;
   return { outcome: apiFailure({ name: result.type, type }), usage: null, cost: 0 };
 };
 
-export const buildReport = (results: BatchResult[], expired: string[], batch: { created_at: string; ended_at: string }): BatchReport => {
+const buildReport = (results: BatchResult[], expired: string[], batch: { created_at: string; ended_at: string }): BatchReport => {
   const usages = results.flatMap(({ usage }) => (usage === null ? [] : [usage]));
   return {
-    results,
+    results: results.map(({ id, outcome, usage, cost }) => ({
+      id,
+      kind: outcome.kind,
+      ...(outcome.kind === 'api' ? { type: outcome.type } : {}),
+      usage,
+      cost,
+    })),
     expired,
     runTimeMs: Date.parse(batch.ended_at) - Date.parse(batch.created_at),
     cost: sum(results.map((item) => item.cost)),
@@ -77,36 +87,205 @@ export const buildReport = (results: BatchResult[], expired: string[], batch: { 
   };
 };
 
-export const collectBatch = async (input: {
-  batches: BatchesApi;
-  batchId: string;
-  load: () => Ledger;
-  cost: (model: string, usage: TokenUsage) => number;
-  context: (customId: string) => ResponseContext;
-  wait: () => Promise<void>;
-  save: (ledger: Ledger) => void;
-  saveRaw: (customId: string, result: Anthropic.Messages.MessageBatchResult) => void;
-}): Promise<{ ledger: Ledger; report: BatchReport }> => {
-  const { batches, batchId } = input;
-  let batch = await batches.retrieve(batchId);
-  while (batch.processing_status !== 'ended') {
-    await input.wait();
-    batch = await batches.retrieve(batchId);
+export const releaseBatch = async (state: SourceState, guard: CostGuard, learner: string): Promise<SourceState> => {
+  const { batch, ...rest } = state;
+  if (batch === undefined) return state;
+  await guard.settle({ learner, costs: Object.keys(batch.sections).map((sectionId) => ({ id: `${batch.runId}-${sectionId}`, actual: 0 })) });
+  return rest;
+};
+
+const reportOf = (state: SourceState, sent: string[]): RunReport => ({
+  firstImport: state.firstImport === true,
+  sent,
+  unchanged: [],
+  empty: [],
+  notImported: [],
+  held: [],
+  failures: [],
+  written: [],
+  checks: countChecks([]),
+});
+
+const is4xx = (error: unknown): boolean => error instanceof APIError && error.status !== undefined && error.status >= 400 && error.status < 500;
+
+export const runBatch = async (input: BatchRunInput): Promise<RunResult> => {
+  const { batch: deps, learner, settings } = input;
+  let state = input.state;
+  const record = state.batch;
+  if (record !== undefined) {
+    const lifetime = record.batchId === undefined ? settings.pendingBatchLifetimeMs : settings.resultRetentionMs;
+    if (deps.now() - Date.parse(record.submittedAt) <= lifetime) {
+      if (record.batchId === undefined) return { ok: false, pending: record, state, lessons: [], report: reportOf(state, []) };
+      return pollAndCollect(input, state, record, record.batchId, reportOf(state, Object.keys(record.sections)));
+    }
+    state = await releaseBatch(state, deps.guard, learner);
+    await deps.save(state);
   }
-  if (batch.ended_at === null) throw new Error(`the batch "${batchId}" has ended without an end time`);
-  let ledger = input.load();
+  return submit(input, state);
+};
+
+const submit = async (input: BatchRunInput, before: SourceState): Promise<RunResult> => {
+  const { batch: deps, learner } = input;
+  const plan = await planRun(input.doc, before, input.settings.firstImportSize);
+  const { firstImport, unchanged, empty, notImported, held } = plan;
+  const report: RunReport = { firstImport, sent: [], unchanged, empty, notImported, held, failures: [], written: [], checks: countChecks([]) };
+  if (plan.send.length === 0) return { ok: true, state: plan.state, lessons: [], report };
+  const counted = await Promise.all(
+    plan.send.map(async (planned) => {
+      const request = requestOf(input, planned);
+      try {
+        const promptTokens = await countPromptTokens(deps.messages, request.call);
+        const { model } = request.call;
+        const entry = guardEntry(
+          { id: request.id, model, batch: true, promptTokens, maxTokens: buildParams(request.call).max_tokens },
+          deps.pricesOf(model),
+          deps.batchFactor,
+        );
+        return { planned, request, entry };
+      } catch (error) {
+        return { planned, request, failure: { id: request.id, outcome: failureOf(error) } };
+      }
+    }),
+  );
+  const failed: Finished[] = counted.flatMap(({ request, failure }) =>
+    failure === undefined ? [] : [{ sectionId: request.sectionId, hash: request.hash, found: failure }],
+  );
+  applyOutcomes({ state: plan.state, report, promptVersion: input.prompt.version, finished: failed });
+  const batched = counted.flatMap(({ planned, request, entry }) => (entry === undefined ? [] : [{ planned, request, entry }]));
+  const first = batched[0];
+  if (first === undefined) return { ok: true, state: plan.state, lessons: [], report };
+  const entries = batched.map(({ entry }) => entry);
+  let reserved: Awaited<ReturnType<typeof reserveThen<void>>>;
+  try {
+    reserved = await reserveThen(deps.guard, { learner, budget: firstImport ? 'firstImport' : 'sync', entries }, async () => undefined);
+  } catch (error) {
+    return { ok: false, error, state: plan.state, lessons: [], report };
+  }
+  if (!reserved.ok) return { ok: false, remaining: reserved.remaining, state: plan.state, lessons: [], report };
+  const pending: BatchRecord = {
+    runId: input.runId,
+    model: first.request.call.model,
+    promptVersion: input.prompt.version,
+    submittedAt: new Date(deps.now()).toISOString(),
+    sections: Object.fromEntries(batched.map(({ planned }) => [planned.section.id, sectionOf(planned)])),
+  };
+  const pendingState: SourceState = { ...plan.state, batch: pending };
+  try {
+    await deps.save(pendingState);
+  } catch (error) {
+    await releaseBatch(pendingState, deps.guard, learner);
+    return { ok: false, error, state: before, lessons: [], report };
+  }
+  return create(input, pendingState, pending, batched, report);
+};
+
+const sectionOf = ({ hash, fields, change }: PlannedSection): BatchSection => ({ hash, fields, change });
+
+const create = async (
+  input: BatchRunInput,
+  pendingState: SourceState,
+  pending: BatchRecord,
+  batched: readonly { request: RunRequest }[],
+  report: RunReport,
+): Promise<RunResult> => {
+  const { batch: deps, learner } = input;
+  let batchId: string;
+  try {
+    const created = await deps.batches.create({
+      requests: batched.map(({ request }) => ({ custom_id: request.sectionId, params: buildParams(request.call) })),
+    });
+    batchId = created.id;
+  } catch (error) {
+    if (!is4xx(error)) return { ok: false, error, state: pendingState, lessons: [], report };
+    const released = await releaseBatch(pendingState, deps.guard, learner);
+    await deps.save(released);
+    return { ok: false, error, state: released, lessons: [], report };
+  }
+  report.sent = Object.keys(pending.sections);
+  const open = { ...pending, batchId };
+  const openState: SourceState = { ...pendingState, batch: open };
+  try {
+    await deps.save(openState);
+  } catch (cause) {
+    return {
+      ok: false,
+      error: new Error(`the batch "${batchId}" was created, but its id was not saved`, { cause }),
+      state: openState,
+      lessons: [],
+      report,
+    };
+  }
+  return pollAndCollect(input, openState, open, batchId, report);
+};
+
+const pollAndCollect = async (
+  input: BatchRunInput,
+  state: SourceState,
+  record: BatchRecord,
+  batchId: string,
+  report: RunReport,
+): Promise<RunResult> => {
+  const { batch: deps, learner } = input;
+  let batch = await deps.batches.retrieve(batchId);
+  while (batch.processing_status !== 'ended' && deps.now() + POLL_MS <= deps.deadline) {
+    await deps.wait(POLL_MS);
+    batch = await deps.batches.retrieve(batchId);
+  }
+  if (batch.processing_status !== 'ended') return { ok: true, state, lessons: [], report: { ...report, batchOpen: batchId } };
+  const endedAt = batch.ended_at;
+  if (endedAt === null) throw new Error(`the batch "${batchId}" has ended without an end time`);
+  const raw = new Map<string, Anthropic.Messages.MessageBatchResult>();
+  for await (const { custom_id, result } of await deps.batches.results(batchId)) {
+    if (!(custom_id in record.sections)) throw new Error(`the batch "${batchId}" holds the custom id "${custom_id}" outside its record`);
+    raw.set(custom_id, result);
+  }
+  let read: ReturnType<typeof readAll>;
+  try {
+    read = readAll(input, record, raw);
+    await deps.guard.settle({ learner, costs: read.results.map(({ id, cost }) => ({ id: `${record.runId}-${id}`, actual: cost })) });
+  } catch (error) {
+    return { ok: false, error, state, lessons: [], report };
+  }
+  const { results, expired, finished } = read;
+  const { batch: _collected, ...rest } = state;
+  const next: SourceState = { ...rest, sections: { ...rest.sections } };
+  const lessons = applyOutcomes({ state: next, report, promptVersion: record.promptVersion, finished });
+  report.batch = buildReport(results, expired, { created_at: batch.created_at, ended_at: endedAt });
+  return { ok: true, state: next, lessons, report };
+};
+
+const readAll = (
+  input: BatchRunInput,
+  record: BatchRecord,
+  raw: ReadonlyMap<string, Anthropic.Messages.MessageBatchResult>,
+): { results: BatchResult[]; expired: string[]; finished: Finished[] } => {
+  const { pricesOf, batchFactor } = input.batch;
+  const priced = (model: string, usage: TokenUsage): number =>
+    cost(
+      pricesOf(model),
+      { inputTokens: usage.input, outputTokens: usage.output, cacheWriteTokens: usage.cacheWrite, cacheReadTokens: usage.cacheRead },
+      batchFactor,
+    );
   const results: BatchResult[] = [];
   const expired: string[] = [];
-  for await (const { custom_id, result } of await batches.results(batchId)) {
-    input.saveRaw(custom_id, result);
-    const id = batchEntryId(custom_id);
-    const entry = ledger.find((candidate) => candidate.id === id);
-    if (entry === undefined) throw new Error(`the ledger holds no id "${id}"`);
-    const read = readResult(result, entry.model, input.cost, input.context(custom_id));
-    ledger = settle(ledger, id, read.cost);
-    results.push({ id: custom_id, ...read });
-    if (result.type === 'expired') expired.push(custom_id);
+  const finished: Finished[] = [];
+  for (const [sectionId, section] of Object.entries(record.sections)) {
+    const result = raw.get(sectionId);
+    const read =
+      result === undefined
+        ? { outcome: apiFailure({ name: 'missing', type: null }), usage: null, cost: 0 }
+        : readResult(result, record.model, priced, () => contextOf(input, sectionId, section));
+    if (result?.type === 'expired') expired.push(sectionId);
+    results.push({ id: sectionId, ...read });
+    const { outcome, differed } = read;
+    finished.push({ sectionId, hash: section.hash, found: { id: sectionId, outcome, ...(differed === undefined ? {} : { differed }) } });
   }
-  input.save(ledger);
-  return { ledger, report: buildReport(results, expired, { created_at: batch.created_at, ended_at: batch.ended_at }) };
+  return { results, expired, finished };
+};
+
+const contextOf = (input: BatchRunInput, sectionId: string, { fields, change }: BatchSection): ResponseContext => {
+  if (change === 'new') return { fields, previous: null };
+  const stored = input.previous(sectionId);
+  if (stored === undefined) throw new Error(`no stored lesson for the changed section "${sectionId}"`);
+  return { fields, previous: stored.lesson };
 };

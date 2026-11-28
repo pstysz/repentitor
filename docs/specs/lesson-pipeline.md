@@ -119,6 +119,7 @@ One run handles one source of one learner.
 ## Cost guard port
 
 - The pipeline calls a port with two operations: reserve a list of entries, and settle a list of actual costs.
+- A settle of an entry that is already settled changes nothing and keeps the first amount.
 - A reserve call names the learner and the budget: the first import pool or the learner's sync.
 - An entry holds the request id, the model, a Batch flag and the maximum cost.
 - A sync batch of N sections counts N toward the daily model requests and nothing toward the burst limit. A single call counts as an interactive call does. A first import counts toward neither, per [Registration and imports](../adr/0008-claude-api-cost-guards.md#registration-and-imports).

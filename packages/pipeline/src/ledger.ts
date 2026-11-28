@@ -24,7 +24,7 @@ export function reserve(ledger: Ledger, entries: readonly Omit<Entry, 'actual'>[
 export function settle(ledger: Ledger, id: string, actual: number): Ledger {
   const entry = ledger.find((candidate) => candidate.id === id);
   if (entry === undefined) throw new Error(`the ledger holds no id "${id}"`);
-  if (entry.actual !== undefined) throw new Error(`the id "${id}" is already settled`);
+  if (entry.actual !== undefined) return ledger;
   return ledger.map((candidate) => (candidate === entry ? { ...candidate, actual } : candidate));
 }
 

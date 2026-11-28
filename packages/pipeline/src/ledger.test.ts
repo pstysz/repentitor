@@ -50,8 +50,9 @@ test('settle throws on an unknown id', () => {
   expect(() => settle([open('a', 2)], 'b', 1)).toThrow('"b"');
 });
 
-test('settle throws on a settled id', () => {
-  expect(() => settle([{ ...open('a', 2), actual: 1 }], 'a', 1)).toThrow('"a"');
+test('a settle of an already settled id keeps the first amount', () => {
+  const ledger: Ledger = [{ ...open('a', 2), actual: 1 }];
+  expect(settle(ledger, 'a', 0.5)).toStrictEqual([{ ...open('a', 2), actual: 1 }]);
 });
 
 test('readLedger returns an empty ledger for a missing file', () => {

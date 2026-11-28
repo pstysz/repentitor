@@ -13,7 +13,7 @@ export type SingleCallDeps = {
   cost: (model: string, usage: TokenUsage) => number;
 };
 
-const failureOf = (error: unknown): Outcome => {
+export const failureOf = (error: unknown): Outcome => {
   if (error instanceof APIError) return apiFailure({ name: error.name, type: error.type });
   return apiFailure({ name: error instanceof Error ? error.name : 'Error', type: null });
 };
