@@ -1,22 +1,27 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type BatchesApi, POLL_MS } from '@repentitor/pipeline/batch';
 import type { MessagesApi } from '@repentitor/pipeline/client';
-import { maxCost } from '@repentitor/pipeline/cost';
-import type { Recording } from '@repentitor/pipeline/golden';
-import type { CostGuard } from '@repentitor/pipeline/guard';
-import { reserveThen } from '@repentitor/pipeline/guard';
+import { cost, maxCost } from '@repentitor/pipeline/cost';
+import { GOLDEN_DIR, goldenFile, type Recording } from '@repentitor/pipeline/golden';
 import { readLedger } from '@repentitor/pipeline/ledger';
-import { readPipelineSettings } from '@repentitor/pipeline/models';
+import { MODEL_IDS, readPipelineSettings } from '@repentitor/pipeline/models';
 import { readPrices } from '@repentitor/pipeline/prices';
 import { loadPrompt } from '@repentitor/pipeline/request';
-import type { RunRequest, SendPort, SendResult } from '@repentitor/pipeline/run';
+import type { SourceState } from '@repentitor/pipeline/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from './cli.ts';
 
 const seed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
 
-const now = () => new Date('2026-11-24T23:30:00Z');
+const START = Date.parse('2026-11-25T00:30:00+01:00');
+const CREATED = '2026-11-25T00:31:00+01:00';
+const ENDED = '2026-11-25T01:13:00+01:00';
+const MODEL = readPipelineSettings().model;
+
+let time = START;
+const now = () => new Date(time);
 
 let root: string;
 let dir: string;
@@ -27,6 +32,7 @@ let keyPath: string;
 let golden: string;
 
 beforeEach(() => {
+  time = START;
   root = mkdtempSync(join(tmpdir(), 'pipeline-cli-'));
   dir = join(root, 'learner-a');
   docPath = join(root, 'doc.json');
@@ -47,66 +53,158 @@ const log = (line: string) => {
   lines.push(line);
 };
 
-const args = (ceiling = '1') => ['run', '--doc', docPath, '--dir', dir, '--profile', profilePath, '--ceiling', ceiling];
+const args = (ceiling = '1', ...extra: string[]) => [
+  'run',
+  '--doc',
+  docPath,
+  '--dir',
+  dir,
+  '--profile',
+  profilePath,
+  '--ceiling',
+  ceiling,
+  '--key',
+  keyPath,
+  ...extra,
+];
 
-const lessonOutcomes = (requests: readonly RunRequest[]): SendResult => ({
-  ok: true,
-  outcomes: requests.map(({ id }) => ({ id, outcome: { kind: 'lesson', lesson: seed('L01.json') as never, cleaned: false } })),
-});
+const recording = (sectionId: string): Recording['message'] =>
+  (JSON.parse(readFileSync(new URL(goldenFile(MODEL, 'doc-flatten', sectionId, 'recording'), GOLDEN_DIR), 'utf8')) as Recording).message;
+
+type Status = 'in_progress' | 'ended';
+
+const api = (
+  options: {
+    statuses?: Status[];
+    create?: () => void;
+    batch?: Partial<Awaited<ReturnType<BatchesApi['retrieve']>>>;
+    onCount?: () => Promise<void>;
+  } = {},
+) => {
+  const statuses = [...(options.statuses ?? [])];
+  let submitted: string[] = [];
+  const countTokens = vi.fn(async (_params: unknown) => {
+    await options.onCount?.();
+    return { input_tokens: 1000 };
+  });
+  const create = vi.fn(async (body: Parameters<BatchesApi['create']>[0]) => {
+    submitted = body.requests.map(({ custom_id }) => custom_id);
+    options.create?.();
+    return { id: 'msgbatch_1' };
+  });
+  const retrieve = vi.fn(async (id: string) => {
+    const status = statuses.shift() ?? 'ended';
+    return {
+      id,
+      processing_status: status,
+      created_at: CREATED,
+      ended_at: status === 'ended' ? ENDED : null,
+      request_counts: { processing: 0, succeeded: submitted.length, errored: 0, canceled: 0, expired: 0 },
+      ...options.batch,
+    };
+  });
+  const results = vi.fn(async (_id: string) =>
+    (async function* () {
+      for (const id of submitted) yield { custom_id: id, result: { type: 'succeeded', message: recording(id) } };
+    })(),
+  );
+  const list = vi.fn(async (_params: unknown) => ({
+    data: [
+      {
+        id: 'msgbatch_2',
+        created_at: ENDED,
+        processing_status: 'in_progress',
+        request_counts: { processing: 3, succeeded: 0, errored: 0, canceled: 0, expired: 0 },
+      },
+      {
+        id: 'msgbatch_1',
+        created_at: CREATED,
+        processing_status: 'ended',
+        request_counts: { processing: 0, succeeded: 1, errored: 1, canceled: 0, expired: 0 },
+      },
+    ],
+  }));
+  const wait = vi.fn(async (ms: number) => {
+    time += ms;
+  });
+  return {
+    deps: {
+      log,
+      now,
+      wait,
+      messages: () => ({ countTokens }) as unknown as MessagesApi,
+      batches: () => ({ create, retrieve, results, list }) as unknown as BatchesApi,
+    },
+    countTokens,
+    create,
+    retrieve,
+    results,
+    list,
+    wait,
+  };
+};
+
+const readState = (): SourceState => JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8')) as SourceState;
+
+const createFails = () => {
+  throw new Error('socket hang up');
+};
+
+const pendingRun = async (stub: ReturnType<typeof api>): Promise<void> => {
+  expect(await main(args(), stub.deps)).toBe(1);
+};
 
 describe('pipeline cli', () => {
   it('a refused reservation prints the remaining budget and exits 2', async () => {
-    const sendPath =
-      (guard: CostGuard): SendPort =>
-      async ({ learner, budget, requests }) => {
-        const entries = requests.map(({ id, call }) => ({ id, model: call.model, batch: true, maxCost: 1 }));
-        const reserved = await reserveThen(guard, { learner, budget, entries }, async () => lessonOutcomes(requests));
-        return reserved.ok ? reserved.value : { ...reserved, outcomes: [] };
-      };
-    expect(await main(args('0.0001'), { log, now, sendPath })).toBe(2);
+    const stub = api();
+    expect(await main(args('0.0001'), stub.deps)).toBe(2);
     expect(lines.join('\n')).toContain('remaining budget: 0.0001 USD');
     expect(lines.at(-2)).toMatch(/^sent 0, written 0, /);
+    expect(stub.create).not.toHaveBeenCalled();
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
     expect(existsSync(join(dir, 'ledger.json'))).toBe(false);
   });
 
-  it('a refusal after a finished call writes its lesson and exits 2', async () => {
-    const sendPath =
-      (): SendPort =>
-      async ({ requests }) => {
-        const finished = lessonOutcomes(requests.slice(0, 1));
-        return { ok: false, remaining: 0.5, outcomes: finished.outcomes };
-      };
-    expect(await main(args(), { log, now, sendPath })).toBe(2);
-    expect(lines.join('\n')).toContain('remaining budget: 0.5000 USD');
-    expect(lines.at(-2)).toMatch(/^sent 1, written 1, /);
-    expect(lines.at(-1)).toContain('remaining budget: 0.5000 USD');
-    const sent = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { sent: string[] };
-    expect(sent.sent).toHaveLength(1);
-    expect(existsSync(join(dir, 'lessons', `${sent.sent[0]}.json`))).toBe(true);
-    expect(existsSync(join(dir, 'source.json'))).toBe(true);
+  it('the ledger holds batch entries at the Batch prices', async () => {
+    const prices = readPrices();
+    const name = Object.keys(MODEL_IDS).find((key) => MODEL_IDS[key] === MODEL);
+    const modelPrices = name === undefined ? undefined : prices.models.get(name);
+    if (modelPrices === undefined) throw new Error(`no prices for ${MODEL}`);
+    expect(await main(args(), api().deps)).toBe(0);
+    const ledger = readLedger(join(dir, 'ledger.json'));
+    expect(ledger).toHaveLength(2);
+    for (const entry of ledger) {
+      const { usage } = recording(entry.id.split('-').at(-1) ?? '');
+      expect(entry.batch).toBe(true);
+      expect(entry.reserved).toBe(maxCost(modelPrices, 1000, 32000, prices.batchFactor));
+      expect(entry.actual).toBe(
+        cost(
+          modelPrices,
+          {
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+            cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+            cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+          },
+          prices.batchFactor,
+        ),
+      );
+    }
   });
 
-  it('an error after a finished call writes its lesson, prints the error and exits 1', async () => {
-    const sendPath =
-      (): SendPort =>
-      async ({ requests }) => ({ ok: false, error: new Error('store down'), outcomes: lessonOutcomes(requests.slice(0, 1)).outcomes });
-    expect(await main(args(), { log, now, sendPath })).toBe(1);
-    expect(lines.join('\n')).toContain('store down');
-    expect(lines.at(-2)).toMatch(/^sent 1, written 1, /);
-    expect(lines.at(-1)).toContain('store down');
-    const sent = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { sent: string[] };
-    expect(sent.sent).toHaveLength(1);
-    expect(existsSync(join(dir, 'lessons', `${sent.sent[0]}.json`))).toBe(true);
-    expect(existsSync(join(dir, 'source.json'))).toBe(true);
-  });
-
-  it('an error before any finished call writes nothing and exits 1', async () => {
-    const sendPath = (): SendPort => async () => ({ ok: false, error: new Error('store down'), outcomes: [] });
-    expect(await main(args(), { log, now, sendPath })).toBe(1);
-    expect(lines.join('\n')).toContain('store down');
+  it('a create error that is not 4xx writes source.json with the pending batch and exits 1', async () => {
+    const stub = api({ create: createFails });
+    expect(await main(args(), stub.deps)).toBe(1);
+    expect(lines.join('\n')).toContain('socket hang up');
     expect(lines.at(-2)).toMatch(/^sent 0, written 0, /);
-    expect(existsSync(join(dir, 'source.json'))).toBe(false);
+    const { batch } = readState();
+    expect(batch?.submittedAt).toBe(new Date(START).toISOString());
+    expect(batch?.batchId).toBeUndefined();
+    expect(Object.keys(batch?.sections ?? {}).sort()).toEqual(['H01', 'L01']);
+    expect(existsSync(join(dir, 'report.json'))).toBe(true);
+    const ledger = readLedger(join(dir, 'ledger.json'));
+    expect(ledger).toHaveLength(2);
+    expect(ledger.every(({ actual }) => actual === undefined)).toBe(true);
   });
 
   it("a second run on a locked folder exits 1 and keeps the first run's lock", async () => {
@@ -114,14 +212,14 @@ describe('pipeline cli', () => {
     const inner: string[] = [];
     let innerCode = -1;
     let lockedInside = false;
-    const sendPath =
-      (): SendPort =>
-      async ({ requests }) => {
-        innerCode = await main(args(), { log: (line) => inner.push(line), now });
+    const stub = api({
+      onCount: async () => {
+        if (innerCode !== -1) return;
+        innerCode = await main(args(), { ...api().deps, log: (line) => inner.push(line) });
         lockedInside = existsSync(lock);
-        return lessonOutcomes(requests);
-      };
-    expect(await main(args(), { log, now, sendPath })).toBe(0);
+      },
+    });
+    expect(await main(args(), stub.deps)).toBe(0);
     expect(innerCode).toBe(1);
     expect(inner.join('\n')).toContain(lock);
     expect(lockedInside).toBe(true);
@@ -129,16 +227,14 @@ describe('pipeline cli', () => {
   });
 
   it('the lock is removed after exit 2', async () => {
-    const sendPath =
-      (): SendPort =>
-      async ({ requests }) => ({ ok: false, remaining: 0.5, outcomes: lessonOutcomes(requests.slice(0, 1)).outcomes });
-    expect(await main(args(), { log, now, sendPath })).toBe(2);
+    expect(await main(args('0.0001'), api().deps)).toBe(2);
     expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
   });
 
   it('the lock is removed after a throw inside the run', async () => {
     const missingProfile = join(root, 'missing.json');
-    expect(await main(['run', '--doc', docPath, '--dir', dir, '--profile', missingProfile, '--ceiling', '1'], { log, now })).toBe(1);
+    const run = ['run', '--doc', docPath, '--dir', dir, '--profile', missingProfile, '--ceiling', '1', '--key', keyPath];
+    expect(await main(run, api().deps)).toBe(1);
     expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
   });
 
@@ -146,7 +242,7 @@ describe('pipeline cli', () => {
     const lock = join(dir, 'ledger.lock');
     mkdirSync(dir, { recursive: true });
     writeFileSync(lock, '');
-    expect(await main(args(), { log, now })).toBe(1);
+    expect(await main(args(), api().deps)).toBe(1);
     expect(lines.join('\n')).toContain(lock);
     expect(lines.join('\n')).toContain('when no run is active');
     expect(existsSync(lock)).toBe(true);
@@ -154,29 +250,166 @@ describe('pipeline cli', () => {
   });
 
   it('an unchanged source sends nothing', async () => {
-    const stub = vi.fn<SendPort>(async ({ requests }) => lessonOutcomes(requests));
-    const sendPath = () => stub;
-    expect(await main(args(), { log, now, sendPath })).toBe(0);
-    expect(stub).toHaveBeenCalledTimes(1);
-    expect(stub.mock.calls[0]?.[0].learner).toBe('learner-a');
-    expect(JSON.stringify(stub.mock.calls[0]?.[0].requests[0]?.call.messages)).toContain('Today: 2026-11-25');
+    const stub = api();
+    expect(await main(args(), stub.deps)).toBe(0);
+    expect(stub.create).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(stub.create.mock.calls[0]?.[0].requests[0]?.params.messages)).toContain('Today: 2026-11-25');
     expect(existsSync(join(dir, 'source.json'))).toBe(true);
     expect(existsSync(join(dir, 'report.json'))).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, 'lessons', 'L01.json'), 'utf8'))).toMatchObject({ lesson: { id: 'L01' } });
     expect(readdirSync(dir, { recursive: true }).filter((name) => String(name).endsWith('.tmp'))).toEqual([]);
-    expect(await main(args(), { log, now, sendPath })).toBe(0);
-    expect(stub).toHaveBeenCalledTimes(1);
-  });
-
-  it('without a request path a run with sections exits 1', async () => {
-    expect(await main(args(), { log, now })).toBe(1);
-    expect(lines.join('\n')).toContain('no request path is available. Sections to send: ');
-    expect(existsSync(join(dir, 'source.json'))).toBe(false);
+    expect(await main(args(), stub.deps)).toBe(0);
+    expect(stub.create).toHaveBeenCalledTimes(1);
   });
 
   it('missing flags print the usage and exit 1', async () => {
     expect(await main(['run', '--doc', docPath], { log, now })).toBe(1);
     expect(lines.join('\n')).toContain('usage: node tools/pipeline/cli.ts run');
+    expect(lines.join('\n')).toContain('--key <key file> [--wait]');
+  });
+
+  it('run collects an ended batch and writes its lessons', async () => {
+    const stub = api();
+    expect(await main(args(), stub.deps)).toBe(0);
+    expect(stub.retrieve).toHaveBeenCalledTimes(1);
+    expect(stub.wait).not.toHaveBeenCalled();
+    expect(lines.at(-1)).toMatch(/^sent 2, written 2, /);
+    for (const id of ['L01', 'H01']) {
+      expect(JSON.parse(readFileSync(join(dir, 'lessons', `${id}.json`), 'utf8'))).toMatchObject({ lesson: { id } });
+    }
+    expect(readState().batch).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))).toMatchObject({ batch: { expired: [] } });
+  });
+
+  it('run without --wait checks the batch once and exits 0 with the open batch', async () => {
+    const stub = api({ statuses: ['in_progress', 'in_progress'] });
+    expect(await main(args(), stub.deps)).toBe(0);
+    expect(stub.retrieve).toHaveBeenCalledTimes(1);
+    expect(stub.wait).not.toHaveBeenCalled();
+    expect(lines.at(-1)).toBe('batch msgbatch_1 is open. Run again to collect it');
+    expect(readState().batch?.batchId).toBe('msgbatch_1');
+    expect(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))).toMatchObject({ batchOpen: 'msgbatch_1' });
+    expect(readdirSync(join(dir, 'lessons'))).toEqual([]);
+  });
+
+  it('run --wait polls until the batch ends', async () => {
+    const stub = api({ statuses: ['in_progress', 'in_progress'] });
+    expect(await main(args('1', '--wait'), stub.deps)).toBe(0);
+    expect(stub.retrieve).toHaveBeenCalledTimes(3);
+    expect(stub.wait.mock.calls).toEqual([[POLL_MS], [POLL_MS]]);
+    expect(lines.at(-1)).toMatch(/^sent 2, written 2, /);
+    expect(readState().batch).toBeUndefined();
+  });
+
+  it('a pending batch prints the recovery and exits 1', async () => {
+    const stub = api({ create: createFails });
+    await pendingRun(stub);
+    lines = [];
+    expect(await main(args(), stub.deps)).toBe(1);
+    expect(stub.create).toHaveBeenCalledTimes(1);
+    const text = lines.join('\n');
+    expect(text).toContain(new Date(START).toISOString());
+    expect(text).toContain(`1. Run \`node tools/pipeline/cli.ts batches --key ${keyPath}\``);
+    expect(text).toContain('with 2 requests');
+    expect(text).toContain('2. If it is there, run `node tools/pipeline/cli.ts run ... --batch-id <id>`');
+    expect(text).toContain(`3. If it is not there, run \`node tools/pipeline/cli.ts release --dir ${dir}\``);
+  });
+
+  describe('recovery', () => {
+    it('batches lists the recent batches in one call', async () => {
+      const stub = api();
+      expect(await main(['batches', '--key', keyPath], stub.deps)).toBe(0);
+      expect(stub.list.mock.calls).toEqual([[{ limit: 20 }]]);
+      expect(lines).toEqual([`msgbatch_2 ${ENDED} in_progress 3 requests`, `msgbatch_1 ${CREATED} ended 2 requests`]);
+    });
+
+    it('batches without --key prints the usage', async () => {
+      expect(await main(['batches'], { log, now })).toBe(1);
+      expect(lines.join('\n')).toContain('batches --key <key file>');
+    });
+
+    it('run --batch-id pins the pending batch and collects it', async () => {
+      const stub = api({ create: createFails });
+      await pendingRun(stub);
+      expect(await main(args('1', '--batch-id', 'msgbatch_1'), stub.deps)).toBe(0);
+      expect(stub.create).toHaveBeenCalledTimes(1);
+      expect(stub.retrieve.mock.calls.map(([id]) => id)).toEqual(['msgbatch_1', 'msgbatch_1']);
+      expect(lines.at(-1)).toMatch(/^sent 2, written 2, /);
+      expect(existsSync(join(dir, 'lessons', 'L01.json'))).toBe(true);
+      expect(readState().batch).toBeUndefined();
+      expect(readLedger(join(dir, 'ledger.json')).every(({ actual }) => actual !== undefined)).toBe(true);
+    });
+
+    it('run --batch-id refuses a batch created more than 10 minutes from the submit time', async () => {
+      const stub = api({ create: createFails, batch: { created_at: '2026-11-25T00:40:01+01:00' } });
+      await pendingRun(stub);
+      expect(await main(args('1', '--batch-id', 'msgbatch_1'), stub.deps)).toBe(1);
+      expect(stub.retrieve).toHaveBeenCalledTimes(1);
+      expect(lines.at(-1)).toContain('more than 10 minutes');
+      expect(readState().batch?.batchId).toBeUndefined();
+    });
+
+    it('run --batch-id refuses a batch whose request count differs from the pending sections', async () => {
+      const stub = api({ create: createFails, batch: { request_counts: { processing: 0, succeeded: 2, errored: 1, canceled: 0, expired: 0 } } });
+      await pendingRun(stub);
+      expect(await main(args('1', '--batch-id', 'msgbatch_1'), stub.deps)).toBe(1);
+      expect(stub.retrieve).toHaveBeenCalledTimes(1);
+      expect(lines.at(-1)).toContain('holds 3 requests, the pending batch has 2 sections');
+      expect(readState().batch?.batchId).toBeUndefined();
+    });
+
+    it('run --batch-id without a record prints that no batch is pending and exits 1', async () => {
+      const stub = api();
+      expect(await main(args('1', '--batch-id', 'msgbatch_1'), stub.deps)).toBe(1);
+      expect(lines.at(-1)).toBe('no pending batch to pin');
+      expect(stub.retrieve).not.toHaveBeenCalled();
+      expect(stub.create).not.toHaveBeenCalled();
+    });
+
+    it('run --batch-id on a record with a batch id exits 1', async () => {
+      const stub = api({ statuses: ['in_progress'] });
+      expect(await main(args(), stub.deps)).toBe(0);
+      expect(await main(args('1', '--batch-id', 'msgbatch_9'), stub.deps)).toBe(1);
+      expect(lines.at(-1)).toBe('the batch msgbatch_1 is already pinned');
+      expect(stub.retrieve).toHaveBeenCalledTimes(1);
+    });
+
+    it('release settles the pending batch at 0 and removes it', async () => {
+      const stub = api({ create: createFails });
+      await pendingRun(stub);
+      expect(await main(['release', '--dir', dir], { log, now })).toBe(0);
+      expect(readState().batch).toBeUndefined();
+      expect(readLedger(join(dir, 'ledger.json')).map(({ actual }) => actual)).toEqual([0, 0]);
+      expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
+    });
+
+    it('release refuses a record that has a batch id', async () => {
+      const stub = api({ statuses: ['in_progress'] });
+      expect(await main(args(), stub.deps)).toBe(0);
+      expect(await main(['release', '--dir', dir], { log, now })).toBe(1);
+      expect(lines.at(-1)).toContain('msgbatch_1');
+      expect(readState().batch?.batchId).toBe('msgbatch_1');
+      expect(readLedger(join(dir, 'ledger.json')).every(({ actual }) => actual === undefined)).toBe(true);
+    });
+
+    it('release without a record prints that nothing is pending and exits 0', async () => {
+      mkdirSync(dir, { recursive: true });
+      expect(await main(['release', '--dir', dir], { log, now })).toBe(0);
+      expect(lines).toEqual(['no batch is pending']);
+    });
+
+    it('release on a folder that does not exist prints that nothing is pending and exits 0', async () => {
+      expect(await main(['release', '--dir', dir], { log, now })).toBe(0);
+      expect(lines).toEqual(['no batch is pending']);
+      expect(existsSync(dir)).toBe(false);
+    });
+
+    it('release on a locked folder exits 1', async () => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'ledger.lock'), '');
+      expect(await main(['release', '--dir', dir], { log, now })).toBe(1);
+      expect(lines.join('\n')).toContain('when no run is active');
+    });
   });
 
   describe('record', () => {

@@ -1,18 +1,19 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { dayKey } from '@repentitor/core/stats/flush';
+import { type BatchesApi, releaseBatch, runBatch } from '@repentitor/pipeline/batch';
 import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
-import type { CostGuard } from '@repentitor/pipeline/guard';
 import { writeJson } from '@repentitor/pipeline/ledger';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
 import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/prices';
 import { lessonCall, loadPrompt, toProfile } from '@repentitor/pipeline/request';
-import { type PlannedSection, runSource, type SendPort, type SourceState, type StoredLesson } from '@repentitor/pipeline/run';
+import type { BatchRecord, PlannedSection, RunResult, SendPort, SourceState, StoredLesson } from '@repentitor/pipeline/run';
 import { singleCalls } from '@repentitor/pipeline/single';
 import { fileGuard } from './guard.ts';
 import { withLock } from './lock.ts';
@@ -20,8 +21,9 @@ import { withLock } from './lock.ts';
 export type Deps = {
   log: (line: string) => void;
   now?: () => Date;
-  sendPath?: (guard: CostGuard) => SendPort;
+  wait?: (ms: number) => Promise<void>;
   messages?: (apiKey: string) => MessagesApi;
+  batches?: (apiKey: string) => BatchesApi;
   golden?: string;
 };
 
@@ -30,20 +32,38 @@ type Profile = {
   learner: { displayName: string; nativeLanguage: string; level: string; interests: string[] };
 };
 
-type Values = { doc?: string; dir?: string; profile?: string; ceiling?: string; key?: string; source?: string; model?: string };
+type Values = {
+  doc?: string;
+  dir?: string;
+  profile?: string;
+  ceiling?: string;
+  key?: string;
+  source?: string;
+  model?: string;
+  wait?: boolean;
+  'batch-id'?: string;
+};
+
+const CLI = 'node tools/pipeline/cli.ts';
+
+const PIN_WINDOW_MS = 10 * 60_000;
 
 const USAGE = [
-  'usage: node tools/pipeline/cli.ts run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD>',
-  '       node tools/pipeline/cli.ts record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>]',
+  `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --key <key file> [--wait] [--batch-id <id>]`,
+  `       ${CLI} batches --key <key file>`,
+  `       ${CLI} release --dir <dir>`,
+  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>]`,
 ].join('\n');
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
 
-const noRequestPath: SendPort = async ({ requests }) => {
-  throw new Error(`no request path is available. Sections to send: ${requests.map(({ sectionId }) => sectionId).join(', ')}`);
-};
+const readState = (path: string): SourceState => (existsSync(path) ? readJson<SourceState>(path) : { sections: {} });
+
+const batchesOf = (deps: Deps, apiKey: string): BatchesApi => (deps.batches ?? ((secret) => createSdk(secret).messages.batches))(apiKey);
+
+const messagesOf = (deps: Deps, apiKey: string): MessagesApi => (deps.messages ?? ((secret) => createSdk(secret).messages))(apiKey);
 
 const readPrompt = () => loadPrompt(readFileSync(new URL('../../packages/pipeline/prompts/lesson.md', import.meta.url), 'utf8'));
 
@@ -53,20 +73,79 @@ const readCeiling = (ceiling: string): number => {
   return limit;
 };
 
-async function run({ doc, dir, profile, ceiling }: Values, deps: Deps): Promise<number> {
-  if (doc === undefined || dir === undefined || profile === undefined || ceiling === undefined) throw new Error(USAGE);
+const requestsOf = (counts: Awaited<ReturnType<BatchesApi['retrieve']>>['request_counts']): number =>
+  Object.values(counts).reduce((total, count) => total + count, 0);
+
+const pin = async (state: SourceState, batches: BatchesApi, batchId: string): Promise<SourceState | string> => {
+  const record = state.batch;
+  if (record === undefined) return 'no pending batch to pin';
+  if (record.batchId !== undefined) return `the batch ${record.batchId} is already pinned`;
+  const { created_at, request_counts } = await batches.retrieve(batchId);
+  if (Math.abs(Date.parse(created_at) - Date.parse(record.submittedAt)) > PIN_WINDOW_MS) {
+    return `the batch ${batchId} was created at ${created_at}, more than 10 minutes from the submit time ${record.submittedAt}`;
+  }
+  const requests = requestsOf(request_counts);
+  const sections = Object.keys(record.sections).length;
+  if (requests !== sections) return `the batch ${batchId} holds ${requests} requests, the pending batch has ${sections} sections`;
+  return { ...state, batch: { ...record, batchId } };
+};
+
+const recoveryOf = (record: BatchRecord, key: string, dir: string): string[] => [
+  `the batch submitted at ${record.submittedAt} has no batch id. Its create call failed, but the batch may exist.`,
+  `1. Run \`${CLI} batches --key ${key}\` and look for a batch created near ${record.submittedAt} with ${Object.keys(record.sections).length} requests.`,
+  `2. If it is there, run \`${CLI} run ... --batch-id <id>\` with the flags of this run.`,
+  `3. If it is not there, run \`${CLI} release --dir ${dir}\`.`,
+];
+
+const exitOf = (result: RunResult, log: Deps['log'], key: string, dir: string): number => {
+  const { sent, written, unchanged, held, failures } = result.report;
+  log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
+  if (result.ok) {
+    if (result.report.batchOpen !== undefined) log(`batch ${result.report.batchOpen} is open. Run again to collect it`);
+    return 0;
+  }
+  if ('pending' in result) {
+    for (const line of recoveryOf(result.pending, key, dir)) log(line);
+    return 1;
+  }
+  if ('error' in result) {
+    log(`stopped on an error: ${messageOf(result.error)}`);
+    return 1;
+  }
+  log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
+  return 2;
+};
+
+async function run(values: Values, deps: Deps): Promise<number> {
+  const { doc, dir, profile, ceiling, key } = values;
+  if (doc === undefined || dir === undefined || profile === undefined || ceiling === undefined || key === undefined) throw new Error(USAGE);
   const limit = readCeiling(ceiling);
+  const apiKey = readKey(key);
+  const batches = batchesOf(deps, apiKey);
   mkdirSync(dir, { recursive: true });
   return withLock(dir, async () => {
     const { settings, learner } = readJson<Profile>(profile);
-    const now = (deps.now ?? (() => new Date()))();
+    const clock = () => (deps.now ?? (() => new Date()))().getTime();
+    const now = new Date(clock());
     const sourcePath = join(dir, 'source.json');
     const lessonsDir = join(dir, 'lessons');
     const lessonPath = (sectionId: string): string => join(lessonsDir, `${sectionId}.json`);
+    let state = readState(sourcePath);
+    const batchId = values['batch-id'];
+    if (batchId !== undefined) {
+      const pinned = await pin(state, batches, batchId);
+      if (typeof pinned === 'string') {
+        deps.log(pinned);
+        return 1;
+      }
+      state = pinned;
+      writeJson(sourcePath, state);
+    }
     const pipelineSettings = readPipelineSettings();
-    const result = await runSource({
+    const prices = readPrices();
+    const result = await runBatch({
       doc: readJson<GoogleDoc>(doc),
-      state: existsSync(sourcePath) ? readJson<SourceState>(sourcePath) : { sections: {} },
+      state,
       settings: pipelineSettings,
       prompt: readPrompt(),
       profile: toProfile(learner),
@@ -74,23 +153,59 @@ async function run({ doc, dir, profile, ceiling }: Values, deps: Deps): Promise<
       runId: now.toISOString().replace(/[-:.]/g, ''),
       learner: basename(dir),
       previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
-      send: deps.sendPath?.(fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs)) ?? noRequestPath,
+      batch: {
+        messages: messagesOf(deps, apiKey),
+        batches,
+        guard: fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs),
+        pricesOf: (model) => pricesOf(prices, model),
+        batchFactor: prices.batchFactor,
+        now: clock,
+        wait: deps.wait ?? ((ms) => sleep(ms)),
+        deadline: values.wait === true ? Number.POSITIVE_INFINITY : clock(),
+        save: async (saved) => writeJson(sourcePath, saved),
+      },
     });
-    if (result.ok || result.report.sent.length > 0) {
+    if (!('remaining' in result)) {
       mkdirSync(lessonsDir, { recursive: true });
       for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
       writeJson(sourcePath, result.state);
       writeJson(join(dir, 'report.json'), result.report);
     }
-    const { sent, written, unchanged, held, failures } = result.report;
-    deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
-    if (result.ok || 'pending' in result) return 0;
-    if ('error' in result) {
-      deps.log(`stopped on an error: ${messageOf(result.error)}`);
+    return exitOf(result, deps.log, key, dir);
+  });
+}
+
+async function listBatches({ key }: Values, deps: Deps): Promise<number> {
+  if (key === undefined) throw new Error(USAGE);
+  const page = await batchesOf(deps, readKey(key)).list({ limit: 20 });
+  for (const { id, created_at, processing_status, request_counts } of page.data) {
+    deps.log(`${id} ${created_at} ${processing_status} ${requestsOf(request_counts)} requests`);
+  }
+  return 0;
+}
+
+async function release({ dir }: Values, deps: Deps): Promise<number> {
+  if (dir === undefined) throw new Error(USAGE);
+  if (!existsSync(dir)) {
+    deps.log('no batch is pending');
+    return 0;
+  }
+  return withLock(dir, async () => {
+    const sourcePath = join(dir, 'source.json');
+    const state = readState(sourcePath);
+    const record = state.batch;
+    if (record === undefined) {
+      deps.log('no batch is pending');
+      return 0;
+    }
+    if (record.batchId !== undefined) {
+      deps.log(`the batch ${record.batchId} is open. Collect it with run, release takes only a pending batch`);
       return 1;
     }
-    deps.log(`reservation refused, remaining budget: ${result.remaining.toFixed(4)} USD`);
-    return 2;
+    const guard = fileGuard(join(dir, 'ledger.json'), Number.POSITIVE_INFINITY, readPipelineSettings().callTimeoutMs);
+    writeJson(sourcePath, await releaseBatch(state, guard, basename(dir)));
+    deps.log(`released the pending batch submitted at ${record.submittedAt}`);
+    return 0;
   });
 }
 
@@ -185,7 +300,7 @@ async function record({ key, dir, ceiling, source, model }: Values, deps: Deps):
   const settings = readPipelineSettings();
   const models = readModels(model, settings.allowlist);
   const apiKey = readKey(key);
-  const real = (deps.messages ?? ((secret) => createSdk(secret).messages))(apiKey);
+  const real = messagesOf(deps, apiKey);
   mkdirSync(dir, { recursive: true });
   return withLock(dir, async () => {
     const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
@@ -242,9 +357,13 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         key: { type: 'string' },
         source: { type: 'string' },
         model: { type: 'string' },
+        wait: { type: 'boolean' },
+        'batch-id': { type: 'string' },
       },
     });
     if (positionals.length === 1 && positionals[0] === 'run') return await run(values, deps);
+    if (positionals.length === 1 && positionals[0] === 'batches') return await listBatches(values, deps);
+    if (positionals.length === 1 && positionals[0] === 'release') return await release(values, deps);
     if (positionals.length === 1 && positionals[0] === 'record') return await record(values, deps);
     throw new Error(USAGE);
   } catch (error) {
