@@ -21,7 +21,7 @@ const config = parseConfig(readFileSync(new URL('../flow.config.json', import.me
 
 export const SLOT_CAP = config.slotCap;
 
-/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean, pid: number }} Slot */
+/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean, pid: number, reserved?: boolean }} Slot */
 
 /**
  * @param {string} gitCommonDir
@@ -283,19 +283,20 @@ export function decide(slots, issue, branch) {
  * @param {number} issue
  * @param {string} branch
  * @param {(slot: Slot) => boolean} isStale
+ * @param {boolean} [reserved]
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
-export function claim(dir, issue, branch, isStale) {
+export function claim(dir, issue, branch, isStale, reserved = false) {
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);
     const slots = listSlots(dir);
     const result = decide(slots, issue, branch);
     if (result.status === 'rerun') {
-      const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
-      writeSlot(dir, { ...held, pid: process.pid });
+      const { reserved: _held, ...held } = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
+      writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }) });
     } else if (result.status === 'claimed') {
-      writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid });
+      writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) });
     }
     return result;
   });
@@ -308,7 +309,9 @@ export function claim(dir, issue, branch, isStale) {
 export function formatStatus(slots) {
   return [
     `${slots.length} of ${SLOT_CAP} slots`,
-    ...slots.map((slot) => `#${slot.issue} ${slot.branch} claimed ${slot.claimedAt} ${slot.ready ? 'ready' : 'starting'}`),
+    ...slots.map(
+      (slot) => `#${slot.issue} ${slot.branch} claimed ${slot.claimedAt} ${slot.ready ? 'ready' : slot.reserved ? 'reserved' : 'starting'}`,
+    ),
   ].join('\n');
 }
 
@@ -345,7 +348,7 @@ export function staleLookup(read) {
   /** @type {string[] | undefined} */
   let worktrees;
   return (slot) => {
-    if (!isRunning(slot.pid)) {
+    if (!slot.reserved && !isRunning(slot.pid)) {
       worktrees ??= read(['git', 'worktree', 'list', '--porcelain']).split('\n');
       const branchLine = `branch refs/heads/${slot.branch}`;
       const folder = `/${worktreeFolder(slot.branch)}`;
@@ -374,7 +377,7 @@ function main(argv) {
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (command === 'claim' && branch) {
-    const result = claim(dir, issue, branch, staleLookup(readCommand));
+    const result = claim(dir, issue, branch, staleLookup(readCommand), true);
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
   } else if (command === 'release') {

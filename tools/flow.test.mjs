@@ -1,5 +1,5 @@
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,6 +25,21 @@ function endStart(dir, issue) {
   const path = join(dir, `${issue}.json`);
   const { pid } = spawnSync(process.execPath, ['-e', '']);
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pid }));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} branch
+ */
+function claimReservedInChild(dir, issue, branch) {
+  const script = `
+    import { claim } from ${JSON.stringify(flowPath)};
+    const [dir, issue, branch] = process.argv.slice(1);
+    console.log(claim(dir, Number(issue), branch, () => false, true).status);
+  `;
+  const { stdout } = spawnSync(process.execPath, ['--input-type=module', '-e', script, dir, String(issue), branch], { encoding: 'utf8' });
+  expect(stdout.trim()).toBe('claimed');
 }
 
 /**
@@ -152,6 +167,40 @@ describe('claim', () => {
     claim(dir, 1, 'chore/1-x', () => false);
     expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
+  });
+
+  it('keeps a reserved slot without a worktree', () => {
+    const dir = freshDir();
+    claimReservedInChild(dir, 1, 'chore/1-x');
+    expect(listSlots(dir)).toMatchObject([{ issue: 1, reserved: true }]);
+    expect(claim(dir, 2, 'chore/2-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([1, 2]);
+  });
+
+  it('frees a reserved slot of a closed issue', () => {
+    const dir = freshDir();
+    claimReservedInChild(dir, 1, 'chore/1-x');
+    /** @param {string[]} command */
+    const read = (command) => (command[0] === 'gh' && command[3] === '1' ? 'CLOSED' : fakeRead('')(command));
+    expect(claim(dir, 2, 'chore/2-x', staleLookup(read))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2]);
+  });
+
+  it('a start takes over a reserved slot', () => {
+    const dir = freshDir();
+    claimReservedInChild(dir, 12, 'chore/12-x');
+    expect(claim(dir, 12, 'chore/12-x', staleLookup(fakeRead('')))).toEqual({ status: 'rerun' });
+    const [slot] = listSlots(dir);
+    expect(slot).toMatchObject({ issue: 12, pid: process.pid });
+    expect(slot).not.toHaveProperty('reserved');
+  });
+
+  it('refuses another branch on a reserved slot', () => {
+    const dir = freshDir();
+    claimReservedInChild(dir, 12, 'chore/12-x');
+    const result = claim(dir, 12, 'feat/12-y', staleLookup(fakeRead('')));
+    expect(result).toMatchObject({ status: 'refused' });
+    expect(/** @type {{ reason: string }} */ (result).reason).toBe('issue 12 is held by chore/12-x, starting');
   });
 
   it('restarts an abandoned issue', () => {
@@ -316,16 +365,32 @@ describe('release', () => {
   });
 });
 
+describe('cli', () => {
+  it('claims a reserved slot in the git common dir of the cwd', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+    spawnSync('git', ['init', '--quiet', repo]);
+    const { status, stdout } = spawnSync(process.execPath, [flowPath, 'claim', '7', 'chore/7-x'], { cwd: repo, encoding: 'utf8' });
+    expect(status).toBe(0);
+    expect(stdout.trim()).toBe('claimed');
+    const dir = slotsDir(join(realpathSync(repo), '.git'));
+    expect(listSlots(dir)).toMatchObject([{ issue: 7, branch: 'chore/7-x', reserved: true }]);
+    expect(claim(dir, 8, 'chore/8-x', staleLookup(fakeRead('')))).toEqual({ status: 'claimed' });
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8]);
+  });
+});
+
 describe('formatStatus', () => {
   it('formats the status', () => {
     const dir = freshDir();
     claim(dir, 1, 'chore/1-x', () => false);
     claim(dir, 2, 'chore/2-x', () => false);
     markReady(dir, 2);
+    claim(dir, 3, 'chore/3-x', () => false, true);
     const lines = formatStatus(listSlots(dir)).split('\n');
-    expect(lines[0]).toBe(`2 of ${SLOT_CAP} slots`);
+    expect(lines[0]).toBe(`3 of ${SLOT_CAP} slots`);
     expect(lines[1]).toMatch(/^#1 chore\/1-x claimed \S+ starting$/);
     expect(lines[2]).toMatch(/^#2 chore\/2-x claimed \S+ ready$/);
+    expect(lines[3]).toMatch(/^#3 chore\/3-x claimed \S+ reserved$/);
   });
 });
 
