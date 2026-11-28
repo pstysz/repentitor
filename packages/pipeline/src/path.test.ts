@@ -287,6 +287,36 @@ describe('runPath', () => {
     expect(result.report.batch?.results.map(({ id }) => id)).toStrictEqual(['L02', 'L04']);
   });
 
+  test('a collected section whose text has not changed since submit is listed once', async () => {
+    const h = harness({ items: collected });
+    const sections = recordOf().sections;
+    const state = await withRecord({
+      batchId: 'msgbatch_0',
+      sections: {
+        L02: { ...sections.L02, hash: await hashSection('# Lesson 2\nblueberry') },
+        L04: { ...sections.L04, hash: await hashSection('# Lesson 4\nelderberry') },
+      } as BatchRecord['sections'],
+    });
+    const result = await runPath(inputOf(h, { trigger: 'refresh', state, doc: docOf(BESIDE_BATCH) }));
+    expect(result.report.written).toStrictEqual(['L02', 'L04', 'L03']);
+    expect(result.report.unchanged).toStrictEqual(['L01', 'H01']);
+  });
+
+  test('a collected section that reaches the hold count is held once', async () => {
+    const hash = await hashSection('# Lesson 2\nblueberry');
+    const refusal = { stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber', explanation: null } } as const;
+    const h = harness({ items: () => [succeeded('L02', refusal)] });
+    const stored = await storedState();
+    const state: SourceState = {
+      sections: { ...stored.sections, L02: { ...stored.sections.L02, failures: { hash, count: 2 } } },
+      batch: recordOf({ batchId: 'msgbatch_0', sections: { L02: { ...recordOf().sections.L02, hash } } as BatchRecord['sections'] }),
+    };
+    const result = await runPath(inputOf(h, { trigger: 'refresh', state, doc: docOf(BESIDE_BATCH) }));
+    expect(result.report.held).toStrictEqual(['L02']);
+    expect(result.report.failures).toStrictEqual([{ sectionId: 'L02', kind: 'refusal' }]);
+    expect(result.report.unchanged).toStrictEqual(['L01', 'H01']);
+  });
+
   test('a failed collect returns its result and sends no single calls', async () => {
     const h = harness({ items: collected });
     vi.mocked(h.guard.settle).mockRejectedValueOnce(new Error('store down'));

@@ -16,12 +16,13 @@ const addChecks = (a: CheckCounts, b: CheckCounts): CheckCounts => ({
   cleaned: a.cleaned + b.cleaned,
 });
 
-const mergeReports = (collected: RunReport, single: RunReport): RunReport => ({
+const mergeReports = (collected: RunReport, single: RunReport, waiting: readonly string[]): RunReport => ({
   ...single,
   sent: [...collected.sent, ...single.sent],
   written: [...collected.written, ...single.written],
   failures: [...collected.failures, ...single.failures],
-  held: [...collected.held, ...single.held],
+  unchanged: single.unchanged.filter((id) => !waiting.includes(id)),
+  held: [...collected.held, ...single.held.filter((id) => !waiting.includes(id))],
   checks: addChecks(collected.checks, single.checks),
   ...(collected.batchOpen === undefined ? {} : { batchOpen: collected.batchOpen }),
   ...(collected.batch === undefined ? {} : { batch: collected.batch }),
@@ -41,6 +42,7 @@ export const runPath = async (input: PathInput): Promise<RunResult> => {
   if (batchId === undefined) return runBatch(input);
   const collected = await collectBatch({ ...input, batch: { ...deps, deadline: deps.now() } }, state, { ...record, batchId });
   if (!collected.ok) return collected;
-  const single = await singlePath(input, collected.state, Object.keys(record.sections));
-  return { ...single, lessons: [...collected.lessons, ...single.lessons], report: mergeReports(collected.report, single.report) };
+  const waiting = Object.keys(record.sections);
+  const single = await singlePath(input, collected.state, waiting);
+  return { ...single, lessons: [...collected.lessons, ...single.lessons], report: mergeReports(collected.report, single.report, waiting) };
 };
