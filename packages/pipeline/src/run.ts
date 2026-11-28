@@ -50,7 +50,7 @@ const skipOf = (section: Section, stored: SectionState | undefined, hash: string
   return undefined;
 };
 
-const isFirstImport = (state: SourceState): boolean => {
+export const isFirstImport = (state: SourceState): boolean => {
   const entries = Object.values(state.sections);
   return entries.length === 0 || (state.firstImport === true && entries.every(({ hash }) => hash === undefined));
 };
@@ -135,6 +135,7 @@ export type RunInput = {
   learner: string;
   previous: (sectionId: string) => StoredLesson | undefined;
   send: SendPort;
+  waiting?: readonly string[];
 };
 
 export type RunResult =
@@ -189,7 +190,8 @@ export const applyOutcomes = (input: {
 
 export const runSource = async (input: RunInput): Promise<RunResult> => {
   const plan = await planRun(input.doc, input.state, input.settings.firstImportSize);
-  const requests = plan.send.map((planned) => requestOf(input, planned));
+  const waiting = new Set(input.waiting);
+  const requests = plan.send.filter(({ section }) => !waiting.has(section.id)).map((planned) => requestOf(input, planned));
   const { firstImport, unchanged, empty, notImported, held } = plan;
   const report: RunReport = {
     firstImport,

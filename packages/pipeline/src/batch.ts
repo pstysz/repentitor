@@ -4,6 +4,7 @@ import { buildParams, countPromptTokens, type MessagesApi, readUsage, type Token
 import { cost } from './cost.ts';
 import { apiFailure, type CheckCounts, checkResponse, countChecks, type Outcome, type ResponseContext } from './failure.ts';
 import { type CostGuard, guardEntry, reserveThen } from './guard.ts';
+import type { PipelineSettings } from './models.ts';
 import type { ModelPrices } from './prices.ts';
 import {
   applyOutcomes,
@@ -108,15 +109,21 @@ const reportOf = (state: SourceState, sent: string[]): RunReport => ({
 
 const is4xx = (error: unknown): boolean => error instanceof APIError && error.status !== undefined && error.status >= 400 && error.status < 500;
 
+export const isStale = (record: BatchRecord, settings: PipelineSettings, now: number): boolean =>
+  now - Date.parse(record.submittedAt) > (record.batchId === undefined ? settings.pendingBatchLifetimeMs : settings.resultRetentionMs);
+
+export const collectBatch = (input: BatchRunInput, state: SourceState, record: BatchRecord & { batchId: string }): Promise<RunResult> =>
+  pollAndCollect(input, state, record, record.batchId, reportOf(state, Object.keys(record.sections)));
+
 export const runBatch = async (input: BatchRunInput): Promise<RunResult> => {
   const { batch: deps, learner, settings } = input;
   let state = input.state;
   const record = state.batch;
   if (record !== undefined) {
-    const lifetime = record.batchId === undefined ? settings.pendingBatchLifetimeMs : settings.resultRetentionMs;
-    if (deps.now() - Date.parse(record.submittedAt) <= lifetime) {
-      if (record.batchId === undefined) return { ok: false, pending: record, state, lessons: [], report: reportOf(state, []) };
-      return pollAndCollect(input, state, record, record.batchId, reportOf(state, Object.keys(record.sections)));
+    if (!isStale(record, settings, deps.now())) {
+      const { batchId } = record;
+      if (batchId === undefined) return { ok: false, pending: record, state, lessons: [], report: reportOf(state, []) };
+      return collectBatch(input, state, { ...record, batchId });
     }
     state = await releaseBatch(state, deps.guard, learner);
     await deps.save(state);
