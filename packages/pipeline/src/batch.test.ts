@@ -9,6 +9,7 @@ import { type BatchDeps, type BatchesApi, type BatchRunInput, POLL_MS, readResul
 import type { MessagesApi } from './client.ts';
 import { cost, maxCost } from './cost.ts';
 import type { ActualCost, CostGuard, ReserveCall } from './guard.ts';
+import { type Ledger, reserve, settle } from './ledger.ts';
 import type { PipelineSettings } from './models.ts';
 import type { ModelPrices } from './prices.ts';
 import { type BatchRecord, planRun, type RunResult, type SourceState, type StoredLesson } from './run.ts';
@@ -198,6 +199,27 @@ const openRun = async (patch: Partial<BatchRunInput> = {}, options: Parameters<t
   const h = harness({ statuses: ['in_progress'], deadline: START, ...options });
   const first = okOf(await runBatch(inputOf(h.deps, { state: await storedState(), ...patch })));
   return { h, first };
+};
+
+const ledgerGuard = (initial: Ledger = []) => {
+  let ledger = initial;
+  const guard: CostGuard = {
+    callTimeoutMs: 300000,
+    reserve: async ({ entries }) => {
+      const result = reserve(
+        ledger,
+        entries.map(({ maxCost, ...entry }) => ({ ...entry, reserved: maxCost })),
+        Number.POSITIVE_INFINITY,
+      );
+      if (!result.ok) return result;
+      ledger = result.ledger;
+      return { ok: true };
+    },
+    settle: async ({ costs }) => {
+      ledger = costs.reduce((current, { id, actual }) => settle(current, id, actual), ledger);
+    },
+  };
+  return { guard, ledger: () => ledger };
 };
 
 const zeros = (runId: string, ids: string[]): ActualCost[] => ids.map((id) => ({ id: `${runId}-${id}`, actual: 0 }));
@@ -501,13 +523,6 @@ describe('runBatch', () => {
     expect(released).toStrictEqual({ sections: { L01: { hash: 'h1' } } });
   });
 
-  test('releasing a settled record settles nothing', async () => {
-    const { guard, settles } = harness();
-    const released = await releaseBatch({ sections: {}, batch: recordOf({ batchId: 'msgbatch_0', settled: true }) }, guard, 'learner1');
-    expect(settles).toStrictEqual([]);
-    expect(released).toStrictEqual({ sections: {} });
-  });
-
   test('a batch older than the result retention is dropped with its reservation', async () => {
     const h = harness();
     const submittedAt = new Date(START - SETTINGS.resultRetentionMs - 1).toISOString();
@@ -559,15 +574,38 @@ describe('runBatch', () => {
     expect(h.settles).toStrictEqual([[{ id: 'run1-L02', actual: BATCH_COST }]]);
   });
 
-  test('a settled record skips the settle on the next collect', async () => {
-    const { h, first } = await openRun({}, { failSaves: [2] });
-    const second = errorOf(await runBatch(inputOf(h.deps, { state: first.state, runId: 'run2' })));
-    expect(second.state.batch?.settled).toBe(true);
-    expect(h.settles).toHaveLength(1);
-    const third = okOf(await runBatch(inputOf(h.deps, { state: second.state, runId: 'run3' })));
+  test('a lost state save after a settle lets the next run collect', async () => {
+    const real = ledgerGuard();
+    const h = harness({ statuses: ['in_progress'], deadline: START });
+    const deps = { ...h.deps, guard: real.guard };
+    const first = okOf(await runBatch(inputOf(deps, { state: await storedState() })));
+    okOf(await runBatch(inputOf(deps, { state: first.state, runId: 'run2' })));
+    const pricier = { ...deps, pricesOf: () => ({ ...PRICES, output: 30 }) };
+    const third = okOf(await runBatch(inputOf(pricier, { state: first.state, runId: 'run3' })));
     expect(third.report.written).toStrictEqual(['L02']);
     expect(third.state.batch).toBeUndefined();
-    expect(h.settles).toHaveLength(1);
+    expect(real.ledger().map(({ id, actual }) => [id, actual])).toStrictEqual([['run1-L02', BATCH_COST]]);
+  });
+
+  test('a lost state save after a release lets the next run drop the batch', async () => {
+    const seeded = reserve(
+      [],
+      ['run0-L02', 'run0-L04'].map((id) => ({ id, model: MODEL, batch: true, reserved: 1 })),
+      Number.POSITIVE_INFINITY,
+    );
+    if (!seeded.ok) throw new Error('the seed reservation was refused');
+    const real = ledgerGuard(seeded.ledger);
+    const h = harness({ failSaves: [0] });
+    const deps = { ...h.deps, guard: real.guard };
+    const submittedAt = new Date(START - SETTINGS.resultRetentionMs - 1).toISOString();
+    const state = { ...(await storedState()), batch: recordOf({ batchId: 'msgbatch_0', submittedAt }) };
+    await expect(runBatch(inputOf(deps, { doc: docOf(LINES), state }))).rejects.toThrow('disk full');
+    const next = okOf(await runBatch(inputOf(deps, { doc: docOf(LINES), state, runId: 'run2' })));
+    expect(next.state.batch).toBeUndefined();
+    expect(real.ledger().map(({ id, actual }) => [id, actual])).toStrictEqual([
+      ['run0-L02', 0],
+      ['run0-L04', 0],
+    ]);
   });
 
   test('a result with a custom id outside the record throws before any settle', async () => {

@@ -90,9 +90,7 @@ const buildReport = (results: BatchResult[], expired: string[], batch: { created
 export const releaseBatch = async (state: SourceState, guard: CostGuard, learner: string): Promise<SourceState> => {
   const { batch, ...rest } = state;
   if (batch === undefined) return state;
-  if (batch.settled !== true) {
-    await guard.settle({ learner, costs: Object.keys(batch.sections).map((sectionId) => ({ id: `${batch.runId}-${sectionId}`, actual: 0 })) });
-  }
+  await guard.settle({ learner, costs: Object.keys(batch.sections).map((sectionId) => ({ id: `${batch.runId}-${sectionId}`, actual: 0 })) });
   return rest;
 };
 
@@ -244,20 +242,12 @@ const pollAndCollect = async (
   let read: ReturnType<typeof readAll>;
   try {
     read = readAll(input, record, raw);
-    if (record.settled !== true) {
-      await deps.guard.settle({ learner, costs: read.results.map(({ id, cost }) => ({ id: `${record.runId}-${id}`, actual: cost })) });
-    }
+    await deps.guard.settle({ learner, costs: read.results.map(({ id, cost }) => ({ id: `${record.runId}-${id}`, actual: cost })) });
   } catch (error) {
     return { ok: false, error, state, lessons: [], report };
   }
   const { results, expired, finished } = read;
-  const marked: SourceState = { ...state, batch: { ...record, settled: true } };
-  try {
-    await deps.save(marked);
-  } catch (error) {
-    return { ok: false, error, state: marked, lessons: [], report };
-  }
-  const { batch: _collected, ...rest } = marked;
+  const { batch: _collected, ...rest } = state;
   const next: SourceState = { ...rest, sections: { ...rest.sections } };
   const lessons = applyOutcomes({ state: next, report, promptVersion: record.promptVersion, finished });
   report.batch = buildReport(results, expired, { created_at: batch.created_at, ended_at: endedAt });

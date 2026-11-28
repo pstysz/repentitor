@@ -22,7 +22,6 @@ export type BatchRecord = {
   promptVersion: number;
   submittedAt: string;
   batchId?: string;
-  settled?: true;
   sections: Record<string, BatchSection>;
 };
 
