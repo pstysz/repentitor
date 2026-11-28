@@ -13,7 +13,19 @@ export const HOLD_AFTER = 3;
 
 export type SectionState = { hash?: string; notImported?: true; failures?: { hash: string; count: number } };
 
-export type SourceState = { sections: Record<string, SectionState>; firstImport?: true };
+export type BatchSection = { hash: string; fields: CodeFields; change: 'new' | 'changed' };
+
+export type BatchRecord = {
+  runId: string;
+  model: string;
+  promptVersion: number;
+  submittedAt: string;
+  batchId?: string;
+  settled?: true;
+  sections: Record<string, BatchSection>;
+};
+
+export type SourceState = { sections: Record<string, SectionState>; firstImport?: true; batch?: BatchRecord };
 
 export type PlannedSection = { section: Section; fields: CodeFields; hash: string; change: 'new' | 'changed' };
 
@@ -54,7 +66,11 @@ export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSiz
     empty: [],
     notImported: [],
     held: [],
-    state: firstImport ? { firstImport: true, sections: { ...state.sections } } : { sections: { ...state.sections } },
+    state: {
+      ...(firstImport ? { firstImport: true as const } : {}),
+      ...(state.batch === undefined ? {} : { batch: state.batch }),
+      sections: { ...state.sections },
+    },
   };
   const candidates: PlannedSection[] = [];
   for (const [index, section] of sections.entries()) {
@@ -104,6 +120,7 @@ export type RunReport = {
   failures: { sectionId: string; kind: Exclude<Outcome['kind'], 'lesson'> }[];
   written: string[];
   checks: CheckCounts;
+  batchOpen?: string;
 };
 
 export type RunInput = {
@@ -121,10 +138,11 @@ export type RunInput = {
 
 export type RunResult =
   | { ok: true; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
+  | { ok: false; pending: BatchRecord; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
   | { ok: false; remaining: number; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
   | { ok: false; error: unknown; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
 
-const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSection): RunRequest => {
+export const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSection): RunRequest => {
   const stored = change === 'changed' ? input.previous(section.id) : undefined;
   if (change === 'changed' && stored === undefined) throw new Error(`no stored lesson for the changed section "${section.id}"`);
   const previous = stored?.lesson;
@@ -136,6 +154,36 @@ const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSe
     ...(previous === undefined ? {} : { previous }),
   });
   return { id: `${input.runId}-${section.id}`, sectionId: section.id, hash, call, context: { fields, previous: previous ?? null } };
+};
+
+export const applyOutcomes = (input: {
+  state: SourceState;
+  report: RunReport;
+  promptVersion: number;
+  finished: readonly { sectionId: string; hash: string; found: SectionOutcome }[];
+}): { sectionId: string; stored: StoredLesson }[] => {
+  const { state, report, promptVersion, finished } = input;
+  const lessons: { sectionId: string; stored: StoredLesson }[] = [];
+  for (const {
+    sectionId,
+    hash,
+    found: { outcome },
+  } of finished) {
+    if (outcome.kind === 'lesson') {
+      lessons.push({ sectionId, stored: { lesson: outcome.lesson, hash, promptVersion } });
+      state.sections[sectionId] = { hash };
+      report.written.push(sectionId);
+      continue;
+    }
+    report.failures.push({ sectionId, kind: outcome.kind });
+    if (outcome.kind === 'api' && outcome.type !== timedOut.type) continue;
+    const stored = state.sections[sectionId];
+    const count = stored?.failures?.hash === hash ? stored.failures.count + 1 : 1;
+    state.sections[sectionId] = { ...stored, failures: { hash, count } };
+    if (count >= HOLD_AFTER) report.held.push(sectionId);
+  }
+  report.checks = countChecks(finished.map(({ found }) => found));
+  return lessons;
 };
 
 export const runSource = async (input: RunInput): Promise<RunResult> => {
@@ -153,36 +201,16 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
     written: [],
     checks: countChecks([]),
   };
-  const lessons: { sectionId: string; stored: StoredLesson }[] = [];
-  if (requests.length === 0) return { ok: true, state: plan.state, lessons, report };
+  if (requests.length === 0) return { ok: true, state: plan.state, lessons: [], report };
   const sent = await input.send({ learner: input.learner, budget: firstImport ? 'firstImport' : 'sync', requests });
   const outcomes = new Map(sent.outcomes.map((outcome) => [outcome.id, outcome]));
-  const sections = plan.state.sections;
-  const finished = requests.flatMap((request) => {
-    const found = outcomes.get(request.id);
-    if (found === undefined && sent.ok) throw new Error(`no outcome for the request "${request.id}"`);
-    return found === undefined ? [] : [{ request, found }];
+  const finished = requests.flatMap(({ id, sectionId, hash }) => {
+    const found = outcomes.get(id);
+    if (found === undefined && sent.ok) throw new Error(`no outcome for the request "${id}"`);
+    return found === undefined ? [] : [{ sectionId, hash, found }];
   });
-  report.sent = finished.map(({ request }) => request.sectionId);
-  for (const {
-    request: { sectionId, hash },
-    found,
-  } of finished) {
-    const { outcome } = found;
-    if (outcome.kind === 'lesson') {
-      lessons.push({ sectionId, stored: { lesson: outcome.lesson, hash, promptVersion: input.prompt.version } });
-      sections[sectionId] = { hash };
-      report.written.push(sectionId);
-      continue;
-    }
-    report.failures.push({ sectionId, kind: outcome.kind });
-    if (outcome.kind === 'api' && outcome.type !== timedOut.type) continue;
-    const stored = sections[sectionId];
-    const count = stored?.failures?.hash === hash ? stored.failures.count + 1 : 1;
-    sections[sectionId] = { ...stored, failures: { hash, count } };
-    if (count >= HOLD_AFTER) report.held.push(sectionId);
-  }
-  report.checks = countChecks(finished.map(({ found }) => found));
+  report.sent = finished.map(({ sectionId }) => sectionId);
+  const lessons = applyOutcomes({ state: plan.state, report, promptVersion: input.prompt.version, finished });
   const result = { state: plan.state, lessons, report };
   if (sent.ok) return { ok: true, ...result };
   return 'error' in sent ? { ok: false, error: sent.error, ...result } : { ok: false, remaining: sent.remaining, ...result };

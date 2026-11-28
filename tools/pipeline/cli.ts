@@ -84,7 +84,7 @@ async function run({ doc, dir, profile, ceiling }: Values, deps: Deps): Promise<
     }
     const { sent, written, unchanged, held, failures } = result.report;
     deps.log(`sent ${sent.length}, written ${written.length}, unchanged ${unchanged.length}, held ${held.length}, failures ${failures.length}`);
-    if (result.ok) return 0;
+    if (result.ok || 'pending' in result) return 0;
     if ('error' in result) {
       deps.log(`stopped on an error: ${messageOf(result.error)}`);
       return 1;
