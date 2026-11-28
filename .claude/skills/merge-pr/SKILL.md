@@ -48,6 +48,7 @@ GitHub Actions starts no job until the monthly minutes reset on 2026-12-01. The 
 4. `git branch -D <branch>`.
 5. `git pull --ff-only`.
 6. Run `npm ci` when `git diff --name-only ORIG_HEAD HEAD -- package-lock.json` prints a path.
+7. `node tools/flow.mjs release <N>`, with N the issue number of the branch. A branch without an issue number skips this step.
 
 Steps 3 to 6 run with `dangerouslyDisableSandbox: true`. The sandbox keeps the worktree list, the git config and the npm cache read-only. A pull that changes harness files fails with `unable to unlink old`.
 

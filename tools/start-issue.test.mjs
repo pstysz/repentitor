@@ -1,4 +1,9 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { claim, listSlots, SLOT_CAP, slotsDir } from './flow.mjs';
 import {
   blockerProblem,
   boardProblem,
@@ -8,8 +13,19 @@ import {
   findProject,
   findStatusOption,
   parseBranch,
+  start,
   waitingProblem,
 } from './start-issue.mjs';
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ */
+function endStart(dir, issue) {
+  const path = join(dir, `${issue}.json`);
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pid }));
+}
 
 describe('parseBranch', () => {
   it('returns the issue number and the worktree path', () => {
@@ -118,6 +134,10 @@ describe('branchProblem', () => {
   it('accepts empty output', () => {
     expect(branchProblem(12, { worktrees: '', local: '', remote: '' })).toBeNull();
   });
+
+  it('ignores its own branch', () => {
+    expect(branchProblem(12, { worktrees, local: 'feat/12-x', remote: '' }, 'feat/12-x')).toBeNull();
+  });
 });
 
 describe('boardProblem', () => {
@@ -169,5 +189,181 @@ describe('board lookups', () => {
     expect(findStatusOption(fields)).toEqual({ fieldId: 'F_status', optionId: 'o_progress' });
     expect(() => findStatusOption({ fields: [{ id: 'F_status', name: 'Status', options: [] }] })).toThrow(/In Progress/);
     expect(() => findStatusOption({ fields: [] })).toThrow(/Status/);
+  });
+});
+
+describe('start', () => {
+  function fake() {
+    const gitDir = mkdtempSync(join(tmpdir(), 'start-issue-'));
+    const path = join(gitDir, '..', '.claude/worktrees/chore+12-x');
+    const dir = slotsDir(gitDir);
+    const env = {
+      worktrees: '',
+      local: '',
+      labels: [{ name: 'tools' }],
+      board: 'Todo',
+      failNpm: false,
+      exists: false,
+      /** @type {number[] | null} */
+      heldAtCheck: null,
+    };
+    /** @type {string[][]} */
+    const writes = [];
+    /** @type {Record<string, string>} */
+    const answers = {
+      'git rev-parse --path-format=absolute --git-common-dir': gitDir,
+      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'gh api user --jq .login': 'me',
+      'gh api repos/o/r/issues/12/dependencies/blocked_by?per_page=100': '[]',
+      'git branch -r --format=%(refname:short)': '',
+      'gh project list --owner o --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Board' }] }),
+      'gh project item-list 1 --owner o --format json --limit 1000': JSON.stringify({
+        items: [{ id: 'I_12', content: { number: 12, repository: 'o/r' } }],
+      }),
+      'gh project field-list 1 --owner o --format json': JSON.stringify({
+        fields: [{ id: 'F_status', name: 'Status', options: [{ id: 'o_progress', name: 'In Progress' }] }],
+      }),
+    };
+    const io = {
+      read: (/** @type {string[]} */ command) => {
+        const key = command.join(' ');
+        if (key === 'gh issue view 12 --json state,assignees,labels,url,projectItems') {
+          return JSON.stringify({
+            state: 'OPEN',
+            assignees: [],
+            labels: env.labels,
+            url: 'https://github.com/o/r/issues/12',
+            projectItems: [{ title: 'Board', status: { name: env.board } }],
+          });
+        }
+        if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
+        if (key === 'git worktree list --porcelain') {
+          env.heldAtCheck = listSlots(dir).map((slot) => slot.issue);
+          return env.worktrees;
+        }
+        if (key === 'git branch --format=%(refname:short)') return env.local;
+        const answer = answers[key];
+        if (answer !== undefined) return answer;
+        throw new Error(`unexpected read: ${key}`);
+      },
+      write: (/** @type {string[]} */ command) => {
+        if (env.failNpm && command[0] === 'npm') throw new Error('npm ci failed');
+        writes.push(command);
+      },
+      exists: () => env.exists,
+    };
+    return { io, env, writes, path, dir };
+  }
+
+  it('continues after a failed npm ci', () => {
+    const { io, env, writes, path, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: false }]);
+    endStart(dir, 12);
+    env.failNpm = false;
+    env.exists = true;
+    env.local = 'main\nchore/12-x';
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+    writes.length = 0;
+    expect(start(['chore/12-x'], io)).toBe(path);
+    expect(writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
+  });
+
+  it('refuses a second start', () => {
+    const { io } = fake();
+    start(['chore/12-x'], io);
+    expect(() => start(['chore/12-x'], io)).toThrow(/ready/);
+  });
+
+  it('releases a fresh claim refused by a branch check', () => {
+    const { io, env, dir } = fake();
+    env.local = 'chore/12-other';
+    expect(() => start(['chore/12-x'], io)).toThrow(/already carried/);
+    expect(env.heldAtCheck).toEqual([12]);
+    expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('releases a fresh claim refused by the board check', () => {
+    const { io, env, dir } = fake();
+    env.board = 'In Progress';
+    expect(() => start(['chore/12-x'], io)).toThrow(/already In Progress/);
+    expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('skips the board check on a rerun', () => {
+    const { io, env, path, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    endStart(dir, 12);
+    env.failNpm = false;
+    env.exists = true;
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+    env.board = 'In Progress';
+    expect(start(['chore/12-x'], io)).toBe(path);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
+  });
+
+  it('runs every check on a reserved slot', () => {
+    const { io, env, dir } = fake();
+    mkdirSync(dir, { recursive: true });
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(
+      join(dir, '12.json'),
+      JSON.stringify({ issue: 12, branch: 'chore/12-x', claimedAt: new Date().toISOString(), ready: false, pid, reserved: true }),
+    );
+    env.board = 'In Progress';
+    expect(() => start(['chore/12-x'], io)).toThrow(/already In Progress/);
+    expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('writes no slot on dry run', () => {
+    const { io, writes, path, dir } = fake();
+    expect(start(['chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('plans a rerun on dry run without writing', () => {
+    const { io, env, writes, path, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    endStart(dir, 12);
+    env.failNpm = false;
+    env.exists = true;
+    env.local = 'main\nchore/12-x';
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+    writes.length = 0;
+    expect(start(['chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(writes).toEqual([]);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
+  });
+
+  it('refuses a dry run over the cap without writing', () => {
+    const { io, writes, dir } = fake();
+    for (let issue = 100; issue < 100 + SLOT_CAP; issue++) claim(dir, issue, `chore/${issue}-x`, () => false);
+    const before = listSlots(dir);
+    expect(() => start(['chore/12-x', '--dry-run'], io)).toThrow('slots are held');
+    expect(writes).toEqual([]);
+    expect(listSlots(dir)).toEqual(before);
+  });
+
+  it('refuses a dry run on an abandoned own slot In Progress', () => {
+    const { io, env, dir } = fake();
+    env.failNpm = true;
+    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    endStart(dir, 12);
+    env.failNpm = false;
+    env.board = 'In Progress';
+    expect(() => start(['chore/12-x', '--dry-run'], io)).toThrow(/already In Progress/);
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
+  });
+
+  it('writes no slot when the issue waits', () => {
+    const { io, env, dir } = fake();
+    env.labels = [{ name: 'waiting' }];
+    expect(() => start(['chore/12-x'], io)).toThrow(/waiting/);
+    expect(listSlots(dir)).toEqual([]);
   });
 });

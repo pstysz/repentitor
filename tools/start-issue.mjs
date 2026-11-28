@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
 import { isMainModule } from './main-module.mjs';
+
+/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
 
 /**
  * @param {string} branch
@@ -10,7 +14,7 @@ import { isMainModule } from './main-module.mjs';
 export function parseBranch(branch, mainRoot) {
   const match = /^[a-z]+\/(\d+)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(branch);
   if (!match) throw new Error(`branch ${branch} does not match <type>/<issue>-<slug>`);
-  return { issue: Number(match[1]), path: join(mainRoot, '.claude/worktrees', branch.replace('/', '+')) };
+  return { issue: Number(match[1]), path: join(mainRoot, '.claude/worktrees', worktreeFolder(branch)) };
 }
 
 /**
@@ -44,10 +48,14 @@ export function waitingProblem(labels) {
 /**
  * @param {number} issue
  * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @param {string} [own]
  * @returns {string | null}
  */
-export function branchProblem(issue, { worktrees, local, remote }) {
-  const carries = (/** @type {string} */ name) => new RegExp(`^[a-z]+/${issue}-`).test(name.replace(/^origin\//, ''));
+export function branchProblem(issue, { worktrees, local, remote }, own) {
+  const carries = (/** @type {string} */ name) => {
+    const bare = name.replace(/^origin\//, '');
+    return bare !== own && new RegExp(`^[a-z]+/${issue}-`).test(bare);
+  };
   const prefix = 'branch refs/heads/';
   const places = [
     ...worktrees
@@ -118,46 +126,56 @@ export function findStatusOption(list) {
  */
 function read(command) {
   console.error(`read: ${command.join(' ')}`);
-  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return readCommand(command);
 }
 
 /**
- * @param {string[]} command
- * @returns {any}
- */
-function readJson(command) {
-  return JSON.parse(read(command));
-}
-
-/**
- * @param {boolean} dryRun
  * @param {string[]} command
  * @param {string} [cwd]
  */
-function write(dryRun, command, cwd) {
-  if (dryRun) {
-    console.error(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
-    return;
-  }
+function run(command, cwd) {
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
   execFileSync(file, args, { cwd, stdio: ['ignore', 2, 'inherit'] });
 }
 
 /**
+ * @param {Io} io
+ * @param {string[]} command
+ * @returns {any}
+ */
+function readJson(io, command) {
+  return JSON.parse(io.read(command));
+}
+
+/**
+ * @param {Io} io
+ * @param {boolean} dryRun
+ * @param {string[]} command
+ * @param {string} [cwd]
+ */
+function write(io, dryRun, command, cwd) {
+  if (dryRun) {
+    console.error(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
+    return;
+  }
+  io.write(command, cwd);
+}
+
+/**
+ * @param {Io} io
  * @param {boolean} dryRun
  * @param {number} issue
  * @param {string} repository
  * @param {string} owner
  * @param {string} title
  */
-function setInProgress(dryRun, issue, repository, owner, title) {
-  const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), title);
+function setInProgress(io, dryRun, issue, repository, owner, title) {
+  const project = findProject(readJson(io, ['gh', 'project', 'list', '--owner', owner, '--format', 'json']), title);
   const number = String(project.number);
-  const items = readJson(['gh', 'project', 'item-list', number, '--owner', owner, '--format', 'json', '--limit', '1000']);
-  const { fieldId, optionId } = findStatusOption(readJson(['gh', 'project', 'field-list', number, '--owner', owner, '--format', 'json']));
+  const items = readJson(io, ['gh', 'project', 'item-list', number, '--owner', owner, '--format', 'json', '--limit', '1000']);
+  const { fieldId, optionId } = findStatusOption(readJson(io, ['gh', 'project', 'field-list', number, '--owner', owner, '--format', 'json']));
   const itemId = findItemId(items, issue, repository);
-  write(dryRun, [
+  write(io, dryRun, [
     'gh',
     'project',
     'item-edit',
@@ -173,43 +191,88 @@ function setInProgress(dryRun, issue, repository, owner, title) {
 }
 
 /**
- * @param {string[]} argv
+ * @param {Io} io
+ * @param {number} issue
+ * @returns {{ repo: any, state: any }}
  */
-function main(argv) {
-  const dryRun = argv.includes('--dry-run');
-  const branch = argv.find((arg) => arg !== '--dry-run');
-  if (!branch) throw new Error('usage: node tools/start-issue.mjs <type>/<issue>-<slug> [--dry-run]');
-  const mainRoot = dirname(read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']));
-  const { issue, path } = parseBranch(branch, mainRoot);
-  const repo = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner']);
-  const state = readJson(['gh', 'issue', 'view', String(issue), '--json', 'state,assignees,labels,url,projectItems']);
-  const problem = claimProblem(state, read(['gh', 'api', 'user', '--jq', '.login']));
+function readIssue(io, issue) {
+  const repo = readJson(io, ['gh', 'repo', 'view', '--json', 'nameWithOwner,owner']);
+  const state = readJson(io, ['gh', 'issue', 'view', String(issue), '--json', 'state,assignees,labels,url,projectItems']);
+  const problem = claimProblem(state, io.read(['gh', 'api', 'user', '--jq', '.login']));
   if (problem) throw new Error(`${state.url}: ${problem}`);
   const waiting = waitingProblem(state.labels);
   if (waiting) throw new Error(`${state.url}: ${waiting}`);
-  const blockers = blockerProblem(readJson(['gh', 'api', `repos/${repo.nameWithOwner}/issues/${issue}/dependencies/blocked_by?per_page=100`]));
+  const blockers = blockerProblem(readJson(io, ['gh', 'api', `repos/${repo.nameWithOwner}/issues/${issue}/dependencies/blocked_by?per_page=100`]));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
-  write(dryRun, ['git', 'fetch', '--prune', 'origin']);
+  return { repo, state };
+}
+
+/**
+ * @param {Io} io
+ * @param {boolean} dryRun
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} branch
+ * @param {string} url
+ * @returns {boolean}
+ */
+function claimSlot(io, dryRun, dir, issue, branch, url) {
+  const isStale = staleLookup(io.read);
+  const result = dryRun
+    ? decide(
+        listSlots(dir).filter((slot) => !isStale(slot)),
+        issue,
+        branch,
+      )
+    : claim(dir, issue, branch, isStale);
+  if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
+  if (dryRun) console.error(`would claim ${issue} ${branch}`);
+  return result.status === 'rerun';
+}
+
+/**
+ * @param {string[]} argv
+ * @param {Io} io
+ * @returns {string}
+ */
+export function start(argv, io) {
+  const dryRun = argv.includes('--dry-run');
+  const branch = argv.find((arg) => arg !== '--dry-run');
+  if (!branch) throw new Error('usage: node tools/start-issue.mjs <type>/<issue>-<slug> [--dry-run]');
+  const commonDir = gitCommonDir(io.read);
+  const { issue, path } = parseBranch(branch, dirname(commonDir));
+  const { repo, state } = readIssue(io, issue);
+  const dir = slotsDir(commonDir);
+  const rerun = claimSlot(io, dryRun, dir, issue, branch, state.url);
+  write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = [
-    branchProblem(issue, {
-      worktrees: read(['git', 'worktree', 'list', '--porcelain']),
-      local: read(['git', 'branch', '--format=%(refname:short)']),
-      remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
-    }),
-    boardProblem(state.projectItems),
+    branchProblem(
+      issue,
+      {
+        worktrees: io.read(['git', 'worktree', 'list', '--porcelain']),
+        local: io.read(['git', 'branch', '--format=%(refname:short)']),
+        remote: io.read(['git', 'branch', '-r', '--format=%(refname:short)']),
+      },
+      rerun ? branch : undefined,
+    ),
+    rerun ? null : boardProblem(state.projectItems),
   ].filter(Boolean);
-  if (taken.length > 0) throw new Error(`${state.url}: ${taken.join('; ')}`);
-  write(dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
-  write(dryRun, ['npm', 'ci'], path);
-  write(dryRun, ['gh', 'issue', 'edit', String(issue), '--add-assignee', '@me']);
+  if (taken.length > 0) {
+    if (!dryRun && !rerun) release(dir, issue);
+    throw new Error(`${state.url}: ${taken.join('; ')}`);
+  }
+  if (!(rerun && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
+  write(io, dryRun, ['npm', 'ci'], path);
+  write(io, dryRun, ['gh', 'issue', 'edit', String(issue), '--add-assignee', '@me']);
   if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
-  for (const { title } of state.projectItems) setInProgress(dryRun, issue, repo.nameWithOwner, repo.owner.login, title);
-  console.log(path);
+  for (const { title } of state.projectItems) setInProgress(io, dryRun, issue, repo.nameWithOwner, repo.owner.login, title);
+  if (!dryRun) markReady(dir, issue);
+  return path;
 }
 
 if (isMainModule(import.meta.url)) {
   try {
-    main(process.argv.slice(2));
+    console.log(start(process.argv.slice(2), { read, write: run, exists: existsSync }));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
