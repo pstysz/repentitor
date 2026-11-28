@@ -53,7 +53,7 @@ const log = (line: string) => {
   lines.push(line);
 };
 
-const args = (ceiling = '1', ...extra: string[]) => [
+const runArgs = (ceiling: string, ...extra: string[]) => [
   'run',
   '--doc',
   docPath,
@@ -68,8 +68,53 @@ const args = (ceiling = '1', ...extra: string[]) => [
   ...extra,
 ];
 
+const args = (ceiling = '1', ...extra: string[]) => runArgs(ceiling, '--trigger', 'schedule', ...extra);
+
+const refresh = (ceiling = '1', ...extra: string[]) => runArgs(ceiling, '--trigger', 'refresh', ...extra);
+
 const recording = (sectionId: string): Recording['message'] =>
   (JSON.parse(readFileSync(new URL(goldenFile(MODEL, 'doc-flatten', sectionId, 'recording'), GOLDEN_DIR), 'utf8')) as Recording).message;
+
+const modelPrices = () => {
+  const name = Object.keys(MODEL_IDS).find((key) => MODEL_IDS[key] === MODEL);
+  const prices = name === undefined ? undefined : readPrices().models.get(name);
+  if (prices === undefined) throw new Error(`no prices for ${MODEL}`);
+  return prices;
+};
+
+const actualOf = ({ usage }: Recording['message'], batchFactor?: number): number =>
+  cost(
+    modelPrices(),
+    {
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+      cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+    },
+    batchFactor,
+  );
+
+const sectionOf = (params: { messages: unknown }): string => (JSON.stringify(params.messages).includes('HOMEWORK 1') ? 'H01' : 'L01');
+
+const breakLedger = () => {
+  const ledger = join(dir, 'ledger.json');
+  rmSync(ledger, { force: true });
+  mkdirSync(ledger);
+};
+
+const storedSource = () => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'source.json'), JSON.stringify({ sections: { L01: {}, H01: {} } }));
+};
+
+const addLesson = () => {
+  const doc = JSON.parse(readFileSync(docPath, 'utf8')) as { body: { content: unknown[] } };
+  const paragraph = (content: string, namedStyleType: string) => ({
+    paragraph: { elements: [{ textRun: { content, textStyle: {} } }], paragraphStyle: { namedStyleType } },
+  });
+  doc.body.content.push(paragraph('Lesson 2\n', 'TITLE'), paragraph('Ask about the weekend.\n', 'NORMAL_TEXT'));
+  writeFileSync(docPath, JSON.stringify(doc));
+};
 
 type Status = 'in_progress' | 'ended';
 
@@ -79,6 +124,7 @@ const api = (
     create?: () => void;
     batch?: Partial<Awaited<ReturnType<BatchesApi['retrieve']>>>;
     onCount?: () => Promise<void>;
+    onFinal?: (index: number) => void;
   } = {},
 ) => {
   const statuses = [...(options.statuses ?? [])];
@@ -127,15 +173,28 @@ const api = (
   const wait = vi.fn(async (ms: number) => {
     time += ms;
   });
+  let streams = 0;
+  const stream = vi.fn((params: { messages: unknown }) => {
+    const index = streams++;
+    return {
+      on: () => undefined,
+      currentMessage: undefined,
+      finalMessage: async () => {
+        options.onFinal?.(index);
+        return recording(sectionOf(params));
+      },
+    };
+  });
   return {
     deps: {
       log,
       now,
       wait,
-      messages: () => ({ countTokens }) as unknown as MessagesApi,
+      messages: () => ({ countTokens, stream }) as unknown as MessagesApi,
       batches: () => ({ create, retrieve, results, list }) as unknown as BatchesApi,
     },
     countTokens,
+    stream,
     create,
     retrieve,
     results,
@@ -166,29 +225,14 @@ describe('pipeline cli', () => {
   });
 
   it('the ledger holds batch entries at the Batch prices', async () => {
-    const prices = readPrices();
-    const name = Object.keys(MODEL_IDS).find((key) => MODEL_IDS[key] === MODEL);
-    const modelPrices = name === undefined ? undefined : prices.models.get(name);
-    if (modelPrices === undefined) throw new Error(`no prices for ${MODEL}`);
+    const { batchFactor } = readPrices();
     expect(await main(args(), api().deps)).toBe(0);
     const ledger = readLedger(join(dir, 'ledger.json'));
     expect(ledger).toHaveLength(2);
     for (const entry of ledger) {
-      const { usage } = recording(entry.id.split('-').at(-1) ?? '');
       expect(entry.batch).toBe(true);
-      expect(entry.reserved).toBe(maxCost(modelPrices, 1000, 32000, prices.batchFactor));
-      expect(entry.actual).toBe(
-        cost(
-          modelPrices,
-          {
-            inputTokens: usage.input_tokens,
-            outputTokens: usage.output_tokens,
-            cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-            cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-          },
-          prices.batchFactor,
-        ),
-      );
+      expect(entry.reserved).toBe(maxCost(modelPrices(), 1000, 32000, batchFactor));
+      expect(entry.actual).toBe(actualOf(recording(entry.id.split('-').at(-1) ?? ''), batchFactor));
     }
   });
 
@@ -233,7 +277,7 @@ describe('pipeline cli', () => {
 
   it('the lock is removed after a throw inside the run', async () => {
     const missingProfile = join(root, 'missing.json');
-    const run = ['run', '--doc', docPath, '--dir', dir, '--profile', missingProfile, '--ceiling', '1', '--key', keyPath];
+    const run = ['run', '--doc', docPath, '--dir', dir, '--profile', missingProfile, '--ceiling', '1', '--key', keyPath, '--trigger', 'schedule'];
     expect(await main(run, api().deps)).toBe(1);
     expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
   });
@@ -266,6 +310,86 @@ describe('pipeline cli', () => {
     expect(await main(['run', '--doc', docPath], { log, now })).toBe(1);
     expect(lines.join('\n')).toContain('usage: node tools/pipeline/cli.ts run');
     expect(lines.join('\n')).toContain('--key <key file> [--wait]');
+    expect(lines.join('\n')).toContain('--trigger schedule|refresh');
+  });
+
+  it('run without --trigger prints the usage and exits 1', async () => {
+    const stub = api();
+    expect(await main(runArgs('1'), stub.deps)).toBe(1);
+    expect(lines.join('\n')).toContain('usage: node tools/pipeline/cli.ts run');
+    expect(stub.countTokens).not.toHaveBeenCalled();
+    expect(stub.create).not.toHaveBeenCalled();
+    expect(stub.stream).not.toHaveBeenCalled();
+  });
+
+  it('an unknown trigger exits 1 before any model call', async () => {
+    const stub = api();
+    expect(await main(runArgs('1', '--trigger', 'other'), stub.deps)).toBe(1);
+    expect(lines.join('\n')).toContain('--trigger must be schedule or refresh');
+    expect(stub.countTokens).not.toHaveBeenCalled();
+    expect(stub.create).not.toHaveBeenCalled();
+    expect(stub.stream).not.toHaveBeenCalled();
+    expect(existsSync(join(dir, 'source.json'))).toBe(false);
+  });
+
+  it('refresh on a stored source sends single calls', async () => {
+    storedSource();
+    const stub = api();
+    expect(await main(refresh(), stub.deps)).toBe(0);
+    expect(stub.stream).toHaveBeenCalledTimes(2);
+    expect(stub.create).not.toHaveBeenCalled();
+    const ledger = readLedger(join(dir, 'ledger.json'));
+    expect(ledger).toHaveLength(2);
+    expect(ledger.every(({ batch }) => batch === false)).toBe(true);
+    for (const id of ['L01', 'H01']) expect(existsSync(join(dir, 'lessons', `${id}.json`))).toBe(true);
+  });
+
+  it('a refusal after a finished call writes its lesson and exits 2', async () => {
+    storedSource();
+    const ceiling = maxCost(modelPrices(), 1000, readPipelineSettings().maxTokens) + actualOf(recording('L01')) / 2;
+    const stub = api();
+    expect(await main(refresh(String(ceiling)), stub.deps)).toBe(2);
+    expect(stub.stream).toHaveBeenCalledTimes(1);
+    expect(lines.at(-2)).toMatch(/^sent 1, written 1, /);
+    expect(lines.at(-1)).toContain('remaining budget:');
+    expect(existsSync(join(dir, 'lessons', 'L01.json'))).toBe(true);
+    expect(existsSync(join(dir, 'source.json'))).toBe(true);
+  });
+
+  it('an error after a finished call writes its lesson, prints the error and exits 1', async () => {
+    storedSource();
+    const stub = api({
+      onFinal: (index) => {
+        if (index === 0) breakLedger();
+      },
+    });
+    expect(await main(refresh(), stub.deps)).toBe(1);
+    expect(lines.at(-2)).toMatch(/^sent 1, written 1, /);
+    expect(lines.at(-1)).toContain('EISDIR');
+    expect(existsSync(join(dir, 'lessons', 'L01.json'))).toBe(true);
+  });
+
+  it('refresh --wait on an open batch checks it once', async () => {
+    storedSource();
+    const stub = api({ statuses: ['in_progress', 'in_progress'] });
+    expect(await main(args(), stub.deps)).toBe(0);
+    expect(readState().batch?.batchId).toBe('msgbatch_1');
+    expect(await main(refresh('1', '--wait'), stub.deps)).toBe(0);
+    expect(stub.retrieve).toHaveBeenCalledTimes(2);
+    expect(stub.wait).not.toHaveBeenCalled();
+    expect(stub.stream).not.toHaveBeenCalled();
+  });
+
+  it('refresh after a collect and a refused single call writes the collected lessons and exits 2', async () => {
+    storedSource();
+    const stub = api({ statuses: ['in_progress'] });
+    expect(await main(args(), stub.deps)).toBe(0);
+    addLesson();
+    expect(await main(refresh('0.0001'), stub.deps)).toBe(2);
+    expect(stub.retrieve).toHaveBeenCalledTimes(2);
+    expect(readdirSync(join(dir, 'lessons')).sort()).toEqual(['H01.json', 'L01.json']);
+    expect(lines.at(-2)).toMatch(/^sent 2, written 2, /);
+    expect(readState().batch).toBeUndefined();
   });
 
   it('run collects an ended batch and writes its lessons', async () => {
@@ -425,12 +549,6 @@ describe('pipeline cli', () => {
         stop_details: null,
         usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, input_tokens: 1000, output_tokens: 500 },
       }) as unknown as Recording['message'];
-
-    const breakLedger = () => {
-      const ledger = join(dir, 'ledger.json');
-      rmSync(ledger, { force: true });
-      mkdirSync(ledger);
-    };
 
     const stubMessages = (failing: number[] = [], hook: (point: 'count' | 'final', index: number) => void = () => undefined) => {
       let calls = 0;
