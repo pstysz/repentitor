@@ -14,6 +14,8 @@ export type PipelineSettings = {
   maxTokens: number;
   firstImportSize: number;
   callTimeoutMs: number;
+  pendingBatchLifetimeMs: number;
+  resultRetentionMs: number;
 };
 
 const allowlistRow = 'Model allowlist';
@@ -22,11 +24,15 @@ const effortRow = 'Lesson pipeline effort';
 const maxTokensRow = 'Lesson pipeline `max_tokens`';
 const firstImportSizeRow = 'First import size';
 const callTimeoutRow = 'Model call timeout';
+const pendingBatchLifetimeRow = 'Pending batch lifetime';
+const resultRetentionRow = 'Message Batch result retention';
 const modelPattern = /^(Claude [A-Za-z]+ \d+(?:\.\d+)?)(?:\.|$)/;
 const effortPattern = /^`(low|medium|high)`/;
 const maxTokensPattern = /^([\d,]+) tokens/;
 const firstImportSizePattern = /^the (\d+) most recent sections/;
 const callTimeoutPattern = /^(\d+) minutes/;
+const pendingBatchLifetimePattern = /^(\d+) hours/;
+const resultRetentionPattern = /^(\d+) days/;
 
 const cell = (markdown: string, name: string): string => {
   for (const line of markdown.split('\n')) {
@@ -62,7 +68,10 @@ export function parsePipelineSettings(markdown: string): PipelineSettings {
   const maxTokens = Number(read(maxTokensRow, cell(markdown, maxTokensRow), maxTokensPattern).replaceAll(',', ''));
   const firstImportSize = Number(read(firstImportSizeRow, cell(markdown, firstImportSizeRow), firstImportSizePattern));
   const callTimeoutMs = Number(read(callTimeoutRow, cell(markdown, callTimeoutRow), callTimeoutPattern)) * 60_000;
-  return { allowlist, model, effort, maxTokens, firstImportSize, callTimeoutMs };
+  const pendingBatchLifetimeMs =
+    Number(read(pendingBatchLifetimeRow, cell(markdown, pendingBatchLifetimeRow), pendingBatchLifetimePattern)) * 3_600_000;
+  const resultRetentionMs = Number(read(resultRetentionRow, cell(markdown, resultRetentionRow), resultRetentionPattern)) * 86_400_000;
+  return { allowlist, model, effort, maxTokens, firstImportSize, callTimeoutMs, pendingBatchLifetimeMs, resultRetentionMs };
 }
 
 export function readPipelineSettings(): PipelineSettings {

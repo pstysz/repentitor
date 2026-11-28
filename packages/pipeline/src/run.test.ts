@@ -186,6 +186,8 @@ const SETTINGS: PipelineSettings = {
   maxTokens: 32000,
   firstImportSize: 2,
   callTimeoutMs: 300000,
+  pendingBatchLifetimeMs: 90_000_000,
+  resultRetentionMs: 2_505_600_000,
 };
 
 const CHANGED_L02 = [...LINES.slice(0, 3), 'blueberry', ...LINES.slice(4)];

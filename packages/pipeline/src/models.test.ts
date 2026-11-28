@@ -12,6 +12,8 @@ const rows = {
   maxTokens: row('Lesson pipeline `max_tokens`', '32,000 tokens. The largest measured output is 17,264 tokens.'),
   firstImportSize: row('First import size', 'the 20 most recent sections'),
   callTimeout: row('Model call timeout', '5 minutes'),
+  pendingBatchLifetime: row('Pending batch lifetime', '25 hours: the 24-hour expiry of a batch request plus 1 hour'),
+  resultRetention: row('Message Batch result retention', '29 days after the batch is created'),
 };
 
 const markdown = (settingRows: string[]): string =>
@@ -21,7 +23,7 @@ const all = Object.values(rows);
 
 const replacing = (original: string, replacement: string): string => markdown(all.map((r) => (r === original ? replacement : r)));
 
-test('parsePipelineSettings reads the six rows', () => {
+test('parsePipelineSettings reads the eight rows', () => {
   expect(parsePipelineSettings(markdown(all))).toStrictEqual({
     allowlist: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
     model: 'claude-sonnet-5-5',
@@ -29,6 +31,8 @@ test('parsePipelineSettings reads the six rows', () => {
     maxTokens: 32000,
     firstImportSize: 20,
     callTimeoutMs: 300000,
+    pendingBatchLifetimeMs: 90_000_000,
+    resultRetentionMs: 2_505_600_000,
   });
 });
 
@@ -70,6 +74,23 @@ test('parsePipelineSettings throws on a missing call timeout row', () => {
 test('parsePipelineSettings throws on an unreadable call timeout', () => {
   const unreadable = row('Model call timeout', 'soon');
   expect(() => parsePipelineSettings(replacing(rows.callTimeout, unreadable))).toThrow('cannot read the "Model call timeout" row');
+});
+
+test('parsePipelineSettings throws on a missing result retention row', () => {
+  expect(() => parsePipelineSettings(markdown(all.filter((r) => r !== rows.resultRetention)))).toThrow(
+    'docs/parameters.md has no "Message Batch result retention" row',
+  );
+});
+
+test('parsePipelineSettings throws on an unreadable pending batch lifetime', () => {
+  const unreadable = row('Pending batch lifetime', 'a day');
+  expect(() => parsePipelineSettings(replacing(rows.pendingBatchLifetime, unreadable))).toThrow('cannot read the "Pending batch lifetime" row');
+});
+
+test('parsePipelineSettings reads the pending batch lifetime and the result retention', () => {
+  const settings = readPipelineSettings();
+  expect(settings.pendingBatchLifetimeMs).toBe(90_000_000);
+  expect(settings.resultRetentionMs).toBe(2_505_600_000);
 });
 
 test('readPipelineSettings reads docs/parameters.md', () => {
