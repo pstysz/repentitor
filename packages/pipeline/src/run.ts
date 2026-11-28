@@ -2,6 +2,7 @@ import { flattenDoc, type GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { hashSection } from '@repentitor/core/lesson/hash';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
+import type { BatchReport } from './batch.ts';
 import { type CheckCounts, countChecks, type Outcome, type ResponseContext, timedOut } from './failure.ts';
 import type { Budget } from './guard.ts';
 import type { PipelineSettings } from './models.ts';
@@ -121,6 +122,7 @@ export type RunReport = {
   written: string[];
   checks: CheckCounts;
   batchOpen?: string;
+  batch?: BatchReport;
 };
 
 export type RunInput = {
@@ -142,7 +144,7 @@ export type RunResult =
   | { ok: false; remaining: number; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
   | { ok: false; error: unknown; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
 
-export const requestOf = (input: RunInput, { section, fields, hash, change }: PlannedSection): RunRequest => {
+export const requestOf = (input: Omit<RunInput, 'send'>, { section, fields, hash, change }: PlannedSection): RunRequest => {
   const stored = change === 'changed' ? input.previous(section.id) : undefined;
   if (change === 'changed' && stored === undefined) throw new Error(`no stored lesson for the changed section "${section.id}"`);
   const previous = stored?.lesson;
