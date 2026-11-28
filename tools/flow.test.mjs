@@ -368,8 +368,10 @@ describe('release', () => {
 describe('cli', () => {
   it('claims a reserved slot in the git common dir of the cwd', () => {
     const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    spawnSync('git', ['init', '--quiet', repo]);
-    const { status, stdout } = spawnSync(process.execPath, [flowPath, 'claim', '7', 'chore/7-x'], { cwd: repo, encoding: 'utf8' });
+    // A git hook sets GIT_DIR, which would point both commands at the real repository.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    spawnSync('git', ['init', '--quiet', repo], { env });
+    const { status, stdout } = spawnSync(process.execPath, [flowPath, 'claim', '7', 'chore/7-x'], { cwd: repo, encoding: 'utf8', env });
     expect(status).toBe(0);
     expect(stdout.trim()).toBe('claimed');
     const dir = slotsDir(join(realpathSync(repo), '.git'));
