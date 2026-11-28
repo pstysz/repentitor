@@ -386,6 +386,7 @@ describe('pipeline cli', () => {
     expect(await main(args(), stub.deps)).toBe(0);
     addLesson();
     expect(await main(refresh('0.0001'), stub.deps)).toBe(2);
+    expect(stub.create).toHaveBeenCalledTimes(1);
     expect(stub.retrieve).toHaveBeenCalledTimes(2);
     expect(readdirSync(join(dir, 'lessons')).sort()).toEqual(['H01.json', 'L01.json']);
     expect(lines.at(-2)).toMatch(/^sent 2, written 2, /);
