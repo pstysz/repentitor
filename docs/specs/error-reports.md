@@ -22,6 +22,7 @@ Each section below that has repository files ships in one PR, in this order.
 - The Admin script is a one-time artifact. The admin panel of the "Platform" stage replaces it.
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
 - The main session runs Measurements on the real API. The run has a ceiling that the owner approves first.
+- Task class `report` gets no golden tests in this stage. The roadmap scope names none.
 
 ## Report lifecycle
 
@@ -41,7 +42,8 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 
 - The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin script set only the status and the resolution.
 - `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does.
-- The mirror holds the report fields, `claudeVerdict` and the `uid`. A write of an unchanged mirror creates no event.
+- The mirror holds the report fields, `claudeVerdict`, `handling` and the `uid`.
+- Each new `resolution.at` counts as one answer. A `needs-code` note counts, and the admin's `approve` or `reject` replaces the resolution and counts again.
 
 ### Function fields
 
@@ -60,11 +62,12 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 1. A transaction claims the report. A report in another status than `open` or `limited`, or with a `handling.claimedAt` younger than the [model call timeout](../parameters.md#project-limits), ends the run.
 2. In `maintenance` or `hardStop` the run clears the claim and ends. The report stays `open`, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
-3. The run reads the target. A lesson that is absent or has `deletedAt`, or a target id outside it, gives `rejected` with `resolution.code` `missing`. An own word reads `words/{pageId}` and its `words.{id}` the same way. No model call runs.
+3. The run reads the target and its `updatedAt`. A lesson that is absent or has `deletedAt`, or a target id outside it, gives `rejected` with `resolution.code` `missing`. An own word reads `words/{pageId}` and its `words.{id}` the same way. No model call runs.
 4. The model call runs steps 4 to 9 of [Model calls](claude-integration.md#model-calls) with task class `report`. The [Call logs](claude-integration.md#call-logs) lines apply.
 5. A limit refusal sets status `limited` and `handling.limitedBy` to the name of the limit.
-6. A failed call or a failed response check raises `handling.failures`. The report stays `open` for the daily retry. At the [report failure limit](../parameters.md#project-limits) it becomes `needs-code` with `resolution.code` `failed` and the failure class as the diagnosis.
-7. A valid answer is applied as below, in one transaction with the report update.
+6. A call that fails without a response costs nothing. The report stays `open` for the daily retry.
+7. A paid failure raises `handling.failures`: a failed response check, a call that failed after its response started, or a changed target at step 8. At the [report failure limit](../parameters.md#project-limits) the report becomes `needs-code` with `resolution.code` `failed` and the failure class as the diagnosis.
+8. A valid answer is applied as below, in one transaction with the report update. The transaction reads the target again. A target whose `updatedAt` changed since step 3 drops the answer.
 
 | Outcome | Status | Writes |
 |---|---|---|
@@ -73,6 +76,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 | `needs-code` | `needs-code` | the note and the diagnosis. The report waits in the admin queue |
 
 - The run clears the claim when it ends without a final status.
+- So a report takes at most one paid failed run, and the queue bound of [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap) holds.
 - The PR splits the call path of #415, so the trigger runs its steps 4 to 9 without the callable steps.
 - The PR sets the timeout and `maxInstances` of the trigger and adds them to [parameters.md](../parameters.md). The timeout exceeds the model call timeout.
 
@@ -101,7 +105,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 - A scheduled function runs once a day at the [report retry time](../parameters.md#project-limits).
 - It queries the mirrors in `platform/admin/reports` for status `open` or `limited`. Each learner has at most 5, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
-- It skips a report with a live claim, and an `open` report younger than the model call timeout.
+- It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent.
 - It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for it.
 - In `maintenance` it writes nothing. In `hardStop` Cloud Scheduler is paused, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - So a report left `open` by a service state, a crash or a failed call gets a patch on the first retry after the cause ends.
@@ -121,6 +125,8 @@ It authenticates with `gcloud auth application-default login`.
 - `approve` and `reject` refuse a report in another status than `needs-code`.
 - `approve` runs `gh issue create` with the label `bug` under the operator's own `gh` login.
 - The issue body follows `.github/ISSUE_TEMPLATE/bug.md`. It holds only the lesson id, the entry id, the item kind or exercise type and the `reason`, per [Error reports](../architecture.md#error-reports).
+- The PR adds `REPORT_REASONS` to core with the legacy reasons `accept`, `wrong-answer`, `nonsense`, `explain`, `app` and `other`. The report form of the "App complete" stage uses it.
+- The rules accept any `reason` string, so a value outside `REPORT_REASONS` goes into the issue as `other`.
 - It never holds the comment, the answer, the snapshot, the diagnosis, the uid or the report id, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
 - When the issue exists and the report write fails, the script prints the issue URL. `approve --issue <n>` records that issue without a second one.
 - The GitHub credential of the admin panel stays open in [Risks and open questions](../architecture.md#risks-and-open-questions).
@@ -129,7 +135,7 @@ It authenticates with `gcloud auth application-default login`.
 
 - The Data section of Profile gets a "Reports" row. Its sub line holds the open count from `openReports` and the new answer count.
 - The new answer count is `answeredReports` minus the seen count.
-- `openReports` and `answeredReports` come from the start read of the profile, per [Budget arithmetic](data.md#budget-arithmetic). The indicator adds no read.
+- The app already holds `learners/{uid}`, so `openReports` and `answeredReports` add no read.
 - The seen count and the seen time live per account and device in local storage, as the legacy `repentitor:repSeen` did.
 - The Profile tab shows the dot of [DESIGN.md](../../DESIGN.md) while the new answer count is above 0.
 - The row opens the reports view. It reads the [report list length](../parameters.md#project-limits) of reports from the server, newest first, per [Delta loading](data.md#delta-loading).
@@ -154,7 +160,7 @@ Unit tests prove the mechanisms of the stage:
 - The apply step keeps the `id`, `kind` or `type` and `itemId`, refuses an unknown id, a patch over the patch entry cap and a lesson that fails `lessonDocSchema`.
 - An own word patch changes only `en`, `example`, `note` and `accept`.
 - A `snapshot` over the cap is sent as `null`.
-- The issue body holds no field outside the allowed list.
+- The issue body holds no field outside the allowed list. A `reason` outside `REPORT_REASONS` becomes `other`.
 
 Emulator tests with a stubbed model client prove the trigger, the retry and the script:
 - A content report becomes `fixed`. The lesson holds the change and a new `updatedAt`, `openReports` drops by 1, `answeredReports` grows by 1 and the mirror is gone.
@@ -164,7 +170,9 @@ Emulator tests with a stubbed model client prove the trigger, the retry and the 
 - The same event delivered twice makes one model call and lowers `openReports` once.
 - `maintenance` and `hardStop` leave a new report `open` with no model call.
 - With `learners/{uid}` absent, the trigger writes nothing.
-- A failed call leaves the report `open`. The failure limit turns it into `needs-code`.
+- A call that fails without a response leaves the report `open`. A paid failure turns it into `needs-code`.
+- A lesson rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure.
+- A `needs-code` answer and a later `approve` each raise `answeredReports` by 1.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - `approve` with a stubbed `gh` gives `issued` with the issue number. `reject` gives `rejected`. Both refuse a report that is not `needs-code`.
 
