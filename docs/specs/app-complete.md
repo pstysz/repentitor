@@ -1,6 +1,6 @@
 # Stage spec: App complete
 
-Status: Draft. It holds the mechanisms of stage "App complete" in [roadmap.md](../roadmap.md#stage-6-app-complete).
+Status: Approved. It holds the mechanisms of stage "App complete" in [roadmap.md](../roadmap.md#stage-6-app-complete).
 
 The decisions live elsewhere. This file holds the mechanisms behind them and the tests that prove them.
 
