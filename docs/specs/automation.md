@@ -235,7 +235,7 @@ Each alert sends an email to the operator. The policies live as files in `tools/
 - The channel id is a flag. No tracked file holds it or the operator's email.
 - Operator steps: create the email notification channel once in Cloud Monitoring, then run the script.
 - A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits). So the three silent failure cases of an exit check run at least 10 minutes apart.
-- Cost: the [alerting price](../parameters.md#prices) applies from 2027-09-01. Two log metrics stay within its free log metric volume.
+- Cost: the [alerting price](../parameters.md#prices) applies no sooner than 2027-09-01. Two log metrics stay within its free log metric volume.
 
 ## Backups
 
@@ -270,7 +270,7 @@ The tool restores one live account from a restored database. It follows the rest
 
 - The tool refuses `--from '(default)'`. It refuses a uid whose live `learners/{uid}` is absent, so it never brings back a deleted account, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps).
 - It never restores reports, the profile, account settings, consents or usage.
-- A missing document is created whole. An existing document gets field-path updates. Each write sets the server `updatedAt` where the document has one, so delta loading sees it.
+- A missing document is created whole, except a source, per the table. An existing document gets field-path updates. Each write sets the server `updatedAt` where the document has one, so delta loading sees it.
 - An item the learner deleted after the backup comes back, such as an own word or a removal mark.
 
 ## Test account
