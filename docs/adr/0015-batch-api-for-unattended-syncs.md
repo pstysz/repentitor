@@ -1,7 +1,7 @@
 # 0015. Batch API for unattended syncs
 
 ## Status
-Proposed
+Accepted
 
 Date: 2026-11-24
 

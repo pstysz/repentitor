@@ -248,17 +248,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 14: Lesson pipeline
 
-- Goal: the lesson pipeline turns a source into schema-valid lessons, run from the CLI.
-- Scope:
-  - The pipeline library and CLI, built from the spike, with structured outputs.
-    The [stage spec](specs/lesson-pipeline.md) holds its mechanisms.
-  - Profile-aware prompts as versioned files and the import cap.
-  - A zod schema per model output. Golden tests on recorded responses.
-  - The Batch API path for the sync check schedule and the first import, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
-- Exit criteria: golden tests pass for each allowlisted model.
-  The CLI imports a synthetic source end to end. Only changed sections reach the model.
-  A golden test shows that the pipeline prompt drops personal content, per [ADR 0011](adr/0011-privacy-and-data-rights.md#people-named-in-the-notes).
-- Dependencies: the "Pipeline spike" and "Data" stages.
+- Done: `packages/pipeline` turns a source into lessons that pass the response check, with structured outputs.
+  `tools/pipeline/cli.ts` runs it on a Doc export. The versioned lesson prompt reads the learner profile, and a first import takes at most the first import size.
+  The sync check schedule and the first import run on the Batch API, per [ADR 0015](adr/0015-batch-api-for-unattended-syncs.md).
+  Golden tests replay recorded responses of each allowlisted model. One of them shows that personal content is dropped, per [ADR 0011](adr/0011-privacy-and-data-rights.md#people-named-in-the-notes).
+  A CLI run on a synthetic source sent only the changed section the second time.
+- Recorded results: the mechanisms, the Batch cost on the real notes and the exit checks in the [Lesson pipeline stage spec](specs/lesson-pipeline.md).
+  The cost measurement is in #295 and the exit checks are in #296.
+  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/26?closed=1).
 
 ## Stage 15: Error reports
 

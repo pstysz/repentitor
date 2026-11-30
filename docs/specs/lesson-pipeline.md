@@ -3,7 +3,7 @@
 Status: Approved. It holds the mechanisms of stage "Lesson pipeline" in [roadmap.md](../roadmap.md#stage-14-lesson-pipeline).
 
 [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md), [ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md) hold the decisions, the invariants and the bounds.
-The roadmap holds the scope and the exit criteria.
+The roadmap holds the outcome of the stage.
 This file holds the mechanisms of the stage and the tests that prove them.
 Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 
@@ -242,7 +242,7 @@ The runs of [Measurements](#measurements) are evidence for the stage close, not 
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-14-lesson-pipeline) has one check.
+The [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) closed with one check per exit criterion.
 
 | Criterion | Check |
 |---|---|
