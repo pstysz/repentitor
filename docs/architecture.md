@@ -133,7 +133,7 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 | Sync | the [sync check schedule](parameters.md#project-limits), "Refresh" and a Doc link | `doc-sync` | model key | "Refresh" call | refused in `maintenance` | set in [Stage 8](roadmap.md#stage-8-automation) | [Stage 8](roadmap.md#stage-8-automation) |
 | Model calls | six callables, per [Task classes](specs/claude-integration.md#task-classes) | runtime | model key | yes | refused in `maintenance` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | Doc link | callable, per [ADR 0009](adr/0009-google-doc-access.md#link-check) | `doc-sync` | none | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
-| Reminders | scheduled every 5 minutes, per [ADR 0019](adr/0019-reminder-schedule.md) | runtime | none | no client call | no push in `maintenance`, paused in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
+| Reminders | scheduled at the [Reminder check](parameters.md#project-limits), per [ADR 0019](adr/0019-reminder-schedule.md) | runtime | none | no client call | no push in `maintenance`, paused in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
 | Daily platform sum, with the release of [stale reservations](specs/platform.md#stale-reservations) | scheduled daily, per [Day boundary](specs/data.md#day-boundary) | runtime | none | no client call | paused in `hardStop` | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#stale-reservations) |
 | Retry of `limited` reports | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports) | runtime | model key | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
 | Report trigger | Firestore trigger on `learners/{uid}/reports`, per [Error reports](#error-reports) | runtime | model key | no client call | no model call in `maintenance`. `hardStop` leaves new reports open | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
@@ -461,7 +461,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0016. Location of the _Required log bucket](adr/0016-required-log-bucket-location.md) | Accepted | the `_Required` bucket stays in `global` within measured bounds, with operator audit data only |
 | [0017. Removal marks](adr/0017-removal-marks.md) | Accepted | removal marks in their own learner collection, outside progress documents |
 | [0018. Task flow runner, state and questions](adr/0018-task-flow-runner-state-and-questions.md) | Proposed | interactive worker tabs with Remote Control, state from `claude agents --json`, owner questions as picks, the CLI under `tools/` with skills and hooks under `.claude/skills/` |
-| [0019. Reminder schedule](adr/0019-reminder-schedule.md) | Proposed | a next reminder time in the account, advanced by a function that checks every 5 minutes |
+| [0019. Reminder schedule](adr/0019-reminder-schedule.md) | Proposed | a next reminder time in the account, advanced by a scheduled check |
 
 ## Work plan
 

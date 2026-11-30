@@ -24,7 +24,7 @@ Each section below that has repository files ships in one PR, in this order.
 1. Design. No stage 6 view code merges before the owner approves the mockups and `DESIGN.md` holds them.
 2. Navigation.
 3. Own words, then Hard entries. Progress, Report form and Settings have no order between them or against these two.
-4. Push registration, after Settings. Reminder function, after Settings and Progress. Data export, then Anki export.
+4. Push registration, after Settings. Reminder function, after Push registration and Progress. Data export, after Navigation. Anki export, after Data export and Own words.
 5. Exit checks, after every section above.
 
 - A section that grows past one PR splits into issues, each with its own part of the section.
@@ -47,7 +47,8 @@ The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups
 - Progress joins the tab bar and the rail as the fourth of five tabs, before Profile, per `DESIGN.md`.
 - Library gets the view switch with Lessons, My words and Tricky, per `DESIGN.md`.
 - The routes `/progress`, `/library/words`, `/library/tricky` and `/export` replace their "coming later" notice when their section ships. `/sync` keeps it until the [Automation stage](../roadmap.md#stage-8-automation).
-- The Data section of Profile gains the rows Settings and Export. Settings opens `/settings`.
+- The Data section of Profile gains the rows Settings and Export.
+- Navigation adds the route `/settings` with the "coming later" notice until [Settings](#settings) ships.
 
 ## Own words
 
@@ -57,7 +58,7 @@ The own word rows of the [Parity table](../legacy-app.md#parity) name the featur
 - The own word form asks for the native text, which is required, the English text, an example, a note and up to 3 accepted variants.
 - A tap on a word opens the form with its fields. Save edits the word.
 - Delete takes two clicks: Delete, then Confirm. It follows [Own word removal](data.md#own-word-removal).
-- A word without English stays out of every card set and every count.
+- A word without English stays out of every card set and of the due, new and mastered counts. The own word count of the Training stats line counts every word.
 - "Practise own words" starts a session of own word cards. The session mode is `own`.
 - An own word card is a vocab card from the native text to the English text, with the accepted variants.
 
@@ -73,7 +74,7 @@ Writes:
 The hard entry rows of the [Parity table](../legacy-app.md#parity) name the features. The rules are in [Entry state](core-logic.md#entry-state).
 
 - "Mark as tricky" sits in the More popover of the verdict band and in an expanded task row of the lesson view.
-- It shows only on an entry with a review state. On a hard entry it reads "Not tricky".
+- It shows only on an entry with at least one review. On a hard entry it reads "Not tricky".
 - The toggle writes `hard: {state, at, auto: false}` with the entry's other fields unchanged.
 - After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky" and "Not now".
 - "Not now" writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
@@ -109,7 +110,8 @@ The Progress rows of the [Parity table](../legacy-app.md#parity) name the featur
 The forecast also feeds the reminder:
 
 - Each write of `stats/summary` adds `forecast`, the 7 due counts of the forecast from the day of `at`.
-- The field is optional. An older build writes the summary without it.
+- `statsSummarySchema` gains `forecast` as an optional tuple of 7 non-negative integers. The generated rules list grows with it.
+- An older build writes the summary without `forecast`.
 - `schemaVersion` stays 1, because no build reads the summary back. The loader drops it.
 
 ## Report form
@@ -117,7 +119,7 @@ The forecast also feeds the reminder:
 The report form row of the [Parity table](../legacy-app.md#parity) names the feature. The rules are in [Report counters](data.md#report-counters).
 
 - "Report an error" sits in the More popover of the verdict band and in an expanded task row of the lesson view.
-- The form offers 6 reasons from `REPORT_REASONS` in core: `accept`, `wrong-answer`, `nonsense`, `explain`, `app` and `other`.
+- The form offers 6 reasons from `REPORT_REASONS` in `packages/core/src/store/report.ts`: `accept`, `wrong-answer`, `nonsense`, `explain`, `app` and `other`.
 - The default is `accept` after a `wrong` verdict and `nonsense` otherwise.
 - A comment is optional. Its cap is in [Report text caps](../parameters.md#project-limits).
 - The snapshot is the target's content: the item, the exercise or the own word.
@@ -134,13 +136,15 @@ The view at `/settings` holds the reminders editor and the Performance Monitorin
 
 The reminders editor:
 
-- It edits `reminders.on`, the weekdays and the time. The time steps by 5 minutes, per [ADR 0019](../adr/0019-reminder-schedule.md#bounds).
+- It edits `reminders.on`, the weekdays and the time. The time steps as in the [Reminder check](../parameters.md#project-limits).
 - On with no weekday is refused with a message.
 - Save writes the whole `reminders` map with `language`, the current UI language, and `nextAt`.
-- `nextReminderAt(reminders, timezone, now)` in core computes `nextAt`. Off removes `nextAt`.
+- `nextReminderAt(reminders, timezone, now)` in `packages/core/src/reminders/next.ts` computes `nextAt`. Off removes `nextAt`.
 - The editor shows the next reminder from `nextAt`, in the account timezone.
-- Turning reminders on runs [Push registration](#push-registration) first. A refused permission keeps them off and says how to allow it.
-- `accountSchema` gains `reminders.language` and `reminders.nextAt`. The app reads the account without the schema, so an older build is unaffected.
+- A UI language save in Profile also rewrites `reminders.language` while reminders are on.
+- The app changes `timezone` only at onboarding, so `nextAt` never follows a timezone change.
+- `accountSchema` gains `reminders.language` and `reminders.nextAt`, both `exactOptional`. Onboarding writes `reminders` without them.
+- The app reads the account without the schema, so an older build is unaffected.
 
 ## Push registration
 
@@ -152,14 +156,21 @@ The operator sets it up once:
 2. Set the repository variable `FCM_VAPID_KEY` to its public key.
 3. Grant `functions-runtime` the role `roles/firebasecloudmessaging.admin`.
 
+- The build reads the key as `VITE_FCM_VAPID_KEY` from that variable, as it reads the reCAPTCHA site key.
+- A build without the key shows the reminders switch disabled with the reason.
+
 The service worker:
 
 - `vite-plugin-pwa` moves to the `injectManifest` strategy with `app/src/sw.ts`.
-- The worker precaches the shell as before. It imports `firebase/messaging/sw` and shows each push as a notification.
+- `globPatterns` and `globIgnores` move to the `injectManifest` options unchanged.
+- The worker precaches the shell and serves `index.html` for navigations, as the generated worker does today.
+- It keeps the update flow of the [App shell](app-mvp.md#app-shell). It activates only on the reload notice, as `app/build.test.ts` checks.
+- It imports `firebase/messaging/sw` and shows each push as a notification.
 - Its `notificationclick` handler opens `/#/training` and is registered before the FCM import.
 
 The app:
 
+- This PR adds the permission step to the reminders switch of [Settings](#settings). A refused permission keeps reminders off and says how to allow it.
 - It loads `firebase/messaging` only when the learner turns reminders on, or at a start with reminders on.
 - Permission is asked from the tap on the switch.
 - It registers with `register()` and the worker registration, and gets the installation id from `onRegistered()`.
@@ -167,24 +178,26 @@ The app:
 - A changed id at a later start replaces the stored one with `arrayRemove()` and `arrayUnion()`.
 - The first registration after a sign-in calls `deleteInstallations()` first. A previous account's id on the device then stops working.
 - Sign-out removes the id with `arrayRemove()` before the wait of [Offline follow-ups](app-mvp.md#offline-follow-ups), then calls `unregister()`. A failure is ignored.
-- `pushTokens` holds installation ids, one per device.
-- This PR adds the FCM databases and the push subscription to the table of [Storage inventory](app-mvp.md#storage-inventory). They are strictly necessary for reminders the learner turned on.
+- The signed-out start cleanup of [Offline follow-ups](app-mvp.md#offline-follow-ups) calls `unregister()` when local storage holds an id, before it removes the keys. FCM then rejects the id, and the reminder function removes it from the old account.
+- This PR adds the FCM databases, the push subscription and the local storage key of the id to the table of [Storage inventory](app-mvp.md#storage-inventory). They are strictly necessary for reminders the learner turned on.
 
 ## Reminder function
 
 The scheduled function `reminders` implements [ADR 0019](../adr/0019-reminder-schedule.md). Its schedule and limits are in [Project limits](../parameters.md#project-limits).
 
-1. It reads `platform/config`. In `hardStop` its job is paused, per [ADR 0008](../adr/0008-claude-api-cost-guards.md#service-state).
+1. It reads `platform/config`. In `hardStop` it exits with no push and no write, per [ADR 0008](../adr/0008-claude-api-cost-guards.md#service-state).
 2. It queries `accounts` for `reminders.nextAt` up to now, in pages of 100.
 3. Per account it reads `learners/{uid}`. When it is absent, the account is skipped with no write.
 4. It sends nothing in `maintenance`, for a `nextAt` older than the stale reminder limit or when today holds answers.
 5. Otherwise it sends one push to every id of `pushTokens`.
-6. It removes each id that FCM rejects as not registered.
-7. It writes the next `nextAt` with a precondition on the read update time. A failed precondition means the learner saved new settings, and the function skips the write.
+6. One transaction re-reads the account and writes the next `nextAt` and the removal of each id that FCM rejected as not registered.
+7. When `reminders.on`, `time` or `days` changed since the query, the transaction writes only the removals. The learner's save already set `nextAt`.
 
-- "Today" and the streak come from the stats months of the account timezone, per [Day boundary](data.md#day-boundary).
+- "Today" comes from the stats month of the account timezone, per [Day boundary](data.md#day-boundary).
+- The streak is `streak` of `stats/summary` when its `lastDay` is yesterday, and 0 otherwise.
 - The due count is the sum of `forecast` up to today's offset from the day of `at`. Without `forecast`, or after 7 days, it is `due`.
 - The hard count is `hard` of `stats/summary`.
+- So a push costs 4 reads after the query: the learner document, the stats month, the summary and the re-read of the transaction.
 - The push names the streak, due entries and hard entries. It names no new entries.
 - Push texts come from the app catalogs in `reminders.language`, then `en`, per [UI languages](../architecture.md#ui-languages). The function bundles the push keys of `app/src/i18n/`.
 - Every write is an update, so the function never creates `accounts/{uid}`.
@@ -196,7 +209,7 @@ The scheduled function `reminders` implements [ADR 0019](../adr/0019-reminder-sc
 The export follows [Backups and export](../adr/0011-privacy-and-data-rights.md#backups-and-export).
 
 - `ACCOUNT_LOCATIONS` in `packages/core/src/store/` lists every location of account data of ADR 0011, with how each is found: a path, a collection or a query on `uid` or `subjectUid`.
-- The list adds `removed` of [ADR 0017](../adr/0017-removal-marks.md), which ADR 0011 predates. The deletion function of the [Platform stage spec](platform.md#account-deletion) reads the same list.
+- The list adds `removed` of [ADR 0017](../adr/0017-removal-marks.md), which ADR 0011 predates.
 - The callable `exportData` reads each location for the caller's uid.
 - A location whose writer ships in a later stage, such as `auditLog`, gives an empty result.
 - It also returns the Auth record: uid, email, display name, providers and the creation and last sign-in times.
@@ -229,20 +242,24 @@ The Anki export row of the [Parity table](../legacy-app.md#parity) names the fea
 ## Telemetry
 
 - `sessions.{mode}` of [Telemetry counters](app-mvp.md#telemetry-counters) gains the modes `own`, `hard` and `weak`. Each ships with its section.
+- `telemetrySchema` in `packages/core/src/store/entry.ts` checks the modes as an enum. The first PR that adds a mode changes it to accept any mode key of lower-case letters, so a later mode never breaks a build.
+- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`.
+- No month data is lost, because the next write is a merge. The next start of an updated build recomputes the summary.
 - `reports` starts counting with [Report form](#report-form).
 
 ## Tests
 
-Component tests prove each stage 6 row of the [Parity table](../legacy-app.md#parity).
+Each stage 6 row of the [Parity table](../legacy-app.md#parity) has a test, plus the two stage 1 rows whose prompt and toast ship in [Hard entries](#hard-entries).
 
+- A row of a view has a component test. A row of the reminder function, the reminder status and the study reminder job, has the `reminders` emulator tests below.
 - Each test file has a top `describe` title that quotes the start of its Feature cell, so a search finds the test of a row.
-- The rows are every stage 6 row, plus the two stage 1 rows whose prompt and toast ship in [Hard entries](#hard-entries).
 - The "Remove a task and restore it from Profile" row uses the tests of #261.
+- Each bullet of this section ships with the section that holds its mechanism.
 
 Unit tests in core:
 
 - Each Progress figure on a synthetic month of the `Europe/Berlin` time zone, with a day of `approx`.
-- `nextReminderAt` across a daylight saving change, a week with one day and a time on a 5-minute step.
+- `nextReminderAt` across a daylight saving change, a week with one day and each time step.
 - `ankiText` escaping, tags and the left-out removed entries.
 - Every path builder of `packages/core/src/store/paths.ts` that takes a uid is in `ACCOUNT_LOCATIONS`. A new collection without a location fails it.
 
@@ -252,8 +269,10 @@ Emulator tests:
 - `reminders` sends to an account whose `nextAt` has passed and advances it.
 - It sends nothing for a day with answers, a stale `nextAt` or `maintenance`, and still advances.
 - It writes nothing for an account without `learners/{uid}`.
-- It removes an id that the stubbed FCM rejects as not registered.
-- A learner write of `reminders` between its read and its write wins.
+- It removes an id that the stubbed FCM rejects as not registered, in the same write that advances `nextAt`.
+- A learner write of `reminders` between its query and its transaction wins.
+- A write of another account field, such as `uiLanguage`, between its query and its transaction does not stop the advance.
+- It exits with no write in `hardStop`.
 
 ## Exit checks
 
@@ -261,7 +280,7 @@ Each [exit criterion](../roadmap.md#stage-6-app-complete) has one check.
 
 | Criterion | Check |
 |---|---|
-| Component tests per Parity row | The exit issue lists each row of [Tests](#tests) with its test file. Each file passes in `npm run check`. |
+| Component tests per Parity row | The exit issue lists each Parity row of [Tests](#tests) with its test file. Each file passes in `npm run check`. |
 | The export holds every collection | The `exportData` emulator test and the `ACCOUNT_LOCATIONS` unit test of [Tests](#tests) pass. |
 | A reminder on Android and on an iOS Home Screen app | The operator turns reminders on in production on an Android phone and in an iPhone Home Screen app. The time is 10 minutes ahead on a day without answers. Each push arrives within one run of the check. The exit issue records the device, the system version and the times. |
 

@@ -20,7 +20,8 @@ Cloud Scheduler bills per job, not per run, and the job count is fixed in [Proje
 
 ### Option A: A next reminder time in the account
 - Cost: the reminder function writes one field of `accounts/{uid}`, which ADR 0007 gives to the learner.
-- Gain: each run reads only the accounts whose time has passed. A run with none bills one read, 288 a day at a 5-minute check.
+- Gain: each run reads only the accounts whose time has passed. A run with none bills 2 reads, `platform/config` and the empty query, so 576 a day at a 5-minute check.
+- Gain: a sent push adds a fixed number of reads, set in the stage spec.
 - Loss: the field has two writers, the app and the function.
 
 ### Option B: A scan of every account with reminders on
@@ -35,23 +36,24 @@ Cloud Scheduler bills per job, not per run, and the job count is fixed in [Proje
 
 ## Decision
 Use option A.
-Its reads do not grow with the number of learners, and it needs no queue.
+Its idle reads are fixed, and its other reads grow with the pushes sent, not with the learners who have reminders on. It needs no queue.
 The [App complete stage spec](../specs/app-complete.md#reminder-function) holds the function steps.
 
 ### Invariants
 - `accounts/{uid}.reminders.nextAt` holds the next reminder time in epoch milliseconds. It exists only while `reminders.on` is true.
 - The app and the function compute it with one function in `packages/core`, from the reminder settings, the account timezone and the current time.
 - The app writes it with the whole `reminders` map. The function writes only `reminders.nextAt` and removes rejected ids from `pushTokens`.
-- The function writes with a precondition on the update time it read. A learner write in between wins.
+- The function advances `nextAt` and removes rejected ids in one transaction.
+- When the learner changed `reminders.on`, `time` or `days` after the function's query, the learner's `nextAt` wins. A write of another account field does not stop the advance.
 - The function only updates, so it never creates `accounts/{uid}`. It skips an account without `learners/{uid}`, per [Deletion](0011-privacy-and-data-rights.md#deletion) of ADR 0011.
 
 ### Bounds
-- The time picker steps by 5 minutes, and the check runs every 5 minutes, so a reminder fires in the run of its minute.
+- The time picker steps by the interval of the [Reminder check](../parameters.md#project-limits), 5 minutes on this date, so a reminder fires in the run of its minute.
 - A `nextAt` older than the [stale reminder limit](../parameters.md#project-limits) advances without a push. A paused job therefore never sends a burst of old reminders.
 - The account listener of the app fires once for each advance of `nextAt`.
 
 ## Consequences
-- Positive: the read cost of reminders does not depend on the learner count.
+- Positive: the idle read cost of reminders does not depend on the learner count.
 - Positive: the app shows the next reminder from the stored value.
 - Negative: `accounts/{uid}` gets a second writer for one field.
-- Negative: reminder times are limited to 5-minute steps.
+- Negative: reminder times are limited to the steps of the check.

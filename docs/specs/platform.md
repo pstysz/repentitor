@@ -32,6 +32,7 @@ First pass:
 4. It writes an audit entry.
 
 - The retry and admin alert rules of a failed run are in [Deletion](../adr/0011-privacy-and-data-rights.md#deletion) in ADR 0011.
+- Step 2 reads the locations from `ACCOUNT_LOCATIONS` of the [App complete stage spec](app-complete.md#data-export), which the export reads too.
 - A failed run logs an error, and that error raises the admin alert.
 - The function queries `docLinks` for `uid` equal to the account uid.
 - It deletes those entries before the sources, so a retry still finds them after a partial run.
