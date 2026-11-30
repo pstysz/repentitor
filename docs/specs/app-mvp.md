@@ -219,6 +219,7 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Sign-out then calls `terminate()`, `clearIndexedDbPersistence()` and `signOut()`, in that order, per the [Offline cache](data.md#offline-cache).
   The clear works only on a terminated or an unused instance, and it deletes the pending writes.
 - Sign-out also removes the app's local storage keys, so the next account on the device starts with the Performance Monitoring opt-in off.
+  The push key of the [App complete stage spec](app-complete.md#push-registration) stays until its own removal succeeds, in sign-out and in the signed-out cleanup.
 - Signed-out start: when the first auth state of a browser tab has no signed-in learner, the app calls `clearIndexedDbPersistence()` and removes the app's local storage keys.
   Firestore is still unused at that point. A failure is ignored and not retried in that browser tab. The next signed-out start tries again.
 - Every change from a signed-in learner to no signed-in learner reloads the browser tab. The reloaded tab starts signed out and runs the cleanup.
@@ -241,7 +242,7 @@ This stage defines every counter of the scope. A counter of a later feature star
 
 | Counter | Counts | Written by |
 |---|---|---|
-| `sessions.{mode}` | finished sessions. `mode` is `quick`, `review`, `random`, `lesson` or `redo` | this stage |
+| `sessions.{mode}` | finished sessions. `mode` is `quick`, `review`, `random`, `lesson` or `redo`. The [App complete stage](app-complete.md#telemetry) adds `own`, `hard` and `weak` | this stage |
 | `answers.{cardType}.{outcome}` | answers. `cardType` and `outcome` are the core `CardType` and `Outcome` values | this stage |
 | `hints.l1` | level 1 hints shown | this stage |
 | `hints.l2` | level 2 hints shown | the [Claude integration stage](../roadmap.md#stage-7-claude-integration) |

@@ -23,7 +23,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 1. Design. No stage 6 view code merges before the owner approves the mockups and `DESIGN.md` holds them.
 2. Navigation.
-3. Own words, then Hard entries. Progress, Report form and Settings have no order between them or against these two.
+3. Own words, then Hard entries, then Report form. Progress and Settings have no order between them or against these three.
 4. Push registration, after Settings. Reminder function, after Push registration and Progress. Data export, after Navigation. Anki export, after Data export and Own words.
 5. Exit checks, after every section above.
 
@@ -73,7 +73,8 @@ Writes:
 
 The hard entry rows of the [Parity table](../legacy-app.md#parity) name the features. The rules are in [Entry state](core-logic.md#entry-state).
 
-- "Mark as tricky" sits in the More popover of the verdict band and in an expanded task row of the lesson view.
+- This PR builds the More popover of the verdict band, per `DESIGN.md`. [Report form](#report-form) adds its entry later.
+- "Mark as tricky" sits in the More popover and in an expanded task row of the lesson view.
 - It shows only on an entry with at least one review. On a hard entry it reads "Not tricky".
 - The toggle writes `hard: {state, at, auto: false}` with the entry's other fields unchanged.
 - After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky" and "Not now".
@@ -166,8 +167,9 @@ The service worker:
 - `globPatterns` and `globIgnores` move to the `injectManifest` options unchanged.
 - The worker precaches the shell and serves `index.html` for navigations, as the generated worker does today.
 - It keeps the update flow of the [App shell](app-mvp.md#app-shell). It activates only on the reload notice, as `app/build.test.ts` checks.
-- It imports `firebase/messaging/sw` and shows each push as a notification.
-- Its `notificationclick` handler opens `/#/training` and is registered before the FCM import.
+- Its own `push` listener shows the `notification` of the payload as a notification on every push. It does not import `firebase/messaging/sw`.
+- The FCM worker SDK skips the notification while a window of the app is visible. iOS revokes a subscription after a push without a notification.
+- Its `notificationclick` handler opens `/#/training`.
 
 The app:
 
@@ -175,12 +177,12 @@ The app:
 - It loads `firebase/messaging` only when the learner turns reminders on, or at a start with reminders on.
 - Permission is asked from the tap on the switch.
 - It registers with `register()` and the worker registration, and gets the installation id from `onRegistered()`.
-- It adds that id to `accounts/{uid}.pushTokens` with `arrayUnion()` and keeps it in local storage.
+- It adds that id to `accounts/{uid}.pushTokens` with `arrayUnion()`. The local storage key `repentitor.push` keeps the id with the uid.
 - A changed id at a later start replaces the stored one with `arrayRemove()` and `arrayUnion()`.
-- The first registration after a sign-in calls `deleteInstallations()` first. A previous account's id on the device then stops working.
-- Sign-out removes the id with `arrayRemove()` before the wait of [Offline follow-ups](app-mvp.md#offline-follow-ups), then calls `unregister()`. A failure is ignored.
-- The signed-out start cleanup of [Offline follow-ups](app-mvp.md#offline-follow-ups) calls `unregister()` when local storage holds an id. FCM then rejects the id, and the reminder function removes it from the old account.
-- The cleanup keeps the key of the id until `unregister()` succeeds, so the next signed-out start tries again.
+- A registration with no `repentitor.push` key, or with the key of another uid, calls `deleteInstallations()` first. A previous account's id on the device then stops working.
+- Sign-out removes the id with `arrayRemove()` before the wait of [Offline follow-ups](app-mvp.md#offline-follow-ups), then calls `unregister()`.
+- The signed-out start cleanup of [Offline follow-ups](app-mvp.md#offline-follow-ups) calls `unregister()` when `repentitor.push` exists. FCM then rejects the id, and the reminder function removes it from the old account.
+- Sign-out and the cleanup remove `repentitor.push` only after `unregister()` succeeds. The next signed-out start tries again.
 - This PR adds the FCM databases, the push subscription and the local storage key of the id to the table of [Storage inventory](app-mvp.md#storage-inventory). They are strictly necessary for reminders the learner turned on.
 
 ## Reminder function
@@ -195,15 +197,20 @@ The scheduled function `reminders` implements [ADR 0019](../adr/0019-reminder-sc
 6. One transaction re-reads the account and writes the next `nextAt` and the removal of each id that FCM rejected as not registered.
 7. When `reminders.on`, `time` or `days` changed since the query, the transaction writes only the removals. The learner's save already set `nextAt`.
 
-- "Today" comes from the stats month of the account timezone, per [Day boundary](data.md#day-boundary).
-- The streak is `streak` of `stats/summary` when its `lastDay` is yesterday, and 0 otherwise.
+- "Today" and the streak come from the stats months of the account timezone, per [Day boundary](data.md#day-boundary).
+- It reads one stats month per month the streak spans, back to the first month with a day without answers.
 - The due count is the sum of `forecast` up to today's offset from the day of `at`. Without `forecast`, or after 7 days, it is `due`.
 - The hard count is `hard` of `stats/summary`.
-- So a push costs 4 reads after the query: the learner document, the stats month, the summary and the re-read of the transaction.
+- So a push costs 3 reads after the query plus one per stats month: the learner document, the summary and the re-read of the transaction.
 - The push names the streak, due entries and hard entries. It names no new entries.
 - Push texts come from the app catalogs in `reminders.language`, then `en`, per [UI languages](../architecture.md#ui-languages). The function bundles the push keys of `app/src/i18n/`.
 - Every write is an update, so the function never creates `accounts/{uid}`.
-- A push while the app is open shows as a notification too.
+- A push while the app is open shows as a notification too, per [Push registration](#push-registration).
+
+The operator sets it up once:
+
+1. Enable the Cloud Scheduler API.
+2. Grant the production deploy account `ci-deploy` of the [Delivery stage spec](delivery.md#workload-identity-federation) the role `roles/cloudscheduler.admin`, so the deploy creates the job.
 - One log line per run holds the counts of sent, skipped and failed pushes, and no text.
 
 ## Data export
@@ -245,8 +252,7 @@ The Anki export row of the [Parity table](../legacy-app.md#parity) names the fea
 
 - `sessions.{mode}` of [Telemetry counters](app-mvp.md#telemetry-counters) gains the modes `own`, `hard` and `weak`. Each ships with its section.
 - `telemetrySchema` in `packages/core/src/store/entry.ts` checks the modes as an enum. The Navigation PR changes it to accept any mode key of lower-case letters, so a later mode never breaks a build.
-- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`. A reminder pushed before the next correct summary write names that streak.
-- No month data is lost, because the next write is a merge. The next start of an updated build recomputes the summary.
+- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`.- No month data is lost, because the next write is a merge. The next start of an updated build recomputes the summary.
 - `reports` starts counting with [Report form](#report-form).
 
 ## Tests
@@ -293,7 +299,8 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | Fact | Check | Fallback |
 |---|---|---|
 | After `deleteInstallations()`, FCM rejects the previous installation id as not registered | The Push registration PR, on the review site with two accounts | Call `unregister()` before `register()` at the first registration after a sign-in |
-| An iOS Home Screen app keeps its push subscription after a push while it is open | The reminder exit check on the iPhone | The worker handles the push event itself and always shows the notification |
+| The push event data is JSON that holds the `notification` of the send | The Reminder function PR, with one push to the operator's device | The worker reads the payload as the FCM worker SDK does in `getMessagePayloadInternal` |
+| The deploy creates the Cloud Scheduler job with `roles/cloudscheduler.admin` | The first production deploy of `reminders` | Add the role that the error names |
 | The callable response holds an export of the operator's size, about 11 MiB | The first export of the operator's account after the legacy import of [Cutover](../migration.md#cutover) | The app calls `exportData` once per location and joins the results |
 | A download link works in an iOS Home Screen app | The Data export PR, on an iPhone | "Show as text" is the path on iOS |
 | `roles/firebasecloudmessaging.admin` lets the runtime account send with `sendEachForMulticast` and `fids` | The Reminder function PR, with one push to the operator's device | An owner question |
@@ -304,7 +311,8 @@ Read on 2026-11-30.
 
 - https://firebase.google.com/docs/reference/js/messaging_.md (`register()`, `onRegistered()`, `unregister()`, `getToken()` obsolete)
 - https://firebase.google.com/docs/reference/js/messaging_.registeroptions (`serviceWorkerRegistration`, `vapidKey`)
-- https://firebase.google.com/docs/cloud-messaging/js/receive (`firebase/messaging/sw`, a bundled worker, `notificationclick` before the FCM import)
+- https://firebase.google.com/docs/cloud-messaging/js/receive (`firebase/messaging/sw` and background messages)
+- `node_modules/@firebase/messaging/dist/esm/index.sw.esm.js` of firebase 13.4.0, `onPush` (no notification while a window client is visible)
 - https://firebase.google.com/docs/cloud-messaging/js/client (the Web Push certificate key pair)
 - https://firebase.google.com/docs/cloud-messaging/manage-tokens (stale registrations and their cleanup)
 - https://firebase.google.com/docs/cloud-messaging/error-codes (`UNREGISTERED`)

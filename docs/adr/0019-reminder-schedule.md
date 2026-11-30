@@ -21,7 +21,7 @@ Cloud Scheduler bills per job, not per run, and the job count is fixed in [Proje
 ### Option A: A next reminder time in the account
 - Cost: the reminder function writes one field of `accounts/{uid}`, which ADR 0007 gives to the learner.
 - Gain: each run reads only the accounts whose time has passed. A run with none bills 2 reads, `platform/config` and the empty query, so 576 a day at a 5-minute check.
-- Gain: a sent push adds a fixed number of reads, set in the stage spec.
+- Gain: a sent push adds a few reads of its own account, listed in the stage spec.
 - Loss: the field has two writers, the app and the function.
 
 ### Option B: A scan of every account with reminders on
