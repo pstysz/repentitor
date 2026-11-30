@@ -33,12 +33,14 @@ Measured on this machine with Claude Code 2.1.332:
 |---|---|---|
 | 2026-11-27 | `hc send <terminal> /exit` arrives as a chat message and does not end Claude. `hc send --if idle` refused a terminal whose status was `done` | #376 |
 | 2026-11-27 | `herdr-app do terminal.kill` of a worker terminal, `tab.new`, `gh pr create` and a skill-step `gh pr merge --match-head-commit` were accepted unattended by the auto mode classifier | #376 |
-| 2026-11-30 | `claude agents --json --all` lists live interactive sessions with `sessionId`, `cwd`, `name` and `status` `busy`, `idle` or `waiting`. A waiting session has `waitingFor: "input needed"` | #373 |
+| 2026-11-30 | While its question waited, `claude agents --json` listed the session with `status` `waiting` and `waitingFor: "input needed"` | #373 |
+| 2026-11-30 | `hc --version` printed `hc 0.1.22`. `herdr-app --version` printed `herdr-app 0.1.18` | this file |
 | 2026-11-30 | A tab started with `claude --remote-control <name>` showed its AskUserQuestion on the owner's phone as a pick. The answer reached the tab. With phone notifications on, the push arrived at once | #373 |
 | 2026-11-30 | `gh api repos/pstysz/repentitor/rulesets` returned 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." Auto-merge is off | #380 |
 
 From documentation, checked on 2026-11-30:
 
+- `claude agents --json` lists every live session with `cwd`, with `sessionId` and `name` when set, and with a `status` of `busy`, `waiting` or `idle`. [agent-view](https://code.claude.com/docs/en/agent-view.md)
 - A background session started with `claude --bg` stops when the machine shuts down. Its questions are answered through `claude attach` or agent view. No phone path is documented. [agent-view](https://code.claude.com/docs/en/agent-view.md)
 - A Remote Control session pushes permission prompts and questions to the phone. [remote-control](https://code.claude.com/docs/en/remote-control.md#mobile-push-notifications)
 - A PreToolUse hook with the matcher `AskUserQuestion` runs before the dialog opens. [hooks](https://code.claude.com/docs/en/hooks.md#matcher-patterns)
@@ -51,7 +53,7 @@ From documentation, checked on 2026-11-30:
 
 ## Order of work
 
-Each item ships in one PR, in this order.
+Each issue ships in its own PR, in this order.
 
 1. [#395](https://github.com/pstysz/repentitor/issues/395): this spec and ADR 0018.
 2. [#396](https://github.com/pstysz/repentitor/issues/396): Tool layout. It also waits for #323.
@@ -116,13 +118,13 @@ On the next wake the orchestrator closes the worker tab through the runner `kill
 With the `herdr` runner that is `herdr-app do terminal.kill`.
 A worker never closes its own tab.
 A parent issue whose sub-issues are all closed is closed with a comment.
-A milestone without open issues opens a tab with `/close-stage`.
+A milestone without open issues opens a tab with the milestone command of the config. In this repository that is `/close-stage`.
 
 ## Escalate
 
 Every owner question takes one path:
 
-1. The worker asks with AskUserQuestion under `ask-owner`, in its own tab.
+1. The worker asks with AskUserQuestion in its own tab. In this repository the question follows `ask-owner`.
 2. A PreToolUse hook on `AskUserQuestion` stores the question text in the slot, adds the `needs-owner` label to the issue and writes a line to `log.jsonl`. It posts nothing else to GitHub.
 3. The question reaches the phone as a pick through Remote Control. The owner answers in the worker's dialog.
 4. After the answer, the worker posts a short English record on the issue and removes `needs-owner`. The owner writes no comment.
@@ -197,7 +199,7 @@ One folder `.claude/skills/flow/` in plugin layout, with `.claude-plugin/plugin.
 - The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
 - The `print` runner prints the start command for the owner. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --remote-control <name> "<start>"`. It does not rely on the `remoteControlAtStartup` user setting.
-- No project constant appears in the folder's code or skills. Stages, roadmap releases and the `owner-check` rule reach the tool only through the order command and labels in the config.
+- No project constant appears in the folder's code or skills. Stages, roadmap releases and the `owner-check` rule reach the tool only through the order command, the milestone command and labels in the config.
 - Hook matchers accept `name` and `plugin:name`.
 - #396 measures two facts before code rests on them. First, whether the folder loads its hooks and `bin/` in a main checkout session and in a worktree session. If not, hooks stay in `.claude/settings.json` and call the folder's scripts by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
 

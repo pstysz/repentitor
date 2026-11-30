@@ -36,38 +36,46 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 ### Session state
 
 #### Option S1: `claude agents --json`
+- Cost: a heartbeat hook and a session state adapter.
 - Gain: one source for every interactive session, with a `waiting` status and `waitingFor`. It needs no terminal app.
 - Loss: it has no stall state. A busy session with no progress looks healthy, so the flow adds a heartbeat.
 
 #### Option S2: Terminal labels and status of Herdr
+- Cost: none.
 - Gain: already built into the 2026-11-27 design.
 - Loss: it ties the state to one young terminal runtime. Status `done` blocked `hc send --if idle` in #376.
 
 ### Owner questions
 
 #### Option Q1: A pick in the worker tab, recorded by a hook
+- Cost: one PreToolUse hook and the `needs-owner` label.
 - Gain: the owner answers by a pick on the phone. The question survives in the slot and as the `needs-owner` label.
 - Loss: a waiting worker keeps its slot.
 
 #### Option Q2: An issue comment that the owner answers
+- Cost: a resume of the ended worker per answer.
 - Gain: the worker can end and free its slot.
 - Loss: the owner answers by free text, and the owner writes no approval comments.
 
 #### Option Q3: The orchestrator relays every question
+- Cost: a relay between two sessions.
 - Gain: one place for all questions.
 - Loss: a hook would have to wait for an answer from another session. Hooks have timeouts.
 
 ### Tool layout
 
 #### Option L1: One folder in plugin layout now, a plugin repository later
+- Cost: one move of the flow scripts and two load checks in #396.
 - Gain: a folder with `.claude-plugin/plugin.json` under `.claude/skills/` loads with no install. Extraction later moves a folder. [loading](https://code.claude.com/docs/en/plugins/loading.md)
 - Loss: two load facts need a measurement before code rests on them.
 
 #### Option L2: A plugin repository and a template now
+- Cost: a second repository, a template and a bootstrap script now.
 - Gain: other projects can use it at once.
 - Loss: it freezes a flow that has not yet run one issue end to end.
 
 #### Option L3: Keep scripts in `tools/`
+- Cost: none.
 - Gain: no move.
 - Loss: project and generic code stay mixed, and extraction becomes a rewrite.
 
