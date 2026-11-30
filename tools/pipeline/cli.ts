@@ -5,16 +5,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { dayKey } from '@repentitor/core/stats/flush';
-import { type BatchesApi, releaseBatch, runBatch } from '@repentitor/pipeline/batch';
+import { type BatchesApi, releaseBatch } from '@repentitor/pipeline/batch';
 import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
 import { writeJson } from '@repentitor/pipeline/ledger';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
+import { runPath } from '@repentitor/pipeline/path';
 import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/prices';
 import { lessonCall, loadPrompt, toProfile } from '@repentitor/pipeline/request';
 import type { BatchRecord, PlannedSection, RunResult, SendPort, SourceState, StoredLesson } from '@repentitor/pipeline/run';
-import { singleCalls } from '@repentitor/pipeline/single';
+import { type SingleCallDeps, singleCalls } from '@repentitor/pipeline/single';
 import { fileGuard } from './guard.ts';
 import { withLock } from './lock.ts';
 
@@ -42,6 +43,7 @@ type Values = {
   model?: string;
   wait?: boolean;
   'batch-id'?: string;
+  trigger?: string;
 };
 
 const CLI = 'node tools/pipeline/cli.ts';
@@ -49,7 +51,7 @@ const CLI = 'node tools/pipeline/cli.ts';
 const PIN_WINDOW_MS = 10 * 60_000;
 
 const USAGE = [
-  `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --key <key file> [--wait] [--batch-id <id>]`,
+  `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --trigger schedule|refresh --key <key file> [--wait] [--batch-id <id>]`,
   `       ${CLI} batches --key <key file>`,
   `       ${CLI} release --dir <dir>`,
   `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>]`,
@@ -117,8 +119,11 @@ const exitOf = (result: RunResult, log: Deps['log'], key: string, dir: string): 
 };
 
 async function run(values: Values, deps: Deps): Promise<number> {
-  const { doc, dir, profile, ceiling, key } = values;
-  if (doc === undefined || dir === undefined || profile === undefined || ceiling === undefined || key === undefined) throw new Error(USAGE);
+  const { doc, dir, profile, ceiling, key, trigger } = values;
+  if (doc === undefined || dir === undefined || profile === undefined || ceiling === undefined || key === undefined || trigger === undefined) {
+    throw new Error(USAGE);
+  }
+  if (trigger !== 'schedule' && trigger !== 'refresh') throw new Error('--trigger must be schedule or refresh');
   const limit = readCeiling(ceiling);
   const apiKey = readKey(key);
   const batches = batchesOf(deps, apiKey);
@@ -143,7 +148,10 @@ async function run(values: Values, deps: Deps): Promise<number> {
     }
     const pipelineSettings = readPipelineSettings();
     const prices = readPrices();
-    const result = await runBatch({
+    const messages = messagesOf(deps, apiKey);
+    const guard = fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs);
+    const result = await runPath({
+      trigger,
       doc: readJson<GoogleDoc>(doc),
       state,
       settings: pipelineSettings,
@@ -153,10 +161,11 @@ async function run(values: Values, deps: Deps): Promise<number> {
       runId: now.toISOString().replace(/[-:.]/g, ''),
       learner: basename(dir),
       previous: (sectionId) => (existsSync(lessonPath(sectionId)) ? readJson<StoredLesson>(lessonPath(sectionId)) : undefined),
+      single: { messages, guard, ...standardCosts(prices) },
       batch: {
-        messages: messagesOf(deps, apiKey),
+        messages,
         batches,
-        guard: fileGuard(join(dir, 'ledger.json'), limit, pipelineSettings.callTimeoutMs),
+        guard,
         pricesOf: (model) => pricesOf(prices, model),
         batchFactor: prices.batchFactor,
         now: clock,
@@ -165,7 +174,7 @@ async function run(values: Values, deps: Deps): Promise<number> {
         save: async (saved) => writeJson(sourcePath, saved),
       },
     });
-    if (!('remaining' in result)) {
+    if (!('remaining' in result) || result.report.sent.length > 0) {
       mkdirSync(lessonsDir, { recursive: true });
       for (const { sectionId, stored } of result.lessons) writeJson(lessonPath(sectionId), stored);
       writeJson(sourcePath, result.state);
@@ -228,6 +237,12 @@ const pricesOf = (table: Prices, model: string): ModelPrices => {
   if (prices === undefined) throw new Error(`no prices for the model "${model}"`);
   return prices;
 };
+
+const standardCosts = (prices: Prices): Pick<SingleCallDeps, 'maxCost' | 'cost'> => ({
+  maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(prices, model), promptTokens, maxTokens),
+  cost: (model, { input, output, cacheWrite, cacheRead }) =>
+    cost(pricesOf(prices, model), { inputTokens: input, outputTokens: output, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead }),
+});
 
 type Capture = { message?: Recording['message'] | undefined };
 
@@ -311,9 +326,7 @@ async function record({ key, dir, ceiling, source, model }: Values, deps: Deps):
       send: singleCalls({
         messages: capturing(real, capture),
         guard: fileGuard(join(dir, 'ledger.json'), limit, settings.callTimeoutMs),
-        maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(prices, model), promptTokens, maxTokens),
-        cost: (model, { input, output, cacheWrite, cacheRead }) =>
-          cost(pricesOf(prices, model), { inputTokens: input, outputTokens: output, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead }),
+        ...standardCosts(prices),
       }),
       capture,
       settings,
@@ -359,6 +372,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         model: { type: 'string' },
         wait: { type: 'boolean' },
         'batch-id': { type: 'string' },
+        trigger: { type: 'string' },
       },
     });
     if (positionals.length === 1 && positionals[0] === 'run') return await run(values, deps);

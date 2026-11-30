@@ -84,7 +84,7 @@ One run handles one source of one learner.
 | "Refresh" | single calls |
 
 - The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored source state, never set by a CLI flag.
-- "Refresh" on a source with an open batch collects the batch if it has ended. It sends single calls only for changed sections outside the batch. Sections in the batch wait for it.
+- "Refresh" on a source with an open batch collects the batch if it has ended. It sends single calls only for changed sections outside the batch. Sections in the batch wait for it. It checks the batch once, and `--wait` has no effect there.
 
 ### Single calls
 

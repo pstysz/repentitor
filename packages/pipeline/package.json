@@ -11,6 +11,7 @@
     "./guard": "./src/guard.ts",
     "./ledger": "./src/ledger.ts",
     "./models": "./src/models.ts",
+    "./path": "./src/path.ts",
     "./prices": "./src/prices.ts",
     "./request": "./src/request.ts",
     "./run": "./src/run.ts",
