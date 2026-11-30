@@ -1,6 +1,6 @@
 # Stage spec: Automation
 
-Status: Draft. It holds the mechanisms of stage "Automation" in [roadmap.md](../roadmap.md#stage-8-automation).
+Status: Approved. It holds the mechanisms of stage "Automation" in [roadmap.md](../roadmap.md#stage-8-automation).
 
 The decisions live elsewhere. This file holds the mechanisms behind them and the tests that prove them.
 
