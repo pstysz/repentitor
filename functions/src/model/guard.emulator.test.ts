@@ -1,0 +1,335 @@
+import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } from '@repentitor/core/store/paths';
+import type { Limits } from '@repentitor/core/store/platform-config';
+import type { LearnerUsage, PlatformUsage } from '@repentitor/core/store/usage';
+import type { Budget, GuardEntry, ReserveCall } from '@repentitor/pipeline/guard';
+import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { type Firestore, getFirestore, Transaction } from 'firebase-admin/firestore';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { firestoreGuard } from './guard.ts';
+
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+const LIMITS: Limits = {
+  dailyRequests: 200,
+  monthCost: 4,
+  burstPerMinute: 10,
+  weekOneCost: 1,
+  weekOneDays: 7,
+  learnerShare: 40,
+  callTimeoutMs: 300_000,
+};
+const T = Date.parse('2026-11-30T10:15:20+01:00');
+const CREATED = T - DAY;
+const WEEK_ONE_END = CREATED + 7 * DAY;
+const UID = 'learner-1';
+
+let app: App;
+let db: Firestore;
+let clock: number;
+let keys: number;
+
+const guard = (creationTime: (uid: string) => Promise<number> = async () => CREATED) =>
+  firestoreGuard({
+    db,
+    limits: LIMITS,
+    now: () => clock,
+    creationTime,
+    newKey: () => {
+      keys += 1;
+      return `k${keys}`;
+    },
+  });
+
+const entry = (id: string, maxCost: number, batch = false): GuardEntry => ({ id, model: 'model-a', batch, maxCost });
+
+const single = (id: string, maxCost: number, budget: Budget = 'interactive', learner = UID): ReserveCall => ({
+  learner,
+  budget,
+  entries: [entry(id, maxCost)],
+  counts: { daily: 1, burst: 1 },
+});
+
+const learnerDoc = (current: Partial<LearnerUsage['current']> = {}): LearnerUsage => ({
+  weekOneEnd: WEEK_ONE_END,
+  current: {
+    day: '2026-11-30',
+    requests: 0,
+    month: '2026-11',
+    cost: 0,
+    weekOneCost: 0,
+    minute: Math.floor(T / MINUTE),
+    burst: 0,
+    reservations: {},
+    ...current,
+  },
+});
+
+const platformDoc = (current: Partial<PlatformUsage['current']> = {}): PlatformUsage => ({
+  current: { month: '2026-11', cost: 0, reservations: {}, ...current },
+});
+
+const read = async (path: string) => (await db.doc(path).get()).data();
+const learner = async (uid = UID) => (await read(usagePath(uid))) as LearnerUsage | undefined;
+const platform = async () => (await read(platformUsagePath())) as PlatformUsage | undefined;
+const updateTime = async (path: string) => (await db.doc(path).get()).updateTime?.toMillis();
+
+beforeAll(() => {
+  app = initializeApp({ projectId: 'demo-repentitor' });
+  db = getFirestore(app);
+});
+
+afterAll(async () => {
+  await deleteApp(app);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+beforeEach(async () => {
+  clock = T;
+  keys = 0;
+  await db.recursiveDelete(db.collection('usage'));
+  await db.recursiveDelete(db.doc(platformUsagePath()));
+  const { users } = await getAuth().listUsers();
+  await getAuth().deleteUsers(users.map((user) => user.uid));
+});
+
+describe('firestoreGuard on the emulator', () => {
+  test('the eleventh interactive call in a minute is refused with burst and a retry time', async () => {
+    const costGuard = guard();
+    for (let call = 1; call <= 10; call += 1) expect(await costGuard.reserve(single(`call-${call}`, 0.0625))).toEqual({ ok: true });
+    const retryAt = (Math.floor(T / MINUTE) + 1) * MINUTE;
+    expect(await costGuard.reserve(single('call-11', 0.0625))).toEqual({ ok: false, remaining: 0, limit: 'burst', retryAt });
+    clock = retryAt;
+    expect(await costGuard.reserve(single('call-11', 0.0625))).toEqual({ ok: true });
+  });
+
+  test('a stale reservation is released by the next reserve', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    clock = T + LIMITS.callTimeoutMs;
+    expect(await costGuard.reserve(single('call-2', 0.25))).toEqual({ ok: true });
+    expect(Object.keys((await learner())?.current.reservations ?? {})).toEqual(['call-2']);
+    expect(Object.keys((await platform())?.current.reservations ?? {})).toEqual(['k2']);
+    expect((await learner())?.current.cost).toBe(0);
+    expect((await platform())?.current.cost).toBe(0);
+  });
+
+  test('a retry of a stale id passes and releases the stale entry', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('a', 0.25));
+    clock = T + LIMITS.callTimeoutMs;
+    expect(await costGuard.reserve(single('a', 0.25))).toEqual({ ok: true });
+    expect((await learner())?.current.reservations).toEqual({ a: { key: 'k2', maxCost: 0.25, at: clock, budget: 'interactive', batch: false } });
+    expect((await platform())?.current.reservations).toEqual({ k2: { maxCost: 0.25, at: clock, batch: false } });
+  });
+
+  test('keeps a batch reservation open past the timeout', async () => {
+    const costGuard = guard();
+    await costGuard.reserve({ learner: UID, budget: 'sync', entries: [entry('batch-1', 0.25, true)], counts: { daily: 1, burst: 0 } });
+    clock = T + 10 * LIMITS.callTimeoutMs;
+    expect(await costGuard.reserve(single('call-1', 0.25))).toEqual({ ok: true });
+    expect((await learner())?.current.reservations['batch-1']).toEqual({ key: 'k1', maxCost: 0.25, at: T, budget: 'sync', batch: true });
+    expect((await platform())?.current.reservations.k1).toEqual({ maxCost: 0.25, at: T, batch: true });
+  });
+
+  test('settle replaces the reservation with the actual cost', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect((await learner())?.current).toMatchObject({ cost: 0.125, weekOneCost: 0.125, reservations: {} });
+    expect((await platform())?.current).toMatchObject({ cost: 0.125, reservations: {} });
+  });
+
+  test('settle of a released id changes nothing', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    clock = T + LIMITS.callTimeoutMs;
+    await costGuard.reserve(single('call-2', 0.25));
+    const before = [await learner(), await platform(), await updateTime(usagePath(UID)), await updateTime(platformUsagePath())];
+    const set = vi.spyOn(Transaction.prototype, 'set');
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect(set).not.toHaveBeenCalled();
+    expect([await learner(), await platform(), await updateTime(usagePath(UID)), await updateTime(platformUsagePath())]).toEqual(before);
+  });
+
+  test('a reserve of an open id throws and writes nothing', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    const before = [await learner(), await platform(), await updateTime(usagePath(UID)), await updateTime(platformUsagePath())];
+    await expect(costGuard.reserve(single('call-1', 0.25))).rejects.toThrow('reservation call-1 is already open');
+    expect([await learner(), await platform(), await updateTime(usagePath(UID)), await updateTime(platformUsagePath())]).toEqual(before);
+  });
+
+  test('a settle after a month end rolls both documents', async () => {
+    const costGuard = guard();
+    clock = Date.parse('2026-12-01T00:58:00+01:00');
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.reserve(single('call-2', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    clock = Date.parse('2026-12-01T01:01:00+01:00');
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-2', actual: 0.25 }] });
+    expect(await read(usageMonthPath(UID, '2026-11'))).toEqual({ cost: 0.125 });
+    expect(await read(platformUsageMonthPath('2026-11'))).toEqual({ cost: 0.125 });
+    expect((await learner())?.current).toMatchObject({ month: '2026-12', cost: 0.25, weekOneCost: 0.375, reservations: {} });
+    expect((await platform())?.current).toMatchObject({ month: '2026-12', cost: 0.25, reservations: {} });
+  });
+
+  test('the 201st request of a UTC day is refused with day', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc({ requests: 200 }));
+    const costGuard = guard();
+    expect(await costGuard.reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'day' });
+    clock = Date.parse('2026-12-01T00:30:00+01:00');
+    expect(await costGuard.reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'day' });
+    clock = Date.parse('2026-12-01T01:00:00+01:00');
+    expect(await costGuard.reserve(single('call-1', 0.125))).toEqual({ ok: true });
+    expect((await learner())?.current).toMatchObject({ day: '2026-12-01', requests: 1 });
+  });
+
+  test('a call that would pass the month cost is refused with month', async () => {
+    const open = { key: 'k0', maxCost: 0.25, at: T, budget: 'interactive' as const, batch: false };
+    await db.doc(usagePath(UID)).set(learnerDoc({ cost: 3.5, reservations: { 'call-0': open } }));
+    const costGuard = guard();
+    expect(await costGuard.reserve(single('call-1', 0.375))).toEqual({ ok: false, remaining: 0.25, limit: 'month' });
+    expect(await costGuard.reserve(single('call-1', 0.25))).toEqual({ ok: true });
+  });
+
+  test('week one caps interactive cost and not sync cost', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc({ weekOneCost: 0.75 }));
+    const costGuard = guard();
+    expect(await costGuard.reserve(single('call-1', 0.375))).toEqual({ ok: false, remaining: 0.25, limit: 'weekOne' });
+    expect(await costGuard.reserve(single('sync-1', 0.375, 'sync'))).toEqual({ ok: true });
+    clock = WEEK_ONE_END;
+    expect(await costGuard.reserve(single('call-1', 0.375))).toEqual({ ok: true });
+  });
+
+  test('the learner share on platform/usage refuses with learnerShare', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc());
+    await db.doc(platformUsagePath()).set(platformDoc({ cost: 39.75, reservations: { other: { maxCost: 0.125, at: T, batch: false } } }));
+    const costGuard = guard();
+    expect(await costGuard.reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0.125, limit: 'learnerShare' });
+    expect(await costGuard.reserve(single('call-1', 0.125))).toEqual({ ok: true });
+  });
+
+  test('rolls the month and writes the closed month', async () => {
+    const batch = { key: 'k0', maxCost: 0.25, at: T - 40 * DAY, budget: 'sync' as const, batch: true };
+    await db.doc(usagePath(UID)).set({
+      ...learnerDoc({
+        day: '2026-10-31',
+        requests: 50,
+        month: '2026-10',
+        cost: 2.5,
+        weekOneCost: 0.75,
+        minute: 0,
+        reservations: { 'batch-0': batch },
+      }),
+      note: 'kept',
+    });
+    await db
+      .doc(platformUsagePath())
+      .set(platformDoc({ month: '2026-10', cost: 30, reservations: { k0: { maxCost: 0.25, at: batch.at, batch: true } } }));
+    expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: true });
+    expect(await read(usageMonthPath(UID, '2026-10'))).toEqual({ cost: 2.5 });
+    expect(await read(platformUsageMonthPath('2026-10'))).toEqual({ cost: 30 });
+    expect(await learner()).toMatchObject({
+      note: 'kept',
+      current: { day: '2026-11-30', requests: 1, month: '2026-11', cost: 0, weekOneCost: 0.75, burst: 1 },
+    });
+    expect(Object.keys((await learner())?.current.reservations ?? {}).sort()).toEqual(['batch-0', 'call-1']);
+    expect((await platform())?.current).toMatchObject({ month: '2026-11', cost: 0 });
+    expect(Object.keys((await platform())?.current.reservations ?? {}).sort()).toEqual(['k0', 'k1']);
+  });
+
+  test('a late clock never rolls the month backwards', async () => {
+    const december = Date.parse('2026-12-01T01:00:30+01:00');
+    await db.doc(usagePath(UID)).set(learnerDoc({ day: '2026-12-01', month: '2026-12', minute: Math.floor(december / MINUTE), cost: 0.5 }));
+    await db.doc(platformUsagePath()).set(platformDoc({ month: '2026-12', cost: 2.5 }));
+    const costGuard = guard();
+    clock = Date.parse('2026-12-01T00:59:59.999+01:00');
+    expect(await costGuard.reserve(single('call-1', 0.25))).toEqual({ ok: true });
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect((await learner())?.current).toMatchObject({ month: '2026-12', cost: 0.625 });
+    expect((await platform())?.current).toMatchObject({ month: '2026-12', cost: 2.625 });
+    for (const month of ['2026-11', '2026-12']) {
+      expect((await db.doc(usageMonthPath(UID, month)).get()).exists).toBe(false);
+      expect((await db.doc(platformUsageMonthPath(month)).get()).exists).toBe(false);
+    }
+  });
+
+  test('a late clock gives a burst retry time after the stored minute', async () => {
+    const minute = Math.floor(T / MINUTE);
+    await db.doc(usagePath(UID)).set(learnerDoc({ minute: minute + 1, burst: 10 }));
+    expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'burst', retryAt: (minute + 2) * MINUTE });
+  });
+
+  test('a late clock never resets the day or minute counts', async () => {
+    const minute = Math.floor(T / MINUTE);
+    await db.doc(usagePath(UID)).set(learnerDoc({ day: '2026-12-01', requests: 5, minute: minute + 1, burst: 3 }));
+    expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: true });
+    expect((await learner())?.current).toMatchObject({ day: '2026-12-01', requests: 6, minute: minute + 1, burst: 4 });
+  });
+
+  test('a refused first reserve creates usage with the end of week one', async () => {
+    await db.doc(platformUsagePath()).set(platformDoc({ cost: 40 }));
+    expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'learnerShare' });
+    expect(await learner()).toEqual(learnerDoc());
+  });
+
+  test('a refused call with no roll and no release writes nothing', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc({ burst: 10 }));
+    await db.doc(platformUsagePath()).set(platformDoc());
+    const before = [await updateTime(usagePath(UID)), await updateTime(platformUsagePath())];
+    const set = vi.spyOn(Transaction.prototype, 'set');
+    expect(await guard().reserve(single('call-1', 0.125))).toMatchObject({ ok: false, limit: 'burst' });
+    expect(set).not.toHaveBeenCalled();
+    expect([await updateTime(usagePath(UID)), await updateTime(platformUsagePath())]).toEqual(before);
+  });
+
+  test('a reserve reads both usage documents in one getAll', async () => {
+    const get = vi.spyOn(Transaction.prototype, 'get');
+    const getAll = vi.spyOn(Transaction.prototype, 'getAll');
+    expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: true });
+    expect(get).not.toHaveBeenCalled();
+    expect(getAll).toHaveBeenCalledTimes(1);
+  });
+
+  test('two concurrent reserves both count', { timeout: 30_000 }, async () => {
+    const costGuard = guard();
+    expect(await Promise.all([costGuard.reserve(single('call-1', 0.125)), costGuard.reserve(single('call-2', 0.125))])).toEqual([
+      { ok: true },
+      { ok: true },
+    ]);
+    expect((await learner())?.current).toMatchObject({ requests: 2, burst: 2 });
+    expect(Object.keys((await learner())?.current.reservations ?? {}).sort()).toEqual(['call-1', 'call-2']);
+    expect(Object.keys((await platform())?.current.reservations ?? {})).toHaveLength(2);
+  });
+
+  test('the first reserve reads the creation time once and stores the end of week one', async () => {
+    let calls = 0;
+    const costGuard = guard(async () => {
+      calls += 1;
+      return CREATED;
+    });
+    await costGuard.reserve(single('call-1', 0.125));
+    await costGuard.reserve(single('call-2', 0.125));
+    expect(calls).toBe(1);
+    expect((await learner())?.weekOneEnd).toBe(WEEK_ONE_END);
+  });
+
+  test('the default creation time comes from Firebase Auth', async () => {
+    const user = await getAuth().createUser({});
+    const costGuard = firestoreGuard({ db, limits: LIMITS, now: () => clock });
+    expect(await costGuard.reserve(single('call-1', 0.125, 'interactive', user.uid))).toEqual({ ok: true });
+    expect((await learner(user.uid))?.weekOneEnd).toBe(Date.parse(user.metadata.creationTime) + 7 * DAY);
+  });
+
+  test('platform/usage holds no uid', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    const json = JSON.stringify(await platform());
+    expect(json).not.toContain(UID);
+    expect(json).not.toContain('call-1');
+  });
+});

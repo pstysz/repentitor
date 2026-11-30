@@ -41,6 +41,7 @@ export default defineConfig({
         test: {
           name: 'functions',
           include: ['functions/**/*.test.ts'],
+          exclude: [...configDefaults.exclude, '**/*.emulator.test.*'],
         },
       },
       {
@@ -55,7 +56,7 @@ export default defineConfig({
             {
               test: {
                 name: 'emulator',
-                include: ['test/rules/**/*.test.ts', 'tools/**/*.emulator.test.ts', 'app/**/*.emulator.test.ts'],
+                include: ['test/rules/**/*.test.ts', 'tools/**/*.emulator.test.ts', 'app/**/*.emulator.test.ts', 'functions/**/*.emulator.test.ts'],
                 fileParallelism: false,
               },
             },

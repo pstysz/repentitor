@@ -104,6 +104,28 @@ test('reserveThen starts after the reservation resolves and returns its value', 
   expect(log).toEqual(['reserve', 'start']);
 });
 
+test('counts an interactive call as one daily and one burst request', () => {
+  expect(requestCounts('interactive', [singleEntry('a')])).toEqual({ daily: 1, burst: 1 });
+});
+
+test('rejects an interactive reservation with a Batch entry', () => {
+  expect(() => requestCounts('interactive', [batchEntry('a')])).toThrow();
+});
+
+test('rejects an interactive reservation with two entries', () => {
+  expect(() => requestCounts('interactive', [singleEntry('a'), singleEntry('b')])).toThrow();
+  expect(() => requestCounts('interactive', [batchEntry('a'), batchEntry('b')])).toThrow();
+});
+
+test('reserveThen returns the limit and the retry time of a refusal', async () => {
+  const refusal: Reservation = { ok: false, remaining: 0, limit: 'burst', retryAt: 1_700_000_000_000 };
+  const { guard } = fakeGuard(refusal);
+  const start = vi.fn();
+  const result = await reserveThen(guard, { learner: 'u1', budget: 'interactive', entries: [singleEntry('a')] }, start);
+  expect(result).toEqual(refusal);
+  expect(start).not.toHaveBeenCalled();
+});
+
 test('reserveThen calls no port on an empty reservation', async () => {
   const { guard, reserves } = fakeGuard({ ok: true });
   await expect(reserveThen(guard, { learner: 'u1', budget: 'sync', entries: [] }, async () => 'done')).rejects.toThrow();
