@@ -269,6 +269,6 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - The design capacity is about 67 typical learners (40 / 0.596). Registration closes at about 54 typical learners (32 / 0.596).
   - Sensitivity: with all 8 sections through "Refresh" at 0.119 USD, a typical learner costs about 1.07 USD a month. The design capacity is then about 37 typical learners and registration closes at about 30.
   - In the sign-up month about 2.66 USD remains after the first import and the interactive calls (4 - 1.22 - 0.12).
-  - The first import pool of 5 USD a day still covers about 2 first imports a day. Each reserves about 3.45 USD before it settles at about 1.22 USD.
+  - The first import pool of 5 USD a day still covers about 2 first imports a day. The measured first import reserved 3.38 USD before it settled at 1.22 USD.
   - The largest output is 19,731 tokens, thinking included. It is below the 24,000-token threshold of the 2026-11-23 amendment, so the cap stays 32,000 tokens with 38% headroom.
   - The global limit, the admin reserve, the learner share, the registration close, the per-learner model cost limit, the new account limit and the first import pool stay.
