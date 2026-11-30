@@ -2,19 +2,11 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { type JSX, useEffect, useRef, useState } from 'react';
 import { useAuthPort } from '../auth/auth.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useLearnerPort, useUnsyncedCount } from '../learner/LearnerData.tsx';
+import { deviceStorage, useLearnerPort, useUnsyncedCount } from '../learner/LearnerData.tsx';
 import { destructive, primary, spinner } from '../theme/button.css.ts';
 import { SyncNote } from './SyncNote.tsx';
 import * as styles from './sign-out.css.ts';
 import { leave, reloadTab, SIGN_OUT_WAIT_MS, settlesWithin } from './sign-out.ts';
-
-function deviceStorage(): Storage {
-  try {
-    return localStorage;
-  } catch {
-    return { length: 0 } as Storage;
-  }
-}
 
 export function SignOut(): JSX.Element {
   const t = useT();
