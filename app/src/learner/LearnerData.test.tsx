@@ -1,6 +1,7 @@
 import type { SessionCard } from '@repentitor/core/session/card';
 import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
 import { UNSYNCED_KEY } from '../offline/unsynced.ts';
@@ -90,10 +91,13 @@ let removed: LearnerData['removed'] = {};
 
 function Trained(): string {
   const state = useLearnerData();
-  trainer = useTraining();
+  const current = useTraining();
+  useEffect(() => {
+    trainer = current;
+  }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
   removed = state.status === 'loading' ? {} : state.data.removed;
-  return `${state.status}:${trainer === null ? 'no-trainer' : 'trainer'}`;
+  return `${state.status}:${current === null ? 'no-trainer' : 'trainer'}`;
 }
 
 function mountTrained(port: LearnerPort, timezone = presentData.timezone) {
