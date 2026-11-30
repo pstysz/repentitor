@@ -4,7 +4,7 @@ import { RECENT_LIMIT } from '@repentitor/core/srs/review';
 import { entryKey, MONTH_KEY } from '@repentitor/core/store/ids';
 import { learnerPath } from '@repentitor/core/store/paths';
 import type { Firestore } from 'firebase-admin/firestore';
-import { type Collection, isMap, type LegacyExport, OWN, STORED_DAYS_FROM } from './map.ts';
+import { type Collection, isMap, type LegacyExport, listOf, mapOf, OWN, STORED_DAYS_FROM } from './map.ts';
 
 type Json = Record<string, unknown>;
 type Expected = { readonly key: string; readonly srs: Json; readonly lessonId: string; readonly map: 'items' | 'exercises'; readonly id: string };
@@ -14,10 +14,6 @@ export type StoredDocs = Readonly<Record<Collection, Readonly<Record<string, Jso
 
 const COLLECTIONS: readonly Collection[] = ['lessons', 'progress', 'reviewLog', 'stats'];
 const COUNTERS = ['n', 'ok', 'typo', 'wrong', 'hint', 'ms'] as const;
-
-const mapOf = (value: unknown): Json => (isMap(value) ? value : {});
-
-const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
 const sizeOf = (value: unknown): number => Object.keys(mapOf(value)).length;
 
