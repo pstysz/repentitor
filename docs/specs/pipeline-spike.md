@@ -12,7 +12,7 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 | Path | Holds | Tracked | Lifetime |
 |---|---|---|---|
 | `packages/core` | the Doc flatten and the conversion of `lessonShape` to a JSON schema | yes | kept. Sync in [Stage 8](../roadmap.md#stage-8-automation) uses both |
-| `tools/spike/` | the CLI, the lesson prompt, the judge rubric and their tests | yes | a cleanup issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone removes it after the pipeline library replaces it |
+| `tools/spike/` | the CLI, the lesson prompt, the judge rubric and their tests | yes | removed by #187 after the pipeline library replaced it |
 | `seed/` | a synthetic `documents.get` fixture with its expected text | yes | kept |
 | `private/spike/` | the real Doc export, the legacy backup of the same moment, raw responses, judge scores and the cost ledger | no | until stage "Cutover" is done |
 
@@ -257,7 +257,7 @@ Inactive learners:
 
 Findings: #248 (lesson schema, Stage 3), #250 (lesson prompt, Stage 14), #249 (cost guard numbers, Stage 7).
 A lesson schema change became an issue in the [Stage 3](../roadmap.md#stage-3-data) milestone. The [Data stage spec](data.md#tests) records that the lesson schema holds it.
-A prompt change becomes an issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone.
+A prompt change became an issue in the [Stage 14](../roadmap.md#stage-14-lesson-pipeline) milestone.
 The rows "Lesson section with previous JSON" and "Model cost of a lesson section" of [Measured sizes](../parameters.md#measured-sizes) hold the measured values.
 ADR 0005 is Accepted, per its [follow-up](../adr/0005-lesson-pipeline-code-and-claude-api.md#consequences).
 
