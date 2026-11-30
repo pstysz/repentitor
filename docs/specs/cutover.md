@@ -175,7 +175,7 @@ Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migra
 ## Reference removal
 
 The window of [Rollback](../migration.md#rollback) ends one day after step 7. Then the issue removes:
-- `legacy/index.html` and `sync/*.md`, and the lines of `docs/legacy-app.md` that point at them.
+- `legacy/index.html` and `sync/*.md`, and the text of `docs/legacy-app.md` that points at them.
 - The `test/legacy/` handling that the comments of #6 describe.
 - The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
 
