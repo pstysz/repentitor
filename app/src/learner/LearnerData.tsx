@@ -1,3 +1,4 @@
+import { placeOf } from '@repentitor/core/entry/key';
 import { createScheduler, type Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -5,7 +6,7 @@ import { useReport } from '../errors/ReportContext.tsx';
 import { requestPersist } from '../offline/persist.ts';
 import { createUnsynced, type Unsynced } from '../offline/unsynced.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { withNewer, withRemovals } from './apply.ts';
+import { type Removals, withNewer, withRemovals } from './apply.ts';
 import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
 import { createTrainer, type Trainer } from './trainer.ts';
 
@@ -59,6 +60,15 @@ export function useTimeZone(): string {
   return knownZone(useProfile().data.timezone);
 }
 
+function unconfirmed(data: LearnerData, removals: Removals): Record<string, number | null> {
+  return Object.fromEntries(
+    Object.entries(removals).filter(([key, at]) => {
+      const place = placeOf(key);
+      return place.collection !== 'progress' || data.removed[place.doc]?.[place.map]?.[place.id] !== (at ?? undefined);
+    }),
+  );
+}
+
 export function LearnerDataProvider({ port, children }: { port: LearnerPort; children?: ReactNode }): JSX.Element {
   const { uid, data } = useProfile();
   const report = useReport();
@@ -92,6 +102,7 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
     started.current = false;
     return port.watch(uid, timezone, (next) => {
       if (next.status === 'loading') return setState(next);
+      removals.current = unconfirmed(next.data, removals.current);
       latest.current = withRemovals(withNewer(next.data, written.current), removals.current);
       setState({ status: next.status, data: latest.current });
     });

@@ -1,6 +1,7 @@
 import type { SessionCard } from '@repentitor/core/session/card';
 import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
 import { UNSYNCED_KEY } from '../offline/unsynced.ts';
@@ -90,10 +91,13 @@ let removed: LearnerData['removed'] = {};
 
 function Trained(): string {
   const state = useLearnerData();
-  trainer = useTraining();
+  const current = useTraining();
+  useEffect(() => {
+    trainer = current;
+  }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
   removed = state.status === 'loading' ? {} : state.data.removed;
-  return `${state.status}:${trainer === null ? 'no-trainer' : 'trainer'}`;
+  return `${state.status}:${current === null ? 'no-trainer' : 'trainer'}`;
 }
 
 function mountTrained(port: LearnerPort, timezone = presentData.timezone) {
@@ -175,6 +179,47 @@ test('remove, restore and remove of one key keep the last action after a fresh e
   });
   act(() => emit({ status: 'fresh', data: empty }));
   expect(Object.keys(removed.L01?.items ?? {})).toEqual(['c01']);
+});
+
+const withMark = (doc: string, at: number) => ({
+  ...empty,
+  removed: { [doc]: { schemaVersion: 1 as const, updatedAt: at, items: { c01: at } } },
+});
+
+test('a confirmed removal yields to a later restore from another device', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(5);
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  act(() => {
+    trainer?.remove('L01:c01');
+  });
+  act(() => emit({ status: 'fresh', data: withMark('L01', 5) }));
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(removed.L01?.items ?? {}).not.toHaveProperty('c01');
+});
+
+test('a confirmed restore yields to a later removal from another device', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: withMark('L02', 5) });
+  await ready(port);
+  act(() => {
+    trainer?.restore('L02:c01');
+  });
+  act(() => emit({ status: 'fresh', data: empty }));
+  act(() => emit({ status: 'fresh', data: withMark('L02', 9) }));
+  expect(removed.L02?.items?.c01).toBe(9);
+});
+
+test('an emission with an earlier removal keeps the pending removal', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(5);
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  act(() => {
+    trainer?.remove('L01:c01');
+  });
+  act(() => emit({ status: 'fresh', data: withMark('L01', 3) }));
+  expect(removed.L01?.items?.c01).toBe(5);
 });
 
 test('the first fresh state writes one summary and a later emission none', async () => {
