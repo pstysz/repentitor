@@ -227,3 +227,4 @@ Reference learners:
 - 2026-11-27: [ADR 0017](0017-removal-marks.md) adds `learners/{uid}/removed/{lessonId}` to [Layout](#layout), written by the learner with field paths only.
   - Own learning data in [Invariants](#invariants) includes removal marks.
   - Removal documents carry a server `updatedAt` and `schemaVersion`, as progress documents do.
+- 2026-11-30: [ADR 0019](0019-reminder-schedule.md), Proposed, adds `reminders.nextAt` to `accounts/{uid}`. The learner and the reminder function write it.
