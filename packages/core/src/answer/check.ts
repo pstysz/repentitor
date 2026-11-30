@@ -25,23 +25,23 @@ const CONTRACTIONS: Record<string, string> = {
   "can't": 'cannot',
   "couldn't": 'could not',
   "shouldn't": 'should not',
-  "it's": 'it is',
-  "that's": 'that is',
-  "there's": 'there is',
+  "it's": 'it \uE000',
+  "that's": 'that \uE000',
+  "there's": 'there \uE000',
   "i'm": 'i am',
   "you're": 'you are',
   "we're": 'we are',
   "they're": 'they are',
-  "he's": 'he is',
-  "she's": 'she is',
+  "he's": 'he \uE000',
+  "she's": 'she \uE000',
   "i've": 'i have',
   "we've": 'we have',
   "you've": 'you have',
-  "i'd": 'i would',
-  "you'd": 'you would',
-  "he'd": 'he would',
-  "she'd": 'she would',
-  "we'd": 'we would',
+  "i'd": 'i \uE001',
+  "you'd": 'you \uE001',
+  "he'd": 'he \uE001',
+  "she'd": 'she \uE001',
+  "we'd": 'we \uE001',
   "i'll": 'i will',
   "we'll": 'we will',
   "you'll": 'you will',
@@ -56,6 +56,11 @@ const NO_APOS: Record<string, string> = Object.fromEntries(
     .filter(([key]) => !AMBIGUOUS_WITHOUT_APOSTROPHE.has(key))
     .map(([key, value]) => [key.replace("'", ''), value]),
 );
+
+const ALTERNATIVES: Record<string, readonly string[]> = {
+  '\uE000': ['is', 'has'],
+  '\uE001': ['would', 'had'],
+};
 
 const base = (text: string): string =>
   text.toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”„]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
@@ -104,15 +109,37 @@ const variants = (text: string, strictPunct: boolean): Set<string> => {
   return out;
 };
 
+const forms = (word: string): readonly string[] => {
+  const marker = word.charAt(0);
+  if (!Object.hasOwn(ALTERNATIVES, marker)) return [word];
+  const rest = word.slice(1);
+  return (ALTERNATIVES[marker] as readonly string[]).map((form) => form + rest);
+};
+
+const sameWord = (x: string, y: string): boolean => {
+  const ys = forms(y);
+  return forms(x).some((form) => ys.includes(form));
+};
+
+const sameText = (mine: string, target: string): boolean => {
+  const a = mine.split(' ');
+  const b = target.split(' ');
+  return a.length === b.length && a.every((word, i) => sameWord(word, b[i] as string));
+};
+
 const isTypo = (mine: string, target: string): boolean => {
   const a = mine.split(' ');
   const b = target.split(' ');
   if (a.length !== b.length) return false;
-  const diff = a.map((word, i) => [word, b[i] as string] as const).filter(([x, y]) => x !== y);
+  const diff = a.map((word, i) => [word, b[i] as string] as const).filter(([x, y]) => !sameWord(x, y));
   if (diff.length !== 1) return false;
   const [x, y] = diff[0] as readonly [string, string];
-  const tolerance = y.length >= 9 ? 2 : y.length >= 5 ? 1 : 0;
-  return tolerance > 0 && lev(x, y) <= tolerance;
+  return forms(x).some((xForm) =>
+    forms(y).some((yForm) => {
+      const tolerance = yForm.length >= 9 ? 2 : yForm.length >= 5 ? 1 : 0;
+      return tolerance > 0 && lev(xForm, yForm) <= tolerance;
+    }),
+  );
 };
 
 export const checkAnswer = (input: string, target: CheckTarget): Verdict => {
@@ -123,7 +150,7 @@ export const checkAnswer = (input: string, target: CheckTarget): Verdict => {
   const hit = (list: readonly string[]): boolean =>
     list.some((entry) => {
       const set = variants(entry, strict);
-      return [...mineSet].some((x) => set.has(x));
+      return [...mineSet].some((x) => [...set].some((y) => sameText(x, y)));
     });
   if (hit(target.accept)) return 'correct';
   if (hit(target.alt)) return 'alt';
