@@ -10,7 +10,7 @@ The task flow of #373 runs issues from start to merge with up to `slotCap` Claud
 
 The 2026-11-27 design read worker state from Herdr terminal labels and closed a worker tab with `/exit`. #376 measured that `/exit` sent through `hc send` does not end Claude. The Herdr runtime `hc` and `herdr-app` are at version 0.1.x.
 
-The flow is meant to be installed in other projects later. A Claude Code plugin carries skills, hooks and `bin/`, but no permission, sandbox or `autoMode` settings.
+The flow is meant to be installed in other projects later. A Claude Code plugin carries skills, hooks and `bin/`, but no permission, sandbox or `autoMode` settings. Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills` and `.claude/hooks`.
 
 The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts with their dates.
 
@@ -64,25 +64,30 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 
 ### Tool layout
 
-#### Option L1: One folder in plugin layout now, a plugin repository later
-- Cost: one move of the flow scripts and two load checks in #396.
-- Gain: a folder with `.claude-plugin/plugin.json` under `.claude/skills/` loads with no install. Extraction later moves a folder. [loading](https://code.claude.com/docs/en/plugins/loading.md)
-- Loss: two load facts need a measurement before code rests on them.
+#### Option L1: CLI in a `flow` folder under `tools/`, skills and hooks in a `flow` folder under `.claude/skills/`, one plugin repository later
+- Cost: two folders, two load checks in #396, and a test that keeps the hook and the CLI on one slot format.
+- Gain: agents change the CLI with normal shell tools. Hook code stays where the sandbox blocks shell writes. A folder with `.claude-plugin/plugin.json` under `.claude/skills/` loads with no install. [loading](https://code.claude.com/docs/en/plugins/loading.md)
+- Loss: extraction merges two folders instead of moving one.
 
 #### Option L2: A plugin repository and a template now
 - Cost: a second repository, a template and a bootstrap script now.
 - Gain: other projects can use it at once.
 - Loss: it freezes a flow that has not yet run one issue end to end.
 
-#### Option L3: Keep scripts in `tools/`
-- Cost: none.
-- Gain: no move.
-- Loss: project and generic code stay mixed, and extraction becomes a rewrite.
+#### Option L3: The whole tool in a `flow` folder under `.claude/skills/`
+- Cost: none beyond L1.
+- Gain: one folder that loads with no install.
+- Loss: the sandbox blocks shell writes there, so `git mv`, formatters and generators fail on the CLI code that changes most.
+
+#### Option L4: The whole tool in a `flow` folder under `tools/`, loaded with `--plugin-dir`
+- Cost: the runner adds `--plugin-dir` to every session.
+- Gain: one folder with no write limits.
+- Loss: a sandboxed command can rewrite a hook, and the hook then runs outside the sandbox. The sandbox protects `.claude/skills` against exactly this. [sandboxing](https://code.claude.com/docs/en/sandboxing.md#protected-paths)
 
 ## Decision
 Use R1, S1, Q1 and L1.
 
-R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q1 keeps the owner's answer a pick and keeps every open question visible on the issue. L1 keeps extraction a move, not a rewrite.
+R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q1 keeps the owner's answer a pick and keeps every open question visible on the issue. L1 keeps hook code protected and the CLI easy to change, and extraction stays a move. The owner chose L1 over L3 on 2026-11-30.
 
 The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 
@@ -92,7 +97,8 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - A `waiting` worker never times out.
 - An owner question is a pick. The owner writes no comment.
 - Only the orchestrator closes a worker tab.
-- No project constant appears in the flow folder's code or skills.
+- No project constant appears in the code or skills of either flow folder.
+- A hook lives under `.claude/` and imports nothing from `tools/`.
 - The flow never retries a call that the classifier blocked.
 
 ### Bounds

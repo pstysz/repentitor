@@ -13,7 +13,7 @@ Agents pick issues, work them and close them alone.
 They ask the owner only for a problem they cannot solve.
 The owner answers by a pick, also from a phone.
 
-The tool is built as one self-contained folder, so other projects can install it later without a rewrite.
+The tool is built as self-contained generic code, so other projects can install it later without a rewrite.
 
 Terms used in this file:
 
@@ -184,26 +184,30 @@ Who enforces the merge condition is open. #380 starts with one priced owner ques
 
 ## Tool layout
 
-One folder `.claude/skills/flow/` in plugin layout, with `.claude-plugin/plugin.json`.
+The generic tool has two folders. The owner chose this split on 2026-11-30.
 
-| Part | Generic, in the folder | Project, outside it |
-|---|---|---|
-| CLI `bin/flow` | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `inbox`, `log` | none |
-| Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | the backend choice in the config |
-| Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `create-issues`, `close-stage` and the stage rules |
-| Hooks | question recorder, heartbeat | the Bash guard until #383 |
-| Agents | names in one map | none |
-| Config | the schema and its defaults | `flow.config.json` |
-| Settings | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
+- `tools/flow/` holds the CLI and the adapters. Agents change this code most often, and it runs only inside the Bash tool, so it needs no protected path.
+- `.claude/skills/flow/` holds `.claude-plugin/plugin.json`, the skills and the hooks. Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills`, so a sandboxed command cannot rewrite a hook. A hook imports nothing from `tools/`.
 
+| Part | Generic | Folder | Project part |
+|---|---|---|---|
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `inbox`, `log` | `tools/flow/` | none |
+| Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
+| Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
+| Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
+| Hooks | question recorder, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
+| Agents | names in one map | `tools/flow/` | none |
+| Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
+
+- A hook writes its slot fields itself. A test checks that the hook and the CLI agree on the slot format.
 - The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
 - The `print` runner prints the start command for the owner. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --remote-control <name> "<start>"`. It does not rely on the `remoteControlAtStartup` user setting.
-- No project constant appears in the folder's code or skills. Stages, roadmap releases and the `owner-check` rule reach the tool only through the order command, the milestone command and labels in the config.
+- No project constant appears in the code or skills of either folder. Stages, roadmap releases and the `owner-check` rule reach the tool only through the order command, the milestone command and labels in the config.
 - Hook matchers accept `name` and `plugin:name`.
-- #396 measures two facts before code rests on them. First, whether the folder loads its hooks and `bin/` in a main checkout session and in a worktree session. If not, hooks stay in `.claude/settings.json` and call the folder's scripts by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
+- #396 measures two facts before code rests on them. First, whether `.claude/skills/flow/` loads its skills and hooks in a main checkout session and in a worktree session. If not, the hook entries go into `.claude/settings.json` and call the hook scripts of that folder by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
 
-#383 moves the folder to its own repository, pinned by SHA. A Copier template then carries the files a plugin cannot carry, and a bootstrap script creates labels, milestones, the board and branch protection.
+#383 moves both folders into one plugin repository, pinned by SHA. The CLI becomes the plugin's `bin/`. A Copier template then carries the files a plugin cannot carry, and a bootstrap script creates labels, milestones, the board and branch protection.
 
 ## Tests
 
@@ -215,7 +219,7 @@ Each bullet ships with the issue of its section.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
-- Tool layout: a test fails when the folder's code or skills hold a project label, path or number.
+- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/` or when the hook and the CLI disagree on the slot format.
 
 ## Sources
 
