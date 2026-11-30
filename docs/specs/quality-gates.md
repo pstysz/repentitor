@@ -1,6 +1,6 @@
 # Stage spec: Quality gates
 
-Status: Draft. It holds the mechanisms of stage "Quality gates" in [roadmap.md](../roadmap.md#stage-13-quality-gates).
+Status: Approved. It holds the mechanisms of stage "Quality gates" in [roadmap.md](../roadmap.md#stage-13-quality-gates).
 
 [Environments](../architecture.md#environments) puts the Playwright paths and Lighthouse CI on the Firebase emulators, because sign-in is Google-only.
 [Non-functional requirements](../architecture.md#non-functional-requirements) holds the load time and the accessibility basics that the gates verify.
