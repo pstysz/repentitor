@@ -164,10 +164,7 @@ function stageStep(spec, milestone, issues) {
   if (spec === undefined) return 'spec';
   const order = section(spec.text, '## Order of work');
   if (order === null) return 'spec';
-  const numbered = order
-    .split('\n')
-    .filter((line) => /^\d+\. /.test(line))
-    .join('\n');
+  const numbered = [...order.matchAll(/^\d+\. .*(?:\n[ \t]+\S.*)*/gm)].map((match) => match[0]).join('\n');
   const work = namedHeadings(numbered, specHeadings(spec.text));
   if (work.length === 0) return 'spec';
   const own = issues.filter((issue) => issue.milestone?.title === milestone);

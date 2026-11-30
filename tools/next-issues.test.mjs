@@ -220,6 +220,14 @@ describe('stageSteps', () => {
     expect(stageSteps({ roadmap, specs: [], milestones: [{ ...stage7, state: 'closed' }], issues: [] })).toEqual([]);
   });
 
+  it('reads the indented continuation of a numbered item', () => {
+    const text = specText(7, '1. Cost guard. Its PR also holds\n   Burst limit.\n2. Hint.', ['## Cost guard', '## Burst limit', '### Hint']);
+    const issues = [task(300, coverCostGuard, { state: 'CLOSED' }), task(301, coverHint, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/x.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'issues' },
+    ]);
+  });
+
   it('reads an Order of work that ends the spec', () => {
     const text = specText(7, null, ['## Hint']).concat('\n## Order of work\n\n1. Hint.\n');
     const issues = [task(300, coverHint, { state: 'CLOSED' })];
