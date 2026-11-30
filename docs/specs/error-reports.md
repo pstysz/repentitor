@@ -1,6 +1,6 @@
 # Stage spec: Error reports
 
-Status: Draft. It holds the mechanisms of stage "Error reports" in [roadmap.md](../roadmap.md#stage-15-error-reports).
+Status: Approved. It holds the mechanisms of stage "Error reports" in [roadmap.md](../roadmap.md#stage-15-error-reports).
 
 [Error reports](../architecture.md#error-reports) in the architecture, [ADR 0008](../adr/0008-claude-api-cost-guards.md#error-reports), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0019](../adr/0019-error-report-writers.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
