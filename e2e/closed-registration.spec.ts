@@ -1,9 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-
-const projectId = 'demo-repentitor';
+import { openGooglePopup, projectId, wipeEmulators } from './support.ts';
 
 let admin: App;
 
@@ -16,19 +15,8 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ request }) => {
-  const accounts = await request.delete(`http://127.0.0.1:9099/emulator/v1/projects/${projectId}/accounts`);
-  expect(accounts.ok()).toBe(true);
-  const documents = await request.delete(`http://127.0.0.1:8080/emulator/v1/projects/${projectId}/databases/(default)/documents`);
-  expect(documents.ok()).toBe(true);
+  await wipeEmulators(request);
 });
-
-const openGooglePopup = async (page: Page): Promise<Page> => {
-  const opened = page.waitForEvent('popup');
-  await page.getByRole('button', { name: en['signIn.google'] }).click();
-  const popup = await opened;
-  await popup.waitForLoadState('domcontentloaded');
-  return popup;
-};
 
 test('a new sign-up shows the closed message', async ({ page }) => {
   await page.goto('/');
