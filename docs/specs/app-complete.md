@@ -141,6 +141,7 @@ The reminders editor:
 - Save writes the whole `reminders` map with `language`, the current UI language, and `nextAt`.
 - `nextReminderAt(reminders, timezone, now)` in `packages/core/src/reminders/next.ts` computes `nextAt`. Off removes `nextAt`.
 - The editor shows the next reminder from `nextAt`, in the account timezone.
+- Until the [Push registration](#push-registration) PR, the switch is disabled with the reason, as in a build without the key.
 - A UI language save in Profile also rewrites `reminders.language` while reminders are on.
 - The app changes `timezone` only at onboarding, so `nextAt` never follows a timezone change.
 - `accountSchema` gains `reminders.language` and `reminders.nextAt`, both `exactOptional`. Onboarding writes `reminders` without them.
@@ -178,7 +179,8 @@ The app:
 - A changed id at a later start replaces the stored one with `arrayRemove()` and `arrayUnion()`.
 - The first registration after a sign-in calls `deleteInstallations()` first. A previous account's id on the device then stops working.
 - Sign-out removes the id with `arrayRemove()` before the wait of [Offline follow-ups](app-mvp.md#offline-follow-ups), then calls `unregister()`. A failure is ignored.
-- The signed-out start cleanup of [Offline follow-ups](app-mvp.md#offline-follow-ups) calls `unregister()` when local storage holds an id, before it removes the keys. FCM then rejects the id, and the reminder function removes it from the old account.
+- The signed-out start cleanup of [Offline follow-ups](app-mvp.md#offline-follow-ups) calls `unregister()` when local storage holds an id. FCM then rejects the id, and the reminder function removes it from the old account.
+- The cleanup keeps the key of the id until `unregister()` succeeds, so the next signed-out start tries again.
 - This PR adds the FCM databases, the push subscription and the local storage key of the id to the table of [Storage inventory](app-mvp.md#storage-inventory). They are strictly necessary for reminders the learner turned on.
 
 ## Reminder function
@@ -242,8 +244,8 @@ The Anki export row of the [Parity table](../legacy-app.md#parity) names the fea
 ## Telemetry
 
 - `sessions.{mode}` of [Telemetry counters](app-mvp.md#telemetry-counters) gains the modes `own`, `hard` and `weak`. Each ships with its section.
-- `telemetrySchema` in `packages/core/src/store/entry.ts` checks the modes as an enum. The first PR that adds a mode changes it to accept any mode key of lower-case letters, so a later mode never breaks a build.
-- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`.
+- `telemetrySchema` in `packages/core/src/store/entry.ts` checks the modes as an enum. The Navigation PR changes it to accept any mode key of lower-case letters, so a later mode never breaks a build.
+- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`. A reminder pushed before the next correct summary write names that streak.
 - No month data is lost, because the next write is a merge. The next start of an updated build recomputes the summary.
 - `reports` starts counting with [Report form](#report-form).
 
@@ -280,7 +282,7 @@ Each [exit criterion](../roadmap.md#stage-6-app-complete) has one check.
 
 | Criterion | Check |
 |---|---|
-| Component tests per Parity row | The exit issue lists each Parity row of [Tests](#tests) with its test file. Each file passes in `npm run check`. |
+| Component tests per Parity row | The exit issue lists each view row of [Tests](#tests) with its component test file. The two rows of the reminder function list their emulator tests. Each file passes in `npm run check`. |
 | The export holds every collection | The `exportData` emulator test and the `ACCOUNT_LOCATIONS` unit test of [Tests](#tests) pass. |
 | A reminder on Android and on an iOS Home Screen app | The operator turns reminders on in production on an Android phone and in an iPhone Home Screen app. The time is 10 minutes ahead on a day without answers. Each push arrives within one run of the check. The exit issue records the device, the system version and the times. |
 
