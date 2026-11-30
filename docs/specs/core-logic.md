@@ -101,6 +101,7 @@ The reasons are in [Review log](../adr/0014-repetition-algorithm.md#review-log) 
 - The fixture tests cover each verdict, both typo lengths and both strict flags.
 - The port reads the contraction tables by own keys only. Legacy also matched prototype names such as `constructor`.
 - The port tests every input variant for a typo. Legacy tested only the full input, so "to recive" against `receive` is `typo` in the port and `wrong` in legacy.
+- A contraction with two full forms matches either. `'s` matches is or has, and `'d` matches would or had. This holds in the answer and in an accept or alt entry. A full form never matches the other full form. Legacy expanded `'s` to is and `'d` to would only.
 
 ## Lesson split
 

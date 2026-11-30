@@ -50,8 +50,34 @@ const rows: Row[] = [
   ['short word after leading a', 'a cat', ['act'], {}, 'wrong'],
 ];
 
+const twoFullForms: Row[] = [
+  ['is or has: has', "It's been raining", ['It has been raining'], {}, 'correct'],
+  ['is or has: is', "It's raining", ['It is raining'], {}, 'correct'],
+  ['would or had: had', "I'd gone", ['I had gone'], {}, 'correct'],
+  ['would or had: would', "I'd go", ['I would go'], {}, 'correct'],
+  ['contraction in the input against an alt entry', "It's been raining", ['It was raining'], { alt: ['It has been raining'] }, 'alt'],
+  ['without apostrophe: has', 'hes gone', ['he has gone'], {}, 'correct'],
+  ['without apostrophe: had', 'youd gone', ['you had gone'], {}, 'correct'],
+  ['full form never matches the other full form', 'It is been raining', ['It has been raining'], {}, 'wrong'],
+  ['typo beside the contraction', "It's been rainin", ['It has been raining'], {}, 'typo'],
+  ['typo of a word against a contraction in the input', "I'd go", ['I could go'], {}, 'typo'],
+  ['typo of the full form against a contraction entry', 'I woud go', ["I'd go"], {}, 'typo'],
+  ['same contraction in the entry', "It's raining", ["It's raining"], {}, 'correct'],
+  ['first full form against a contraction entry', 'It is raining', ["It's raining"], {}, 'correct'],
+  ['strictPunct with a comma after the contraction', "Yes, it's, I think", ['Yes, it has, I think'], { strictPunct: true }, 'correct'],
+  ['strictPunct with a period after the contraction', "Yes, it's.", ['Yes, it has.'], { strictPunct: true }, 'correct'],
+  ['strictPunct keeps the comma check', "Yes it's", ['Yes, it has.'], { strictPunct: true }, 'wrong'],
+  ['second full form against a contraction entry', 'It has been raining', ["It's been raining"], {}, 'correct'],
+  ['second full form against a contraction alt entry', 'It has been raining', ['It was raining'], { alt: ["It's been raining"] }, 'alt'],
+  ['typo beside the second full form against a contraction entry', 'It has been rainin', ["It's been raining"], {}, 'typo'],
+];
+
 describe('checkAnswer', () => {
   test.each(rows)('matches the legacy verdict: %s', (_name, input, accept, patch, verdict) => {
+    expect(checkAnswer(input, target(accept, patch))).toBe(verdict);
+  });
+
+  test.each(twoFullForms)('contraction with two full forms: %s', (_name, input, accept, patch, verdict) => {
     expect(checkAnswer(input, target(accept, patch))).toBe(verdict);
   });
 });
