@@ -122,7 +122,7 @@ The [Data stage spec](../specs/data.md) holds the mechanisms, field rules and te
 | Path | Written by |
 |---|---|
 | `accounts/{uid}` | learner. Functions write `consents` and remove rejected push tokens |
-| `learners/{uid}` | learner. Functions write `levelSuggestion`. The writers of the report counters are in [Report cap](0008-claude-api-cost-guards.md#report-cap) of ADR 0008 |
+| `learners/{uid}` | learner. Functions write `levelSuggestion` and `answeredReports`. The writers of the report counters are in [Report cap](0008-claude-api-cost-guards.md#report-cap) of ADR 0008 |
 | `learners/{uid}/sources/{sourceId}` | functions |
 | `learners/{uid}/lessons/{lessonId}` | functions |
 | `learners/{uid}/progress/{lessonId}` | learner, field paths only |

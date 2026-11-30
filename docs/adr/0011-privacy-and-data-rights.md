@@ -179,3 +179,7 @@ The repository holds synthetic fixtures only.
   - Prompts still never carry the email or the uid.
 - 2026-11-25: [ADR 0016](0016-required-log-bucket-location.md) supersedes the log location of [Data locations and processors](#data-locations-and-processors) and the `_Required` lines of [Retention](#retention).
 - 2026-11-27: [ADR 0017](0017-removal-marks.md) adds the `removed` subcollection. [Locations of account data](#locations-of-account-data) includes it under `learners/{uid}`.
+- 2026-11-30: The report patch of the [Error reports stage spec](../specs/error-reports.md#request) sends the report fields to the model.
+  - They are the reason, the learner's comment and answer, the local verdict and the snapshot of the entry.
+  - It also sends the reported lesson or own word.
+  - Prompts still never carry the email or the uid.

@@ -269,6 +269,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Thinking tokens and an effort setting for the report patch, measured as in the [Pipeline spike stage spec](specs/pipeline-spike.md#model-calls).
   - Until the admin panel exists in the "Platform" stage, the admin approves or rejects a queued report with a `tools/` script.
   - The report answers indicator and the learner's report list with outcomes.
+  - The [stage spec](specs/error-reports.md) holds its mechanisms.
 - Exit criteria: a content report gets a patch, and a code-fix report lands in the approval queue.
   The `tools/` script approves and rejects a queued report.
   A report over a limit stays open as `limited`, and the daily retry patches it once the limit allows.
