@@ -119,7 +119,7 @@ On the next wake the orchestrator closes the worker tab through the runner `kill
 With the `herdr` runner that is `herdr-app do terminal.kill`.
 A worker never closes its own tab.
 A parent issue whose sub-issues are all closed is closed with a comment.
-A milestone without open issues opens a tab with the milestone command of the config. In this repository that is `/close-stage`.
+A milestone that the order command lists as ready to close opens a tab with the milestone command of the config. In this repository that is `/close-stage`.
 
 ## Escalate
 

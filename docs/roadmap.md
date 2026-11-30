@@ -18,7 +18,10 @@
 ## Releases
 
 A release here is a set of stages that ends in a change for its learners. A version that release-please tags is not a release in this sense.
-A stage starts when its dependencies are done, so stages without a dependency between them run in parallel.
+A stage spec can be written at any time.
+A stage gets its issues when every issue of another milestone that the Order of work of its spec names is closed. The native blockers of each issue then gate its start.
+The exit checks of a stage wait for the closed milestones of its dependencies.
+So stages without a dependency between them run in parallel.
 
 - Release A, the operator's cutover from the legacy app: stages 2, 3, 4, 5, 6, 7, 8, 13, 14 and 15, then stage 10.
   Registration stays closed to all but the operator.

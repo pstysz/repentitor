@@ -1,6 +1,6 @@
 ---
 name: close-stage
-description: Use when every issue of a stage milestone is closed. Checks the exit criteria, shrinks the stage in the roadmap and closes the milestone.
+description: Use when a stage has a spec, every section of its Order of work has an issue and every issue of its milestone is closed. Checks the exit criteria, shrinks the stage in the roadmap and closes the milestone.
 ---
 
 # Close a stage
