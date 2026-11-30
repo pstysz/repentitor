@@ -1,5 +1,6 @@
 import type { HintUse } from '../answer/check.ts';
 import type { CardType } from '../session/mix.ts';
+import { shuffled } from '../session/sets.ts';
 
 export type HintStep = { readonly pattern: string; readonly hints: Exclude<HintUse, 'none'> };
 
@@ -45,16 +46,6 @@ export const mulberry32 = (seed: number): (() => number) => {
   };
 };
 
-const shuffle = <T>(items: readonly T[], key: string): T[] => {
-  const random = mulberry32(seedOf(key));
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j] as T, out[i] as T];
-  }
-  return out;
-};
-
 export const hintLadder = (type: CardType, answer: string, key: string, shown = ''): readonly HintStep[] => {
   const chars = [...hintText(type, answer, shown)];
   const firsts: number[] = [];
@@ -76,7 +67,7 @@ export const hintLadder = (type: CardType, answer: string, key: string, shown = 
   const shownAt = new Set(firsts);
   const render = (): string => chars.map((c, at) => (LETTER.test(c) && !shownAt.has(at) ? '_' : c)).join('');
   const steps: HintStep[] = [{ pattern: render(), hints: firsts.length <= limit ? 'initials' : 'more' }];
-  for (const at of shuffle(others, key)) {
+  for (const at of shuffled(others, mulberry32(seedOf(key)))) {
     if (shownAt.size + 1 > limit) break;
     shownAt.add(at);
     steps.push({ pattern: render(), hints: 'more' });

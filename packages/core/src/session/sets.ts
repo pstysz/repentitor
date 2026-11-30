@@ -16,11 +16,11 @@ const isItem = (card: SessionCard): boolean => parseKey(card.key).kind === 'item
 
 const isExercise = (card: SessionCard): boolean => parseKey(card.key).kind === 'exercise';
 
-const shuffled = (cards: readonly SessionCard[], random: () => number): SessionCard[] => {
-  const result = [...cards];
+export const shuffled = <T>(items: readonly T[], random: () => number): T[] => {
+  const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j] as SessionCard, result[i] as SessionCard];
+    [result[i], result[j]] = [result[j] as T, result[i] as T];
   }
   return result;
 };
