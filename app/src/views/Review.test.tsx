@@ -133,7 +133,7 @@ test('shows the next due day and no Start when nothing waits', () => {
 test('shows tomorrow for the next calendar day across a clock change', () => {
   for (const [now, due] of [
     ['2027-03-27T22:30:00Z', '2027-03-28T10:00:00Z'],
-    ['2027-10-30T21:30:00Z', '2027-10-31T10:00:00Z'],
+    ['2027-10-30T22:30:00Z', '2027-11-01T10:00:00Z'],
   ] as const) {
     vi.setSystemTime(Date.parse(now));
     openReview(dataOf(1, { v1: reviewState(1, Date.parse(due)) }));
