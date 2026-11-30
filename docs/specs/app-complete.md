@@ -21,7 +21,7 @@ Current values are in [parameters.md](../parameters.md).
 
 Each section below that has repository files ships in one PR, in this order.
 
-1. Design. No stage 6 view code merges before the owner approves the mockups and `DESIGN.md` holds them.
+1. Design. No stage 6 view code merges before the owner approves the mockups and `DESIGN.md` holds the new components and views.
 2. Navigation.
 3. Own words, then Hard entries, then Report form. Progress and Settings have no order between them or against these three.
 4. Push registration, after Settings. Reminder function, after Push registration and Progress. Data export, after Navigation. Anki export, after Data export and Own words.
@@ -174,7 +174,7 @@ The service worker:
 The app:
 
 - This PR adds the permission step to the reminders switch of [Settings](#settings). A refused permission keeps reminders off and says how to allow it.
-- It loads `firebase/messaging` only when the learner turns reminders on, or at a start with reminders on.
+- It loads `firebase/messaging` only when the learner turns reminders on, at a start with reminders on, or when sign-out or the signed-out start cleanup finds `repentitor.push`.
 - Permission is asked from the tap on the switch.
 - It registers with `register()` and the worker registration, and gets the installation id from `onRegistered()`.
 - It adds that id to `accounts/{uid}.pushTokens` with `arrayUnion()`. The local storage key `repentitor.push` keeps the id with the uid.
@@ -252,7 +252,8 @@ The Anki export row of the [Parity table](../legacy-app.md#parity) names the fea
 
 - `sessions.{mode}` of [Telemetry counters](app-mvp.md#telemetry-counters) gains the modes `own`, `hard` and `weak`. Each ships with its section.
 - `telemetrySchema` in `packages/core/src/store/entry.ts` checks the modes as an enum. The Navigation PR changes it to accept any mode key of lower-case letters, so a later mode never breaks a build.
-- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`.- No month data is lost, because the next write is a merge. The next start of an updated build recomputes the summary.
+- A build from before that PR fails to parse a stats month with a new mode, and drops the month. It then shows a wrong streak and today, and can write a wrong `streak` to `stats/summary`.
+- No month data is lost, because the next write is a merge. The next start of an updated build recomputes the summary.
 - `reports` starts counting with [Report form](#report-form).
 
 ## Tests
@@ -288,7 +289,7 @@ Each [exit criterion](../roadmap.md#stage-6-app-complete) has one check.
 
 | Criterion | Check |
 |---|---|
-| Component tests per Parity row | The exit issue lists each view row of [Tests](#tests) with its component test file. The two rows of the reminder function list their emulator tests. Each file passes in `npm run check`. |
+| Component tests per Parity row | The exit issue lists each view row of [Tests](#tests) with its component test file. The two rows of the reminder function list their emulator tests. Each component test file passes in `npm run check`. Each emulator test file passes in `npm run test:emulator`. |
 | The export holds every collection | The `exportData` emulator test and the `ACCOUNT_LOCATIONS` unit test of [Tests](#tests) pass. |
 | A reminder on Android and on an iOS Home Screen app | The operator turns reminders on in production on an Android phone and in an iPhone Home Screen app. The time is 10 minutes ahead on a day without answers. Each push arrives within one run of the check. The exit issue records the device, the system version and the times. |
 

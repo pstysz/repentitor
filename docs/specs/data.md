@@ -337,7 +337,7 @@ Review log inputs:
 - A timezone change keeps the stored days, so a streak can gain or lose one day.
 - The app computes the streak from the day keys of days with `n` above 0. `stats/summary.streak` is a cached copy for the first render.
 - The reminder function reads the stats months for the streak and the answers of today.
-- It reads `stats/summary` only for the due `forecast` and the `hard` count, per the [App complete stage spec](app-complete.md#reminder-function).
+- It reads `stats/summary` only for the due `forecast`, the `due` count as its fallback and the `hard` count, per the [App complete stage spec](app-complete.md#reminder-function).
 - `platform/stats/days/{YYYY-MM-DD}` sums the learner-local days with that key.
 - The sum runs daily at 12:00 UTC, when every timezone has closed the previous day.
 - One `array-contains-any` query on `activeDays` finds the learners of the last 7 days.
