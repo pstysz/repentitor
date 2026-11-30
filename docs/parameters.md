@@ -152,6 +152,11 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `clientError` limits | timeout 10 s, at most 2 instances | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Client error rate limit | 20 calls per account per hour in each instance | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Client errors per page load | at most 5 | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
+| Reminder check | every 5 minutes. Reminder times step by 5 minutes | 2026-11-30 | [0019](adr/0019-reminder-schedule.md) | [0019](adr/0019-reminder-schedule.md) | table edit |
+| Stale reminder | a next reminder time more than 1 hour old advances without a push | 2026-11-30 | [0019](adr/0019-reminder-schedule.md) | [0019](adr/0019-reminder-schedule.md) | table edit |
+| `reminders` limits | timeout 60 s, at most 1 instance | 2026-11-30 | [App complete stage spec](specs/app-complete.md#reminder-function) | [App complete stage spec](specs/app-complete.md#reminder-function) | table edit |
+| `exportData` limits | timeout 60 s, at most 2 instances | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
+| Export rate limit | 5 calls per account per hour in each instance | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
 | Desired retention | 0.9 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Hard-entry interval cap | at most 7 days | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Answers kept in the entry state | the last 8 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
