@@ -1,11 +1,12 @@
 import { maxCost } from './cost.ts';
 import type { ModelPrices } from './prices.ts';
 
-export type Budget = 'firstImport' | 'sync';
+export type Budget = 'firstImport' | 'sync' | 'interactive';
 export type GuardEntry = { id: string; model: string; batch: boolean; maxCost: number };
 export type RequestCounts = { daily: number; burst: number };
 export type ReserveCall = { learner: string; budget: Budget; entries: readonly GuardEntry[]; counts: RequestCounts };
-export type Reservation = { ok: true } | { ok: false; remaining: number };
+export type Refusal = { ok: false; remaining: number; limit?: string; retryAt?: number };
+export type Reservation = { ok: true } | Refusal;
 export type ActualCost = { id: string; actual: number };
 export type CostGuard = {
   readonly callTimeoutMs: number;
@@ -31,6 +32,9 @@ export function requestCounts(budget: Budget, entries: readonly GuardEntry[]): R
   const singles = entries.filter((entry) => !entry.batch).length;
   if (singles > 0 && singles < entries.length) throw new Error('a reservation cannot mix Batch entries and single calls');
   if (singles > 1) throw new Error('a reservation holds at most one single call');
+  if (budget === 'interactive' && (entries.length !== 1 || singles !== 1)) {
+    throw new Error('an interactive reservation holds exactly one single call');
+  }
   if (budget === 'firstImport') return { daily: 0, burst: 0 };
   return singles === 0 ? { daily: entries.length, burst: 0 } : { daily: 1, burst: 1 };
 }
@@ -39,7 +43,7 @@ export async function reserveThen<T>(
   guard: CostGuard,
   call: { learner: string; budget: Budget; entries: readonly GuardEntry[] },
   start: () => Promise<T>,
-): Promise<{ ok: true; value: T } | { ok: false; remaining: number }> {
+): Promise<{ ok: true; value: T } | Refusal> {
   const counts = requestCounts(call.budget, call.entries);
   const reservation = await guard.reserve({ ...call, counts });
   if (!reservation.ok) return reservation;
