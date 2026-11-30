@@ -167,7 +167,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 ## Admin mirrors
 
 - The report trigger mirrors every report that is not final and removes the mirror at a final status.
-- Sync writes `platform/admin/syncFailures/{uid}` on failure and removes it after the next success. Its fields and the removal rule are in [Run failures](automation.md#run-failures).
+- Sync writes and removes `platform/admin/syncFailures/{uid}`, per [Run failures](automation.md#run-failures).
 - The admin account list comes from Firebase Auth through an admin function.
 
 ## Indexes

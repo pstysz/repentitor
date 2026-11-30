@@ -107,7 +107,7 @@ One run handles one source of one learner.
 - The custom id of a request is the section id. It matches the custom id pattern of the API.
 - Before the create call, the run stores a pending batch with the source: the submit time and the id and hash of each section, with no batch id.
 - After a successful create call, the run adds the batch id. The pending batch is then an open batch.
-- The run that submits a batch polls it every 60 s until the function timeout and collects it when it ends. The CLI `--wait` flag polls the same way, with no time limit.
+- The run that submits a batch polls it every 60 s until the [run deadline](automation.md#sync-run) and collects it when it ends. The CLI `--wait` flag polls the same way, with no time limit.
 - A run that finds an open batch collects it and submits nothing new. A batch that has not ended leaves the open batch in place, and the next run tries again.
 - Collect reads every result. A `succeeded` result goes to the response check. An `errored`, `expired` or `canceled` result costs nothing and keeps the section changed.
 - Collect settles all results in one step, then removes the open batch.
@@ -220,7 +220,7 @@ Unit tests prove the mechanisms of the stage:
 - An `errored`, `expired` or `canceled` result settles at 0 and keeps the section changed.
 - A 4xx create error releases the reservation and removes the pending batch. Any other create error keeps both.
 - A run that dies after the create call leaves a pending batch, and the next run submits nothing.
-- The submitting run collects a batch that ends before the function timeout.
+- The submitting run collects a batch that ends before the [run deadline](automation.md#sync-run).
 - Deleting a source releases the reservation of its batch and records no cost.
 - A batch older than the result retention is dropped with its reservation.
 - A legacy source with section states and no hashes is not a first import. All its sections are new.

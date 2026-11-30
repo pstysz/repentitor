@@ -23,7 +23,7 @@ The owner's decisions of 2026-11-30 are recorded on [#438](https://github.com/ps
 Each section below that has repository files ships in one PR, in this order.
 
 1. Design. No stage 8 view code merges before the owner approves the mockups and `DESIGN.md` holds them.
-2. Short sections. Sync run, after #412. Short sections and Sync run have no order between them.
+2. Short sections. Sync run, after #412. Short sections and Sync run have no order between them. Neither waits for Design.
 3. Run failures, after Sync run.
 4. Sync queue, after Run failures. Level suggestion after a first import, after Sync run and #425.
 5. Logs and Alerts, after Sync queue and #415. Sync view, after Design and Sync queue. Restore tool has no order against the sections above.
@@ -31,6 +31,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 - A section that grows past one PR splits into issues, each with its own part of the section.
 - The Sync run PR also holds Doc read, Lesson write and Sync status. It runs every trigger as a run with no pause check.
+- The Sync run PR also holds the `syncSource` bullets of Sync queue: the task payload with its schema and the invalid payload line, the service account and the limits.
 - The Run failures PR adds step 4 and the mirror of step 8 of [Sync run](#sync-run), and the failure count.
 - Backups and Test account hold operator steps only, so they have no PR.
 - Each section ships the log lines of [Logs](#logs) that its code writes. The Logs PR adds the field test and the lines of `syncSchedule`.
@@ -94,7 +95,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 - A thrown error stops the run. The run catches it, records `failed` with the cause `error` and removes the lease in one transaction. It writes one `syncError` line and ends the task. It never rethrows, so the runtime logs no raw error message.
 - The run sets a deadline 60 s before its timeout. No single call starts when less than the model call timeout is left before the deadline. Batch polling stops at the deadline. The unsent sections stay changed for the next run.
-- The pipeline gains this deadline in its single call and batch steps. The Sync run PR adds it.
+- The batch step of the pipeline already takes a deadline. The Sync run PR adds it to the single call step.
 - The profile holds only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
 
 ### Lesson write
@@ -102,6 +103,8 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - A lesson document gets the lesson, `promptVersion` and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
 - The final transaction writes nothing when the source is gone or the lease holds another `runId`. A run that outlived its lease leaves the newer run's writes alone.
+- The pipeline's `save` port stores the section states and the batch record mid-run. It is a transaction with the check of the final transaction. On a failed check it writes nothing and throws.
+- When the source is gone or the lease holds another `runId`, the run writes nothing after the pipeline ends: no sync status, no `failed` record and no mirror. This covers the error path and step 8.
 - A section absent from the Doc keeps its lesson and its progress. Its section state gets `missing: true`, and the sync view shows it. The mark goes when the section returns. Sync writes no lesson tombstone.
 
 ### Doc read
@@ -127,6 +130,7 @@ The legacy rule of [Lesson split](core-logic.md#lesson-split) waits for a change
 - `planRun` skips a changed section whose `chars` is below the [short section threshold](../parameters.md#project-limits). The skip is `short`.
 - A changed section has a stored hash that differs from its new hash. A new section is never short.
 - A short section keeps its stored hash and its lesson. The next run checks it again.
+- Its section state gets `short: true`. The mark goes when a run sends the section or finds it unchanged.
 - The run report lists short sections, and the sync view shows them.
 
 ## Run failures
@@ -167,7 +171,7 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 | `paused` | `true` when the source left the schedule |
 | `sections` | the counts of the last run: sections in the Doc and sections with a lesson |
 
-- A section state gains `missing` and the failure class.
+- A section state gains `missing`, `short` and the failure class.
 - The learner reads the source document, per [Read rules](data.md#read-rules). No learner write reaches it.
 
 ## Level suggestion after a first import
@@ -230,8 +234,8 @@ Each alert sends an email to the operator. The policies live as files in `tools/
 - `tools/alerts/apply.ts --project <id> --channel <id>` creates or updates each log metric with `gcloud logging metrics` and each policy with `gcloud monitoring policies`. It finds a policy by its display name.
 - The channel id is a flag. No tracked file holds it or the operator's email.
 - Operator steps: create the email notification channel once in Cloud Monitoring, then run the script.
-- A log match policy sends at most 20 notifications a day. So the three silent failure cases of an exit check run at least 10 minutes apart.
-- Cost: alerting charges start no sooner than 2027-09-01, at 0.35 USD a month per metric reference. Two log metrics stay within the free log metric volume.
+- A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits). So the three silent failure cases of an exit check run at least 10 minutes apart.
+- Cost: the [alerting price](../parameters.md#prices) applies from 2027-09-01. Two log metrics stay within its free log metric volume.
 
 ## Backups
 
@@ -266,7 +270,7 @@ The tool restores one live account from a restored database. It follows the rest
 
 - The tool refuses `--from '(default)'`. It refuses a uid whose live `learners/{uid}` is absent, so it never brings back a deleted account, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps).
 - It never restores reports, the profile, account settings, consents or usage.
-- Every write is a field-path update with the server `updatedAt` where the document has one, so delta loading sees it.
+- A missing document is created whole. An existing document gets field-path updates. Each write sets the server `updatedAt` where the document has one, so delta loading sees it.
 - An item the learner deleted after the backup comes back, such as an own word or a removal mark.
 
 ## Test account
@@ -275,7 +279,7 @@ The production checks run on a test learner, per the owner's decision on #438.
 
 1. The operator's second Google account of the [Doc link proof](claude-integration.md#doc-link-proof) is the test learner.
 2. `node tools/registration.ts open --project <id>`. The test learner signs up and onboards. `node tools/registration.ts closed --project <id>` follows within minutes.
-3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. The account shares it with `doc-sync` as a viewer and links it from Profile.
+3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text, also after the edit of the exit check. The account shares it with `doc-sync` as a viewer and links it from Profile.
 4. The test learner trains a few cards on the first day.
 
 - While registration is open, any Google account can sign up. The daily account cap arrives in Stage 9.
@@ -300,7 +304,7 @@ Emulator tests with a stubbed Docs client and model client prove the functions:
 - A second run exits while the lease is held. A lease older than the timeout is taken.
 - A run exits without `learners/{uid}`, outside `normal` and for a paused source on the schedule.
 - The final transaction writes nothing when the source is gone.
-- 3 failed runs write the mirror and pause the source. The next `syncSchedule` run gives it no run. A `refresh` run that succeeds removes the mirror and the pause.
+- 3 failed runs write the mirror and pause the source. The next `schedule` task of that source exits at step 4. A `refresh` run that succeeds removes the mirror and the pause.
 - `refreshSync` returns `unavailable`, `failed-precondition` and `already-exists` in their cases, and enqueues otherwise.
 - A first import writes the lessons and `levelSuggestion`, and leaves `level` unchanged. A refused reservation skips the suggestion.
 - A section absent from the Doc keeps its lesson and gets `missing`.

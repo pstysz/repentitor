@@ -323,7 +323,7 @@ Functions write structured JSON logs.
 Error Reporting groups the errors of functions and of the client.
 A global client handler sends errors to a function behind App Check and a rate limit.
 Every model call writes one log line with the model, tokens, duration, cost and schema result.
-Cloud Monitoring sends email alerts on the function error rate and on sync failures for many learners. The policies are in [Alerts](specs/automation.md#alerts).
+Cloud Monitoring sends email alerts on function errors and on sync failures for many learners. The policies are in [Alerts](specs/automation.md#alerts).
 Alerts also fire on schema validation failures, model API errors and rate limits.
 A failed uptime check of `<APP_DOMAIN>` and the budget thresholds alert too.
 The admin panel has a Health tab with own aggregated telemetry counters.

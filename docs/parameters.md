@@ -42,12 +42,15 @@ List prices in USD.
 | reCAPTCHA, 10,001 to 100,000 assessments | a flat 8 USD a month | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA, above 100,000 assessments | 1 USD per 1,000 assessments | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA v3 free quota | 1,000,000 calls a month per domain | 2026-11-05 | https://developers.google.com/recaptcha/docs/faq | [0010](adr/0010-app-check-and-consent.md) | table edit |
+| Cloud Monitoring alerting | no sooner than 2027-09-01: 0.35 USD a month per metric reference and 0.50 USD per 1,000,000 points returned. User-defined log-based metrics are free up to 150 MiB a month per billing account | 2026-11-30 | https://cloud.google.com/stackdriver/pricing | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Cloud Tasks operations | the first 1,000,000 billable operations a month per billing account are free | 2026-11-30 | https://cloud.google.com/tasks/pricing | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
 
 ## Vendor limits
 
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
 | Message Batch result retention | 29 days after the batch is created | 2026-11-24 | https://platform.claude.com/docs/en/build-with-claude/batch-processing | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
+| Log match notification limits | at least 5 minutes between notifications and at most 20 notifications a day per log-based alerting policy | 2026-11-30 | https://docs.cloud.google.com/monitoring/quotas | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Firestore SLA | at least 99.99% for a regional database and 99.999% for a multi-region | 2026-11-05 | https://cloud.google.com/firestore/sla | [0002](adr/0002-firestore-location.md) | table edit |
 | Firestore document size | at most 1 MiB and 40,000 index entries | 2026-11-05 | https://firebase.google.com/docs/firestore/quotas | [0007](adr/0007-data-model.md) | table edit |
 | Firestore listener with the persistent cache | a listener disconnected for over 30 minutes bills a full read again | 2026-11-05 | https://firebase.google.com/docs/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
