@@ -1,6 +1,6 @@
 # Stage spec: Cutover
 
-Status: Draft. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover).
+Status: Approved. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover).
 
 [migration.md](../migration.md) holds the steps of [Cutover](../migration.md#cutover) and [Rollback](../migration.md#rollback) and their reasons.
 This file holds the code, the operator commands and the tests behind those steps. It links each step by its number.
