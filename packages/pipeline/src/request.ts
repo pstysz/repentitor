@@ -1,9 +1,9 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { lessonJsonSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import type { splitSections } from '@repentitor/core/lesson/split';
 import type { ModelCall } from './client.ts';
 import type { PipelineSettings } from './models.ts';
-import { outputSchemas } from './schemas.ts';
 
 type Section = ReturnType<typeof splitSections>['sections'][number];
 
@@ -85,7 +85,7 @@ export const lessonCall = (settings: PipelineSettings, input: RequestInput, mode
     model,
     effort: settings.effort,
     maxTokens: settings.maxTokens,
-    format: { type: 'json_schema', schema: outputSchemas.lesson.jsonSchema },
+    format: { type: 'json_schema', schema: lessonJsonSchema },
     ...buildRequest(input),
   };
 };

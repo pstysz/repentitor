@@ -33,7 +33,7 @@ const SETTINGS: PipelineSettings = {
   resultRetentionMs: 2_505_600_000,
 };
 
-const PRICES: ModelPrices = { input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 };
+const PRICES: ModelPrices = { input: 3, output: 15, cacheWrite5m: 3.75, cacheRead: 0.3 };
 
 const docOf = (lines: string[]): GoogleDoc => ({
   body: {

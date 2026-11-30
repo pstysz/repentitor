@@ -4,7 +4,7 @@ import type { CostGuard, GuardEntry, Reservation, ReserveCall } from './guard.ts
 import { guardEntry, requestCounts, reserveThen } from './guard.ts';
 import type { ModelPrices } from './prices.ts';
 
-const prices: ModelPrices = { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 };
+const prices: ModelPrices = { input: 2, output: 10, cacheWrite5m: 2.5, cacheRead: 0.1 };
 
 const entry = (id: string, batch: boolean): GuardEntry => ({ id, model: 'Claude Sonnet 9', batch, maxCost: 1 });
 const batchEntry = (id: string): GuardEntry => entry(id, true);

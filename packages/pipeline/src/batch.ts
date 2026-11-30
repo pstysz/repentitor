@@ -4,6 +4,7 @@ import { buildParams, countPromptTokens, type MessagesApi, readUsage, type Token
 import { cost } from './cost.ts';
 import { apiFailure, type CheckCounts, checkResponse, countChecks, type Outcome, type ResponseContext } from './failure.ts';
 import { type CostGuard, guardEntry, reserveThen } from './guard.ts';
+import { sum } from './ledger.ts';
 import type { PipelineSettings } from './models.ts';
 import type { ModelPrices } from './prices.ts';
 import {
@@ -51,8 +52,6 @@ export type BatchDeps = {
 export type BatchRunInput = Omit<RunInput, 'send'> & { batch: BatchDeps };
 
 type Finished = { sectionId: string; hash: string; found: SectionOutcome };
-
-const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 export const readResult = (
   result: Anthropic.Messages.MessageBatchResult,

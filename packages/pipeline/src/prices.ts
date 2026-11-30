@@ -4,7 +4,6 @@ export type ModelPrices = {
   input: number;
   output: number;
   cacheWrite5m: number;
-  cacheWrite1h: number;
   cacheRead: number;
   promptTokenLimit?: number;
 };
@@ -20,7 +19,7 @@ const cachingSuffix = ', prompt caching';
 const batchName = 'Claude Batch API';
 
 type Base = { input: number; output: number; limit: number | undefined };
-type Caching = { cacheWrite5m: number; cacheWrite1h: number; cacheRead: number; limit: number | undefined };
+type Caching = { cacheWrite5m: number; cacheRead: number; limit: number | undefined };
 
 const pricesSection = (markdown: string): string => {
   const start = markdown.indexOf('\n## Prices\n');
@@ -57,7 +56,6 @@ const model = (name: string, base: Base, caching: Caching | undefined): ModelPri
     input: base.input,
     output: base.output,
     cacheWrite5m: caching.cacheWrite5m,
-    cacheWrite1h: caching.cacheWrite1h,
     cacheRead: caching.cacheRead,
   };
   return base.limit === undefined ? prices : { ...prices, promptTokenLimit: base.limit };
@@ -72,8 +70,8 @@ export function parsePrices(markdown: string): Prices {
       const [percent = 0] = match(name, value, batchPattern);
       batchFactor = percent / 100;
     } else if (name.endsWith(cachingSuffix)) {
-      const [cacheWrite5m = 0, cacheWrite1h = 0, cacheRead = 0] = match(name, value, cachingPattern);
-      cachings.set(name.slice(0, -cachingSuffix.length), { cacheWrite5m, cacheWrite1h, cacheRead, limit: limit(value) });
+      const [cacheWrite5m = 0, , cacheRead = 0] = match(name, value, cachingPattern);
+      cachings.set(name.slice(0, -cachingSuffix.length), { cacheWrite5m, cacheRead, limit: limit(value) });
     } else {
       const [input = 0, output = 0] = match(name, value, basePattern);
       bases.set(name, { input, output, limit: limit(value) });

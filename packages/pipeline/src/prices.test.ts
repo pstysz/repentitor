@@ -46,19 +46,18 @@ const markdown = (claudeRows: string[]): string =>
 
 const all = Object.values(rows);
 
-test('parsePrices returns each model with its five prices', () => {
+test('parsePrices returns each model with its four prices', () => {
   const { models } = parsePrices(markdown(all));
   expect([...models.keys()]).toEqual(['Claude Haiku 9', 'Claude Sonnet 9', 'Claude Opus 9']);
   expect(models.get('Claude Haiku 9')).toEqual({
     input: 0.3,
     output: 1.5,
     cacheWrite5m: 0.375,
-    cacheWrite1h: 0.6,
     cacheRead: 0.03,
     promptTokenLimit: 100000,
   });
-  expect(models.get('Claude Sonnet 9')).toEqual({ input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 });
-  expect(models.get('Claude Opus 9')).toEqual({ input: 6, output: 30, cacheWrite5m: 7.5, cacheWrite1h: 12, cacheRead: 0.6 });
+  expect(models.get('Claude Sonnet 9')).toEqual({ input: 3, output: 15, cacheWrite5m: 3.75, cacheRead: 0.3 });
+  expect(models.get('Claude Opus 9')).toEqual({ input: 6, output: 30, cacheWrite5m: 7.5, cacheRead: 0.6 });
 });
 
 test('parsePrices reads the prompt token limit', () => {
@@ -115,7 +114,7 @@ test('readPrices returns every Claude row of docs/parameters.md', () => {
   const { models, batchFactor } = readPrices();
   expect(models.size).toBe(3);
   for (const prices of models.values()) {
-    for (const value of [prices.input, prices.output, prices.cacheWrite5m, prices.cacheWrite1h, prices.cacheRead]) {
+    for (const value of [prices.input, prices.output, prices.cacheWrite5m, prices.cacheRead]) {
       expect(value).toBeGreaterThan(0);
     }
   }

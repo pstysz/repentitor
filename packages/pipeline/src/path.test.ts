@@ -147,7 +147,7 @@ const harness = (
     messages,
     batches: { create, retrieve, results } as unknown as BatchesApi,
     guard,
-    pricesOf: () => ({ input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 }),
+    pricesOf: () => ({ input: 3, output: 15, cacheWrite5m: 3.75, cacheRead: 0.3 }),
     batchFactor: 0.5,
     now: () => time,
     wait,

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { lessonJsonSchema } from '@repentitor/core/lesson/json-schema';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
 import { describe, expect, test, vi } from 'vitest';
@@ -15,7 +16,6 @@ import {
   type RequestInput,
   toProfile,
 } from './request.ts';
-import { outputSchemas } from './schemas.ts';
 
 const readSeed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../../seed/${name}`, import.meta.url), 'utf8'));
 
@@ -160,7 +160,7 @@ describe('lessonCall', () => {
   const section = seedSections()[0];
   if (section === undefined) throw new Error('seed has no first section');
   const input: RequestInput = { prompt: 'PROMPT BODY', profile, date: '2026-01-12', section };
-  const format = { type: 'json_schema', schema: outputSchemas.lesson.jsonSchema };
+  const format = { type: 'json_schema', schema: lessonJsonSchema };
 
   test('lessonCall builds the pipeline model call', () => {
     expect(lessonCall(settings, input)).toStrictEqual({

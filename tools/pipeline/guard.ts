@@ -1,5 +1,5 @@
 import type { CostGuard } from '@repentitor/pipeline/guard';
-import { readLedger, reserve, settle, writeLedger } from '@repentitor/pipeline/ledger';
+import { readLedger, reserve, settle, writeJson } from '@repentitor/pipeline/ledger';
 
 export const fileGuard = (path: string, ceiling: number, callTimeoutMs: number): CostGuard => ({
   callTimeoutMs,
@@ -10,11 +10,11 @@ export const fileGuard = (path: string, ceiling: number, callTimeoutMs: number):
       ceiling,
     );
     if (!result.ok) return result;
-    writeLedger(path, result.ledger);
+    writeJson(path, result.ledger);
     return { ok: true };
   },
   async settle({ costs }) {
-    writeLedger(
+    writeJson(
       path,
       costs.reduce((ledger, { id, actual }) => settle(ledger, id, actual), readLedger(path)),
     );

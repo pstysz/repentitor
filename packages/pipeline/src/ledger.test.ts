@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { type Ledger, readLedger, reserve, settle, spent, writeLedger } from './ledger.ts';
+import { type Ledger, readLedger, reserve, settle, spent, writeJson } from './ledger.ts';
 
 const open = (id: string, reserved: number) => ({ id, model: 'Claude Sonnet 9', batch: false, reserved });
 
@@ -63,19 +63,19 @@ test('readLedger rethrows a read error other than a missing file', () => {
   expect(() => readLedger(mkdtempSync(join(tmpdir(), 'ledger-')))).toThrow(/EISDIR/);
 });
 
-test('writeLedger and readLedger round-trip', () => {
+test('writeJson and readLedger round-trip', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json');
   const ledger: Ledger = [{ ...open('a', 2), actual: 0.5 }, open('b', 3)];
-  writeLedger(path, ledger);
+  writeJson(path, ledger);
   expect(readLedger(path)).toEqual(ledger);
 });
 
-test('writeLedger replaces the ledger and leaves no temp file', () => {
+test('writeJson replaces the file and leaves no temp file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const path = join(dir, 'ledger.json');
-  writeLedger(path, [open('a', 1)]);
+  writeJson(path, [open('a', 1)]);
   const before = statSync(path).ino;
-  writeLedger(path, [open('b', 2)]);
+  writeJson(path, [open('b', 2)]);
   expect(readLedger(path)).toEqual([open('b', 2)]);
   expect(statSync(path).ino).not.toBe(before);
   expect(readdirSync(dir)).toEqual(['ledger.json']);
@@ -85,6 +85,6 @@ test('a failed rename removes the temp file and rethrows', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const path = join(dir, 'ledger.json');
   mkdirSync(join(path, 'blocker'), { recursive: true });
-  expect(() => writeLedger(path, [])).toThrow();
+  expect(() => writeJson(path, [])).toThrow();
   expect(readdirSync(dir)).toEqual(['ledger.json']);
 });
