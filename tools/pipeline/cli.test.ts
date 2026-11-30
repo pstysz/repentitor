@@ -612,6 +612,23 @@ describe('pipeline cli', () => {
       );
     });
 
+    it('record with --out writes into that folder and not into the golden folder', async () => {
+      const out = join(root, 'out');
+      expect(await main(recordArgs('10', '--source', 'doc-private', '--out', out), { log, now, messages: stubMessages(), golden })).toBe(0);
+      const written = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.json'));
+      const models = readPipelineSettings().allowlist;
+      expect(written.sort()).toStrictEqual(
+        models.flatMap((model) => [`${model}/doc-private-L01.expected.json`, `${model}/doc-private-L01.json`]).sort(),
+      );
+      expect(existsSync(golden)).toBe(false);
+    });
+
+    it('record with --out creates a missing folder', async () => {
+      const out = join(root, 'a', 'b');
+      expect(await main(recordArgs('10', '--source', 'doc-private', '--out', out), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(existsSync(out)).toBe(true);
+    });
+
     it('record writes no file for an api failure and goes on', async () => {
       expect(await main(recordArgs(), { log, now, messages: stubMessages([4]), golden })).toBe(0);
       expect(files('.json')).toHaveLength(8);
