@@ -242,6 +242,29 @@ describe('firestoreGuard on the emulator', () => {
     expect(Object.keys((await platform())?.current.reservations ?? {}).sort()).toEqual(['k0', 'k1']);
   });
 
+  test('a late clock never rolls the month backwards', async () => {
+    const december = Date.parse('2026-12-01T01:00:30+01:00');
+    await db.doc(usagePath(UID)).set(learnerDoc({ day: '2026-12-01', month: '2026-12', minute: Math.floor(december / MINUTE), cost: 0.5 }));
+    await db.doc(platformUsagePath()).set(platformDoc({ month: '2026-12', cost: 2.5 }));
+    const costGuard = guard();
+    clock = Date.parse('2026-12-01T00:59:59.999+01:00');
+    expect(await costGuard.reserve(single('call-1', 0.25))).toEqual({ ok: true });
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect((await learner())?.current).toMatchObject({ month: '2026-12', cost: 0.625 });
+    expect((await platform())?.current).toMatchObject({ month: '2026-12', cost: 2.625 });
+    for (const month of ['2026-11', '2026-12']) {
+      expect((await db.doc(usageMonthPath(UID, month)).get()).exists).toBe(false);
+      expect((await db.doc(platformUsageMonthPath(month)).get()).exists).toBe(false);
+    }
+  });
+
+  test('a late clock never resets the day or minute counts', async () => {
+    const minute = Math.floor(T / MINUTE);
+    await db.doc(usagePath(UID)).set(learnerDoc({ day: '2026-12-01', requests: 5, minute: minute + 1, burst: 3 }));
+    expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: true });
+    expect((await learner())?.current).toMatchObject({ day: '2026-12-01', requests: 6, minute: minute + 1, burst: 4 });
+  });
+
   test('a refused first reserve creates usage with the end of week one', async () => {
     await db.doc(platformUsagePath()).set(platformDoc({ cost: 40 }));
     expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'learnerShare' });

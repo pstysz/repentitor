@@ -75,7 +75,7 @@ export const firestoreGuard = ({
   };
 
   const rollMonth = (tx: Transaction, current: { month: string; cost: number }, month: string, closedPath: (month: string) => string): boolean => {
-    if (current.month === month) return false;
+    if (month <= current.month) return false;
     tx.set(db.doc(closedPath(current.month)), { cost: current.cost });
     current.month = month;
     current.cost = 0;
@@ -85,12 +85,12 @@ export const firestoreGuard = ({
   const rollLearner = (tx: Transaction, uid: string, learner: LearnerUsage, at: number): boolean => {
     const current = learner.current;
     let changed = rollMonth(tx, current, monthKey(at), (month) => usageMonthPath(uid, month));
-    if (current.day !== dayKey(at)) {
+    if (dayKey(at) > current.day) {
       current.day = dayKey(at);
       current.requests = 0;
       changed = true;
     }
-    if (current.minute !== minuteOf(at)) {
+    if (minuteOf(at) > current.minute) {
       current.minute = minuteOf(at);
       current.burst = 0;
       changed = true;
