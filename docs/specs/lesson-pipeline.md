@@ -188,7 +188,7 @@ Results of 2026-11-30. The Batch runs used the Doc export of 2026-11-24 with 29 
   - Lesson sections: mean 0.0506 USD, mean output 9,543 tokens, largest output 15,293 tokens.
   - Homework sections: mean 0.0692 USD, mean output 13,374 tokens, largest output 19,731 tokens.
   - The largest output is H14 with 19,731 tokens, 6,894 of them thinking. It is below the 24,000-token threshold. The 32,000-token cap keeps 38% headroom.
-  - Cache: 5,005 tokens written once and 140,140 read. The mean is a warm-cache mean. On a cold cache each section pays the write of the 5,005-token prefix, about 0.006 USD more, so about 0.0656 USD a section.
+  - Cache: 5,005 tokens written once and 140,140 read. One section wrote the cache and 28 read it. On a cold cache each of those 28 pays the write of the 5,005-token prefix instead of the read, about 0.006 USD more. The cold-cache mean is then about 0.0653 USD a section ((1.7269 + 28 x 0.006) / 29).
 - First import shape:
   - A first import of the 20 newest sections, 10 lesson sections and 10 homework sections. 20 lessons, 0 failures and 0 expired. The run took 7.3 minutes.
   - Cost 1.2203 USD, a mean of 0.0610 USD a section. Lesson sections 0.0476 USD and homework sections 0.0744 USD on average.
