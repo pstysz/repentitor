@@ -35,7 +35,7 @@ const watchReaction = (page: Page): Promise<void> =>
         observer.disconnect();
         document.removeEventListener('keydown', onKey, { capture: true });
         const start = t0;
-        requestAnimationFrame(() => resolve(performance.now() - start));
+        requestAnimationFrame(() => setTimeout(() => resolve(performance.now() - start)));
       });
       observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     });
