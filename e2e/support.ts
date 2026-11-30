@@ -1,0 +1,87 @@
+import { execFileSync } from 'node:child_process';
+import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import type { App } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import en from '../app/src/i18n/en.json' with { type: 'json' };
+
+export const projectId = 'demo-repentitor';
+
+export const wipeEmulators = async (request: APIRequestContext): Promise<void> => {
+  const accounts = await request.delete(`http://127.0.0.1:9099/emulator/v1/projects/${projectId}/accounts`);
+  expect(accounts.ok()).toBe(true);
+  const documents = await request.delete(`http://127.0.0.1:8080/emulator/v1/projects/${projectId}/databases/(default)/documents`);
+  expect(documents.ok()).toBe(true);
+};
+
+export const openGooglePopup = async (page: Page): Promise<Page> => {
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', { name: en['signIn.google'] }).click();
+  const popup = await opened;
+  await popup.waitForLoadState('domcontentloaded');
+  return popup;
+};
+
+export const pluralOne = (key: 'offline.unsynced' | 'signOut.dialog.text'): string => {
+  const branch = /one \{([^}]*)\}/.exec(en[key]);
+  if (branch?.[1] === undefined) throw new Error(`no one branch in ${key}`);
+  return branch[1].replace('#', '1');
+};
+
+export const mainNav = (page: Page) => page.getByRole('navigation', { name: en['nav.label'] });
+
+export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
+  execFileSync(process.execPath, ['tools/registration.ts', 'open', '--project', projectId]);
+  await page.goto('/');
+  const popup = await openGooglePopup(page);
+  await popup.locator('#add-account-button').click();
+  await popup.locator('#email-input').fill(email);
+  await popup.locator('#sign-in').click();
+  await expect(page.getByRole('heading', { name: en['onboarding.title'] })).toBeVisible();
+  await page.getByLabel(en['profile.displayName']).fill('New Learner');
+  await page.getByRole('checkbox').check();
+  await page.getByLabel(en['profile.nativeLanguage']).selectOption('pl');
+  await page.getByLabel(en['profile.level']).selectOption('B1');
+  await page.getByRole('button', { name: en['onboarding.submit'] }).click();
+  await expect(mainNav(page)).toBeVisible();
+  const { uid } = await getAuth(admin).getUserByEmail(email);
+  expect(execFileSync(process.execPath, ['tools/seed-content.ts', '--uid', uid], { encoding: 'utf8' })).toContain('seeded: L01, H01');
+  await page.reload();
+  await expect(mainNav(page)).toBeVisible();
+  return uid;
+};
+
+export const practiseExercises = async (page: Page, lessonId: string): Promise<void> => {
+  await page.goto(`/#/lesson/${lessonId}`);
+  await page.getByRole('tab', { name: en['lesson.tab.exercises'] }).click();
+  await page.getByRole('button', { name: en['lesson.practise.exercises'] }).click();
+};
+
+const verdict = (page: Page, text: string) => page.getByRole('status').filter({ hasText: new RegExp(`^${text}$`) });
+
+export const answerTyped = async (page: Page, answer: string): Promise<void> => {
+  const field = page.getByLabel(en['session.answer']);
+  await field.fill(answer);
+  await field.press('Enter');
+  await expect(verdict(page, en['session.verdict.correct'])).toHaveCount(1);
+};
+
+export const answerChoice = async (page: Page, option: string): Promise<void> => {
+  await page.getByRole('button', { name: option, exact: true }).click();
+  await expect(verdict(page, en['session.verdict.correct'])).toHaveCount(1);
+};
+
+export const nextCard = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: en['session.next'] }).click();
+};
+
+export const reviewKeys = async (admin: App, uid: string): Promise<string[]> => {
+  const days = await getFirestore(admin).collection(`learners/${uid}/reviewLog`).get();
+  return days.docs.flatMap((day) => Object.values(day.get('r') as Record<string, { k: string }>).map((record) => record.k)).sort();
+};
+
+export const progressOf = async (admin: App, uid: string, lessonId: string): Promise<{ items: string[]; exercises: string[] } | null> => {
+  const doc = await getFirestore(admin).doc(`learners/${uid}/progress/${lessonId}`).get();
+  if (!doc.exists) return null;
+  return { items: Object.keys(doc.get('items') ?? {}).sort(), exercises: Object.keys(doc.get('exercises') ?? {}).sort() };
+};
