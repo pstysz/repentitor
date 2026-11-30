@@ -131,7 +131,7 @@ It authenticates with `gcloud auth application-default login`.
 - `approve` runs `gh issue create` with the label `bug` under the operator's own `gh` login.
 - The issue title and body follow `.github/ISSUE_TEMPLATE/bug.md`. They hold only the lesson id, the entry id, the item kind or exercise type and the `reason`, per [Error reports](../architecture.md#error-reports).
 - A report on an own word gives "own word" and the `reason`, with no id.
-- The PR adds `REPORT_REASONS` to core with the legacy reasons `accept`, `wrong-answer`, `nonsense`, `explain`, `app` and `other`. The report form of the "App complete" stage uses it.
+- `REPORT_REASONS` in `packages/core/src/store/report.ts` holds the reasons of the [Report form](app-complete.md#report-form). The PR adds it when the Report form has not.
 - The rules accept any `reason` string, so a value outside `REPORT_REASONS` goes into the issue as `other`.
 - The script reads the item kind or exercise type from the lesson entry. The report's `kind` and `snapshot` are learner text and never reach the issue. When the entry is gone, the issue names no kind or type.
 - It never holds the comment, the answer, the snapshot, the diagnosis, the uid or the report id, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
