@@ -260,3 +260,16 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - The cap stays 32,000 tokens while the largest output is at most 24,000 tokens. That keeps at least 25% headroom.
   - A larger output needs a new decision, because the cap sets the reservation per section.
 - 2026-11-24: [ADR 0015](0015-batch-api-for-unattended-syncs.md) decides the Batch API path of the sync check schedule, the first import and a Doc link. It holds how a batch is reserved and how it counts toward the request limits.
+- 2026-11-30: The [Lesson pipeline stage](../specs/lesson-pipeline.md#measurements) measured prompt version 5 on the real notes. The runs used the Batch API, Sonnet 5.5 and effort `high`. No limit value changes. Current values are in [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits).
+  - A section costs about 0.0653 USD through the Batch API on a cold cache. A lesson section costs about 0.056 USD and a homework section about 0.075 USD. The 2026-11-20 amendment stated 0.124 USD on a cold cache.
+  - The run cost 0.0595 USD a section, with one cache write and 28 cache reads. A sync check usually sends 1 or 2 sections, after the 5-minute cache has expired. So each section pays the cache write of the 5,005-token prefix, about 0.006 USD more than a cache read. The cold-cache mean adds that to 28 of the 29 sections ((1.7269 + 28 x 0.006) / 29).
+  - The run of all sections measured new sections with no previous JSON.
+  - A single call of "Refresh" costs about 0.131 USD on a cold cache: twice the Batch price of the section plus the full cache write. This is derived from the 50% Batch price, not measured.
+  - A first import of 20 sections costs about 1.23 USD with one cache write. The 2026-11-20 amendment stated about 2.43 USD.
+  - A typical learner costs about 0.64 USD a month: 0.12 USD of interactive calls on Haiku plus 8 sections at the cold-cache Batch mean of 0.0653 USD.
+  - The design capacity is about 62 typical learners (40 / 0.642). Registration closes at about 50 typical learners (32 / 0.642).
+  - Sensitivity: with all 8 sections through "Refresh" at 0.131 USD, a typical learner costs about 1.17 USD a month. The design capacity is then about 34 typical learners and registration closes at about 27.
+  - In the sign-up month about 2.65 USD remains after the first import and the interactive calls (4 - 1.23 - 0.12).
+  - The first import pool of 5 USD a day still covers about 2 first imports a day. The measured first import reserved 3.38 USD before it settled at 1.22 USD on a warm cache.
+  - The largest output is 19,731 tokens, thinking included. It is below the 24,000-token threshold of the 2026-11-23 amendment, so the cap stays 32,000 tokens with 38% headroom.
+  - The global limit, the admin reserve, the learner share, the registration close, the per-learner model cost limit, the new account limit and the first import pool stay.

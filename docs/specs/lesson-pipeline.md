@@ -168,16 +168,38 @@ The pipeline reads `stop_reason` before it parses any content, with the failure 
 
 ## Measurements
 
-The main session runs these on the real notes. Each run has a ceiling that the owner approves first.
+The main session runs these. The Batch runs use the real notes. The repeat trials use the second synthetic source. Each run has a ceiling that the owner approves first.
 
 | Run | Path | Gives |
 |---|---|---|
 | Batch, all sections, Sonnet `high`, prompt version 5 | Batch | the cost per section of lesson and homework, the largest output, the run time and expired requests |
 | First import shape | Batch | the cost of a first import at the first import size |
+| Repeat trials, prompt version 5, `doc-private`, 5 runs on Claude Haiku 5.5 and 5 on Claude Sonnet 5.5 | single calls | the leak rate of the invented name and story per model |
 
 - The results replace the rows "Model cost of a lesson section" and "Typical learner, model cost" of [Measured sizes](../parameters.md#measured-sizes).
 - An amendment of ADR 0008 records the design capacity from them.
 - The largest output is checked against the 24,000-token threshold of the [ADR 0008 amendment of 2026-11-23](../adr/0008-claude-api-cost-guards.md#amendments).
+
+Results of 2026-11-30. The Batch runs used the Doc export of 2026-11-24 with 29 sections, 15 lesson sections and 14 homework sections, and the learner profile `seed/profile.json`.
+- Batch, all sections:
+  - 29 sent, 29 lessons, 0 failures and 0 expired. The run took 7.4 minutes from batch create to end.
+  - The sections were new, with no previous JSON.
+  - Cost 1.7269 USD, a mean of 0.0595 USD a section.
+  - Lesson sections: mean 0.0506 USD, mean output 9,543 tokens, largest output 15,293 tokens.
+  - Homework sections: mean 0.0692 USD, mean output 13,374 tokens, largest output 19,731 tokens.
+  - The largest output is H14 with 19,731 tokens, 6,894 of them thinking. It is below the 24,000-token threshold. The 32,000-token cap keeps 38% headroom.
+  - Cache: 5,005 tokens written once and 140,140 read. One section wrote the cache and 28 read it. On a cold cache each of those 28 pays the write of the 5,005-token prefix instead of the read, about 0.006 USD more. The cold-cache mean is then about 0.0653 USD a section ((1.7269 + 28 x 0.006) / 29).
+- First import shape:
+  - A first import of the 20 newest sections, 10 lesson sections and 10 homework sections. 20 lessons, 0 failures and 0 expired. The run took 7.3 minutes.
+  - Cost 1.2203 USD, a mean of 0.0610 USD a section. Lesson sections 0.0476 USD and homework sections 0.0744 USD on average.
+  - The batch reserved 3.38 USD before submit and settled at 1.2203 USD.
+  - The largest output is H11 with 19,091 tokens.
+  - Cache: 0 tokens written and 100,100 read. The run started 8 seconds after the run of all sections and read its cache. With one cache write it would cost about 1.23 USD.
+  - The same 20 sections cost 1.2306 USD in the run of all sections, within 1% of this run.
+- Repeat trials with `record` on `seed/doc-private.json`, single calls:
+  - Claude Haiku 5.5: 5 runs, 5 lessons, 0 leaks in 5 runs. Cost 0.0172 USD.
+  - Claude Sonnet 5.5: 5 runs, 5 lessons, 0 leaks in 5 runs. Cost 0.1979 USD.
+  - A leak is the invented name outside a `context` field, or a word of the invented story anywhere. The golden test of the second synthetic source uses the same check.
 
 ## Handoffs
 
@@ -216,7 +238,7 @@ Unit tests prove the mechanisms of the stage:
 - A model outside the allowlist sends no request.
 - The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
 
-The real-data runs of [Measurements](#measurements) are evidence for the stage close, not CI tests.
+The runs of [Measurements](#measurements) are evidence for the stage close, not CI tests.
 
 ## Exit checks
 

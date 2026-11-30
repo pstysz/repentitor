@@ -41,6 +41,7 @@ type Values = {
   key?: string;
   source?: string;
   model?: string;
+  out?: string;
   wait?: boolean;
   'batch-id'?: string;
   trigger?: string;
@@ -54,7 +55,7 @@ const USAGE = [
   `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --trigger schedule|refresh --key <key file> [--wait] [--batch-id <id>]`,
   `       ${CLI} batches --key <key file>`,
   `       ${CLI} release --dir <dir>`,
-  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>]`,
+  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>] [--out <dir>]`,
 ].join('\n');
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -308,7 +309,7 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   return result.ok ? 'recorded' : { error: result.error };
 };
 
-async function record({ key, dir, ceiling, source, model }: Values, deps: Deps): Promise<number> {
+async function record({ key, dir, ceiling, source, model, out }: Values, deps: Deps): Promise<number> {
   if (key === undefined || dir === undefined || ceiling === undefined) throw new Error(USAGE);
   const limit = readCeiling(ceiling);
   const sources = readSources(source);
@@ -334,7 +335,7 @@ async function record({ key, dir, ceiling, source, model }: Values, deps: Deps):
       profile: toProfile(learner),
       date: dayKey(now.getTime(), profileSettings.timezone),
       runId: now.toISOString().replace(/[-:.]/g, ''),
-      golden: deps.golden ?? fileURLToPath(GOLDEN_DIR),
+      golden: out ?? deps.golden ?? fileURLToPath(GOLDEN_DIR),
       log: deps.log,
     };
     let recorded = 0;
@@ -372,6 +373,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         model: { type: 'string' },
         wait: { type: 'boolean' },
         'batch-id': { type: 'string' },
+        out: { type: 'string' },
         trigger: { type: 'string' },
       },
     });
