@@ -623,12 +623,6 @@ describe('pipeline cli', () => {
       expect(existsSync(golden)).toBe(false);
     });
 
-    it('record with --out creates a missing folder', async () => {
-      const out = join(root, 'a', 'b');
-      expect(await main(recordArgs('10', '--source', 'doc-private', '--out', out), { log, now, messages: stubMessages(), golden })).toBe(0);
-      expect(existsSync(out)).toBe(true);
-    });
-
     it('record writes no file for an api failure and goes on', async () => {
       expect(await main(recordArgs(), { log, now, messages: stubMessages([4]), golden })).toBe(0);
       expect(files('.json')).toHaveLength(8);

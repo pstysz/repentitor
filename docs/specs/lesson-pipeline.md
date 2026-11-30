@@ -168,7 +168,7 @@ The pipeline reads `stop_reason` before it parses any content, with the failure 
 
 ## Measurements
 
-The main session runs these on the real notes. Each run has a ceiling that the owner approves first.
+The main session runs these. The Batch runs use the real notes. The repeat trials use the second synthetic source. Each run has a ceiling that the owner approves first.
 
 | Run | Path | Gives |
 |---|---|---|
@@ -192,6 +192,7 @@ Results of 2026-11-30. The Batch runs used the Doc export of 2026-11-24 with 29 
 - First import shape:
   - A first import of the 20 newest sections, 10 lesson sections and 10 homework sections. 20 lessons, 0 failures and 0 expired. The run took 7.3 minutes.
   - Cost 1.2203 USD, a mean of 0.0610 USD a section. Lesson sections 0.0476 USD and homework sections 0.0744 USD on average.
+  - The batch reserved 3.38 USD before submit and settled at 1.2203 USD.
   - The largest output is H11 with 19,091 tokens.
   - Cache: 0 tokens written and 100,100 read.
   - The same 20 sections cost 1.2306 USD in the run of all sections, within 1% of this run.
@@ -237,7 +238,7 @@ Unit tests prove the mechanisms of the stage:
 - A model outside the allowlist sends no request.
 - The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
 
-The real-data runs of [Measurements](#measurements) are evidence for the stage close, not CI tests.
+The runs of [Measurements](#measurements) are evidence for the stage close, not CI tests.
 
 ## Exit checks
 
