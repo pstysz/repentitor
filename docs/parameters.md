@@ -152,7 +152,6 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `clientError` limits | timeout 10 s, at most 2 instances | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Client error rate limit | 20 calls per account per hour in each instance | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
 | Client errors per page load | at most 5 | 2026-11-19 | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | [App MVP stage spec](specs/app-mvp.md#client-errors-and-performance) | table edit |
-| Performance budgets | 10% above the cold transfer sizes of script, stylesheet, font and total that the Lighthouse CI PR measures. That PR writes the numbers here | 2026-11-30 | [Quality gates stage spec](specs/quality-gates.md#budgets) | [Quality gates stage spec](specs/quality-gates.md#budgets) | table edit |
 | Desired retention | 0.9 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Hard-entry interval cap | at most 7 days | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Answers kept in the entry state | the last 8 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |

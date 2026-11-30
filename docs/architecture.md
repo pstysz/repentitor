@@ -367,7 +367,7 @@ Code is under the MIT license.
 
 ### Tests
 Most tests live in `packages/core`, because pure logic gives fast and stable feedback.
-Rules tests run on the emulator. A few component tests and a few Playwright smoke paths cover the UI.
+Rules tests run on the emulator. A few component tests and two or three Playwright smoke paths cover the UI.
 UI coverage is thin by design.
 
 ### Environments
