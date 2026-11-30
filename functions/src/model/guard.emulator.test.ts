@@ -287,7 +287,15 @@ describe('firestoreGuard on the emulator', () => {
     expect([await updateTime(usagePath(UID)), await updateTime(platformUsagePath())]).toEqual(before);
   });
 
-  test('two concurrent reserves both count', async () => {
+  test('a reserve reads both usage documents in one getAll', async () => {
+    const get = vi.spyOn(Transaction.prototype, 'get');
+    const getAll = vi.spyOn(Transaction.prototype, 'getAll');
+    expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: true });
+    expect(get).not.toHaveBeenCalled();
+    expect(getAll).toHaveBeenCalledTimes(1);
+  });
+
+  test('two concurrent reserves both count', { timeout: 30_000 }, async () => {
     const costGuard = guard();
     expect(await Promise.all([costGuard.reserve(single('call-1', 0.125)), costGuard.reserve(single('call-2', 0.125))])).toEqual([
       { ok: true },

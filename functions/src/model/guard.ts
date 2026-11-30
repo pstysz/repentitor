@@ -4,7 +4,7 @@ import type { Limits } from '@repentitor/core/store/platform-config';
 import { type LearnerUsage, learnerUsageSchema, type PlatformUsage, platformUsageSchema } from '@repentitor/core/store/usage';
 import type { ActualCost, CostGuard, Refusal, ReserveCall } from '@repentitor/pipeline/guard';
 import { getAuth } from 'firebase-admin/auth';
-import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import type { DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/firestore';
 
 type GuardLimit = 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst';
 
@@ -66,7 +66,7 @@ export const firestoreGuard = ({
 
   const load = async (tx: Transaction, uid: string) => {
     const learnerRef = db.doc(usagePath(uid));
-    const [learnerSnap, platformSnap] = await Promise.all([tx.get(learnerRef), tx.get(platformRef)]);
+    const [learnerSnap, platformSnap] = (await tx.getAll(learnerRef, platformRef)) as [DocumentSnapshot, DocumentSnapshot];
     return {
       learnerRef,
       learner: learnerSnap.exists ? learnerUsageSchema.parse(learnerSnap.data()) : undefined,
