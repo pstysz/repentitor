@@ -63,12 +63,159 @@ export function formatIssue(issue) {
 }
 
 /**
+ * @typedef {{ number: number, state: string, milestone: { title: string } | null, body: string }} StageIssue
+ * @typedef {{ title: string, state: string }} Milestone
+ * @typedef {{ file: string, text: string }} Spec
+ * @typedef {{ roadmap: string, specs: Spec[], milestones: Milestone[], issues: StageIssue[] }} StageData
+ */
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+function escapePattern(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * @param {string} text
+ * @param {string} heading
+ * @returns {string | null}
+ */
+function section(text, heading) {
+  const start = text.match(new RegExp(`^${heading}\\n`, 'm'));
+  if (start?.index === undefined) return null;
+  const rest = text.slice(start.index + start[0].length);
+  const end = rest.search(/^## /m);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+/**
+ * @param {string} text
+ * @param {string[]} headings
+ * @returns {string[]}
+ */
+function namedHeadings(text, headings) {
+  let rest = text;
+  return headings
+    .toSorted((a, b) => b.length - a.length)
+    .filter((heading) => {
+      const next = rest.replace(new RegExp(`(?<![A-Za-z])${escapePattern(heading)}(?![A-Za-z])`, 'g'), ' ');
+      const found = next !== rest;
+      rest = next;
+      return found;
+    });
+}
+
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
+function specHeadings(text) {
+  return [...text.matchAll(/^#{2,3} (.+)$/gm)].map((match) => (match[1] ?? '').trim()).filter((heading) => heading !== 'Order of work');
+}
+
+/**
+ * @param {StageIssue} issue
+ * @param {Spec} spec
+ * @returns {string[]}
+ */
+function coveredSections(issue, spec) {
+  const context = section(issue.body, '## Context') ?? '';
+  if (!context.includes(`\`${spec.file}\``)) return [];
+  const headings = specHeadings(spec.text);
+  return [...context.matchAll(/([^.\n]*?) (sections?)\b(?: of `(docs\/specs\/[^`]+)`)?/g)].flatMap(([, text = '', word, other]) => {
+    if (other !== undefined && other !== spec.file) return [];
+    const last = headings.filter((heading) => text === heading || text.endsWith(` ${heading}`)).toSorted((a, b) => b.length - a.length)[0];
+    if (last === undefined) return [];
+    return word === 'sections' ? namedHeadings(text, headings) : [last];
+  });
+}
+
+/**
+ * @param {Milestone[]} milestones
+ * @returns {(Milestone & { stage: number })[]}
+ */
+function stages(milestones) {
+  return milestones
+    .flatMap((milestone) => {
+      const stage = milestone.title.match(/^Stage (\d+): /)?.[1];
+      return stage === undefined ? [] : [{ ...milestone, stage: Number(stage) }];
+    })
+    .toSorted((a, b) => a.stage - b.stage);
+}
+
+/**
+ * @param {Spec[]} specs
+ * @param {number} stage
+ * @returns {Spec | undefined}
+ */
+function stageSpec(specs, stage) {
+  return specs.find((spec) => spec.text.match(/^Status:.*roadmap\.md#stage-(\d+)-/m)?.[1] === String(stage));
+}
+
+/**
+ * @param {Spec | undefined} spec
+ * @param {string} milestone
+ * @param {StageIssue[]} issues
+ * @returns {'spec' | 'issues' | 'close' | null}
+ */
+function stageStep(spec, milestone, issues) {
+  if (spec === undefined) return 'spec';
+  const order = section(spec.text, '## Order of work');
+  if (order === null) return 'spec';
+  const numbered = order
+    .split('\n')
+    .filter((line) => /^\d+\. /.test(line))
+    .join('\n');
+  const work = namedHeadings(numbered, specHeadings(spec.text));
+  if (work.length === 0) return 'spec';
+  const own = issues.filter((issue) => issue.milestone?.title === milestone);
+  const covered = new Set(own.flatMap((issue) => coveredSections(issue, spec)));
+  if (work.every((heading) => covered.has(heading))) return own.some((issue) => issue.state === 'OPEN') ? null : 'close';
+  const named = [...order.matchAll(/#(\d+)/g)].map((match) => Number(match[1]));
+  const waits = issues.some((issue) => named.includes(issue.number) && issue.state === 'OPEN' && issue.milestone?.title !== milestone);
+  return waits ? null : 'issues';
+}
+
+/**
+ * @param {StageData} data
+ * @returns {{ milestone: string, step: 'spec' | 'issues' | 'close' }[]}
+ */
+export function stageSteps({ specs, milestones, issues }) {
+  return stages(milestones)
+    .filter((milestone) => milestone.state === 'open')
+    .flatMap(({ title, stage }) => {
+      const step = stageStep(stageSpec(specs, stage), title, issues);
+      return step === null ? [] : [{ milestone: title, step }];
+    });
+}
+
+/**
+ * @param {StageData} data
+ * @returns {number[]}
+ */
+export function waitingExitChecks({ roadmap, specs, milestones, issues }) {
+  return stages(milestones).flatMap(({ title, stage }) => {
+    const spec = stageSpec(specs, stage);
+    if (spec === undefined) return [];
+    const dependencies = section(roadmap, `## Stage ${stage}: .*`)?.match(/^- Dependencies:.*$/m)?.[0] ?? '';
+    const names = [...dependencies.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const open = milestones.some((milestone) => milestone.state === 'open' && names.some((name) => milestone.title.endsWith(`: ${name}`)));
+    if (!open) return [];
+    return issues
+      .filter((issue) => issue.milestone?.title === title && coveredSections(issue, spec).includes('Exit checks'))
+      .map((issue) => issue.number);
+  });
+}
+
+/**
  * @param {string[]} command
  * @returns {string}
  */
 function read(command) {
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return execFileSync(file, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
 
 function main() {
@@ -91,8 +238,24 @@ function main() {
     local: read(['git', 'branch', '--format=%(refname:short)']),
     remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
   };
-  const { stage, backlog } = byPlan(startable(issues, refs));
+  /** @type {Milestone[]} */
+  const milestones = JSON.parse(read(['gh', 'api', 'repos/{owner}/{repo}/milestones?state=all&per_page=100']));
+  if (milestones.length >= 100) throw new Error('next-issues: the milestone list holds 100 entries and may be cut off.');
+  /** @type {StageIssue[]} */
+  const all = JSON.parse(read(['gh', 'issue', 'list', '--state', 'all', '--limit', '5000', '--json', 'number,state,milestone,body']));
+  if (all.length >= 5000) throw new Error('next-issues: the issue list holds 5000 entries and may be cut off.');
+  const specs = read(['git', 'ls-tree', '--name-only', 'origin/main', 'docs/specs/'])
+    .split('\n')
+    .map((file) => ({ file, text: read(['git', 'show', `origin/main:${file}`]) }));
+  const data = { roadmap: read(['git', 'show', 'origin/main:docs/roadmap.md']), specs, milestones, issues: all };
+  const exitChecks = waitingExitChecks(data);
+  const { stage, backlog } = byPlan(startable(issues, refs).filter((issue) => !exitChecks.includes(issue.number)));
   for (const issue of stage) console.log(formatIssue(issue));
+  const steps = stageSteps(data);
+  if (steps.length > 0) {
+    console.log('stages:');
+    for (const line of steps) console.log(`${line.step} [${line.milestone}]`);
+  }
   if (backlog.length > 0) {
     console.log('backlog:');
     for (const issue of backlog) console.log(formatIssue(issue));
