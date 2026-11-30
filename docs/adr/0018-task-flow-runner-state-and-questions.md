@@ -75,7 +75,7 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 - Loss: it freezes a flow that has not yet run one issue end to end.
 
 #### Option L3: The whole tool in a `flow` folder under `.claude/skills/`
-- Cost: none beyond L1.
+- Cost: one move of the flow scripts and two load checks in #396.
 - Gain: one folder that loads with no install.
 - Loss: the sandbox blocks shell writes there, so `git mv`, formatters and generators fail on the CLI code that changes most.
 
@@ -87,7 +87,7 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 ## Decision
 Use R1, S1, Q1 and L1.
 
-R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q1 keeps the owner's answer a pick and keeps every open question visible on the issue. L1 keeps hook code protected and the CLI easy to change, and extraction stays a move. The owner chose L1 over L3 on 2026-11-30.
+R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q1 keeps the owner's answer a pick and keeps every open question visible on the issue. L1 keeps hook code protected and the CLI easy to change, and extraction needs no rewrite. The owner chose L1 over L3 on 2026-11-30.
 
 The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 
@@ -98,7 +98,7 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - An owner question is a pick. The owner writes no comment.
 - Only the orchestrator closes a worker tab.
 - No project constant appears in the code or skills of either flow folder.
-- A hook lives under `.claude/` and imports nothing from `tools/`.
+- A hook lives under `.claude/`. It imports nothing from `tools/` and runs nothing from `tools/`.
 - The flow never retries a call that the classifier blocked.
 
 ### Bounds

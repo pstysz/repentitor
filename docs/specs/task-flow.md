@@ -45,6 +45,7 @@ From documentation, checked on 2026-11-30:
 - A Remote Control session pushes permission prompts and questions to the phone. [remote-control](https://code.claude.com/docs/en/remote-control.md#mobile-push-notifications)
 - A PreToolUse hook with the matcher `AskUserQuestion` runs before the dialog opens. [hooks](https://code.claude.com/docs/en/hooks.md#matcher-patterns)
 - A plugin carries skills, agents, hooks and `bin/`. It carries no permissions, sandbox or `autoMode` settings. [components](https://code.claude.com/docs/en/plugins/components.md), [manifest](https://code.claude.com/docs/en/plugins/manifest-reference.md#standard-layout)
+- Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills` and `.claude/hooks`. [sandboxing](https://code.claude.com/docs/en/sandboxing.md#protected-paths)
 - A folder with `.claude-plugin/plugin.json` under `.claude/skills/` loads as a plugin with no install. [loading](https://code.claude.com/docs/en/plugins/loading.md#plugins-shared-through-a-repository)
 - A plugin agent ignores its `hooks` and `permissionMode` fields. [sub-agents](https://code.claude.com/docs/en/sub-agents.md#supported-frontmatter-fields)
 - `/loop` lives only inside its session and does not catch up on missed wakes. [scheduled-tasks](https://code.claude.com/docs/en/scheduled-tasks.md)
@@ -186,8 +187,8 @@ Who enforces the merge condition is open. #380 starts with one priced owner ques
 
 The generic tool has two folders. The owner chose this split on 2026-11-30.
 
-- `tools/flow/` holds the CLI and the adapters. Agents change this code most often, and it runs only inside the Bash tool, so it needs no protected path.
-- `.claude/skills/flow/` holds `.claude-plugin/plugin.json`, the skills and the hooks. Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills`, so a sandboxed command cannot rewrite a hook. A hook imports nothing from `tools/`.
+- `tools/flow/` holds the CLI and the adapters. Agents change this code most often, and it runs only through the Bash and Monitor tools, so it needs no protected path.
+- `.claude/skills/flow/` holds `.claude-plugin/plugin.json`, the skills and the hooks. Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills`, so a sandboxed command cannot rewrite a hook. A hook imports nothing from `tools/` and runs nothing from `tools/`.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
@@ -219,7 +220,7 @@ Each bullet ships with the issue of its section.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
-- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/` or when the hook and the CLI disagree on the slot format.
+- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when the hook and the CLI disagree on the slot format.
 
 ## Sources
 
