@@ -10,6 +10,55 @@ export const platformConfigSchema = z.object({
 
 export type PlatformConfig = z.infer<typeof platformConfigSchema>;
 
+export const TASK_CLASSES = ['hint', 'check', 'explain', 'word', 'sentences', 'level'] as const;
+export type TaskClass = (typeof TASK_CLASSES)[number];
+
+const price = z.number().nonnegative();
+
+const modelPricesSchema = z.object({
+  input: price,
+  output: price,
+  cacheWrite5m: price,
+  cacheRead: price,
+  promptTokenLimit: z.int().positive().exactOptional(),
+});
+
+const limitsSchema = z.object({
+  dailyRequests: z.int().positive(),
+  monthCost: z.number().positive(),
+  burstPerMinute: z.int().positive(),
+  weekOneCost: z.number().positive(),
+  weekOneDays: z.int().positive(),
+  learnerShare: z.number().positive(),
+  callTimeoutMs: z.int().positive(),
+});
+
+const taskClassSettingsSchema = z.object({
+  model: z.string().min(1),
+  effort: z.enum(['low', 'medium', 'high']),
+  maxTokens: z.int().positive(),
+});
+
+export const modelSettingsSchema = z.object({
+  prices: fn(z.record(z.string(), modelPricesSchema)),
+  batchFactor: fn(z.number().positive().max(1)),
+  limits: fn(limitsSchema),
+  taskClasses: fn(
+    z.object(Object.fromEntries(TASK_CLASSES.map((name) => [name, taskClassSettingsSchema])) as Record<TaskClass, typeof taskClassSettingsSchema>),
+  ),
+});
+
+export type ModelPricesConfig = z.infer<typeof modelPricesSchema>;
+export type Limits = z.infer<typeof limitsSchema>;
+export type TaskClassSettings = z.infer<typeof taskClassSettingsSchema>;
+export type ModelSettings = z.infer<typeof modelSettingsSchema>;
+
+export const modelSettingsOf = (data: unknown): ModelSettings => {
+  const settings = modelSettingsSchema.safeParse(data);
+  if (!settings.success) throw new Error('platform/config has no model settings');
+  return settings.data;
+};
+
 export const serviceStateOf = (data: unknown): NonNullable<PlatformConfig['serviceState']> => {
   if (data === undefined) return 'normal';
   const config = platformConfigSchema.safeParse(data);
