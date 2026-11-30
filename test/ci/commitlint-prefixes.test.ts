@@ -11,7 +11,7 @@ function lint(message: string) {
   return { code: result.status, output: result.stdout + result.stderr };
 }
 
-describe('commitlint with the Dependabot prefixes', { timeout: 20_000 }, () => {
+describe('commitlint with the Dependabot prefixes', () => {
   it.each(['build(deps): bump x', 'ci(deps): bump y'])('accepts "%s"', (title) => {
     expect(lint(title).code).toBe(0);
   });

@@ -14,7 +14,7 @@ function stage(n: number, title: string, milestone: number) {
   return { number: milestone, title: `Stage ${n}: ${title}` };
 }
 
-describe('session-start hook', { timeout: 20_000 }, () => {
+describe('session-start hook', () => {
   let base: string;
   let repo: string;
   let bin: string;

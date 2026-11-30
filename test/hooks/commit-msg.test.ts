@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect } from 'vitest';
 import { itGitleaks, makeRepo, removeRepos, type TestRepo } from './helpers.ts';
 
-describe('commit-msg hook', { timeout: 20_000 }, () => {
+describe('commit-msg hook', () => {
   let repo: TestRepo;
   beforeEach(async () => {
     repo = await makeRepo();

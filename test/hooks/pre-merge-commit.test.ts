@@ -7,7 +7,7 @@ import { itGitleaks, makeRepo, plumbCommit, removeRepos, type TestRepo } from '.
 
 const hooksDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../.githooks');
 
-describe('pre-merge-commit hook', { timeout: 20_000 }, () => {
+describe('pre-merge-commit hook', () => {
   let repo: TestRepo;
   beforeEach(async () => {
     repo = await makeRepo();

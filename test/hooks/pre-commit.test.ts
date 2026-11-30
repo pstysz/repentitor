@@ -6,7 +6,7 @@ import { itGitleaks, makeRepo, removeRepos, scripts, type TestRepo } from './hel
 const personalAddress = ['jan', 'gmail.com'].join('@');
 const sshRemote = `${['git', 'github.com'].join('@')}:owner/repo.git`;
 
-describe('pre-commit hook', { timeout: 20_000 }, () => {
+describe('pre-commit hook', () => {
   let repo: TestRepo;
   beforeEach(async () => {
     repo = await makeRepo();

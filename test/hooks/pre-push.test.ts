@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { itGitleaks, makeRepo, plumbCommit, removeRepos, scripts, type TestRepo } from './helpers.ts';
 
-describe('pre-push hook', { timeout: 20_000 }, () => {
+describe('pre-push hook', () => {
   let repo: TestRepo;
   beforeEach(async () => {
     repo = await makeRepo();

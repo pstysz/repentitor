@@ -49,7 +49,7 @@ function edited(file: string) {
   return { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: file } };
 }
 
-describe('format-edited hook', { timeout: 20_000 }, () => {
+describe('format-edited hook', () => {
   let repo: TestRepo;
   const outside: string[] = [];
   beforeEach(async () => {
