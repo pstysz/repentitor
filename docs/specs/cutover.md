@@ -19,7 +19,7 @@ Each section below that has repository files ships in one PR.
 3. Cutover day, after both and after the milestones of the stage dependencies close.
 4. Legacy retirement and Reference removal, after Cutover day. These two have no order between them.
 
-- The Order of work names no issue of another milestone. The Cutover day issue gets native "blocked by" links to #412 and #413 at its creation.
+- The Order of work names no issue of another milestone.
 - Cutover day holds operator steps only. It closes at the step 7 decision. Rollback runs inside it.
 - #7 is the Legacy retirement issue. #6 is the Reference removal issue. `/create-issues 10` edits their bodies to the scope of their sections and adds their blockers.
 - Handoffs, Tests, Exit checks and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the Cutover day issue.
@@ -86,6 +86,7 @@ Before the day:
 - The operator runs `gcloud auth application-default login --impersonate-service-account=<admin-tools email>`, per the [App MVP stage spec](app-mvp.md#admin-claim-script).
 - The operator runs `firebase login` with the account that holds the Owner role of the project.
 - The Doc is shared with `doc-sync`, which step 5 needs, per the [link invariants](../adr/0009-google-doc-access.md#link-invariants).
+- The Cutover day issue gets native "blocked by" links to #412 and #413 at its creation.
 
 Step 0:
 1. `gcloud firestore databases describe --database='(default)' --project <project> --format='value(pointInTimeRecoveryEnablement)'` prints `POINT_IN_TIME_RECOVERY_ENABLED`.
@@ -98,7 +99,8 @@ Step 0:
 Step 1:
 1. The legacy sync view shows a last sync that ended `ok` or with no changes. The Doc's last edit lies at least 1 hour before it.
 2. The operator saves the JSON backup from the legacy Export view as `<export.json>`. One copy goes to the local private folder, one to the operator's cloud drive, per [Final export](../migration.md#final-export).
-3. In [`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get) "Try this method", with `documentId` set to the Doc id, the operator saves the response as `<doc.json>`.
+3. In [`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get) "Try this method", with `documentId` set to the Doc id and `suggestionsViewMode` set to `PREVIEW_WITHOUT_SUGGESTIONS`, the operator saves the response as `<doc.json>`.
+   The operator is an editor of the Doc, so the default mode would show pending suggestions inline. `doc-sync` reads as a viewer and sees none.
 4. Then in [`files.get`](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get) "Try this method", with `fileId` set to the Doc id and `fields` set to `id,modifiedTime`, the operator saves the response as `<doc-meta.json>`.
    This order matters. A tutor edit between the two reads then fails the condition instead of seeding a stale hash.
 
@@ -161,11 +163,11 @@ Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migra
 
 1. On the cutover day, the main session pauses the legacy sync and reports triggers with the remote-trigger API `update` and `enabled: false`, after the owner's approval in the session.
    A `get` of each trigger then shows `enabled: false`.
-2. When the API call fails, the owner pauses them by hand, per [Open checks](#open-checks).
+2. When the API call fails, the operator pauses them by hand, per [Open checks](#open-checks).
 3. For 30 days the operator opens the legacy app only to compare schedules.
 4. On day 30, the main session reads the legacy `reports` collection with the artifact data tool.
    It saves the collection as a private file beside the final export.
-5. The owner deletes the artifact with its database on claude.ai.
+5. The operator deletes the artifact with its database on claude.ai.
 
 - A failed read stops the deletion and becomes an owner question.
 - The final export and the reports file then hold all legacy data, outside the service.
@@ -173,7 +175,7 @@ Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migra
 ## Reference removal
 
 The window of [Rollback](../migration.md#rollback) ends one day after step 7. Then the issue removes:
-- `legacy/index.html` and `sync/*.md`, and the line of `docs/legacy-app.md` that points at them.
+- `legacy/index.html` and `sync/*.md`, and the lines of `docs/legacy-app.md` that point at them.
 - The `test/legacy/` handling that the comments of #6 describe.
 - The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
 
@@ -188,6 +190,7 @@ The window of [Rollback](../migration.md#rollback) ends one day after step 7. Th
 - #413 case 4 can leave a link to the real notes Doc in the operator's account. The empty account gate of step 0 clears it.
 - Stage 8 shows the operator the sent section ids of each sync run in its sync report.
 - Stage 8 sends an imported lesson as the previous JSON of a changed seeded section. An imported lesson carries no `promptVersion`.
+- Stage 8 reads the Doc with `suggestionsViewMode` set to `PREVIEW_WITHOUT_SUGGESTIONS`, so the sync hashes the text the seed hashed.
 - The main session posts the #412, #413 and Stage 8 items as comments on their issues after this spec is approved.
 
 ## Tests
@@ -210,7 +213,7 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 
 ## Open checks
 
-- Before the cutover day, the owner confirms that the legacy reminder does not run, or turns it off with the switch on the legacy page.
+- Before the cutover day, the operator confirms that the legacy reminder does not run, or turns it off with the switch on the legacy page.
   `docs/legacy-app.md` names a daily reminder. The remote-trigger list of 2026-11-30 holds no reminder trigger.
 - Before the cutover day, the owner names the claude.ai click path that pauses and resumes a trigger. It is the fallback of step 7 and of Rollback.
 - The production legacy app differs from `legacy/index.html`, per [Notes](../legacy-app.md#notes). Step 1 and Rollback rely on its Export view and backup import.
@@ -219,6 +222,7 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 ## Sources
 
 - https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (`documents.get`, APIs Explorer)
+- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents (`SuggestionsViewMode`)
 - https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get (`files.get`, `fields`, `modifiedTime`)
 - https://cloud.google.com/sdk/gcloud/reference/firestore/backups/list (`gcloud firestore backups list`)
 - https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases (`pointInTimeRecoveryEnablement`)
