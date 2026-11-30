@@ -32,7 +32,7 @@ Each section below that has repository files ships in one PR, in this order.
 The repository is private on GitHub Free, per [Workload Identity Federation](delivery.md#workload-identity-federation). Its GitHub Actions minutes have a monthly limit until publication. The gates run only on changes that can break the app.
 
 - Workflow `Gates` in `.github/workflows/gates.yml` holds the jobs `e2e` and `lighthouse`.
-- It runs on `pull_request` and on a push to `main` that change `app/**`, `functions/**`, `packages/**`, `e2e/**`, `lighthouse/**`, `seed/**`, `tools/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.nvmrc`, `playwright.config.ts` or `.github/workflows/gates.yml`.
+- It runs on `pull_request` and on a push to `main` that change `app/**`, `functions/**`, `packages/**`, `e2e/**`, `lighthouse/**`, `seed/**`, `tools/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `playwright.config.ts` or `.github/workflows/gates.yml`.
 - It also runs on `workflow_dispatch`, so a docs-only PR such as Exit checks can start it.
 - A required check whose workflow a path filter skips stays pending and blocks the merge. #2 decides on the filter when it sets required checks.
 
@@ -45,9 +45,9 @@ Workflow `Gates` gets job `e2e`.
 3. It runs `npm run test:e2e`.
 4. On failure it uploads `test-results/` as an artifact kept 7 days.
 
-- Every `e2e/*.spec.ts` file is a smoke path. The card reaction time path runs too.
+- Every `e2e/*.spec.ts` file is a smoke path, except `e2e/readme-screenshots.spec.ts`, which skips without `README_SCREENSHOTS`. The card reaction time path runs too.
 - `playwright.config.ts` sets `channel: 'chromium'`, so local runs and CI use the full Chromium that Lighthouse needs.
-- It sets `forbidOnly` and `retries: 0` on CI, and `trace: 'retain-on-failure'`.
+- It sets `forbidOnly`, `retries: 0` and the `list` reporter on CI, and `trace: 'retain-on-failure'`. The default CI reporter `dot` prints no test titles.
 - Traces hold only synthetic data from `seed/`, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
 - The job timeout is 20 minutes.
 
@@ -77,8 +77,10 @@ Workflow `Gates` gets job `e2e`.
 
 Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` does. Inside `firebase emulators:exec` it runs, in sequence:
 
-1. The cold collection of [Budgets](#budgets), then `lhci assert --config lighthouse/cold.json`, then the upload of [Reports](#reports).
-2. The warm runs of [Returning load](#returning-load), then `lhci assert --config lighthouse/warm.json`, then the upload.
+1. The cold collection of [Budgets](#budgets), then the upload of [Reports](#reports), then `lhci assert --config lighthouse/cold.json`.
+2. The warm runs of [Returning load](#returning-load), then the upload, then `lhci assert --config lighthouse/warm.json`.
+
+- The upload runs before each assert, so a failed assert still leaves its reports. A failed cold assert stops the script before the warm runs.
 
 - `lhci assert` reads every report in `.lighthouseci/`. `lhci collect` empties that folder first, and the warm script does the same, so each assert sees only its own runs.
 - `collect.chromePath` names the Chromium of Playwright, so both collections use one browser build.
@@ -95,7 +97,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 
 `e2e/returning-load.ts` collects the warm runs.
 
-1. It launches Chromium through `chromium.launchPersistentContext` with a remote debugging port. A persistent context is the browser's default context. A Lighthouse tab is expected to share its storage, per [Open checks](#open-checks).
+1. It launches Chromium through `chromium.launchPersistentContext` with a remote debugging port. It reads no `playwright.config.ts`, so it passes `channel: 'chromium'` and the `baseURL` of that file itself. A persistent context is the browser's default context. A Lighthouse tab is expected to share its storage, per [Open checks](#open-checks).
 2. It signs a learner up with `newLearner` of `e2e/support.ts`, which seeds content.
 3. It reloads the app once, so the service worker and the local cache hold the app.
 4. It runs Lighthouse 5 times on `/` through that port with `disableStorageReset: true`.
