@@ -129,7 +129,7 @@ export const firestoreGuard = ({
     }
     const platformUsed = platform.current.cost + total(Object.values(platform.current.reservations));
     if (platformUsed + need > limits.learnerShare) return refusal('learnerShare', limits.learnerShare - platformUsed);
-    if (current.burst + call.counts.burst > limits.burstPerMinute) return { ...refusal('burst', 0), retryAt: (minuteOf(at) + 1) * MINUTE_MS };
+    if (current.burst + call.counts.burst > limits.burstPerMinute) return { ...refusal('burst', 0), retryAt: (current.minute + 1) * MINUTE_MS };
     return undefined;
   };
 

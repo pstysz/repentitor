@@ -258,6 +258,12 @@ describe('firestoreGuard on the emulator', () => {
     }
   });
 
+  test('a late clock gives a burst retry time after the stored minute', async () => {
+    const minute = Math.floor(T / MINUTE);
+    await db.doc(usagePath(UID)).set(learnerDoc({ minute: minute + 1, burst: 10 }));
+    expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'burst', retryAt: (minute + 2) * MINUTE });
+  });
+
   test('a late clock never resets the day or minute counts', async () => {
     const minute = Math.floor(T / MINUTE);
     await db.doc(usagePath(UID)).set(learnerDoc({ day: '2026-12-01', requests: 5, minute: minute + 1, burst: 3 }));
