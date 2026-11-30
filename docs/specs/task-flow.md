@@ -1,0 +1,220 @@
+# Spec: Task flow
+
+Status: Approved by the owner on 2026-11-30. It holds the mechanisms of the task flow of [#373](https://github.com/pstysz/repentitor/issues/373).
+
+[ADR 0018](../adr/0018-task-flow-runner-state-and-questions.md) holds the decisions, the invariants and the bounds.
+The sub-issues of #373 hold the scope of each part.
+This file holds the mechanisms and the tests that prove them.
+The task flow is harness work and has no stage milestone, per [Stage rules](../roadmap.md#stage-rules).
+
+## Intent
+
+Agents pick issues, work them and close them alone.
+They ask the owner only for a problem they cannot solve.
+The owner answers by a pick, also from a phone.
+
+The tool is built as one self-contained folder, so other projects can install it later without a rewrite.
+
+Terms used in this file:
+
+| Term | Meaning |
+|---|---|
+| Orchestrator | the one Claude session that picks work, starts workers and watches them |
+| Worker | a Claude session that works one issue in its own worktree |
+| Slot | the record of one claimed issue under the flow state: issue, branch, `sessionId`, `phase`, heartbeat, stored question |
+| `phase` | the last finished step of a worker, a slot field. It is never a synonym of a stage |
+| Wake | one run of the orchestrator after an event |
+
+## Evidence
+
+Measured on this machine with Claude Code 2.1.332:
+
+| Date | Fact | Where recorded |
+|---|---|---|
+| 2026-11-27 | `hc send <terminal> /exit` arrives as a chat message and does not end Claude. `hc send --if idle` refused a terminal whose status was `done` | #376 |
+| 2026-11-27 | `herdr-app do terminal.kill` of a worker terminal, `tab.new`, `gh pr create` and a skill-step `gh pr merge --match-head-commit` were accepted unattended by the auto mode classifier | #376 |
+| 2026-11-30 | `claude agents --json --all` lists live interactive sessions with `sessionId`, `cwd`, `name` and `status` `busy`, `idle` or `waiting`. A waiting session has `waitingFor: "input needed"` | #373 |
+| 2026-11-30 | A tab started with `claude --remote-control <name>` showed its AskUserQuestion on the owner's phone as a pick. The answer reached the tab. With phone notifications on, the push arrived at once | #373 |
+| 2026-11-30 | `gh api repos/pstysz/repentitor/rulesets` returned 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." Auto-merge is off | #380 |
+
+From documentation, checked on 2026-11-30:
+
+- A background session started with `claude --bg` stops when the machine shuts down. Its questions are answered through `claude attach` or agent view. No phone path is documented. [agent-view](https://code.claude.com/docs/en/agent-view.md)
+- A Remote Control session pushes permission prompts and questions to the phone. [remote-control](https://code.claude.com/docs/en/remote-control.md#mobile-push-notifications)
+- A PreToolUse hook with the matcher `AskUserQuestion` runs before the dialog opens. [hooks](https://code.claude.com/docs/en/hooks.md#matcher-patterns)
+- A plugin carries skills, agents, hooks and `bin/`. It carries no permissions, sandbox or `autoMode` settings. [components](https://code.claude.com/docs/en/plugins/components.md), [manifest](https://code.claude.com/docs/en/plugins/manifest-reference.md#standard-layout)
+- A folder with `.claude-plugin/plugin.json` under `.claude/skills/` loads as a plugin with no install. [loading](https://code.claude.com/docs/en/plugins/loading.md#plugins-shared-through-a-repository)
+- A plugin agent ignores its `hooks` and `permissionMode` fields. [sub-agents](https://code.claude.com/docs/en/sub-agents.md#supported-frontmatter-fields)
+- `/loop` lives only inside its session and does not catch up on missed wakes. [scheduled-tasks](https://code.claude.com/docs/en/scheduled-tasks.md)
+- Symphony restarts a worker after a stall timeout and caps its retry backoff. [SPEC.md](https://raw.githubusercontent.com/openai/symphony/main/SPEC.md)
+- An explicit tool to flag a human cut test cheating for GPT-5 from 54% to 9% in ImpossibleBench. The effect for Claude Opus 4.1 was smaller. [arXiv 2510.20270](https://arxiv.org/abs/2510.20270)
+
+## Order of work
+
+Each item ships in one PR, in this order.
+
+1. [#395](https://github.com/pstysz/repentitor/issues/395): this spec and ADR 0018.
+2. [#396](https://github.com/pstysz/repentitor/issues/396): Tool layout. It also waits for #323.
+3. [#377](https://github.com/pstysz/repentitor/issues/377) Stop and resume, and [#379](https://github.com/pstysz/repentitor/issues/379) Cost guard. These two have no order between them.
+4. [#397](https://github.com/pstysz/repentitor/issues/397): Escalate.
+5. [#381](https://github.com/pstysz/repentitor/issues/381): Pick, Close and Watch.
+6. [#378](https://github.com/pstysz/repentitor/issues/378): the gate part of Merge gate.
+7. [#380](https://github.com/pstysz/repentitor/issues/380): Work and the merge part of Merge gate.
+8. [#383](https://github.com/pstysz/repentitor/issues/383): extraction to a plugin repository.
+
+Until #380 merges, each worker asks the owner for the PR and the merge in its own tab.
+
+## Pick
+
+The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count.
+
+The orchestrator wakes on events. `flow watch` calls no model. It prints one event and exits when:
+
+- a slot is released
+- a worker turns `waiting`
+- a heartbeat is older than `stallMinutes`
+- a worker session disappears
+- `STOP` is written or removed
+- the Claude login is close to expiry
+- `idleWakeMinutes` passed, default 30 on 2026-11-30
+
+The orchestrator runs `flow watch` through the Monitor tool. Each wake runs `flow tick`.
+
+`flow tick` is deterministic and keeps no memory between wakes:
+
+1. Read open issues through the tracker adapter.
+2. Order them by the `priority` label, then by the order command of the config. In this repository that is `tools/next-issues.mjs`.
+3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start stage issues only when their stage can start per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
+4. Stop when the cap is full or `STOP` exists.
+5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work.
+6. Claim the issue, then start a worker through the runner adapter.
+
+A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts.
+
+## Work
+
+One worker skill `flow-work <N>` runs the steps in order:
+
+1. plan
+2. plan judge
+3. implementation by subagents with TDD
+4. review
+5. local gate
+6. push and PR
+7. owner check when the issue needs one
+8. merge
+9. cleanup and release
+
+After each step the worker writes `phase`, `sessionId` and the head SHA to its slot. A generic PostToolUse hook writes a heartbeat time to the slot.
+
+Until #380, the steps stay split across `start-issue`, `open-pr`, `task-end-report` and `merge-pr`.
+
+## Close
+
+The worker merges, cleans up and releases its slot.
+On the next wake the orchestrator closes the worker tab through the runner `kill` once the session is `idle` and the slot is released.
+With the `herdr` runner that is `herdr-app do terminal.kill`.
+A worker never closes its own tab.
+A parent issue whose sub-issues are all closed is closed with a comment.
+A milestone without open issues opens a tab with `/close-stage`.
+
+## Escalate
+
+Every owner question takes one path:
+
+1. The worker asks with AskUserQuestion under `ask-owner`, in its own tab.
+2. A PreToolUse hook on `AskUserQuestion` stores the question text in the slot, adds the `needs-owner` label to the issue and writes a line to `log.jsonl`. It posts nothing else to GitHub.
+3. The question reaches the phone as a pick through Remote Control. The owner answers in the worker's dialog.
+4. After the answer, the worker posts a short English record on the issue and removes `needs-owner`. The owner writes no comment.
+
+`flow inbox` lists every `waiting` session from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. The orchestrator sends one PushNotification per wait older than 10 minutes.
+
+The owner gets a question only for: mockups, `owner-check` issues, the merge of a harness PR, judge `owner` verdicts, scope and stage work, destructive or IAM actions, classifier blocks, paid runs above the limits of [Cost guard](#cost-guard), a red `main`, a stalled worker and a stuck worker.
+
+The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure.
+
+## Watch
+
+Each wake matches the sessions of `claude agents --json` to slots by `sessionId`, then by `cwd` against the worktree.
+
+| Session | Action |
+|---|---|
+| `busy`, heartbeat younger than `stallMinutes` | none |
+| `busy`, no heartbeat for `stallMinutes` | an owner question |
+| `waiting` | the owner queue of [Escalate](#escalate). No timeout |
+| `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
+| missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question |
+
+`stallMinutes` starts at 30 and `maxTurns` at 200 on 2026-11-30. Both are tuned from `log.jsonl`.
+
+After a classifier block the orchestrator never retries the call in another form. It logs the block, sends one PushNotification, asks one question and starts nothing new until the answer.
+
+Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. The orchestrator tab prints it as one line in the owner's language. `flow log` prints the decisions of a day.
+
+## Stop and resume
+
+- `flow stop` writes `STOP` under the flow state. While it exists, `.claude/hooks/guard-bash.mjs` denies the start script, `gh pr create`, `gh pr merge` and `tab.new` by flat text match. The deny reason tells the worker to commit, write its `phase` and end its turn.
+- A worker in the middle of implementation is not interrupted.
+- `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age.
+- An orphan is a claimed slot with no live session in `claude agents --json`.
+- `flow resume` removes `STOP`. For each orphan it opens a tab with `claude --resume <sessionId>`. When that fails, it opens a new session with `flow-resume <N>`.
+- `flow-resume` derives the step from the slot, git and the PR. It never relies on conversation memory.
+- The `herdr` runner turns the Revive auto-resume off for the worker terminals it opens, so one issue never gets two sessions.
+
+## Merge gate
+
+Until #380 the owner pick on each merge stays, as one pick that the phone can answer.
+
+- Each worktree gets its own emulator ports from `flow.config.json` and its slot number. The `worktreeSetup` command writes the worktree's emulator config. When that fails, a lock on the emulator run only serializes it, and the lock names its issue.
+- The local gate runs at the end of review: `npm run check`, `test:emulator` and the app build. It runs once per SHA and the result is reused.
+- After #323, green CI on the PR head SHA is required before the merge.
+- A conflict reported by `gh pr view --json mergeable` is merged from `origin/main`, followed by one verify round and the local gate on the new head. A branch without a conflict is not updated.
+- A failed check gets two fix attempts, then an owner question.
+- After a merge, `npm run check` runs on `main`. A red `main` writes a pause that stops every start and merge. The pause does not use `STOP`.
+
+Who enforces the merge condition is open. #380 starts with one priced owner question: GitHub Pro, the repository made public early, or agent-side checks only with a weekly audit of merged PRs against their required checks.
+
+## Cost guard
+
+- A paid model run with an estimate up to 1 USD runs alone. Above 1 USD the worker asks the owner with the estimate.
+- The paid runs of a day are summed from their ledgers. At 10 USD a day every paid run waits for the next day in Europe/Berlin or an owner answer.
+- Both limits live in `flow.config.json`. The values are from 2026-11-27.
+
+## Tool layout
+
+One folder `.claude/skills/flow/` in plugin layout, with `.claude-plugin/plugin.json`.
+
+| Part | Generic, in the folder | Project, outside it |
+|---|---|---|
+| CLI `bin/flow` | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `inbox`, `log` | none |
+| Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | the backend choice in the config |
+| Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `create-issues`, `close-stage` and the stage rules |
+| Hooks | question recorder, heartbeat | the Bash guard until #383 |
+| Agents | names in one map | none |
+| Config | the schema and its defaults | `flow.config.json` |
+| Settings | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
+
+- The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
+- The `print` runner prints the start command for the owner. It serves a project without Herdr.
+- A runner starts a worker with `claude -n <name> --remote-control <name> "<start>"`. It does not rely on the `remoteControlAtStartup` user setting.
+- No project constant appears in the folder's code or skills. Stages, roadmap releases and the `owner-check` rule reach the tool only through the order command and labels in the config.
+- Hook matchers accept `name` and `plugin:name`.
+- #396 measures two facts before code rests on them. First, whether the folder loads its hooks and `bin/` in a main checkout session and in a worktree session. If not, hooks stay in `.claude/settings.json` and call the folder's scripts by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
+
+#383 moves the folder to its own repository, pinned by SHA. A Copier template then carries the files a plugin cannot carry, and a bootstrap script creates labels, milestones, the board and branch protection.
+
+## Tests
+
+Each bullet ships with the issue of its section.
+
+- Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted.
+- Escalate: the hook writes the slot, the label and the log line. `inbox` lists a waiting session from a fixture. A probe tab question answered from the phone clears `needs-owner`.
+- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question.
+- Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
+- Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
+- Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
+- Tool layout: a test fails when the folder's code or skills hold a project label, path or number.
+
+## Sources
+
+Each source of a fact is linked in [Evidence](#evidence). [ADR 0018](../adr/0018-task-flow-runner-state-and-questions.md) links the sources of the options it compares.
