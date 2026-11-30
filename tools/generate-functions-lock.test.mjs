@@ -36,7 +36,7 @@ describe('functions lockfile', () => {
 
   it('is fresh against the generated text', async () => {
     expect(await generate({ outputPath: 'functions/package-lock.json', check: true })).toBe(true);
-  }, 60_000);
+  });
 
   it('--check fails on a stale file and leaves it unchanged', async () => {
     const outputPath = join(dir, 'package-lock.json');
@@ -46,17 +46,17 @@ describe('functions lockfile', () => {
     writeFileSync(outputPath, stale);
     expect(await generate({ outputPath, check: true })).toBe(false);
     expect(readFileSync(outputPath, 'utf8')).toBe(stale);
-  }, 60_000);
+  });
 
   it('--check fails on a missing file and writes nothing', async () => {
     const outputPath = join(dir, 'package-lock.json');
     expect(await generate({ outputPath, check: true })).toBe(false);
     expect(() => readFileSync(outputPath)).toThrow();
-  }, 60_000);
+  });
 
   it('--check ignores formatting', async () => {
     const outputPath = join(dir, 'package-lock.json');
     writeFileSync(outputPath, JSON.stringify(JSON.parse(await generateFunctionsLock())));
     expect(await generate({ outputPath, check: true })).toBe(true);
-  }, 60_000);
+  });
 });
