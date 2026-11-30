@@ -2,7 +2,7 @@
 
 Status: Draft. It holds the mechanisms of stage "Error reports" in [roadmap.md](../roadmap.md#stage-15-error-reports).
 
-[Error reports](../architecture.md#error-reports) in the architecture, [ADR 0008](../adr/0008-claude-api-cost-guards.md#error-reports) and [ADR 0011](../adr/0011-privacy-and-data-rights.md) hold the decisions, the invariants and the bounds.
+[Error reports](../architecture.md#error-reports) in the architecture, [ADR 0008](../adr/0008-claude-api-cost-guards.md#error-reports), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0019](../adr/0019-error-report-writers.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
 The [Data stage spec](data.md#report-counters) holds the report document, its counters, its targets and its statuses.
 This file holds the mechanisms of the stage and the tests that prove them.
@@ -28,10 +28,11 @@ Each section below that has repository files ships in one PR, in this order.
 
 One function, the report trigger, fires on every write of `learners/{uid}/reports/{reportId}`. It is a 2nd gen `onDocumentWritten` trigger.
 Firestore delivers an event at least once and in no fixed order, and the trigger writes the report it fires on. So every step is idempotent.
+Steps 3 and 4 read the current report in their transaction, never the event snapshot. So a late event cannot bring back a removed mirror.
 
 1. A deleted report ends the run. Account deletion removes its mirror.
 2. When `learners/{uid}` is absent, the run ends with no write, per [Producers and devices](platform.md#producers-and-devices).
-3. A report that is not final gets its mirror at `platform/admin/reports/{uid}_{reportId}`. A final report loses it.
+3. In one transaction, a report that is not final gets its mirror at `platform/admin/reports/{uid}_{reportId}`. A final report loses it.
 4. One transaction applies the finalisation below.
 5. A new report with status `open`, or a report whose `handling.retryAt` changed, runs [Report patch](#report-patch).
 
@@ -41,7 +42,9 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 - A report whose `resolution.at` differs from `handling.answeredAt` raises `answeredReports` by 1 and sets `handling.answeredAt`.
 
 - The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin script set only the status and the resolution.
-- `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does.
+- `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does, per [ADR 0019](../adr/0019-error-report-writers.md). An absent value counts as 0.
+- The PR adds `answeredReports` to the learner schema of core as a function field, and the generated rules follow.
+- The legacy import brings no reports, so every report starts `open` from the learner.
 - The mirror holds the report fields, `claudeVerdict`, `handling` and the `uid`.
 - Each new `resolution.at` counts as one answer. A `needs-code` note counts, and the admin's `approve` or `reject` replaces the resolution and counts again.
 
@@ -62,12 +65,12 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 1. A transaction claims the report. A report in another status than `open` or `limited`, or with a `handling.claimedAt` younger than the [model call timeout](../parameters.md#project-limits), ends the run.
 2. In `maintenance` or `hardStop` the run clears the claim and ends. The report stays `open`, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
-3. The run reads the target and its `updatedAt`. A lesson that is absent or has `deletedAt`, or a target id outside it, gives `rejected` with `resolution.code` `missing`. An own word reads `words/{pageId}` and its `words.{id}` the same way. No model call runs.
+3. The run reads the target. A lesson that is absent or has `deletedAt`, or a target id outside it, gives `rejected` with `resolution.code` `missing`. An own word reads `words/{pageId}` and its `words.{id}` the same way. No model call runs.
 4. The model call runs steps 4 to 9 of [Model calls](claude-integration.md#model-calls) with task class `report`. The [Call logs](claude-integration.md#call-logs) lines apply.
-5. A limit refusal sets status `limited` and `handling.limitedBy` to the name of the limit.
+5. A limit refusal sets status `limited` and `handling.limitedBy` to the name of the limit. The limits are the daily requests, the burst limit, the learner's month cost and the learner share, per [Error reports](../adr/0008-claude-api-cost-guards.md#error-reports). The week-one cap covers interactive calls only.
 6. A call that fails without a response costs nothing. The report stays `open` for the daily retry.
 7. A paid failure raises `handling.failures`: a failed response check, a call that failed after its response started, or a changed target at step 8. At the [report failure limit](../parameters.md#project-limits) the report becomes `needs-code` with `resolution.code` `failed` and the failure class as the diagnosis.
-8. A valid answer is applied as below, in one transaction with the report update. The transaction reads the target again. A target whose `updatedAt` changed since step 3 drops the answer.
+8. A valid answer is applied as below, in one transaction with the report update. The transaction reads the target again. When an entry the answer replaces, or the own word, differs from its step 3 copy, the answer is dropped. Writes to other entries, such as review state or an explanation, do not drop it.
 
 | Outcome | Status | Writes |
 |---|---|---|
@@ -79,6 +82,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - So a report takes at most one paid failed run, and the queue bound of [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap) holds.
 - The PR splits the call path of #415, so the trigger runs its steps 4 to 9 without the callable steps.
 - The PR sets the timeout and `maxInstances` of the trigger and adds them to [parameters.md](../parameters.md). The timeout exceeds the model call timeout.
+- The PR adds task class `report` to the `platform/config` schema of core. Operator step: run the `tools/` script of [Cost guard](claude-integration.md#cost-guard) in production.
 
 ### Request
 
@@ -124,7 +128,8 @@ It authenticates with `gcloud auth application-default login`.
 
 - `approve` and `reject` refuse a report in another status than `needs-code`.
 - `approve` runs `gh issue create` with the label `bug` under the operator's own `gh` login.
-- The issue body follows `.github/ISSUE_TEMPLATE/bug.md`. It holds only the lesson id, the entry id, the item kind or exercise type and the `reason`, per [Error reports](../architecture.md#error-reports).
+- The issue title and body follow `.github/ISSUE_TEMPLATE/bug.md`. They hold only the lesson id, the entry id, the item kind or exercise type and the `reason`, per [Error reports](../architecture.md#error-reports).
+- A report on an own word gives "own word" and the `reason`, with no id.
 - The PR adds `REPORT_REASONS` to core with the legacy reasons `accept`, `wrong-answer`, `nonsense`, `explain`, `app` and `other`. The report form of the "App complete" stage uses it.
 - The rules accept any `reason` string, so a value outside `REPORT_REASONS` goes into the issue as `other`.
 - It never holds the comment, the answer, the snapshot, the diagnosis, the uid or the report id, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
@@ -137,6 +142,7 @@ It authenticates with `gcloud auth application-default login`.
 - The new answer count is `answeredReports` minus the seen count.
 - The app already holds `learners/{uid}`, so `openReports` and `answeredReports` add no read.
 - The seen count and the seen time live per account and device in local storage, as the legacy `repentitor:repSeen` did.
+- A device without a seen state stores the current `answeredReports` and the current time first. It shows no dot for older answers, as legacy did.
 - The Profile tab shows the dot of [DESIGN.md](../../DESIGN.md) while the new answer count is above 0.
 - The row opens the reports view. It reads the [report list length](../parameters.md#project-limits) of reports from the server, newest first, per [Delta loading](data.md#delta-loading).
 - Each row shows the target, a status chip, the note and the filing and answer dates. A row answered after the seen time is marked new.
@@ -152,7 +158,7 @@ The main session runs these on synthetic cases in `seed/cases/`, with the `measu
 - The judge scores each answer with a rubric: the right outcome, a correct change and a note in the native language.
 - Task class `report` takes the lower effort with no schema failure and a mean score of at least 4 per criterion.
 - The `max_tokens` cap is twice the largest output, thinking included, rounded up to 1,000 tokens.
-- The effort, the cap and the measured cost of a patch go to [parameters.md](../parameters.md). The `tools/` script of [Cost guard](claude-integration.md#cost-guard) writes them to `platform/config`.
+- The effort, the cap and the measured cost of a patch go to [parameters.md](../parameters.md). Operator step: run the `tools/` script of [Cost guard](claude-integration.md#cost-guard) in production to write them to `platform/config`.
 
 ## Tests
 
@@ -160,9 +166,14 @@ Unit tests prove the mechanisms of the stage:
 - The apply step keeps the `id`, `kind` or `type` and `itemId`, refuses an unknown id, a patch over the patch entry cap and a lesson that fails `lessonDocSchema`.
 - An own word patch changes only `en`, `example`, `note` and `accept`.
 - A `snapshot` over the cap is sent as `null`.
-- The issue body holds no field outside the allowed list. A `reason` outside `REPORT_REASONS` becomes `other`.
+- The issue title and body hold no field outside the allowed list. A `reason` outside `REPORT_REASONS` becomes `other`. An own word gives no id.
 
-Emulator tests with a stubbed model client prove the trigger, the retry and the script:
+Emulator tests prove Report lifecycle:
+- A final status written straight to a report lowers `openReports` once, raises `answeredReports` once and removes the mirror.
+- A report that is not final gets its mirror. A later status change updates it.
+- The same event delivered twice, and an old event delivered after a newer one, release the report once and leave no mirror of a final report.
+
+Emulator tests with a stubbed model client prove the patch, the retry and the script:
 - A content report becomes `fixed`. The lesson holds the change and a new `updatedAt`, `openReports` drops by 1, `answeredReports` grows by 1 and the mirror is gone.
 - A `needs-code` answer keeps the mirror and `openReports`. A `no-change` answer gives `rejected`.
 - A missing target gives `rejected` with `missing` and starts no model call.
@@ -171,7 +182,7 @@ Emulator tests with a stubbed model client prove the trigger, the retry and the 
 - `maintenance` and `hardStop` leave a new report `open` with no model call.
 - With `learners/{uid}` absent, the trigger writes nothing.
 - A call that fails without a response leaves the report `open`. A paid failure turns it into `needs-code`.
-- A lesson rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure.
+- A replaced entry rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure. A review state write during the call does not drop it.
 - A `needs-code` answer and a later `approve` each raise `answeredReports` by 1.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - `approve` with a stubbed `gh` gives `issued` with the issue number. `reject` gives `rejected`. Both refuse a report that is not `needs-code`.
