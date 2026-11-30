@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byPlan, formatIssue, startable, waitingIssues } from './next-issues.mjs';
+import { byPlan, formatIssue, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
 
 /**
  * @param {Partial<import('./next-issues.mjs').Issue>} [overrides]
@@ -108,5 +108,252 @@ describe('formatIssue', () => {
   it('names the milestone or no milestone', () => {
     expect(formatIssue(issue())).toBe('#12 [Stage 5: Delivery] Title');
     expect(formatIssue(issue({ milestone: null }))).toBe('#12 [no milestone] Title');
+  });
+});
+
+const roadmap = [
+  '## Stage 4: App MVP',
+  '',
+  '- Dependencies: the "Data" stage.',
+  '',
+  '## Stage 7: Claude integration',
+  '',
+  '- Dependencies: the "Lesson pipeline" and "App MVP" stages.',
+  '- Three buttons also wait for "App complete".',
+  '',
+  '## Stage 14: Lesson pipeline',
+  '',
+  'No dependencies.',
+  '',
+  '## Stage 15: Error reports',
+  '',
+  '- Dependencies: the "App MVP" stage.',
+  '',
+].join('\n');
+
+const stage7 = { title: 'Stage 7: Claude integration', state: 'open' };
+
+/**
+ * @param {number} stage
+ * @param {string | null} order
+ * @param {string[]} headings
+ * @returns {string}
+ */
+function specText(stage, order, headings) {
+  return [
+    '# Stage spec: X',
+    '',
+    `Status: Approved. It holds the stage in [roadmap.md](../roadmap.md#stage-${stage}-x).`,
+    '',
+    ...(order === null ? [] : ['## Order of work', '', order, '']),
+    ...headings.flatMap((heading) => [heading, '', 'Text.', '']),
+  ].join('\n');
+}
+
+/**
+ * @param {number} number
+ * @param {string} context
+ * @param {{ state?: string, milestone?: string | null }} [options]
+ */
+function task(number, context, { state = 'OPEN', milestone = stage7.title } = {}) {
+  return {
+    number,
+    state,
+    milestone: milestone === null ? null : { title: milestone },
+    body: `## Context\n${context}\n\n## Scope\n- Work.\n`,
+  };
+}
+
+const coverHint = 'The Hint section of `docs/specs/x.md` holds the callable.';
+const coverCostGuard = 'The Cost guard section of `docs/specs/x.md` holds the guard.';
+const twoSections = specText(7, '1. Cost guard, after #288.\n2. Hint.', ['## Cost guard', '### Hint']);
+
+describe('stageSteps', () => {
+  it('gives spec to a stage with no spec', () => {
+    expect(stageSteps({ roadmap, specs: [], milestones: [stage7], issues: [] })).toEqual([{ milestone: stage7.title, step: 'spec' }]);
+  });
+
+  it('gives spec to a spec without Order of work', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: specText(7, null, ['## Hint']) }];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues: [] })).toEqual([{ milestone: stage7.title, step: 'spec' }]);
+  });
+
+  it('gives spec to a spec whose Order of work names no heading, never close', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Nothing yet.', ['## Hint']) }];
+    const issues = [task(300, coverHint, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'spec' }]);
+  });
+
+  it('gives spec, never close, to a milestone with one closed issue and no spec', () => {
+    const issues = [task(300, coverHint, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs: [], milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'spec' }]);
+  });
+
+  it('gives issues to an uncovered section when every named issue of another milestone is closed', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: twoSections }];
+    const issues = [task(288, 'Other.', { state: 'CLOSED', milestone: 'Stage 4: App MVP' }), task(300, coverCostGuard)];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'issues' }]);
+  });
+
+  it.each([
+    ['in another milestone', 'Stage 4: App MVP'],
+    ['with no milestone', null],
+  ])('gives no line while a named issue is open %s', (_place, milestone) => {
+    const specs = [{ file: 'docs/specs/x.md', text: twoSections }];
+    const issues = [task(288, 'Other.', { milestone }), task(300, coverCostGuard)];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([]);
+  });
+
+  it('gives no line when every section is covered and an issue is open', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: twoSections }];
+    const issues = [task(300, coverCostGuard, { state: 'CLOSED' }), task(301, coverHint)];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([]);
+  });
+
+  it('gives close when every section is covered and every issue is closed', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: twoSections }];
+    const issues = [task(300, coverCostGuard, { state: 'CLOSED' }), task(301, coverHint, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'close' }]);
+  });
+
+  it('gives no line to a closed milestone', () => {
+    expect(stageSteps({ roadmap, specs: [], milestones: [{ ...stage7, state: 'closed' }], issues: [] })).toEqual([]);
+  });
+
+  it('reads the indented continuation of a numbered item', () => {
+    const text = specText(7, '1. Cost guard. Its PR also holds\n   Burst limit.\n2. Hint.', ['## Cost guard', '## Burst limit', '### Hint']);
+    const issues = [task(300, coverCostGuard, { state: 'CLOSED' }), task(301, coverHint, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/x.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'issues' },
+    ]);
+  });
+
+  it('reads an Order of work that ends the spec', () => {
+    const text = specText(7, null, ['## Hint']).concat('\n## Order of work\n\n1. Hint.\n');
+    const issues = [task(300, coverHint, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/x.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'close' },
+    ]);
+  });
+
+  it('does not count a section named only under Out of scope', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Hint.', ['### Hint']) }];
+    const body = '## Context\nIt reads `docs/specs/x.md`.\n\n## Out of scope\n- The Hint section of `docs/specs/x.md`.\n';
+    const issues = [{ number: 300, state: 'CLOSED', milestone: { title: stage7.title }, body }];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'issues' }]);
+  });
+
+  it('takes no shorter heading out of a longer name or another word', () => {
+    const text = specText(7, '1. Doc link proof.\n2. Exit checks.', ['## Doc link', '## Doc link proof', '## Exit checks', '### Check']);
+    const issues = [
+      task(300, 'The Doc link proof section of `docs/specs/x.md` holds the steps.', { state: 'CLOSED' }),
+      task(301, 'The Exit checks section of `docs/specs/x.md` holds the checks.', { state: 'CLOSED' }),
+    ];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/x.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'close' },
+    ]);
+  });
+
+  it('covers sections by each issue phrasing', () => {
+    const text = specText(7, '1. Cost guard. Its PR also holds Burst limit.\n2. Delta loading and Offline cache.\n3. Hint.', [
+      '## Cost guard',
+      '## Burst limit',
+      '## Delta loading',
+      '## Offline cache',
+      '### Hint',
+    ]);
+    const issues = [
+      task(300, `${coverCostGuard} Order of work places the Burst limit section in the same PR.`, { state: 'CLOSED' }),
+      task(301, 'It builds the Delta loading and Offline cache sections of `docs/specs/x.md`.', { state: 'CLOSED' }),
+      task(302, 'The Hint section and the `hint` row of Task classes in `docs/specs/x.md`.', { state: 'CLOSED' }),
+    ];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/x.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'close' },
+    ]);
+  });
+
+  it('does not cover a section by a phrase of another spec', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Golden tests.', ['## Golden tests']) }];
+    const context = 'It extends `docs/specs/x.md`. It reuses the Golden tests section of `docs/specs/other.md`.';
+    const issues = [task(300, context, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'issues' }]);
+  });
+
+  it('covers nothing by a phrase that does not end with a heading', () => {
+    const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Doc link.', ['## Doc link']) }];
+    const issues = [task(300, 'In `docs/specs/x.md` the Doc link with its fallback, have sections.', { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'issues' }]);
+  });
+
+  it('takes the stage of a spec only from its Status line', () => {
+    const stage4 = { title: 'Stage 4: App MVP', state: 'open' };
+    const stage5 = { title: 'Stage 5: Delivery', state: 'open' };
+    const stage6 = { title: 'Stage 6: App complete', state: 'open' };
+    const appMvp = specText(4, '1. Hint.', ['## Hint']).concat('\nSee [Delivery](../roadmap.md#stage-5-delivery).\n');
+    const flow = [
+      '# Spec: Task flow',
+      '',
+      'Status: Approved. It holds the flow of #373.',
+      '',
+      'See [App complete](../roadmap.md#stage-6-app-complete).',
+      '',
+      '## Order of work',
+      '',
+      '1. Runner.',
+      '',
+      '## Runner',
+      '',
+      'Text.',
+    ].join('\n');
+    const specs = [
+      { file: 'docs/specs/app-mvp.md', text: appMvp },
+      { file: 'docs/specs/task-flow.md', text: flow },
+    ];
+    const issues = [
+      task(300, 'The Hint section of `docs/specs/app-mvp.md`.', { state: 'CLOSED', milestone: stage4.title }),
+      task(301, 'The Runner section of `docs/specs/task-flow.md`.', { state: 'CLOSED', milestone: stage6.title }),
+    ];
+    expect(stageSteps({ roadmap, specs, milestones: [stage6, stage5, stage4], issues })).toEqual([
+      { milestone: stage4.title, step: 'close' },
+      { milestone: stage5.title, step: 'spec' },
+      { milestone: stage6.title, step: 'spec' },
+    ]);
+  });
+
+  it('sorts by stage number', () => {
+    const milestones = [
+      { title: 'Stage 10: Cutover', state: 'open' },
+      { title: 'Stage 9: Platform', state: 'open' },
+    ];
+    expect(stageSteps({ roadmap, specs: [], milestones, issues: [] }).map((line) => line.milestone)).toEqual([
+      'Stage 9: Platform',
+      'Stage 10: Cutover',
+    ]);
+  });
+});
+
+describe('waitingExitChecks', () => {
+  const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Hint.\n2. Exit checks.', ['### Hint', '## Exit checks']) }];
+  const issues = [task(416, coverHint), task(427, 'The Exit checks section of `docs/specs/x.md` holds the checks.')];
+  const lessonPipeline = { title: 'Stage 14: Lesson pipeline', state: 'closed' };
+
+  it('returns the Exit checks issue while a dependency milestone is open', () => {
+    const milestones = [stage7, lessonPipeline, { title: 'Stage 4: App MVP', state: 'open' }];
+    expect(waitingExitChecks({ roadmap, specs, milestones, issues })).toEqual([427]);
+  });
+
+  it('returns none when every dependency milestone is closed', () => {
+    const milestones = [stage7, lessonPipeline, { title: 'Stage 4: App MVP', state: 'closed' }, { title: 'Stage 6: App complete', state: 'open' }];
+    expect(waitingExitChecks({ roadmap, specs, milestones, issues })).toEqual([]);
+  });
+
+  it('reads no Dependencies line from the next stage', () => {
+    const pipelineSpecs = [{ file: 'docs/specs/y.md', text: specText(14, '1. Exit checks.', ['## Exit checks']) }];
+    const milestones = [
+      { title: 'Stage 14: Lesson pipeline', state: 'open' },
+      { title: 'Stage 4: App MVP', state: 'open' },
+    ];
+    const pipelineIssues = [task(296, 'The Exit checks section of `docs/specs/y.md`.', { milestone: 'Stage 14: Lesson pipeline' })];
+    expect(waitingExitChecks({ roadmap, specs: pipelineSpecs, milestones, issues: pipelineIssues })).toEqual([]);
   });
 });
