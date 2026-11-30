@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { cost, maxCost } from './cost.ts';
 import type { ModelPrices } from './prices.ts';
 
-const prices: ModelPrices = { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 };
+const prices: ModelPrices = { input: 2, output: 10, cacheWrite5m: 2.5, cacheRead: 0.1 };
 const usage = { inputTokens: 1000, outputTokens: 2000, cacheWriteTokens: 4000, cacheReadTokens: 10000 };
 
 test('cost matches a hand-computed case', () => {

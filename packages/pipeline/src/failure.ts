@@ -53,11 +53,10 @@ const parseLesson = (json: unknown): Outcome => {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-export const classifyResponse = (result: CallResult, fields?: CodeFields): { outcome: Outcome; differed?: (keyof CodeFields)[] } => {
+export const classifyResponse = (result: CallResult, fields: CodeFields): { outcome: Outcome; differed?: (keyof CodeFields)[] } => {
   const failure = stopFailure(result);
   if (failure !== null) return { outcome: failure };
   const json = readJson(result.message.content);
-  if (fields === undefined) return { outcome: parseLesson(json) };
   if (!isObject(json)) return { outcome: parseLesson(json), differed: applyCodeFields({}, fields).differed };
   const { lesson, differed } = applyCodeFields(json, fields);
   return { outcome: parseLesson(lesson), differed };

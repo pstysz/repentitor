@@ -16,7 +16,7 @@ const UnsyncedContext = createContext<Unsynced | null>(null);
 
 const unavailable = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } as unknown as Storage;
 
-function deviceStorage(): Storage {
+export function deviceStorage(): Storage {
   try {
     return localStorage;
   } catch {

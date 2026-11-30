@@ -4,7 +4,7 @@ export type Entry = { id: string; model: string; batch: boolean; reserved: numbe
 export type Ledger = readonly Entry[];
 export type Reservation = { ok: true; ledger: Ledger } | { ok: false; remaining: number };
 
-const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+export const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 export function spent(ledger: Ledger): number {
   return sum(ledger.map((entry) => entry.actual ?? entry.reserved));
@@ -46,8 +46,4 @@ export function writeJson(path: string, value: unknown): void {
     rmSync(temp, { force: true });
     throw error;
   }
-}
-
-export function writeLedger(path: string, ledger: Ledger): void {
-  writeJson(path, ledger);
 }

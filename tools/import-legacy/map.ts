@@ -62,6 +62,10 @@ type Entries = {
 
 export const isMap = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+export const mapOf = <T = unknown>(value: unknown): Record<string, T> => (isMap(value) ? (value as Record<string, T>) : {});
+
+export const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
 const sorted = (map: Json): [string, unknown][] => Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1));
 
 const kindsOf = (scope: string, issues: readonly Issue[], depth: number): string[] =>
