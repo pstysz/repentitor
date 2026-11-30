@@ -43,7 +43,7 @@ Neither check needs a lookup read.
 |---|---|---|---|
 | `accounts/{uid}` | settings: `uiLanguage`, `timezone`, `reminders.on`, `reminders.time`, `reminders.days`, `reminders.language` and `reminders.nextAt`. `pushTokens`, `consents` | `uiLanguage`, `timezone`, `reminders`, `pushTokens` | functions remove a rejected push token and advance `reminders.nextAt`, per [ADR 0019](../adr/0019-reminder-schedule.md#invariants) |
 | `learners/{uid}` | profile: `displayName`, `nativeLanguage`, `level`, `interests`, `levelSuggestion`, `openReports`, `reportSeq`, `answeredReports` | `displayName`, `nativeLanguage`, `level`, `interests`, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters). `answeredReports` follows [Report lifecycle](error-reports.md#report-lifecycle) |
-| `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, sync state, lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
+| `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, the `sync` status of the [Automation stage spec](automation.md#sync-status), lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
 | `removed/{lessonId}` | removal marks of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}`, each the removal time | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. A restore removes a mark with `deleteField()`. See [ADR 0017](../adr/0017-removal-marks.md#decision) |
@@ -167,7 +167,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 ## Admin mirrors
 
 - The report trigger mirrors every report that is not final and removes the mirror at a final status.
-- Sync writes `platform/admin/syncFailures/{uid}` on failure and removes it after the next success.
+- Sync writes `platform/admin/syncFailures/{uid}` on failure and removes it after the next success. Its fields and the removal rule are in [Run failures](automation.md#run-failures).
 - The admin account list comes from Firebase Auth through an admin function.
 
 ## Indexes
@@ -314,7 +314,7 @@ Review log inputs:
 - Step 0 of [Cutover](../migration.md#cutover) checks it.
 - Within the PITR window, a stale read at a past minute restores single documents.
 - A restore goes to a new database, and its reads are billed.
-- For one learner, a tool in `tools/` copies the documents back with `mergeProgress` and deletes the database.
+- For one learner, the [restore tool](automation.md#restore-tool) merges the documents back with `mergeProgress` and the rules of that section. The operator then deletes the restored database.
 - The restore scope is in [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps) in ADR 0011.
 - The merge rules are in the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 

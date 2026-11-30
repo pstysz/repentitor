@@ -173,7 +173,7 @@ The CLI reads `stop_reason` before it parses any content.
 | `schema` | the cleaned response fails `lessonSchema` | the zod issue paths of the cleaned and of the raw response |
 | `api` | an API error or an expired Batch request | the error type |
 
-- These classes are a proposal for the sync failure mirror of the [Data stage spec](data.md#admin-mirrors). Stage 8 writes them.
+- These classes are a proposal for the sync failure mirror of the [Data stage spec](data.md#admin-mirrors). Stage 8 writes them, per [Run failures](automation.md#run-failures).
 
 ## Inactive learners
 
@@ -184,7 +184,7 @@ A learner who stops training still pays for each changed section while the tutor
 - The proposed number of inactive days lies above the longest gap between training days in the legacy data, rounded up to whole weeks.
   The legacy data holds the stored `days` and the answer dates per entry.
 - The report gives the monthly saving at the learner counts of [Cost at scale](../parameters.md#cost-at-scale) for each 10% of inactive learners. The share is a labelled sensitivity check.
-- The pause mechanism, its resume on app start and its tests belong to [Stage 8](../roadmap.md#stage-8-automation).
+- The pause mechanism, its resume on app start and its tests belong to [Stage 9](../roadmap.md#stage-9-platform). The owner moved them from Stage 8 on 2026-11-30, as recorded on [#438](https://github.com/pstysz/repentitor/issues/438).
 
 ## Results
 

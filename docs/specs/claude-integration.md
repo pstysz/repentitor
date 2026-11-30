@@ -98,7 +98,7 @@ Each model call writes one structured log line, per [Observability](../architect
 | `modelCallRejected` | uid, task class, the limit or the service state that refused it |
 
 - A line carries ids only. It never holds prompt text, answers, names or profile values, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
-- Alerts on these lines are Stage 8 work.
+- Alerts on these lines are Stage 8 work, per [Alerts](automation.md#alerts).
 
 ## Task classes
 
@@ -204,7 +204,7 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 - The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
-- The "Link Doc" button sits in the Data section of Profile. Stage 8 adds the sync status there.
+- The "Link Doc" button sits in the Data section of Profile. Stage 8 adds the sync status there, per [Sync view](automation.md#sync-view).
 - Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
 
 ## Doc link proof
@@ -233,8 +233,8 @@ The fallback of ADR 0009 applies when the Doc link proof shows that the check ca
 
 ## Handoffs
 
-- Stage 8 runs the level suggestion after a first import, from the sync function. It imports the code and does not call the callable.
-- Stage 8 builds the alerts on the [Call logs](#call-logs) lines.
+- Stage 8 runs the level suggestion after a first import, from the sync function. It imports the code and does not call the callable. See [Level suggestion after a first import](automation.md#level-suggestion-after-a-first-import).
+- Stage 8 builds the alerts on the [Call logs](#call-logs) lines, per [Alerts](automation.md#alerts).
 - Stage 9 lets the admin change the model per task class, per [Models](../adr/0008-claude-api-cost-guards.md#models).
 
 ## Tests

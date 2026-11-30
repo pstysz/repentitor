@@ -90,7 +90,7 @@ C4Container
         Container(fn, "Cloud Functions", "TypeScript, packages/core", "Callable, scheduled, trigger and blocking functions")
         Container(budget, "Budget Pub/Sub topic", "Google Cloud Billing", "Budget threshold messages")
         Container(sched, "Cloud Scheduler", "Google Cloud", "Jobs of the scheduled functions")
-        Container(tasks, "Cloud Tasks", "Google Cloud", "Delayed second pass of an account deletion")
+        Container(tasks, "Cloud Tasks", "Google Cloud", "Sync runs and the delayed second pass of an account deletion")
         Container(secrets, "Secret Manager", "Google Cloud", "Model API key")
         Container(ops, "Cloud Logging, Error Reporting, Cloud Monitoring", "Google Cloud", "Logs, error groups, alerts, uptime check")
     }
@@ -105,8 +105,8 @@ C4Container
     Rel(budget, fn, "Triggers maintenance mode and the hard stop", "Pub/Sub")
     Rel(sched, fn, "Runs sync, reminders, the daily sum and report retries")
     Rel(fn, sched, "Pauses and resumes jobs")
-    Rel(fn, tasks, "Enqueues the second deletion pass")
-    Rel(tasks, fn, "Runs the second deletion pass")
+    Rel(fn, tasks, "Enqueues sync runs and the second deletion pass")
+    Rel(tasks, fn, "Dispatches sync runs and the second deletion pass")
     Rel(fn, db, "Writes content, usage, platform aggregates, admin mirrors, audit log", "Admin SDK")
     Rel(fn, secrets, "Reads the key")
     Rel(fn, anthropic, "Messages API with structured outputs")
@@ -130,9 +130,11 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 | Function | Trigger | Service account | Secrets | App Check | Service state | Limits | Stage |
 |---|---|---|---|---|---|---|---|
 | `beforeUserCreated` | blocking Auth, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none | no client call | refuses new accounts in `maintenance` | set in [Stage 4](roadmap.md#stage-4-app-mvp) | [Stage 4](roadmap.md#stage-4-app-mvp), caps in [Stage 9](roadmap.md#stage-9-platform) |
-| Sync | the [sync check schedule](parameters.md#project-limits), "Refresh" and a Doc link | `doc-sync` | model key | "Refresh" call | refused in `maintenance` | set in [Stage 8](roadmap.md#stage-8-automation) | [Stage 8](roadmap.md#stage-8-automation) |
+| `syncSchedule` | the [sync check schedule](parameters.md#project-limits). It enqueues one sync run per linked source, per the [Automation stage spec](specs/automation.md#sync-queue) | runtime | none | no client call | enqueues nothing in `maintenance`, paused in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
+| `syncSource` | Cloud Tasks, one task per sync run of the schedule, "Refresh" or a Doc link | `doc-sync` | model key | no client call | exits outside `normal` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
+| `refreshSync` | callable "Refresh". It enqueues one sync run, per the [Automation stage spec](specs/automation.md#refresh) | runtime | none | yes | refused in `maintenance` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
 | Model calls | six callables, per [Task classes](specs/claude-integration.md#task-classes) | runtime | model key | yes | refused in `maintenance` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
-| Doc link | callable, per [ADR 0009](adr/0009-google-doc-access.md#link-check) | `doc-sync` | none | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
+| Doc link | callable, per [ADR 0009](adr/0009-google-doc-access.md#link-check). From Stage 8 it enqueues the first sync run | `doc-sync` | none | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | Reminders | scheduled at the [Reminder check](parameters.md#project-limits), per [ADR 0019](adr/0019-reminder-schedule.md) | runtime | none | no client call | no push in `maintenance`, paused in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
 | Daily platform sum, with the release of [stale reservations](specs/platform.md#stale-reservations) | scheduled daily, per [Day boundary](specs/data.md#day-boundary) | runtime | none | no client call | paused in `hardStop` | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#stale-reservations) |
 | Retry of `limited` reports and of `open` reports left by a service state or a failure | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports). It hands each report to the report trigger, per the [Error reports stage spec](specs/error-reports.md#daily-retry) | runtime | none | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
@@ -190,7 +192,7 @@ A run takes a lease on the source document in a transaction.
 A second run exits while the lease is held, so two runs never write the same lessons.
 A lease older than the function timeout counts as free, so a crashed run does not block sync.
 A failed run records the error in the source and in the sync failure mirror of the [Data stage spec](specs/data.md#admin-mirrors).
-After 3 failed runs in a row, the source leaves the schedule.
+After 3 failed runs in a row, the source leaves the schedule. [Run failures](specs/automation.md#run-failures) lists what counts as a failed run.
 That mirror is the dead-letter list. The admin panel shows it.
 The learner's "Refresh" or an admin retry returns the source to the schedule.
 
@@ -319,7 +321,7 @@ Functions write structured JSON logs.
 Error Reporting groups the errors of functions and of the client.
 A global client handler sends errors to a function behind App Check and a rate limit.
 Every model call writes one log line with the model, tokens, duration, cost and schema result.
-Cloud Monitoring sends email alerts on the function error rate and on sync failures for many learners.
+Cloud Monitoring sends email alerts on the function error rate and on sync failures for many learners. The policies are in [Alerts](specs/automation.md#alerts).
 Alerts also fire on schema validation failures, model API errors and rate limits.
 A failed uptime check of `<APP_DOMAIN>` and the budget thresholds alert too.
 The admin panel has a Health tab with own aggregated telemetry counters.

@@ -204,7 +204,7 @@ Results of 2026-11-30. The Batch runs used the Doc export of 2026-11-24 with 29 
 ## Handoffs
 
 - Stage 7 implements the cost guard port in Firestore.
-- Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs). The lease holds for one run. The open or pending batch outlives it, so a crashed run starts no second batch while one may exist.
+- Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs), per [Sync run](automation.md#sync-run). The lease holds for one run. The open or pending batch outlives it, so a crashed run starts no second batch while one may exist.
 - A section state holds the hash, the not imported mark, and the count of failed runs in a row with the hash of the text that failed. The source state holds the first import mark.
 - [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) skips batch reservations.
 

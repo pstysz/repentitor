@@ -1,0 +1,355 @@
+# Stage spec: Automation
+
+Status: Draft. It holds the mechanisms of stage "Automation" in [roadmap.md](../roadmap.md#stage-8-automation).
+
+The decisions live elsewhere. This file holds the mechanisms behind them and the tests that prove them.
+
+- [Sync runs](../architecture.md#sync-runs): the lease, the failure limit and the dead-letter list.
+- [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md): the sync check schedule, "Refresh" and the request paths.
+- [ADR 0008](../adr/0008-claude-api-cost-guards.md): the cost guard and the service state of each function.
+- [ADR 0009](../adr/0009-google-doc-access.md#sync-access): the Doc read as `doc-sync`.
+- [ADR 0007](../adr/0007-data-model.md#bounds) and [ADR 0011](../adr/0011-privacy-and-data-rights.md#retention): the backup schedule, its retention and the restore scope.
+- [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules): the logging rule.
+- The [Lesson pipeline stage spec](lesson-pipeline.md): the run steps, the request paths and the cost guard port that sync calls.
+- The [Claude integration stage spec](claude-integration.md): the Firestore cost guard, the call logs, the Doc link and the level suggestion.
+- The [Data stage spec](data.md): the source document, the admin mirror and the restore merge.
+- The [Parity table](../legacy-app.md#parity): the rows of stage 8 name the sync view.
+
+Current values are in [parameters.md](../parameters.md).
+The owner's decisions of 2026-11-30 are recorded on [#438](https://github.com/pstysz/repentitor/issues/438).
+
+## Order of work
+
+Each section below that has repository files ships in one PR, in this order.
+
+1. Design. No stage 8 view code merges before the owner approves the mockups and `DESIGN.md` holds them.
+2. Short sections. Sync run, after #412. Short sections and Sync run have no order between them.
+3. Run failures, after Sync run.
+4. Sync queue, after Run failures. Level suggestion after a first import, after Sync run and #425.
+5. Logs and Alerts, after Sync queue and #415. Sync view, after Design and Sync queue. Restore tool has no order against the sections above.
+6. Exit checks, after every section above. Backups and Test account are its operator steps.
+
+- A section that grows past one PR splits into issues, each with its own part of the section.
+- Backups and Test account hold operator steps only, so they have no PR.
+- Each section ships the log lines of [Logs](#logs) that its code writes. The Logs PR adds the field test and the lines of `syncSchedule`.
+- Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
+- Handoffs and Sources hold no work of this stage.
+
+## Design
+
+The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups, as in the [App MVP Design](app-mvp.md#design).
+
+- Mockups cover the Sync row in the Data section of Profile and the sync view at `/sync`.
+- The sync view mockups show each state of [Sync view](#sync-view): a run in progress, a finished run, each failure cause, a paused source and the section chips.
+- Each mockup shows 375 px and desktop width, in the light and the dark theme.
+- The owner approves them before any view code of the stage.
+- Mockup files are not committed.
+- `DESIGN.md` gains the new components and views. It keeps the tokens and rules of stages 4 and 6.
+
+## Sync queue
+
+Every run goes through one Cloud Tasks queue and the task function `syncSource`. No function calls another to reach the model, per [Functions](../architecture.md#functions). `syncSource` is the sync itself, not a model proxy.
+
+| Trigger | Function | Service account | What it does |
+|---|---|---|---|
+| sync check schedule | `syncSchedule`, scheduled | runtime | lists `docLinks` and enqueues one `schedule` task per entry. In `maintenance` it enqueues nothing. |
+| "Refresh" | `refreshSync`, callable | runtime | enqueues one `refresh` task, per [Refresh](#refresh) |
+| Doc link | the Doc link callable of the [Claude integration stage spec](claude-integration.md#doc-link) | `doc-sync` | enqueues one `link` task after its transaction. In `maintenance` it enqueues nothing, as that spec sets out. |
+
+- `docLinks` is a top-level collection, so the schedule needs no collection-group index. A source without a Doc link, such as one the legacy import seeded, gets no task.
+- A task holds `uid`, `sourceId` and `trigger`. `syncSource` parses it with a zod schema and throws on an invalid payload.
+- The queue makes 1 attempt per task. So one trigger is one run, and a queue retry never adds a failed run.
+- The enqueue sets the dispatch deadline to the `syncSource` timeout.
+- `syncSource` runs as `doc-sync` and reads the model key. It is the only function of this stage that reads the key.
+- Operator steps: grant `roles/cloudtasks.enqueuer` to the runtime account and to `doc-sync`.
+- The limits of the three functions and of the queue are in [Project limits](../parameters.md#project-limits).
+- `syncSchedule` is the sync job of the 4 [scheduled jobs](../parameters.md#project-limits). Stage 9 pauses it in `hardStop` with the other jobs.
+
+### Refresh
+
+1. Firebase Auth must hold the caller. App Check follows [Functions](../architecture.md#functions).
+2. In `maintenance` or `hardStop` the callable returns `unavailable`.
+3. It reads the account's source. Without a source or a Doc link it returns `failed-precondition`.
+4. A run in progress returns `already-exists`. A run is in progress while the lease is younger than the `syncSource` timeout, or while `sync.requestedAt` is newer than `sync.lastRunAt` and younger than that timeout.
+5. It writes `sync.requestedAt` with the server time and enqueues a `refresh` task.
+6. It returns at once. The sync view follows the run through the source document, per [Sync view](#sync-view).
+
+- "Refresh" runs a paused source. A run that does not fail returns it to the schedule, per [Run failures](#run-failures).
+
+## Sync run
+
+`syncSource` handles one task. Its steps:
+
+1. It exits when `learners/{uid}` or the source document is absent, per [Producers and devices](platform.md#producers-and-devices).
+2. It exits when `platform/config.serviceState` is not `normal`. A queued task can outlive a paused job.
+3. A transaction takes the lease `{runId, at}` on the source. A lease younger than the `syncSource` timeout makes the run exit.
+4. A `schedule` run of a paused source releases the lease and exits.
+5. It reads the Doc, per [Doc read](#doc-read).
+6. It calls `runPath` of `packages/pipeline` with the trigger, the stored section states and batch, the learner profile, the date in the account timezone and the Firestore cost guard of the [Claude integration stage spec](claude-integration.md#cost-guard).
+7. One transaction writes the lessons, the section states, the batch record and the sync status, and removes the lease.
+8. It writes or removes the admin mirror, per [Run failures](#run-failures), and one `syncRun` log line.
+
+- The run sets a deadline 60 s before its timeout. No single call starts when less than the model call timeout is left before the deadline. Batch polling stops at the deadline. The unsent sections stay changed for the next run.
+- The pipeline gains this deadline in its single call and batch steps. The Sync run PR adds it.
+- The profile holds only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
+
+### Lesson write
+
+- A lesson document gets the lesson, `promptVersion` and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
+- The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
+- The final transaction writes nothing when the source is gone or the lease holds another `runId`. A run that outlived its lease leaves the newer run's writes alone.
+- A section absent from the Doc keeps its lesson and its progress. Its section state gets `missing: true`, and the sync view shows it. The mark goes when the section returns. Sync writes no lesson tombstone.
+
+### Doc read
+
+- The run calls `documents.get` through `@googleapis/docs` as `doc-sync` with the `documents.readonly` scope.
+- It stores the Doc title in `sync.title` for the sync view. The title never reaches a log line or the mirror.
+- `flattenDoc` and `splitSections` of `packages/core` give the sections.
+
+| Case | Run failure cause | Silent failure alert |
+|---|---|---|
+| The call fails | `readError`, with the HTTP status | yes |
+| The flattened text is empty or whitespace | `emptyBody` | yes |
+| The text has no section heading | `noSections` | yes |
+| A heading repeats | `duplicateHeadings` | no |
+
+- A silent failure case writes one `syncDocFailed` log line with its case, per [Logs](#logs).
+- A revoked share is a `readError`. [Open checks](#open-checks) records the status the Docs API returns for it.
+
+## Short sections
+
+The legacy rule of [Lesson split](core-logic.md#lesson-split) waits for a changed section to grow.
+
+- `planRun` skips a changed section whose `chars` is below the [short section threshold](../parameters.md#project-limits). The skip is `short`.
+- A changed section has a stored hash that differs from its new hash. A new section is never short.
+- A short section keeps its stored hash and its lesson. The next run checks it again.
+- The run report lists short sections, and the sync view shows them.
+
+## Run failures
+
+A failed run counts toward the [sync failure limit](../parameters.md#project-limits) of [Sync runs](../architecture.md#sync-runs).
+
+| Outcome | `sync.result` | Counts as a failed run |
+|---|---|---|
+| Lessons written, or nothing changed | `ok` or `noChanges` | no |
+| An open batch has not ended | `waiting` | no |
+| The guard refused a reservation | `limited` | no |
+| A section failed or is held | `ok` with the section state | no. The pipeline holds the section, per [Run steps](lesson-pipeline.md#run-steps) |
+| A case of [Doc read](#doc-read) | `failed` with the cause | yes |
+| An unhandled error | `failed` with the cause `error` | yes |
+
+- A skipped run of [Sync run](#sync-run) steps 1 to 4 writes no result and counts nothing.
+- A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and writes one `syncPaused` log line.
+- A run that does not fail sets `sync.failedRuns` to 0 and removes `sync.paused`.
+- A failed run writes `platform/admin/syncFailures/{uid}`: `sourceId`, the cause, `failedRuns`, `paused`, the time and the held sections with their failure class.
+- The failure classes are those of the [Pipeline spike](pipeline-spike.md#failure-classes). The section state keeps the class of its last failure.
+- A run with no run failure and no held section removes the mirror. A held section keeps it, because its lesson is never generated.
+- The mirror holds ids, causes and classes only.
+- That mirror is the dead-letter list. Stage 9 shows it in Health and adds the admin retry.
+
+## Sync status
+
+The source document gains a function-written map `sync`. The [Data stage spec](data.md#fields-per-document) lists it.
+
+| Field | Holds |
+|---|---|
+| `title` | the Doc title of the last read |
+| `requestedAt` | the time of the last "Refresh" |
+| `lastRunAt` | the end time of the last run that was not skipped |
+| `result` | the value of [Run failures](#run-failures) |
+| `cause` | the failure cause of a `failed` run |
+| `failedRuns` | failed runs in a row |
+| `paused` | `true` when the source left the schedule |
+| `sections` | the counts of the last run: sections in the Doc and sections with a lesson |
+
+- A section state gains `missing` and the failure class.
+- The learner reads the source document, per [Read rules](data.md#read-rules). No learner write reaches it.
+
+## Level suggestion after a first import
+
+- A run that writes the first lessons of a source runs the level suggestion once, after its final transaction.
+- It imports the level code of the [Claude integration stage spec](claude-integration.md#level-suggestion). It does not call the `suggestLevel` callable.
+- It reserves through the guard with the `interactive` budget and the `level` task class, as the button does.
+- A refused reservation skips it. The guard writes its `modelCallRejected` line.
+- It writes `levelSuggestion` and never `level`.
+- A source that the legacy import seeded is never a first import, per [Run steps](lesson-pipeline.md#run-steps). So the cutover runs no suggestion.
+
+## Sync view
+
+The rows of the [Parity table](../legacy-app.md#parity) name the features. The mockups of [Design](#design) set the layout.
+
+- The app keeps one listener on the source document, per [Delta loading](data.md#delta-loading). A finished run changes `sync.lastRunAt`, and the app then runs a delta read of lessons.
+- The Data section of Profile holds a Sync row when a source exists. Its sub line holds the time of `sync.lastRunAt` and a failure mark when `result` is `failed` or the source is paused. It opens `/sync`.
+- `/sync` replaces its "coming later" notice. It shows the Doc title, the last run time, the result line, the sections with a lesson of the sections in the Doc and the section chips.
+- A section chip shows one state: has a lesson, not imported, waiting in a batch, short, held, failed or missing from the Doc.
+- "Refresh" calls `refreshSync`. While a run is in progress, as in [Refresh](#refresh), the button is disabled and the view shows "Sync in progress".
+- `unavailable` shows the maintenance notice. `already-exists` shows the in-progress state.
+- A paused source shows the cause and says that "Refresh" returns it to the schedule.
+- `readError` asks the learner to check that the Doc is still shared with `doc-sync`, with the same address as the Doc link message.
+- Offline, "Refresh" is disabled and the view says why, per [Offline](../architecture.md#offline).
+- Every text comes from the `en` and `pl` catalogs, per [UI languages](../architecture.md#ui-languages).
+
+## Logs
+
+Functions write structured JSON lines through `firebase-functions/logger`, per [Observability](../architecture.md#observability).
+
+| Event | Severity | Fields |
+|---|---|---|
+| `syncScheduled` | INFO | the count of enqueued tasks and of failed enqueues |
+| `syncSkipped` | INFO | uid, sourceId, trigger, the reason: `noLearner`, `noSource`, `serviceState`, `leased` or `paused` |
+| `syncRun` | INFO | uid, sourceId, runId, trigger, result, cause, first import flag, the counts of the run report, the batch state, duration in ms |
+| `syncDocFailed` | WARNING | uid, sourceId, runId, trigger, case, HTTP status of a `readError` |
+| `syncPaused` | WARNING | uid, sourceId, `failedRuns` |
+| `modelCall` | INFO | the fields of [Call logs](claude-integration.md#call-logs) with the task class `lesson`, one line per single call or collected batch result |
+
+- A line holds ids, counts, classes and times. It never holds the Doc title, section text, lesson text or profile values, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
+- An unhandled error is logged at ERROR by the function runtime. Error Reporting groups it.
+- The event names live in one code constant. The alert files of [Alerts](#alerts) use the same names.
+
+## Alerts
+
+Each alert sends an email to the operator. The policies live as files in `tools/alerts/`.
+
+| Policy | Kind | Matches | Fires |
+|---|---|---|---|
+| Function errors | log match | entries at ERROR or above from the functions | at most once per [function error notification period](../parameters.md#project-limits) |
+| Silent sync failure | log match | `syncDocFailed` | per entry, at most once per 5 minutes |
+| Sync paused | log match | `syncPaused` | per entry, at most once per 5 minutes |
+| Sync failures | log metric and threshold | `syncRun` with `result` `failed` | at the [sync failures alert threshold](../parameters.md#project-limits) |
+| Model call failures | log metric and threshold | `modelCall` with a result other than `ok`, labelled by failure class | at the [model failures alert threshold](../parameters.md#project-limits) |
+
+- Model call failures cover schema failures, API errors and rate limits of [Observability](../architecture.md#observability). Rejected calls over a limit are expected and raise no alert.
+- The budget alerts exist since Stage 0. The uptime check is Stage 9.
+- `tools/alerts/apply.ts --project <id> --channel <id>` creates or updates each log metric with `gcloud logging metrics` and each policy with `gcloud monitoring policies`. It finds a policy by its display name.
+- The channel id is a flag. No tracked file holds it or the operator's email.
+- Operator steps: create the email notification channel once in Cloud Monitoring, then run the script.
+- A log match policy sends at most 20 notifications a day. So the three silent failure cases of an exit check run at least 10 minutes apart.
+- Cost: alerting charges start no sooner than 2027-09-01, at 0.35 USD a month per metric reference. Two log metrics stay within the free log metric volume.
+
+## Backups
+
+Operator steps on production:
+
+1. `gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=<days>d`. The days are the backup retention of [Project limits](../parameters.md#project-limits).
+2. `gcloud firestore backups schedules list --database='(default)'` shows the schedule.
+3. The next day, `gcloud firestore backups list` shows a backup.
+
+- A backup stays in the database location, per [Backups and export](../adr/0011-privacy-and-data-rights.md#backups-and-export).
+- PITR stays with step 11 of [Before cutover](../migration.md#before-cutover). Its command is `gcloud firestore databases update --database='(default)' --enable-pitr`.
+- Backup storage costs the backup data price of [Prices](../parameters.md#prices).
+
+## Restore tool
+
+The tool restores one live account from a restored database. It follows the restore rules of [Backup and restore](data.md#backup-and-restore).
+
+1. `gcloud firestore backups list` names the backup.
+2. `gcloud firestore databases restore --source-backup=<backup> --destination-database=<restore id>` creates the restored database in the backup location.
+3. `node tools/restore-learner/cli.ts --project <id> --from <restore id> --uid <uid> --dry-run` prints the merge balance per collection and writes nothing.
+4. The same command without `--dry-run` writes.
+5. `gcloud firestore databases delete --database=<restore id>` deletes the restored database. A restored database is billed and holds personal data, so this step is never skipped.
+6. The learner signs out and in once. Sign-out clears the cache, so the next start reads the older stats months too, as after the legacy import.
+
+| Data | Rule |
+|---|---|
+| progress, review log, stats months | `mergeProgress`, through the merge code of `tools/import-legacy/merge.ts` |
+| removal marks | a mark missing from the live document is added |
+| own word pages | a word missing from the live page is added with its review state and explanation. A missing page is copied |
+| lessons | a missing lesson is copied. An existing lesson gets only its missing `explanations` entries |
+| source | section states missing from the live source are added. A missing live source is not created, because its `docLinks` entry lives outside the learner tree. The lease, the batch and `sync` are never copied |
+
+- The tool refuses `--from '(default)'`. It refuses a uid whose live `learners/{uid}` is absent, so it never brings back a deleted account, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps).
+- It never restores reports, the profile, account settings, consents or usage.
+- Every write is a field-path update with the server `updatedAt` where the document has one, so delta loading sees it.
+- An item the learner deleted after the backup comes back, such as an own word or a removal mark.
+
+## Test account
+
+The production checks run on a test learner, per the owner's decision on #438.
+
+1. The owner's second Google account of the [Doc link proof](claude-integration.md#doc-link-proof) is the test learner.
+2. `node tools/registration.ts open --project <id>`. The test learner signs up and onboards. `node tools/registration.ts closed --project <id>` follows within minutes.
+3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. The account shares it with `doc-sync` as a viewer and links it from Profile.
+4. The test learner trains a few cards on the first day.
+
+- While registration is open, any Google account can sign up. The daily account cap arrives in Stage 9.
+- The first import and one changed section cost about 0.20 to 0.33 USD, at the section cost of [Measured sizes](../parameters.md#measured-sizes).
+- The test data stays until account deletion ships in Stage 9.
+
+## Tests
+
+Unit tests prove the mechanisms of the stage:
+- Each case of [Doc read](#doc-read) gives its cause. The three silent cases write one `syncDocFailed` line each. `duplicateHeadings` writes none.
+- A changed section under the short section threshold is skipped and keeps its hash. A new short section is sent.
+- Each outcome of [Run failures](#run-failures) counts as its table says. The limit pauses the source. A run that does not fail clears the count and the pause.
+- No single call starts after the deadline. Batch polling stops at it.
+- A lesson write keeps the explanations of kept entry ids and drops the others.
+- A log line holds no field outside its row of [Logs](#logs).
+- Each alert file parses. Each log filter names an event of the code constant. No file holds a channel id.
+- Each rule of [Restore tool](#restore-tool) holds on in-memory copies.
+
+Emulator tests with a stubbed Docs client and model client prove the functions:
+- `syncSchedule` enqueues one task per `docLinks` entry and none in `maintenance`.
+- A second run exits while the lease is held. A lease older than the timeout is taken.
+- A run exits without `learners/{uid}`, outside `normal` and for a paused source on the schedule.
+- The final transaction writes nothing when the source is gone.
+- 3 failed runs write the mirror and pause the source. The next `syncSchedule` run gives it no run. A `refresh` run that succeeds removes the mirror and the pause.
+- `refreshSync` returns `unavailable`, `failed-precondition` and `already-exists` in their cases, and enqueues otherwise.
+- A first import writes the lessons and `levelSuggestion`, and leaves `level` unchanged. A refused reservation skips the suggestion.
+- A section absent from the Doc keeps its lesson and gets `missing`.
+- The restore tool merges a second emulator database into `(default)` and refuses an absent `learners/{uid}`.
+
+Component tests prove the views:
+- The sync view shows each state of [Sync view](#sync-view) from a source document fixture.
+- The Profile row shows the failure mark for a failed and a paused source.
+
+## Exit checks
+
+Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The production checks run on the [Test account](#test-account), in this order.
+
+| Criterion | Check |
+|---|---|
+| A source edit reaches the app after the next scheduled run | The operator edits one section of the synthetic Doc. After the next scheduled check, the app shows the changed lesson. The check records which run wrote it. A batch that outlasts its run lands at the following check, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#consequences). |
+| A test raises the silent failure alert for each case | The unit test of [Tests](#tests) passes. Then, at least 10 minutes apart, the operator removes the share with `doc-sync`, empties the Doc and removes its headings, each followed by "Refresh". Each sends one alert email with its case. The operator restores the Doc and runs "Refresh". |
+| The revoked share response is recorded and raises the alert | The `readError` line of the revoked share holds the HTTP status. It goes into [Open checks](#open-checks) as the result, and its email arrived in the row above. |
+| A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes. The live row above also pauses the source. |
+| A restore test rebuilds progress from one scheduled backup | The test learner trains on day 1. After the next backup, the operator deletes one progress document of that account in the console. The steps of [Restore tool](#restore-tool) bring it back. The entries show their earlier due dates. |
+| An injected function error sends an alert email | `gcloud functions call syncSource --region=europe-west4 --data='{"data":{}}'` sends an invalid task payload. The function throws, and the Function errors email arrives. |
+| Logs follow the logging rule | The log field unit test passes. The operator reads the `sync` lines of the check day in Logs Explorer and finds no title or text. |
+
+## Open checks
+
+Each fact below is unconfirmed. The PR or check that first depends on it runs the check.
+
+| Fact | Check | Fallback |
+|---|---|---|
+| The HTTP status of `documents.get` after the share with `doc-sync` is removed. The Docs API reference names none | The revoked share row of [Exit checks](#exit-checks) | none needed. Every read error is a `readError` |
+| `onTaskDispatched` accepts a timeout of 1,800 s. The `TaskQueueOptions` reference says 0 to 540 in one place and 1,800 in another | The first deploy of `syncSource` | 540 s. A batch then lands at the next check more often |
+| `gcloud functions call` reaches a task queue function as the operator | The injected error row of [Exit checks](#exit-checks) | An owner question |
+| Scheduled backups run on the Standard edition in `europe-west4` | Step 3 of [Backups](#backups) | An owner question |
+
+## Handoffs
+
+- Stage 9 adds the admin retry of a paused source, Health with the failed syncs of the mirror and the first import pool with its deferred queue. Until then a first import reserves with no pool check, and the month limit and the learner share still apply. Registration is closed in Release A.
+- Stage 9 pauses `syncSchedule` in `hardStop` with the other jobs, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
+- Stage 9 adds the inactive learner pause of the [Pipeline spike](pipeline-spike.md#inactive-learners), per the owner's decision on #438.
+- Stage 10 links the operator's Doc and runs the first sync, per steps 5 and 6 of [Cutover](../migration.md#cutover).
+
+## Sources
+
+- https://firebase.google.com/docs/functions/manage-functions (timeouts: 1,800 s for scheduled and task queue functions, 3,600 s for callables)
+- https://firebase.google.com/docs/reference/functions/2nd-gen/node/firebase-functions.tasks.taskqueueoptions (`timeoutSeconds` of a task queue function)
+- https://firebase.google.com/docs/reference/functions/2nd-gen/node/firebase-functions.tasks.retryconfig (`maxAttempts` defaults to 3)
+- https://firebase.google.com/docs/functions/task-functions (enqueue with the Admin SDK, `roles/cloudtasks.enqueuer`)
+- https://docs.cloud.google.com/tasks/docs/creating-http-target-tasks (dispatch deadline: default 10 minutes, at most 30)
+- https://cloud.google.com/tasks/pricing (first 1,000,000 billable operations a month free)
+- https://firebase.google.com/docs/reference/js/functions.httpscallableoptions (client timeout default 70 s)
+- https://docs.cloud.google.com/sdk/gcloud/reference/firestore/backups/schedules/create (daily schedule and retention)
+- https://docs.cloud.google.com/firestore/native/docs/backups (at most 14 weeks, one daily schedule per database)
+- https://docs.cloud.google.com/sdk/gcloud/reference/firestore/databases/restore (restore into a new database in the backup location)
+- https://docs.cloud.google.com/sdk/gcloud/reference/firestore/databases/update (`--enable-pitr`)
+- https://docs.cloud.google.com/logging/docs/alerting/log-based-alerts (`conditionMatchedLog`, `notificationRateLimit`, `autoClose`)
+- https://docs.cloud.google.com/monitoring/quotas (5 minutes between notifications, 20 a day per log-based policy)
+- https://docs.cloud.google.com/sdk/gcloud/reference/monitoring/policies/create (`--policy-from-file` with JSON or YAML)
+- https://docs.cloud.google.com/sdk/gcloud/reference/logging/metrics/create (`--config-from-file`)
+- https://cloud.google.com/stackdriver/pricing (alerting charges from 2027-09-01, log metric volume)
+- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (no error codes listed)

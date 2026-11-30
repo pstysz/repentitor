@@ -152,12 +152,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: sync and backups run without the operator.
 - Scope:
   - Sync per learner, on a schedule, on "Refresh" and after a Doc link, with the lease and the dead-letter path of [Sync runs](architecture.md#sync-runs).
+    The [stage spec](specs/automation.md) holds the mechanisms of the stage.
   - The level suggestion after a first import, per the [Claude integration stage spec](specs/claude-integration.md#handoffs).
   - The Firestore backup schedule of [ADR 0007](adr/0007-data-model.md#bounds).
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.
   - A check of what the Docs API returns after the share with `doc-sync` is revoked.
   - The sync view and the sync status in the Data section of Profile.
+  - A design step with mockups of the sync view and the sync status for owner review, before any view code of the stage.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
   A test raises the silent failure alert for each of its three cases.
   The Docs API response to a revoked share is recorded, and that response raises the alert.
@@ -177,6 +179,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - A list of all reports with their outcome.
   - Block an account, account deletion, per-learner limit override, a global switch for model features, model per task class.
   - Lesson regeneration after a prompt change, per [Prompt versions](architecture.md#prompt-versions).
+  - The sync pause for inactive learners of [Inactive learners](specs/pipeline-spike.md#inactive-learners), with its resume on app start.
   - Full App Check, uptime check, maintenance mode, budget hard stop.
   - The Pub/Sub topic for Google Cloud budget notifications.
   - The design of the items [Open until the Platform stage spec](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) of ADR 0008.
