@@ -27,7 +27,8 @@ Each section below that has repository files ships in one PR, in this order.
 5. Lessons and search, then Training.
 6. Offline follow-ups, Telemetry counters, Client errors and performance, App Check. Only Telemetry counters waits for #320 of Training. None of the four waits for #321 of Training. App Check is after Client errors and performance. These four have no other order between them.
 7. Storage inventory, after App Check and the Performance Monitoring opt-in.
-8. Playwright paths, then README, then Exit checks.
+8. Playwright paths, then README. They have no order against Storage inventory.
+9. Exit checks, after README and Storage inventory.
 
 - A section that grows past one PR splits into issues, each with its own part of the section.
 - Operator steps have no repository files. Each section names its own. Production entry holds only operator steps, so it has no PR.

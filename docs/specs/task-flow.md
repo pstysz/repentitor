@@ -87,7 +87,7 @@ The orchestrator runs `flow watch` through the Monitor tool. Each wake runs `flo
 
 1. Read open issues through the tracker adapter.
 2. Order them by the `priority` label, then by the order command of the config. In this repository that is `tools/next-issues.mjs`.
-3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start stage issues only when their stage can start per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
+3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start the Exit checks issue of a stage only when the milestones of its dependencies are closed, per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
 4. Stop when the cap is full or `STOP` exists.
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work.
 6. Claim the issue, then start a worker through the runner adapter.
@@ -119,7 +119,7 @@ On the next wake the orchestrator closes the worker tab through the runner `kill
 With the `herdr` runner that is `herdr-app do terminal.kill`.
 A worker never closes its own tab.
 A parent issue whose sub-issues are all closed is closed with a comment.
-A milestone without open issues opens a tab with the milestone command of the config. In this repository that is `/close-stage`.
+A milestone that the order command lists as ready to close opens a tab with the milestone command of the config. In this repository that is `/close-stage`.
 
 ## Escalate
 
