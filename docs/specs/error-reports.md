@@ -2,7 +2,7 @@
 
 Status: Approved. It holds the mechanisms of stage "Error reports" in [roadmap.md](../roadmap.md#stage-15-error-reports).
 
-[Error reports](../architecture.md#error-reports) in the architecture, [ADR 0008](../adr/0008-claude-api-cost-guards.md#error-reports), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0019](../adr/0019-error-report-writers.md) hold the decisions, the invariants and the bounds.
+[Error reports](../architecture.md#error-reports) in the architecture, [ADR 0008](../adr/0008-claude-api-cost-guards.md#error-reports), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0020](../adr/0020-error-report-writers.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
 The [Data stage spec](data.md#report-counters) holds the report document, its counters, its targets and its statuses.
 This file holds the mechanisms of the stage and the tests that prove them.
@@ -42,7 +42,7 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 - A report whose `resolution.at` differs from `handling.answeredAt` raises `answeredReports` by 1 and sets `handling.answeredAt`.
 
 - The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin script never write `openReports`.
-- `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does, per [ADR 0019](../adr/0019-error-report-writers.md). An absent value counts as 0.
+- `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does, per [ADR 0020](../adr/0020-error-report-writers.md). An absent value counts as 0.
 - The PR adds `answeredReports` to the learner schema of core as a function field, and the generated rules follow.
 - The legacy import brings no reports, so every report starts `open` from the learner.
 - The mirror holds the report fields, `claudeVerdict`, `handling` and the `uid`.

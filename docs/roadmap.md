@@ -120,7 +120,9 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: the remaining learner tools of the legacy app.
 - Scope:
   - My words, hard entries, progress charts, export, the Anki export, settings and the report form.
-  - Push reminders in the learner's timezone.
+    The [stage spec](specs/app-complete.md) holds their mechanisms.
+  - Push reminders in the learner's timezone, per [ADR 0019](adr/0019-reminder-schedule.md).
+  - A design step with mockups of the new views for owner review, before any view code of the stage.
 - Exit criteria: component tests check each tool against its row of the [Parity table](legacy-app.md#parity).
   The export holds every collection of the account.
   A reminder arrives at the set time on Android and on an iOS Home Screen app.

@@ -41,7 +41,7 @@ Neither check needs a lookup read.
 
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
-| `accounts/{uid}` | settings: `uiLanguage`, `timezone`, `reminders.on`, `reminders.time` and `reminders.days`. `pushTokens`, `consents` | `uiLanguage`, `timezone`, `reminders`, `pushTokens` | functions remove a rejected push token |
+| `accounts/{uid}` | settings: `uiLanguage`, `timezone`, `reminders.on`, `reminders.time`, `reminders.days`, `reminders.language` and `reminders.nextAt`. `pushTokens`, `consents` | `uiLanguage`, `timezone`, `reminders`, `pushTokens` | functions remove a rejected push token and advance `reminders.nextAt`, per [ADR 0019](../adr/0019-reminder-schedule.md#invariants) |
 | `learners/{uid}` | profile: `displayName`, `nativeLanguage`, `level`, `interests`, `levelSuggestion`, `openReports`, `reportSeq`, `answeredReports` | `displayName`, `nativeLanguage`, `level`, `interests`, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters). `answeredReports` follows [Report lifecycle](error-reports.md#report-lifecycle) |
 | `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, sync state, lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
@@ -49,7 +49,7 @@ Neither check needs a lookup read.
 | `removed/{lessonId}` | removal marks of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}`, each the removal time | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. A restore removes a mark with `deleteField()`. See [ADR 0017](../adr/0017-removal-marks.md#decision) |
 | `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
-| `stats/summary` | cache: `schemaVersion`, `at`, `streak`, `lastDay`, `due` and `hard` counts | all | last write wins. `schemaVersion` never drops |
+| `stats/summary` | cache: `schemaVersion`, `at`, `streak`, `lastDay`, `due` and `hard` counts, the optional 7-day `forecast` | all | last write wins. `schemaVersion` never drops |
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution`, `handling` | all but `claudeVerdict`, `resolution` and `handling` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses). The function fields follow [Function fields](error-reports.md#function-fields) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
@@ -70,6 +70,8 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 `uiLanguage` and `nativeLanguage` are language tags: a language with optional script and region subtags, such as `en`, `pl`, `pt-BR` and `zh-Hant`.
 `reminders.on` turns reminders on or off and keeps the chosen time and days.
 `reminders.days` holds ISO weekdays, 1 for Monday to 7 for Sunday.
+`reminders.language` is the UI language of the push texts. `reminders.nextAt` is the next reminder time, per [ADR 0019](../adr/0019-reminder-schedule.md#invariants).
+`pushTokens` holds the FCM installation ids of the account's devices, one per device.
 An own word `words.{id}` holds `native`, `en`, `example`, `note`, up to 3 `accept` variants and the creation time `at`.
 A lesson tombstone keeps its content and adds `deletedAt`.
 
@@ -334,7 +336,8 @@ Review log inputs:
 - A device that does not know this timezone uses its own.
 - A timezone change keeps the stored days, so a streak can gain or lose one day.
 - The app computes the streak from the day keys of days with `n` above 0. `stats/summary.streak` is a cached copy for the first render.
-- The reminder function reads the stats months, not the summary.
+- The reminder function reads the stats months for the streak and the answers of today.
+- It reads `stats/summary` only for the due `forecast`, the `due` count as its fallback and the `hard` count, per the [App complete stage spec](app-complete.md#reminder-function).
 - `platform/stats/days/{YYYY-MM-DD}` sums the learner-local days with that key.
 - The sum runs daily at 12:00 UTC, when every timezone has closed the previous day.
 - One `array-contains-any` query on `activeDays` finds the learners of the last 7 days.
