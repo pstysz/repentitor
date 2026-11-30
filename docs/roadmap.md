@@ -199,11 +199,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: the operator's legacy data becomes the first account, and the legacy app retires.
 - Scope:
   - Every step of [Cutover](migration.md#cutover) in [migration.md](migration.md).
+    The [stage spec](specs/cutover.md) holds its mechanisms.
   - The [Rollback](migration.md#rollback) path.
 - Exit criteria: every step of [Cutover](migration.md#cutover) is done, and the condition of its step 7 held.
   The milestone's cleanup issues are closed.
 - Cleanup issues: one for step 7 of [Cutover](migration.md#cutover).
-  One that removes `legacy/index.html` and `sync/*.md` when the [Rollback](migration.md#rollback) window ends.
+  One that removes `legacy/index.html`, `sync/*.md` and the one-time tools of the stage spec when the [Rollback](migration.md#rollback) window ends.
 - Dependencies: the "Automation", "App complete", "Quality gates" and "Error reports" stages.
 
 ## Stage 11: Public launch

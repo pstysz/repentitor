@@ -17,7 +17,8 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
-8. The import reads the operator's Doc with `documents.get`, flattens it with `flattenDoc` and splits it with the core splitter.
+8. The import reads the operator's Doc from a saved `documents.get` response, flattens it with `flattenDoc` and splits it with the core splitter.
+   It reads the Doc's Drive `modifiedTime` from a saved `files.get` response. The operator saves both on the cutover day, per the [Cutover stage spec](specs/cutover.md#source-seed).
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
    The import seeds hashes only when the Doc's Drive `modifiedTime` lies at least 1 hour before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
@@ -27,10 +28,10 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
    On 2026-11-19 a real `documents.get` export gave 68 lists an unspecified glyph type and start number 1, with no field that sets their kind.
    The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
-   Without seeded hashes, every section is new to the first sync, which regenerates it at admin cost.
-   This is a one-time operator event.
+   Without seeded hashes, every section would be new to the first sync and lose its imported progress.
+   So when the condition above fails, the import stops and writes nothing.
    The import writes a source document with a state for every section and no Doc link.
-   A state holds the seeded hash, or no hash when the condition above fails.
+   A state holds the seeded hash. A section with no imported lesson gets a state with no hash.
 9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
    The legacy data grows until cutover, so a new failure can appear in any stage.
    The run records only the counts and kinds of failures.
@@ -51,9 +52,12 @@ The legacy app runs on its own database. Its data becomes the operator's account
 All steps run on one day.
 
 0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
+   Check that the operator's account holds no lesson, progress, stats, review log or source and that the Doc is not linked.
+   A test link from an earlier stage can leave such data. It is deleted before step 1.
 1. Take a final export of the legacy data. From then on the operator does not answer in the legacy app.
    The last legacy sync before the export starts at least 1 hour after the last Doc edit and ends `ok` or `no-changes`, so the import seeds hashes per step 8 of [Before cutover](#before-cutover).
    A section without a seeded hash is new to the first sync. It gets no previous JSON and new entry ids, so its imported progress detaches.
+   When that sync timing fails, the import stops, per step 8 of [Before cutover](#before-cutover). The operator waits for the next legacy sync and takes a new export.
 2. Import that export into production. The import also writes the seeded source document.
 3. Right after the import, run the verify mode of the import on that same export.
    It compares every entry of the export with what the import stored, not with a second run of the mapping.
@@ -70,8 +74,9 @@ All steps run on one day.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
    So the first sync skips every seeded section.
-6. Run the first sync. Check that it generates only the sections without a seeded hash and the sections the tutor changed after the export.
-7. If step 3 reports zero differences, the due counts of step 4 match and the sync generated only those sections, cut over the same day.
+6. Run the first sync. Check that it sends only the sections without a seeded hash and the sections the tutor changed after the export.
+   The list of sent sections is fixed before the first model call. So the check does not wait for the batch to end.
+7. If step 3 reports zero differences, the due counts of step 4 match and the sync sent only those sections, cut over the same day.
    Disable the legacy scheduled jobs.
    The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
 
@@ -82,6 +87,7 @@ A dual run would need the operator to answer every card in two apps.
 ## Rollback
 Rollback is possible only within the first day after cutover.
 It restores the legacy data from the final export of step 1 and re-enables the legacy jobs. The operator answers in the legacy app again.
+It also deletes the imported data and the Doc link of the operator's account in the new app, as step 0 does. So the sync stops, and a retry starts from an empty account.
 Answers given in the new app after cutover are lost, so a later rollback costs more than it saves.
 After the first day the new app is the only source of truth.
 
@@ -103,4 +109,5 @@ The limits of the replay are in [ADR 0014](adr/0014-repetition-algorithm.md#revi
 The legacy app stays read-only for 30 days after cutover.
 Its scheduled jobs are off.
 The operator opens it only to compare schedules, never to answer.
-Then it retires.
+Then it retires. Its error reports are saved beside the final export, which does not hold them.
+Then the artifact is deleted with its database.
