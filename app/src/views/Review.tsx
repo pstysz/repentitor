@@ -1,7 +1,6 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import type { SessionCard } from '@repentitor/core/session/card';
 import { RANDOM_LIMIT, REVIEW_LIMIT, randomSet, reviewSet } from '@repentitor/core/session/sets';
-import { DAY } from '@repentitor/core/srs/time';
 import { dayKey } from '@repentitor/core/stats/flush';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import { type JSX, useState } from 'react';
@@ -90,12 +89,12 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (started: Star
   const buildReview = (at: number): SessionCard[] => reviewSet(cards, states, at, mulberry32(seed));
   const buildRandom = (): SessionCard[] => randomSet(cards, mulberry32(seed));
   const waiting = counts.due + counts.new;
+  const today = dayKey(now, timeZone);
+  const next = new Date(`${today}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const tomorrow = next.toISOString().slice(0, 10);
   const when = (day: string): string =>
-    day === dayKey(now, timeZone)
-      ? t('review.when.today')
-      : day === dayKey(now + DAY, timeZone)
-        ? t('review.when.tomorrow')
-        : formatLessonDate(day, false, language);
+    day === today ? t('review.when.today') : day === tomorrow ? t('review.when.tomorrow') : formatLessonDate(day, false, language);
   const lead =
     counts.new > 0
       ? t(counts.due > 0 ? 'review.lead.new' : 'review.lead.wait', { count: counts.new, limit: REVIEW_LIMIT })
