@@ -206,13 +206,15 @@ Existing lessons are regenerated only when the admin triggers it, within the cos
 ```mermaid
 sequenceDiagram
     participant S as Scheduler
+    participant Q as Cloud Tasks
     participant F as Sync function
     participant D as Google Docs
     participant C as packages/core
     participant G as Model client, packages/pipeline
     participant A as Anthropic API
     participant DB as Firestore
-    S->>F: Run sync for one learner
+    S->>Q: syncSchedule enqueues one run per linked source
+    Q->>F: Run sync for one learner
     F->>DB: Take the lease on the source
     F->>DB: Read source, stored hashes and profile
     F->>D: Fetch the document
