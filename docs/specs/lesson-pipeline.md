@@ -242,7 +242,7 @@ The runs of [Measurements](#measurements) are evidence for the stage close, not 
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-14-lesson-pipeline) has one check.
+The [Lesson pipeline stage](../roadmap.md#stage-14-lesson-pipeline) closed with one check per exit criterion.
 
 | Criterion | Check |
 |---|---|
