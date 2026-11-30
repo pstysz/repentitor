@@ -17,13 +17,12 @@ Each section below that has repository files ships in one PR.
 1. At the stage start, the main session runs step 9 of [Before cutover](../migration.md#before-cutover) on the real legacy export. No issue.
 2. Source seed and Due count. These two have no order between them.
 3. Cutover day, after both and after the milestones of the stage dependencies close.
-4. Legacy retirement is #7. Reference removal is #6.
+4. Legacy retirement and Reference removal, after Cutover day. These two have no order between them.
 
 - The Order of work names no issue of another milestone. The Cutover day issue gets native "blocked by" links to #412 and #413 at its creation.
-- The Cutover day issue holds steps 0 to 7 and closes at the step 7 decision. Rollback runs inside it.
-- #6 also removes the one-time tools: the seed flags and their code, and `tools/cutover/`. The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
-- #6 keeps the `waiting` label until the day after step 7. The main session removes the label then, when the rollback window ends.
-- Handoffs and Open checks hold no issue of this stage.
+- Cutover day holds operator steps only. It closes at the step 7 decision. Rollback runs inside it.
+- #7 is the Legacy retirement issue. #6 is the Reference removal issue. `/create-issues 10` edits their bodies to the scope of their sections and adds their blockers.
+- Handoffs, Tests, Exit checks and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the Cutover day issue.
 
 ## Source seed
 
@@ -76,6 +75,7 @@ It reads only the export and prints four numbers:
 - Expected equals due plus new in the new app. The Training view shows both as "N due" and "N new".
 - Exercises count in neither app.
 - The operator reads both apps and passes the time of reading as `--at`, within the same minute.
+- The account keeps the own words added in the new app, per [Clear the account](#clear-the-account). When the new app counts own words in due or new, the operator subtracts its own words due and new first.
 
 ## Cutover day
 
@@ -85,6 +85,7 @@ Before the day:
 - The [Open checks](#open-checks) are done.
 - The operator runs `gcloud auth application-default login --impersonate-service-account=<admin-tools email>`, per the [App MVP stage spec](app-mvp.md#admin-claim-script).
 - The operator runs `firebase login` with the account that holds the Owner role of the project.
+- The Doc is shared with `doc-sync`, which step 5 needs, per the [link invariants](../adr/0009-google-doc-access.md#link-invariants).
 
 Step 0:
 1. `gcloud firestore databases describe --database='(default)' --project <project> --format='value(pointInTimeRecoveryEnablement)'` prints `POINT_IN_TIME_RECOVERY_ENABLED`.
@@ -118,11 +119,8 @@ Step 6:
 - Each sent section is a section without a hash in the step 2 dry run, or the Doc's `modifiedTime` now lies after the step 1 read.
 
 Step 7:
-- When steps 3, 4 and 6 hold, the cutover stands.
-- The main session pauses the legacy sync and reports triggers with the remote-trigger API `update` and `enabled: false`, after the owner's approval in the session.
-  A `get` of each trigger then shows `enabled: false`.
-- When the API call fails, the owner pauses them by hand, per [Open checks](#open-checks).
-- The legacy app becomes read-only, per [Read-only legacy app](../migration.md#read-only-legacy-app).
+- When steps 3, 4 and 6 hold, the cutover stands. The Cutover day issue records the output of each step and closes.
+- The pause of the legacy jobs and the read-only period follow in [Legacy retirement](#legacy-retirement), on the same day.
 - When a step fails, [Rollback](#rollback) runs.
 
 ### Clear the account
@@ -142,6 +140,7 @@ firebase firestore:delete docLinks/<key> --project <project>
 - `<key>` is the `docLinks` key that the dry run prints.
 - Own words, reports, `learners/{uid}`, `accounts/{uid}` and `usage/{uid}` stay.
 - The delete of the `docLinks` entry writes no audit entry. The admin unlink of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) comes with the "Platform" stage.
+- The delete releases no cost reservation. So it waits until the source has no open batch, and the batch's reservation has settled, per [Cost guard port](lesson-pipeline.md#cost-guard-port).
 
 ## Rollback
 
@@ -158,14 +157,28 @@ firebase firestore:delete docLinks/<key> --project <project>
 
 ## Legacy retirement
 
-[Read-only legacy app](../migration.md#read-only-legacy-app) holds the 30 days. Issue #7 holds the work.
+Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migration.md#read-only-legacy-app) hold the rules. This section holds operator steps only.
 
-1. On day 30, the main session reads the legacy `reports` collection with the artifact data tool.
+1. On the cutover day, the main session pauses the legacy sync and reports triggers with the remote-trigger API `update` and `enabled: false`, after the owner's approval in the session.
+   A `get` of each trigger then shows `enabled: false`.
+2. When the API call fails, the owner pauses them by hand, per [Open checks](#open-checks).
+3. For 30 days the operator opens the legacy app only to compare schedules.
+4. On day 30, the main session reads the legacy `reports` collection with the artifact data tool.
    It saves the collection as a private file beside the final export.
-2. The owner deletes the artifact with its database on claude.ai.
+5. The owner deletes the artifact with its database on claude.ai.
 
 - A failed read stops the deletion and becomes an owner question.
 - The final export and the reports file then hold all legacy data, outside the service.
+
+## Reference removal
+
+The window of [Rollback](../migration.md#rollback) ends one day after step 7. Then the issue removes:
+- `legacy/index.html` and `sync/*.md`, and the line of `docs/legacy-app.md` that points at them.
+- The `test/legacy/` handling that the comments of #6 describe.
+- The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
+
+- The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
+- The issue keeps the `waiting` label until the day after step 7. The main session removes the label then.
 
 ## Handoffs
 
@@ -187,8 +200,13 @@ firebase firestore:delete docLinks/<key> --project <project>
 
 ## Exit checks
 
-The exit criteria are in [roadmap.md](../roadmap.md#stage-10-cutover).
-The Cutover day issue records the output of each step and the step 7 decision.
+Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stage` runs them.
+
+| Criterion | Check |
+|---|---|
+| Every step of Cutover is done | The Cutover day issue records the output of steps 0 to 6. Legacy retirement records the paused triggers. |
+| The condition of step 7 held | The Cutover day issue records zero differences in step 3, matching counts in step 4 and the sent list of step 6. |
+| The cleanup issues are closed | #6 and #7 are closed. |
 
 ## Open checks
 
@@ -196,10 +214,12 @@ The Cutover day issue records the output of each step and the step 7 decision.
   `docs/legacy-app.md` names a daily reminder. The remote-trigger list of 2026-11-30 holds no reminder trigger.
 - Before the cutover day, the owner names the claude.ai click path that pauses and resumes a trigger. It is the fallback of step 7 and of Rollback.
 - The production legacy app differs from `legacy/index.html`, per [Notes](../legacy-app.md#notes). Step 1 and Rollback rely on its Export view and backup import.
+- Where the operator reads the sent sections of a sync run comes from the Stage 8 spec, per [Handoffs](#handoffs). Step 6 names that place before the cutover day.
 
 ## Sources
 
 - https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (`documents.get`, APIs Explorer)
 - https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get (`files.get`, `fields`, `modifiedTime`)
 - https://cloud.google.com/sdk/gcloud/reference/firestore/backups/list (`gcloud firestore backups list`)
+- https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases (`pointInTimeRecoveryEnablement`)
 - https://firebase.google.com/docs/cli (`firebase firestore:delete`)
