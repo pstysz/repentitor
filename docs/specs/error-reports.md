@@ -41,7 +41,7 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 - A report in a final status without `handling.releasedAt` lowers `openReports` by 1 and sets `handling.releasedAt`.
 - A report whose `resolution.at` differs from `handling.answeredAt` raises `answeredReports` by 1 and sets `handling.answeredAt`.
 
-- The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin script set only the status and the resolution.
+- The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin script never write `openReports`.
 - `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does, per [ADR 0019](../adr/0019-error-report-writers.md). An absent value counts as 0.
 - The PR adds `answeredReports` to the learner schema of core as a function field, and the generated rules follow.
 - The legacy import brings no reports, so every report starts `open` from the learner.
@@ -82,7 +82,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - So a report takes at most one paid failed run, and the queue bound of [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap) holds.
 - The PR splits the call path of #415, so the trigger runs its steps 4 to 9 without the callable steps.
 - The PR sets the timeout and `maxInstances` of the trigger and adds them to [parameters.md](../parameters.md). The timeout exceeds the model call timeout.
-- The PR adds task class `report` to the `platform/config` schema of core. Operator step: run the `tools/` script of [Cost guard](claude-integration.md#cost-guard) in production.
+- The PR adds task class `report` to the `platform/config` schema of core. Operator step: before the merge, run the `tools/` script of [Cost guard](claude-integration.md#cost-guard) from the PR branch in production. The schema requires every task class, so a deploy without `report` in `platform/config` fails every model call.
 
 ### Request
 
@@ -98,6 +98,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - A patch never adds or removes an entry. The learner removes a task with [Removal marks](../adr/0017-removal-marks.md).
 - The patched lesson must pass `lessonDocSchema`. A failure counts as a failed response check.
 - An own word patch writes `en`, `example`, `note` and `accept` of `words.{id}` by field path and sets `updatedAt`. A later learner edit of the word wins.
+- The patched word must pass the word shape of `wordPageSchema`. A failure counts as a failed response check.
 - A `fix` without a changed entry counts as a failed response check.
 
 ### Patch and sync
@@ -132,6 +133,7 @@ It authenticates with `gcloud auth application-default login`.
 - A report on an own word gives "own word" and the `reason`, with no id.
 - The PR adds `REPORT_REASONS` to core with the legacy reasons `accept`, `wrong-answer`, `nonsense`, `explain`, `app` and `other`. The report form of the "App complete" stage uses it.
 - The rules accept any `reason` string, so a value outside `REPORT_REASONS` goes into the issue as `other`.
+- The script reads the item kind or exercise type from the lesson entry. The report's `kind` and `snapshot` are learner text and never reach the issue. When the entry is gone, the issue names no kind or type.
 - It never holds the comment, the answer, the snapshot, the diagnosis, the uid or the report id, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
 - When the issue exists and the report write fails, the script prints the issue URL. `approve --issue <n>` records that issue without a second one.
 - The GitHub credential of the admin panel stays open in [Risks and open questions](../architecture.md#risks-and-open-questions).
@@ -164,7 +166,7 @@ The main session runs these on synthetic cases in `seed/cases/`, with the `measu
 
 Unit tests prove the mechanisms of the stage:
 - The apply step keeps the `id`, `kind` or `type` and `itemId`, refuses an unknown id, a patch over the patch entry cap and a lesson that fails `lessonDocSchema`.
-- An own word patch changes only `en`, `example`, `note` and `accept`.
+- An own word patch changes only `en`, `example`, `note` and `accept`, and refuses a word that fails the word shape of `wordPageSchema`.
 - A `snapshot` over the cap is sent as `null`.
 - The issue title and body hold no field outside the allowed list. A `reason` outside `REPORT_REASONS` becomes `other`. An own word gives no id.
 

@@ -6,7 +6,7 @@ Proposed
 Date: 2026-11-30
 
 ## Context
-This ADR extends [Layout](0007-data-model.md#layout) of ADR 0007.
+This ADR supersedes the writers of `learners/{uid}`, `learners/{uid}/words/{pageId}` and `learners/{uid}/reports/r{reportSeq}` in [Layout](0007-data-model.md#layout) of ADR 0007.
 The rest of ADR 0007 stays in force.
 
 A learner reports an error on a lesson entry or on an own word, per [Error reports](../architecture.md#error-reports).

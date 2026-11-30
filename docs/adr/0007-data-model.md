@@ -227,4 +227,4 @@ Reference learners:
 - 2026-11-27: [ADR 0017](0017-removal-marks.md) adds `learners/{uid}/removed/{lessonId}` to [Layout](#layout), written by the learner with field paths only.
   - Own learning data in [Invariants](#invariants) includes removal marks.
   - Removal documents carry a server `updatedAt` and `schemaVersion`, as progress documents do.
-- 2026-11-30: [ADR 0019](0019-error-report-writers.md) adds writers to [Layout](#layout): the report patch on an own word, `answeredReports` in `learners/{uid}` and the admin script on reports.
+- 2026-11-30: [ADR 0019](0019-error-report-writers.md) supersedes the writers of `learners/{uid}`, `learners/{uid}/words/{pageId}` and `learners/{uid}/reports/r{reportSeq}` in [Layout](#layout). The report patch also writes an own word, functions write `answeredReports` and the admin script updates reports.

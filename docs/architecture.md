@@ -289,7 +289,7 @@ A Firestore trigger applies a model patch to the learner's content.
 The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
 A report that needs code goes to an admin approval queue.
 The admin creates a GitHub issue from `bug.md` or rejects the report.
-The issue carries only lesson and item ids, the category and the exercise type.
+The issue carries only lesson and item ids, the category and the item kind or exercise type.
 Its content also follows the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 Reason: the repository is public, so automatic issues would invite spam and expose learners.
 
