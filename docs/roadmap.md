@@ -242,6 +242,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: CI blocks a change that breaks a main path, accessibility, installability or load time.
 - Scope:
   - Playwright smoke paths against the Firebase emulators, per [Environments](architecture.md#environments).
+    The [stage spec](specs/quality-gates.md) holds its mechanisms.
   - axe checks in the Playwright paths.
   - An installability check in the Playwright paths: a valid web app manifest and an active service worker.
   - Lighthouse CI with performance budgets.

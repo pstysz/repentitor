@@ -340,7 +340,7 @@ This section writes the Playwright paths of the [Exit checks](#exit-checks) tabl
 The Sign-in and registration PR writes that path, because two of the [Open checks](#open-checks) run it.
 That PR also adds Playwright and the `test:e2e` script, because it writes the first path.
 Playwright paths run on the Auth, Firestore and Functions emulators through `npm run test:e2e`.
-The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate.
+The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate, per its [stage spec](quality-gates.md#e2e-job).
 
 ## README
 
