@@ -77,13 +77,13 @@ The hard entry rows of the [Parity table](../legacy-app.md#parity) name the feat
 - "Mark as tricky" sits in the More popover and in an expanded task row of the lesson view.
 - It shows only on an entry with at least one review. On a hard entry it reads "Not tricky".
 - The toggle writes `hard: {state, at, auto: false}` with the entry's other fields unchanged.
-- After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky" and "Not now".
-- "Not now" writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
+- After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky".
+- Next on a shown suggestion without the mark declines it. It writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
 - When `reviewAnswer` turns a flag off by itself, the app shows the auto-removal toast with the task title.
 
 The hard entries view at `/library/tricky`:
 
-- "Practise hard" starts a session of the hard entries. The session mode is `hard`.
+- "Practise tricky" starts a session of the hard entries. The session mode is `hard`.
 - The list shows hard entries by marked time, newest first, with the mistakes in their recent answers and a button to unmark.
 - Often confused lists up to 12 entries for which `suggestHard` is true, with "Mark as tricky".
 - Removed entries appear in neither list.

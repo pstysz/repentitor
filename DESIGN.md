@@ -337,7 +337,7 @@ The dark theme follows the system setting. The app has no theme toggle.
 | `bg` | #ffffff | #0d1420 | Page ground. White in light, deep navy in dark. |
 | `surface` | #f1f3f6 | #172131 | Fields, notices, lesson cards and the rail. |
 | `surface-2` | #e4e8ee | #212d40 | Hover fills and count pills. |
-| `raised` | #ffffff | #1b2638 | Dialogs and the popover. |
+| `raised` | #ffffff | #1b2638 | Dialogs, the popover and chart tooltips. |
 | `ink` | #0b1626 | #eef2f8 | Text, done stations, chart baselines and checked controls. |
 | `ink-2` | #3a4658 | #b4bfcf | Secondary text, labels and explanations. |
 | `ink-3` | #5b6576 | #8794aa | Meta lines and placeholders. |
@@ -455,7 +455,7 @@ Layout is mobile first from 375 px. Content sits in one column of at most 640 px
 - From 1024 px, the prompt takes its wide size.
 - From 1024 px, labels that are icon-only below it show their text.
 
-Navigation has four tabs in stage 4: Training, Review, Library and Profile. Progress joins as the fourth of five tabs in stage 6, before Profile. A tab badge is navigation, not content. It hides on its own destination. A training session hides the tab bar and the rail at every width. The band with End is the only way out.
+Navigation has five tabs: Training, Review, Library, Progress and Profile. A tab badge is navigation, not content. It hides on its own destination. A training session hides the tab bar and the rail at every width. The band with End is the only way out.
 
 ## Elevation & Depth
 
@@ -475,7 +475,7 @@ Motion is short and quiet. State changes take 160 ms on an ease-out curve. The v
 Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px. Pills are reserved for markers.
 
 - **4 px** (`sm`): buttons, fields, options, the view switch, the session length choice and the top corners of chart bars.
-- **8 px** (`md`): lesson cards, notices, dialogs, the popover and rail tabs.
+- **8 px** (`md`): lesson cards, notices, dialogs, the popover, chart tooltips and rail tabs.
 - **Pill**: roundels, chips, the tab pill, badges and switches.
 - **Borders**: 2 px on controls, 1 px hairlines in `rule` between list rows and around containers, 2 px `ink` baselines under charts and above tallies.
 - **Circles**: stations of the session line and radio buttons.
@@ -523,11 +523,19 @@ The verdict sits at the foot of the card. A full-width plate at 56 px holds an i
 
 Below the plate, the correct answer is set at 1.5rem bold. Corrected parts carry a 3 px green underline and struck-out parts a red line-through. An explanation in the learner's native language follows in `ink-2`. The answer field keeps a 3 px bottom border in the verdict colour and a mark icon.
 
+The tricky suggestion sits directly under the plate, above the correct answer. It shows only when the hard entry rule suggests a mark.
+
+- **Icon**: a star outline in `ink-2` at the start.
+- **Line**: "You often miss this task lately." in bold 1.125rem. It holds no number, so the position label stays the only count on the card.
+- **Action**: "Mark as tricky" as an outlined Secondary under the line.
+- **Divider**: a 1 px `rule` separates the suggestion from the correct answer.
+- **Decline**: no "Not now" button. Next on a shown suggestion declines it. Next stays the only Primary.
+
 The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
 
 - **Next**: the full-width primary button.
 - **Is my version OK too?** (stage 7): an outlined secondary on a second row.
-- **More** (stage 6): a plain button, icon-only below 1024 px. It opens the popover with "Report an error" and "Mark as tricky".
+- **More**: a plain button, icon-only below 1024 px. It opens the popover with "Report an error" (flag icon) and "Mark as tricky" (star icon). On a hard entry the second item reads "Not tricky" with a struck-out star. "Mark as tricky" and "Not tricky" show only on an entry with at least one review.
 - **Count my answer** (stage 7): after an accepted answer check it is the primary, and Next becomes secondary.
 
 ### Hint ladder
@@ -578,6 +586,12 @@ A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-stron
 
 An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px corners, an icon, a title, text and optional actions. Warn and bad variants take their border colour and tint. The sync note is a quiet warn line with an icon, shown only while answers wait for upload.
 
+The toast is the info notice with an info icon and one line of text, set as the notice title. It has no further text and no actions. It spans the content column.
+
+- **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge, beside the rail.
+- **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. The verdict plate stays visible. This applies to every toast in a session.
+- **Auto-removal**: the toast names the task, as in `"{task title}" is no longer tricky.`
+
 ### Dialogs and popover
 
 A dialog is only for a choice that needs protected focus. It is centred, at most 440 px wide, on `raised` with 8 px corners, the floating shadow and a scrim. Actions stack. The sign-out warning offers Stay as primary and Sign out anyway as destructive.
@@ -586,7 +600,7 @@ The popover opens upward from its row. It is at least 232 px wide, on `raised` w
 
 ### View switch and segmented choice
 
-The view switch links sibling views in one 2 px `ink` frame with 48 px segments. The selected segment fills with `current`. Library uses it for Lessons, My words and Tricky in stage 6. The session length choice on Training uses the same frame with 72 px segments for 5, 10 and 15 minutes.
+The view switch links sibling views in one 2 px `ink` frame with 48 px segments. The selected segment fills with `current`. Library uses it for Lessons, My words and Tricky. The session length choice on Training uses the same frame with 72 px segments for 5, 10 and 15 minutes.
 
 ### Tabs and navigation
 
@@ -597,19 +611,121 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 
 ### List rows and lesson card
 
-List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. An expandable task row has no chevron. The expanded row fills with `surface`. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button. An expanded task row ends with the destructive Remove this task. A removed row dims to `ink-3` and carries a Removed chip. Expanded, it shows the removal date and a secondary Restore. Grammar cards have no Remove.
+List rows are at least 72 px, divided by 1 px rules. A title in Title type, a sub line in `ink-2` and a meta line in `ink-3` with bold figures. Lesson rows lead with a small roundel. A whole-row link ends in a chevron. An expandable task row has no chevron. The expanded row fills with `surface`. The lesson card sits on `surface` with a 1 px rule and 8 px corners, a roundel head, item counts and a secondary Practise button. A removed row dims to `ink-3` and carries a Removed chip. Expanded, it shows the removal date and a secondary Restore. Grammar cards have no Remove.
+
+An expanded task row ends with its actions, in this order:
+
+- **Row actions**: "Report an error" and "Mark as tricky", as Text buttons with leading icons on one line. The icons are a flag and a star. On a hard entry "Not tricky" with a struck-out star replaces "Mark as tricky". "Mark as tricky" and "Not tricky" show only on an entry with at least one review.
+- **Remove this task**: the full-width destructive button, last.
 
 ### Profile Data section
 
-A section headed "Data" follows the profile form. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The first row is "Removed tasks" with the count under it, such as "3 tasks". Sign out stays last.
+A section headed "Data" follows the profile form. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. Sign out stays last. The rows come in this order:
+
+- **Removed tasks**: the count, such as "3 tasks".
+- **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
+- **Export**: "All data or Anki file".
+
+The Performance Monitoring switch is in the Settings view, not in Profile.
 
 ### Removed tasks view
 
 The band holds the title and Back to Profile. A lead paragraph in `ink-2` sits above a list with a top rule, newest removal first. Each row is a grid of the small lesson roundel, a text block and a Text button, Restore, at the end. The block holds the task title in Title type, the native text for vocabulary only, then two meta lines in `ink-3` at Small size, such as "Lesson 3 · Correction" and "Removed Feb 4". Restore carries a screen-reader suffix with the task title. An empty list shows one line.
 
+### My words view
+
+The Library band holds the title. The view switch follows with My words selected. Below it the view stacks its actions, a search and the list.
+
+- **Actions**: "Practise own words" as the full-width Primary with a trailing arrow. "Add word" follows as a full-width outlined Secondary with a leading plus.
+- **Search**: the search field with the placeholder "Search my words".
+- **List**: own words, newest first. Each row is a whole-row link with a chevron that opens the own word form. Rows have no delete control.
+- **Row**: the English text in Title type, the native text as the sub line and "Added" with the date as the meta line.
+- **No English**: the title reads "No English yet" in `ink-3`, and the meta line adds a warn chip "Out of review".
+- **Note**: a meta line under the list, "A word without English stays out of review. Add the English to practise it."
+- **Empty**: one lead line, "No words yet. Add a word you met outside your lessons." "Add word" becomes the Primary. "Practise own words" and the search hide.
+
+### Own word form
+
+A subview. The band holds Back to My words and the title "Add word" or "Edit word". The fields stack in one column, with "Save" as the full-width Primary under them. The form has no Cancel. Back leaves it.
+
+- **Native text**: labelled with the learner's native language, such as "Polish", with "Required" in `ink-3` after the label.
+- **English**: help "Without English the word stays out of review."
+- **Example**: a text field.
+- **Note**: a textarea.
+- **Accepted variants**: a group of 3 fields with the placeholder "Another answer that counts" and the help "Other English answers that count. Up to 3."
+- **Delete**: the edit state adds the destructive "Delete" under Save, 40 px below it and not full width.
+- **Confirm**: a tap on Delete replaces it in place with the destructive "Confirm" and the meta line "Deleting removes the word and its progress. Back keeps it." Back leaves this step without deleting.
+
+### Tricky view
+
+The Library band holds the title. The view switch follows with Tricky selected. Hard entries show here under the UI label "Tricky".
+
+- **Lead**: "Tricky tasks come back at least every 7 days. The mark goes away after 3 correct answers, each 3 days apart."
+- **Action**: "Practise tricky" as the full-width Primary with a trailing arrow.
+- **List**: hard entries, newest mark first. A row holds the task title in Title type, the native text as the sub line for vocabulary and own words, and two meta lines. The first names the source, such as "Lesson 1 · Vocabulary" or "My words". The second holds the mark date and the mistakes, such as "Marked Feb 4 · **5** of 8 wrong".
+- **Unmark**: the Text button "Not tricky" at the row end, centred on the row, with a screen-reader suffix of the task title. A long title wraps beside it.
+- **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes in your recent answers." and rows of the same shape. Their meta line holds only the mistakes, and their Text button reads "Mark as tricky".
+- **Empty list**: the lead stays. The line "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson." replaces the list, and "Practise tricky" hides.
+- **Empty Often confused**: the line "No task has 3 mistakes in your recent answers." replaces its meta line and rows.
+
+### Report form
+
+A dialog titled "Report an error", at most 440 px wide. The verdict band More and the expanded task row open it.
+
+- **Reasons**: a radio group "What is wrong?" with "My answer should be accepted", "The given answer is wrong", "The task is unclear", "The explanation or translation is wrong", "The app checks or displays it wrong" and "Other", in this order.
+- **Comment**: a textarea labelled "Comment (optional)", with an example as the placeholder.
+- **Snapshot note**: a clip icon and a line in `ink-3`, "A snapshot of this card and your answer is attached."
+- **Actions**: "Send report" as the Primary, with the plain "Cancel" under it.
+- **Cap state**: a warn notice titled "You have 5 open reports" with the text "That is the most at one time. You can send a new report when one of them is closed." The reasons, the comment and the note hide. "Send report" is disabled and described by the notice. Cancel stays.
+
+### Progress view
+
+The band holds the title "Progress". The view has no Primary. Counts say "cards", as Review does. Sections follow in this order, each with a sub-heading and a caption in `ink-3` under its chart.
+
+- **KPIs**: a grid under a 2 px `ink` rule, two columns below 1024 px and three from 1024 px. Each KPI has a 1 px `rule` under it, a label in Label type `ink-2`, a value at 1.75rem and 800, and a unit in Label type `ink-2`. The six KPIs are "Today", "Accuracy, 7 days", "This week", "Mastered" with "of N cards", "Tricky" with a "View" link to the Tricky view, and "Streak".
+- **Activity**: the calendar of 18 weeks, with Mon, Wed and Fri labels, month labels and a Less to More key. The caption reads "Answers per day over 18 weeks." A day with approximate data adds the note, such as "Days before Nov 2 come from your earlier answers and are approximate."
+- **Weekly accuracy**: the line chart with one line per category. The caption reads "Correct answers per week. A point shows when a week has at least 5 answers of that kind."
+- **Due in the next 7 days**: 7 bars with values above. The first label reads "Today" at 800. The caption reads, for example, "Today includes overdue cards. Not counted: 6 cards you have not practised yet."
+- **Minutes per week**: 12 bars with the current week hatched, and the caption "The hatched bar is this week so far."
+- **Retention**: stacked bars for the last 30 days that hold snapshots, then today, with the last label "Today". The key reads "Under 7 days", "7 to 35 days" and "35 days or more". The caption reads "Cards by interval on the last 30 days you practised, and today. 7 days or more counts as mastered."
+- **Weakest lessons and tags**: the meta line "Correct answers among the last 8 answers of each card. A lesson or tag shows from 6 answers, up to 6 of each." Lesson rows lead with the small roundel and show the lesson topic as the title. A "Tags" label at 1rem and 800 in `ink-2` heads the tag rows. Each row has a meta line such as "**58%** correct" and an outlined Secondary "Practise" at the end.
+
+### Settings view
+
+A subview. The band holds Back to Profile and the title "Settings". Two sections follow, 40 px apart, with the sub-headings "Reminders" and "Performance data".
+
+- **Reminders switch**: a switch row "Remind me to study" with the help "A push with your streak, due cards and tricky tasks." Rows have a 1 px `rule` above.
+- **Days**: a group of 7 toggles, Mon to Sun, in one row. Each is 44 px high with a 2 px `rule-strong` border and 4 px corners. A selected day fills with `current` and takes `on-current` text.
+- **Time**: a time field, at most 12rem wide.
+- **Next reminder**: a meta line with the time zone and the next reminder, such as "Your time zone: Europe/Berlin. Next reminder: Wednesday, 18:30."
+- **Save**: the full-width Primary. It saves the reminders only.
+- **Performance data switch**: the only row of its section, "Share performance data", with the help "Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only." It is off by default and saves on its own, with no Save.
+
+The reminders section has four further states:
+
+- **Off**: days, time and the next reminder hide. Save stays.
+- **Not available**: the switch is disabled and its help reads "Reminders are not available yet." Days, time and Save hide.
+- **Permission refused**: the switch is off. A warn notice under it is titled "Notifications are blocked", with the text "Reminders stay off. Allow notifications, then turn reminders on again." Two steps follow, each with a bold lead. "**In a browser:** open the site settings next to the address bar and set Notifications to Allow." "**In the Home Screen app on an iPhone:** open Settings, then Notifications, then RepENtitor, and turn on Allow Notifications." Save stays.
+- **No weekday**: after Save, the field error "Pick at least one day." sits under the days.
+
+### Export view
+
+A subview. The band holds Back to Profile and the title "Export". Two sections follow, 40 px apart.
+
+- **All my data**: the lead "A JSON file with every part of your account: lessons, progress, words, days and reports." "Download all my data" follows as the full-width Primary, and the plain "Show as text" under it.
+- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. "Download Anki file" follows as an outlined Secondary, with the plain "Show as text" beside it.
+- **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
+- **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
+
 ### Charts
 
-Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values sit above bars in Small type, and labels below in `ink-2`. Review shows the interval histogram with a span that marks mastered entries. Progress (stage 6) adds a calendar on the chart ramp with today outlined, monthly and stacked bars, and a line chart. Its lines are thin strokes in the line colours, with grammar dashed so colour is never the only cue.
+Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values sit above bars in Small type, and labels below in `ink-2`. Review shows the interval histogram with a span that marks mastered entries. Progress adds the marks below.
+
+- **Calendar**: day squares on the chart ramp. A day with no answers is an empty square with a 1 px `rule` ring. Today has a 2 px `ink` outline.
+- **Line chart**: thin strokes in the line colours with point markers. Grammar is dashed with square markers, so colour is never the only cue. Each line ends in its name.
+- **Stacked bars**: segments on the ramp, `chart-1` at the bottom and `chart-3` on top, with a key below.
+- **Partial bar**: a period that is still running is hatched in `chart-3` with a 2 px outline.
+- **Tooltip**: each chart mark has one. It sits on `raised` with a 1 px `rule` border, 8 px corners and no shadow. It holds the date in Small `ink-2` and the value in Small at 800, such as "Mon, Feb 9" and "22 due".
 
 ## Do's and Don'ts
 
@@ -622,6 +738,8 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** keep the position label as the only count on a training card.
 - **Do** hide a tab badge on its own destination.
 - **Do** hide the tab bar and the rail during a training session.
+- **Do** state next to a disabled or refused control why it is off and what to do.
+- **Do** keep Next visible and tappable while a toast shows in a session.
 
 ### Don't:
 - **Don't** overload a screen with more than one primary action.
@@ -637,3 +755,5 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** move the answer field between card types.
 - **Don't** use translations amber before stage 7, and don't let warn orange drift toward it.
 - **Don't** load fonts from a font CDN.
+- **Don't** write "hard" in the UI for a hard entry. Its UI label is "Tricky".
+- **Don't** put a shadow on a chart tooltip. It floats on `raised` with a 1 px `rule` border.
