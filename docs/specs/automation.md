@@ -141,14 +141,18 @@ A failed run counts toward the [sync failure limit](../parameters.md#project-lim
 |---|---|---|
 | Lessons written, or nothing changed | `ok` or `noChanges` | no |
 | An open batch has not ended | `waiting` | no |
+| A batch create with an unclear outcome left a pending batch | `waiting` | no |
 | The guard refused a reservation | `limited` | no |
 | A section failed or is held | `ok` with the section state | no. The pipeline holds the section, per [Run steps](lesson-pipeline.md#run-steps) |
 | A case of [Doc read](#doc-read) | `failed` with the cause | yes |
 | An unhandled error | `failed` with the cause `error` | yes |
+| The pipeline returned an error, such as a failed reserve, `save` or batch create | `failed` with the cause `pipeline` | no |
 
 - A skipped run of [Sync run](#sync-run) steps 1 to 4 writes no result and counts nothing.
+- Step 7 writes the lessons and the section states of every result the pipeline returns, so the lessons of finished calls stay.
+- A returned error writes one `syncError` line, so the Function errors alert sends an email. It leaves `sync.failedRuns`, `sync.paused` and the mirror as they are. The owner chose this on 2026-12-01, because platform faults are not source faults. [Run steps](lesson-pipeline.md#run-steps) keeps API failures out of the section hold count for the same reason.
 - A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and writes one `syncPaused` log line.
-- A run that does not fail sets `sync.failedRuns` to 0 and removes `sync.paused`.
+- Any other run that does not count sets `sync.failedRuns` to 0 and removes `sync.paused`.
 - Every run that is not skipped writes or removes `platform/admin/syncFailures/{uid}`.
 - It writes the mirror after a failed run or while a section is held, because a held section never gets its lesson. It removes the mirror otherwise.
 - The mirror holds `sourceId`, the cause of the last failed run, `failedRuns`, `paused`, the time and the held sections with their failure class.
@@ -291,7 +295,7 @@ The production checks run on a test learner, per the owner's decision on #438.
 Unit tests prove the mechanisms of the stage:
 - Each case of [Doc read](#doc-read) gives its cause. The three silent cases write one `syncDocFailed` line each. `duplicateHeadings` writes none.
 - A changed section under the short section threshold is skipped and keeps its hash. A new short section is sent.
-- Each outcome of [Run failures](#run-failures) counts as its table says. The limit pauses the source. A run that does not fail clears the count and the pause.
+- Each outcome of [Run failures](#run-failures) counts as its table says. A returned error writes one `syncError` line and keeps the count, the pause and the mirror. The limit pauses the source. A run that does not fail clears the count and the pause.
 - No single call starts after the deadline. Batch polling stops at it.
 - A thrown error records `failed` with the cause `error`, removes the lease and writes one `syncError` line without the error message.
 - A lesson write keeps the explanations of kept entry ids and drops the others.
