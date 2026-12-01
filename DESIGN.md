@@ -529,7 +529,7 @@ The tricky suggestion sits directly under the plate, above the correct answer. I
 - **Line**: "You often miss this task lately." in bold 1.125rem. It holds no number, so the position label stays the only count on the card.
 - **Action**: "Mark as tricky" as an outlined Secondary under the line.
 - **Divider**: a 1 px `rule` separates the suggestion from the correct answer.
-- **Decline**: no "Not now" button. Next declines the suggestion only when "Mark as tricky" was on screen. On a low screen the button can sit under the action row, and then Next does not decline.
+- **Decline**: no "Not now" button. Next declines the suggestion only when the whole "Mark as tricky" button was visible above the action row. On a low screen the button can sit under the row, and then Next does not decline.
 
 The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
 
