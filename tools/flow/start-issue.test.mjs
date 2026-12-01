@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.mjs';
-import { claim, listSlots, slotsDir } from './flow.mjs';
+import { claim, listSlots, slotsDir, updateSlot } from './flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -253,6 +253,32 @@ describe('start', () => {
     expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
     expect(writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
+  });
+
+  it('writes the session id at the claim and the started phase at markReady', () => {
+    const { io, dir } = fake();
+    start(['--config', configPath, 'chore/12-x'], io, { CLAUDE_CODE_SESSION_ID: 's1' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, sessionId: 's1', phase: 'started' }]);
+  });
+
+  it('keeps an existing phase at markReady', () => {
+    const { io, env, path, dir } = fake();
+    env.failSetup = true;
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('pnpm install failed');
+    updateSlot(dir, 12, { phase: 'planned' });
+    endStart(dir, 12);
+    env.failSetup = false;
+    env.exists = true;
+    env.local = 'main\nchore/12-x';
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, phase: 'planned' }]);
+  });
+
+  it('omits the session id when the environment has none', () => {
+    const { io, dir } = fake();
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)[0]).not.toHaveProperty('sessionId');
   });
 
   it('assigns the issue and sets the configured board status', () => {

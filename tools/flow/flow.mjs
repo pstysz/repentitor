@@ -8,7 +8,25 @@ import { cliOptions, loadConfig } from './config.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
-/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean, pid: number, reserved?: boolean }} Slot */
+export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged'];
+
+/**
+ * @typedef {{
+ *   issue: number,
+ *   branch: string,
+ *   claimedAt: string,
+ *   ready: boolean,
+ *   pid: number,
+ *   reserved?: boolean,
+ *   phase?: string,
+ *   sessionId?: string,
+ *   head?: string,
+ *   phaseAt?: string,
+ *   resumedAt?: string,
+ *   heartbeat?: string,
+ *   question?: string,
+ * }} Slot
+ */
 
 /**
  * @param {string} gitCommonDir
@@ -200,13 +218,39 @@ export function release(dir, issue) {
 /**
  * @param {string} dir
  * @param {number} issue
+ * @param {Partial<Slot>} [fields]
  */
-export function markReady(dir, issue) {
+export function markReady(dir, issue, fields = {}) {
   withLock(dir, () => {
     const slot = findSlot(dir, issue);
     if (slot?.pid !== process.pid) throw new Error(`slot of issue ${issue} is not held by this process`);
-    writeSlot(dir, { ...slot, ready: true });
+    writeSlot(dir, { ...slot, ...fields, ready: true });
   });
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {Partial<Slot>} fields
+ * @returns {Slot}
+ */
+export function updateSlot(dir, issue, fields) {
+  return withLock(dir, () => {
+    const slot = findSlot(dir, issue);
+    if (!slot) throw new Error(`slot of issue ${issue} is not held`);
+    const updated = { ...slot, ...fields };
+    writeSlot(dir, updated);
+    return updated;
+  });
+}
+
+/**
+ * @param {string} gitCommonDir
+ * @param {string} stateDir
+ * @returns {string}
+ */
+export function stopPath(gitCommonDir, stateDir) {
+  return join(gitCommonDir, stateDir, 'STOP');
 }
 
 /**
@@ -275,9 +319,10 @@ export function decide(slots, issue, branch, slotCap, reserved = false) {
  * @param {(slot: Slot) => boolean} isStale
  * @param {number} slotCap
  * @param {boolean} [reserved]
+ * @param {string} [sessionId]
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
-export function claim(dir, issue, branch, isStale, slotCap, reserved = false) {
+export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId) {
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);
@@ -285,9 +330,17 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false) {
     const result = decide(slots, issue, branch, slotCap, reserved);
     if (result.status === 'rerun') {
       const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
-      writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }) });
+      writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }), ...(sessionId && { sessionId }) });
     } else if (result.status === 'claimed') {
-      writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) });
+      writeSlot(dir, {
+        issue,
+        branch,
+        claimedAt: new Date().toISOString(),
+        ready: false,
+        pid: process.pid,
+        ...(reserved && { reserved }),
+        ...(sessionId && { sessionId }),
+      });
     }
     return result;
   });
@@ -367,12 +420,32 @@ export function readOnlyExec(read) {
 }
 
 /**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string | undefined} phase
+ * @param {(command: string[]) => string} read
+ * @param {Record<string, string | undefined>} env
+ * @returns {string}
+ */
+function recordPhase(dir, issue, phase, read, env) {
+  if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
+  const sessionId = env.CLAUDE_CODE_SESSION_ID;
+  const slot = updateSlot(dir, issue, {
+    ...(phase && { phase }),
+    ...(sessionId && { sessionId }),
+    head: read(['git', 'rev-parse', 'HEAD']),
+    phaseAt: new Date().toISOString(),
+  });
+  return slot.phase ?? 'no phase';
+}
+
+/**
  * @param {string[]} argv
  */
 function main(argv) {
   const { root, configPath, positionals } = cliOptions(argv);
-  const [command, issueArg, branch] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | status | unlock [--root <dir>] [--config <file>]`;
+  const [command, issueArg, arg] = positionals;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | status | unlock [--root <dir>] [--config <file>]`;
   const config = loadConfig(configPath);
   const { slotCap, stateDir } = config;
   /** @param {string[]} words */
@@ -388,11 +461,13 @@ function main(argv) {
   }
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
-  if (command === 'claim' && branch) {
+  if (command === 'claim' && arg) {
     const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
-    const result = claim(dir, issue, branch, staleLookup(read, tracker.issueState), slotCap, true);
+    const result = claim(dir, issue, arg, staleLookup(read, tracker.issueState), slotCap, true);
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
+  } else if (command === 'phase') {
+    console.log(recordPhase(dir, issue, arg, read, process.env));
   } else if (command === 'release') {
     console.log(release(dir, issue) ? 'released' : 'not held');
   } else {

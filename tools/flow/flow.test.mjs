@@ -6,7 +6,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { claim, formatStatus, listSlots, markReady, readOnlyExec, release, slotsDir, staleLookup, unlock } from './flow.mjs';
+import {
+  claim,
+  formatStatus,
+  listSlots,
+  markReady,
+  PHASES,
+  readOnlyExec,
+  release,
+  slotsDir,
+  staleLookup,
+  stopPath,
+  unlock,
+  updateSlot,
+} from './flow.mjs';
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -377,6 +390,61 @@ describe('markReady', () => {
   });
 });
 
+describe('markReady fields', () => {
+  it('merges the given fields', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap);
+    markReady(dir, 12, { phase: 'started' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, phase: 'started' }]);
+  });
+});
+
+describe('claim session', () => {
+  it('stores the session id on a fresh claim and a rerun', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap, false, 's1');
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, sessionId: 's1' }]);
+    endStart(dir, 12);
+    claim(dir, 12, 'chore/12-x', () => false, slotCap, false, 's2');
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, sessionId: 's2' }]);
+  });
+
+  it('omits the session id when none is given', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap);
+    expect(listSlots(dir)[0]).not.toHaveProperty('sessionId');
+  });
+});
+
+describe('updateSlot', () => {
+  it('keeps the claim fields and sets the new ones', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap);
+    markReady(dir, 12);
+    const before = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    const slot = updateSlot(dir, 12, { phase: 'planned', sessionId: 's1', head: 'abc' });
+    expect(slot).toEqual({ ...before, phase: 'planned', sessionId: 's1', head: 'abc' });
+    expect(listSlots(dir)).toEqual([slot]);
+    expect(slot).toMatchObject({ claimedAt: before.claimedAt, pid: before.pid, ready: true });
+  });
+
+  it('throws when the slot is absent', () => {
+    expect(() => updateSlot(freshDir(), 12, { phase: 'planned' })).toThrow('slot of issue 12 is not held');
+  });
+});
+
+describe('stopPath', () => {
+  it('names the STOP file in the state dir of the git common dir', () => {
+    expect(stopPath('/repo/.git', stateDir)).toBe(join('/repo/.git', stateDir, 'STOP'));
+  });
+});
+
+describe('PHASES', () => {
+  it('lists the phases in order', () => {
+    expect(PHASES).toEqual(['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged']);
+  });
+});
+
 describe('listSlots', () => {
   it('ignores temp files', () => {
     const dir = freshDir();
@@ -434,6 +502,58 @@ describe('cli', () => {
     const { status, stdout } = spawnSync(process.execPath, [flowPath, '--root', repo, 'status'], { cwd: elsewhere, encoding: 'utf8', env });
     expect(status).toBe(0);
     expect(stdout.split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+  });
+
+  describe('phase', () => {
+    function phaseRepo() {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_CODE_SESSION_ID'));
+      const git = (/** @type {string[]} */ ...args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8', env });
+      git('init', '--quiet');
+      git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '--quiet', '-m', 'init');
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const dir = slotsDir(join(realpathSync(repo), '.git'), stateDir);
+      claim(dir, 7, 'chore/7-x', () => false, slotCap);
+      const head = git('rev-parse', 'HEAD').stdout.trim();
+      const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ extra = {}) =>
+        spawnSync(process.execPath, [flowPath, ...args], { cwd: repo, encoding: 'utf8', env: { ...env, ...extra } });
+      return { dir, head, flow };
+    }
+
+    it('records the phase, the session, the head and the time', () => {
+      const { dir, head, flow } = phaseRepo();
+      const { status } = flow(['phase', '7', 'planned'], { CLAUDE_CODE_SESSION_ID: 's1' });
+      expect(status).toBe(0);
+      const slot = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      expect(slot).toMatchObject({ issue: 7, phase: 'planned', sessionId: 's1', head });
+      expect(Number.isNaN(Date.parse(slot.phaseAt ?? ''))).toBe(false);
+    });
+
+    it('keeps the phase and refreshes the rest when no phase is given', () => {
+      const { dir, flow } = phaseRepo();
+      flow(['phase', '7', 'planned'], { CLAUDE_CODE_SESSION_ID: 's1' });
+      const first = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      const { status } = flow(['phase', '7'], { CLAUDE_CODE_SESSION_ID: 's2' });
+      expect(status).toBe(0);
+      const second = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      expect(second).toMatchObject({ phase: 'planned', sessionId: 's2', head: first.head });
+      expect(Date.parse(second.phaseAt ?? '')).toBeGreaterThanOrEqual(Date.parse(first.phaseAt ?? ''));
+    });
+
+    it('rejects a phase outside PHASES', () => {
+      const { dir, flow } = phaseRepo();
+      const { status, stderr } = flow(['phase', '7', 'bogus']);
+      expect(status).toBe(1);
+      expect(stderr).toContain('PHASES');
+      expect(listSlots(dir)[0]).not.toHaveProperty('phase');
+    });
+
+    it('fails for an issue without a slot', () => {
+      const { flow } = phaseRepo();
+      const { status, stderr } = flow(['phase', '8', 'planned']);
+      expect(status).toBe(1);
+      expect(stderr).toContain('slot of issue 8 is not held');
+    });
   });
 
   it('exits 1 and prints the config path when the root has no config', () => {

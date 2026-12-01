@@ -147,9 +147,10 @@ function readIssue(tracker, issue, waitingLabel) {
  * @param {string} branch
  * @param {string} url
  * @param {number} slotCap
+ * @param {string | undefined} sessionId
  * @returns {boolean}
  */
-function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap) {
+function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap, sessionId) {
   const isStale = staleLookup(io.read, tracker.issueState);
   const result = dryRun
     ? decide(
@@ -158,7 +159,7 @@ function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap) {
         branch,
         slotCap,
       )
-    : claim(dir, issue, branch, isStale, slotCap);
+    : claim(dir, issue, branch, isStale, slotCap, false, sessionId);
   if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
   return result.status === 'rerun';
@@ -167,20 +168,21 @@ function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap) {
 /**
  * @param {string[]} argv
  * @param {Io} io
+ * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
-export function start(argv, io) {
+export function start(argv, io, env = process.env) {
   const { configPath, dryRun, positionals } = cliOptions(argv);
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
   const config = loadConfig(configPath);
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
-  const { tracker } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, process.env);
+  const { tracker } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
-  const rerun = claimSlot(io, tracker, dryRun, dir, issue, branch, state.url, slotCap);
+  const rerun = claimSlot(io, tracker, dryRun, dir, issue, branch, state.url, slotCap, env.CLAUDE_CODE_SESSION_ID);
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = [
     branchProblem(
@@ -203,7 +205,7 @@ export function start(argv, io) {
   tracker.assign(issue);
   if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
   for (const { title } of state.projectItems) tracker.setInProgress(issue, title);
-  if (!dryRun) markReady(dir, issue);
+  if (!dryRun) markReady(dir, issue, listSlots(dir).some((slot) => slot.issue === issue && slot.phase) ? {} : { phase: 'started' });
   return path;
 }
 
