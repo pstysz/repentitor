@@ -73,6 +73,9 @@ function Views(): JSX.Element {
         <Route path="/profile/removed">
           <RemovedTasks />
         </Route>
+        <Route path="/settings">
+          <ComingLater title={t('view.settings.title')} back="/profile" />
+        </Route>
         <Route path="/progress">
           <ComingLater title={t('view.progress.title')} />
         </Route>
