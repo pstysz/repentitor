@@ -40,7 +40,7 @@ function hookFindings(files) {
     .flatMap(({ path, text }) =>
       text
         .split('\n')
-        .filter((line) => line.includes('tools/') && /import|require\(|node |spawn|exec/.test(line))
+        .filter((line) => line.includes('tools/') && /import|from |require\(|node |spawn|exec/.test(line))
         .map((line) => `${path}: ${line.trim()}`),
     );
 }
@@ -131,6 +131,10 @@ describe('hookFindings', () => {
 
   it('flags an import from tools', () => {
     expect(find("import { x } from '../../tools/flow/flow.mjs';")).toHaveLength(1);
+  });
+
+  it('flags a wrapped import from tools', () => {
+    expect(find("import {\n  x,\n  y,\n} from '../../tools/flow/flow.mjs';")).toHaveLength(1);
   });
 
   it('flags a spawn with a tools path', () => {
