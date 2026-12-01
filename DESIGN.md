@@ -589,7 +589,7 @@ An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px cor
 The toast is the info notice with an info icon and one line of text, set as the notice title. It has no further text and no actions. It spans the content column.
 
 - **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge, beside the rail.
-- **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. The verdict plate stays visible. This applies to every toast in a session.
+- **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. This applies to every toast in a session.
 - **Auto-removal**: the toast names the task, as in `"{task title}" is no longer tricky.`
 
 ### Dialogs and popover
@@ -738,7 +738,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** keep the position label as the only count on a training card.
 - **Do** hide a tab badge on its own destination.
 - **Do** hide the tab bar and the rail during a training session.
-- **Do** state next to a disabled or refused control why it is off and what to do.
+- **Do** state next to a disabled or refused control why it is off.
 - **Do** keep Next visible and tappable while a toast shows in a session.
 
 ### Don't:
