@@ -3,7 +3,7 @@
 // Biome comes only from the main checkout's node_modules, because an agent can plant a binary in any other place.
 // A checkout whose own Biome has another version stays unformatted, since the formatting would differ from its lint.
 // A file outside this repository, a missing file, an unsupported extension or a file that biome.json ignores stays unchanged.
-// Prints nothing and always exits 0, so a failed format never breaks an edit.
+// Always exits 0, so a failed format never breaks an edit. A timeout, a killed child or a spawn error prints one stderr line.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -59,7 +59,10 @@ try {
       }
     }
   }
-} catch {
+} catch (error) {
   // A hook that cannot run leaves the file as the agent wrote it.
+  const { message, signal, code } = /** @type {NodeJS.ErrnoException & { signal?: string }} */ (error);
+  const reason = signal ?? (typeof code === 'string' ? code : null);
+  if (reason) process.stderr.write(`format-edited: ${String(message).split('\n')[0]} (${reason})\n`);
 }
 process.exit(0);
