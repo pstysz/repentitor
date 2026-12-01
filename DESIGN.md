@@ -529,7 +529,7 @@ The tricky suggestion sits directly under the plate, above the correct answer. I
 - **Line**: "You often miss this task lately." in bold 1.125rem. It holds no number, so the position label stays the only count on the card.
 - **Action**: "Mark as tricky" as an outlined Secondary under the line.
 - **Divider**: a 1 px `rule` separates the suggestion from the correct answer.
-- **Decline**: no "Not now" button. Next on a shown suggestion declines it. Next stays the only Primary.
+- **Decline**: no "Not now" button. Next on a shown suggestion declines it.
 
 The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
 
@@ -586,7 +586,7 @@ A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-stron
 
 An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px corners, an icon, a title, text and optional actions. Warn and bad variants take their border colour and tint. The sync note is a quiet warn line with an icon, shown only while answers wait for upload.
 
-The toast is the info notice with an info icon and one message, set as the notice title. It has no further text and no actions. It spans the content column.
+The toast is a notice with an info icon and one message, set as the notice title. It has no further text and no actions. It spans the content column.
 
 - **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge, beside the rail.
 - **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. This applies to every toast in a session.
@@ -713,7 +713,7 @@ The reminders section has four further states:
 A subview. The band holds Back to Profile and the title "Export". Two sections follow, 40 px apart.
 
 - **All my data**: the lead "A JSON file with every part of your account: lessons, progress, words, days and reports." "Download all my data" follows as the full-width Primary, and the plain "Show as text" under it.
-- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. "Download Anki file" follows as an outlined Secondary, with the plain "Show as text" beside it.
+- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
 
