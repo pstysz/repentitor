@@ -20,11 +20,11 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 |---|---|
 | `start` | the start skill of the project with `<N>` |
 | `plan` | the plan step, from the design and the plan in `.superpowers/` |
-| `implement` | subagent-driven development from the first unchecked plan item |
+| `implement` | subagent-driven development from the first unchecked plan item. After the last item, run `npm run --silent flow -- phase <N> implemented` |
 | `review` | the review of the PR skill |
 | `pr` | the PR skill from its first step |
 | `report` | the end report |
 | `cleanup` | the cleanup of the merge skill |
-| `owner` | one owner question that names the printed facts |
+| `owner` | one owner question. It names the PR state from `gh pr list --head <branch> --state all` and whether the printed worktree exists |
 
 6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.
