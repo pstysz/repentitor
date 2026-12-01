@@ -40,7 +40,7 @@ function hookFindings(files) {
     .flatMap(({ path, text }) =>
       text
         .split('\n')
-        .filter((line) => line.includes('tools/') && /import|from |require\(|node |spawn|exec/.test(line))
+        .filter((line) => line.includes('tools/'))
         .map((line) => `${path}: ${line.trim()}`),
     );
 }
@@ -145,8 +145,12 @@ describe('hookFindings', () => {
     expect(find("import { x } from './x.mjs';")).toEqual([]);
   });
 
-  it('accepts a tools path that no call or import uses', () => {
-    expect(find('// the tools/ folder')).toEqual([]);
+  it('flags a wrapped spawn with a tools path', () => {
+    expect(find("execFileSync(\n  'node',\n  ['tools/flow/flow.mjs'],\n)")).toHaveLength(1);
+  });
+
+  it('flags a shell hook that sources a tools script', () => {
+    expect(hookFindings(one('.claude/hooks/a.sh', '. "$CLAUDE_PROJECT_DIR/tools/lib.sh"'))).toHaveLength(1);
   });
 
   it('flags a hook of the plugin folder', () => {
