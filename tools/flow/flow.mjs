@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { isMainModule } from './main-module.mjs';
 
 /**
  * @param {string} text
@@ -17,7 +16,7 @@ export function parseConfig(text) {
   return { slotCap, stateDir };
 }
 
-const config = parseConfig(readFileSync(new URL('../flow.config.json', import.meta.url), 'utf8'));
+const config = parseConfig(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8'));
 
 export const SLOT_CAP = config.slotCap;
 
@@ -151,7 +150,7 @@ function acquire(dir) {
   while (!tryLock(dir)) {
     const holder = Date.now() >= deadline ? lockHolder(dir) : undefined;
     if (holder) {
-      throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node tools/flow.mjs unlock`);
+      throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node tools/flow/flow.mjs unlock`);
     }
     Atomics.wait(pause, 0, 0, 20);
   }
@@ -365,7 +364,7 @@ export function staleLookup(read) {
  */
 function main(argv) {
   const [command, issueArg, branch] = argv;
-  const usage = 'usage: node tools/flow.mjs claim <issue> <branch> | release <issue> | status | unlock';
+  const usage = 'usage: node tools/flow/flow.mjs claim <issue> <branch> | release <issue> | status | unlock';
   const dir = slotsDir(gitCommonDir(readCommand));
   if (command === 'status') {
     console.log(formatStatus(listSlots(dir)));
@@ -388,7 +387,7 @@ function main(argv) {
   }
 }
 
-if (isMainModule(import.meta.url)) {
+if (import.meta.main) {
   try {
     main(process.argv.slice(2));
   } catch (error) {

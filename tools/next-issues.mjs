@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir, staleLookup } from './flow.mjs';
+import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir, staleLookup } from './flow/flow.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
-import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './start-issue.mjs';
 
 /**
  * @typedef {{
@@ -74,7 +74,7 @@ export function freeSlotsLine(held, cap) {
 
 /**
  * @param {string} dir
- * @param {(slot: import('./flow.mjs').Slot) => boolean} isStale
+ * @param {(slot: import('./flow/flow.mjs').Slot) => boolean} isStale
  * @returns {number}
  */
 export function heldSlots(dir, isStale) {

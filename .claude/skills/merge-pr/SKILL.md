@@ -32,13 +32,13 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 4. `git branch -D <branch>`.
 5. `git pull --ff-only`.
 6. Run `npm ci` when `git diff --name-only ORIG_HEAD HEAD -- package-lock.json` prints a path.
-7. `node tools/flow.mjs release <N>`, with N the issue number of the branch. A branch without an issue number skips this step.
+7. `node tools/flow/flow.mjs release <N>`, with N the issue number of the branch. A branch without an issue number skips this step.
 
 Steps 3 to 6 run with `dangerouslyDisableSandbox: true`. The sandbox keeps the worktree list, the git config and the npm cache read-only. A pull that changes harness files fails with `unable to unlink old`.
 
 ## Next work
 
-1. Run `node tools/next-issues.mjs`. Its first line gives the free slots of `flow.config.json`. With 0 free slots, offer nothing: name the held slots of `node tools/flow.mjs status` to the owner, say that the offer comes after the next merge, and skip to step 11. Never offer an issue or a stage step it does not print. Never offer an issue under its `waiting:` line. Offer an issue under its `backlog:` line only when no issue and no stage step above that line is left after steps 3 and 5.
+1. Run `node tools/next-issues.mjs`. Its first line gives the free slots of `flow.config.json`. With 0 free slots, offer nothing: name the held slots of `node tools/flow/flow.mjs status` to the owner, say that the offer comes after the next merge, and skip to step 11. Never offer an issue or a stage step it does not print. Never offer an issue under its `waiting:` line. Offer an issue under its `backlog:` line only when no issue and no stage step above that line is left after steps 3 and 5.
 2. Each line under `stages:` is a stage step that can run per [Releases](../../../docs/roadmap.md#releases): `spec`, `issues` or `close`, then the milestone of the stage. The script already leaves out the Exit checks issue of a stage while a milestone of its dependencies is open.
 3. Find the other sessions of this repository. Each local session has a socket `/tmp/cc-socks/<pid>.sock`. Skip the PID `$PPID` of the Bash shell, which is this session. Read the folder of each other PID with `lsof -a -d cwd -p <pid> -Fn` and `dangerouslyDisableSandbox: true`, because the sandbox hides other processes. A session belongs to this repository when its folder is the main checkout of step 8 or lies under it. Ask each such session at `uds:/tmp/cc-socks/<pid>.sock` which issue or stage step it works on and which comes next. Drop those issues and stage steps. Without `/tmp/cc-socks`, run `ListAgents`. Ask only the other sessions that work on this repository.
 4. Send each question with `notify_when_idle: true`. The wait for a session ends at its answer or at its idle or expiry notice. A session without an answer is named to the owner.

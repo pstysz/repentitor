@@ -9,7 +9,7 @@ import { claim, formatStatus, listSlots, markReady, parseConfig, release, SLOT_C
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
-const { stateDir } = parseConfig(readFileSync(new URL('../flow.config.json', import.meta.url), 'utf8'));
+const { stateDir } = parseConfig(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8'));
 const issues = Array.from({ length: SLOT_CAP }, (_, index) => index + 1);
 const extra = SLOT_CAP + 1;
 
@@ -299,7 +299,7 @@ describe('lock', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '.lock'), JSON.stringify({ pid: process.ppid, at: '2026-11-27T10:00:00.000Z' }));
     expect(() => claim(dir, 12, 'chore/12-x', () => false)).toThrow(
-      `flow lock held by pid ${process.ppid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node tools/flow.mjs unlock`,
+      `flow lock held by pid ${process.ppid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node tools/flow/flow.mjs unlock`,
     );
     expect(listSlots(dir)).toEqual([]);
   });

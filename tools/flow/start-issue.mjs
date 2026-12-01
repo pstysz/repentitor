@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
-import { isMainModule } from './main-module.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
 
@@ -238,7 +237,7 @@ function claimSlot(io, dryRun, dir, issue, branch, url) {
 export function start(argv, io) {
   const dryRun = argv.includes('--dry-run');
   const branch = argv.find((arg) => arg !== '--dry-run');
-  if (!branch) throw new Error('usage: node tools/start-issue.mjs <type>/<issue>-<slug> [--dry-run]');
+  if (!branch) throw new Error('usage: node tools/flow/start-issue.mjs <type>/<issue>-<slug> [--dry-run]');
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const { repo, state } = readIssue(io, issue);
@@ -270,7 +269,7 @@ export function start(argv, io) {
   return path;
 }
 
-if (isMainModule(import.meta.url)) {
+if (import.meta.main) {
   try {
     console.log(start(process.argv.slice(2), { read, write: run, exists: existsSync }));
   } catch (error) {

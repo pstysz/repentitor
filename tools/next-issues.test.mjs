@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { claim } from './flow.mjs';
+import { claim } from './flow/flow.mjs';
 import { byPlan, formatIssue, freeSlotsLine, heldSlots, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
 
 /**
