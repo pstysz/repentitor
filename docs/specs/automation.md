@@ -91,7 +91,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 5. It reads the Doc, per [Doc read](#doc-read).
 6. It calls `runPath` of `packages/pipeline` with the trigger, the stored section states and batch, the learner profile, the date in the account timezone and the Firestore cost guard of the [Claude integration stage spec](claude-integration.md#cost-guard).
 7. One transaction writes the lessons, the section states, the batch record and the sync status, and removes the lease.
-8. It writes or removes the admin mirror, per [Run failures](#run-failures), and one `syncRun` log line.
+8. It writes or removes the admin mirror, except after a returned error, per [Run failures](#run-failures), and one `syncRun` log line.
 
 - A thrown error stops the run. The run catches it, records `failed` with the cause `error` and removes the lease in one transaction. It writes one `syncError` line and ends the task. It never rethrows, so the runtime logs no raw error message.
 - The run sets a deadline 60 s before its timeout. No single call starts when less than the model call timeout is left before the deadline. Batch polling stops at the deadline. The unsent sections stay changed for the next run.
@@ -150,10 +150,10 @@ A failed run counts toward the [sync failure limit](../parameters.md#project-lim
 
 - A skipped run of [Sync run](#sync-run) steps 1 to 4 writes no result and counts nothing.
 - Step 7 writes the lessons and the section states of every result the pipeline returns, so the lessons of finished calls stay.
-- A returned error writes one `syncError` line, so the Function errors alert sends an email. It leaves `sync.failedRuns`, `sync.paused` and the mirror as they are. The owner chose this on 2026-12-01, because platform faults are not source faults. [Run steps](lesson-pipeline.md#run-steps) keeps API failures out of the section hold count for the same reason.
+- A returned error writes one `syncError` line, so the Function errors alert sends an email. It leaves `sync.failedRuns`, `sync.paused` and the mirror as they are. This follows the owner's decision on [#438](https://github.com/pstysz/repentitor/issues/438).
 - A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and writes one `syncPaused` log line.
 - Any other run that does not count sets `sync.failedRuns` to 0 and removes `sync.paused`.
-- Every run that is not skipped writes or removes `platform/admin/syncFailures/{uid}`.
+- Every run that is not skipped writes or removes `platform/admin/syncFailures/{uid}`, except after a returned error.
 - It writes the mirror after a failed run or while a section is held, because a held section never gets its lesson. It removes the mirror otherwise.
 - The mirror holds `sourceId`, the cause of the last failed run, `failedRuns`, `paused`, the time and the held sections with their failure class.
 - The failure classes are those of the [Pipeline spike](pipeline-spike.md#failure-classes). The section state keeps the class of its last failure.
