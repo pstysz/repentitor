@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { changeSlot, clearStop, listSlots, readSessions, stateOf } from './flow.mjs';
+import { changeSlot, clearStop, isRunning, listSlots, readSessions, stateOf } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
@@ -22,14 +22,28 @@ export function sessionsKnown(list, ownId) {
 }
 
 /**
+ * @param {string} branch
+ * @returns {string}
+ */
+function tabName(branch) {
+  return branch.slice(branch.indexOf('/') + 1);
+}
+
+/**
  * @param {string | undefined} sessionId
+ * @param {string} branch
  * @param {string} worktree
  * @param {Session[]} list
  * @returns {Session | undefined}
  */
-export function liveSession(sessionId, worktree, list) {
+export function liveSession(sessionId, branch, worktree, list) {
+  const name = tabName(branch);
   return list.find(
-    (session) => (sessionId !== undefined && session.sessionId === sessionId) || session.cwd === worktree || session.cwd.startsWith(`${worktree}/`),
+    (session) =>
+      (sessionId !== undefined && session.sessionId === sessionId) ||
+      session.name === name ||
+      session.cwd === worktree ||
+      session.cwd.startsWith(`${worktree}/`),
   );
 }
 
@@ -43,7 +57,7 @@ export function liveSession(sessionId, worktree, list) {
  */
 export function slotState(slot, worktree, list, now, startRunning) {
   if (list === undefined) return '?';
-  const live = liveSession(slot.sessionId, worktree, list);
+  const live = liveSession(slot.sessionId, slot.branch, worktree, list);
   if (live) return live.status;
   if (startRunning) return 'starting';
   if (slot.resumedAt !== undefined && now - Date.parse(slot.resumedAt) < RESUME_GRACE_MS) return 'resuming';
@@ -59,7 +73,8 @@ export function nextStep(slot, facts) {
   if (facts.pr === 'MERGED') return 'cleanup';
   if (facts.pr === 'CLOSED') return 'owner';
   if (facts.pr === 'OPEN') return 'report';
-  if (!slot.ready || slot.reserved) return 'start';
+  const cutOff = !slot.ready && slot.phase !== undefined && facts.worktree && !isRunning(slot.pid);
+  if (slot.reserved || (!slot.ready && !cutOff)) return 'start';
   if (!facts.worktree) return 'owner';
   return PHASE_STEPS[slot.phase ?? ''] ?? 'plan';
 }
@@ -146,7 +161,7 @@ function releaseResume(dir, issue, now) {
  */
 function openTab({ dir, mainRoot, runner, now }, slot) {
   if (!claimResume(dir, slot.issue, now)) return false;
-  const name = slot.branch.slice(slot.branch.indexOf('/') + 1);
+  const name = tabName(slot.branch);
   try {
     runner.start({ name, folder: mainRoot, prompt: `/flow:flow-resume ${slot.issue}`, ...(slot.sessionId && { resume: slot.sessionId }) });
     return true;

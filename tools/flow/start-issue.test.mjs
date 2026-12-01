@@ -656,6 +656,16 @@ describe('start', () => {
       expect(listSlots(found.dir)).toEqual(before);
     });
 
+    it('refuses when a session with the tab name of the branch is live elsewhere', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, 'old');
+      const before = listSlots(found.dir);
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: '/elsewhere', sessionId: 'new', name: '12-x', status: 'busy' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(`a live session works in ${found.path}`);
+      expect(listSlots(found.dir)).toEqual(before);
+    });
+
     it('refuses a worktree of another branch of the issue', () => {
       const found = fake();
       withWorktree(found, 'chore/12-other');
@@ -663,13 +673,36 @@ describe('start', () => {
       expect(listSlots(found.dir)).toEqual([]);
     });
 
-    it('keeps a continued slot refused by a branch check', () => {
+    it.each(['a reserved slot', 'a ready slot'])('writes back %s byte-equal when a branch check refuses the continue', (setup) => {
       const found = fake();
       withWorktree(found);
-      ready(found, undefined);
+      setups[setup]?.(found, 'old');
+      const slotFile = join(found.dir, '12.json');
+      const before = readFileSync(slotFile, 'utf8');
       found.env.local = 'main\nchore/12-x\nchore/12-other';
-      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(/already carried by local branch chore\/12-other/);
-      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, phase: 'implemented', head: 'abc123' }]);
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: '/elsewhere', sessionId: 's1', status: 'busy' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, { CLAUDE_CODE_SESSION_ID: 's1' })).toThrow(
+        /already carried by local branch chore\/12-other/,
+      );
+      expect(readFileSync(slotFile, 'utf8')).toBe(before);
+    });
+
+    it('continues a continued start cut off before markReady and checks the live sessions again', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, 'old');
+      found.env.failSetup = true;
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow('pnpm install failed');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: false, phase: 'implemented' }]);
+      endStart(found.dir, 12);
+      found.env.failSetup = false;
+      found.env.sessions = undefined;
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow('session state unknown: run outside the sandbox');
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: found.path, sessionId: 'x', status: 'idle' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(`a live session works in ${found.path}`);
+      found.env.sessions = '[]';
+      expect(run(found, {}).stderr.split('\n')).toContain('continued');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid, phase: 'implemented', head: 'abc123' }]);
     });
 
     it('releases a continue without a slot refused by a branch check', () => {

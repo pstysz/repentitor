@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { createHerdrRunner } from './adapters/herdr.mjs';
 import { cli, listSlots, PHASES, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
 import { claimResume, collectFacts, formatRow, nextStep, RESUME_GRACE_MS, resume, resumePlan, sessionsKnown, slotState } from './resume.mjs';
 
@@ -36,6 +37,15 @@ describe('nextStep', () => {
       expect(nextStep({ ...ready, ready: false }, { worktree, pr: 'none' })).toBe('start');
       expect(nextStep({ ...ready, reserved: true }, { worktree, pr: 'none' })).toBe('start');
     }
+  });
+
+  it('gives the phase step for a slot cut off before ready whose start ended, with a worktree', () => {
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    const cut = { ...ready, ready: false, pid };
+    expect(nextStep(cut, facts)).toBe('review');
+    expect(nextStep(cut, { worktree: false, pr: 'none' })).toBe('start');
+    const { phase: _phase, ...withoutPhase } = cut;
+    expect(nextStep(withoutPhase, facts)).toBe('start');
   });
 
   it('asks the owner when a ready slot has no worktree', () => {
@@ -85,6 +95,13 @@ describe('slotState', () => {
   it('gives resuming inside the grace time and orphan after it', () => {
     expect(slotState({ ...slot, resumedAt: iso(now - minutes(4)) }, worktree, [], now, false)).toBe('resuming');
     expect(slotState({ ...slot, resumedAt: iso(now - minutes(6)) }, worktree, [], now, false)).toBe('orphan');
+  });
+
+  it('gives the status of a new session with the tab name of a slot resumed past the grace time', () => {
+    const resumed = { ...slot, sessionId: 's1', resumedAt: iso(now - minutes(6)) };
+    const fallback = { pid: 12, cwd: '/repo', sessionId: 'new', name: '7-x', status: 'idle' };
+    expect(slotState(resumed, worktree, [fallback], now, false)).toBe('idle');
+    expect(slotState(resumed, worktree, [{ ...fallback, name: '8-x' }], now, false)).toBe('orphan');
   });
 
   it('gives ? when the session list is unknown', () => {
@@ -235,6 +252,19 @@ describe('resume failures and races', () => {
     expect(starts.map((start) => start.name)).toEqual(['8-x']);
   });
 
+  it('counts a herdr tab.new error as a failed tab and clears its resumedAt', () => {
+    const { dir, stopFile, mainRoot, own, printed } = resumeRepo([{ issue: 7 }]);
+    const exec = {
+      read: () => JSON.stringify({ labels: { space: 's' } }),
+      write: () => JSON.stringify({ error: 'space s is gone' }),
+    };
+    const runner = createHerdrRunner(exec, 'space', 't-1');
+    const options = { dir, stopFile, mainRoot, runner, sessions: { list: () => own }, ownId: 'own', now, dryRun: false };
+    expect(() => resume({ ...options, print: (line) => printed.push(line) })).toThrow('tabs failed: 1, tabs opened: 0');
+    expect(printed).toEqual(['failed #7: herdr runner: tab.new failed: "space s is gone"']);
+    expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
+  });
+
   it('opens one tab per slot when a second run starts while the first runs', () => {
     const { starts, printed, beforeStart, run } = resumeRepo([{ issue: 7 }, { issue: 8 }]);
     /** @type {number[]} */
@@ -315,6 +345,15 @@ describe('resume', () => {
     expect(run()).toBe(1);
     const back = { pid: 2, cwd: worktreePath(mainRoot, 'chore/7-x'), status: 'idle' };
     expect(run({ at: now + minutes(6), list: [...own, back] })).toBe(0);
+  });
+
+  it('opens no tab while the fallback session of a resumed slot has not recorded itself', () => {
+    const { mainRoot, starts, own, printed, run } = resumeRepo([{ issue: 7, sessionId: 's7' }]);
+    expect(run()).toBe(1);
+    const fallback = { pid: 2, cwd: mainRoot, sessionId: 'new', name: '7-x', status: 'busy' };
+    expect(run({ at: now + minutes(6), list: [...own, fallback] })).toBe(0);
+    expect(printed).toEqual(['skip #7 busy']);
+    expect(starts.map((start) => start.name)).toEqual(['7-x']);
   });
 
   it('skips live, starting and resuming slots and prints them', () => {

@@ -323,7 +323,7 @@ export function isRunning(pid) {
  */
 function heldDecision(held, branch, reserved, worktree) {
   if (held.branch !== branch || isRunning(held.pid)) return undefined;
-  if (!held.ready && !(held.reserved && !reserved)) return { status: 'rerun' };
+  if (!held.ready && !(held.reserved && !reserved)) return { status: worktree && held.phase !== undefined ? 'continued' : 'rerun' };
   if (!held.ready) return { status: worktree ? 'continued' : 'claimed' };
   return worktree ? { status: 'continued' } : undefined;
 }
@@ -603,6 +603,8 @@ function next({ commonDir, dir, read, adapters }, issue) {
   return [
     `step ${nextStep(slot, facts)}`,
     `worktree ${facts.worktree ? worktree : '-'}`,
+    `branch ${slot.branch}`,
+    `pr ${facts.pr}`,
     ...(slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
 }

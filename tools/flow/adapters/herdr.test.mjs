@@ -74,6 +74,32 @@ describe('createHerdrRunner', () => {
     expect(error).toHaveBeenCalledWith('warning: revive.auto not set, tab.new printed no terminal');
   });
 
+  it('throws the error that tab.new replies and labels nothing', () => {
+    /** @type {string[][]} */
+    const writes = [];
+    const exec = {
+      read: () => JSON.stringify({ labels: { 'room.label': 's' } }),
+      write: (/** @type {string[]} */ command) => {
+        writes.push(command);
+        return JSON.stringify({ error: { code: 'space_not_found', message: 'no space s' } });
+      },
+    };
+    const runner = createHerdrRunner(exec, 'room.label', 't-1');
+    expect(() => runner.start(worker)).toThrow('herdr runner: tab.new failed: {"code":"space_not_found","message":"no space s"}');
+    expect(writes.map((command) => command[0])).toEqual(['herdr-app']);
+  });
+
+  it('warns and does not throw when tab.new replies an object without error and terminal', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const runner = createHerdrRunner(
+      { read: () => JSON.stringify({ labels: { 'room.label': 's' } }), write: () => '{"tab":"tab-1"}' },
+      'room.label',
+      't-1',
+    );
+    expect(() => runner.start(worker)).not.toThrow();
+    expect(error).toHaveBeenCalledWith('warning: revive.auto not set, tab.new printed no terminal');
+  });
+
   it('turns Revive off for a terminal on demand', () => {
     const { runner, writes } = fake('t-1');
     runner.disableRevive('t1');

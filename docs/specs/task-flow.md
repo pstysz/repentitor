@@ -138,7 +138,7 @@ The stuck rule: a worker stops and asks when a check cannot pass without weakeni
 
 ## Watch
 
-Each wake matches the sessions of `claude agents --json` to slots by `sessionId`, then by `cwd` against the worktree.
+Each wake matches the sessions of `claude agents --json` to slots by `sessionId`, then by `cwd` against the worktree, then by the tab name of a resumed session.
 
 | Session | Action |
 |---|---|
@@ -160,7 +160,7 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 - A worker in the middle of implementation is not interrupted.
 - `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age.
 - The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
-- An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's or its `cwd` lies in the worktree. A slot resumed less than 5 minutes ago is `resuming`, not an orphan.
+- An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot resumed less than 5 minutes ago is `resuming`, not an orphan.
 - The session state is unknown when the list lacks the caller's own session, as inside the sandbox. `status` then prints `?` and `resume` refuses before it touches `STOP`.
 - `flow resume` removes `STOP`. For each orphan it opens a tab in the main checkout with `claude --resume <sessionId>`. When that exits 1, as it does for an unknown session, the tab starts a new session with `/flow:flow-resume <N>`. A quit or a signal starts nothing.
 - A full-cap refusal lists each orphan slot with its release command.

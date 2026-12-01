@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import {
+  changeSlot,
   claim,
   decide,
   gitCommonDir,
@@ -157,15 +158,16 @@ function readIssue(tracker, issue, waitingLabel) {
 /**
  * @param {import('./adapters/index.mjs').Sessions} sessions
  * @param {string | undefined} sessionId
+ * @param {string} branch
  * @param {string} path
  * @param {string | undefined} ownId
  * @returns {string | null}
  */
-function sessionProblem(sessions, sessionId, path, ownId) {
+function sessionProblem(sessions, sessionId, branch, path, ownId) {
   const list = readSessions(sessions);
   if (list === undefined || !sessionsKnown(list, ownId)) return 'session state unknown: run outside the sandbox';
   const others = list.filter((session) => ownId === undefined || session.sessionId !== ownId);
-  return liveSession(sessionId, path, others) ? `a live session works in ${path}` : null;
+  return liveSession(sessionId, branch, path, others) ? `a live session works in ${path}` : null;
 }
 
 /**
@@ -187,7 +189,7 @@ function sessionProblem(sessions, sessionId, path, ownId) {
 
 /**
  * @param {ClaimOptions} options
- * @returns {{ status: 'claimed' | 'rerun' | 'continued', keep: boolean }}
+ * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined }}
  */
 function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId }) {
   const isStale = staleLookup(io.read, tracker.issueState);
@@ -196,7 +198,7 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
   const slots = worktree ? live() : [];
   const held = slots.find((slot) => slot.issue === issue);
   if (worktree && decide(slots, issue, branch, slotCap, false, true).status === 'continued') {
-    const problem = sessionProblem(sessions, held?.sessionId, path, ownId);
+    const problem = sessionProblem(sessions, held?.sessionId, branch, path, ownId);
     if (problem) throw new Error(`${url}: ${problem}`);
   }
   const result = dryRun
@@ -206,7 +208,19 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
   }
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
-  return { status: result.status, keep: result.status === 'rerun' || (result.status === 'continued' && held !== undefined) };
+  return { status: result.status, held };
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {'claimed' | 'rerun' | 'continued'} status
+ * @param {import('./flow.mjs').Slot | undefined} held
+ */
+function undoClaim(dir, issue, status, held) {
+  if (status === 'rerun') return;
+  if (status === 'continued' && held) changeSlot(dir, issue, (slot) => (slot.pid === process.pid ? held : undefined));
+  else release(dir, issue);
 }
 
 /**
@@ -258,13 +272,13 @@ export function start(argv, io, env = process.env) {
   const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
-  const { status, keep } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
+  const { status, held } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
   if (env.HC_TERMINAL_ID && !dryRun) runner.disableRevive(env.HC_TERMINAL_ID);
   const own = status !== 'claimed';
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = takenProblems(io, issue, own ? branch : undefined, own ? [] : state.projectItems, config.board.inProgress);
   if (taken.length > 0) {
-    if (!dryRun && !keep) release(dir, issue);
+    if (!dryRun) undoClaim(dir, issue, status, held);
     throw new Error(`${state.url}: ${taken.join('; ')}`);
   }
   if (!(own && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);

@@ -677,19 +677,19 @@ describe('cli', () => {
       });
     });
 
-    it('prints the next step, the worktree and the question', () => {
+    it('prints the next step, the worktree, the branch, the pull request and the question', () => {
       const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
-      expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'question Which name?']);
+      expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'branch chore/7-x', 'pr none', 'question Which name?']);
     });
 
     it('prints owner and no worktree for a ready slot without one', () => {
       const { flow } = statusRepo({ 'gh pr list --head chore/8-x --state all --json state --limit 1': '[]' });
-      expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -']);
+      expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -', 'branch chore/8-x', 'pr none']);
     });
 
     it('follows a merged pull request', () => {
       const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[{"state":"MERGED"}]' });
-      expect(flow(['next', '7']).split('\n').slice(0, 2)).toEqual(['step cleanup', `worktree ${worktree}`]);
+      expect(flow(['next', '7']).split('\n').slice(0, 4)).toEqual(['step cleanup', `worktree ${worktree}`, 'branch chore/7-x', 'pr MERGED']);
     });
 
     it('fails for an issue without a slot', () => {

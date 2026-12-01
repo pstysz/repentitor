@@ -36,12 +36,15 @@ export function createHerdrRunner(exec, spaceLabel, terminalId) {
         '--argv',
         JSON.stringify(workerArgv(name, prompt, resume)),
       ]);
-      let terminal;
+      let reply;
       try {
-        terminal = JSON.parse(output).terminal;
+        reply = JSON.parse(output);
       } catch {
-        terminal = undefined;
+        reply = undefined;
       }
+      if (reply !== null && typeof reply === 'object' && 'error' in reply)
+        throw new Error(`herdr runner: tab.new failed: ${JSON.stringify(reply.error)}`);
+      const terminal = reply?.terminal;
       if (typeof terminal === 'string' && terminal !== '') disableRevive(terminal);
       else console.error('warning: revive.auto not set, tab.new printed no terminal');
     },
