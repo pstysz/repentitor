@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { claim, listSlots, SLOT_CAP, slotsDir } from './flow.mjs';
+import { loadConfig } from './config.mjs';
+import { claim, listSlots, slotsDir } from './flow.mjs';
 import {
   blockerProblem,
   boardProblem,
@@ -16,6 +17,22 @@ import {
   start,
   waitingProblem,
 } from './start-issue.mjs';
+
+const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
+writeFileSync(
+  configPath,
+  JSON.stringify({
+    slotCap: 5,
+    stateDir: 'state',
+    labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+    board: { statusField: 'Phase', inProgress: 'Doing' },
+    baseRef: 'trunk',
+    worktreeSetup: 'make setup',
+    orderCommand: 'make order',
+    milestoneCommand: 'make milestone',
+  }),
+);
+const { slotCap, stateDir } = loadConfig(configPath);
 
 /**
  * @param {string} dir
@@ -196,7 +213,7 @@ describe('start', () => {
   function fake() {
     const gitDir = mkdtempSync(join(tmpdir(), 'start-issue-'));
     const path = join(gitDir, '..', '.claude/worktrees/chore+12-x');
-    const dir = slotsDir(gitDir);
+    const dir = slotsDir(gitDir, stateDir);
     const env = {
       worktrees: '',
       local: '',
@@ -258,7 +275,7 @@ describe('start', () => {
   it('continues after a failed npm ci', () => {
     const { io, env, writes, path, dir } = fake();
     env.failNpm = true;
-    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
     expect(listSlots(dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: false }]);
     endStart(dir, 12);
     env.failNpm = false;
@@ -266,21 +283,21 @@ describe('start', () => {
     env.local = 'main\nchore/12-x';
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     writes.length = 0;
-    expect(start(['chore/12-x'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
     expect(writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
 
   it('refuses a second start', () => {
     const { io } = fake();
-    start(['chore/12-x'], io);
-    expect(() => start(['chore/12-x'], io)).toThrow(/ready/);
+    start(['--config', configPath, 'chore/12-x'], io);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/ready/);
   });
 
   it('releases a fresh claim refused by a branch check', () => {
     const { io, env, dir } = fake();
     env.local = 'chore/12-other';
-    expect(() => start(['chore/12-x'], io)).toThrow(/already carried/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already carried/);
     expect(env.heldAtCheck).toEqual([12]);
     expect(listSlots(dir)).toEqual([]);
   });
@@ -288,20 +305,20 @@ describe('start', () => {
   it('releases a fresh claim refused by the board check', () => {
     const { io, env, dir } = fake();
     env.board = 'In Progress';
-    expect(() => start(['chore/12-x'], io)).toThrow(/already In Progress/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already In Progress/);
     expect(listSlots(dir)).toEqual([]);
   });
 
   it('skips the board check on a rerun', () => {
     const { io, env, path, dir } = fake();
     env.failNpm = true;
-    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
     endStart(dir, 12);
     env.failNpm = false;
     env.exists = true;
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     env.board = 'In Progress';
-    expect(start(['chore/12-x'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
 
@@ -314,13 +331,13 @@ describe('start', () => {
       JSON.stringify({ issue: 12, branch: 'chore/12-x', claimedAt: new Date().toISOString(), ready: false, pid, reserved: true }),
     );
     env.board = 'In Progress';
-    expect(() => start(['chore/12-x'], io)).toThrow(/already In Progress/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already In Progress/);
     expect(listSlots(dir)).toEqual([]);
   });
 
   it('writes no slot on dry run', () => {
     const { io, writes, path, dir } = fake();
-    expect(start(['chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toBe(path);
     expect(listSlots(dir)).toEqual([]);
     expect(writes).toEqual([]);
   });
@@ -328,23 +345,23 @@ describe('start', () => {
   it('plans a rerun on dry run without writing', () => {
     const { io, env, writes, path, dir } = fake();
     env.failNpm = true;
-    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
     endStart(dir, 12);
     env.failNpm = false;
     env.exists = true;
     env.local = 'main\nchore/12-x';
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     writes.length = 0;
-    expect(start(['chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toBe(path);
     expect(writes).toEqual([]);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
 
   it('refuses a dry run over the cap without writing', () => {
     const { io, writes, dir } = fake();
-    for (let issue = 100; issue < 100 + SLOT_CAP; issue++) claim(dir, issue, `chore/${issue}-x`, () => false);
+    for (let issue = 100; issue < 100 + slotCap; issue++) claim(dir, issue, `chore/${issue}-x`, () => false, slotCap);
     const before = listSlots(dir);
-    expect(() => start(['chore/12-x', '--dry-run'], io)).toThrow('slots are held');
+    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toThrow('slots are held');
     expect(writes).toEqual([]);
     expect(listSlots(dir)).toEqual(before);
   });
@@ -352,18 +369,18 @@ describe('start', () => {
   it('refuses a dry run on an abandoned own slot In Progress', () => {
     const { io, env, dir } = fake();
     env.failNpm = true;
-    expect(() => start(['chore/12-x'], io)).toThrow('npm ci failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
     endStart(dir, 12);
     env.failNpm = false;
     env.board = 'In Progress';
-    expect(() => start(['chore/12-x', '--dry-run'], io)).toThrow(/already In Progress/);
+    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toThrow(/already In Progress/);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
 
   it('writes no slot when the issue waits', () => {
     const { io, env, dir } = fake();
     env.labels = [{ name: 'waiting' }];
-    expect(() => start(['chore/12-x'], io)).toThrow(/waiting/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/waiting/);
     expect(listSlots(dir)).toEqual([]);
   });
 });

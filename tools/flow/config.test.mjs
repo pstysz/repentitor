@@ -1,0 +1,123 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { cliOptions, DEFAULTS, loadConfig, parseConfig, projectStrings } from './config.mjs';
+
+const project = {
+  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  board: { statusField: 'Phase', inProgress: 'Doing' },
+  baseRef: 'trunk',
+  worktreeSetup: 'make setup',
+  orderCommand: 'make order',
+  milestoneCommand: 'make milestone',
+};
+
+const projectValues = ['paused', 'asks', 'urgent', 'Phase', 'Doing', 'trunk', 'make setup', 'make order', 'make milestone'];
+
+/**
+ * @param {unknown} value
+ * @param {string} [prefix]
+ * @returns {string[]}
+ */
+function leafPaths(value, prefix = '') {
+  if (typeof value !== 'object' || value === null) return [prefix];
+  return Object.entries(value).flatMap(([key, child]) => leafPaths(child, prefix === '' ? key : `${prefix}.${key}`));
+}
+
+/**
+ * @param {Record<string, any>} source
+ * @param {string} path
+ * @returns {Record<string, any>}
+ */
+function without(source, path) {
+  const copy = structuredClone(source);
+  const keys = path.split('.');
+  const last = /** @type {string} */ (keys.pop());
+  const holder = keys.reduce((node, key) => node[key], copy);
+  delete holder[last];
+  return copy;
+}
+
+describe('parseConfig', () => {
+  it('fills the defaults around a valid file', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, ...project });
+  });
+
+  it('merges a partial default group one level deep', () => {
+    const text = JSON.stringify({ ...project, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space-fixture' }, maxTurns: 7 });
+    const config = parseConfig(text, 'c.json');
+    expect(config.adapters).toEqual({ ...DEFAULTS.adapters, runner: 'herdr' });
+    expect(config.maxTurns).toBe(7);
+    expect(config.slotCap).toBe(DEFAULTS.slotCap);
+  });
+
+  it.each(leafPaths(project))('rejects a missing %s and names it', (path) => {
+    expect(() => parseConfig(JSON.stringify(without(project, path)), 'c.json')).toThrow(`c.json: ${path} must be`);
+  });
+
+  it('rejects an empty project value', () => {
+    expect(() => parseConfig(JSON.stringify({ ...project, baseRef: '' }), 'c.json')).toThrow('c.json: baseRef must be');
+  });
+
+  it.each([
+    ['slotCap', 0],
+    ['slotCap', 2.5],
+    ['stallMinutes', -1],
+    ['idleWakeMinutes', 0],
+    ['maxTurns', 1.5],
+  ])('rejects %s of %s', (key, value) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, [key]: value }), 'c.json')).toThrow(`c.json: ${key} must be`);
+  });
+
+  it('rejects an absolute stateDir', () => {
+    expect(() => parseConfig(JSON.stringify({ ...project, stateDir: '/abs' }), 'c.json')).toThrow('c.json: stateDir must be');
+  });
+
+  it('rejects the herdr runner without a space label', () => {
+    const text = JSON.stringify({ ...project, adapters: { runner: 'herdr' } });
+    expect(() => parseConfig(text, 'c.json')).toThrow('spaceLabel must be');
+  });
+
+  it('rejects text that is not JSON', () => {
+    expect(() => parseConfig('{', 'c.json')).toThrow('c.json: ');
+  });
+});
+
+describe('loadConfig', () => {
+  it('names the path of a missing file', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'flow-config-')), 'absent.json');
+    expect(() => loadConfig(path)).toThrow(`${path}: not found`);
+  });
+});
+
+describe('projectStrings', () => {
+  it('returns the project values and no default', () => {
+    const config = parseConfig(JSON.stringify({ ...project, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space-fixture' } }), 'c.json');
+    expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
+  });
+});
+
+describe('cliOptions', () => {
+  it('defaults the root to the cwd and the config to its file', () => {
+    expect(cliOptions(['status'])).toEqual({
+      root: process.cwd(),
+      configPath: join(process.cwd(), 'flow.config.json'),
+      dryRun: false,
+      positionals: ['status'],
+    });
+  });
+
+  it('keeps the given root and config', () => {
+    expect(cliOptions(['--root', '/r', '--config', '/c.json', 'status'])).toEqual({
+      root: '/r',
+      configPath: '/c.json',
+      dryRun: false,
+      positionals: ['status'],
+    });
+  });
+
+  it('reads the dry run flag', () => {
+    expect(cliOptions(['chore/1-x', '--dry-run'])).toMatchObject({ dryRun: true, positionals: ['chore/1-x'] });
+  });
+});

@@ -1,33 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cliOptions, loadConfig } from './config.mjs';
 
-/**
- * @param {string} text
- * @returns {{ slotCap: number, stateDir: string }}
- */
-export function parseConfig(text) {
-  const { slotCap, stateDir } = JSON.parse(text);
-  if (!Number.isInteger(slotCap) || slotCap <= 0) throw new Error('flow.config.json: slotCap must be a positive integer');
-  if (typeof stateDir !== 'string' || stateDir === '' || isAbsolute(stateDir)) {
-    throw new Error('flow.config.json: stateDir must be a non-empty relative path');
-  }
-  return { slotCap, stateDir };
-}
-
-const config = parseConfig(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8'));
-
-export const SLOT_CAP = config.slotCap;
+const flowPath = fileURLToPath(import.meta.url);
 
 /** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean, pid: number, reserved?: boolean }} Slot */
 
 /**
  * @param {string} gitCommonDir
+ * @param {string} stateDir
  * @returns {string}
  */
-export function slotsDir(gitCommonDir) {
-  return join(gitCommonDir, config.stateDir, 'slots');
+export function slotsDir(gitCommonDir, stateDir) {
+  return join(gitCommonDir, stateDir, 'slots');
 }
 
 /**
@@ -150,7 +138,7 @@ function acquire(dir) {
   while (!tryLock(dir)) {
     const holder = Date.now() >= deadline ? lockHolder(dir) : undefined;
     if (holder) {
-      throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node tools/flow/flow.mjs unlock`);
+      throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node ${flowPath} unlock`);
     }
     Atomics.wait(pause, 0, 0, 20);
   }
@@ -268,13 +256,14 @@ function reap(dir, stale) {
  * @param {Slot[]} slots
  * @param {number} issue
  * @param {string} branch
+ * @param {number} slotCap
  * @param {boolean} [reserved]
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
-export function decide(slots, issue, branch, reserved = false) {
+export function decide(slots, issue, branch, slotCap, reserved = false) {
   const held = slots.find((slot) => slot.issue === issue);
   if (held) return isRerun(held, branch) ? { status: held.reserved && !reserved ? 'claimed' : 'rerun' } : refusal(issue, held);
-  if (slots.length >= SLOT_CAP) return { status: 'refused', reason: `${slots.length} of ${SLOT_CAP} slots are held` };
+  if (slots.length >= slotCap) return { status: 'refused', reason: `${slots.length} of ${slotCap} slots are held` };
   return { status: 'claimed' };
 }
 
@@ -283,15 +272,16 @@ export function decide(slots, issue, branch, reserved = false) {
  * @param {number} issue
  * @param {string} branch
  * @param {(slot: Slot) => boolean} isStale
+ * @param {number} slotCap
  * @param {boolean} [reserved]
  * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
  */
-export function claim(dir, issue, branch, isStale, reserved = false) {
+export function claim(dir, issue, branch, isStale, slotCap, reserved = false) {
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);
     const slots = listSlots(dir);
-    const result = decide(slots, issue, branch, reserved);
+    const result = decide(slots, issue, branch, slotCap, reserved);
     if (result.status === 'rerun') {
       const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
       writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }) });
@@ -304,11 +294,12 @@ export function claim(dir, issue, branch, isStale, reserved = false) {
 
 /**
  * @param {Slot[]} slots
+ * @param {number} slotCap
  * @returns {string}
  */
-export function formatStatus(slots) {
+export function formatStatus(slots, slotCap) {
   return [
-    `${slots.length} of ${SLOT_CAP} slots`,
+    `${slots.length} of ${slotCap} slots`,
     ...slots.map(
       (slot) => `#${slot.issue} ${slot.branch} claimed ${slot.claimedAt} ${slot.ready ? 'ready' : slot.reserved ? 'reserved' : 'starting'}`,
     ),
@@ -325,11 +316,12 @@ export function worktreeFolder(branch) {
 
 /**
  * @param {string[]} command
+ * @param {string} [cwd]
  * @returns {string}
  */
-export function readCommand(command) {
+export function readCommand(command, cwd) {
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return execFileSync(file, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
 
 /**
@@ -342,9 +334,10 @@ export function gitCommonDir(read) {
 
 /**
  * @param {(command: string[]) => string} read
+ * @param {(issue: number) => string} issueState
  * @returns {(slot: Slot) => boolean}
  */
-export function staleLookup(read) {
+export function staleLookup(read, issueState) {
   /** @type {string[] | undefined} */
   let worktrees;
   return (slot) => {
@@ -355,7 +348,7 @@ export function staleLookup(read) {
       const listed = worktrees.some((line) => line === branchLine || (line.startsWith('worktree ') && line.endsWith(folder)));
       if (!listed) return true;
     }
-    return read(['gh', 'issue', 'view', String(slot.issue), '--json', 'state', '--jq', '.state']) !== 'OPEN';
+    return issueState(slot.issue) !== 'OPEN';
   };
 }
 
@@ -363,11 +356,15 @@ export function staleLookup(read) {
  * @param {string[]} argv
  */
 function main(argv) {
-  const [command, issueArg, branch] = argv;
-  const usage = 'usage: node tools/flow/flow.mjs claim <issue> <branch> | release <issue> | status | unlock';
-  const dir = slotsDir(gitCommonDir(readCommand));
+  const { root, configPath, positionals } = cliOptions(argv);
+  const [command, issueArg, branch] = positionals;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | status | unlock [--root <dir>] [--config <file>]`;
+  const { slotCap, stateDir } = loadConfig(configPath);
+  /** @param {string[]} words */
+  const read = (words) => readCommand(words, root);
+  const dir = slotsDir(gitCommonDir(read), stateDir);
   if (command === 'status') {
-    console.log(formatStatus(listSlots(dir)));
+    console.log(formatStatus(listSlots(dir), slotCap));
     return;
   }
   if (command === 'unlock') {
@@ -377,7 +374,8 @@ function main(argv) {
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (command === 'claim' && branch) {
-    const result = claim(dir, issue, branch, staleLookup(readCommand), true);
+    const issueState = (/** @type {number} */ number) => read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']);
+    const result = claim(dir, issue, branch, staleLookup(read, issueState), slotCap, true);
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
   } else if (command === 'release') {

@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir, staleLookup } from './flow/flow.mjs';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from './flow/config.mjs';
+import { gitCommonDir, listSlots, readCommand, slotsDir, staleLookup } from './flow/flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
 
@@ -235,7 +237,9 @@ function read(command) {
 }
 
 function main() {
-  console.log(freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand)), staleLookup(readCommand)), SLOT_CAP));
+  const { slotCap, stateDir } = loadConfig(fileURLToPath(new URL('../flow.config.json', import.meta.url)));
+  const issueState = (/** @type {number} */ issue) => read(['gh', 'issue', 'view', String(issue), '--json', 'state', '--jq', '.state']);
+  console.log(freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), stateDir), staleLookup(readCommand, issueState)), slotCap));
   execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
   const issues = JSON.parse(
     read([

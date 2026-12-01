@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cliOptions, loadConfig } from './config.mjs';
 import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
@@ -213,17 +215,19 @@ function readIssue(io, issue) {
  * @param {number} issue
  * @param {string} branch
  * @param {string} url
+ * @param {number} slotCap
  * @returns {boolean}
  */
-function claimSlot(io, dryRun, dir, issue, branch, url) {
-  const isStale = staleLookup(io.read);
+function claimSlot(io, dryRun, dir, issue, branch, url, slotCap) {
+  const isStale = staleLookup(io.read, (number) => io.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']));
   const result = dryRun
     ? decide(
         listSlots(dir).filter((slot) => !isStale(slot)),
         issue,
         branch,
+        slotCap,
       )
-    : claim(dir, issue, branch, isStale);
+    : claim(dir, issue, branch, isStale, slotCap);
   if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
   return result.status === 'rerun';
@@ -235,14 +239,15 @@ function claimSlot(io, dryRun, dir, issue, branch, url) {
  * @returns {string}
  */
 export function start(argv, io) {
-  const dryRun = argv.includes('--dry-run');
-  const branch = argv.find((arg) => arg !== '--dry-run');
-  if (!branch) throw new Error('usage: node tools/flow/start-issue.mjs <type>/<issue>-<slug> [--dry-run]');
+  const { configPath, dryRun, positionals } = cliOptions(argv);
+  const [branch] = positionals;
+  if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
+  const { slotCap, stateDir } = loadConfig(configPath);
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const { repo, state } = readIssue(io, issue);
-  const dir = slotsDir(commonDir);
-  const rerun = claimSlot(io, dryRun, dir, issue, branch, state.url);
+  const dir = slotsDir(commonDir, stateDir);
+  const rerun = claimSlot(io, dryRun, dir, issue, branch, state.url, slotCap);
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = [
     branchProblem(

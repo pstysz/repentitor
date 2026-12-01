@@ -377,8 +377,8 @@ describe('freeSlotsLine', () => {
 
   it('leaves out a stale slot', () => {
     const dir = join(mkdtempSync(join(tmpdir(), 'next-issues-')), 'slots');
-    claim(dir, 1, 'chore/1-x', () => false);
-    claim(dir, 2, 'chore/2-x', () => false);
+    claim(dir, 1, 'chore/1-x', () => false, 5);
+    claim(dir, 2, 'chore/2-x', () => false, 5);
     expect(
       freeSlotsLine(
         heldSlots(dir, (slot) => slot.issue === 2),
