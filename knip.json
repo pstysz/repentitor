@@ -4,7 +4,8 @@
   "ignoreBinaries": ["gitleaks", "herdr-app"],
   "workspaces": {
     ".": {
-      "entry": [".claude/hooks/*.mjs"]
+      "entry": [".claude/hooks/*.mjs", "e2e/returning-load.ts"],
+      "ignoreDependencies": ["@lhci/cli"]
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
     "packages/pipeline": { "includeEntryExports": false, "project": ["src/**/*.ts!"] },

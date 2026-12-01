@@ -18,3 +18,5 @@ private/
 coverage/
 test-results/
 playwright-report/
+.lighthouseci/
+lighthouse-reports/

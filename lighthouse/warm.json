@@ -1,0 +1,13 @@
+{
+  "ci": {
+    "assert": {
+      "assertions": {
+        "user-timings:app-ready": ["error", { "maxNumericValue": 2000, "aggregationMethod": "median" }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "lighthouse-reports/warm"
+    }
+  }
+}

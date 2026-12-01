@@ -111,7 +111,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 
 `e2e/returning-load.ts` collects the warm runs.
 
-1. It launches Chromium through `chromium.launchPersistentContext` with a remote debugging port. It reads no `playwright.config.ts`, so it passes `channel: 'chromium'` and the `baseURL`, `locale` and `timezoneId` of that file itself. A persistent context is the browser's default context. A Lighthouse tab is expected to share its storage, per [Open checks](#open-checks).
+1. It launches Chromium through `chromium.launchPersistentContext` with a remote debugging port. It reads no `playwright.config.ts` as a runner. It imports `baseURL`, `locale` and `timezoneId` from that file and passes them with `channel: 'chromium'`. A persistent context is the browser's default context. A Lighthouse tab is expected to share its storage, per [Open checks](#open-checks).
 2. It signs a learner up with `newLearner` of `e2e/support.ts`, then runs [One-year learner](#one-year-learner) for that learner.
 3. It signs the learner out and in again through `openGooglePopup`. Sign-out clears the cache, so the next start makes a full read, as in [Legacy import](data.md#legacy-import). It waits for the `learner-fresh` mark of [App ready mark](#app-ready-mark), prints its counts and fails when one differs from the "One-year learner" row. The service worker then holds the app and the local cache holds the learner's data.
 4. It runs Lighthouse 5 times on `/` through that port with `disableStorageReset: true`.
