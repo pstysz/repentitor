@@ -660,13 +660,13 @@ A subview. The band holds Back to My words and the title "Add word" or "Edit wor
 
 The Library band holds the title. The view switch follows with Tricky selected. Hard entries show here under the UI label "Tricky".
 
-- **Lead**: "Tricky tasks come back at least every 7 days. The mark goes away after 3 correct answers, each 3 days apart."
+- **Lead**: "Tricky tasks come back at least every 7 days. The mark goes away after 3 correct answers in a row, each 3 days apart."
 - **Action**: "Practise tricky" as the full-width Primary with a trailing arrow.
 - **List**: hard entries, newest mark first. A row holds the task title in Title type, the native text as the sub line for vocabulary and own words, and two meta lines. The first names the source, such as "Lesson 1 · Vocabulary" or "My words". The second holds the mark date and the mistakes, such as "Marked Feb 4 · **5** of 8 wrong".
 - **Unmark**: the Text button "Not tricky" at the row end, centred on the row, with a screen-reader suffix of the task title. A long title wraps beside it.
-- **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes in your recent answers." and rows of the same shape. Their second meta line holds only the mistakes, and their Text button reads "Mark as tricky".
+- **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes since your last choice on this task." and rows of the same shape. Their second meta line holds only the mistakes, and their Text button reads "Mark as tricky".
 - **Empty list**: the lead stays. The line "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson." replaces the list, and "Practise tricky" hides.
-- **Empty Often confused**: the line "No task has 3 mistakes in your recent answers." replaces its meta line and rows.
+- **Empty Often confused**: the line "No task has 3 new mistakes." replaces its meta line and rows.
 
 ### Report form
 
@@ -684,7 +684,7 @@ The band holds the title "Progress". The view has no Primary. Counts say "cards"
 
 - **KPIs**: a grid under a 2 px `ink` rule, two columns below 1024 px and three from 1024 px. Each KPI has a 1 px `rule` under it, a label in Label type `ink-2`, a value at 1.75rem and 800, and a unit in Label type `ink-2`. The six KPIs are "Today", "Accuracy, 7 days", "This week", "Mastered" with "of N cards", "Tricky" with a "View" link to the Tricky view, and "Streak".
 - **Activity**: the calendar of 18 weeks, with Mon, Wed and Fri labels, month labels and a Less to More key. The caption reads "Answers per day over 18 weeks." A day with approximate data adds the note, such as "Days before Nov 2 come from your earlier answers and are approximate."
-- **Weekly accuracy**: the line chart with one line per category. The caption reads "Correct answers per week. A point shows when a week has at least 5 answers of that kind."
+- **Weekly accuracy**: the line chart with two lines, "Items" for vocabulary and corrections and "Grammar". The caption reads "Correct answers per week. A point shows when a week has at least 5 answers of that kind."
 - **Due in the next 7 days**: 7 bars with values above. The first label reads "Today" at 800. The caption reads, for example, "Today includes overdue cards. Not counted: 6 cards you have not practised yet."
 - **Minutes per week**: 12 bars with the current week hatched, and the caption "The hatched bar is this week so far."
 - **Retention**: stacked bars for the last 30 days that hold snapshots, then today, with the last label "Today". The key reads "Under 7 days", "7 to 35 days" and "35 days or more". The caption reads "Cards by interval on the last 30 days you practised, and today. 7 days or more counts as mastered."

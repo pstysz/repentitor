@@ -96,7 +96,7 @@ The Progress rows of the [Parity table](../legacy-app.md#parity) name the featur
 |---|---|---|
 | KPIs | stats months, entry states | streak, answers today, 7-day accuracy, minutes this week, mastered of total, hard entries |
 | Activity calendar | stats months | 18 weeks of `n`, today outlined |
-| Weekly accuracy | stats months | 12 weeks, one line per category of `cat`. A point needs 5 answers in its category and week |
+| Weekly accuracy | stats months | 12 weeks, two lines: items from the categories `vocab` and `corr` of `cat`, and grammar from `gram`. A point needs 5 answers in its line and week |
 | 7-day forecast | entry states | due entries per day, today with the overdue ones, and the count of new entries |
 | Minutes per week | stats months | 12 weeks of `ms` |
 | Retention | stored `buckets` | the last 30 days that hold `buckets`, and today from the entry states |
