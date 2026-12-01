@@ -79,6 +79,23 @@ const priceEntry = async (api: MessagesApi, call: ModelCall & { maxTokens: numbe
 const exhausted = (limit: string, retryAt: number | undefined): HttpsError =>
   new HttpsError('resource-exhausted', limit, retryAt === undefined ? { limit } : { limit, retryAt });
 
+type Burst = { minute: number; count: number };
+
+const MINUTE_MS = 60_000;
+
+const admitBurst = (
+  bursts: Map<string, Burst>,
+  { uid, taskClass, minute, limit }: { uid: string; taskClass: TaskClass; minute: number; limit: number },
+  write: LogWrite | undefined,
+): void => {
+  const seen = bursts.get(uid);
+  const count = seen?.minute === minute ? seen.count : 0;
+  bursts.set(uid, { minute, count: count + 1 });
+  if (count < limit) return;
+  logModelCallRejected({ uid, taskClass, reason: 'burst' }, write);
+  throw exhausted('burst', (minute + 1) * MINUTE_MS);
+};
+
 const timedStream = (api: MessagesApi, call: ModelCall, deadline: number, now: () => number) => async (): Promise<CallOutcome> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deadline - now());
@@ -99,9 +116,9 @@ const settleOf = <O>(output: Parser<O>, result: CallOutcome, prices: ModelPrices
   return { outcome: parsed.success ? { result: 'ok', answer: parsed.data } : { result: 'schema' }, actual };
 };
 
-export const modelCall =
-  <I, O>(definition: TaskClassDefinition<I, O>, deps: ModelCallDeps) =>
-  async (uid: string | undefined, data: unknown): Promise<O> => {
+export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: ModelCallDeps) => {
+  const bursts = new Map<string, Burst>();
+  return async (uid: string | undefined, data: unknown): Promise<O> => {
     const { db, allowlist, timeoutMs, now = Date.now, creationTime, write } = deps;
     const { taskClass, promptVersion } = definition;
     const begin = now();
@@ -115,6 +132,7 @@ export const modelCall =
     const input = definition.input.safeParse(data);
     if (!input.success) throw new HttpsError('invalid-argument', 'INVALID_INPUT');
     const { model, effort, maxTokens, prices, batchFactor, limits } = settingsFor(config, taskClass, allowlist);
+    admitBurst(bursts, { uid, taskClass, minute: Math.floor(now() / MINUTE_MS), limit: limits.burstPerMinute }, write);
     const api = deps.messages();
     const call = { ...(await definition.request(input.data, uid)), model, effort, maxTokens, format: definition.format } satisfies ModelCall;
 
@@ -160,6 +178,7 @@ export const modelCall =
     if (outcome.result !== 'ok') throw new HttpsError('internal', outcome.result);
     return outcome.answer;
   };
+};
 
 const { allowlist: ALLOWLIST, callTimeoutMs: CALL_TIMEOUT_MS } = parsePipelineSettings(parameters);
 const MODEL_KEY = defineSecret('ANTHROPIC_API_KEY');
@@ -167,8 +186,9 @@ const MODEL_KEY = defineSecret('ANTHROPIC_API_KEY');
 let sdk: MessagesApi | undefined;
 const messages = (): MessagesApi => (sdk ??= createSdk(MODEL_KEY.value()).messages);
 
-export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) =>
-  onCall(
+export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) => {
+  let handler: ((uid: string | undefined, data: unknown) => Promise<O>) | undefined;
+  return onCall(
     {
       region: FUNCTIONS_REGION,
       timeoutSeconds: CALL_TIMEOUT_MS / 1000,
@@ -177,6 +197,9 @@ export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) =>
       enforceAppCheck: false,
       secrets: [MODEL_KEY],
     },
-    (request) =>
-      modelCall(definition, { db: getFirestore(), messages, allowlist: ALLOWLIST, timeoutMs: CALL_TIMEOUT_MS })(request.auth?.uid, request.data),
+    (request) => {
+      handler ??= modelCall(definition, { db: getFirestore(), messages, allowlist: ALLOWLIST, timeoutMs: CALL_TIMEOUT_MS });
+      return handler(request.auth?.uid, request.data);
+    },
   );
+};

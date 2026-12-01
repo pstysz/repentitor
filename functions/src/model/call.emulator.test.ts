@@ -2,7 +2,7 @@ import { clientErrorSchema, FUNCTIONS_REGION } from '@repentitor/core/platform/c
 import { platformConfigPath, platformUsagePath, usagePath } from '@repentitor/core/store/paths';
 import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import type { LearnerUsage, PlatformUsage } from '@repentitor/core/store/usage';
-import type { MessagesApi } from '@repentitor/pipeline/client';
+import { createSdk, type MessagesApi } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -15,6 +15,16 @@ import { firestoreGuard } from './guard.ts';
 vi.mock('firebase-functions/v2/https', async (importOriginal) => {
   const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
   return { ...original, onCall: vi.fn(original.onCall) };
+});
+
+vi.mock('@repentitor/pipeline/client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@repentitor/pipeline/client')>();
+  return { ...original, createSdk: vi.fn(original.createSdk) };
+});
+
+vi.mock('firebase-admin/firestore', async (importOriginal) => {
+  const original = await importOriginal<typeof import('firebase-admin/firestore')>();
+  return { ...original, getFirestore: vi.fn(original.getFirestore) };
 });
 
 const MINUTE = 60_000;
@@ -178,6 +188,24 @@ describe('modelCallable', () => {
       secrets: [expect.objectContaining({ name: 'ANTHROPIC_API_KEY' })],
     });
   });
+
+  test('the callable keeps one burst count across requests', async () => {
+    const h = harness();
+    vi.mocked(createSdk).mockReturnValue({ messages: { stream: h.stream, countTokens: h.countTokens } } as unknown as ReturnType<typeof createSdk>);
+    vi.mocked(getFirestore).mockReturnValue(db);
+    vi.mocked(onCall).mockClear();
+    modelCallable(hint);
+    const handler = (vi.mocked(onCall).mock.calls[0] as unknown as [unknown, (request: unknown) => Promise<unknown>])[1];
+    await db.doc(usagePath(UID)).set(learnerDoc({ requests: 200 }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T);
+    try {
+      for (let i = 0; i < 12; i++) await handler({ auth: { uid: UID }, data: { text: 'bird' } }).catch(() => undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(h.countTokens).toHaveBeenCalledTimes(LIMITS.burstPerMinute);
+  });
 });
 
 describe('modelCall on the emulator', () => {
@@ -249,6 +277,37 @@ describe('modelCall on the emulator', () => {
     await db.doc(usagePath(UID)).set(learnerDoc({ burst: 10 }));
     const retryAt = (Math.floor(T / MINUTE) + 1) * MINUTE;
     await expect(harness().handler(UID, { text: 'bird' })).rejects.toMatchObject({ details: { limit: 'burst', retryAt } });
+  });
+
+  describe('the in-memory burst check', () => {
+    const script = async (h: ReturnType<typeof harness>, calls: number) => {
+      const errors: unknown[] = [];
+      for (let i = 0; i < calls; i++) errors.push(await h.handler(UID, { text: 'bird' }).catch((caught: unknown) => caught));
+      return errors;
+    };
+
+    test('a script refused by the guard reaches the token count at most burstPerMinute times a minute', async () => {
+      await db.doc(usagePath(UID)).set(learnerDoc({ requests: 200 }));
+      const h = harness();
+      const errors = await script(h, 12);
+      expect(h.countTokens).toHaveBeenCalledTimes(10);
+      expect(errors).toEqual(Array(12).fill(expect.objectContaining({ code: 'resource-exhausted' })));
+      const reasons = h.entries.map((entry) => entry.reason);
+      expect(messages(h.entries)).toEqual(Array(12).fill('modelCallRejected'));
+      expect(reasons).toEqual([...Array(10).fill('day'), 'burst', 'burst']);
+      const retryAt = (Math.floor(T / MINUTE) + 1) * MINUTE;
+      expect(errors[11]).toMatchObject({ message: 'burst', details: { limit: 'burst', retryAt } });
+    });
+
+    test('the in-memory count resets in the next minute', async () => {
+      await db.doc(usagePath(UID)).set(learnerDoc({ requests: 200 }));
+      const h = harness();
+      await script(h, 11);
+      expect(h.countTokens).toHaveBeenCalledTimes(10);
+      clock = T + MINUTE;
+      await script(h, 1);
+      expect(h.countTokens).toHaveBeenCalledTimes(11);
+    });
   });
 
   test.each(['maintenance', 'hardStop'])('maintenance and hardStop refuse with unavailable: %s', async (state) => {
