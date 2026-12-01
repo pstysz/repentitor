@@ -50,7 +50,7 @@ const categoryCounters = z.strictObject({ n: z.int(), ok: z.int() }).readonly();
 const telemetrySchema = z
   .strictObject({
     sessions: z
-      .partialRecord(z.enum(['quick', 'review', 'random', 'lesson', 'redo']), count)
+      .partialRecord(z.string().regex(/^[a-z]+$/), count)
       .readonly()
       .exactOptional(),
     answers: z
