@@ -23,26 +23,28 @@ import { isMainModule } from './main-module.mjs';
 /**
  * @param {Issue[]} issues
  * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @param {{ waiting: string, inProgress: string }} names
  * @returns {Issue[]}
  */
-export function startable(issues, refs) {
+export function startable(issues, refs, names) {
   return issues.filter(
     (issue) =>
       issue.subIssuesSummary.total === 0 &&
       claimProblem(issue, '') === null &&
-      waitingProblem(issue.labels) === null &&
+      waitingProblem(issue.labels, names.waiting) === null &&
       blockerProblem(issue.blockedBy.nodes.map((node) => ({ state: node.state.toLowerCase(), html_url: node.url }))) === null &&
       branchProblem(issue.number, refs) === null &&
-      boardProblem(issue.projectItems) === null,
+      boardProblem(issue.projectItems, names.inProgress) === null,
   );
 }
 
 /**
  * @param {Issue[]} issues
+ * @param {string} waitingLabel
  * @returns {Issue[]}
  */
-export function waitingIssues(issues) {
-  return issues.filter((issue) => waitingProblem(issue.labels) !== null);
+export function waitingIssues(issues, waitingLabel) {
+  return issues.filter((issue) => waitingProblem(issue.labels, waitingLabel) !== null);
 }
 
 /**
@@ -273,7 +275,11 @@ function main() {
     .map((file) => ({ file, text: read(['git', 'show', `origin/main:${file}`]) }));
   const data = { roadmap: read(['git', 'show', 'origin/main:docs/roadmap.md']), specs, milestones, issues: all };
   const exitChecks = waitingExitChecks(data);
-  const { stage, backlog } = byPlan(startable(issues, refs).filter((issue) => !exitChecks.includes(issue.number)));
+  const { stage, backlog } = byPlan(
+    startable(issues, refs, { waiting: config.labels.waiting, inProgress: config.board.inProgress }).filter(
+      (issue) => !exitChecks.includes(issue.number),
+    ),
+  );
   for (const issue of stage) console.log(formatIssue(issue));
   const steps = stageSteps(data);
   if (steps.length > 0) {
@@ -284,7 +290,7 @@ function main() {
     console.log('backlog:');
     for (const issue of backlog) console.log(formatIssue(issue));
   }
-  const waiting = waitingIssues(issues);
+  const waiting = waitingIssues(issues, config.labels.waiting);
   if (waiting.length > 0) {
     console.log('waiting:');
     for (const issue of waiting) console.log(formatIssue(issue));

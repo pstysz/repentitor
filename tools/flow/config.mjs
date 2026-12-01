@@ -66,13 +66,17 @@ export function parseConfig(text, path) {
   }
   const raw = isRecord(parsed) ? parsed : {};
   const merged = Object.fromEntries(
-    Object.entries(DEFAULTS).map(([key, fallback]) => [key, isRecord(fallback) ? { ...fallback, ...raw[key] } : (raw[key] ?? fallback)]),
+    Object.entries(DEFAULTS).map(([key, fallback]) => {
+      if (!Object.hasOwn(raw, key)) return [key, fallback];
+      if (isRecord(fallback) && !isRecord(raw[key])) throw new Error(`${path}: ${key} must be an object`);
+      return [key, isRecord(fallback) ? { ...fallback, ...raw[key] } : raw[key]];
+    }),
   );
   validate(merged, DEFAULTS, '', path);
   if (typeof merged.stateDir === 'string' && isAbsolute(merged.stateDir)) throw new Error(`${path}: stateDir must be a relative path`);
   const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
   validate(project, PROJECT, '', path);
-  if (merged.adapters.runner === 'herdr' || raw.herdr !== undefined) validate(raw.herdr, HERDR, 'herdr', path);
+  if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);
   return /** @type {FlowConfig} */ ({ ...merged, ...project, ...(raw.herdr !== undefined && { herdr: raw.herdr }) });
 }
 

@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.mjs';
 import { claim, listSlots, slotsDir } from './flow.mjs';
-import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, start, waitingProblem } from './start-issue.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
 writeFileSync(
@@ -14,9 +14,9 @@ writeFileSync(
     slotCap: 5,
     stateDir: 'state',
     labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
-    board: { statusField: 'Phase', inProgress: 'Doing' },
-    baseRef: 'trunk',
-    worktreeSetup: 'make setup',
+    board: { statusField: 'Stage', inProgress: 'Doing' },
+    baseRef: 'origin/trunk',
+    worktreeSetup: 'pnpm install',
     orderCommand: 'make order',
     milestoneCommand: 'make milestone',
   }),
@@ -65,13 +65,13 @@ describe('claimProblem', () => {
 });
 
 describe('blockerProblem', () => {
-  const repository_url = 'https://api.github.com/repos/pstysz/repentitor';
-  const closed126 = { number: 126, state: 'closed', html_url: 'https://github.com/pstysz/repentitor/issues/126', repository_url };
-  const closed127 = { number: 127, state: 'closed', html_url: 'https://github.com/pstysz/repentitor/issues/127', repository_url };
-  const open131 = { number: 131, state: 'open', html_url: 'https://github.com/pstysz/repentitor/issues/131', repository_url };
+  const repository_url = 'https://api.github.com/repos/acme/widgets';
+  const closed126 = { number: 126, state: 'closed', html_url: 'https://github.com/acme/widgets/issues/126', repository_url };
+  const closed127 = { number: 127, state: 'closed', html_url: 'https://github.com/acme/widgets/issues/127', repository_url };
+  const open131 = { number: 131, state: 'open', html_url: 'https://github.com/acme/widgets/issues/131', repository_url };
 
   it('rejects an issue with an open blocker', () => {
-    expect(blockerProblem([closed126, open131])).toContain('https://github.com/pstysz/repentitor/issues/131');
+    expect(blockerProblem([closed126, open131])).toContain('https://github.com/acme/widgets/issues/131');
   });
 
   it('accepts an issue with only closed blockers', () => {
@@ -85,15 +85,15 @@ describe('blockerProblem', () => {
 
 describe('waitingProblem', () => {
   it('passes an issue without labels', () => {
-    expect(waitingProblem([])).toBeNull();
+    expect(waitingProblem([], 'paused')).toBeNull();
   });
 
-  it('names the waiting label', () => {
-    expect(waitingProblem([{ name: 'tools' }, { name: 'waiting' }])).toContain('waiting');
+  it('names the configured label', () => {
+    expect(waitingProblem([{ name: 'tools' }, { name: 'paused' }], 'paused')).toContain('paused');
   });
 
   it('matches the label name exactly', () => {
-    expect(waitingProblem([{ name: 'waiting-x' }, { name: 'Waiting' }])).toBeNull();
+    expect(waitingProblem([{ name: 'paused-x' }, { name: 'Paused' }], 'paused')).toBeNull();
   });
 });
 
@@ -121,7 +121,7 @@ describe('branchProblem', () => {
   });
 
   it('names the origin branch of the issue', () => {
-    expect(branchProblem(12, { worktrees: '', local: '', remote: 'origin\norigin/main\norigin/chore/12-z' })).toContain(
+    expect(branchProblem(12, { worktrees: '', local: '', remote: 'origin\norigin/trunk\norigin/chore/12-z' })).toContain(
       'origin branch origin/chore/12-z',
     );
   });
@@ -147,14 +147,29 @@ describe('branchProblem', () => {
 });
 
 describe('boardProblem', () => {
-  it('rejects an issue In Progress on a board', () => {
-    expect(boardProblem([{ title: 'RepENtitor', status: { name: 'In Progress' } }])).toContain('RepENtitor');
+  it('rejects an issue Doing on a board', () => {
+    const problem = boardProblem([{ title: 'Roadmap', status: { name: 'Doing' } }], 'Doing');
+    expect(problem).toContain('Roadmap');
+    expect(problem).toContain('Doing');
   });
 
   it('accepts an issue in another status or without a status', () => {
-    expect(boardProblem([{ title: 'RepENtitor', status: { name: 'Todo' } }])).toBeNull();
-    expect(boardProblem([{ title: 'RepENtitor', status: null }, { title: 'Other' }])).toBeNull();
-    expect(boardProblem([])).toBeNull();
+    expect(boardProblem([{ title: 'Roadmap', status: { name: 'Todo' } }], 'Doing')).toBeNull();
+    expect(boardProblem([{ title: 'Roadmap', status: null }, { title: 'Other' }], 'Doing')).toBeNull();
+    expect(boardProblem([], 'Doing')).toBeNull();
+  });
+});
+
+describe('rootIo', () => {
+  it('reads and writes in the root folder and in a given write folder', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'start-issue-root-')));
+    const other = realpathSync(mkdtempSync(join(tmpdir(), 'start-issue-other-')));
+    const io = rootIo(root);
+    expect(io.read(['pwd'])).toBe(root);
+    io.write(['touch', 'in-root']);
+    io.write(['touch', 'in-other'], other);
+    expect(io.exists(join(root, 'in-root'))).toBe(true);
+    expect(io.exists(join(other, 'in-other'))).toBe(true);
   });
 });
 
@@ -168,13 +183,15 @@ describe('start', () => {
       local: '',
       labels: [{ name: 'tools' }],
       board: 'Todo',
-      failNpm: false,
+      failSetup: false,
       exists: false,
       /** @type {number[] | null} */
       heldAtCheck: null,
     };
     /** @type {string[][]} */
     const writes = [];
+    /** @type {string[]} */
+    const setupCwds = [];
     /** @type {Record<string, string>} */
     const answers = {
       'git rev-parse --path-format=absolute --git-common-dir': gitDir,
@@ -187,7 +204,7 @@ describe('start', () => {
         items: [{ id: 'I_12', content: { number: 12, repository: 'o/r' } }],
       }),
       'gh project field-list 1 --owner o --format json': JSON.stringify({
-        fields: [{ id: 'F_phase', name: 'Phase', options: [{ id: 'o_doing', name: 'Doing' }] }],
+        fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }],
       }),
     };
     const io = {
@@ -212,22 +229,23 @@ describe('start', () => {
         if (answer !== undefined) return answer;
         throw new Error(`unexpected read: ${key}`);
       },
-      write: (/** @type {string[]} */ command) => {
-        if (env.failNpm && command[0] === 'npm') throw new Error('npm ci failed');
+      write: (/** @type {string[]} */ command, /** @type {string | undefined} */ cwd) => {
+        if (env.failSetup && command[0] === 'pnpm') throw new Error('pnpm install failed');
         writes.push(command);
+        if (command[0] === 'pnpm' && cwd !== undefined) setupCwds.push(cwd);
       },
       exists: () => env.exists,
     };
-    return { io, env, writes, path, dir };
+    return { io, env, writes, setupCwds, path, dir };
   }
 
-  it('continues after a failed npm ci', () => {
+  it('continues after a failed pnpm install', () => {
     const { io, env, writes, path, dir } = fake();
-    env.failNpm = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
+    env.failSetup = true;
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
     expect(listSlots(dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: false }]);
     endStart(dir, 12);
-    env.failNpm = false;
+    env.failSetup = false;
     env.exists = true;
     env.local = 'main\nchore/12-x';
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
@@ -250,7 +268,7 @@ describe('start', () => {
       '--project-id',
       'PVT_1',
       '--field-id',
-      'F_phase',
+      'F_stage',
       '--single-select-option-id',
       'o_doing',
     ]);
@@ -272,20 +290,20 @@ describe('start', () => {
 
   it('releases a fresh claim refused by the board check', () => {
     const { io, env, dir } = fake();
-    env.board = 'In Progress';
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already In Progress/);
+    env.board = 'Doing';
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already Doing/);
     expect(listSlots(dir)).toEqual([]);
   });
 
   it('skips the board check on a rerun', () => {
     const { io, env, path, dir } = fake();
-    env.failNpm = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
+    env.failSetup = true;
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
     endStart(dir, 12);
-    env.failNpm = false;
+    env.failSetup = false;
     env.exists = true;
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
-    env.board = 'In Progress';
+    env.board = 'Doing';
     expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
@@ -298,8 +316,8 @@ describe('start', () => {
       join(dir, '12.json'),
       JSON.stringify({ issue: 12, branch: 'chore/12-x', claimedAt: new Date().toISOString(), ready: false, pid, reserved: true }),
     );
-    env.board = 'In Progress';
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already In Progress/);
+    env.board = 'Doing';
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already Doing/);
     expect(listSlots(dir)).toEqual([]);
   });
 
@@ -312,10 +330,10 @@ describe('start', () => {
 
   it('plans a rerun on dry run without writing', () => {
     const { io, env, writes, path, dir } = fake();
-    env.failNpm = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
+    env.failSetup = true;
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
     endStart(dir, 12);
-    env.failNpm = false;
+    env.failSetup = false;
     env.exists = true;
     env.local = 'main\nchore/12-x';
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
@@ -334,21 +352,35 @@ describe('start', () => {
     expect(listSlots(dir)).toEqual(before);
   });
 
-  it('refuses a dry run on an abandoned own slot In Progress', () => {
+  it('refuses a dry run on an abandoned own slot Doing', () => {
     const { io, env, dir } = fake();
-    env.failNpm = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('npm ci failed');
+    env.failSetup = true;
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
     endStart(dir, 12);
-    env.failNpm = false;
-    env.board = 'In Progress';
-    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toThrow(/already In Progress/);
+    env.failSetup = false;
+    env.board = 'Doing';
+    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toThrow(/already Doing/);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
 
   it('writes no slot when the issue waits', () => {
     const { io, env, dir } = fake();
-    env.labels = [{ name: 'waiting' }];
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/waiting/);
+    env.labels = [{ name: 'paused' }];
+    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/paused/);
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('creates the worktree from the base ref and runs the setup in it', () => {
+    const { io, writes, path } = fake();
+    start(['--config', configPath, 'chore/12-x'], io);
+    expect(writes).toContainEqual(['git', 'worktree', 'add', '-b', 'chore/12-x', path, 'origin/trunk']);
+    expect(writes).toContainEqual(['pnpm', 'install']);
+    expect(writes.findIndex((command) => command[0] === 'pnpm')).toBeGreaterThan(writes.findIndex((command) => command[1] === 'worktree'));
+  });
+
+  it('runs the setup with the worktree as the working folder', () => {
+    const { io, setupCwds, path } = fake();
+    start(['--config', configPath, 'chore/12-x'], io);
+    expect(setupCwds).toEqual([path]);
   });
 });

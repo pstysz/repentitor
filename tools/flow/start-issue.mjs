@@ -41,10 +41,11 @@ export function blockerProblem(blockers) {
 
 /**
  * @param {{ name: string }[]} labels
+ * @param {string} waitingLabel
  * @returns {string | null}
  */
-export function waitingProblem(labels) {
-  return labels.some((label) => label.name === 'waiting') ? 'issue waits: label waiting' : null;
+export function waitingProblem(labels, waitingLabel) {
+  return labels.some((label) => label.name === waitingLabel) ? `issue waits: label ${waitingLabel}` : null;
 }
 
 /**
@@ -80,29 +81,30 @@ export function branchProblem(issue, { worktrees, local, remote }, own) {
 
 /**
  * @param {{ title: string, status?: { name: string } | null }[]} projectItems
+ * @param {string} inProgress
  * @returns {string | null}
  */
-export function boardProblem(projectItems) {
-  const boards = projectItems.filter((item) => item.status?.name === 'In Progress').map((item) => item.title);
-  return boards.length > 0 ? `already In Progress on board ${boards.join(', ')}` : null;
+export function boardProblem(projectItems, inProgress) {
+  const boards = projectItems.filter((item) => item.status?.name === inProgress).map((item) => item.title);
+  return boards.length > 0 ? `already ${inProgress} on board ${boards.join(', ')}` : null;
 }
 
 /**
- * @param {string[]} command
- * @returns {string}
+ * @param {string} root
+ * @returns {Io}
  */
-function read(command) {
-  console.error(`read: ${command.join(' ')}`);
-  return readCommand(command);
-}
-
-/**
- * @param {string[]} command
- * @param {string} [cwd]
- */
-function run(command, cwd) {
-  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  execFileSync(file, args, { cwd, stdio: ['ignore', 2, 'inherit'] });
+export function rootIo(root) {
+  return {
+    read: (command) => {
+      console.error(`read: ${command.join(' ')}`);
+      return readCommand(command, root);
+    },
+    write: (command, cwd = root) => {
+      const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
+      execFileSync(file, args, { cwd, stdio: ['ignore', 2, 'inherit'] });
+    },
+    exists: existsSync,
+  };
 }
 
 /**
@@ -122,13 +124,14 @@ function write(io, dryRun, command, cwd) {
 /**
  * @param {import('./adapters/index.mjs').Tracker} tracker
  * @param {number} issue
+ * @param {string} waitingLabel
  * @returns {ReturnType<import('./adapters/index.mjs').Tracker['issue']>}
  */
-function readIssue(tracker, issue) {
+function readIssue(tracker, issue, waitingLabel) {
   const state = tracker.issue(issue);
   const problem = claimProblem(state, tracker.login());
   if (problem) throw new Error(`${state.url}: ${problem}`);
-  const waiting = waitingProblem(state.labels);
+  const waiting = waitingProblem(state.labels, waitingLabel);
   if (waiting) throw new Error(`${state.url}: ${waiting}`);
   const blockers = blockerProblem(tracker.blockers(issue));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
@@ -171,11 +174,11 @@ export function start(argv, io) {
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
   const config = loadConfig(configPath);
-  const { slotCap, stateDir } = config;
+  const { slotCap, stateDir, baseRef, worktreeSetup } = config;
   const { tracker } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, process.env);
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
-  const state = readIssue(tracker, issue);
+  const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
   const rerun = claimSlot(io, tracker, dryRun, dir, issue, branch, state.url, slotCap);
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
@@ -189,14 +192,14 @@ export function start(argv, io) {
       },
       rerun ? branch : undefined,
     ),
-    rerun ? null : boardProblem(state.projectItems),
+    rerun ? null : boardProblem(state.projectItems, config.board.inProgress),
   ].filter(Boolean);
   if (taken.length > 0) {
     if (!dryRun && !rerun) release(dir, issue);
     throw new Error(`${state.url}: ${taken.join('; ')}`);
   }
-  if (!(rerun && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
-  write(io, dryRun, ['npm', 'ci'], path);
+  if (!(rerun && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);
+  write(io, dryRun, worktreeSetup.split(' '), path);
   tracker.assign(issue);
   if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
   for (const { title } of state.projectItems) tracker.setInProgress(issue, title);
@@ -206,7 +209,8 @@ export function start(argv, io) {
 
 if (import.meta.main) {
   try {
-    console.log(start(process.argv.slice(2), { read, write: run, exists: existsSync }));
+    const argv = process.argv.slice(2);
+    console.log(start(argv, rootIo(cliOptions(argv).root)));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

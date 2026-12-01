@@ -422,6 +422,20 @@ describe('cli', () => {
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8]);
   });
 
+  it('reads the slots of the root repository from another working folder', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    spawnSync('git', ['init', '--quiet', repo], { env });
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+    const dir = join(repo, '.git', stateDir, 'slots');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '7.json'), '{"issue":7,"branch":"chore/7-x","claimedAt":"2026-11-27T10:00:00.000Z","ready":true,"pid":1}');
+    const { status, stdout } = spawnSync(process.execPath, [flowPath, '--root', repo, 'status'], { cwd: elsewhere, encoding: 'utf8', env });
+    expect(status).toBe(0);
+    expect(stdout.split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+  });
+
   it('exits 1 and prints the config path when the root has no config', () => {
     const root = mkdtempSync(join(tmpdir(), 'flow-cli-'));
     const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8' });

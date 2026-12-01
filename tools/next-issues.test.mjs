@@ -25,14 +25,15 @@ function issue(overrides = {}) {
 }
 
 const noRefs = { worktrees: '', local: '', remote: '' };
+const names = { waiting: 'waiting', inProgress: 'In Progress' };
 
 describe('startable', () => {
   it('keeps a free issue', () => {
-    expect(startable([issue()], noRefs)).toEqual([issue()]);
+    expect(startable([issue()], noRefs, names)).toEqual([issue()]);
   });
 
   it('excludes an issue assigned to anyone', () => {
-    expect(startable([issue({ assignees: [{ login: 'me' }] })], noRefs)).toEqual([]);
+    expect(startable([issue({ assignees: [{ login: 'me' }] })], noRefs, names)).toEqual([]);
   });
 
   it('excludes an issue with an open blocker', () => {
@@ -42,16 +43,16 @@ describe('startable', () => {
         { state: 'OPEN', url: 'https://github.com/o/r/issues/2' },
       ],
     };
-    expect(startable([issue({ blockedBy })], noRefs)).toEqual([]);
+    expect(startable([issue({ blockedBy })], noRefs, names)).toEqual([]);
   });
 
   it('keeps an issue with only closed blockers', () => {
     const kept = issue({ blockedBy: { nodes: [{ state: 'CLOSED', url: 'https://github.com/o/r/issues/1' }] } });
-    expect(startable([kept], noRefs)).toEqual([kept]);
+    expect(startable([kept], noRefs, names)).toEqual([kept]);
   });
 
   it('excludes an issue In Progress on a board', () => {
-    expect(startable([issue({ projectItems: [{ title: 'RepENtitor', status: { name: 'In Progress' } }] })], noRefs)).toEqual([]);
+    expect(startable([issue({ projectItems: [{ title: 'RepENtitor', status: { name: 'In Progress' } }] })], noRefs, names)).toEqual([]);
   });
 
   it.each([
@@ -59,27 +60,27 @@ describe('startable', () => {
     ['a local branch', { ...noRefs, local: 'main\nfeat/12-x' }],
     ['an origin branch', { ...noRefs, remote: 'origin/main\norigin/feat/12-x' }],
   ])('excludes an issue with %s', (_place, refs) => {
-    expect(startable([issue()], refs)).toEqual([]);
+    expect(startable([issue()], refs, names)).toEqual([]);
   });
 
   it('keeps an issue whose number only prefixes a branch number', () => {
     const refs = { worktrees: 'branch refs/heads/feat/123-x', local: 'feat/123-x', remote: 'origin/feat/123-x' };
-    expect(startable([issue()], refs)).toEqual([issue()]);
+    expect(startable([issue()], refs, names)).toEqual([issue()]);
   });
 
   it('excludes a parent issue', () => {
-    expect(startable([issue({ subIssuesSummary: { total: 2 } })], noRefs)).toEqual([]);
+    expect(startable([issue({ subIssuesSummary: { total: 2 } })], noRefs, names)).toEqual([]);
   });
 
   it('excludes an issue with the waiting label', () => {
-    expect(startable([issue({ labels: [{ name: 'waiting' }] })], noRefs)).toEqual([]);
+    expect(startable([issue({ labels: [{ name: 'waiting' }] })], noRefs, names)).toEqual([]);
   });
 });
 
 describe('waitingIssues', () => {
   it('returns only issues with the waiting label, whatever else blocks them', () => {
     const waiting = issue({ number: 13, labels: [{ name: 'waiting' }], assignees: [{ login: 'me' }] });
-    expect(waitingIssues([issue(), waiting])).toEqual([waiting]);
+    expect(waitingIssues([issue(), waiting], names.waiting)).toEqual([waiting]);
   });
 });
 

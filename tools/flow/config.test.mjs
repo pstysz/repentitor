@@ -79,6 +79,19 @@ describe('parseConfig', () => {
     expect(() => parseConfig(text, 'c.json')).toThrow('spaceLabel must be');
   });
 
+  it.each([null, 'herdr', ['herdr'], 3])('rejects a default group that is not an object: %j', (value) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, adapters: value }), 'c.json')).toThrow('c.json: adapters must be an object');
+  });
+
+  it('rejects a null scalar instead of using its default', () => {
+    expect(() => parseConfig(JSON.stringify({ ...project, slotCap: null }), 'c.json')).toThrow('c.json: slotCap must be');
+  });
+
+  it('ignores an odd herdr value when the runner is not herdr', () => {
+    const config = parseConfig(JSON.stringify({ ...project, herdr: 'odd' }), 'c.json');
+    expect(config.adapters.runner).toBe('print');
+  });
+
   it('rejects text that is not JSON', () => {
     expect(() => parseConfig('{', 'c.json')).toThrow('c.json: ');
   });
