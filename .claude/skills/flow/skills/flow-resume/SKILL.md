@@ -25,6 +25,6 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 | `pr` | the PR skill from its first step |
 | `report` | the end report |
 | `cleanup` | the cleanup of the merge skill |
-| `owner` | one owner question. It names the PR state from `gh pr list --head <branch> --state all` and whether the printed worktree exists |
+| `owner` | one owner question. It names whether the printed worktree exists and the PR state from `gh pr list --head <branch> --state all`, with the branch from the line of `<N>` in `npm run --silent flow -- status` |
 
 6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.
