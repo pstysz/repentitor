@@ -1,14 +1,26 @@
 import { randomUUID } from 'node:crypto';
+import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { platformConfigPath } from '@repentitor/core/store/paths';
 import { modelSettingsOf, serviceStateOf, type TaskClass } from '@repentitor/core/store/platform-config';
-import { type CallOutcome, countPromptTokens, type MessagesApi, type ModelCall, streamCall, type TokenUsage } from '@repentitor/pipeline/client';
+import {
+  type CallOutcome,
+  countPromptTokens,
+  createSdk,
+  type MessagesApi,
+  type ModelCall,
+  streamCall,
+  type TokenUsage,
+} from '@repentitor/pipeline/client';
 import { cost } from '@repentitor/pipeline/cost';
 import { readJson, stopFailure } from '@repentitor/pipeline/failure';
 import { guardEntry, reserveThen } from '@repentitor/pipeline/guard';
+import { parsePipelineSettings } from '@repentitor/pipeline/models';
 import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { SETTLE_MARGIN_MS } from '@repentitor/pipeline/single';
-import type { Firestore } from 'firebase-admin/firestore';
-import { HttpsError } from 'firebase-functions/v2/https';
+import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { defineSecret } from 'firebase-functions/params';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import parameters from '../../../docs/parameters.md?raw';
 import { firestoreGuard } from './guard.ts';
 import { type FailureClass, type LogWrite, logModelCall, logModelCallRejected, type RejectReason } from './log.ts';
 
@@ -111,7 +123,7 @@ export const modelCall =
     if (!input.success) throw new HttpsError('invalid-argument', 'INVALID_INPUT');
     const { model, effort, maxTokens, prices, batchFactor, limits } = settingsFor(config, taskClass, allowlist);
     const api = deps.messages();
-    const call = { model, effort, maxTokens, format: definition.format, ...(await definition.request(input.data, uid)) } satisfies ModelCall;
+    const call = { ...(await definition.request(input.data, uid)), model, effort, maxTokens, format: definition.format } satisfies ModelCall;
 
     const log = ({ input, output, thinking, cacheWrite, cacheRead }: TokenUsage, costUsd: number, result: Outcome<O>['result']) =>
       logModelCall(
@@ -154,3 +166,23 @@ export const modelCall =
     if (outcome.result !== 'ok') throw new HttpsError('internal', outcome.result);
     return outcome.answer;
   };
+
+const { allowlist: ALLOWLIST, callTimeoutMs: CALL_TIMEOUT_MS } = parsePipelineSettings(parameters);
+const MODEL_KEY = defineSecret('ANTHROPIC_API_KEY');
+
+let sdk: MessagesApi | undefined;
+const messages = (): MessagesApi => (sdk ??= createSdk(MODEL_KEY.value()).messages);
+
+export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) =>
+  onCall(
+    {
+      region: FUNCTIONS_REGION,
+      timeoutSeconds: CALL_TIMEOUT_MS / 1000,
+      maxInstances: 2,
+      serviceAccount: 'functions-runtime@',
+      enforceAppCheck: false,
+      secrets: [MODEL_KEY],
+    },
+    (request) =>
+      modelCall(definition, { db: getFirestore(), messages, allowlist: ALLOWLIST, timeoutMs: CALL_TIMEOUT_MS })(request.auth?.uid, request.data),
+  );

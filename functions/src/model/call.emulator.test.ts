@@ -1,4 +1,4 @@
-import { clientErrorSchema } from '@repentitor/core/platform/client-error';
+import { clientErrorSchema, FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { platformConfigPath, platformUsagePath, usagePath } from '@repentitor/core/store/paths';
 import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import type { LearnerUsage, PlatformUsage } from '@repentitor/core/store/usage';
@@ -7,10 +7,15 @@ import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import type { LogEntry } from 'firebase-functions/logger';
-import { HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { type ModelCallDeps, modelCall, type TaskClassDefinition } from './call.ts';
+import { type ModelCallDeps, modelCall, modelCallable, type TaskClassDefinition } from './call.ts';
 import { firestoreGuard } from './guard.ts';
+
+vi.mock('firebase-functions/v2/https', async (importOriginal) => {
+  const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
+  return { ...original, onCall: vi.fn(original.onCall) };
+});
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -160,6 +165,21 @@ beforeEach(async () => {
   await setConfig('normal');
 });
 
+describe('modelCallable', () => {
+  test('sets the shared options', () => {
+    vi.mocked(onCall).mockClear();
+    modelCallable(hint);
+    expect(vi.mocked(onCall).mock.calls[0]?.[0]).toMatchObject({
+      region: FUNCTIONS_REGION,
+      timeoutSeconds: 300,
+      maxInstances: 2,
+      serviceAccount: 'functions-runtime@',
+      enforceAppCheck: false,
+      secrets: [expect.objectContaining({ name: 'ANTHROPIC_API_KEY' })],
+    });
+  });
+});
+
 describe('modelCall on the emulator', () => {
   test('returns the parsed answer, settles the actual cost and writes one modelCall line', async () => {
     const h = harness();
@@ -273,6 +293,36 @@ describe('modelCall on the emulator', () => {
     expect(h.stream).not.toHaveBeenCalled();
     expect(h.entries).toEqual([]);
     expect(await learner()).toBeUndefined();
+  });
+
+  test('a model with no prices rejects with a plain error and sends no request', async () => {
+    await setConfig('normal', settings({ prices: {} }));
+    const h = harness();
+    const error = await h.handler(UID, { text: 'bird' }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(HttpsError);
+    expect((error as Error).message).toContain(MODEL);
+    expect(h.countTokens).not.toHaveBeenCalled();
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(h.entries).toEqual([]);
+  });
+
+  test('the configured values override what request returns', async () => {
+    const h = harness();
+    const handler = h.call({
+      ...hint,
+      request: async () =>
+        ({
+          system: 'S',
+          messages: [{ role: 'user', content: 'x' }],
+          model: 'other',
+          effort: 'high',
+          maxTokens: 1,
+          format: { type: 'json_schema', schema: {} },
+        }) as never,
+    });
+    await handler(UID, { text: 'bird' });
+    expect(h.stream.mock.calls[0]?.[0]).toMatchObject({ model: MODEL, max_tokens: MAX_TOKENS, output_config: { effort: 'low', format: FORMAT } });
   });
 
   const apiLine = {
@@ -408,6 +458,8 @@ describe('modelCall on the emulator', () => {
     h.streams.push({ finalMessage: async () => message({ usage: { ...USAGE, cache_read_input_tokens: 100 } }) });
     const error = await h.handler(UID, { text: 'bird' }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(HttpsError);
+    expect((error as Error).message).toContain('not finite');
     expect(Object.keys((await learner())?.current.reservations ?? {})).toHaveLength(1);
     expect(h.entries).toEqual([]);
     const later = firestoreGuard({ db, limits: LIMITS, now: () => T + LIMITS.callTimeoutMs, creationTime: async () => CREATED });
