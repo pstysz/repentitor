@@ -215,12 +215,12 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 Each bullet ships with the issue of its section.
 
 - Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted.
-- Escalate: the hook writes the slot, the label and the log line. `inbox` lists a waiting session from a fixture. A probe tab question answered from the phone clears `needs-owner`.
+- Escalate: the hook writes the slot, the label and the log line. `inbox` lists a waiting session from a fixture. A probe tab question answered from the phone clears `needs-owner`. A test fails when a hook and the CLI disagree on the slot format.
 - Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
-- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path, or when the hook and the CLI disagree on the slot format.
+- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path.
 
 ## Sources
 

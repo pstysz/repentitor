@@ -92,6 +92,12 @@ describe('parseConfig', () => {
     expect(config.adapters.runner).toBe('print');
   });
 
+  it('drops the herdr value and its strings when the runner is not herdr', () => {
+    const config = parseConfig(JSON.stringify({ ...project, herdr: { spaceLabel: 'space-fixture' } }), 'c.json');
+    expect(config).not.toHaveProperty('herdr');
+    expect(projectStrings(config).sort()).toEqual([...projectValues].sort());
+  });
+
   it('rejects text that is not JSON', () => {
     expect(() => parseConfig('{', 'c.json')).toThrow('c.json: ');
   });

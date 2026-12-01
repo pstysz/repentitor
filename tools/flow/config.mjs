@@ -77,7 +77,7 @@ export function parseConfig(text, path) {
   const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
   validate(project, PROJECT, '', path);
   if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);
-  return /** @type {FlowConfig} */ ({ ...merged, ...project, ...(raw.herdr !== undefined && { herdr: raw.herdr }) });
+  return /** @type {FlowConfig} */ ({ ...merged, ...project, ...(merged.adapters.runner === 'herdr' && { herdr: raw.herdr }) });
 }
 
 /**

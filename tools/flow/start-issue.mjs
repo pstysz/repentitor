@@ -199,7 +199,7 @@ export function start(argv, io) {
     throw new Error(`${state.url}: ${taken.join('; ')}`);
   }
   if (!(rerun && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);
-  write(io, dryRun, worktreeSetup.split(' '), path);
+  write(io, dryRun, worktreeSetup.trim().split(/\s+/), path);
   tracker.assign(issue);
   if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
   for (const { title } of state.projectItems) tracker.setInProgress(issue, title);

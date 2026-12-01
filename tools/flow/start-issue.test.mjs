@@ -383,4 +383,12 @@ describe('start', () => {
     start(['--config', configPath, 'chore/12-x'], io);
     expect(setupCwds).toEqual([path]);
   });
+
+  it('splits a setup command with repeated spaces into clean arguments', () => {
+    const { io, writes } = fake();
+    const spacedPath = join(mkdtempSync(join(tmpdir(), 'start-issue-spaced-')), 'flow.config.json');
+    writeFileSync(spacedPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), worktreeSetup: 'pnpm  install' }));
+    start(['--config', spacedPath, 'chore/12-x'], io);
+    expect(writes).toContainEqual(['pnpm', 'install']);
+  });
 });
