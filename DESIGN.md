@@ -586,7 +586,7 @@ A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-stron
 
 An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px corners, an icon, a title, text and optional actions. Warn and bad variants take their border colour and tint. The sync note is a quiet warn line with an icon, shown only while answers wait for upload.
 
-The toast is the info notice with an info icon and one line of text, set as the notice title. It has no further text and no actions. It spans the content column.
+The toast is the info notice with an info icon and one message, set as the notice title. It has no further text and no actions. It spans the content column.
 
 - **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge, beside the rail.
 - **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. This applies to every toast in a session.
@@ -664,7 +664,7 @@ The Library band holds the title. The view switch follows with Tricky selected. 
 - **Action**: "Practise tricky" as the full-width Primary with a trailing arrow.
 - **List**: hard entries, newest mark first. A row holds the task title in Title type, the native text as the sub line for vocabulary and own words, and two meta lines. The first names the source, such as "Lesson 1 · Vocabulary" or "My words". The second holds the mark date and the mistakes, such as "Marked Feb 4 · **5** of 8 wrong".
 - **Unmark**: the Text button "Not tricky" at the row end, centred on the row, with a screen-reader suffix of the task title. A long title wraps beside it.
-- **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes in your recent answers." and rows of the same shape. Their meta line holds only the mistakes, and their Text button reads "Mark as tricky".
+- **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes in your recent answers." and rows of the same shape. Their second meta line holds only the mistakes, and their Text button reads "Mark as tricky".
 - **Empty list**: the lead stays. The line "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson." replaces the list, and "Practise tricky" hides.
 - **Empty Often confused**: the line "No task has 3 mistakes in your recent answers." replaces its meta line and rows.
 
@@ -674,13 +674,13 @@ A dialog titled "Report an error", at most 440 px wide. The verdict band More an
 
 - **Reasons**: a radio group "What is wrong?" with "My answer should be accepted", "The given answer is wrong", "The task is unclear", "The explanation or translation is wrong", "The app checks or displays it wrong" and "Other", in this order.
 - **Comment**: a textarea labelled "Comment (optional)", with an example as the placeholder.
-- **Snapshot note**: a clip icon and a line in `ink-3`, "A snapshot of this card and your answer is attached."
+- **Snapshot note**: from the verdict band, a clip icon and a line in `ink-3`, "A snapshot of this card and your answer is attached."
 - **Actions**: "Send report" as the Primary, with the plain "Cancel" under it.
 - **Cap state**: a warn notice titled "You have 5 open reports" with the text "That is the most at one time. You can send a new report when one of them is closed." The reasons, the comment and the note hide. "Send report" is disabled and described by the notice. Cancel stays.
 
 ### Progress view
 
-The band holds the title "Progress". The view has no Primary. Counts say "cards", as Review does. Sections follow in this order, each with a sub-heading and a caption in `ink-3` under its chart.
+The band holds the title "Progress". The view has no Primary. Counts say "cards", as Review does. The KPI grid comes first. The chart sections follow in this order, each with a sub-heading and a caption in `ink-3` under its chart.
 
 - **KPIs**: a grid under a 2 px `ink` rule, two columns below 1024 px and three from 1024 px. Each KPI has a 1 px `rule` under it, a label in Label type `ink-2`, a value at 1.75rem and 800, and a unit in Label type `ink-2`. The six KPIs are "Today", "Accuracy, 7 days", "This week", "Mastered" with "of N cards", "Tricky" with a "View" link to the Tricky view, and "Streak".
 - **Activity**: the calendar of 18 weeks, with Mon, Wed and Fri labels, month labels and a Less to More key. The caption reads "Answers per day over 18 weeks." A day with approximate data adds the note, such as "Days before Nov 2 come from your earlier answers and are approximate."
