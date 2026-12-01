@@ -154,9 +154,10 @@ firebase firestore:delete docLinks/<key> --project <project>
    The backup import writes the lessons, the student document, the entries, the hard flags and the days of the export.
 2. The main session resumes both triggers with `enabled: true`, after the owner's approval in the session, and reads them back.
 3. The operator answers in the legacy app again.
-4. Once the source has no open batch, the operator runs [Clear the account](#clear-the-account). The sync of the new app stops with the source.
+4. Right after a sync run of the new app ends, the operator reads the source. When it holds no batch, the operator runs [Clear the account](#clear-the-account) before the next sync check. The sync of the new app stops with the source.
+   A run that collects a batch submits no new one, per [Request paths](lesson-pipeline.md#request-paths). Sync checks run at the interval of [parameters.md](../parameters.md). So the delete meets no new batch.
 
-- Until step 4, the new app keeps its sync. A tutor edit then costs one model call, and step 4 deletes its lesson.
+- Until step 4, the new app keeps its sync. A tutor edit then sends one batch request per changed section and restarts the wait. Step 4 deletes the lessons it writes.
 - Each failed check becomes an issue before a retry, per [Stage rules](../roadmap.md#stage-rules).
 - A retry starts from step 0.
 
@@ -192,6 +193,7 @@ The window of [Rollback](../migration.md#rollback) ends one day after step 7. Th
   An emulator test links a Doc to a seeded source and finds its hashes unchanged.
 - #413 case 4 can leave a link to the real notes Doc in the operator's account. The empty account gate of step 0 clears it.
 - Stage 8 shows the operator the sent section ids of each sync run in its sync report.
+- Stage 8 shows the operator when a sync run ended and whether the source holds a batch. Rollback step 4 reads both.
 - Stage 8 sends an imported lesson as the previous JSON of a changed seeded section. An imported lesson carries no `promptVersion`.
 - Stage 8 reads the Doc with `suggestionsViewMode` set to `PREVIEW_WITHOUT_SUGGESTIONS`, so the sync hashes the text the seed hashed.
 - The main session posts the #412, #413 and Stage 8 items as comments on their issues after this spec is approved.

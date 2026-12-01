@@ -88,7 +88,7 @@ A dual run would need the operator to answer every card in two apps.
 Rollback is possible only within the first day after cutover.
 It restores the legacy data from the final export of step 1 and re-enables the legacy jobs. The operator answers in the legacy app again.
 It also deletes the imported data and the Doc link of the operator's account in the new app, as step 0 does. So the sync stops, and a retry starts from an empty account.
-The legacy app comes back first. The delete waits until the batch of the first sync has settled, so no cost reservation stays open.
+The legacy app comes back first. The delete waits until the source holds no batch and runs right after a sync run, so no cost reservation stays open.
 Answers given in the new app after cutover are lost, so a later rollback costs more than it saves.
 After the first day the new app is the only source of truth.
 
