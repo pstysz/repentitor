@@ -56,6 +56,8 @@ export function createGithubTracker(exec, board) {
     issue: (number) => readJson(['gh', 'issue', 'view', String(number), '--json', 'state,assignees,labels,url,projectItems']),
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
+    pullRequestState: (branch) =>
+      readJson(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
     assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
     setInProgress(number, projectTitle) {

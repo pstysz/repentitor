@@ -10,6 +10,7 @@ import { createPrintRunner } from './print.mjs';
  *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[] },
  *   issueState: (number: number) => string,
  *   login: () => string,
+ *   pullRequestState: (branch: string) => 'none' | 'OPEN' | 'MERGED' | 'CLOSED',
  *   blockers: (number: number) => { state: string, html_url: string }[],
  *   assign: (number: number) => void,
  *   setInProgress: (number: number, projectTitle: string) => void,

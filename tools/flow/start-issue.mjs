@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
-import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
+import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreePath } from './flow.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
 
@@ -16,7 +16,7 @@ import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release
 export function parseBranch(branch, mainRoot) {
   const match = /^[a-z]+\/(\d+)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(branch);
   if (!match) throw new Error(`branch ${branch} does not match <type>/<issue>-<slug>`);
-  return { issue: Number(match[1]), path: join(mainRoot, '.claude/worktrees', worktreeFolder(branch)) };
+  return { issue: Number(match[1]), path: worktreePath(mainRoot, branch) };
 }
 
 /**

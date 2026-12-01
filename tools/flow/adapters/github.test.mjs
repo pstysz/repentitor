@@ -88,6 +88,12 @@ describe('createGithubTracker', () => {
     expect(tracker.blockers(12)).toEqual(blockers);
   });
 
+  it('reads the state of the newest pull request of the branch', () => {
+    const command = 'gh pr list --head chore/7-x --state all --json state --limit 1';
+    expect(fake({ [command]: '[]' }).tracker.pullRequestState('chore/7-x')).toBe('none');
+    expect(fake({ [command]: '[{"state":"MERGED"}]' }).tracker.pullRequestState('chore/7-x')).toBe('MERGED');
+  });
+
   it('assigns the issue to the current login', () => {
     const { tracker, writes } = fake({});
     tracker.assign(12);

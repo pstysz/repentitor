@@ -9,7 +9,8 @@ import { parseConfig } from './config.mjs';
 import {
   claim,
   clearStop,
-  formatStatus,
+  cli,
+  isRunning,
   listSlots,
   markReady,
   PHASES,
@@ -515,18 +516,128 @@ describe('cli', () => {
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8]);
   });
 
-  it('reads the slots of the root repository from another working folder', () => {
-    const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    const elsewhere = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-    spawnSync('git', ['init', '--quiet', repo], { env });
-    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
-    const dir = join(repo, '.git', stateDir, 'slots');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '7.json'), '{"issue":7,"branch":"chore/7-x","claimedAt":"2026-11-27T10:00:00.000Z","ready":true,"pid":1}');
-    const { status, stdout } = spawnSync(process.execPath, [flowPath, '--root', repo, 'status'], { cwd: elsewhere, encoding: 'utf8', env });
-    expect(status).toBe(0);
-    expect(stdout.split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+  describe('status and next', () => {
+    const minute = 60 * 1000;
+
+    /**
+     * @param {Record<string, string | (() => string)>} [answers]
+     */
+    function statusRepo(answers = {}) {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const commonDir = join(repo, '.git');
+      const dir = slotsDir(commonDir, stateDir);
+      mkdirSync(dir, { recursive: true });
+      const worktree = join(repo, '.claude/worktrees/chore+7-x');
+      mkdirSync(worktree, { recursive: true });
+      const { pid } = spawnSync(process.execPath, ['-e', '']);
+      const claimedAt = new Date(Date.now() - 90 * minute).toISOString();
+      writeFileSync(
+        join(dir, '7.json'),
+        JSON.stringify({
+          issue: 7,
+          branch: 'chore/7-x',
+          claimedAt,
+          ready: true,
+          pid,
+          phase: 'implemented',
+          sessionId: 's7',
+          heartbeat: new Date(Date.now() - 3.5 * minute).toISOString(),
+          question: 'Which name?',
+        }),
+      );
+      writeFileSync(join(dir, '8.json'), JSON.stringify({ issue: 8, branch: 'chore/8-x', claimedAt, ready: true, pid }));
+      /** @type {string[]} */
+      const reads = [];
+      /** @type {Record<string, string | (() => string)>} */
+      const table = {
+        'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+        [`git -C ${worktree} log -1 --format=%h %ct`]: `abc1234 ${Math.floor((Date.now() - 12.5 * minute) / 1000)}`,
+        'claude agents --json': JSON.stringify([
+          { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
+          { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+        ]),
+        ...answers,
+      };
+      const read = (/** @type {string[]} */ command) => {
+        const key = command.join(' ');
+        reads.push(key);
+        const answer = table[key];
+        if (answer === undefined) throw new Error(`unexpected read: ${key}`);
+        return typeof answer === 'function' ? answer() : answer;
+      };
+      const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
+        cli([...args, '--root', repo], env, read);
+      return { commonDir, dir, worktree, reads, flow };
+    }
+
+    it('shows starting for a running start and orphan for a reserved slot', () => {
+      const { dir, flow } = statusRepo();
+      const claimedAt = new Date().toISOString();
+      writeFileSync(join(dir, '9.json'), JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt, ready: false, pid: process.pid }));
+      writeFileSync(
+        join(dir, '10.json'),
+        JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt, ready: false, pid: process.pid, reserved: true }),
+      );
+      expect(flow(['status']).split('\n').slice(3)).toEqual(['#9 chore/9-x - starting - heartbeat -', '#10 chore/10-x - orphan - heartbeat -']);
+    });
+
+    it('prints a row per slot from the sessions and the worktree commit', () => {
+      const { reads, flow } = statusRepo();
+      expect(flow(['status']).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        '#7 chore/7-x implemented busy abc1234 12m heartbeat 3m',
+        '#8 chore/8-x - orphan - heartbeat -',
+      ]);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints the stop time when the flow is stopped', () => {
+      const { commonDir, flow } = statusRepo();
+      const stop = writeStop(stopPath(commonDir, stateDir));
+      expect(flow(['status']).split('\n').slice(0, 2)).toEqual([`2 of ${slotCap} slots`, `stopped since ${stop.at}`]);
+    });
+
+    it('shows ? on every row when the own session is not listed', () => {
+      const { flow } = statusRepo();
+      expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 'other' }).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        'session state unknown: run outside the sandbox',
+        '#7 chore/7-x implemented ? abc1234 12m heartbeat 3m',
+        '#8 chore/8-x - ? - heartbeat -',
+      ]);
+    });
+
+    it('shows ? on every row when claude agents fails', () => {
+      const { flow } = statusRepo({
+        'claude agents --json': () => {
+          throw new Error('spawnSync claude ENOENT');
+        },
+      });
+      const lines = flow(['status'], {}).split('\n');
+      expect(lines[1]).toBe('session state unknown: run outside the sandbox');
+      expect(lines.slice(2).map((line) => line.split(' ')[3])).toEqual(['?', '?']);
+    });
+
+    it('prints the next step, the worktree and the question', () => {
+      const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
+      expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'question Which name?']);
+    });
+
+    it('prints owner and no worktree for a ready slot without one', () => {
+      const { flow } = statusRepo({ 'gh pr list --head chore/8-x --state all --json state --limit 1': '[]' });
+      expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -']);
+    });
+
+    it('follows a merged pull request', () => {
+      const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[{"state":"MERGED"}]' });
+      expect(flow(['next', '7']).split('\n').slice(0, 2)).toEqual(['step cleanup', `worktree ${worktree}`]);
+    });
+
+    it('fails for an issue without a slot', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['next', '9'])).toThrow('slot of issue 9 is not held');
+    });
   });
 
   describe('stop', () => {
@@ -605,26 +716,10 @@ describe('cli', () => {
   });
 });
 
-describe('formatStatus', () => {
-  it('formats the status', () => {
-    const dir = freshDir();
-    claim(dir, 1, 'chore/1-x', () => false, slotCap);
-    claim(dir, 2, 'chore/2-x', () => false, slotCap);
-    markReady(dir, 2);
-    claim(dir, 3, 'chore/3-x', () => false, slotCap, true);
-    const lines = formatStatus(listSlots(dir), slotCap).split('\n');
-    expect(lines[0]).toBe(`3 of ${slotCap} slots`);
-    expect(lines[1]).toMatch(/^#1 chore\/1-x claimed \S+ starting$/);
-    expect(lines[2]).toMatch(/^#2 chore\/2-x claimed \S+ ready$/);
-    expect(lines[3]).toMatch(/^#3 chore\/3-x claimed \S+ reserved$/);
-  });
-
-  it('prints a slot written in the old format', () => {
-    const dir = freshDir();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '7.json'), '{"issue":7,"branch":"chore/7-x","claimedAt":"2026-11-27T10:00:00.000Z","ready":true,"pid":1}');
-    expect(listSlots(dir)).toMatchObject([{ issue: 7, branch: 'chore/7-x' }]);
-    expect(formatStatus(listSlots(dir), slotCap).split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+describe('isRunning', () => {
+  it('tells a live process from a finished one', () => {
+    expect(isRunning(process.pid)).toBe(true);
+    expect(isRunning(/** @type {number} */ (spawnSync(process.execPath, ['-e', '']).pid))).toBe(false);
   });
 });
 

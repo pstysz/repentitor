@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
+import { collectFacts, formatRow, nextStep, sessionsKnown, slotState } from './resume.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
@@ -290,7 +291,7 @@ export function clearStop(path) {
  * @param {number} pid
  * @returns {boolean}
  */
-function isRunning(pid) {
+export function isRunning(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -380,25 +381,20 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
 }
 
 /**
- * @param {Slot[]} slots
- * @param {number} slotCap
- * @returns {string}
- */
-export function formatStatus(slots, slotCap) {
-  return [
-    `${slots.length} of ${slotCap} slots`,
-    ...slots.map(
-      (slot) => `#${slot.issue} ${slot.branch} claimed ${slot.claimedAt} ${slot.ready ? 'ready' : slot.reserved ? 'reserved' : 'starting'}`,
-    ),
-  ].join('\n');
-}
-
-/**
  * @param {string} branch
  * @returns {string}
  */
 export function worktreeFolder(branch) {
   return branch.replace('/', '+');
+}
+
+/**
+ * @param {string} mainRoot
+ * @param {string} branch
+ * @returns {string}
+ */
+export function worktreePath(mainRoot, branch) {
+  return join(mainRoot, '.claude/worktrees', worktreeFolder(branch));
 }
 
 /**
@@ -473,56 +469,134 @@ function recordPhase(dir, issue, phase, read, env) {
 }
 
 /**
+ * @typedef {{
+ *   config: import('./config.mjs').FlowConfig,
+ *   commonDir: string,
+ *   dir: string,
+ *   read: (command: string[]) => string,
+ *   env: Record<string, string | undefined>,
+ *   adapters: () => ReturnType<typeof createAdapters>,
+ * }} Context
+ */
+
+/**
+ * @param {import('./adapters/index.mjs').Sessions} sessions
+ * @returns {ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined}
+ */
+function readSessions(sessions) {
+  try {
+    return sessions.list();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function status({ config, commonDir, dir, read, env, adapters }) {
+  const slots = listSlots(dir);
+  const list = readSessions(adapters().sessions);
+  const known = sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID);
+  const stop = readStop(stopPath(commonDir, config.stateDir));
+  const now = Date.now();
+  return [
+    `${slots.length} of ${config.slotCap} slots`,
+    ...(stop ? [`stopped since ${stop.at}`] : []),
+    ...(known ? [] : ['session state unknown: run outside the sandbox']),
+    ...slots.map((slot) => {
+      const worktree = worktreePath(dirname(commonDir), slot.branch);
+      const startRunning = !slot.ready && !slot.reserved && isRunning(slot.pid);
+      const state = slotState(slot, worktree, known ? list : undefined, now, startRunning);
+      return formatRow(slot, state, collectFacts(slot, worktree, read), now);
+    }),
+  ].join('\n');
+}
+
+/**
+ * @param {Context} context
+ * @param {number} issue
+ * @returns {string}
+ */
+function next({ commonDir, dir, read, adapters }, issue) {
+  const slot = findSlot(dir, issue);
+  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
+  const worktree = worktreePath(dirname(commonDir), slot.branch);
+  const facts = collectFacts(slot, worktree, read, adapters().tracker);
+  return [
+    `step ${nextStep(slot, facts)}`,
+    `worktree ${facts.worktree ? worktree : '-'}`,
+    ...(slot.question ? [`question ${slot.question}`] : []),
+  ].join('\n');
+}
+
+/**
  * @param {string | undefined} command
- * @param {string} dir
- * @param {string} stopFile
- * @param {number} slotCap
+ * @param {Context} context
  * @returns {string | undefined}
  */
-function issueless(command, dir, stopFile, slotCap) {
-  if (command === 'status') return formatStatus(listSlots(dir), slotCap);
-  if (command === 'unlock') return unlock(dir) ? 'unlocked' : 'not locked';
-  if (command === 'stop') return `stopped since ${writeStop(stopFile).at}`;
+function issueless(command, context) {
+  if (command === 'status') return status(context);
+  if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
+  if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
+  return undefined;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {number} issue
+ * @param {string | undefined} arg
+ * @param {Context} context
+ * @returns {string | undefined}
+ */
+function withIssue(command, issue, arg, context) {
+  const { config, dir, read, env } = context;
+  if (command === 'claim' && arg) {
+    const result = claim(dir, issue, arg, staleLookup(read, context.adapters().tracker.issueState), config.slotCap, true);
+    if (result.status === 'refused') throw new Error(result.reason);
+    return result.status;
+  }
+  if (command === 'phase') return recordPhase(dir, issue, arg, read, env);
+  if (command === 'release') return release(dir, issue) ? 'released' : 'not held';
+  if (command === 'next') return next(context, issue);
   return undefined;
 }
 
 /**
  * @param {string[]} argv
+ * @param {Record<string, string | undefined>} env
+ * @param {(command: string[]) => string} [read]
+ * @returns {string}
  */
-function main(argv) {
+export function cli(argv, env, read) {
   const { root, configPath, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | status | stop | unlock [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | unlock [--root <dir>] [--config <file>]`;
   const config = loadConfig(configPath);
-  const { slotCap, stateDir } = config;
-  /** @param {string[]} words */
-  const read = (words) => readCommand(words, root);
-  const commonDir = gitCommonDir(read);
-  const dir = slotsDir(commonDir, stateDir);
-  const output = issueless(command, dir, stopPath(commonDir, stateDir), slotCap);
-  if (output !== undefined) {
-    console.log(output);
-    return;
-  }
+  const reader = read ?? ((/** @type {string[]} */ words) => readCommand(words, root));
+  const commonDir = gitCommonDir(reader);
+  /** @type {Context} */
+  const context = {
+    config,
+    commonDir,
+    dir: slotsDir(commonDir, config.stateDir),
+    read: reader,
+    env,
+    adapters: () => createAdapters(config, readOnlyExec(reader), env),
+  };
+  const output = issueless(command, context);
+  if (output !== undefined) return output;
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
-  if (command === 'claim' && arg) {
-    const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
-    const result = claim(dir, issue, arg, staleLookup(read, tracker.issueState), slotCap, true);
-    if (result.status === 'refused') throw new Error(result.reason);
-    console.log(result.status);
-  } else if (command === 'phase') {
-    console.log(recordPhase(dir, issue, arg, read, process.env));
-  } else if (command === 'release') {
-    console.log(release(dir, issue) ? 'released' : 'not held');
-  } else {
-    throw new Error(usage);
-  }
+  const result = withIssue(command, issue, arg, context);
+  if (result === undefined) throw new Error(usage);
+  return result;
 }
 
 if (import.meta.main) {
   try {
-    main(process.argv.slice(2));
+    console.log(cli(process.argv.slice(2), process.env));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
