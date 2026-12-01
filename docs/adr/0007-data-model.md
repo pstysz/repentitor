@@ -229,3 +229,4 @@ Reference learners:
   - Removal documents carry a server `updatedAt` and `schemaVersion`, as progress documents do.
 - 2026-11-30: [ADR 0019](0019-reminder-schedule.md), Proposed, adds `reminders.nextAt` to `accounts/{uid}`. The learner and the reminder function write it.
 - 2026-11-30: [ADR 0020](0020-error-report-writers.md) supersedes the writers of `learners/{uid}`, `learners/{uid}/words/{pageId}` and `learners/{uid}/reports/r{reportSeq}` in [Layout](#layout). The report patch also writes an own word, functions write `answeredReports` and the admin script updates reports.
+- 2026-12-01: An active learner causes about 106 reads a day, functions included, because each interactive model call reads `platform/config` once. The free reads cover about 471 such learners. The [Bounds](#bounds) keep the figures of their date. Source: [model calls](../specs/claude-integration.md#model-calls).

@@ -8,7 +8,7 @@
     "outDir": "../.tsbuild/functions",
     "tsBuildInfoFile": "../.tsbuild/functions/tsconfig.tsbuildinfo",
     "rootDir": "src",
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "include": ["src"],
   "references": [{ "path": "../packages/core" }, { "path": "../packages/pipeline" }]

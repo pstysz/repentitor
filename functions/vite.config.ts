@@ -10,7 +10,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       external: [/^firebase-(functions|admin)(\/|$)/, /^node:/],
-      output: { format: 'es', entryFileNames: 'index.js' },
+      output: { format: 'es', entryFileNames: 'index.js', codeSplitting: false },
     },
   },
   ssr: { noExternal: true },

@@ -108,7 +108,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Progress document | about 19.8 KB for 45 entries, about 440 bytes an entry | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Progress documents a session touches | about 15 | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Delta start | about 24 documents and 0.32 MB | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
-| Reads of an active learner | about 96 a day, functions included | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
+| Reads of an active learner | about 106 a day, functions included | 2026-12-01 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Egress of an active learner | about 19 MiB a month | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Writes of an active learner | about 260 a day, 100 of them review log records | 2026-11-06 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Storage of a one-year learner | about 7.8 MiB, 3.2 MiB of it review log | 2026-11-16 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md), [0014](adr/0014-repetition-algorithm.md) | table edit |
@@ -174,6 +174,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Stale reminder | a next reminder time more than 1 hour old advances without a push | 2026-11-30 | [0019](adr/0019-reminder-schedule.md) | [0019](adr/0019-reminder-schedule.md) | table edit |
 | `reminders` limits | timeout 60 s, at most 1 instance | 2026-11-30 | [App complete stage spec](specs/app-complete.md#reminder-function) | [App complete stage spec](specs/app-complete.md#reminder-function) | table edit |
 | `exportData` limits | timeout 60 s, at most 2 instances | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
+| Model callable limits | the Model call timeout. At most 2 instances each | 2026-12-01 | [Claude integration](specs/claude-integration.md#model-calls) | [Claude integration](specs/claude-integration.md#model-calls) | table edit |
 | Export rate limit | 5 calls per account per hour in each instance | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
 | Desired retention | 0.9 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
 | Hard-entry interval cap | at most 7 days | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
@@ -195,7 +196,7 @@ The model figures at 75 and 100 learners are uncapped demand. Learner calls stop
 | Backups a month, 30 daily, one-year learner | about 0.16 USD | about 0.60 USD | about 0.80 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | PITR a month, one-year learner | about 0.03 USD | about 0.10 USD | about 0.13 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore a month, active one-year learner | about 0.19 USD | about 0.70 USD | about 1.12 USD | [Prices](#prices), [Measured sizes](#measured-sizes) | [0007](adr/0007-data-model.md) | table edit |
-| Full starts instead of delta starts, active one-year learner | 9,720 reads a day, egress within the free quota | 36,450 reads a day, about 0.87 USD of egress | 48,600 reads a day, about 1.57 USD of egress | [Budget arithmetic](specs/data.md#budget-arithmetic) for the inputs, [Prices](#prices) for the prices | [0007](adr/0007-data-model.md) | table edit |
+| Full starts instead of delta starts, active one-year learner | 9,920 reads a day, egress within the free quota | 37,200 reads a day, about 0.87 USD of egress | 49,600 reads a day, about 1.57 USD of egress | [Budget arithmetic](specs/data.md#budget-arithmetic) for the inputs, [Prices](#prices) for the prices | [0007](adr/0007-data-model.md) | table edit |
 | Model spend a month, typical learner | about 13 USD | about 48 USD of uncapped demand | about 64 USD of uncapped demand | [Prices](#prices), [Measured sizes](#measured-sizes) | [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | reCAPTCHA assessments a month, learner with 2 a day | about 1,200 | about 4,600 | about 6,100 | [Prices](#prices), [Measured sizes](#measured-sizes) | [0010](adr/0010-app-check-and-consent.md) | table edit |
 
