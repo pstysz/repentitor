@@ -165,7 +165,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
 - Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
-- Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe, Lighthouse CI, Firebase emulators.
+- Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe through `@axe-core/playwright`, Lighthouse CI with Lighthouse, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
 - Not added: date library, Turborepo, MSW. [ADR 0004](adr/0004-react-vite-pwa.md#decision) leaves out the state and chart libraries.
 
@@ -371,19 +371,19 @@ Code is under the MIT license.
 
 ### Tests
 Most tests live in `packages/core`, because pure logic gives fast and stable feedback.
-Rules tests run on the emulator. A few component tests and two or three Playwright smoke paths cover the UI.
+Rules tests run on the emulator. A few component tests and a few Playwright smoke paths cover the UI.
 UI coverage is thin by design.
 
 ### Environments
 
 | Environment | Backend | Data | Used by |
 |---|---|---|---|
-| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths and the trial import of [migration.md step 1](migration.md#before-cutover) |
+| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths, Lighthouse CI and the trial import of [migration.md step 1](migration.md#before-cutover) |
 | PR previews | Hosting preview channels and the review site on the production project, from [Stage 5](roadmap.md#stage-5-delivery) | production data under its security rules | review of a PR |
 | Production | the Firebase project on Blaze of [ADR 0013](adr/0013-platform-firebase-on-blaze.md), at `<APP_DOMAIN>` | production data | learners. CI deploys it on the merge of the release PR, per [Stage 5](roadmap.md#stage-5-delivery) |
 | Scratch project | a separate project | test data only | the scratch project test of the [Stage 9 exit criteria](roadmap.md#stage-9-platform). The spend cap check of [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec). If it shares the billing account, its Scheduler jobs count there, per the Cloud Scheduler jobs row of [Prices](parameters.md#prices) |
 
-The Playwright smoke paths run against the emulator, not a preview, because sign-in is Google-only.
+The Playwright smoke paths and Lighthouse CI run against the emulator, not a preview, because sign-in is Google-only.
 A preview URL is public. Anyone who knows it can open it.
 An app at a preview URL works with the real resources of the project.
 A preview channel expires, and its expiry is set per channel.
@@ -426,7 +426,6 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 | The service account of lesson regeneration. [Prompt versions](#prompt-versions) does not say whether it reads the learner's Doc, which needs `doc-sync`, or works from stored content, which needs the runtime service account, per [ADR 0009](adr/0009-google-doc-access.md#sync-access) | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
 | The service state rule of the second deletion pass. [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) does not state it | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
 | No stage exit criterion checks the 2-step verification of the operator account | risk | [Threats](#threats) | none yet |
-| The environment of the Lighthouse CI run that verifies the 2 s returning load on 4G is not stated. Smoke paths run on the emulators, and previews need Google sign-in | open question | [Non-functional requirements](#non-functional-requirements) | [Stage 13](roadmap.md#stage-13-quality-gates) |
 | The service state rule for an admin lesson regeneration. ADR 0008 allows admin actions in `hardStop` but refuses model calls from `maintenance` on | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) | [Stage 9](roadmap.md#stage-9-platform) |
 | Function timeouts and instance limits | open question | [Functions](#functions) | the stage that builds each function |
 | [ADR 0008](adr/0008-claude-api-cost-guards.md#service-state) pauses the Cloud Scheduler jobs in `hardStop`. The [Containers](#containers) diagram has functions pause them, but no row of [Functions](#functions) and no step of the [budget handler](specs/platform.md#budget-handler) names the function | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |
