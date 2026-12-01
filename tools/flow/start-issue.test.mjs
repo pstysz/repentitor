@@ -378,6 +378,66 @@ describe('start', () => {
     expect(listSlots(dir)).toEqual(before);
   });
 
+  describe('full cap', () => {
+    /**
+     * @param {ReturnType<typeof fake>} found
+     * @param {string | undefined} sessions
+     */
+    function fill(found, sessions) {
+      for (let issue = 100; issue < 100 + slotCap; issue++) claim(found.dir, issue, `chore/${issue}-x`, () => false, slotCap, true);
+      const read = found.io.read;
+      found.io.read = (command) => {
+        if (command.join(' ') !== 'claude agents --json') return read(command);
+        if (sessions === undefined) throw new Error('spawnSync claude ENOENT');
+        return sessions;
+      };
+    }
+
+    it('lists each reserved slot without a session as an orphan with its release command', () => {
+      const found = fake();
+      fill(found, JSON.stringify([]));
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(
+        new RegExp(
+          `^https://github.com/o/r/issues/12: ${slotCap} of ${slotCap} slots are held\\n#100 chore/100-x claimed \\S+: node \\S+flow\\.mjs release 100\\n`,
+        ),
+      );
+    });
+
+    it('adds session state unknown and no lines when the sessions cannot be read', () => {
+      const found = fake();
+      fill(found, undefined);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(
+        `${slotCap} of ${slotCap} slots are held\nsession state unknown: run outside the sandbox`,
+      );
+    });
+
+    it('lists no stale slot in a dry run refusal', () => {
+      const found = fake();
+      fill(found, JSON.stringify([]));
+      claim(found.dir, 99, 'chore/99-x', () => false, slotCap + 1);
+      endStart(found.dir, 99);
+      let message = '';
+      try {
+        start(['--config', configPath, 'chore/12-x', '--dry-run'], found.io, {});
+      } catch (error) {
+        message = error instanceof Error ? error.message : '';
+      }
+      expect(message).toContain(`${slotCap} of ${slotCap} slots are held`);
+      expect(message).toContain('#100 chore/100-x');
+      expect(message).not.toContain('#99 ');
+    });
+
+    it('reads no sessions below the cap', () => {
+      const found = fake();
+      const read = found.io.read;
+      found.io.read = (command) => {
+        if (command.join(' ') === 'claude agents --json') throw new Error('sessions read below the cap');
+        return read(command);
+      };
+      expect(start(['--config', configPath, 'chore/12-x'], found.io)).toBe(found.path);
+    });
+  });
+
   it('refuses a dry run on an abandoned own slot Doing', () => {
     const { io, env, dir } = fake();
     env.failSetup = true;

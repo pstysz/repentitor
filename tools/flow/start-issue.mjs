@@ -4,7 +4,19 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
-import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreePath } from './flow.mjs';
+import {
+  claim,
+  decide,
+  gitCommonDir,
+  listSlots,
+  markReady,
+  readCommand,
+  refusalText,
+  release,
+  slotsDir,
+  staleLookup,
+  worktreePath,
+} from './flow.mjs';
 
 /** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
 
@@ -141,7 +153,9 @@ function readIssue(tracker, issue, waitingLabel) {
 /**
  * @param {Io} io
  * @param {import('./adapters/index.mjs').Tracker} tracker
+ * @param {import('./adapters/index.mjs').Sessions} sessions
  * @param {boolean} dryRun
+ * @param {string} commonDir
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
@@ -150,17 +164,13 @@ function readIssue(tracker, issue, waitingLabel) {
  * @param {string | undefined} sessionId
  * @returns {boolean}
  */
-function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap, sessionId) {
+function claimSlot(io, tracker, sessions, dryRun, commonDir, dir, issue, branch, url, slotCap, sessionId) {
   const isStale = staleLookup(io.read, tracker.issueState);
-  const result = dryRun
-    ? decide(
-        listSlots(dir).filter((slot) => !isStale(slot)),
-        issue,
-        branch,
-        slotCap,
-      )
-    : claim(dir, issue, branch, isStale, slotCap, false, sessionId);
-  if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
+  const live = () => listSlots(dir).filter((slot) => !isStale(slot));
+  const result = dryRun ? decide(live(), issue, branch, slotCap) : claim(dir, issue, branch, isStale, slotCap, false, sessionId);
+  if (result.status === 'refused') {
+    throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, sessionId)}`);
+  }
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
   return result.status === 'rerun';
 }
@@ -177,12 +187,12 @@ export function start(argv, io, env = process.env) {
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
   const config = loadConfig(configPath);
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
-  const { tracker } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
+  const { tracker, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
-  const rerun = claimSlot(io, tracker, dryRun, dir, issue, branch, state.url, slotCap, env.CLAUDE_CODE_SESSION_ID);
+  const rerun = claimSlot(io, tracker, sessions, dryRun, commonDir, dir, issue, branch, state.url, slotCap, env.CLAUDE_CODE_SESSION_ID);
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = [
     branchProblem(

@@ -337,12 +337,12 @@ function reap(dir, stale) {
  * @param {string} branch
  * @param {number} slotCap
  * @param {boolean} [reserved]
- * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
+ * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string, full?: true }}
  */
 export function decide(slots, issue, branch, slotCap, reserved = false) {
   const held = slots.find((slot) => slot.issue === issue);
   if (held) return isRerun(held, branch) ? { status: held.reserved && !reserved ? 'claimed' : 'rerun' } : refusal(issue, held);
-  if (slots.length >= slotCap) return { status: 'refused', reason: `${slots.length} of ${slotCap} slots are held` };
+  if (slots.length >= slotCap) return { status: 'refused', reason: `${slots.length} of ${slotCap} slots are held`, full: true };
   return { status: 'claimed' };
 }
 
@@ -354,7 +354,7 @@ export function decide(slots, issue, branch, slotCap, reserved = false) {
  * @param {number} slotCap
  * @param {boolean} [reserved]
  * @param {string} [sessionId]
- * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
+ * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string, full?: true }}
  */
 export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId) {
   const stale = listSlots(dir).filter((slot) => isStale(slot));
@@ -492,6 +492,47 @@ function readSessions(sessions) {
 }
 
 /**
+ * @param {Slot} slot
+ * @param {string} commonDir
+ * @param {ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined} list
+ * @param {number} now
+ * @returns {string}
+ */
+function stateOf(slot, commonDir, list, now) {
+  const startRunning = !slot.ready && !slot.reserved && isRunning(slot.pid);
+  return slotState(slot, worktreePath(dirname(commonDir), slot.branch), list, now, startRunning);
+}
+
+/**
+ * @param {Slot[]} slots
+ * @param {string[]} states
+ * @param {string} flowCli
+ * @returns {string[]}
+ */
+export function orphanLines(slots, states, flowCli) {
+  return slots.flatMap((slot, index) =>
+    states[index] === 'orphan' ? [`#${slot.issue} ${slot.branch} claimed ${slot.claimedAt}: node ${flowCli} release ${slot.issue}`] : [],
+  );
+}
+
+/**
+ * @param {{ status: 'refused', reason: string, full?: true }} result
+ * @param {Slot[]} slots
+ * @param {string} commonDir
+ * @param {import('./adapters/index.mjs').Sessions} sessions
+ * @param {string | undefined} ownId
+ * @returns {string}
+ */
+export function refusalText(result, slots, commonDir, sessions, ownId) {
+  if (!result.full) return result.reason;
+  const list = readSessions(sessions);
+  if (!sessionsKnown(list, ownId)) return `${result.reason}\nsession state unknown: run outside the sandbox`;
+  const now = Date.now();
+  const states = slots.map((slot) => stateOf(slot, commonDir, list, now));
+  return [result.reason, ...orphanLines(slots, states, flowPath)].join('\n');
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -506,10 +547,8 @@ function status({ config, commonDir, dir, read, env, adapters }) {
     ...(stop ? [`stopped since ${stop.at}`] : []),
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
     ...slots.map((slot) => {
-      const worktree = worktreePath(dirname(commonDir), slot.branch);
-      const startRunning = !slot.ready && !slot.reserved && isRunning(slot.pid);
-      const state = slotState(slot, worktree, known ? list : undefined, now, startRunning);
-      return formatRow(slot, state, collectFacts(slot, worktree, read), now);
+      const state = stateOf(slot, commonDir, known ? list : undefined, now);
+      return formatRow(slot, state, collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now);
     }),
   ].join('\n');
 }
@@ -551,10 +590,11 @@ function issueless(command, context) {
  * @returns {string | undefined}
  */
 function withIssue(command, issue, arg, context) {
-  const { config, dir, read, env } = context;
+  const { config, commonDir, dir, read, env } = context;
   if (command === 'claim' && arg) {
     const result = claim(dir, issue, arg, staleLookup(read, context.adapters().tracker.issueState), config.slotCap, true);
-    if (result.status === 'refused') throw new Error(result.reason);
+    if (result.status === 'refused')
+      throw new Error(refusalText(result, listSlots(dir), commonDir, context.adapters().sessions, env.CLAUDE_CODE_SESSION_ID));
     return result.status;
   }
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env);

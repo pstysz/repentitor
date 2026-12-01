@@ -13,6 +13,7 @@ import {
   isRunning,
   listSlots,
   markReady,
+  orphanLines,
   PHASES,
   readOnlyExec,
   readStop,
@@ -471,6 +472,23 @@ describe('PHASES', () => {
   });
 });
 
+describe('orphanLines', () => {
+  const slots = [
+    { issue: 7, branch: 'chore/7-x', claimedAt: '2026-12-01T10:00:00.000Z', ready: true, pid: 1 },
+    { issue: 8, branch: 'chore/8-x', claimedAt: '2026-12-01T11:00:00.000Z', ready: true, pid: 1 },
+  ];
+
+  it('gives one release line per orphan and none for other states', () => {
+    expect(orphanLines(slots, ['busy', 'orphan'], '/x/flow.mjs')).toEqual([
+      '#8 chore/8-x claimed 2026-12-01T11:00:00.000Z: node /x/flow.mjs release 8',
+    ]);
+  });
+
+  it('gives no line when no slot is an orphan', () => {
+    expect(orphanLines(slots, ['idle', '?'], '/x/flow.mjs')).toEqual([]);
+  });
+});
+
 describe('listSlots', () => {
   it('ignores temp files', () => {
     const dir = freshDir();
@@ -568,7 +586,7 @@ describe('cli', () => {
       };
       const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
         cli([...args, '--root', repo], env, read);
-      return { commonDir, dir, worktree, reads, flow };
+      return { repo, commonDir, dir, worktree, reads, flow };
     }
 
     it('shows starting for a running start and orphan for a reserved slot', () => {
@@ -617,6 +635,46 @@ describe('cli', () => {
       const lines = flow(['status'], {}).split('\n');
       expect(lines[1]).toBe('session state unknown: run outside the sandbox');
       expect(lines.slice(2).map((line) => line.split(' ')[3])).toEqual(['?', '?']);
+    });
+
+    describe('full cap', () => {
+      const claimAnswers = {
+        'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
+        'gh issue view 7 --json state --jq .state': 'OPEN',
+        'gh issue view 8 --json state --jq .state': 'OPEN',
+      };
+
+      /** @param {number} cap */
+      function cappedRepo(cap) {
+        const found = statusRepo(claimAnswers);
+        writeFileSync(join(found.repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: cap }));
+        return found;
+      }
+
+      it('lists the orphan slot with its release command and skips a live slot', () => {
+        const { dir, flow } = cappedRepo(2);
+        const claimedAt = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir).find((slot) => slot.issue === 8)).claimedAt;
+        expect(() => flow(['claim', '9', 'chore/9-x'])).toThrow(
+          `2 of 2 slots are held\n#8 chore/8-x claimed ${claimedAt}: node ${flowPath} release 8`,
+        );
+      });
+
+      it('adds session state unknown and no lines when the sessions are unknown', () => {
+        const { flow } = cappedRepo(2);
+        let message = '';
+        try {
+          flow(['claim', '9', 'chore/9-x'], { CLAUDE_CODE_SESSION_ID: 'other' });
+        } catch (error) {
+          message = error instanceof Error ? error.message : '';
+        }
+        expect(message.split('\n')).toEqual(['2 of 2 slots are held', 'session state unknown: run outside the sandbox']);
+      });
+
+      it('reads the sessions only when the cap is full', () => {
+        const { reads, flow } = cappedRepo(slotCap);
+        expect(flow(['claim', '9', 'chore/9-x'])).toBe('claimed');
+        expect(reads).not.toContain('claude agents --json');
+      });
     });
 
     it('prints the next step, the worktree and the question', () => {
