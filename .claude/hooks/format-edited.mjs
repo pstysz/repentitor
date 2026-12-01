@@ -3,7 +3,7 @@
 // Biome comes only from the main checkout's node_modules, because an agent can plant a binary in any other place.
 // A checkout whose own Biome has another version stays unformatted, since the formatting would differ from its lint.
 // A file outside this repository, a missing file, an unsupported extension or a file that biome.json ignores stays unchanged.
-// Always exits 0, so a failed format never breaks an edit. A timeout, a killed child or a spawn error prints one stderr line.
+// Always exits 0, so a failed format never breaks an edit. An error with a signal or a string error code prints one stderr line, for example a timeout, a killed child, a spawn error or a missing node_modules in the main checkout.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
