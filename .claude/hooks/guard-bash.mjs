@@ -2,12 +2,15 @@
 // It denies --no-verify and its abbreviations anywhere in the text,
 // git commit -n in a short flag cluster, and any text that switches off the git hooks through git config.
 // For the implementer and reviewer agents it also denies a git commit, merge, rebase, cherry-pick, revert, am, pull, reset or push.
+// While the flow is stopped it denies the flow actions: start an issue, open or merge a PR, open a tab.
 // It asks the owner before a gh api call that deletes data or changes repository settings.
 // The checks are literal regular expressions over the raw text, so they have false positives and misses.
 // The Bash sandbox protects the hooks and the settings. This guard is feedback, not a boundary.
 // The scan is static text, so deliberate obfuscation can pass.
 // Any error exits 2, which blocks the call.
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const messageHint = 'If the flag is only text in a message, write the text with the Write tool and pass the file with -F or --body-file.';
 const gitPrefix = String.raw`(?:^|[^\w./-])(?:[\w./-]*/)?git(?:\s+(?:(?:-[Cc]|--(?:git-dir|work-tree|namespace|attr-source|config-env))\s+(?:"[^"]*"|'[^']*'|\S+)|-\S+))*\s+`;
@@ -24,6 +27,40 @@ const body = /\s(?:-[a-zA-Z]*[fF]|--field|--raw-field|--input)(?:[\s=]|$)/;
 const protectedPath =
   /(?:^|[\s"'/])(?:repos\/[^/\s"']+\/[^/\s"'?]+(?:\/(?:transfer|rulesets|actions\/permissions|branches\/\S*\/protection)\S*)?(?=[\s"'?]|$)|repositories\/|\S*\/\.\.(?:[\s/"']|$))/;
 const readMethods = new Set(['GET', 'HEAD']);
+const flowActions = [/start-issue\.mjs(?![\w.-])/, /\bgh\s+pr\s+create\b/, /\bgh\s+pr\s+merge\b/, /\btab\.new\b/];
+
+/**
+ * @param {string} path
+ * @returns {any}
+ */
+function readJsonIfPresent(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/**
+ * @param {string} text
+ * @returns {string | null}
+ */
+function stoppedFlow(text) {
+  if (!flowActions.some((pattern) => pattern.test(text))) return null;
+  const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const config = readJsonIfPresent(join(root, 'flow.config.json'));
+  if (config === undefined) return null;
+  const stateDir = typeof config?.stateDir === 'string' ? config.stateDir : 'flow';
+  const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+  const stop = readJsonIfPresent(join(gitDir, stateDir, 'STOP'));
+  if (stop === undefined) return null;
+  return `The flow is stopped since ${stop.at}. Commit your work, run npm run --silent flow -- phase <issue> to record your step, then end your turn. The owner continues the flow with flow resume.`;
+}
 
 /**
  * @param {string} cluster
@@ -92,6 +129,8 @@ function decide(command, agent) {
   if (commitSkipsHooks(text)) return { decision: 'deny', reason: `git commit -n skips the hooks and is blocked. ${messageHint}` };
   const blocked = historyAgents.has(String(agent)) ? historyWrite.exec(text)?.[1] : undefined;
   if (blocked) return { decision: 'deny', reason: `git ${blocked} is blocked for the ${agent} agent. The main session commits.` };
+  const stopped = stoppedFlow(text);
+  if (stopped) return { decision: 'deny', reason: stopped };
   const risky = riskyGhApi(text);
   return risky ? { decision: 'ask', reason: risky } : null;
 }

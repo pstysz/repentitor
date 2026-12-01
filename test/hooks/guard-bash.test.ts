@@ -1,10 +1,13 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const hook = join(root, '.claude/hooks/guard-bash.mjs');
+const flowCli = join(root, 'tools/flow/flow.mjs');
 
 const noVerify = ['--no', 'verify'].join('-');
 const noVeri = ['--no', 'veri'].join('-');
@@ -210,9 +213,14 @@ const allowedForImplementer = [
 
 const allowedForOthers = ['git commit -m x', 'git push', 'git rebase main'];
 
-function run(input: string | object): Promise<{ code: number | null; stdout: string }> {
+function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  return { ...env, ...extra };
+}
+
+function run(input: string | object, extra: Record<string, string> = {}): Promise<{ code: number | null; stdout: string }> {
   return new Promise((done) => {
-    const child = spawn('node', [hook], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn('node', [hook], { stdio: ['pipe', 'pipe', 'ignore'], env: cleanEnv(extra) });
     let stdout = '';
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
@@ -321,5 +329,75 @@ describe('guard-bash hook', () => {
   it('denies a Monitor command that skips the hooks', async () => {
     const result = await run({ tool_name: 'Monitor', tool_input: { command: 'git commit -an -m x' } });
     expect(permission(result.stdout)).toBe('deny');
+  });
+});
+
+describe('guard-bash stopped flow', () => {
+  const matched = ['node x/start-issue.mjs feat/1-x', 'gh pr create --title x', 'gh pr merge 5 --squash', 'herdr-app do tab.new --name x'];
+  const unmatched = ['git status', 'npx vitest run x/start-issue.test.mjs'];
+  const config = JSON.parse(readFileSync(join(root, 'flow.config.json'), 'utf8'));
+
+  function repo(overrides: Record<string, unknown> | null): string {
+    const dir = mkdtempSync(join(tmpdir(), 'guard-stop-'));
+    execFileSync('git', ['init', '--quiet', dir], { env: cleanEnv() });
+    if (overrides) {
+      const { stateDir: _stateDir, ...rest } = config;
+      writeFileSync(join(dir, 'flow.config.json'), JSON.stringify({ ...rest, ...overrides }));
+    }
+    return dir;
+  }
+
+  function stop(dir: string): void {
+    execFileSync('node', [flowCli, 'stop', '--root', dir], { env: cleanEnv() });
+  }
+
+  function guard(command: string, dir: string) {
+    return run({ tool_name: 'Bash', tool_input: { command } }, { CLAUDE_PROJECT_DIR: dir });
+  }
+
+  describe.each([
+    ['a state dir', { stateDir: 'flow-x' }],
+    ['the default state dir', {}],
+  ])('with %s', (_name, overrides) => {
+    it.each(matched)('denies %s after stop', async (command) => {
+      const dir = repo(overrides);
+      stop(dir);
+      const result = await guard(command, dir);
+      expect(result.code).toBe(0);
+      expect(permission(result.stdout)).toBe('deny');
+    });
+
+    it.each(matched)('prints nothing for %s without STOP', async (command) => {
+      expect(await guard(command, repo(overrides))).toEqual({ code: 0, stdout: '' });
+    });
+
+    it.each(unmatched)('prints nothing for %s after stop', async (command) => {
+      const dir = repo(overrides);
+      stop(dir);
+      expect(await guard(command, dir)).toEqual({ code: 0, stdout: '' });
+    });
+
+    it('names the way out in the deny reason', async () => {
+      const dir = repo(overrides);
+      stop(dir);
+      const reason = JSON.parse((await guard(matched[0] as string, dir)).stdout).hookSpecificOutput.permissionDecisionReason;
+      expect(reason).toContain('npm run --silent flow -- phase');
+      expect(reason).toContain('Commit');
+      expect(reason).toContain('end your turn');
+      expect(reason).toContain('The flow is stopped since 20');
+    });
+  });
+
+  it('prints nothing for a matched command in a repo without a config', async () => {
+    const dir = repo(null);
+    mkdirSync(join(dir, '.git', 'flow'));
+    writeFileSync(join(dir, '.git', 'flow', 'STOP'), JSON.stringify({ at: '2026-12-01T10:00:00.000Z' }));
+    expect(await guard('gh pr create --title x', dir)).toEqual({ code: 0, stdout: '' });
+  });
+
+  it('exits 2 for a matched command outside any git repo', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guard-stop-'));
+    writeFileSync(join(dir, 'flow.config.json'), JSON.stringify(config));
+    expect((await guard('gh pr create --title x', dir)).code).toBe(2);
   });
 });

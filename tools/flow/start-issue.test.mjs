@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.mjs';
-import { claim, listSlots, slotsDir } from './flow.mjs';
+import { claim, listSlots, slotsDir, updateSlot } from './flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -181,6 +181,10 @@ describe('start', () => {
     const env = {
       worktrees: '',
       local: '',
+      remote: '',
+      /** @type {string | undefined} */
+      sessions: '[]',
+      failHc: false,
       labels: [{ name: 'tools' }],
       board: 'Todo',
       failSetup: false,
@@ -198,7 +202,6 @@ describe('start', () => {
       'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
       'gh api user --jq .login': 'me',
       'gh api repos/o/r/issues/12/dependencies/blocked_by?per_page=100': '[]',
-      'git branch -r --format=%(refname:short)': '',
       'gh project list --owner o --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Board' }] }),
       'gh project item-list 1 --owner o --format json --limit 1000': JSON.stringify({
         items: [{ id: 'I_12', content: { number: 12, repository: 'o/r' } }],
@@ -207,32 +210,43 @@ describe('start', () => {
         fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }],
       }),
     };
+    /** @type {Record<string, () => string>} */
+    const live = {
+      'gh issue view 12 --json state,assignees,labels,url,projectItems': () =>
+        JSON.stringify({
+          state: 'OPEN',
+          assignees: [],
+          labels: env.labels,
+          url: 'https://github.com/o/r/issues/12',
+          projectItems: [{ title: 'Board', status: { name: env.board } }],
+        }),
+      'git worktree list --porcelain': () => {
+        env.heldAtCheck = listSlots(dir).map((slot) => slot.issue);
+        return env.worktrees;
+      },
+      'git branch --format=%(refname:short)': () => env.local,
+      'git branch -r --format=%(refname:short)': () => env.remote,
+      'claude agents --json': () => {
+        if (env.sessions === undefined) throw new Error('spawnSync claude ENOENT');
+        return env.sessions;
+      },
+    };
     const io = {
       read: (/** @type {string[]} */ command) => {
         const key = command.join(' ');
-        if (key === 'gh issue view 12 --json state,assignees,labels,url,projectItems') {
-          return JSON.stringify({
-            state: 'OPEN',
-            assignees: [],
-            labels: env.labels,
-            url: 'https://github.com/o/r/issues/12',
-            projectItems: [{ title: 'Board', status: { name: env.board } }],
-          });
-        }
         if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
-        if (key === 'git worktree list --porcelain') {
-          env.heldAtCheck = listSlots(dir).map((slot) => slot.issue);
-          return env.worktrees;
-        }
-        if (key === 'git branch --format=%(refname:short)') return env.local;
+        const current = live[key];
+        if (current) return current();
         const answer = answers[key];
         if (answer !== undefined) return answer;
         throw new Error(`unexpected read: ${key}`);
       },
       write: (/** @type {string[]} */ command, /** @type {string | undefined} */ cwd) => {
         if (env.failSetup && command[0] === 'pnpm') throw new Error('pnpm install failed');
+        if (env.failHc && command[0] === 'hc') throw new Error('hc failed');
         writes.push(command);
         if (command[0] === 'pnpm' && cwd !== undefined) setupCwds.push(cwd);
+        return '';
       },
       exists: () => env.exists,
     };
@@ -242,7 +256,7 @@ describe('start', () => {
   it('continues after a failed pnpm install', () => {
     const { io, env, writes, path, dir } = fake();
     env.failSetup = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('pnpm install failed');
     expect(listSlots(dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: false }]);
     endStart(dir, 12);
     env.failSetup = false;
@@ -250,14 +264,40 @@ describe('start', () => {
     env.local = 'main\nchore/12-x';
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     writes.length = 0;
-    expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x'], io, {})).toBe(path);
     expect(writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
 
+  it('writes the session id at the claim and the started phase at markReady', () => {
+    const { io, dir } = fake();
+    start(['--config', configPath, 'chore/12-x'], io, { CLAUDE_CODE_SESSION_ID: 's1' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, sessionId: 's1', phase: 'started' }]);
+  });
+
+  it('keeps an existing phase at markReady', () => {
+    const { io, env, path, dir } = fake();
+    env.failSetup = true;
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('pnpm install failed');
+    updateSlot(dir, 12, { phase: 'planned' });
+    endStart(dir, 12);
+    env.failSetup = false;
+    env.exists = true;
+    env.local = 'main\nchore/12-x';
+    env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, phase: 'planned' }]);
+  });
+
+  it('omits the session id when the environment has none', () => {
+    const { io, dir } = fake();
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)[0]).not.toHaveProperty('sessionId');
+  });
+
   it('assigns the issue and sets the configured board status', () => {
     const { io, writes } = fake();
-    start(['--config', configPath, 'chore/12-x'], io);
+    start(['--config', configPath, 'chore/12-x'], io, {});
     expect(writes).toContainEqual(['gh', 'issue', 'edit', '12', '--add-assignee', '@me']);
     expect(writes).toContainEqual([
       'gh',
@@ -276,14 +316,14 @@ describe('start', () => {
 
   it('refuses a second start', () => {
     const { io } = fake();
-    start(['--config', configPath, 'chore/12-x'], io);
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/ready/);
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/ready/);
   });
 
   it('releases a fresh claim refused by a branch check', () => {
     const { io, env, dir } = fake();
     env.local = 'chore/12-other';
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already carried/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/already carried/);
     expect(env.heldAtCheck).toEqual([12]);
     expect(listSlots(dir)).toEqual([]);
   });
@@ -291,20 +331,20 @@ describe('start', () => {
   it('releases a fresh claim refused by the board check', () => {
     const { io, env, dir } = fake();
     env.board = 'Doing';
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already Doing/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/already Doing/);
     expect(listSlots(dir)).toEqual([]);
   });
 
   it('skips the board check on a rerun', () => {
     const { io, env, path, dir } = fake();
     env.failSetup = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('pnpm install failed');
     endStart(dir, 12);
     env.failSetup = false;
     env.exists = true;
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     env.board = 'Doing';
-    expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x'], io, {})).toBe(path);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
   });
 
@@ -317,13 +357,13 @@ describe('start', () => {
       JSON.stringify({ issue: 12, branch: 'chore/12-x', claimedAt: new Date().toISOString(), ready: false, pid, reserved: true }),
     );
     env.board = 'Doing';
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/already Doing/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/already Doing/);
     expect(listSlots(dir)).toEqual([]);
   });
 
   it('writes no slot on dry run', () => {
     const { io, writes, path, dir } = fake();
-    expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toBe(path);
     expect(listSlots(dir)).toEqual([]);
     expect(writes).toEqual([]);
   });
@@ -331,14 +371,14 @@ describe('start', () => {
   it('plans a rerun on dry run without writing', () => {
     const { io, env, writes, path, dir } = fake();
     env.failSetup = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('pnpm install failed');
     endStart(dir, 12);
     env.failSetup = false;
     env.exists = true;
     env.local = 'main\nchore/12-x';
     env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
     writes.length = 0;
-    expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toBe(path);
+    expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toBe(path);
     expect(writes).toEqual([]);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
@@ -347,32 +387,92 @@ describe('start', () => {
     const { io, writes, dir } = fake();
     for (let issue = 100; issue < 100 + slotCap; issue++) claim(dir, issue, `chore/${issue}-x`, () => false, slotCap);
     const before = listSlots(dir);
-    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toThrow('slots are held');
+    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toThrow('slots are held');
     expect(writes).toEqual([]);
     expect(listSlots(dir)).toEqual(before);
+  });
+
+  describe('full cap', () => {
+    /**
+     * @param {ReturnType<typeof fake>} found
+     * @param {string | undefined} sessions
+     */
+    function fill(found, sessions) {
+      for (let issue = 100; issue < 100 + slotCap; issue++) claim(found.dir, issue, `chore/${issue}-x`, () => false, slotCap, true);
+      const read = found.io.read;
+      found.io.read = (command) => {
+        if (command.join(' ') !== 'claude agents --json') return read(command);
+        if (sessions === undefined) throw new Error('spawnSync claude ENOENT');
+        return sessions;
+      };
+    }
+
+    it('lists each reserved slot without a session as an orphan with its release command', () => {
+      const found = fake();
+      fill(found, JSON.stringify([]));
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(
+        new RegExp(
+          `^https://github.com/o/r/issues/12: ${slotCap} of ${slotCap} slots are held\\n#100 chore/100-x claimed \\S+: node \\S+flow\\.mjs release 100\\n`,
+        ),
+      );
+    });
+
+    it('adds session state unknown and no lines when the sessions cannot be read', () => {
+      const found = fake();
+      fill(found, undefined);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(
+        `${slotCap} of ${slotCap} slots are held\nsession state unknown: run outside the sandbox`,
+      );
+    });
+
+    it('lists no stale slot in a dry run refusal', () => {
+      const found = fake();
+      fill(found, JSON.stringify([]));
+      claim(found.dir, 99, 'chore/99-x', () => false, slotCap + 1);
+      endStart(found.dir, 99);
+      let message = '';
+      try {
+        start(['--config', configPath, 'chore/12-x', '--dry-run'], found.io, {});
+      } catch (error) {
+        message = error instanceof Error ? error.message : '';
+      }
+      expect(message).toContain(`${slotCap} of ${slotCap} slots are held`);
+      expect(message).toContain('#100 chore/100-x');
+      expect(message).not.toContain('#99 ');
+    });
+
+    it('reads no sessions below the cap', () => {
+      const found = fake();
+      const read = found.io.read;
+      found.io.read = (command) => {
+        if (command.join(' ') === 'claude agents --json') throw new Error('sessions read below the cap');
+        return read(command);
+      };
+      expect(start(['--config', configPath, 'chore/12-x'], found.io, {})).toBe(found.path);
+    });
   });
 
   it('refuses a dry run on an abandoned own slot Doing', () => {
     const { io, env, dir } = fake();
     env.failSetup = true;
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow('pnpm install failed');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('pnpm install failed');
     endStart(dir, 12);
     env.failSetup = false;
     env.board = 'Doing';
-    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io)).toThrow(/already Doing/);
+    expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toThrow(/already Doing/);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
 
   it('writes no slot when the issue waits', () => {
     const { io, env, dir } = fake();
     env.labels = [{ name: 'paused' }];
-    expect(() => start(['--config', configPath, 'chore/12-x'], io)).toThrow(/paused/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/paused/);
     expect(listSlots(dir)).toEqual([]);
   });
 
   it('creates the worktree from the base ref and runs the setup in it', () => {
     const { io, writes, path } = fake();
-    start(['--config', configPath, 'chore/12-x'], io);
+    start(['--config', configPath, 'chore/12-x'], io, {});
     expect(writes).toContainEqual(['git', 'worktree', 'add', '-b', 'chore/12-x', path, 'origin/trunk']);
     expect(writes).toContainEqual(['pnpm', 'install']);
     expect(writes.findIndex((command) => command[0] === 'pnpm')).toBeGreaterThan(writes.findIndex((command) => command[1] === 'worktree'));
@@ -380,7 +480,7 @@ describe('start', () => {
 
   it('runs the setup with the worktree as the working folder', () => {
     const { io, setupCwds, path } = fake();
-    start(['--config', configPath, 'chore/12-x'], io);
+    start(['--config', configPath, 'chore/12-x'], io, {});
     expect(setupCwds).toEqual([path]);
   });
 
@@ -388,7 +488,306 @@ describe('start', () => {
     const { io, writes } = fake();
     const spacedPath = join(mkdtempSync(join(tmpdir(), 'start-issue-spaced-')), 'flow.config.json');
     writeFileSync(spacedPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), worktreeSetup: 'pnpm  install' }));
-    start(['--config', spacedPath, 'chore/12-x'], io);
+    start(['--config', spacedPath, 'chore/12-x'], io, {});
     expect(writes).toContainEqual(['pnpm', 'install']);
+  });
+  describe('continue', () => {
+    /**
+     * @param {ReturnType<typeof fake>} found
+     * @param {string} [branch]
+     */
+    function withWorktree(found, branch = 'chore/12-x') {
+      found.env.exists = true;
+      found.env.local = `main\n${branch}`;
+      found.env.remote = `origin/trunk\norigin/${branch}`;
+      found.env.worktrees = `worktree ${found.path}\nHEAD abc\nbranch refs/heads/${branch}`;
+      found.env.board = 'Doing';
+    }
+
+    /**
+     * @param {ReturnType<typeof fake>} found
+     * @param {string | undefined} sessionId
+     */
+    function reserve(found, sessionId) {
+      claim(found.dir, 12, 'chore/12-x', () => false, slotCap, true, sessionId);
+      endStart(found.dir, 12);
+    }
+
+    /**
+     * @param {ReturnType<typeof fake>} found
+     * @param {string | undefined} sessionId
+     */
+    function ready(found, sessionId) {
+      mkdirSync(found.dir, { recursive: true });
+      const { pid } = spawnSync(process.execPath, ['-e', '']);
+      writeFileSync(
+        join(found.dir, '12.json'),
+        JSON.stringify({
+          issue: 12,
+          branch: 'chore/12-x',
+          claimedAt: '2026-11-30T09:00:00.000Z',
+          ready: true,
+          pid,
+          phase: 'implemented',
+          head: 'abc123',
+          phaseAt: '2026-11-30T10:00:00.000Z',
+          ...(sessionId && { sessionId }),
+        }),
+      );
+    }
+
+    /** @type {Record<string, (found: ReturnType<typeof fake>, sessionId: string | undefined) => void>} */
+    const setups = { 'no slot': () => {}, 'a reserved slot': reserve, 'a ready slot': ready };
+
+    /**
+     * @param {ReturnType<typeof fake>} found
+     * @param {Record<string, string | undefined>} env
+     * @returns {{ path: string, stderr: string }}
+     */
+    function run(found, env) {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        const path = start(['--config', configPath, 'chore/12-x'], found.io, env);
+        return { path, stderr: error.mock.calls.map((call) => String(call[0])).join('\n') };
+      } finally {
+        error.mockRestore();
+      }
+    }
+
+    it('continues in the worktree without a slot', () => {
+      const found = fake();
+      withWorktree(found);
+      const { path, stderr } = run(found, {});
+      expect(path).toBe(found.path);
+      expect(stderr.split('\n')).toContain('continued');
+      expect(found.writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
+      expect(found.writes).toContainEqual(['pnpm', 'install']);
+      expect(found.writes).toContainEqual(['gh', 'issue', 'edit', '12', '--add-assignee', '@me']);
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: true, pid: process.pid, phase: 'started' }]);
+    });
+
+    it('continues a reserved slot and clears the reservation', () => {
+      const found = fake();
+      withWorktree(found);
+      reserve(found, undefined);
+      expect(run(found, {}).stderr.split('\n')).toContain('continued');
+      const [slot] = listSlots(found.dir);
+      expect(slot).toMatchObject({ issue: 12, ready: true, pid: process.pid, phase: 'started' });
+      expect(slot).not.toHaveProperty('reserved');
+    });
+
+    it('continues a ready slot whose start ended and takes the caller session id', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, 'old');
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: '/elsewhere', sessionId: 's1', status: 'busy' }]);
+      expect(run(found, { CLAUDE_CODE_SESSION_ID: 's1' }).stderr.split('\n')).toContain('continued');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid, sessionId: 's1' }]);
+    });
+
+    it('keeps the phase, head and phase time of a continued slot', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, undefined);
+      run(found, {});
+      expect(listSlots(found.dir)).toMatchObject([
+        { issue: 12, ready: true, phase: 'implemented', head: 'abc123', phaseAt: '2026-11-30T10:00:00.000Z', claimedAt: '2026-11-30T09:00:00.000Z' },
+      ]);
+    });
+
+    it('continues when only the own session works in the worktree', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, 's1');
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: found.path, sessionId: 's1', status: 'busy' }]);
+      expect(run(found, { CLAUDE_CODE_SESSION_ID: 's1' }).stderr.split('\n')).toContain('continued');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: true, sessionId: 's1' }]);
+    });
+
+    it('continues when the slot was resumed a moment ago', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, undefined);
+      updateSlot(found.dir, 12, { resumedAt: new Date().toISOString() });
+      expect(run(found, {}).stderr.split('\n')).toContain('continued');
+    });
+
+    describe.each(Object.keys(setups))('with %s', (setup) => {
+      /** @param {ReturnType<typeof fake>} found */
+      function prepare(found) {
+        withWorktree(found);
+        setups[setup]?.(found, 'other');
+        return listSlots(found.dir);
+      }
+
+      it('refuses when another session works under the worktree', () => {
+        const found = fake();
+        const before = prepare(found);
+        found.env.sessions = JSON.stringify([{ pid: 1, cwd: `${found.path}/app`, sessionId: 'x', status: 'idle' }]);
+        expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(`a live session works in ${found.path}`);
+        expect(listSlots(found.dir)).toEqual(before);
+      });
+
+      it('refuses when the sessions cannot be read', () => {
+        const found = fake();
+        const before = prepare(found);
+        found.env.sessions = undefined;
+        expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow('session state unknown: run outside the sandbox');
+        expect(listSlots(found.dir)).toEqual(before);
+      });
+
+      it('refuses when the own session is missing from the list', () => {
+        const found = fake();
+        const before = prepare(found);
+        expect(() => start(['--config', configPath, 'chore/12-x'], found.io, { CLAUDE_CODE_SESSION_ID: 's1' })).toThrow(
+          'session state unknown: run outside the sandbox',
+        );
+        expect(listSlots(found.dir)).toEqual(before);
+      });
+    });
+
+    it.each(['a reserved slot', 'a ready slot'])('refuses when the session of %s is live elsewhere', (setup) => {
+      const found = fake();
+      withWorktree(found);
+      setups[setup]?.(found, 'other');
+      const before = listSlots(found.dir);
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: '/elsewhere', sessionId: 'other', status: 'busy' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(`a live session works in ${found.path}`);
+      expect(listSlots(found.dir)).toEqual(before);
+    });
+
+    it('refuses when a session with the tab name of the branch is live elsewhere', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, 'old');
+      const before = listSlots(found.dir);
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: '/elsewhere', sessionId: 'new', name: '12-x', status: 'busy' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(`a live session works in ${found.path}`);
+      expect(listSlots(found.dir)).toEqual(before);
+    });
+
+    it('refuses a worktree of another branch of the issue', () => {
+      const found = fake();
+      withWorktree(found, 'chore/12-other');
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(/already carried by worktree chore\/12-other/);
+      expect(listSlots(found.dir)).toEqual([]);
+    });
+
+    it.each(['a reserved slot', 'a ready slot'])('writes back %s byte-equal when a branch check refuses the continue', (setup) => {
+      const found = fake();
+      withWorktree(found);
+      setups[setup]?.(found, 'old');
+      const slotFile = join(found.dir, '12.json');
+      const before = readFileSync(slotFile, 'utf8');
+      found.env.local = 'main\nchore/12-x\nchore/12-other';
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: '/elsewhere', sessionId: 's1', status: 'busy' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, { CLAUDE_CODE_SESSION_ID: 's1' })).toThrow(
+        /already carried by local branch chore\/12-other/,
+      );
+      expect(readFileSync(slotFile, 'utf8')).toBe(before);
+    });
+
+    it('continues a continued start cut off before markReady and checks the live sessions again', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, 'old');
+      found.env.failSetup = true;
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow('pnpm install failed');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: false, phase: 'implemented' }]);
+      endStart(found.dir, 12);
+      found.env.failSetup = false;
+      found.env.sessions = undefined;
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow('session state unknown: run outside the sandbox');
+      found.env.sessions = JSON.stringify([{ pid: 1, cwd: found.path, sessionId: 'x', status: 'idle' }]);
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(`a live session works in ${found.path}`);
+      found.env.sessions = '[]';
+      expect(run(found, {}).stderr.split('\n')).toContain('continued');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid, phase: 'implemented', head: 'abc123' }]);
+    });
+
+    it('releases a continue without a slot refused by a branch check', () => {
+      const found = fake();
+      withWorktree(found);
+      found.env.local = 'main\nchore/12-x\nchore/12-other';
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow(/already carried by local branch chore\/12-other/);
+      expect(listSlots(found.dir)).toEqual([]);
+    });
+
+    it('reads no sessions on a rerun in an existing worktree', () => {
+      const found = fake();
+      found.env.failSetup = true;
+      expect(() => start(['--config', configPath, 'chore/12-x'], found.io, {})).toThrow('pnpm install failed');
+      endStart(found.dir, 12);
+      found.env.failSetup = false;
+      withWorktree(found);
+      found.env.sessions = undefined;
+      expect(run(found, {}).stderr.split('\n')).not.toContain('continued');
+      expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
+    });
+
+    it('plans a continue on dry run without writing', () => {
+      const found = fake();
+      withWorktree(found);
+      ready(found, undefined);
+      const before = listSlots(found.dir);
+      expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], found.io, {})).toBe(found.path);
+      expect(found.writes).toEqual([]);
+      expect(listSlots(found.dir)).toEqual(before);
+    });
+  });
+
+  describe('Revive', () => {
+    const herdrConfig = join(mkdtempSync(join(tmpdir(), 'start-issue-herdr-')), 'flow.config.json');
+    writeFileSync(
+      herdrConfig,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(configPath, 'utf8')),
+        adapters: { runner: 'herdr' },
+        herdr: { spaceLabel: 'space' },
+      }),
+    );
+
+    it('turns Revive off for the own terminal', () => {
+      const { io, writes } = fake();
+      start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't1' });
+      expect(writes).toContainEqual(['hc', 'label', 't1', 'revive.auto=off']);
+    });
+
+    it('goes on when the label fails', () => {
+      const { io, env, path, dir } = fake();
+      env.failHc = true;
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't1' })).toBe(path);
+      } finally {
+        error.mockRestore();
+      }
+      expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true }]);
+    });
+
+    it('labels nothing when the claim is refused', () => {
+      const { io, writes } = fake();
+      start(['--config', herdrConfig, 'chore/12-x'], io, {});
+      writes.length = 0;
+      expect(() => start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't1' })).toThrow(/ready/);
+      expect(writes.some((command) => command[0] === 'hc')).toBe(false);
+    });
+
+    it('labels nothing on dry run', () => {
+      const { io } = fake();
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        start(['--config', herdrConfig, 'chore/12-x', '--dry-run'], io, { HC_TERMINAL_ID: 't1' });
+        expect(error.mock.calls.some((call) => String(call[0]).includes('hc label'))).toBe(false);
+      } finally {
+        error.mockRestore();
+      }
+    });
+
+    it('labels nothing without a terminal id', () => {
+      const { io, writes } = fake();
+      start(['--config', herdrConfig, 'chore/12-x'], io, {});
+      expect(writes.some((command) => command[0] === 'hc')).toBe(false);
+    });
   });
 });

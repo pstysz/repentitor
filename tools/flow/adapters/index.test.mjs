@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../config.mjs';
 import { createAdapters } from './index.mjs';
 
-const exec = { read: () => '', write: () => undefined };
+const exec = { read: () => '', write: () => '' };
 
 /** @param {Partial<{ tracker: string, runner: string, sessions: string }>} adapters */
 function config(adapters) {

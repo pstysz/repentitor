@@ -14,13 +14,13 @@ describe('createClaudeAgentsSessions', () => {
         reads.push(command);
         return JSON.stringify(sessions);
       },
-      write: () => undefined,
+      write: () => '',
     };
     expect(createClaudeAgentsSessions(exec).list()).toEqual(sessions);
     expect(reads).toEqual([['claude', 'agents', '--json']]);
   });
 
   it('returns an empty list for no sessions', () => {
-    expect(createClaudeAgentsSessions({ read: () => '[]', write: () => undefined }).list()).toEqual([]);
+    expect(createClaudeAgentsSessions({ read: () => '[]', write: () => '' }).list()).toEqual([]);
   });
 });

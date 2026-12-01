@@ -1,14 +1,34 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
+import { collectFacts, formatRow, nextStep, resume, sessionsKnown, slotState } from './resume.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
-/** @typedef {{ issue: number, branch: string, claimedAt: string, ready: boolean, pid: number, reserved?: boolean }} Slot */
+export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged'];
+
+/**
+ * @typedef {{
+ *   issue: number,
+ *   branch: string,
+ *   claimedAt: string,
+ *   ready: boolean,
+ *   pid: number,
+ *   reserved?: boolean,
+ *   phase?: string,
+ *   sessionId?: string,
+ *   head?: string,
+ *   phaseAt?: string,
+ *   resumedAt?: string,
+ *   heartbeat?: string,
+ *   question?: string,
+ * }} Slot
+ * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
+ */
 
 /**
  * @param {string} gitCommonDir
@@ -200,20 +220,90 @@ export function release(dir, issue) {
 /**
  * @param {string} dir
  * @param {number} issue
+ * @param {Partial<Slot>} [fields]
  */
-export function markReady(dir, issue) {
+export function markReady(dir, issue, fields = {}) {
   withLock(dir, () => {
     const slot = findSlot(dir, issue);
     if (slot?.pid !== process.pid) throw new Error(`slot of issue ${issue} is not held by this process`);
-    writeSlot(dir, { ...slot, ready: true });
+    writeSlot(dir, { ...slot, ...fields, ready: true });
   });
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {Partial<Slot>} fields
+ * @returns {Slot}
+ */
+export function updateSlot(dir, issue, fields) {
+  const updated = changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
+  if (!updated) throw new Error(`slot of issue ${issue} is not held`);
+  return updated;
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {(slot: Slot) => Slot | undefined} change
+ * @returns {Slot | undefined}
+ */
+export function changeSlot(dir, issue, change) {
+  return withLock(dir, () => {
+    const slot = findSlot(dir, issue);
+    const changed = slot && change(slot);
+    if (changed) writeSlot(dir, changed);
+    return changed;
+  });
+}
+
+/**
+ * @param {string} gitCommonDir
+ * @param {string} stateDir
+ * @returns {string}
+ */
+export function stopPath(gitCommonDir, stateDir) {
+  return join(gitCommonDir, stateDir, 'STOP');
+}
+
+/**
+ * @param {string} path
+ * @returns {{ at: string } | undefined}
+ */
+export function readStop(path) {
+  return readJson(path);
+}
+
+/**
+ * @param {string} path
+ * @returns {{ at: string }}
+ */
+export function writeStop(path) {
+  mkdirSync(dirname(path), { recursive: true });
+  const stop = { at: new Date().toISOString() };
+  try {
+    writeFileSync(path, JSON.stringify(stop), { flag: 'wx' });
+    return stop;
+  } catch (error) {
+    const held = hasCode(error, 'EEXIST') ? readStop(path) : undefined;
+    if (!held) throw error;
+    return held;
+  }
+}
+
+/**
+ * @param {string} path
+ * @returns {boolean}
+ */
+export function clearStop(path) {
+  return remove(path);
 }
 
 /**
  * @param {number} pid
  * @returns {boolean}
  */
-function isRunning(pid) {
+export function isRunning(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -225,12 +315,17 @@ function isRunning(pid) {
 }
 
 /**
- * @param {{ branch: string, ready: boolean, pid: number }} held
+ * @param {Slot} held
  * @param {string} branch
- * @returns {boolean}
+ * @param {boolean} reserved
+ * @param {boolean} worktree
+ * @returns {{ status: 'claimed' | 'rerun' | 'continued' } | undefined}
  */
-function isRerun(held, branch) {
-  return held.branch === branch && !held.ready && !isRunning(held.pid);
+function heldDecision(held, branch, reserved, worktree) {
+  if (held.branch !== branch || isRunning(held.pid)) return undefined;
+  if (!held.ready && !(held.reserved && !reserved)) return { status: worktree && held.phase !== undefined ? 'continued' : 'rerun' };
+  if (!held.ready) return { status: worktree ? 'continued' : 'claimed' };
+  return worktree ? { status: 'continued' } : undefined;
 }
 
 /**
@@ -259,13 +354,31 @@ function reap(dir, stale) {
  * @param {string} branch
  * @param {number} slotCap
  * @param {boolean} [reserved]
- * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
+ * @param {boolean} [worktree]
+ * @returns {Decision}
  */
-export function decide(slots, issue, branch, slotCap, reserved = false) {
+export function decide(slots, issue, branch, slotCap, reserved = false, worktree = false) {
   const held = slots.find((slot) => slot.issue === issue);
-  if (held) return isRerun(held, branch) ? { status: held.reserved && !reserved ? 'claimed' : 'rerun' } : refusal(issue, held);
-  if (slots.length >= slotCap) return { status: 'refused', reason: `${slots.length} of ${slotCap} slots are held` };
-  return { status: 'claimed' };
+  if (held) return heldDecision(held, branch, reserved, worktree) ?? refusal(issue, held);
+  if (slots.length >= slotCap) return { status: 'refused', reason: `${slots.length} of ${slotCap} slots are held`, full: true };
+  return { status: worktree ? 'continued' : 'claimed' };
+}
+
+/**
+ * @param {Slot | undefined} held
+ * @param {'claimed' | 'rerun' | 'continued'} status
+ * @param {number} issue
+ * @param {string} branch
+ * @param {boolean} reserved
+ * @returns {Slot}
+ */
+function claimedSlot(held, status, issue, branch, reserved) {
+  if (held && status === 'rerun') return { ...held, ...(reserved && { reserved }) };
+  if (held && status === 'continued') {
+    const { reserved: _reserved, ...kept } = held;
+    return { ...kept, ready: false };
+  }
+  return { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) };
 }
 
 /**
@@ -275,36 +388,22 @@ export function decide(slots, issue, branch, slotCap, reserved = false) {
  * @param {(slot: Slot) => boolean} isStale
  * @param {number} slotCap
  * @param {boolean} [reserved]
- * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string }}
+ * @param {string} [sessionId]
+ * @param {boolean} [worktree]
+ * @returns {Decision}
  */
-export function claim(dir, issue, branch, isStale, slotCap, reserved = false) {
+export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false) {
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);
     const slots = listSlots(dir);
-    const result = decide(slots, issue, branch, slotCap, reserved);
-    if (result.status === 'rerun') {
-      const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
-      writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }) });
-    } else if (result.status === 'claimed') {
-      writeSlot(dir, { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) });
+    const result = decide(slots, issue, branch, slotCap, reserved, worktree);
+    if (result.status !== 'refused') {
+      const held = slots.find((slot) => slot.issue === issue);
+      writeSlot(dir, { ...claimedSlot(held, result.status, issue, branch, reserved), pid: process.pid, ...(sessionId && { sessionId }) });
     }
     return result;
   });
-}
-
-/**
- * @param {Slot[]} slots
- * @param {number} slotCap
- * @returns {string}
- */
-export function formatStatus(slots, slotCap) {
-  return [
-    `${slots.length} of ${slotCap} slots`,
-    ...slots.map(
-      (slot) => `#${slot.issue} ${slot.branch} claimed ${slot.claimedAt} ${slot.ready ? 'ready' : slot.reserved ? 'reserved' : 'starting'}`,
-    ),
-  ].join('\n');
 }
 
 /**
@@ -313,6 +412,15 @@ export function formatStatus(slots, slotCap) {
  */
 export function worktreeFolder(branch) {
   return branch.replace('/', '+');
+}
+
+/**
+ * @param {string} mainRoot
+ * @param {string} branch
+ * @returns {string}
+ */
+export function worktreePath(mainRoot, branch) {
+  return join(mainRoot, '.claude/worktrees', worktreeFolder(branch));
 }
 
 /**
@@ -367,42 +475,237 @@ export function readOnlyExec(read) {
 }
 
 /**
- * @param {string[]} argv
+ * @param {(command: string[]) => string} read
+ * @param {string} root
+ * @returns {import('./adapters/index.mjs').Exec}
  */
-function main(argv) {
-  const { root, configPath, positionals } = cliOptions(argv);
-  const [command, issueArg, branch] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | status | unlock [--root <dir>] [--config <file>]`;
+export function writingExec(read, root) {
+  return { read, write: (command, cwd = root) => readCommand(command, cwd) };
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string | undefined} phase
+ * @param {(command: string[]) => string} read
+ * @param {Record<string, string | undefined>} env
+ * @returns {string}
+ */
+function recordPhase(dir, issue, phase, read, env) {
+  if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
+  const sessionId = env.CLAUDE_CODE_SESSION_ID;
+  const slot = updateSlot(dir, issue, {
+    ...(phase && { phase }),
+    ...(sessionId && { sessionId }),
+    head: read(['git', 'rev-parse', 'HEAD']),
+    phaseAt: new Date().toISOString(),
+  });
+  return slot.phase ?? 'no phase';
+}
+
+/**
+ * @typedef {{
+ *   config: import('./config.mjs').FlowConfig,
+ *   root: string,
+ *   dryRun: boolean,
+ *   commonDir: string,
+ *   dir: string,
+ *   read: (command: string[]) => string,
+ *   env: Record<string, string | undefined>,
+ *   adapters: () => ReturnType<typeof createAdapters>,
+ * }} Context
+ */
+
+/**
+ * @param {import('./adapters/index.mjs').Sessions} sessions
+ * @returns {ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined}
+ */
+export function readSessions(sessions) {
+  try {
+    return sessions.list();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param {Slot} slot
+ * @param {string} mainRoot
+ * @param {ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined} list
+ * @param {number} now
+ * @returns {string}
+ */
+export function stateOf(slot, mainRoot, list, now) {
+  const startRunning = !slot.ready && !slot.reserved && isRunning(slot.pid);
+  return slotState(slot, worktreePath(mainRoot, slot.branch), list, now, startRunning);
+}
+
+/**
+ * @param {Slot[]} slots
+ * @param {string[]} states
+ * @param {string} flowCli
+ * @returns {string[]}
+ */
+export function orphanLines(slots, states, flowCli) {
+  return slots.flatMap((slot, index) =>
+    states[index] === 'orphan' ? [`#${slot.issue} ${slot.branch} claimed ${slot.claimedAt}: node ${flowCli} release ${slot.issue}`] : [],
+  );
+}
+
+/**
+ * @param {{ status: 'refused', reason: string, full?: true }} result
+ * @param {Slot[]} slots
+ * @param {string} commonDir
+ * @param {import('./adapters/index.mjs').Sessions} sessions
+ * @param {string | undefined} ownId
+ * @returns {string}
+ */
+export function refusalText(result, slots, commonDir, sessions, ownId) {
+  if (!result.full) return result.reason;
+  const list = readSessions(sessions);
+  if (!sessionsKnown(list, ownId)) return `${result.reason}\nsession state unknown: run outside the sandbox`;
+  const now = Date.now();
+  const states = slots.map((slot) => stateOf(slot, dirname(commonDir), list, now));
+  return [result.reason, ...orphanLines(slots, states, flowPath)].join('\n');
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function status({ config, commonDir, dir, read, env, adapters }) {
+  const slots = listSlots(dir);
+  const list = readSessions(adapters().sessions);
+  const known = sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID);
+  const stop = readStop(stopPath(commonDir, config.stateDir));
+  const now = Date.now();
+  return [
+    `${slots.length} of ${config.slotCap} slots`,
+    ...(stop ? [`stopped since ${stop.at}`] : []),
+    ...(known ? [] : ['session state unknown: run outside the sandbox']),
+    ...slots.map((slot) => {
+      const state = stateOf(slot, dirname(commonDir), known ? list : undefined, now);
+      return formatRow(slot, state, collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now);
+    }),
+  ].join('\n');
+}
+
+/**
+ * @param {Context} context
+ * @param {number} issue
+ * @returns {string}
+ */
+function next({ commonDir, dir, read, adapters }, issue) {
+  const slot = findSlot(dir, issue);
+  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
+  const worktree = worktreePath(dirname(commonDir), slot.branch);
+  const facts = collectFacts(slot, worktree, read, adapters().tracker);
+  return [
+    `step ${nextStep(slot, facts)}`,
+    `worktree ${facts.worktree ? worktree : '-'}`,
+    `branch ${slot.branch}`,
+    `pr ${facts.pr}`,
+    ...(slot.question ? [`question ${slot.question}`] : []),
+  ].join('\n');
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
+  const { runner, sessions } = createAdapters(config, writingExec(read, root), env);
+  /** @type {string[]} */
+  const lines = [];
+  const options = {
+    dir,
+    stopFile: stopPath(commonDir, config.stateDir),
+    mainRoot: dirname(commonDir),
+    runner,
+    sessions,
+    ownId: env.CLAUDE_CODE_SESSION_ID,
+    now: Date.now(),
+    dryRun,
+    print: (/** @type {string} */ line) => lines.push(line),
+  };
+  try {
+    const opened = resume(options);
+    return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
+  } catch (error) {
+    throw new Error([...lines, error instanceof Error ? error.message : String(error)].join('\n'));
+  }
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @returns {string | undefined}
+ */
+function issueless(command, context) {
+  if (command === 'status') return status(context);
+  if (command === 'resume') return resumeFlow(context);
+  if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
+  if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
+  return undefined;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {number} issue
+ * @param {string | undefined} arg
+ * @param {Context} context
+ * @returns {string | undefined}
+ */
+function withIssue(command, issue, arg, context) {
+  const { config, commonDir, dir, read, env } = context;
+  if (command === 'claim' && arg) {
+    const result = claim(dir, issue, arg, staleLookup(read, context.adapters().tracker.issueState), config.slotCap, true);
+    if (result.status === 'refused')
+      throw new Error(refusalText(result, listSlots(dir), commonDir, context.adapters().sessions, env.CLAUDE_CODE_SESSION_ID));
+    return result.status;
+  }
+  if (command === 'phase') return recordPhase(dir, issue, arg, read, env);
+  if (command === 'release') return release(dir, issue) ? 'released' : 'not held';
+  if (command === 'next') return next(context, issue);
+  return undefined;
+}
+
+/**
+ * @param {string[]} argv
+ * @param {Record<string, string | undefined>} env
+ * @param {(command: string[]) => string} [read]
+ * @returns {string}
+ */
+export function cli(argv, env, read) {
+  const { root, configPath, dryRun, positionals } = cliOptions(argv);
+  const [command, issueArg, arg] = positionals;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | resume [--dry-run] | unlock [--root <dir>] [--config <file>]`;
   const config = loadConfig(configPath);
-  const { slotCap, stateDir } = config;
-  /** @param {string[]} words */
-  const read = (words) => readCommand(words, root);
-  const dir = slotsDir(gitCommonDir(read), stateDir);
-  if (command === 'status') {
-    console.log(formatStatus(listSlots(dir), slotCap));
-    return;
-  }
-  if (command === 'unlock') {
-    console.log(unlock(dir) ? 'unlocked' : 'not locked');
-    return;
-  }
+  const reader = read ?? ((/** @type {string[]} */ words) => readCommand(words, root));
+  const commonDir = gitCommonDir(reader);
+  /** @type {Context} */
+  const context = {
+    config,
+    root,
+    dryRun,
+    commonDir,
+    dir: slotsDir(commonDir, config.stateDir),
+    read: reader,
+    env,
+    adapters: () => createAdapters(config, readOnlyExec(reader), env),
+  };
+  const output = issueless(command, context);
+  if (output !== undefined) return output;
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
-  if (command === 'claim' && branch) {
-    const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
-    const result = claim(dir, issue, branch, staleLookup(read, tracker.issueState), slotCap, true);
-    if (result.status === 'refused') throw new Error(result.reason);
-    console.log(result.status);
-  } else if (command === 'release') {
-    console.log(release(dir, issue) ? 'released' : 'not held');
-  } else {
-    throw new Error(usage);
-  }
+  const result = withIssue(command, issue, arg, context);
+  if (result === undefined) throw new Error(usage);
+  return result;
 }
 
 if (import.meta.main) {
   try {
-    main(process.argv.slice(2));
+    console.log(cli(process.argv.slice(2), process.env));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

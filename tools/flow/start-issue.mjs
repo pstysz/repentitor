@@ -1,12 +1,27 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
-import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
+import {
+  changeSlot,
+  claim,
+  decide,
+  gitCommonDir,
+  listSlots,
+  markReady,
+  readCommand,
+  readSessions,
+  refusalText,
+  release,
+  slotsDir,
+  staleLookup,
+  worktreePath,
+} from './flow.mjs';
+import { liveSession, sessionsKnown } from './resume.mjs';
 
-/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
+/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
 
 /**
  * @param {string} branch
@@ -16,7 +31,7 @@ import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release
 export function parseBranch(branch, mainRoot) {
   const match = /^[a-z]+\/(\d+)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(branch);
   if (!match) throw new Error(`branch ${branch} does not match <type>/<issue>-<slug>`);
-  return { issue: Number(match[1]), path: join(mainRoot, '.claude/worktrees', worktreeFolder(branch)) };
+  return { issue: Number(match[1]), path: worktreePath(mainRoot, branch) };
 }
 
 /**
@@ -102,6 +117,7 @@ export function rootIo(root) {
     write: (command, cwd = root) => {
       const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
       execFileSync(file, args, { cwd, stdio: ['ignore', 2, 'inherit'] });
+      return '';
     },
     exists: existsSync,
   };
@@ -112,13 +128,14 @@ export function rootIo(root) {
  * @param {boolean} dryRun
  * @param {string[]} command
  * @param {string} [cwd]
+ * @returns {string}
  */
 function write(io, dryRun, command, cwd) {
   if (dryRun) {
     console.error(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
-    return;
+    return '';
   }
-  io.write(command, cwd);
+  return io.write(command, cwd);
 }
 
 /**
@@ -139,71 +156,135 @@ function readIssue(tracker, issue, waitingLabel) {
 }
 
 /**
+ * @param {import('./adapters/index.mjs').Sessions} sessions
+ * @param {string | undefined} sessionId
+ * @param {string} branch
+ * @param {string} path
+ * @param {string | undefined} ownId
+ * @returns {string | null}
+ */
+function sessionProblem(sessions, sessionId, branch, path, ownId) {
+  const list = readSessions(sessions);
+  if (list === undefined || !sessionsKnown(list, ownId)) return 'session state unknown: run outside the sandbox';
+  const others = list.filter((session) => ownId === undefined || session.sessionId !== ownId);
+  return liveSession(sessionId, branch, path, others) ? `a live session works in ${path}` : null;
+}
+
+/**
+ * @typedef {{
+ *   io: Io,
+ *   tracker: import('./adapters/index.mjs').Tracker,
+ *   sessions: import('./adapters/index.mjs').Sessions,
+ *   dryRun: boolean,
+ *   commonDir: string,
+ *   dir: string,
+ *   issue: number,
+ *   branch: string,
+ *   path: string,
+ *   url: string,
+ *   slotCap: number,
+ *   ownId: string | undefined,
+ * }} ClaimOptions
+ */
+
+/**
+ * @param {ClaimOptions} options
+ * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined }}
+ */
+function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId }) {
+  const isStale = staleLookup(io.read, tracker.issueState);
+  const live = () => listSlots(dir).filter((slot) => !isStale(slot));
+  const worktree = io.exists(path) && io.read(['git', 'worktree', 'list', '--porcelain']).split('\n').includes(`branch refs/heads/${branch}`);
+  const slots = worktree ? live() : [];
+  const held = slots.find((slot) => slot.issue === issue);
+  if (worktree && decide(slots, issue, branch, slotCap, false, true).status === 'continued') {
+    const problem = sessionProblem(sessions, held?.sessionId, branch, path, ownId);
+    if (problem) throw new Error(`${url}: ${problem}`);
+  }
+  const result = dryRun
+    ? decide(live(), issue, branch, slotCap, false, worktree)
+    : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree);
+  if (result.status === 'refused') {
+    throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
+  }
+  if (dryRun) console.error(`would claim ${issue} ${branch}`);
+  return { status: result.status, held };
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {'claimed' | 'rerun' | 'continued'} status
+ * @param {import('./flow.mjs').Slot | undefined} held
+ */
+function undoClaim(dir, issue, status, held) {
+  if (status === 'rerun') return;
+  if (status === 'continued' && held) changeSlot(dir, issue, (slot) => (slot.pid === process.pid ? held : undefined));
+  else release(dir, issue);
+}
+
+/**
  * @param {Io} io
+ * @param {number} issue
+ * @param {string | undefined} own
+ * @param {{ title: string, status?: { name: string } | null }[]} projectItems
+ * @param {string} inProgress
+ * @returns {string[]}
+ */
+function takenProblems(io, issue, own, projectItems, inProgress) {
+  const refs = {
+    worktrees: io.read(['git', 'worktree', 'list', '--porcelain']),
+    local: io.read(['git', 'branch', '--format=%(refname:short)']),
+    remote: io.read(['git', 'branch', '-r', '--format=%(refname:short)']),
+  };
+  return [branchProblem(issue, refs, own), boardProblem(projectItems, inProgress)].filter((problem) => problem !== null);
+}
+
+/**
  * @param {import('./adapters/index.mjs').Tracker} tracker
+ * @param {{ title: string }[]} projectItems
  * @param {boolean} dryRun
  * @param {string} dir
  * @param {number} issue
- * @param {string} branch
- * @param {string} url
- * @param {number} slotCap
- * @returns {boolean}
  */
-function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap) {
-  const isStale = staleLookup(io.read, tracker.issueState);
-  const result = dryRun
-    ? decide(
-        listSlots(dir).filter((slot) => !isStale(slot)),
-        issue,
-        branch,
-        slotCap,
-      )
-    : claim(dir, issue, branch, isStale, slotCap);
-  if (result.status === 'refused') throw new Error(`${url}: ${result.reason}`);
-  if (dryRun) console.error(`would claim ${issue} ${branch}`);
-  return result.status === 'rerun';
+function markStarted(tracker, projectItems, dryRun, dir, issue) {
+  tracker.assign(issue);
+  if (projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
+  for (const { title } of projectItems) tracker.setInProgress(issue, title);
+  if (!dryRun) markReady(dir, issue, listSlots(dir).some((slot) => slot.issue === issue && slot.phase) ? {} : { phase: 'started' });
 }
 
 /**
  * @param {string[]} argv
  * @param {Io} io
+ * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
-export function start(argv, io) {
+export function start(argv, io, env = process.env) {
   const { configPath, dryRun, positionals } = cliOptions(argv);
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
   const config = loadConfig(configPath);
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
-  const { tracker } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, process.env);
+  const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
-  const rerun = claimSlot(io, tracker, dryRun, dir, issue, branch, state.url, slotCap);
+  const ownId = env.CLAUDE_CODE_SESSION_ID;
+  const { status, held } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
+  if (env.HC_TERMINAL_ID && !dryRun) runner.disableRevive(env.HC_TERMINAL_ID);
+  const own = status !== 'claimed';
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
-  const taken = [
-    branchProblem(
-      issue,
-      {
-        worktrees: io.read(['git', 'worktree', 'list', '--porcelain']),
-        local: io.read(['git', 'branch', '--format=%(refname:short)']),
-        remote: io.read(['git', 'branch', '-r', '--format=%(refname:short)']),
-      },
-      rerun ? branch : undefined,
-    ),
-    rerun ? null : boardProblem(state.projectItems, config.board.inProgress),
-  ].filter(Boolean);
+  const taken = takenProblems(io, issue, own ? branch : undefined, own ? [] : state.projectItems, config.board.inProgress);
   if (taken.length > 0) {
-    if (!dryRun && !rerun) release(dir, issue);
+    if (!dryRun) undoClaim(dir, issue, status, held);
     throw new Error(`${state.url}: ${taken.join('; ')}`);
   }
-  if (!(rerun && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);
+  if (!(own && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);
   write(io, dryRun, worktreeSetup.trim().split(/\s+/), path);
-  tracker.assign(issue);
-  if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
-  for (const { title } of state.projectItems) tracker.setInProgress(issue, title);
-  if (!dryRun) markReady(dir, issue);
+  markStarted(tracker, state.projectItems, dryRun, dir, issue);
+  if (status === 'continued') console.error(dryRun ? 'would continue' : 'continued');
   return path;
 }
 

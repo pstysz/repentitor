@@ -138,7 +138,7 @@ The stuck rule: a worker stops and asks when a check cannot pass without weakeni
 
 ## Watch
 
-Each wake matches the sessions of `claude agents --json` to slots by `sessionId`, then by `cwd` against the worktree.
+Each wake matches the sessions of `claude agents --json` to slots by `sessionId`, then by `cwd` against the worktree, then by the tab name of a resumed session.
 
 | Session | Action |
 |---|---|
@@ -159,10 +159,14 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 - `flow stop` writes `STOP` under the flow state. While it exists, `.claude/hooks/guard-bash.mjs` denies the start script, `gh pr create`, `gh pr merge` and `tab.new` by flat text match. The deny reason tells the worker to commit, write its `phase` and end its turn.
 - A worker in the middle of implementation is not interrupted.
 - `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age.
-- An orphan is a claimed slot with no live session in `claude agents --json`.
-- `flow resume` removes `STOP`. For each orphan it opens a tab with `claude --resume <sessionId>`. When that fails, it opens a new session with `flow-resume <N>`.
-- `flow-resume` derives the step from the slot, git and the PR. It never relies on conversation memory.
-- The `herdr` runner turns the Revive auto-resume off for the worker terminals it opens, so one issue never gets two sessions.
+- The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
+- An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot resumed less than 5 minutes ago is `resuming`, not an orphan.
+- The session state is unknown when the list lacks the caller's own session, as inside the sandbox. `status` then prints `?` and `resume` refuses before it touches `STOP`.
+- `flow resume` removes `STOP`. For each orphan it opens a tab in the main checkout with `claude --resume <sessionId>`. When that exits 1, as it does for an unknown session, the tab starts a new session with `/flow:flow-resume <N>`. A quit or a signal starts nothing.
+- A full-cap refusal lists each orphan slot with its release command.
+- `flow next <N>` prints the step that `flow-resume` continues at. It derives the step from the slot, git and the PR. A merged or open PR beats the phase. `flow-resume` never relies on conversation memory.
+- The start script continues in an existing worktree of the issue's own branch when no other live session works in it.
+- The `herdr` runner and the start script turn the Revive auto-resume off for the worker terminals, so one issue never gets two sessions.
 
 ## Merge gate
 
@@ -192,7 +196,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `inbox`, `log` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `phase`, `next`, `inbox`, `log` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
 | Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |

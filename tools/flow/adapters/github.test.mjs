@@ -59,6 +59,7 @@ describe('createGithubTracker', () => {
       },
       write: (/** @type {string[]} */ command) => {
         writes.push(command);
+        return '';
       },
     };
     return { tracker: createGithubTracker(exec, board), reads, writes };
@@ -86,6 +87,12 @@ describe('createGithubTracker', () => {
     const blockers = [{ number: 5, state: 'open', html_url: 'https://example.test/5' }];
     const { tracker } = fake({ ...repository, 'gh api repos/acme/widgets/issues/12/dependencies/blocked_by?per_page=100': JSON.stringify(blockers) });
     expect(tracker.blockers(12)).toEqual(blockers);
+  });
+
+  it('reads the state of the newest pull request of the branch', () => {
+    const command = 'gh pr list --head chore/7-x --state all --json state --limit 1';
+    expect(fake({ [command]: '[]' }).tracker.pullRequestState('chore/7-x')).toBe('none');
+    expect(fake({ [command]: '[{"state":"MERGED"}]' }).tracker.pullRequestState('chore/7-x')).toBe('MERGED');
   });
 
   it('assigns the issue to the current login', () => {

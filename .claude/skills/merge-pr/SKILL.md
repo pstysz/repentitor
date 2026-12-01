@@ -20,7 +20,7 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 ## Merge
 
 1. Run `gh pr checks <N> --watch --fail-fast` with a Bash timeout of 600000 ms. It waits for pending checks. Merge only when it exits 0 with every check green. Stop otherwise.
-2. `gh pr merge <N> --squash --match-head-commit <reviewed head>`. GitHub refuses the merge when the PR head is another commit. Never add `--delete-branch`. GitHub deletes the remote branch.
+2. `gh pr merge <N> --squash --match-head-commit <reviewed head>`. GitHub refuses the merge when the PR head is another commit. Never add `--delete-branch`. GitHub deletes the remote branch. Then `node tools/flow/flow.mjs phase <N> merged`, with N the issue number of the branch. A branch without an issue number skips it.
 3. A Dependabot PR gets a short `--body` and no `--match-head-commit`. The PR body becomes the commit body and commitlint caps it.
 4. Never push to a merged branch.
 

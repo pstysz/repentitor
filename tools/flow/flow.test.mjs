@@ -6,7 +6,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { claim, formatStatus, listSlots, markReady, readOnlyExec, release, slotsDir, staleLookup, unlock } from './flow.mjs';
+import {
+  claim,
+  clearStop,
+  cli,
+  isRunning,
+  listSlots,
+  markReady,
+  orphanLines,
+  PHASES,
+  readOnlyExec,
+  readStop,
+  release,
+  slotsDir,
+  staleLookup,
+  stopPath,
+  unlock,
+  updateSlot,
+  writeStop,
+} from './flow.mjs';
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -377,6 +395,100 @@ describe('markReady', () => {
   });
 });
 
+describe('markReady fields', () => {
+  it('merges the given fields', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap);
+    markReady(dir, 12, { phase: 'started' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, phase: 'started' }]);
+  });
+});
+
+describe('claim session', () => {
+  it('stores the session id on a fresh claim and a rerun', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap, false, 's1');
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, sessionId: 's1' }]);
+    endStart(dir, 12);
+    claim(dir, 12, 'chore/12-x', () => false, slotCap, false, 's2');
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, sessionId: 's2' }]);
+  });
+
+  it('omits the session id when none is given', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap);
+    expect(listSlots(dir)[0]).not.toHaveProperty('sessionId');
+  });
+});
+
+describe('updateSlot', () => {
+  it('keeps the claim fields and sets the new ones', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap);
+    markReady(dir, 12);
+    const before = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    const slot = updateSlot(dir, 12, { phase: 'planned', sessionId: 's1', head: 'abc' });
+    expect(slot).toEqual({ ...before, phase: 'planned', sessionId: 's1', head: 'abc' });
+    expect(listSlots(dir)).toEqual([slot]);
+    expect(slot).toMatchObject({ claimedAt: before.claimedAt, pid: before.pid, ready: true });
+  });
+
+  it('throws when the slot is absent', () => {
+    expect(() => updateSlot(freshDir(), 12, { phase: 'planned' })).toThrow('slot of issue 12 is not held');
+  });
+});
+
+describe('stopPath', () => {
+  it('names the STOP file in the state dir of the git common dir', () => {
+    expect(stopPath('/repo/.git', stateDir)).toBe(join('/repo/.git', stateDir, 'STOP'));
+  });
+});
+
+describe('stop file', () => {
+  it('keeps the first time when written twice', () => {
+    const path = stopPath(mkdtempSync(join(tmpdir(), 'flow-stop-')), stateDir);
+    const first = writeStop(path);
+    expect(Number.isNaN(Date.parse(first.at))).toBe(false);
+    expect(writeStop(path)).toEqual(first);
+    expect(readStop(path)).toEqual(first);
+  });
+
+  it('reads undefined when absent', () => {
+    expect(readStop(stopPath(mkdtempSync(join(tmpdir(), 'flow-stop-')), stateDir))).toBeUndefined();
+  });
+
+  it('clears once', () => {
+    const path = stopPath(mkdtempSync(join(tmpdir(), 'flow-stop-')), stateDir);
+    writeStop(path);
+    expect(clearStop(path)).toBe(true);
+    expect(clearStop(path)).toBe(false);
+    expect(readStop(path)).toBeUndefined();
+  });
+});
+
+describe('PHASES', () => {
+  it('lists the phases in order', () => {
+    expect(PHASES).toEqual(['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged']);
+  });
+});
+
+describe('orphanLines', () => {
+  const slots = [
+    { issue: 7, branch: 'chore/7-x', claimedAt: '2026-12-01T10:00:00.000Z', ready: true, pid: 1 },
+    { issue: 8, branch: 'chore/8-x', claimedAt: '2026-12-01T11:00:00.000Z', ready: true, pid: 1 },
+  ];
+
+  it('gives one release line per orphan and none for other states', () => {
+    expect(orphanLines(slots, ['busy', 'orphan'], '/x/flow.mjs')).toEqual([
+      '#8 chore/8-x claimed 2026-12-01T11:00:00.000Z: node /x/flow.mjs release 8',
+    ]);
+  });
+
+  it('gives no line when no slot is an orphan', () => {
+    expect(orphanLines(slots, ['idle', '?'], '/x/flow.mjs')).toEqual([]);
+  });
+});
+
 describe('listSlots', () => {
   it('ignores temp files', () => {
     const dir = freshDir();
@@ -422,18 +534,236 @@ describe('cli', () => {
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8]);
   });
 
-  it('reads the slots of the root repository from another working folder', () => {
-    const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    const elsewhere = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-    spawnSync('git', ['init', '--quiet', repo], { env });
-    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
-    const dir = join(repo, '.git', stateDir, 'slots');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '7.json'), '{"issue":7,"branch":"chore/7-x","claimedAt":"2026-11-27T10:00:00.000Z","ready":true,"pid":1}');
-    const { status, stdout } = spawnSync(process.execPath, [flowPath, '--root', repo, 'status'], { cwd: elsewhere, encoding: 'utf8', env });
-    expect(status).toBe(0);
-    expect(stdout.split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+  describe('status and next', () => {
+    const minute = 60 * 1000;
+
+    /**
+     * @param {Record<string, string | (() => string)>} [answers]
+     */
+    function statusRepo(answers = {}) {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const commonDir = join(repo, '.git');
+      const dir = slotsDir(commonDir, stateDir);
+      mkdirSync(dir, { recursive: true });
+      const worktree = join(repo, '.claude/worktrees/chore+7-x');
+      mkdirSync(worktree, { recursive: true });
+      const { pid } = spawnSync(process.execPath, ['-e', '']);
+      const claimedAt = new Date(Date.now() - 90 * minute).toISOString();
+      writeFileSync(
+        join(dir, '7.json'),
+        JSON.stringify({
+          issue: 7,
+          branch: 'chore/7-x',
+          claimedAt,
+          ready: true,
+          pid,
+          phase: 'implemented',
+          sessionId: 's7',
+          heartbeat: new Date(Date.now() - 3.5 * minute).toISOString(),
+          question: 'Which name?',
+        }),
+      );
+      writeFileSync(join(dir, '8.json'), JSON.stringify({ issue: 8, branch: 'chore/8-x', claimedAt, ready: true, pid }));
+      /** @type {string[]} */
+      const reads = [];
+      /** @type {Record<string, string | (() => string)>} */
+      const table = {
+        'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+        [`git -C ${worktree} log -1 --format=%h %ct`]: `abc1234 ${Math.floor((Date.now() - 12.5 * minute) / 1000)}`,
+        'claude agents --json': JSON.stringify([
+          { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
+          { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+        ]),
+        ...answers,
+      };
+      const read = (/** @type {string[]} */ command) => {
+        const key = command.join(' ');
+        reads.push(key);
+        const answer = table[key];
+        if (answer === undefined) throw new Error(`unexpected read: ${key}`);
+        return typeof answer === 'function' ? answer() : answer;
+      };
+      const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
+        cli([...args, '--root', repo], env, read);
+      return { repo, commonDir, dir, worktree, reads, flow };
+    }
+
+    it('shows starting for a running start and orphan for a reserved slot', () => {
+      const { dir, flow } = statusRepo();
+      const claimedAt = new Date().toISOString();
+      writeFileSync(join(dir, '9.json'), JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt, ready: false, pid: process.pid }));
+      writeFileSync(
+        join(dir, '10.json'),
+        JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt, ready: false, pid: process.pid, reserved: true }),
+      );
+      expect(flow(['status']).split('\n').slice(3)).toEqual(['#9 chore/9-x - starting - heartbeat -', '#10 chore/10-x - orphan - heartbeat -']);
+    });
+
+    it('prints a row per slot from the sessions and the worktree commit', () => {
+      const { reads, flow } = statusRepo();
+      expect(flow(['status']).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        '#7 chore/7-x implemented busy abc1234 12m heartbeat 3m',
+        '#8 chore/8-x - orphan - heartbeat -',
+      ]);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints the stop time when the flow is stopped', () => {
+      const { commonDir, flow } = statusRepo();
+      const stop = writeStop(stopPath(commonDir, stateDir));
+      expect(flow(['status']).split('\n').slice(0, 2)).toEqual([`2 of ${slotCap} slots`, `stopped since ${stop.at}`]);
+    });
+
+    it('shows ? on every row when the own session is not listed', () => {
+      const { flow } = statusRepo();
+      expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 'other' }).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        'session state unknown: run outside the sandbox',
+        '#7 chore/7-x implemented ? abc1234 12m heartbeat 3m',
+        '#8 chore/8-x - ? - heartbeat -',
+      ]);
+    });
+
+    it('shows ? on every row when claude agents fails', () => {
+      const { flow } = statusRepo({
+        'claude agents --json': () => {
+          throw new Error('spawnSync claude ENOENT');
+        },
+      });
+      const lines = flow(['status'], {}).split('\n');
+      expect(lines[1]).toBe('session state unknown: run outside the sandbox');
+      expect(lines.slice(2).map((line) => line.split(' ')[3])).toEqual(['?', '?']);
+    });
+
+    describe('full cap', () => {
+      const claimAnswers = {
+        'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
+        'gh issue view 7 --json state --jq .state': 'OPEN',
+        'gh issue view 8 --json state --jq .state': 'OPEN',
+      };
+
+      /** @param {number} cap */
+      function cappedRepo(cap) {
+        const found = statusRepo(claimAnswers);
+        writeFileSync(join(found.repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: cap }));
+        return found;
+      }
+
+      it('lists the orphan slot with its release command and skips a live slot', () => {
+        const { dir, flow } = cappedRepo(2);
+        const claimedAt = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir).find((slot) => slot.issue === 8)).claimedAt;
+        expect(() => flow(['claim', '9', 'chore/9-x'])).toThrow(
+          `2 of 2 slots are held\n#8 chore/8-x claimed ${claimedAt}: node ${flowPath} release 8`,
+        );
+      });
+
+      it('adds session state unknown and no lines when the sessions are unknown', () => {
+        const { flow } = cappedRepo(2);
+        let message = '';
+        try {
+          flow(['claim', '9', 'chore/9-x'], { CLAUDE_CODE_SESSION_ID: 'other' });
+        } catch (error) {
+          message = error instanceof Error ? error.message : '';
+        }
+        expect(message.split('\n')).toEqual(['2 of 2 slots are held', 'session state unknown: run outside the sandbox']);
+      });
+
+      it('reads the sessions only when the cap is full', () => {
+        const { reads, flow } = cappedRepo(slotCap);
+        expect(flow(['claim', '9', 'chore/9-x'])).toBe('claimed');
+        expect(reads).not.toContain('claude agents --json');
+      });
+    });
+
+    it('prints the next step, the worktree, the branch, the pull request and the question', () => {
+      const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
+      expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'branch chore/7-x', 'pr none', 'question Which name?']);
+    });
+
+    it('prints owner and no worktree for a ready slot without one', () => {
+      const { flow } = statusRepo({ 'gh pr list --head chore/8-x --state all --json state --limit 1': '[]' });
+      expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -', 'branch chore/8-x', 'pr none']);
+    });
+
+    it('follows a merged pull request', () => {
+      const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[{"state":"MERGED"}]' });
+      expect(flow(['next', '7']).split('\n').slice(0, 4)).toEqual(['step cleanup', `worktree ${worktree}`, 'branch chore/7-x', 'pr MERGED']);
+    });
+
+    it('fails for an issue without a slot', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['next', '9'])).toThrow('slot of issue 9 is not held');
+    });
+  });
+
+  describe('stop', () => {
+    it('writes the STOP file and prints the same time on a second call', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const stop = () => spawnSync(process.execPath, [flowPath, 'stop', '--root', repo], { encoding: 'utf8', env });
+      const first = stop();
+      expect(first.status).toBe(0);
+      const path = stopPath(join(realpathSync(repo), '.git'), stateDir);
+      const written = readStop(path);
+      expect(first.stdout.trim()).toBe(`stopped since ${written?.at}`);
+      expect(stop().stdout).toBe(first.stdout);
+    });
+  });
+
+  describe('phase', () => {
+    function phaseRepo() {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_CODE_SESSION_ID'));
+      const git = (/** @type {string[]} */ ...args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8', env });
+      git('init', '--quiet');
+      git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '--quiet', '-m', 'init');
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const dir = slotsDir(join(realpathSync(repo), '.git'), stateDir);
+      claim(dir, 7, 'chore/7-x', () => false, slotCap);
+      const head = git('rev-parse', 'HEAD').stdout.trim();
+      const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ extra = {}) =>
+        spawnSync(process.execPath, [flowPath, ...args], { cwd: repo, encoding: 'utf8', env: { ...env, ...extra } });
+      return { dir, head, flow };
+    }
+
+    it('records the phase, the session, the head and the time', () => {
+      const { dir, head, flow } = phaseRepo();
+      const { status } = flow(['phase', '7', 'planned'], { CLAUDE_CODE_SESSION_ID: 's1' });
+      expect(status).toBe(0);
+      const slot = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      expect(slot).toMatchObject({ issue: 7, phase: 'planned', sessionId: 's1', head });
+      expect(Number.isNaN(Date.parse(slot.phaseAt ?? ''))).toBe(false);
+    });
+
+    it('keeps the phase and refreshes the rest when no phase is given', () => {
+      const { dir, flow } = phaseRepo();
+      flow(['phase', '7', 'planned'], { CLAUDE_CODE_SESSION_ID: 's1' });
+      const first = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      const { status } = flow(['phase', '7'], { CLAUDE_CODE_SESSION_ID: 's2' });
+      expect(status).toBe(0);
+      const second = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      expect(second).toMatchObject({ phase: 'planned', sessionId: 's2', head: first.head });
+      expect(Date.parse(second.phaseAt ?? '')).toBeGreaterThanOrEqual(Date.parse(first.phaseAt ?? ''));
+    });
+
+    it('rejects a phase outside PHASES', () => {
+      const { dir, flow } = phaseRepo();
+      const { status, stderr } = flow(['phase', '7', 'bogus']);
+      expect(status).toBe(1);
+      expect(stderr).toContain('PHASES');
+      expect(listSlots(dir)[0]).not.toHaveProperty('phase');
+    });
+
+    it('fails for an issue without a slot', () => {
+      const { flow } = phaseRepo();
+      const { status, stderr } = flow(['phase', '8', 'planned']);
+      expect(status).toBe(1);
+      expect(stderr).toContain('slot of issue 8 is not held');
+    });
   });
 
   it('exits 1 and prints the config path when the root has no config', () => {
@@ -444,26 +774,10 @@ describe('cli', () => {
   });
 });
 
-describe('formatStatus', () => {
-  it('formats the status', () => {
-    const dir = freshDir();
-    claim(dir, 1, 'chore/1-x', () => false, slotCap);
-    claim(dir, 2, 'chore/2-x', () => false, slotCap);
-    markReady(dir, 2);
-    claim(dir, 3, 'chore/3-x', () => false, slotCap, true);
-    const lines = formatStatus(listSlots(dir), slotCap).split('\n');
-    expect(lines[0]).toBe(`3 of ${slotCap} slots`);
-    expect(lines[1]).toMatch(/^#1 chore\/1-x claimed \S+ starting$/);
-    expect(lines[2]).toMatch(/^#2 chore\/2-x claimed \S+ ready$/);
-    expect(lines[3]).toMatch(/^#3 chore\/3-x claimed \S+ reserved$/);
-  });
-
-  it('prints a slot written in the old format', () => {
-    const dir = freshDir();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '7.json'), '{"issue":7,"branch":"chore/7-x","claimedAt":"2026-11-27T10:00:00.000Z","ready":true,"pid":1}');
-    expect(listSlots(dir)).toMatchObject([{ issue: 7, branch: 'chore/7-x' }]);
-    expect(formatStatus(listSlots(dir), slotCap).split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+describe('isRunning', () => {
+  it('tells a live process from a finished one', () => {
+    expect(isRunning(process.pid)).toBe(true);
+    expect(isRunning(/** @type {number} */ (spawnSync(process.execPath, ['-e', '']).pid))).toBe(false);
   });
 });
 
