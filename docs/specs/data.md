@@ -14,6 +14,7 @@ Vendor facts without a source here come from the sources of ADR 0007.
 - The limit check reads `usage/{uid}` and `platform/usage`, per the [cost guard](claude-integration.md#cost-guard). A closed month moves to `months/{YYYY-MM}`.
 - The `docLinks` key is the lowercase hex SHA-256 of the Doc id, so a transaction finds the entry by Doc id.
 - The hash gives a fixed key, not secrecy. The raw id stays in the source document.
+- A Doc source has the same key as its `docLinks` entry: `sources/{sha256(docId)}`. So the legacy import and the Doc link meet at one path.
 - `packages/core/src/store/` holds the path builders and the document schemas.
 - Times set by a device are epoch milliseconds there.
 - Times set by the server, such as `updatedAt` and `createdAt`, keep their key there. The storage layer sets their type.
@@ -352,7 +353,7 @@ The import script lives in `tools/import-legacy/`, because `.gitignore` ignores 
 Input:
 - The input is the live legacy export, accepted per step 5 of [Before cutover](../migration.md#before-cutover).
 - The import also takes the target uid.
-- This section covers steps 3 to 7 and 10 of [Before cutover](../migration.md#before-cutover). Step 8 is outside it.
+- This section covers steps 3 to 7 and 10 of [Before cutover](../migration.md#before-cutover). Step 8 is in [Source seed](cutover.md#source-seed) of the Cutover stage spec.
 - It reads the top-level JSON keys `lessons`, `srs`, `hard` and `days` of the export.
 - Step 5 checks the top-level key `schemaVersion`.
 - It drops the `own:` entries of `srs` and `hard`, since it imports no own words.

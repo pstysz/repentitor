@@ -200,6 +200,7 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 4. It runs the `doc-sync` read check of the link invariants.
 5. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
 
+- The same transaction creates the source at `sources/{sha256(docId)}`, per [Paths](data.md#paths), or adds the link to an existing one there. An existing source keeps its `sections`, as the legacy import of the [Cutover stage spec](cutover.md#source-seed) needs.
 - An existing `docLinks` entry for another account rejects the link.
 - The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
@@ -228,6 +229,7 @@ It verifies the two items of the [ADR 0009 follow-up](../adr/0009-google-doc-acc
 The fallback of ADR 0009 applies when the Doc link proof shows that the check cannot work.
 
 - The function writes a pending link, and the admin approves or rejects it.
+- An approval writes the link and the source as step 5 of [Doc link](#doc-link) does, and keeps the `sections` of an existing source.
 - Until the admin panel exists in stage "Platform", the admin uses a `tools/` script for this.
 - The script authenticates with `gcloud auth application-default login`.
 
