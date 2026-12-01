@@ -228,3 +228,4 @@ Reference learners:
   - Own learning data in [Invariants](#invariants) includes removal marks.
   - Removal documents carry a server `updatedAt` and `schemaVersion`, as progress documents do.
 - 2026-11-30: [ADR 0019](0019-reminder-schedule.md), Proposed, adds `reminders.nextAt` to `accounts/{uid}`. The learner and the reminder function write it.
+- 2026-11-30: [ADR 0020](0020-error-report-writers.md) supersedes the writers of `learners/{uid}`, `learners/{uid}/words/{pageId}` and `learners/{uid}/reports/r{reportSeq}` in [Layout](#layout). The report patch also writes an own word, functions write `answeredReports` and the admin script updates reports.

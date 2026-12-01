@@ -51,6 +51,8 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
   Avoid: history, which legacy uses for the last 8 answers of one entry.
 - **Rating**: the FSRS grade that an answer outcome maps to. See [ADR 0014](adr/0014-repetition-algorithm.md#rating).
   Avoid: grade, score.
+- **Report**: a learner's error report on one entry, stored in `learners/{uid}/reports`. See [Error reports](architecture.md#error-reports).
+  Avoid: bug report, and client error, which the client error sink receives.
 - **Removed entry**: an entry the learner took out of training and review. Its review state stays. Its UI label is "Removed task". See [ADR 0017](adr/0017-removal-marks.md).
   Avoid: deleted entry.
 

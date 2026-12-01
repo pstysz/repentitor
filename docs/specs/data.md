@@ -42,7 +42,7 @@ Neither check needs a lookup read.
 | Document | Fields | Learner fields | Extra rule |
 |---|---|---|---|
 | `accounts/{uid}` | settings: `uiLanguage`, `timezone`, `reminders.on`, `reminders.time`, `reminders.days`, `reminders.language` and `reminders.nextAt`. `pushTokens`, `consents` | `uiLanguage`, `timezone`, `reminders`, `pushTokens` | functions remove a rejected push token and advance `reminders.nextAt`, per [ADR 0019](../adr/0019-reminder-schedule.md#invariants) |
-| `learners/{uid}` | profile: `displayName`, `nativeLanguage`, `level`, `interests`, `levelSuggestion`, `openReports`, `reportSeq` | `displayName`, `nativeLanguage`, `level`, `interests`, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters) |
+| `learners/{uid}` | profile: `displayName`, `nativeLanguage`, `level`, `interests`, `levelSuggestion`, `openReports`, `reportSeq`, `answeredReports` | `displayName`, `nativeLanguage`, `level`, `interests`, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters). `answeredReports` follows [Report lifecycle](error-reports.md#report-lifecycle) |
 | `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, sync state, lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
@@ -51,7 +51,7 @@ Neither check needs a lookup read.
 | `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
 | `stats/summary` | cache: `schemaVersion`, `at`, `streak`, `lastDay`, `due` and `hard` counts, the optional 7-day `forecast` | all | last write wins. `schemaVersion` never drops |
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
-| `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution` | all but `claudeVerdict` and `resolution` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses) |
+| `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution`, `handling` | all but `claudeVerdict`, `resolution` and `handling` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses). The function fields follow [Function fields](error-reports.md#function-fields) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
@@ -132,7 +132,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 - The decrease of `openReports` is 1 per report, applied at its final status. ADR 0008 names the only process that lowers it.
 - Offline batches apply in order, so a queued report over the [cap of ADR 0008](../adr/0008-claude-api-cost-guards.md#report-cap) fails alone.
 - `reportSchema` and the rules cap the 9 text fields at the [Report text caps](../parameters.md#project-limits) and check that each is a string. Both count UTF-16 units, so a character outside the Basic Multilingual Plane counts as 2.
-- `snapshot` has no cap in the rules. The reports trigger caps its serialized form before a model call.
+- `snapshot` has no cap in the rules. The report trigger caps its serialized form before a model call, per [Request](error-reports.md#request).
 
 ### Report targets
 

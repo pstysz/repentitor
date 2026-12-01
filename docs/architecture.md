@@ -135,8 +135,8 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 | Doc link | callable, per [ADR 0009](adr/0009-google-doc-access.md#link-check) | `doc-sync` | none | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | Reminders | scheduled at the [Reminder check](parameters.md#project-limits), per [ADR 0019](adr/0019-reminder-schedule.md) | runtime | none | no client call | no push in `maintenance`, paused in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
 | Daily platform sum, with the release of [stale reservations](specs/platform.md#stale-reservations) | scheduled daily, per [Day boundary](specs/data.md#day-boundary) | runtime | none | no client call | paused in `hardStop` | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#stale-reservations) |
-| Retry of `limited` reports | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports) | runtime | model key | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
-| Report trigger | Firestore trigger on `learners/{uid}/reports`, per [Error reports](#error-reports) | runtime | model key | no client call | no model call in `maintenance`. `hardStop` leaves new reports open | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
+| Retry of `limited` reports and of `open` reports left by a service state or a failure | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports). It hands each report to the report trigger, per the [Error reports stage spec](specs/error-reports.md#daily-retry) | runtime | none | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
+| Report trigger | Firestore trigger on every write in `learners/{uid}/reports`, per [Error reports](#error-reports) and the [Error reports stage spec](specs/error-reports.md#report-lifecycle) | runtime | model key | no client call | no model call in `maintenance`. `hardStop` leaves new reports open | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
 | Budget handler | Pub/Sub budget topic, per the [Platform stage spec](specs/platform.md#budget-handler) | runtime | none | no client call | raises the state | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
 | Admin functions: clear the state and resume jobs, block, override, global switch for model features, model per task class, registration switch, unlink, account list, issue from a report, rejecting a report, per [Error reports](#error-reports), the sync retry that returns a source to the schedule, per [Sync runs](#sync-runs) | callable, `admin` claim of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none. The issue function's credential is [open](#risks-and-open-questions) | yes | allowed in `hardStop` | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
 | Account deletion | callable, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion) | runtime | none | yes | allowed in `hardStop` | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
@@ -289,7 +289,7 @@ A Firestore trigger applies a model patch to the learner's content.
 The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
 A report that needs code goes to an admin approval queue.
 The admin creates a GitHub issue from `bug.md` or rejects the report.
-The issue carries only lesson and item ids, the category and the exercise type.
+The issue carries only lesson and item ids, the category and the item kind or exercise type.
 Its content also follows the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 Reason: the repository is public, so automatic issues would invite spam and expose learners.
 
@@ -462,6 +462,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0017. Removal marks](adr/0017-removal-marks.md) | Accepted | removal marks in their own learner collection, outside progress documents |
 | [0018. Task flow runner, state and questions](adr/0018-task-flow-runner-state-and-questions.md) | Proposed | interactive worker tabs with Remote Control, state from `claude agents --json`, owner questions as picks, the CLI under `tools/` with skills and hooks under `.claude/skills/` |
 | [0019. Reminder schedule](adr/0019-reminder-schedule.md) | Proposed | a next reminder time in the account, advanced by a scheduled check |
+| [0020. Error report writers](adr/0020-error-report-writers.md) | Proposed | the report patch fixes a reported own word, functions count report answers, an admin script updates queued reports until the admin panel |
 
 ## Work plan
 
