@@ -145,16 +145,21 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         statsMonth: current,
         statsCount: statsRead.size,
       });
-      emit({
-        status: 'fresh',
-        data: present({
-          lessons: lessonRead.merged,
-          progress: progressRead.merged,
-          words: wordRead.merged,
-          removed: removedRead.merged,
-          stats: statsRead,
-        }),
+      const data = present({
+        lessons: lessonRead.merged,
+        progress: progressRead.merged,
+        words: wordRead.merged,
+        removed: removedRead.merged,
+        stats: statsRead,
       });
+      performance.mark('learner-fresh', {
+        detail: {
+          lessons: Object.keys(data.lessons).length,
+          wordPages: Object.keys(data.words).length,
+          trainingDays: Object.values(data.stats).reduce((sum, each) => sum + (each.activeDays?.length ?? 0), 0),
+        },
+      });
+      emit({ status: 'fresh', data });
       return 'fresh';
     } catch {
       emit({ status: 'offline', data: cachedData });

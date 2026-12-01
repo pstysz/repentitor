@@ -1,16 +1,17 @@
 import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
 import { signedIn } from '../test-auth.ts';
-import { fakeLearner } from '../test-learner.ts';
+import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 
 afterEach(() => {
+  performance.clearMarks();
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -290,4 +291,32 @@ test('shows the stats line with due and new apart', () => {
   );
   const line = screen.getByText('1 due').parentElement as HTMLElement;
   expect(line.textContent).toBe('1 due·15 new·1 of 17 mastered·6 exercises·0 own words·0 tricky');
+});
+
+const appReadyMarks = (): number => performance.getEntriesByName('app-ready', 'mark').length;
+
+test('writes app-ready once when cached data renders', () => {
+  const { port, emit } = liveLearner({ status: 'loading' });
+  openTraining(port);
+  expect(appReadyMarks()).toBe(0);
+  act(() => emit({ status: 'cached', data: data({ L03: lesson }) }));
+  expect(appReadyMarks()).toBe(1);
+  act(() => emit({ status: 'fresh', data: data({ L03: lesson }) }));
+  expect(appReadyMarks()).toBe(1);
+});
+
+test('writes app-ready for an empty cached learner', () => {
+  openTraining(fakeLearner({ status: 'cached', data: data({}) }));
+  expect(appReadyMarks()).toBe(1);
+});
+
+test('writes no second app-ready on a later render', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'cached', data: data({ L04: vocabOnly }) }));
+  expect(appReadyMarks()).toBe(1);
+  await waitFor(() => expect(startButton().disabled).toBe(false));
+  await user.click(startButton());
+  await answerShownCard(user);
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(appReadyMarks()).toBe(1);
 });

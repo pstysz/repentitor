@@ -4,7 +4,7 @@ import { withoutRemoved } from '@repentitor/core/session/removed';
 import { lessonSet } from '@repentitor/core/session/sets';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { Fragment, type JSX, useId, useState } from 'react';
+import { Fragment, type JSX, useEffect, useId, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
@@ -161,6 +161,10 @@ export function Training(): JSX.Element {
   const [started, setStarted] = useState<Started | null>(null);
   const data = learner.status === 'loading' ? undefined : learner.data;
   const latest = sortedLessons(data?.lessons ?? {})[0];
+  const hasData = data !== undefined;
+  useEffect(() => {
+    if (hasData && performance.getEntriesByName('app-ready', 'mark').length === 0) performance.mark('app-ready');
+  }, [hasData]);
   if (started !== null) return <TrainingSession cards={started.cards} mode={started.mode} onExit={() => setStarted(null)} />;
   return (
     <ViewFrame title={t('view.training.title')}>

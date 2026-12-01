@@ -93,7 +93,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 - A component test checks that the mark is written once, after the data load, and not on a later render.
 - The mark marks the end of the load in [Non-functional requirements](../architecture.md#non-functional-requirements).
 - The app also writes `performance.mark('learner-fresh')` when the server read of a start ends. Its `detail` holds the count of lessons, word pages and training days that the app holds then.
-- The same component test checks that `learner-fresh` comes after the server read and carries the counts.
+- The emulator test of `firestore-learner.ts` checks that `learner-fresh` comes after the server read and carries the counts. A component test runs a fake port, so it cannot see the server read.
 
 ### One-year learner
 

@@ -29,7 +29,7 @@ import {
   setDoc,
   Timestamp,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryMarkStore } from '../test-learner.ts';
 import { firestoreLearnerPort, type Net } from './firestore-learner.ts';
 import type { MarkStore } from './marks.ts';
@@ -51,6 +51,10 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await env.clearFirestore();
+});
+
+afterEach(() => {
+  performance.clearMarks();
 });
 
 afterAll(async () => {
@@ -182,6 +186,26 @@ describe('firestoreLearnerPort', () => {
     expect(marks.read(UID).progress?.count).toBe(2);
     expect(marks.read(UID).removed?.count).toBe(1);
     expect(marks.read(UID).statsMonth).toBe('2026-11');
+  });
+
+  it('writes learner-fresh with the counts after the server read', async () => {
+    await seedLessons();
+    await seed(wordPagePath(UID, '2026-11'), { schemaVersion: 1, updatedAt: serverTimestamp(), words: {} });
+    await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-01', '2026-11-02', '2026-11-03']));
+    const seen: { status: LearnerState['status']; marks: number }[] = [];
+    await new Promise<void>((resolve) => {
+      firestoreLearnerPort(client(), memoryMarkStore(), () => Date.parse(NOVEMBER), manualNet(false)).watch(UID, BERLIN, (state) => {
+        seen.push({ status: state.status, marks: performance.getEntriesByName('learner-fresh', 'mark').length });
+        if (state.status === 'fresh') resolve();
+      });
+    });
+    expect(seen).toEqual([
+      { status: 'loading', marks: 0 },
+      { status: 'cached', marks: 0 },
+      { status: 'fresh', marks: 1 },
+    ]);
+    const [mark] = performance.getEntriesByName('learner-fresh', 'mark') as PerformanceMark[];
+    expect(mark?.detail).toEqual({ lessons: 2, wordPages: 1, trainingDays: 3 });
   });
 
   it('delta read returns only the changed document', async () => {
