@@ -77,13 +77,14 @@ The hard entry rows of the [Parity table](../legacy-app.md#parity) name the feat
 - "Mark as tricky" sits in the More popover and in an expanded task row of the lesson view.
 - It shows only on an entry with at least one review. On a hard entry it reads "Not tricky".
 - The toggle writes `hard: {state, at, auto: false}` with the entry's other fields unchanged.
-- After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky" and "Not now".
-- "Not now" writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
+- After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky".
+- Next declines the suggestion when its whole "Mark as tricky" button was visible above the action row at any moment. It writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
+- When the whole button never was visible above the action row, as on a low phone screen, Next writes nothing. The suggestion shows again after the next answer to the task that makes `suggestHard` true.
 - When `reviewAnswer` turns a flag off by itself, the app shows the auto-removal toast with the task title.
 
 The hard entries view at `/library/tricky`:
 
-- "Practise hard" starts a session of the hard entries. The session mode is `hard`.
+- "Practise tricky" starts a session of the hard entries. The session mode is `hard`.
 - The list shows hard entries by marked time, newest first, with the mistakes in their recent answers and a button to unmark.
 - Often confused lists up to 12 entries for which `suggestHard` is true, with "Mark as tricky".
 - Removed entries appear in neither list.
@@ -96,7 +97,7 @@ The Progress rows of the [Parity table](../legacy-app.md#parity) name the featur
 |---|---|---|
 | KPIs | stats months, entry states | streak, answers today, 7-day accuracy, minutes this week, mastered of total, hard entries |
 | Activity calendar | stats months | 18 weeks of `n`, today outlined |
-| Weekly accuracy | stats months | 12 weeks, one line per category of `cat`. A point needs 5 answers in its category and week |
+| Weekly accuracy | stats months | 12 weeks, two lines: items from the categories `vocab` and `corr` of `cat`, and grammar from `gram`. A point needs 5 answers in its line and week |
 | 7-day forecast | entry states | due entries per day, today with the overdue ones, and the count of new entries |
 | Minutes per week | stats months | 12 weeks of `ms` |
 | Retention | stored `buckets` | the last 30 days that hold `buckets`, and today from the entry states |
