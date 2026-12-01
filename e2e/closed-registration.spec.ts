@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { openGooglePopup, projectId, wipeEmulators } from './support.ts';
+import { expectAccessible, openGooglePopup, projectId, wipeEmulators } from './support.ts';
 
 let admin: App;
 
@@ -21,11 +21,13 @@ test.beforeEach(async ({ request }) => {
 test('a new sign-up shows the closed message', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText(en['signIn.closed'])).toBeVisible();
+  await expectAccessible(page);
   const popup = await openGooglePopup(page);
   await popup.locator('#add-account-button').click();
   await popup.locator('#email-input').fill('new.learner@example.com');
   await popup.locator('#sign-in').click();
   await expect(page.getByRole('status').getByText(en['signIn.closed'])).toBeVisible();
+  await expectAccessible(page);
 });
 
 test('an account created before signs in', async ({ page }) => {
@@ -39,6 +41,7 @@ test('an account created before signs in', async ({ page }) => {
   const popup = await openGooglePopup(page);
   await popup.locator('.js-reuse-account', { hasText: email }).click();
   await expect(page.getByRole('heading', { name: en['onboarding.title'] })).toBeVisible();
+  await expectAccessible(page);
   await expect(page.getByLabel(en['profile.displayName'])).toHaveValue('Invited');
   await page.getByRole('checkbox').check();
   await page.getByLabel(en['profile.nativeLanguage']).selectOption('pl');
