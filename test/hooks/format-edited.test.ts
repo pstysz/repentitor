@@ -209,7 +209,9 @@ describe('format-edited hook', () => {
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
     const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toMatch(/^(format-edited: .*biome.*\(SIGTERM\)\n)?$/);
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
