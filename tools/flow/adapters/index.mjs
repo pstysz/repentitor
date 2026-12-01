@@ -4,7 +4,7 @@ import { createHerdrRunner } from './herdr.mjs';
 import { createPrintRunner } from './print.mjs';
 
 /**
- * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void }} Exec
+ * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string }} Exec
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
  *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[] },
@@ -15,7 +15,7 @@ import { createPrintRunner } from './print.mjs';
  *   assign: (number: number) => void,
  *   setInProgress: (number: number, projectTitle: string) => void,
  * }} Tracker
- * @typedef {{ start: (worker: { name: string, folder: string, prompt: string }) => void }} Runner
+ * @typedef {{ start: (worker: { name: string, folder: string, prompt: string, resume?: string }) => void, disableRevive: (terminal: string) => void }} Runner
  * @typedef {{ list: () => { pid: number, cwd: string, sessionId?: string, name?: string, status: string, waitingFor?: string }[] }} Sessions
  */
 

@@ -14,8 +14,9 @@ function quote(part) {
  */
 export function createPrintRunner(print) {
   return {
-    start({ name, folder, prompt }) {
-      print(`cd ${quote(folder)} && ${workerArgv(name, prompt).map(quote).join(' ')}`);
+    start({ name, folder, prompt, resume }) {
+      print(`cd ${quote(folder)} && ${workerArgv(name, prompt, resume).map(quote).join(' ')}`);
     },
+    disableRevive() {},
   };
 }

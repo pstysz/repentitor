@@ -233,6 +233,7 @@ describe('start', () => {
         if (env.failSetup && command[0] === 'pnpm') throw new Error('pnpm install failed');
         writes.push(command);
         if (command[0] === 'pnpm' && cwd !== undefined) setupCwds.push(cwd);
+        return '';
       },
       exists: () => env.exists,
     };

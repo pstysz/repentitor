@@ -59,6 +59,7 @@ describe('createGithubTracker', () => {
       },
       write: (/** @type {string[]} */ command) => {
         writes.push(command);
+        return '';
       },
     };
     return { tracker: createGithubTracker(exec, board), reads, writes };

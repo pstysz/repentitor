@@ -18,7 +18,7 @@ import {
   worktreePath,
 } from './flow.mjs';
 
-/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void, exists: (path: string) => boolean }} Io */
+/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
 
 /**
  * @param {string} branch
@@ -114,6 +114,7 @@ export function rootIo(root) {
     write: (command, cwd = root) => {
       const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
       execFileSync(file, args, { cwd, stdio: ['ignore', 2, 'inherit'] });
+      return '';
     },
     exists: existsSync,
   };
@@ -124,13 +125,14 @@ export function rootIo(root) {
  * @param {boolean} dryRun
  * @param {string[]} command
  * @param {string} [cwd]
+ * @returns {string}
  */
 function write(io, dryRun, command, cwd) {
   if (dryRun) {
     console.error(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
-    return;
+    return '';
   }
-  io.write(command, cwd);
+  return io.write(command, cwd);
 }
 
 /**
