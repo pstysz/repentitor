@@ -267,14 +267,14 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 |---|---|---|
 | Documents per start | 48 | 219 |
 | Bytes per start | 0.8 MB | 4.1 MB |
-| Reads a day, functions included | 144 | 486 |
-| Learners within the free reads a day | 347 | 102 |
+| Reads a day, functions included | 154 | 496 |
+| Learners within the free reads a day | 324 | 100 |
 | Egress a month | 47 MiB | 236 MiB |
 | Learners within the free egress a month | 217 | 43 |
 
 Reads:
 - A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
-- Functions add 48 reads per learner a day. The cost guard takes 40 of them, 4 per model call.
+- Functions add 58 reads per learner a day. The cost guard takes 40 of them, 4 per model call. The model call path takes 10, 1 `platform/config` read per call.
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
 - The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).
 - Their reads and writes count here.
