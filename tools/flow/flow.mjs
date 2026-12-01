@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
-import { collectFacts, formatRow, nextStep, sessionsKnown, slotState } from './resume.mjs';
+import { collectFacts, formatRow, nextStep, resume, sessionsKnown, slotState } from './resume.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
@@ -236,12 +236,23 @@ export function markReady(dir, issue, fields = {}) {
  * @returns {Slot}
  */
 export function updateSlot(dir, issue, fields) {
+  const updated = changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
+  if (!updated) throw new Error(`slot of issue ${issue} is not held`);
+  return updated;
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {(slot: Slot) => Slot | undefined} change
+ * @returns {Slot | undefined}
+ */
+export function changeSlot(dir, issue, change) {
   return withLock(dir, () => {
     const slot = findSlot(dir, issue);
-    if (!slot) throw new Error(`slot of issue ${issue} is not held`);
-    const updated = { ...slot, ...fields };
-    writeSlot(dir, updated);
-    return updated;
+    const changed = slot && change(slot);
+    if (changed) writeSlot(dir, changed);
+    return changed;
   });
 }
 
@@ -449,6 +460,15 @@ export function readOnlyExec(read) {
 }
 
 /**
+ * @param {(command: string[]) => string} read
+ * @param {string} root
+ * @returns {import('./adapters/index.mjs').Exec}
+ */
+export function writingExec(read, root) {
+  return { read, write: (command, cwd = root) => readCommand(command, cwd) };
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @param {string | undefined} phase
@@ -471,6 +491,8 @@ function recordPhase(dir, issue, phase, read, env) {
 /**
  * @typedef {{
  *   config: import('./config.mjs').FlowConfig,
+ *   root: string,
+ *   dryRun: boolean,
  *   commonDir: string,
  *   dir: string,
  *   read: (command: string[]) => string,
@@ -483,7 +505,7 @@ function recordPhase(dir, issue, phase, read, env) {
  * @param {import('./adapters/index.mjs').Sessions} sessions
  * @returns {ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined}
  */
-function readSessions(sessions) {
+export function readSessions(sessions) {
   try {
     return sessions.list();
   } catch {
@@ -493,14 +515,14 @@ function readSessions(sessions) {
 
 /**
  * @param {Slot} slot
- * @param {string} commonDir
+ * @param {string} mainRoot
  * @param {ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined} list
  * @param {number} now
  * @returns {string}
  */
-function stateOf(slot, commonDir, list, now) {
+export function stateOf(slot, mainRoot, list, now) {
   const startRunning = !slot.ready && !slot.reserved && isRunning(slot.pid);
-  return slotState(slot, worktreePath(dirname(commonDir), slot.branch), list, now, startRunning);
+  return slotState(slot, worktreePath(mainRoot, slot.branch), list, now, startRunning);
 }
 
 /**
@@ -528,7 +550,7 @@ export function refusalText(result, slots, commonDir, sessions, ownId) {
   const list = readSessions(sessions);
   if (!sessionsKnown(list, ownId)) return `${result.reason}\nsession state unknown: run outside the sandbox`;
   const now = Date.now();
-  const states = slots.map((slot) => stateOf(slot, commonDir, list, now));
+  const states = slots.map((slot) => stateOf(slot, dirname(commonDir), list, now));
   return [result.reason, ...orphanLines(slots, states, flowPath)].join('\n');
 }
 
@@ -547,7 +569,7 @@ function status({ config, commonDir, dir, read, env, adapters }) {
     ...(stop ? [`stopped since ${stop.at}`] : []),
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
     ...slots.map((slot) => {
-      const state = stateOf(slot, commonDir, known ? list : undefined, now);
+      const state = stateOf(slot, dirname(commonDir), known ? list : undefined, now);
       return formatRow(slot, state, collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now);
     }),
   ].join('\n');
@@ -571,12 +593,40 @@ function next({ commonDir, dir, read, adapters }, issue) {
 }
 
 /**
+ * @param {Context} context
+ * @returns {string}
+ */
+function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
+  const { runner, sessions } = createAdapters(config, writingExec(read, root), env);
+  /** @type {string[]} */
+  const lines = [];
+  const options = {
+    dir,
+    stopFile: stopPath(commonDir, config.stateDir),
+    mainRoot: dirname(commonDir),
+    runner,
+    sessions,
+    ownId: env.CLAUDE_CODE_SESSION_ID,
+    now: Date.now(),
+    dryRun,
+    print: (/** @type {string} */ line) => lines.push(line),
+  };
+  try {
+    const opened = resume(options);
+    return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
+  } catch (error) {
+    throw new Error([...lines, error instanceof Error ? error.message : String(error)].join('\n'));
+  }
+}
+
+/**
  * @param {string | undefined} command
  * @param {Context} context
  * @returns {string | undefined}
  */
 function issueless(command, context) {
   if (command === 'status') return status(context);
+  if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
   if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
   return undefined;
@@ -610,15 +660,17 @@ function withIssue(command, issue, arg, context) {
  * @returns {string}
  */
 export function cli(argv, env, read) {
-  const { root, configPath, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | unlock [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | resume [--dry-run] | unlock [--root <dir>] [--config <file>]`;
   const config = loadConfig(configPath);
   const reader = read ?? ((/** @type {string[]} */ words) => readCommand(words, root));
   const commonDir = gitCommonDir(reader);
   /** @type {Context} */
   const context = {
     config,
+    root,
+    dryRun,
     commonDir,
     dir: slotsDir(commonDir, config.stateDir),
     read: reader,

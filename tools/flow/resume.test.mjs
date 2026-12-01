@@ -1,8 +1,10 @@
-import { mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { collectFacts, formatRow, nextStep, RESUME_GRACE_MS, sessionsKnown, slotState } from './resume.mjs';
+import { describe, expect, it, vi } from 'vitest';
+import { cli, listSlots, PHASES, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
+import { claimResume, collectFacts, formatRow, nextStep, RESUME_GRACE_MS, resume, resumePlan, sessionsKnown, slotState } from './resume.mjs';
 
 const now = Date.parse('2026-12-01T12:00:00+01:00');
 const minutes = (/** @type {number} */ count) => count * 60 * 1000;
@@ -140,5 +142,281 @@ describe('formatRow', () => {
 
   it('formats a row without a worktree', () => {
     expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe('#7 chore/7-x - orphan - heartbeat -');
+  });
+});
+
+describe('resumePlan', () => {
+  it('opens the orphan slots and skips the rest with their state', () => {
+    const other = { ...slot, issue: 8, branch: 'chore/8-x' };
+    expect(resumePlan([slot, other], ['orphan', 'busy'])).toEqual({ open: [slot], skip: [{ slot: other, state: 'busy' }] });
+  });
+});
+
+/** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>} SessionList */
+/** @typedef {{ name: string, folder: string, prompt: string, resume?: string }} Worker */
+
+/**
+ * @param {Partial<import('./flow.mjs').Slot>[]} slots
+ */
+function resumeRepo(slots) {
+  const mainRoot = mkdtempSync(join(tmpdir(), 'flow-resume-'));
+  const commonDir = join(mainRoot, '.git');
+  const dir = slotsDir(commonDir, 'state');
+  const stopFile = stopPath(commonDir, 'state');
+  mkdirSync(dir, { recursive: true });
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  for (const fields of slots) {
+    const issue = fields.issue ?? 7;
+    const full = { issue, branch: `chore/${issue}-x`, claimedAt: iso(now - minutes(90)), ready: true, pid, ...fields };
+    writeFileSync(join(dir, `${issue}.json`), JSON.stringify(full));
+  }
+  writeStop(stopFile);
+  /** @type {SessionList} */
+  const own = [{ pid: 1, cwd: mainRoot, sessionId: 'own', status: 'busy' }];
+  /** @type {(Worker & { stopped: boolean, resumedAt: string | undefined })[]} */
+  const starts = [];
+  /** @type {string[]} */
+  const printed = [];
+  /** @type {Record<number, () => void>} */
+  const beforeStart = {};
+  const runner = {
+    start: (/** @type {Worker} */ worker) => {
+      const issue = Number(worker.prompt.split(' ').at(-1));
+      beforeStart[issue]?.();
+      starts.push({ ...worker, stopped: existsSync(stopFile), resumedAt: listSlots(dir).find((held) => held.issue === issue)?.resumedAt });
+    },
+    disableRevive() {},
+  };
+  /**
+   * @param {{ list?: SessionList, at?: number, dryRun?: boolean, sessions?: import('./adapters/index.mjs').Sessions }} [options]
+   */
+  const run = ({ list = own, at = now, dryRun = false, sessions = { list: () => list } } = {}) =>
+    resume({ dir, stopFile, mainRoot, runner, sessions, ownId: 'own', now: at, dryRun, print: (line) => printed.push(line) });
+  return { mainRoot, dir, stopFile, own, starts, printed, beforeStart, run };
+}
+
+describe('claimResume', () => {
+  it('lets one run own a slot inside the grace time', () => {
+    const { dir } = resumeRepo([{ issue: 7 }]);
+    expect(claimResume(dir, 7, now)).toBe(true);
+    expect(listSlots(dir)[0]?.resumedAt).toBe(iso(now));
+    expect(claimResume(dir, 7, now + minutes(1))).toBe(false);
+    expect(listSlots(dir)[0]?.resumedAt).toBe(iso(now));
+    expect(claimResume(dir, 7, now + minutes(6))).toBe(true);
+  });
+
+  it('refuses a slot that is no longer held', () => {
+    const { dir } = resumeRepo([]);
+    expect(claimResume(dir, 7, now)).toBe(false);
+    expect(listSlots(dir)).toEqual([]);
+  });
+});
+
+describe('resume failures and races', () => {
+  it('keeps going after a failed tab, clears its resumedAt and throws at the end', () => {
+    const { dir, starts, printed, beforeStart, run } = resumeRepo([{ issue: 7 }, { issue: 8 }, { issue: 9 }]);
+    beforeStart[8] = () => {
+      throw new Error('boom');
+    };
+    expect(() => run()).toThrow('tabs failed: 1, tabs opened: 2');
+    expect(starts.map((start) => start.name)).toEqual(['7-x', '9-x']);
+    expect(printed).toEqual(['failed #8: boom']);
+    expect(listSlots(dir).map((held) => held.resumedAt)).toEqual([iso(now), undefined, iso(now)]);
+  });
+
+  it('retries a failed slot on the next run at once', () => {
+    const { starts, beforeStart, run } = resumeRepo([{ issue: 8 }]);
+    beforeStart[8] = () => {
+      throw new Error('boom');
+    };
+    expect(() => run()).toThrow('tabs failed: 1, tabs opened: 0');
+    delete beforeStart[8];
+    expect(run()).toBe(1);
+    expect(starts.map((start) => start.name)).toEqual(['8-x']);
+  });
+
+  it('opens one tab per slot when a second run starts while the first runs', () => {
+    const { starts, printed, beforeStart, run } = resumeRepo([{ issue: 7 }, { issue: 8 }]);
+    /** @type {number[]} */
+    const inner = [];
+    beforeStart[7] = () => {
+      delete beforeStart[7];
+      inner.push(run());
+    };
+    expect(run()).toBe(1);
+    expect(inner).toEqual([1]);
+    expect(starts.map((start) => start.name).sort()).toEqual(['7-x', '8-x']);
+    expect(printed).toEqual(['skip #7 resuming', 'skip #8 resuming']);
+  });
+});
+
+describe('resume', () => {
+  it('throws before it removes STOP or opens a tab when the own session is not listed', () => {
+    const { dir, stopFile, starts, run } = resumeRepo([{ issue: 7 }]);
+    expect(() => run({ list: [] })).toThrow('session state unknown: run outside the sandbox');
+    expect(existsSync(stopFile)).toBe(true);
+    expect(starts).toEqual([]);
+    expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
+  });
+
+  it('throws before it removes STOP when the session list fails', () => {
+    const { stopFile, starts, run } = resumeRepo([{ issue: 7 }]);
+    const sessions = {
+      list: () => {
+        throw new Error('spawnSync claude ENOENT');
+      },
+    };
+    expect(() => run({ sessions })).toThrow('session state unknown: run outside the sandbox');
+    expect(existsSync(stopFile)).toBe(true);
+    expect(starts).toEqual([]);
+  });
+
+  it('removes STOP before the first tab', () => {
+    const { stopFile, starts, run } = resumeRepo([{ issue: 7 }]);
+    expect(run()).toBe(1);
+    expect(existsSync(stopFile)).toBe(false);
+    expect(starts.map((start) => start.stopped)).toEqual([false]);
+  });
+
+  it('removes STOP when no slot is held', () => {
+    const { stopFile, run } = resumeRepo([]);
+    expect(run()).toBe(0);
+    expect(readStop(stopFile)).toBeUndefined();
+  });
+
+  it('records resumedAt and then opens a tab in the main root per orphan', () => {
+    const { mainRoot, dir, starts, run } = resumeRepo([{ issue: 7, sessionId: 's7' }, { issue: 8 }]);
+    expect(run()).toBe(2);
+    expect(listSlots(dir).map((held) => held.resumedAt)).toEqual([iso(now), iso(now)]);
+    expect(starts).toStrictEqual([
+      { name: '7-x', folder: mainRoot, prompt: '/flow:flow-resume 7', resume: 's7', stopped: false, resumedAt: iso(now) },
+      { name: '8-x', folder: mainRoot, prompt: '/flow:flow-resume 8', stopped: false, resumedAt: iso(now) },
+    ]);
+  });
+
+  /** @type {[string, Partial<import('./flow.mjs').Slot>][]} */
+  const killed = [
+    ...PHASES.map((phase) => /** @type {[string, Partial<import('./flow.mjs').Slot>]} */ ([phase, { phase }])),
+    ['reserved', { ready: false, reserved: true }],
+  ];
+
+  it.each(killed)('opens one tab for a killed %s slot until its session is back or the grace time ends', (_name, fields) => {
+    const { mainRoot, starts, own, run } = resumeRepo([{ issue: 7, sessionId: 's7', ...fields }]);
+    expect(run()).toBe(1);
+    expect(run()).toBe(0);
+    const back = { pid: 2, cwd: worktreePath(mainRoot, 'chore/7-x'), sessionId: 's7', status: 'busy' };
+    expect(run({ at: now + minutes(6), list: [...own, back] })).toBe(0);
+    expect(run({ at: now + minutes(6) })).toBe(1);
+    expect(starts.map((start) => start.prompt)).toEqual(['/flow:flow-resume 7', '/flow:flow-resume 7']);
+  });
+
+  it('finds a returned session without an id by its worktree', () => {
+    const { mainRoot, own, run } = resumeRepo([{ issue: 7, ready: false, reserved: true }]);
+    expect(run()).toBe(1);
+    const back = { pid: 2, cwd: worktreePath(mainRoot, 'chore/7-x'), status: 'idle' };
+    expect(run({ at: now + minutes(6), list: [...own, back] })).toBe(0);
+  });
+
+  it('skips live, starting and resuming slots and prints them', () => {
+    const { mainRoot, starts, own, printed, run } = resumeRepo([
+      { issue: 7 },
+      { issue: 8, ready: false, pid: process.pid },
+      { issue: 9, resumedAt: iso(now - minutes(1)) },
+      { issue: 10 },
+    ]);
+    const live = { pid: 2, cwd: worktreePath(mainRoot, 'chore/7-x'), status: 'busy' };
+    expect(run({ list: [...own, live] })).toBe(1);
+    expect(printed).toEqual(['skip #7 busy', 'skip #8 starting', 'skip #9 resuming']);
+    expect(starts.map((start) => start.name)).toEqual(['10-x']);
+  });
+
+  it('prints the plan on a dry run and changes nothing', () => {
+    const { mainRoot, dir, stopFile, starts, printed, run } = resumeRepo([{ issue: 7 }, { issue: 9, resumedAt: iso(now - minutes(1)) }]);
+    const before = listSlots(dir);
+    expect(run({ dryRun: true })).toBe(0);
+    expect(printed).toEqual([`would open #7 ${mainRoot}`, 'skip #9 resuming']);
+    expect(listSlots(dir)).toEqual(before);
+    expect(existsSync(stopFile)).toBe(true);
+    expect(starts).toEqual([]);
+  });
+});
+
+describe('cli resume', () => {
+  const cliFixture = {
+    stateDir: 'state',
+    labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+    board: { statusField: 'Phase', inProgress: 'Doing' },
+    baseRef: 'trunk',
+    worktreeSetup: 'make setup',
+    orderCommand: 'make order',
+    milestoneCommand: 'make milestone',
+  };
+
+  function cliRepo() {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-cli-resume-'));
+    const commonDir = join(repo, '.git');
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(cliFixture));
+    const dir = slotsDir(commonDir, cliFixture.stateDir);
+    mkdirSync(dir, { recursive: true });
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(join(dir, '7.json'), JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt: iso(now), ready: true, pid, sessionId: 's7' }));
+    const stopFile = stopPath(commonDir, cliFixture.stateDir);
+    writeStop(stopFile);
+    /** @type {Record<string, string>} */
+    const table = {
+      'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+      'claude agents --json': JSON.stringify([{ pid: 12, cwd: repo, sessionId: 'own', status: 'busy' }]),
+    };
+    const read = (/** @type {string[]} */ command) => {
+      const answer = table[command.join(' ')];
+      if (answer === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
+      return answer;
+    };
+    const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
+      cli([...args, '--root', repo], env, read);
+    return { repo, dir, stopFile, flow };
+  }
+
+  it('prints the plan on a dry run and keeps STOP', () => {
+    const { repo, stopFile, flow } = cliRepo();
+    expect(flow(['resume', '--dry-run'])).toBe(`would open #7 ${repo}`);
+    expect(existsSync(stopFile)).toBe(true);
+  });
+
+  it('clears STOP and starts the tab through the runner', () => {
+    const { repo, dir, stopFile, flow } = cliRepo();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(flow(['resume'])).toBe('resumed, tabs opened: 1');
+      expect(log.mock.calls.map(([line]) => String(line).startsWith(`cd ${repo} && sh -c `))).toEqual([true]);
+    } finally {
+      log.mockRestore();
+    }
+    expect(existsSync(stopFile)).toBe(false);
+    expect(listSlots(dir)[0]?.resumedAt).toBeDefined();
+  });
+
+  it('fails with the failed slot named when a tab does not open', () => {
+    const { repo, dir, stopFile, flow } = cliRepo();
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...cliFixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } }));
+    expect(() => flow(['resume'])).toThrow('failed #7: herdr runner: HC_TERMINAL_ID is not set\ntabs failed: 1, tabs opened: 0');
+    expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
+    expect(existsSync(stopFile)).toBe(false);
+  });
+
+  it('reads the own session id from CLAUDE_CODE_SESSION_ID', () => {
+    const { stopFile, flow } = cliRepo();
+    expect(() => flow(['resume'], { CLAUDE_CODE_SESSION_ID: 'other' })).toThrow('session state unknown: run outside the sandbox');
+    expect(existsSync(stopFile)).toBe(true);
+  });
+});
+
+describe('writingExec', () => {
+  it('runs the command and returns its stdout', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'flow-exec-')));
+    const exec = writingExec(() => '', root);
+    const printCwd = [process.execPath, '-e', 'process.stdout.write(process.cwd())'];
+    expect(exec.write(printCwd)).toBe(root);
+    expect(exec.write(printCwd, tmpdir())).toBe(realpathSync(tmpdir()));
   });
 });

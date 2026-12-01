@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { changeSlot, clearStop, listSlots, readSessions, stateOf } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
@@ -91,4 +92,99 @@ export function formatRow(slot, state, facts, now) {
   const commit = sha && time ? `${sha} ${age(now - Number(time) * 1000)}` : '-';
   const heartbeat = slot.heartbeat ? age(now - Date.parse(slot.heartbeat)) : '-';
   return `#${slot.issue} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}`;
+}
+
+/**
+ * @param {Slot[]} slots
+ * @param {string[]} states
+ * @returns {{ open: Slot[], skip: { slot: Slot, state: string }[] }}
+ */
+export function resumePlan(slots, states) {
+  return {
+    open: slots.filter((_, index) => states[index] === 'orphan'),
+    skip: slots.flatMap((slot, index) => (states[index] === 'orphan' ? [] : [{ slot, state: String(states[index]) }])),
+  };
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {number} now
+ * @returns {boolean}
+ */
+export function claimResume(dir, issue, now) {
+  const resumedAt = new Date(now).toISOString();
+  const claimed = changeSlot(dir, issue, (slot) =>
+    slot.resumedAt !== undefined && now - Date.parse(slot.resumedAt) < RESUME_GRACE_MS ? undefined : { ...slot, resumedAt },
+  );
+  return claimed !== undefined;
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {number} now
+ */
+function releaseResume(dir, issue, now) {
+  const resumedAt = new Date(now).toISOString();
+  changeSlot(dir, issue, ({ resumedAt: held, ...rest }) => (held === resumedAt ? rest : undefined));
+}
+
+/**
+ * @param {{ dir: string, mainRoot: string, runner: import('./adapters/index.mjs').Runner, now: number }} options
+ * @param {Slot} slot
+ * @returns {boolean}
+ */
+function openTab({ dir, mainRoot, runner, now }, slot) {
+  if (!claimResume(dir, slot.issue, now)) return false;
+  const name = slot.branch.slice(slot.branch.indexOf('/') + 1);
+  try {
+    runner.start({ name, folder: mainRoot, prompt: `/flow:flow-resume ${slot.issue}`, ...(slot.sessionId && { resume: slot.sessionId }) });
+    return true;
+  } catch (error) {
+    releaseResume(dir, slot.issue, now);
+    throw error;
+  }
+}
+
+/**
+ * @param {{
+ *   dir: string,
+ *   stopFile: string,
+ *   mainRoot: string,
+ *   runner: import('./adapters/index.mjs').Runner,
+ *   sessions: import('./adapters/index.mjs').Sessions,
+ *   ownId: string | undefined,
+ *   now: number,
+ *   dryRun: boolean,
+ *   print: (line: string) => void,
+ * }} options
+ * @returns {number}
+ */
+export function resume(options) {
+  const { dir, stopFile, mainRoot, sessions, ownId, now, dryRun, print } = options;
+  const list = readSessions(sessions);
+  if (!sessionsKnown(list, ownId)) throw new Error('session state unknown: run outside the sandbox');
+  const slots = listSlots(dir);
+  const { open, skip } = resumePlan(
+    slots,
+    slots.map((slot) => stateOf(slot, mainRoot, list, now)),
+  );
+  if (dryRun) for (const slot of open) print(`would open #${slot.issue} ${mainRoot}`);
+  for (const { slot, state } of skip) print(`skip #${slot.issue} ${state}`);
+  if (dryRun) return 0;
+  clearStop(stopFile);
+  let opened = 0;
+  let failed = 0;
+  for (const slot of open) {
+    try {
+      if (openTab(options, slot)) opened += 1;
+      else print(`skip #${slot.issue} resuming`);
+    } catch (error) {
+      failed += 1;
+      print(`failed #${slot.issue}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (failed > 0) throw new Error(`tabs failed: ${failed}, tabs opened: ${opened}`);
+  return opened;
 }
