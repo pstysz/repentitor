@@ -12,7 +12,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 3. Write the description to the file `pr-body.md` in the worktree's gitignored `.superpowers` folder. It follows the `commit-changes` skill.
 4. `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < <file>` passes. `<cfg>` is the config the git hooks pick: `private/gitleaks.toml` of the main checkout when it exists, else `.gitleaks.toml`.
 5. `git push origin <branch>`. Every later push of the branch takes the same form. The sandbox cannot write the upstream to the git config, so `-u` fails.
-6. `gh pr create --head <branch> --title "<title>" --body-file <file>`.
+6. `gh pr create --head <branch> --title "<title>" --body-file <file>`. Then `node tools/flow/flow.mjs phase <N> pr-open`, with N the issue number of the branch. A branch without an issue number skips it.
 7. Post verification evidence and the record as one PR comment.
 8. Give the link `<PR URL>/files`. Then ask the owner with `task-end-report`, unless the owner already chose `Merge when ready`.
 
@@ -59,7 +59,7 @@ A round reads the diff between two commits. `git status --porcelain` prints noth
 3. The main session applies every `fix` verdict and nothing else. `npm run check` passes. The fixes become one commit.
 4. Rounds 2 and 3 are verify rounds. Each reads the diff from the previous round's head to `HEAD`.
 5. The rounds end with the first round without a `fix` verdict, or with round 3. A `fix` verdict of round 3 is an [owner question](#owner-questions) and is not applied.
-6. The last round's head is the reviewed head.
+6. The last round's head is the reviewed head. Then `node tools/flow/flow.mjs phase <N> reviewed`, with N the issue number of the branch. A branch without an issue number skips it.
 
 ## Judge
 
