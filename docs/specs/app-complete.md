@@ -78,7 +78,8 @@ The hard entry rows of the [Parity table](../legacy-app.md#parity) name the feat
 - It shows only on an entry with at least one review. On a hard entry it reads "Not tricky".
 - The toggle writes `hard: {state, at, auto: false}` with the entry's other fields unchanged.
 - After an answer that makes `suggestHard` true, the verdict band shows the suggestion with "Mark as tricky".
-- Next on a shown suggestion without the mark declines it. It writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
+- Next declines the suggestion when its "Mark as tricky" button was on screen at any moment. It writes `hard: {state: 'off', at: now, auto: false}`. The count of mistakes starts again.
+- When the button never came on screen, as on a low phone screen, Next writes nothing and the suggestion shows again after the next answer to the task.
 - When `reviewAnswer` turns a flag off by itself, the app shows the auto-removal toast with the task title.
 
 The hard entries view at `/library/tricky`:
