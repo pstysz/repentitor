@@ -1,5 +1,9 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { byPlan, formatIssue, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
+import { claim } from './flow.mjs';
+import { byPlan, formatIssue, freeSlotsLine, heldSlots, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
 
 /**
  * @param {Partial<import('./next-issues.mjs').Issue>} [overrides]
@@ -355,5 +359,31 @@ describe('waitingExitChecks', () => {
     ];
     const pipelineIssues = [task(296, 'The Exit checks section of `docs/specs/y.md`.', { milestone: 'Stage 14: Lesson pipeline' })];
     expect(waitingExitChecks({ roadmap, specs: pipelineSpecs, milestones, issues: pipelineIssues })).toEqual([]);
+  });
+});
+
+describe('freeSlotsLine', () => {
+  it('counts the free slots', () => {
+    expect(freeSlotsLine(2, 5)).toBe('free slots: 3 of 5');
+  });
+
+  it('prints zero when every slot is held', () => {
+    expect(freeSlotsLine(5, 5)).toBe('free slots: 0 of 5');
+  });
+
+  it('prints zero when more slots are held than the cap', () => {
+    expect(freeSlotsLine(6, 5)).toBe('free slots: 0 of 5');
+  });
+
+  it('leaves out a stale slot', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'next-issues-')), 'slots');
+    claim(dir, 1, 'chore/1-x', () => false);
+    claim(dir, 2, 'chore/2-x', () => false);
+    expect(
+      freeSlotsLine(
+        heldSlots(dir, (slot) => slot.issue === 2),
+        5,
+      ),
+    ).toBe('free slots: 4 of 5');
   });
 });
