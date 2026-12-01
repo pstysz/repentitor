@@ -74,6 +74,25 @@ describe('parseConfig', () => {
     expect(() => parseConfig(JSON.stringify({ ...project, stateDir: '/abs' }), 'c.json')).toThrow('c.json: stateDir must be');
   });
 
+  it('defaults the cost limits', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').cost).toEqual(DEFAULTS.cost);
+  });
+
+  it('merges a partial cost group', () => {
+    const text = JSON.stringify({ ...project, cost: { timeZone: 'Europe/Berlin', ledgers: 'data' } });
+    expect(parseConfig(text, 'c.json').cost).toEqual({ runLimit: 1, dayLimit: 10, timeZone: 'Europe/Berlin', ledgers: 'data' });
+  });
+
+  it('rejects a cost limit that is not a positive integer', () => {
+    const text = JSON.stringify({ ...project, cost: { runLimit: 0.5 } });
+    expect(() => parseConfig(text, 'c.json')).toThrow('c.json: cost.runLimit must be a positive integer');
+  });
+
+  it('rejects an absolute cost ledgers path', () => {
+    const text = JSON.stringify({ ...project, cost: { ledgers: '/abs' } });
+    expect(() => parseConfig(text, 'c.json')).toThrow('c.json: cost.ledgers must be a relative path');
+  });
+
   it('rejects the herdr runner without a space label', () => {
     const text = JSON.stringify({ ...project, adapters: { runner: 'herdr' } });
     expect(() => parseConfig(text, 'c.json')).toThrow('spaceLabel must be');
@@ -115,6 +134,12 @@ describe('projectStrings', () => {
     const config = parseConfig(JSON.stringify({ ...project, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space-fixture' } }), 'c.json');
     expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
   });
+
+  it('skips the cost group', () => {
+    const config = parseConfig(JSON.stringify({ ...project, cost: { ledgers: 'data' } }), 'c.json');
+    expect(projectStrings(config)).not.toContain('data');
+    expect(projectStrings(config)).not.toContain('UTC');
+  });
 });
 
 describe('cliOptions', () => {
@@ -123,6 +148,7 @@ describe('cliOptions', () => {
       root: process.cwd(),
       configPath: join(process.cwd(), 'flow.config.json'),
       dryRun: false,
+      ledgers: [],
       positionals: ['status'],
     });
   });
@@ -132,8 +158,13 @@ describe('cliOptions', () => {
       root: '/r',
       configPath: '/c.json',
       dryRun: false,
+      ledgers: [],
       positionals: ['status'],
     });
+  });
+
+  it('collects every ledger option', () => {
+    expect(cliOptions(['cost', '0.9', '--ledger', 'a.json', '--ledger', 'b.json']).ledgers).toEqual(['a.json', 'b.json']);
   });
 
   it('reads the dry run flag', () => {

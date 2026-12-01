@@ -21,7 +21,7 @@ Each section below that has repository files ships in one PR, in this order.
 - No section needs the report form of the "App complete" stage. Emulator and component tests write reports directly.
 - The Admin script is a one-time artifact. The admin panel of the "Platform" stage replaces it.
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
-- The main session runs Measurements on the real API. The run has a ceiling that the owner approves first.
+- The main session runs Measurements on the real API. The run has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 - Task class `report` gets no golden tests in this stage. The roadmap scope names none.
 
 ## Report lifecycle

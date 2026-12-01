@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { readPrices } from '@repentitor/pipeline/prices';
 import { loadPrompt } from '@repentitor/pipeline/request';
 import type { SourceState } from '@repentitor/pipeline/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { main } from './cli.ts';
+import { flowCost, flowVerdict, main } from './cli.ts';
 
 const seed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
 
@@ -52,6 +53,8 @@ afterEach(() => {
 const log = (line: string) => {
   lines.push(line);
 };
+
+const base = { log, now, cost: () => 'run' };
 
 const runArgs = (ceiling: string, ...extra: string[]) => [
   'run',
@@ -187,8 +190,7 @@ const api = (
   });
   return {
     deps: {
-      log,
-      now,
+      ...base,
       wait,
       messages: () => ({ countTokens, stream }) as unknown as MessagesApi,
       batches: () => ({ create, retrieve, results, list }) as unknown as BatchesApi,
@@ -209,6 +211,11 @@ const createFails = () => {
   throw new Error('socket hang up');
 };
 
+const spend = (usd: number) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'ledger.json'), JSON.stringify([{ id: 'earlier', model: MODEL, batch: false, reserved: usd, actual: usd }]));
+};
+
 const pendingRun = async (stub: ReturnType<typeof api>): Promise<void> => {
   expect(await main(args(), stub.deps)).toBe(1);
 };
@@ -222,6 +229,27 @@ describe('pipeline cli', () => {
     expect(stub.create).not.toHaveBeenCalled();
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
     expect(existsSync(join(dir, 'ledger.json'))).toBe(false);
+  });
+
+  it('run on a wait verdict logs it, makes no model call and exits 3', async () => {
+    const stub = api();
+    const verdict = 'wait: the day spend 9.5000 USD plus the estimate 1.0000 USD passes 10.0000 USD.';
+    expect(await main(args(), { ...stub.deps, cost: () => verdict })).toBe(3);
+    expect(lines[0]).toBe(verdict);
+    expect(lines).toContain('estimate 1 USD: ceiling 1 minus spent 0');
+    expect(lines).toContain('after an owner answer, run again with --owner-approved');
+    expect(stub.countTokens).not.toHaveBeenCalled();
+    expect(stub.create).not.toHaveBeenCalled();
+    expect(stub.stream).not.toHaveBeenCalled();
+    expect(existsSync(join(dir, 'source.json'))).toBe(false);
+  });
+
+  it('run --owner-approved skips the cost check and proceeds', async () => {
+    const stub = api();
+    const check = vi.fn(() => 'ask: x');
+    expect(await main(args('1', '--owner-approved'), { ...stub.deps, cost: check })).toBe(0);
+    expect(check).not.toHaveBeenCalled();
+    expect(stub.create).toHaveBeenCalledTimes(1);
   });
 
   it('the ledger holds batch entries at the Batch prices', async () => {
@@ -307,7 +335,7 @@ describe('pipeline cli', () => {
   });
 
   it('missing flags print the usage and exit 1', async () => {
-    expect(await main(['run', '--doc', docPath], { log, now })).toBe(1);
+    expect(await main(['run', '--doc', docPath], base)).toBe(1);
     expect(lines.join('\n')).toContain('usage: node tools/pipeline/cli.ts run');
     expect(lines.join('\n')).toContain('--key <key file> [--wait]');
     expect(lines.join('\n')).toContain('--trigger schedule|refresh');
@@ -449,7 +477,7 @@ describe('pipeline cli', () => {
     });
 
     it('batches without --key prints the usage', async () => {
-      expect(await main(['batches'], { log, now })).toBe(1);
+      expect(await main(['batches'], base)).toBe(1);
       expect(lines.join('\n')).toContain('batches --key <key file>');
     });
 
@@ -502,7 +530,7 @@ describe('pipeline cli', () => {
     it('release settles the pending batch at 0 and removes it', async () => {
       const stub = api({ create: createFails });
       await pendingRun(stub);
-      expect(await main(['release', '--dir', dir], { log, now })).toBe(0);
+      expect(await main(['release', '--dir', dir], base)).toBe(0);
       expect(readState().batch).toBeUndefined();
       expect(readLedger(join(dir, 'ledger.json')).map(({ actual }) => actual)).toEqual([0, 0]);
       expect(existsSync(join(dir, 'ledger.lock'))).toBe(false);
@@ -511,7 +539,7 @@ describe('pipeline cli', () => {
     it('release refuses a record that has a batch id', async () => {
       const stub = api({ statuses: ['in_progress'] });
       expect(await main(args(), stub.deps)).toBe(0);
-      expect(await main(['release', '--dir', dir], { log, now })).toBe(1);
+      expect(await main(['release', '--dir', dir], base)).toBe(1);
       expect(lines.at(-1)).toContain('msgbatch_1');
       expect(readState().batch?.batchId).toBe('msgbatch_1');
       expect(readLedger(join(dir, 'ledger.json')).every(({ actual }) => actual === undefined)).toBe(true);
@@ -519,12 +547,12 @@ describe('pipeline cli', () => {
 
     it('release without a record prints that nothing is pending and exits 0', async () => {
       mkdirSync(dir, { recursive: true });
-      expect(await main(['release', '--dir', dir], { log, now })).toBe(0);
+      expect(await main(['release', '--dir', dir], base)).toBe(0);
       expect(lines).toEqual(['no batch is pending']);
     });
 
     it('release on a folder that does not exist prints that nothing is pending and exits 0', async () => {
-      expect(await main(['release', '--dir', dir], { log, now })).toBe(0);
+      expect(await main(['release', '--dir', dir], base)).toBe(0);
       expect(lines).toEqual(['no batch is pending']);
       expect(existsSync(dir)).toBe(false);
     });
@@ -532,7 +560,7 @@ describe('pipeline cli', () => {
     it('release on a locked folder exits 1', async () => {
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'ledger.lock'), '');
-      expect(await main(['release', '--dir', dir], { log, now })).toBe(1);
+      expect(await main(['release', '--dir', dir], base)).toBe(1);
       expect(lines.join('\n')).toContain('when no run is active');
     });
   });
@@ -588,12 +616,12 @@ describe('pipeline cli', () => {
     it('record on a locked folder exits 1 before any model call', async () => {
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'ledger.lock'), '');
-      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(1);
+      expect(await main(recordArgs(), { ...base, messages: stubMessages(), golden })).toBe(1);
       expect(existsSync(golden)).toBe(false);
     });
 
     it('record writes a recording and an expected file per allowlisted model and section', async () => {
-      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs(), { ...base, messages: stubMessages(), golden })).toBe(0);
       expect(files('.json')).toHaveLength(9);
       expect(files('.expected.json')).toHaveLength(9);
       const version = loadPrompt(readFileSync(new URL('../../packages/pipeline/prompts/lesson.md', import.meta.url), 'utf8')).version;
@@ -604,7 +632,7 @@ describe('pipeline cli', () => {
     });
 
     it('record with --source doc-private records only its section', async () => {
-      expect(await main(recordArgs('10', '--source', 'doc-private'), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs('10', '--source', 'doc-private'), { ...base, messages: stubMessages(), golden })).toBe(0);
       expect(files('.json')).toStrictEqual(
         readPipelineSettings()
           .allowlist.map((model) => `${model}/doc-private-L01.json`)
@@ -614,7 +642,7 @@ describe('pipeline cli', () => {
 
     it('record with --out writes into that folder and not into the golden folder', async () => {
       const out = join(root, 'out');
-      expect(await main(recordArgs('10', '--source', 'doc-private', '--out', out), { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs('10', '--source', 'doc-private', '--out', out), { ...base, messages: stubMessages(), golden })).toBe(0);
       const written = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.json'));
       const models = readPipelineSettings().allowlist;
       expect(written.sort()).toStrictEqual(
@@ -624,7 +652,7 @@ describe('pipeline cli', () => {
     });
 
     it('record writes no file for an api failure and goes on', async () => {
-      expect(await main(recordArgs(), { log, now, messages: stubMessages([4]), golden })).toBe(0);
+      expect(await main(recordArgs(), { ...base, messages: stubMessages([4]), golden })).toBe(0);
       expect(files('.json')).toHaveLength(8);
       expect(lines.join('\n')).toContain('no recording for');
       expect(lines.join('\n')).toContain('recorded 8, missing 1');
@@ -634,7 +662,7 @@ describe('pipeline cli', () => {
       const prices = readPrices().models.get('Claude Haiku 5.5');
       if (prices === undefined) throw new Error('no Haiku prices');
       const ceiling = String(maxCost(prices, 1000, readPipelineSettings().maxTokens) * 1.1);
-      expect(await main(recordArgs(ceiling), { log, now, messages: stubMessages(), golden })).toBe(2);
+      expect(await main(recordArgs(ceiling), { ...base, messages: stubMessages(), golden })).toBe(2);
       expect(lines.join('\n')).toMatch(/remaining budget: \d+\.\d{4} USD/);
       expect(files('.json').length).toBeGreaterThanOrEqual(1);
     });
@@ -643,7 +671,7 @@ describe('pipeline cli', () => {
       const hook = (point: string, index: number) => {
         if (point === 'count' && index === 2) breakLedger();
       };
-      expect(await main(recordArgs(), { log, now, messages: stubMessages([], hook), golden })).toBe(1);
+      expect(await main(recordArgs(), { ...base, messages: stubMessages([], hook), golden })).toBe(1);
       expect(files('.json')).toHaveLength(2);
       expect(lines.join('\n')).toContain('EISDIR');
     });
@@ -652,7 +680,7 @@ describe('pipeline cli', () => {
       const hook = (point: string, index: number) => {
         if (point === 'final' && index === 2) breakLedger();
       };
-      expect(await main(recordArgs(), { log, now, messages: stubMessages([], hook), golden })).toBe(1);
+      expect(await main(recordArgs(), { ...base, messages: stubMessages([], hook), golden })).toBe(1);
       expect(files('.json')).toHaveLength(3);
       expect(files('.expected.json')).toHaveLength(3);
       expect(lines.join('\n')).toContain('EISDIR');
@@ -660,14 +688,14 @@ describe('pipeline cli', () => {
 
     it('record into the same dir twice keeps both sets of ledger entries', async () => {
       const later = () => new Date('2026-11-24T23:30:01Z');
-      expect(await main(recordArgs(), { log, now, messages: stubMessages(), golden })).toBe(0);
-      expect(await main(recordArgs(), { log, now: later, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs(), { ...base, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(recordArgs(), { ...base, now: later, messages: stubMessages(), golden })).toBe(0);
       expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(18);
     });
 
     it('record with --source doc-private and --model claude-sonnet-5-5 records one file', async () => {
       const args = recordArgs('10', '--source', 'doc-private', '--model', 'claude-sonnet-5-5');
-      expect(await main(args, { log, now, messages: stubMessages(), golden })).toBe(0);
+      expect(await main(args, { ...base, messages: stubMessages(), golden })).toBe(0);
       expect(files('.json')).toStrictEqual(['claude-sonnet-5-5/doc-private-L01.json']);
       expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(1);
     });
@@ -675,19 +703,96 @@ describe('pipeline cli', () => {
     it('record rejects a model outside the allowlist', async () => {
       const stream = vi.fn();
       const messages = () => ({ countTokens: vi.fn(), stream }) as unknown as MessagesApi;
-      expect(await main(recordArgs('10', '--model', 'claude-other'), { log, now, messages, golden })).toBe(1);
+      expect(await main(recordArgs('10', '--model', 'claude-other'), { ...base, messages, golden })).toBe(1);
       expect(lines.join('\n')).toContain(`--model must be one of ${readPipelineSettings().allowlist.join(', ')}`);
       expect(stream).not.toHaveBeenCalled();
     });
 
     it('record rejects an unknown source', async () => {
-      expect(await main(recordArgs('10', '--source', 'other'), { log, now, messages: stubMessages(), golden })).toBe(1);
+      expect(await main(recordArgs('10', '--source', 'other'), { ...base, messages: stubMessages(), golden })).toBe(1);
       expect(lines.join('\n')).toContain('--source must be one of doc-flatten, doc-private');
     });
 
+    it('record calls cost with the ceiling minus the spend and the ledger path', async () => {
+      spend(0.5);
+      const check = vi.fn((_estimate: number, _ledger: string) => 'run');
+      expect(await main(recordArgs('10', '--source', 'doc-private'), { ...base, cost: check, messages: stubMessages(), golden })).toBe(0);
+      expect(check.mock.calls).toEqual([[9.5, join(dir, 'ledger.json')]]);
+    });
+
+    it('record on an ask verdict logs it, makes no model call and exits 3', async () => {
+      const stream = vi.fn();
+      const messages = () => ({ countTokens: vi.fn(), stream }) as unknown as MessagesApi;
+      const verdict = 'ask: the estimate 10.0000 USD is above 1.0000 USD. Ask the owner with the estimate.';
+      expect(await main(recordArgs(), { ...base, cost: () => verdict, messages, golden })).toBe(3);
+      expect(lines).toEqual([verdict, 'estimate 10 USD: ceiling 10 minus spent 0', 'after an owner answer, run again with --owner-approved']);
+      expect(stream).not.toHaveBeenCalled();
+      expect(existsSync(golden)).toBe(false);
+    });
+
+    it('record --owner-approved skips the cost check and records', async () => {
+      const check = vi.fn(() => 'ask: x');
+      expect(
+        await main(recordArgs('10', '--source', 'doc-private', '--owner-approved'), { ...base, cost: check, messages: stubMessages(), golden }),
+      ).toBe(0);
+      expect(check).not.toHaveBeenCalled();
+      expect(lines.join('\n')).toContain(`recorded ${readPipelineSettings().allowlist.length}, missing 0`);
+    });
+
+    it('record refuses an empty verdict with exit 3', async () => {
+      expect(await main(recordArgs(), { ...base, cost: () => '', messages: stubMessages(), golden })).toBe(3);
+      expect(existsSync(golden)).toBe(false);
+    });
+
+    it('record on a spent ceiling estimates 0, then the reservation refusal exits 2', async () => {
+      spend(1.5);
+      const check = vi.fn((_estimate: number, _ledger: string) => 'run');
+      expect(await main(recordArgs('1'), { ...base, cost: check, messages: stubMessages(), golden })).toBe(2);
+      expect(check.mock.calls[0]?.[0]).toBe(0);
+      expect(lines.join('\n')).toContain('reservation refused');
+    });
+
+    it('record rounds the estimate to 4 decimals', async () => {
+      spend(0.267);
+      const check = vi.fn((_estimate: number, _ledger: string) => 'ask: x');
+      expect(await main(recordArgs('1.267'), { ...base, cost: check, messages: stubMessages(), golden })).toBe(3);
+      expect(check.mock.calls[0]?.[0]).toBe(1);
+    });
+
     it('record without --key prints the usage', async () => {
-      expect(await main(['record', '--dir', dir, '--ceiling', '10'], { log, now, golden })).toBe(1);
+      expect(await main(['record', '--dir', dir, '--ceiling', '10'], { ...base, golden })).toBe(1);
       expect(lines.join('\n')).toContain('record --key');
     });
+  });
+});
+
+describe('flowCost', () => {
+  const repositoryConfig = JSON.parse(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8')) as { cost: object };
+  const flowConfig = { ...repositoryConfig, cost: { ...repositoryConfig.cost, ledgers: 'no-such-ledgers', timeZone: 'Europe/Berlin' } };
+
+  it('returns run under the run limit and an ask line above it', { timeout: 30_000 }, () => {
+    const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
+    for (const [name] of saved) delete process.env[name];
+    try {
+      const repo = join(root, 'repo');
+      spawnSync('git', ['init', '--quiet', repo]);
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(flowConfig));
+      const ledger = join(repo, 'ledger.json');
+      writeFileSync(ledger, '[]');
+      expect(flowCost(repo)(0.9, ledger)).toBe('run');
+      expect(flowCost(repo)(1.1, ledger)).toMatch(/^ask: /);
+    } finally {
+      Object.assign(process.env, Object.fromEntries(saved));
+    }
+  });
+
+  it('returns the cause when the flow CLI cannot start', () => {
+    const error = new Error('spawnSync node ENOENT');
+    expect(flowVerdict({ status: null, stdout: null as never, stderr: null as never, error })).toBe('spawnSync node ENOENT');
+  });
+
+  it('returns stdout on status 0 and stderr otherwise', () => {
+    expect(flowVerdict({ status: 0, stdout: 'run\n', stderr: 'x' })).toBe('run');
+    expect(flowVerdict({ status: 1, stdout: 'x', stderr: 'usage: y\n' })).toBe('usage: y');
   });
 });

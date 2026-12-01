@@ -25,7 +25,7 @@ Each section below that has repository files ships in one PR, in this order.
 - The Batch PR also adds three bullets and their tests. From Cost guard port, they are the release on a deleted source and the drop of an old batch. From Run steps, it is a section edited during its batch.
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
 - Handoffs and Sources hold no work of this stage.
-- The main session runs Measurements and Exit checks on the real API. Each run has a ceiling that the owner approves first.
+- The main session runs Measurements and Exit checks on the real API. Each run has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 
 ## Layout
 
@@ -164,11 +164,11 @@ The pipeline reads `stop_reason` before it parses any content, with the failure 
   Its golden test asserts that the person's name appears only in `context` and that the story appears nowhere.
   The pipeline model must give a lesson there. Another allowlisted model may end with a recorded failure class. That outcome passes the test.
 - A golden test fails when the prompt version of its recording differs from the prompt file.
-- The CLI `record` command records the golden responses. The owner approves its spend and its ceiling.
+- The CLI `record` command records the golden responses. The recording has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 
 ## Measurements
 
-The main session runs these. The Batch runs use the real notes. The repeat trials use the second synthetic source. Each run has a ceiling that the owner approves first.
+The main session runs these. The Batch runs use the real notes. The repeat trials use the second synthetic source. Each run has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 
 | Run | Path | Gives |
 |---|---|---|

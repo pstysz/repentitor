@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, maxTurns: number, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, herdr?: { spaceLabel: string } }} FlowConfig */
 
 export const DEFAULTS = {
   slotCap: 5,
@@ -12,6 +12,7 @@ export const DEFAULTS = {
   stallMinutes: 30,
   idleWakeMinutes: 30,
   maxTurns: 200,
+  cost: { runLimit: 1, dayLimit: 10, timeZone: 'UTC', ledgers: 'ledgers' },
 };
 
 const PROJECT = {
@@ -74,6 +75,7 @@ export function parseConfig(text, path) {
   );
   validate(merged, DEFAULTS, '', path);
   if (typeof merged.stateDir === 'string' && isAbsolute(merged.stateDir)) throw new Error(`${path}: stateDir must be a relative path`);
+  if (isAbsolute(merged.cost.ledgers)) throw new Error(`${path}: cost.ledgers must be a relative path`);
   const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
   validate(project, PROJECT, '', path);
   if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);
@@ -116,14 +118,20 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string, dryRun: boolean, positionals: string[] }}
+ * @returns {{ root: string, configPath: string, dryRun: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { root: { type: 'string' }, config: { type: 'string' }, 'dry-run': { type: 'boolean' } },
+    options: { root: { type: 'string' }, config: { type: 'string' }, 'dry-run': { type: 'boolean' }, ledger: { type: 'string', multiple: true } },
   });
   const root = values.root ?? process.cwd();
-  return { root, configPath: values.config ?? join(root, 'flow.config.json'), dryRun: values['dry-run'] ?? false, positionals };
+  return {
+    root,
+    configPath: values.config ?? join(root, 'flow.config.json'),
+    dryRun: values['dry-run'] ?? false,
+    ledgers: values.ledger ?? [],
+    positionals,
+  };
 }

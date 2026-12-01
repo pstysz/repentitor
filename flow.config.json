@@ -3,6 +3,7 @@
   "stateDir": "flow",
   "adapters": { "tracker": "github", "runner": "herdr", "sessions": "claude-agents" },
   "herdr": { "spaceLabel": "herdr.space" },
+  "cost": { "runLimit": 1, "dayLimit": 10, "timeZone": "Europe/Berlin", "ledgers": "private/pipeline" },
   "labels": { "waiting": "waiting", "needsOwner": "needs-owner", "priority": "priority" },
   "board": { "statusField": "Status", "inProgress": "In Progress" },
   "baseRef": "origin/main",
