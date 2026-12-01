@@ -1,6 +1,6 @@
 # Stage spec: Publish the repository
 
-Status: Draft. It holds the mechanisms of stage "Publish the repository" in [roadmap.md](../roadmap.md#stage-12-publish-the-repository).
+Status: Approved by the owner on 2026-12-01. It holds the mechanisms of stage "Publish the repository" in [roadmap.md](../roadmap.md#stage-12-publish-the-repository).
 The exit criteria are in the same section.
 
 The work is repository settings and owner or operator steps. Only the [Text scan removal](#text-scan-removal) changes files.
