@@ -48,8 +48,14 @@ describe('explainInputSchema target', () => {
     ['L03:../x', null],
     ['own:a.b', '2026-11'],
     ['own:abc', '2026-13'],
+    [`L${'0'.repeat(100)}:abc`, null],
+    ['own:abc', `2026-11-${'9'.repeat(20)}`],
   ])('it rejects %s with page %s', (key, page) => {
     expect(explainInputSchema.safeParse(withTarget(key, page)).success).toBe(false);
+  });
+
+  test('it rejects a native language tag over 35 characters', () => {
+    expect(explainInputSchema.safeParse(input({ profile: { ...profile, nativeLanguage: `de${'-abcdefgh'.repeat(4)}` } })).success).toBe(false);
   });
 
   test('it rejects an extra top-level key', () => {
