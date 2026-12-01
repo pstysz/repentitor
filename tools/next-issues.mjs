@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir } from './flow.mjs';
 import { isMainModule } from './main-module.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './start-issue.mjs';
 
@@ -60,6 +61,15 @@ export function byPlan(issues) {
  */
 export function formatIssue(issue) {
   return `#${issue.number} [${issue.milestone?.title ?? 'no milestone'}] ${issue.title}`;
+}
+
+/**
+ * @param {number} held
+ * @param {number} cap
+ * @returns {string}
+ */
+export function freeSlotsLine(held, cap) {
+  return `free slots: ${Math.max(cap - held, 0)} of ${cap}`;
 }
 
 /**
@@ -216,6 +226,7 @@ function read(command) {
 }
 
 function main() {
+  console.log(freeSlotsLine(listSlots(slotsDir(gitCommonDir(readCommand))).length, SLOT_CAP));
   execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
   const issues = JSON.parse(
     read([
