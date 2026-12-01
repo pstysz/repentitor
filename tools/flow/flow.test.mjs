@@ -1,9 +1,8 @@
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
@@ -26,7 +25,6 @@ import {
   writeStop,
 } from './flow.mjs';
 
-const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
   slotCap: 5,
@@ -94,6 +92,49 @@ function lookup(worktrees, issueState = () => 'OPEN') {
 }
 
 /**
+ * @param {string} script
+ * @param {{ args?: string[], env?: Record<string, string | undefined> }[]} children
+ * @returns {Promise<string[]>}
+ */
+async function runChildren(script, children) {
+  const procs = children.map(({ args = [], env = process.env }) => {
+    const proc = spawn(process.execPath, ['--input-type=module', '-e', script, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    proc.stdin.on('error', () => {});
+    return proc;
+  });
+  const endAll = () => {
+    for (const proc of procs) proc.stdin.end();
+  };
+  const closed = procs.map((proc) => new Promise((resolve) => proc.once('close', resolve)));
+  /** @type {Promise<string>[]} */
+  const lines = procs.map(
+    (proc, index) =>
+      new Promise((resolve, reject) => {
+        let out = '';
+        let err = '';
+        proc.stderr.on('data', (chunk) => {
+          err += chunk;
+        });
+        proc.stdout.on('data', (chunk) => {
+          out += chunk;
+          const end = out.indexOf('\n');
+          if (end >= 0) resolve(out.slice(0, end).trim());
+        });
+        proc.once('close', (code) => reject(new Error(`child ${index} exited with code ${code}: ${err}`)));
+      }),
+  );
+  try {
+    const result = await Promise.all(lines);
+    endAll();
+    await Promise.all(closed);
+    return result;
+  } catch (error) {
+    endAll();
+    throw error;
+  }
+}
+
+/**
  * @param {string} dir
  * @param {[number, string][]} claims
  */
@@ -104,13 +145,24 @@ async function claimInParallel(dir, claims) {
     const [dir, issue, branch, start, cap] = process.argv.slice(1);
     while (Date.now() < Number(start)) {}
     console.log(claim(dir, Number(issue), branch, () => false, Number(cap)).status);
-    while (Date.now() < Number(start) + 500) {}
+    process.stdin.resume();
   `;
-  const runs = claims.map(([issue, branch]) =>
-    run(process.execPath, ['--input-type=module', '-e', script, dir, String(issue), branch, String(start), String(slotCap)]),
+  return runChildren(
+    script,
+    claims.map(([issue, branch]) => ({ args: [dir, String(issue), branch, String(start), String(slotCap)] })),
   );
-  return (await Promise.all(runs)).map(({ stdout }) => stdout.trim());
 }
+
+describe('runChildren', () => {
+  it('rejects with the exit code when a child ends without a line', async () => {
+    await expect(runChildren('process.exit(3)', [{}])).rejects.toThrow('exited with code 3');
+  });
+
+  it('returns the first line of each child after all have reported', async () => {
+    const script = 'console.log(process.argv[1]); console.log("extra"); process.stdin.resume();';
+    expect(await runChildren(script, [{ args: ['a'] }, { args: ['b'] }])).toEqual(['a', 'b']);
+  });
+});
 
 describe('slotsDir', () => {
   it('nests the slots in the state dir of the git common dir', () => {
@@ -823,7 +875,7 @@ describe('parallel claims', () => {
   });
 });
 
-/** @typedef {{ op: string, issue: number, branch: string }} ProbeOp */
+/** @typedef {{ op: string, issue: number, branch: string, delay?: number }} ProbeOp */
 /** @typedef {ProbeOp & { pid: number, result?: { status?: string, reason?: string, released?: boolean }, error?: { code?: string, message: string } }} ProbeResult */
 /** @typedef {{ wt: string[], ops: ProbeOp[], expectClaimed?: number }} ProbeSetup */
 /** @typedef {(dir: string, cleanup: (() => void)[]) => ProbeSetup} ProbeScenario */
@@ -836,7 +888,7 @@ const isStale = (slot) => {
   try { process.kill(slot.pid, 0); } catch (e) { dead = e.code === 'ESRCH'; }
   return dead && !cfg.wt.includes(slot.branch);
 };
-while (Date.now() < cfg.t0) {}
+while (Date.now() < cfg.t0 + (cfg.delay ?? 0)) {}
 const out = { op: cfg.op, issue: cfg.issue, branch: cfg.branch, pid: process.pid };
 try {
   if (cfg.op === 'release') out.result = { released: m.release(cfg.dir, cfg.issue) };
@@ -845,7 +897,7 @@ try {
   out.error = { code: e && e.code, message: String(e && e.message) };
 }
 console.log(JSON.stringify(out));
-setTimeout(() => {}, 500);
+process.stdin.resume();
 `;
 
 /** @param {number} issue */
@@ -920,18 +972,18 @@ const probeScenarios = [
       return { wt: [], ops: [claimOp(71)] };
     },
   ],
+  [
+    'late claim after five',
+    () => ({ wt: [], ops: [...[1, 2, 3, 4, 5].map(claimOp), { ...claimOp(6), delay: 1500 }], expectClaimed: Math.min(slotCap, 5) }),
+  ],
+  [
+    'late rerun',
+    (dir) => {
+      probeSlot(dir, 31, deadPid());
+      return { wt: [branchOf(31)], ops: [claimOp(31), { ...claimOp(31), delay: 1500 }] };
+    },
+  ],
 ];
-
-/**
- * @param {Record<string, unknown>} cfg
- * @returns {Promise<ProbeResult>}
- */
-async function probeRun(cfg) {
-  const { stdout } = await run(process.execPath, ['--input-type=module', '-e', probeChild], {
-    env: { ...process.env, PROBE_CFG: JSON.stringify(cfg) },
-  });
-  return JSON.parse(/** @type {string} */ (stdout.trim().split('\n').pop()));
-}
 
 /**
  * @param {string} name
@@ -979,7 +1031,12 @@ async function probeOnce(name, setup) {
     const { wt, ops, expectClaimed } = setup(dir, cleanup);
     const t0 = Date.now() + 1000;
     const mod = pathToFileURL(flowPath).href;
-    const results = await Promise.all(ops.map((op) => probeRun({ ...op, dir, mod, t0, wt, slotCap })));
+    const lines = await runChildren(
+      probeChild,
+      ops.map((op) => ({ env: { ...process.env, PROBE_CFG: JSON.stringify({ ...op, dir, mod, t0, wt, slotCap }) } })),
+    );
+    /** @type {ProbeResult[]} */
+    const results = lines.map((line) => JSON.parse(line));
     return probeBreaks(name, dir, results, expectClaimed);
   } finally {
     for (const done of cleanup) done();
