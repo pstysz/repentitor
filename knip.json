@@ -12,6 +12,16 @@
     "packages/pipeline": { "includeEntryExports": false, "project": ["src/**/*.ts!"] },
     "app": { "ignoreDependencies": ["@testing-library/user-event"] },
     "functions": { "entry": ["src/index.ts"], "includeEntryExports": false },
-    "tools": { "entry": ["import-legacy/cli.ts", "pipeline/cli.ts", "platform-config.ts", "registration.ts", "seed-content.ts", "set-admin.ts"] }
+    "tools": {
+      "entry": [
+        "import-legacy/cli.ts",
+        "pipeline/cli.ts",
+        "platform-config.ts",
+        "registration.ts",
+        "seed-content.ts",
+        "seed-year-learner.ts",
+        "set-admin.ts"
+      ]
+    }
   }
 }
