@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { newLearner, nextCard, projectId, wipeEmulators } from './support.ts';
+import { expectAccessible, newLearner, nextCard, projectId, wipeEmulators } from './support.ts';
 
 type Probe = { reaction?: Promise<number> };
 
@@ -62,6 +62,8 @@ test('a typed card shows its verdict within 100 ms at 4x CPU throttling', async 
     await nextCard(page);
     await expect(page.getByRole('button', { name: en['session.next'] })).toBeHidden();
   }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await expectAccessible(page);
   console.log(`reaction samples (ms): ${samples.map((sample) => sample.toFixed(1)).join(', ')}`);
   expect(samples.length).toBeGreaterThanOrEqual(3);
   for (const sample of samples) expect(sample).toBeLessThan(100);

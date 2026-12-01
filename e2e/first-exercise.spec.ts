@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { answerTyped, mainNav, newLearner, projectId, wipeEmulators } from './support.ts';
+import { answerTyped, expectAccessible, mainNav, newLearner, projectId, wipeEmulators } from './support.ts';
 
 let admin: App;
 
@@ -24,9 +24,17 @@ test('a fresh account reaches a first exercise from Training', async ({ page }) 
   await newLearner(page, admin, 'fresh.learner@example.com');
   await mainNav(page).getByRole('link', { name: en['nav.training'] }).click();
   const latest = page.locator('section', { has: page.getByRole('heading', { name: en['training.latest'] }) });
+  await expect(latest).toBeVisible();
+  await expectAccessible(page);
   await latest.getByRole('link').click();
   await expect(page).toHaveURL(/#\/lesson\/H01$/);
-  await page.getByRole('tab', { name: en['lesson.tab.exercises'] }).click();
+  const exercises = page.getByRole('tab', { name: en['lesson.tab.exercises'] });
+  await expect(exercises).toBeVisible();
+  await expectAccessible(page);
+  await exercises.click();
   await page.getByRole('button', { name: en['lesson.practise.exercises'] }).click();
+  await expect(page.getByRole('textbox')).toBeVisible();
+  await expectAccessible(page);
   await answerTyped(page, 'at');
+  await expectAccessible(page);
 });

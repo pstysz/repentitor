@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page } from '@playwright/test';
 import type { App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -29,6 +30,19 @@ export const pluralOne = (key: 'offline.unsynced' | 'signOut.dialog.text'): stri
 };
 
 export const mainNav = (page: Page) => page.getByRole('navigation', { name: en['nav.label'] });
+
+export const expectAccessible = async (page: Page): Promise<void> => {
+  const lines: string[] = [];
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    for (const violation of violations) {
+      lines.push(`${colorScheme} ${violation.id}: ${violation.nodes.flatMap((node) => node.target).join(', ')}`);
+    }
+  }
+  await page.emulateMedia({ colorScheme: null });
+  expect(lines, 'axe violations').toEqual([]);
+};
 
 export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
   execFileSync(process.execPath, ['tools/registration.ts', 'open', '--project', projectId]);

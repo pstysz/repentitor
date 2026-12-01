@@ -4,6 +4,7 @@ import en from '../app/src/i18n/en.json' with { type: 'json' };
 import {
   answerChoice,
   answerTyped,
+  expectAccessible,
   mainNav,
   newLearner,
   nextCard,
@@ -54,9 +55,11 @@ test('sign-out warns about an answer not uploaded and Stay keeps it', async ({ p
   await expect(page.getByRole('button', { name: en['session.next'] })).toBeVisible();
   await page.goto('/#/profile');
   await expect(page.getByText(pluralOne('offline.unsynced'))).toBeVisible();
+  await expectAccessible(page);
   await page.getByRole('button', { name: en['signOut.button'] }).click();
   const dialog = page.getByRole('alertdialog', { name: en['signOut.dialog.title'] });
   await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await expectAccessible(page);
   await expect(dialog).toContainText(pluralOne('signOut.dialog.text'));
   await dialog.getByRole('button', { name: en['signOut.stay'] }).click();
   await expect(dialog).toBeHidden();
