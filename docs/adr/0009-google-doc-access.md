@@ -70,7 +70,7 @@ Use Option 7.
 
 ### Sync access
 Sync reads the Doc as the `doc-sync` service account. The learner shares the Doc with it.
-The sync functions and the link function run as `doc-sync`.
+The function that reads the Doc for a sync and the link function run as `doc-sync`.
 Other functions run as a separate runtime service account and get no Doc access.
 Sync relies on this explicit share, not on link access. It keeps working if the tutor turns link access off.
 The minimum share is a named viewer share. General access can stay "Restricted".

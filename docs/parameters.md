@@ -42,12 +42,15 @@ List prices in USD.
 | reCAPTCHA, 10,001 to 100,000 assessments | a flat 8 USD a month | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA, above 100,000 assessments | 1 USD per 1,000 assessments | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA v3 free quota | 1,000,000 calls a month per domain | 2026-11-05 | https://developers.google.com/recaptcha/docs/faq | [0010](adr/0010-app-check-and-consent.md) | table edit |
+| Cloud Monitoring alerting | no sooner than 2027-09-01: 0.35 USD a month per metric reference and 0.50 USD per 1,000,000 points returned. User-defined log-based metrics are free up to 150 MiB a month per billing account | 2026-11-30 | https://cloud.google.com/stackdriver/pricing | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Cloud Tasks operations | the first 1,000,000 billable operations a month per billing account are free | 2026-11-30 | https://cloud.google.com/tasks/pricing | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
 
 ## Vendor limits
 
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
 | Message Batch result retention | 29 days after the batch is created | 2026-11-24 | https://platform.claude.com/docs/en/build-with-claude/batch-processing | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
+| Log match notification limits | at least 5 minutes between notifications and at most 20 notifications a day per log-based alerting policy | 2026-11-30 | https://docs.cloud.google.com/monitoring/quotas | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Firestore SLA | at least 99.99% for a regional database and 99.999% for a multi-region | 2026-11-05 | https://cloud.google.com/firestore/sla | [0002](adr/0002-firestore-location.md) | table edit |
 | Firestore document size | at most 1 MiB and 40,000 index entries | 2026-11-05 | https://firebase.google.com/docs/firestore/quotas | [0007](adr/0007-data-model.md) | table edit |
 | Firestore listener with the persistent cache | a listener disconnected for over 30 minutes bills a full read again | 2026-11-05 | https://firebase.google.com/docs/firestore/pricing | [0007](adr/0007-data-model.md) | table edit |
@@ -144,6 +147,16 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Google Cloud budget | 20 USD a month. `maintenance` at 80% and `hardStop` at 100%. | 2026-11-05 | [0008](adr/0008-claude-api-cost-guards.md) | [0013](adr/0013-platform-firebase-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
 | Sync check schedule | every 6 hours | 2026-11-05 | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | [0005](adr/0005-lesson-pipeline-code-and-claude-api.md) | table edit |
 | Scheduled jobs | 4: sync, reminders, the daily platform sum and the daily retry of reports | 2026-11-05 | [0013](adr/0013-platform-firebase-on-blaze.md) | [0013](adr/0013-platform-firebase-on-blaze.md), [0008](adr/0008-claude-api-cost-guards.md) | table edit |
+| `syncSource` limits | timeout 1,800 s, the maximum of a task queue function. At most 10 instances with 1 run each, so 100 sources finish within one check while a few batches poll | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-queue) | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
+| Sync queue | at most 10 runs at a time, 1 attempt per task | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-queue) | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
+| `syncSchedule` limits | timeout 60 s, at most 1 instance | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-queue) | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
+| `refreshSync` limits | timeout 10 s, at most 2 instances | 2026-11-30 | [Automation stage spec](specs/automation.md#refresh) | [Automation stage spec](specs/automation.md#refresh) | table edit |
+| Sync run deadline | 60 s before the `syncSource` timeout | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-run) | [Automation stage spec](specs/automation.md#sync-run) | table edit |
+| Short section threshold | a changed section under 300 characters waits, as in the legacy sync job | 2026-11-30 | [Automation stage spec](specs/automation.md#short-sections) | [Lesson split](specs/core-logic.md#lesson-split) | table edit |
+| Sync failure limit | 3 failed runs in a row | 2026-11-30 | [Sync runs](architecture.md#sync-runs) | [Automation stage spec](specs/automation.md#run-failures) | table edit |
+| Function error notification period | at most one email an hour, within the 20 notifications a day of a log match policy | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Sync failures alert threshold | 5 failed runs within 6 hours. One source fails at most once per scheduled check, so this points at a shared cause such as the Docs API or the `doc-sync` account | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Model failures alert threshold | 3 failed model calls within 1 hour. A single failure is expected and keeps its section or call open | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Word page | at most 200 words of one month | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Platform totals cutoff | answers synced after 7 days stay out of the daily sum | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore scheduled backups | daily, each kept 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
