@@ -1,7 +1,7 @@
 import type { TaskClass } from '@repentitor/core/store/platform-config';
 import { type LogEntry, write } from 'firebase-functions/logger';
 
-type FailureClass = 'refusal' | 'truncated' | 'stopped' | 'schema' | 'api';
+export type FailureClass = 'refusal' | 'truncated' | 'stopped' | 'schema' | 'api';
 
 export type ModelCallLine = {
   uid: string;
@@ -19,11 +19,11 @@ export type ModelCallLine = {
   result: 'ok' | FailureClass;
 };
 
-type RejectReason = 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst' | 'maintenance' | 'hardStop';
+export type RejectReason = 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst' | 'maintenance' | 'hardStop';
 
 export type ModelCallRejectedLine = { uid: string; taskClass: TaskClass; reason: RejectReason };
 
-type LogWrite = (entry: LogEntry) => void;
+export type LogWrite = (entry: LogEntry) => void;
 
 const pick = <T extends object>(line: T, keys: readonly (keyof T)[]): Partial<T> =>
   Object.fromEntries(keys.map((key) => [key, line[key]])) as Partial<T>;
