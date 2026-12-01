@@ -26,8 +26,8 @@ CI deploys with no key, per [Workload Identity Federation](delivery.md#workload-
 
 | Credential | Step | Check |
 |---|---|---|
-| Model API keys | Create a new key in the Anthropic console. Add it as a new version of the model key secret of the [Claude integration stage spec](claude-integration.md). After the next production deploy, delete every older key in the console and disable the older secret versions | The console lists one key. A model call in production succeeds |
-| GitHub token that the `SessionStart` hook exports | The owner revokes the GitHub CLI grant in the GitHub account settings and runs `gh auth login` | `gh auth status` succeeds. The settings list one grant |
+| Model API keys | Create a new key in the Anthropic console. Add it as a new version of the model key secret of the [Claude integration stage spec](claude-integration.md). A function reads a new version only after a redeploy. The owner merges the open release PR, and its `production` job deploys the functions. With no release PR open, #4 waits for the next one. After that deploy, delete every older key in the console and disable the older secret versions | The console lists one key. A model call in production succeeds |
+| GitHub token that the `SessionStart` hook exports | The owner revokes the token that `gh auth token` prints. For an OAuth sign-in that is the GitHub CLI grant under Applications in the account settings. For a personal access token it is that token. Then the owner runs `gh auth login` | `gh auth status` succeeds. The account settings list no older grant or token |
 | Private key of the release GitHub App | Generate a new key in the App settings. Run `gh secret set RELEASE_APP_PRIVATE_KEY`. Delete the old key in the App settings | The next `release-please` job is green |
 | Service account keys | For each account of `gcloud iam service-accounts list`, run `gcloud iam service-accounts keys list --iam-account=<email> --managed-by=user`. Delete each key found | Every list is empty |
 | `.env*` files | The operator lists the `.env*` files of the main checkout and of each worktree. Each key in them is rotated, or the file is deleted | The operator's comment on #4 |
@@ -52,6 +52,7 @@ The deny globs of [harness.md](../../.claude/rules/harness.md#controls) block a 
 
 From then on, the Actions history and logs are public and anyone can fork the repository.
 Old pull request refs stay reachable, per #1.
+Until the [Ruleset](#ruleset) exists, the pre-push hook and the deny globs guard `main`, as before the switch.
 
 The same sitting turns on the features below. `{owner}` and `{repo}` are the `gh` placeholders.
 
@@ -80,7 +81,7 @@ One branch ruleset protects `main`. It is created the same day as the [Switch](#
 | `pull_request` | `required_approving_review_count` 0 |
 | `required_status_checks` | the required checks below, `strict_required_status_checks_policy` false |
 
-- The required checks are the jobs that run on each PR on the day of #2. Each is pinned to GitHub Actions, integration id 15368.
+- The required checks are the jobs of `.github/workflows/` that run on each PR on the day of #2. Each is pinned to GitHub Actions, integration id 15368. The CodeQL check of the default setup is not one of them.
   On 2026-12-01 they are `check` and `emulator` of `CI`, `checks` of `Pull request` and `build` of `preview-build`.
 - A required check whose workflow a path filter skips stays pending and blocks the merge.
   #2 decides whether workflow `Gates` of the Quality gates stage keeps its path filter, per the owner's comment on #2.
@@ -94,6 +95,7 @@ The owner creates it with `gh api -X POST repos/{owner}/{repo}/rulesets --input 
 
 After the ruleset holds, the #2 comment asks for a test that removes the deny globs for a push to `main` and the `--no-verify` check of the shell guard.
 That is harness work with no stage milestone. #2 opens its issue.
+The same issue moves the "Boundary after publication" rows of [harness.md](../../.claude/rules/harness.md#controls) to boundaries, after #2 and #3.
 
 ## Secret scanning
 
@@ -105,7 +107,7 @@ gh api -X PATCH repos/{owner}/{repo} -f 'security_and_analysis[secret_scanning][
 
 - `gh api repos/{owner}/{repo} --jq .security_and_analysis` then shows both as `enabled`.
 - The call runs whatever the state after the switch. It is idempotent.
-- Secret scanning reads the full git history of all branches, and issue, PR and comment text.
+- Secret scanning reads the full git history of all branches, and issue, PR and comment text. When the first scan runs is an [open check](#open-checks).
 - Each alert of the first scan is triaged. A live credential is rotated as in [Key rotation](#key-rotation), and its alert is closed as `revoked`. Any other alert is closed as `false_positive` or `used_in_tests` with a comment.
 - Push protection adds a server check to the gitleaks hooks. Neither replaces the other.
 
@@ -120,7 +122,7 @@ The allowlist entries of `.gitleaks.toml` stay, because the hooks still use them
 1. #442: this spec.
 2. #4: [Key rotation](#key-rotation). It starts after the "Stage 10: Cutover" milestone closes.
 3. #174: [Last checks](#last-checks) and [Switch](#switch). It starts after #4 and after the "Stage 10: Cutover" milestone closes.
-   #174 holds a native "blocked by" link to each issue of that milestone. A "Cutover" issue created later gets its link at creation.
+   #174 holds a native "blocked by" link to each issue of that milestone. On 2026-12-01 these are #6 and #7. A "Cutover" issue created later gets its link at creation.
 4. #2 [Ruleset](#ruleset) and #3 [Secret scanning](#secret-scanning), on the day of the switch. These two have no order between them.
 5. #166: [Text scan removal](#text-scan-removal), after #174.
 
@@ -137,18 +139,20 @@ Each fact below is unconfirmed. The issue that first depends on it runs the chec
 
 | Fact | Check | Fallback |
 |---|---|---|
-| A ruleset with no bypass actor binds the owner's token | #2: `gh api repos/{owner}/{repo}/rulesets/<id> --jq .current_user_can_bypass` prints `never` | An owner question |
+| A ruleset with no bypass actor binds the owner's token | #2: `gh api repos/{owner}/{repo}/rulesets --jq '.[].current_user_can_bypass'` prints `never` | An owner question |
 | A Dependabot PR passes every required check. `build` fails when a repository variable is empty | #2: the first Dependabot PR after the ruleset | An owner question before that PR merges |
 | CodeQL default setup picks `javascript-typescript` and `actions` by itself | #174: the check of the [Switch](#switch) table | The `PATCH` names both languages |
+| Secret scanning scans the existing history and text when #3 enables it, not only on a later rescan | #3: the secret scanning alerts page shows a finished scan on the day of the call | An owner question |
 
 ## Sources
 
-Read on 2026-11-30.
+Read on 2026-11-30 and 2026-12-01.
 
 - https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets (rulesets on public Free repositories, rule names, bypass list)
 - https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules (check names, a skipped workflow blocks the merge)
 - https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks (path filters and required checks)
-- https://docs.github.com/en/rest/repos/rules (ruleset REST endpoints)
+- https://docs.github.com/en/rest/repos/rules (ruleset REST endpoints, `current_user_can_bypass` with `always`, `pull_requests_only`, `never` and `exempt`)
+- https://firebase.google.com/docs/functions/config-env (a function reads a new secret value only after a redeploy)
 - https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning (scan scope, history and issue text)
 - https://docs.github.com/en/rest/repos/repos (private vulnerability reporting, `security_and_analysis`)
 - https://docs.github.com/en/rest/code-scanning/code-scanning (default setup)
