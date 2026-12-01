@@ -185,6 +185,34 @@ describe('format-edited hook', () => {
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
+  it('reports a Biome exit status above 1 on stderr', async () => {
+    await unlink(join(repo.mainDir, 'node_modules'));
+    const bin = join(repo.mainDir, 'node_modules/.bin/biome');
+    await mkdir(dirname(bin), { recursive: true });
+    await writeFile(bin, '#!/bin/sh\nexit 137\n');
+    await chmod(bin, 0o755);
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toMatch(/^format-edited: .*biome.*\((exit 137|SIGTERM)\)\n$/);
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('stays silent when Biome exits with 1', async () => {
+    await unlink(join(repo.mainDir, 'node_modules'));
+    const bin = join(repo.mainDir, 'node_modules/.bin/biome');
+    await mkdir(dirname(bin), { recursive: true });
+    await writeFile(bin, '#!/bin/sh\nexit 1\n');
+    await chmod(bin, 0o755);
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
   it('does nothing without CLAUDE_PROJECT_DIR', async () => {
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
