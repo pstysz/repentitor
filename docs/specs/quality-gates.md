@@ -92,14 +92,17 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 - It writes the mark when Training first renders the learner's data from the local cache, empty or not.
 - A component test checks that the mark is written once, after the data load, and not on a later render.
 - The mark marks the end of the load in [Non-functional requirements](../architecture.md#non-functional-requirements).
+- The app also writes `performance.mark('learner-fresh')` when the server read of a start ends. Its `detail` holds the count of lessons, word pages and training days that the app holds then.
+- The same component test checks that `learner-fresh` comes after the server read and carries the counts.
 
 ### One-year learner
 
 `tools/seed-year-learner.ts --uid <uid>` gives a signed-up learner the data of the one-year learner of [Measured sizes](../parameters.md#measured-sizes). The warm runs measure that learner, because the start reads more documents as the data grow.
 
-- It writes lessons up to 100 in total, the 2 of `newLearner` included. It writes 200 own words in 12 pages, and the progress, stats months and review log of 250 training days.
+- It writes the lessons, own words in pages, progress, stats months and review log of the "One-year learner" row. The 2 lessons of `newLearner` count toward the lessons.
 - It refuses to run without `FIRESTORE_EMULATOR_HOST`, as `tools/seed-content.ts` does.
-- It generates the data from a fixed random seed, so every run writes the same documents. The data are synthetic, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
+- It generates the data from a fixed random seed, so every run writes the same documents apart from `updatedAt`. The data are synthetic, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
+- Lessons and progress documents get the server time as `updatedAt`, as in [Legacy import](data.md#legacy-import).
 - Every document passes its schema in `packages/core/src/store/`.
 - It prints the count of lessons, word pages and training days, and the stored bytes. It fails when a count differs from the one-year learner.
 - It commits no generated file. Each run generates the data again.
@@ -110,7 +113,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 
 1. It launches Chromium through `chromium.launchPersistentContext` with a remote debugging port. It reads no `playwright.config.ts`, so it passes `channel: 'chromium'` and the `baseURL`, `locale` and `timezoneId` of that file itself. A persistent context is the browser's default context. A Lighthouse tab is expected to share its storage, per [Open checks](#open-checks).
 2. It signs a learner up with `newLearner` of `e2e/support.ts`, then runs [One-year learner](#one-year-learner) for that learner.
-3. It reloads the app once and waits for the `app-ready` mark, so the service worker holds the app and the local cache holds the learner's data.
+3. It signs the learner out and in again through `openGooglePopup`. Sign-out clears the cache, so the next start makes a full read, as in [Legacy import](data.md#legacy-import). It waits for the `learner-fresh` mark of [App ready mark](#app-ready-mark), prints its counts and fails when one differs from the "One-year learner" row. The service worker then holds the app and the local cache holds the learner's data.
 4. It runs Lighthouse 5 times on `/` through that port with `disableStorageReset: true`.
 5. It writes each report as `.lighthouseci/lhr-<n>.json`.
 6. After the last run it checks in the Playwright tab that a service worker controls the page and the learner is still signed in. It prints both results and fails without them.
@@ -157,7 +160,7 @@ Each [exit criterion](../roadmap.md#stage-13-quality-gates) has one check.
 | A PR that breaks a smoke path fails | A draft PR that removes the verdict of a typed answer fails job `e2e`. It closes unmerged. |
 | A PR that breaks accessibility fails | A draft PR that removes the label of the answer field fails job `e2e` with an axe violation. It closes unmerged. |
 | A PR that breaks installability fails | A draft PR that removes the 512 px icon from the manifest fails job `e2e`. It closes unmerged. |
-| Returning load on 4G with kept storage | Job `lighthouse` is green in the same run. Its log shows steps 6 and 7 of [Returning load](#returning-load): a controlling service worker, a signed-in one-year learner and the median `app-ready` below the limit. |
+| Returning load on 4G with kept storage | Job `lighthouse` is green in the same run. Its log shows steps 3, 6 and 7 of [Returning load](#returning-load): the counts of the one-year learner in the browser, a controlling service worker, a signed-in learner and the median `app-ready` below the limit. |
 | A PR that breaks the load time fails | A draft PR that delays the `app-ready` mark past the limit fails job `lighthouse`. It closes unmerged. |
 
 The Exit checks PR records each run URL in this table.
@@ -173,7 +176,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | The service worker activates on the Hosting emulator in the `VITE_EMULATORS=1` build | The Installability check PR | An owner question |
 | axe `color-contrast` follows the emulated dark scheme | The Axe checks PR sets a dark ink token equal to the dark background in a local run, which must fail | The dark run sets `colorScheme: 'dark'` on a new browser context |
 | A Lighthouse run on the port of a Playwright persistent context sees its signed-in storage | The Lighthouse CI PR: each warm report shows Training | A Lighthouse CI `puppeteerScript` signs in and warms the app |
-| Seeding the one-year learner, its first full read and the 5 warm runs fit the 20-minute job timeout | The Lighthouse CI PR | An owner question |
+| Seeding the one-year learner, the full read after sign-in and the 5 warm runs fit the 20-minute job timeout | The Lighthouse CI PR | An owner question |
 | The median `app-ready` of the one-year learner is below the limit on a GitHub runner today | The Lighthouse CI PR | A failing measure becomes an issue, per [Stage rules](../roadmap.md#stage-rules) |
 | A report without the `app-ready` mark fails `lhci assert`. The source of `assertions.js` returns a failed `auditRan` result then | The Lighthouse CI PR runs the assert on a signed-out report | The warm script fails a run whose report has no mark |
 | `lhci assert` and `lhci upload` accept the reports that the warm script writes as `.lighthouseci/lhr-<n>.json` | The Lighthouse CI PR | The warm script writes the file names that `lhci collect` writes |
