@@ -5,6 +5,7 @@
   "workspaces": {
     ".": {
       "entry": [".claude/hooks/*.mjs", "e2e/returning-load.ts"],
+      "ignore": ["lighthouse/block-worker.cjs"],
       "ignoreDependencies": ["@lhci/cli"]
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },

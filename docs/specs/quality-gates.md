@@ -127,8 +127,8 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 ### Budgets
 
 - `lhci collect` loads `/` signed out with the default storage reset, 3 runs. That is a cold first visit.
-- The collection blocks `/sw.js` through `blockedUrlPatterns`. The worker precaches 22 files of 1,488 KiB after the load, and those fetches would vary the sizes from run to run.
-- `lighthouse/cold.json` asserts `resource-summary:script:size`, `resource-summary:stylesheet:size`, `resource-summary:font:size` and `resource-summary:total:size` with `aggregationMethod` `pessimistic`.
+- The collection runs through `collect.puppeteerScript`. The script removes `serviceWorker` from `Navigator.prototype` before the app runs. The app then registers no worker and fetches no precache files. A block of `/sw.js` in the page session does not work, because the browser fetches the worker script outside that session.
+- `lighthouse/cold.json` asserts `resource-summary:script:size`, `resource-summary:stylesheet:size`, `resource-summary:font:size` and `resource-summary:total:size` with `aggregationMethod` `median`.
 - The Lighthouse CI PR measures the cold transfer sizes and sets each limit 10% above them. It adds the limits as a row of [Project limits](../parameters.md#project-limits).
 - A resource type with no bytes on the cold load gets no assertion.
 - The Hosting emulator compresses responses with gzip, so the sizes are compressed sizes.
@@ -182,7 +182,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | A report without the `app-ready` mark fails `lhci assert`. The source of `assertions.js` returns a failed `auditRan` result then | The Lighthouse CI PR runs the assert on a signed-out report | The warm script fails a run whose report has no mark |
 | `lhci assert` and `lhci upload` accept the reports that the warm script writes as `.lighthouseci/lhr-<n>.json` | The Lighthouse CI PR | The warm script writes the file names that `lhci collect` writes |
 | `lhci collect` starts the Chromium of Playwright through `chromePath` with `--headless=new` | The Lighthouse CI PR | The cold collection also runs from a script on a Playwright browser |
-| With `/sw.js` blocked, the 3 cold runs report equal sizes | The Lighthouse CI PR | `aggregationMethod` `median` for the budgets |
+| With the worker hidden by the `puppeteerScript`, the 3 cold runs report equal sizes | The Lighthouse CI PR | `aggregationMethod` `median` for the budgets |
 
 ## Sources
 

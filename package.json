@@ -20,6 +20,7 @@
     "test": "vitest run",
     "test:emulator": "firebase emulators:exec --only auth,firestore --project demo-repentitor \"vitest run --project emulator\"",
     "test:e2e": "npm run functions:build && VITE_EMULATORS=1 npm run build -w app && firebase emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor \"playwright test\"",
+    "test:lighthouse": "rm -rf lighthouse-reports && export CHROME_PATH=\"$(node -p \"require('@playwright/test').chromium.executablePath()\")\" && npm run functions:build && VITE_EMULATORS=1 npm run build -w app && firebase emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor 'lhci collect --config=lighthouse/cold.json --collect.chromePath=\"$CHROME_PATH\" && lhci upload --config=lighthouse/cold.json && lhci assert --config=lighthouse/cold.json && node e2e/returning-load.ts && lhci upload --config=lighthouse/warm.json && lhci assert --config=lighthouse/warm.json'",
     "screenshots": "README_SCREENSHOTS=1 npm run test:e2e",
     "knip": "knip",
     "flow": "node tools/flow/flow.mjs",

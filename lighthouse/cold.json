@@ -1,0 +1,21 @@
+{
+  "ci": {
+    "collect": {
+      "url": ["http://127.0.0.1:5002/"],
+      "numberOfRuns": 3,
+      "puppeteerScript": "lighthouse/block-worker.cjs"
+    },
+    "assert": {
+      "assertions": {
+        "resource-summary:script:size": ["error", { "maxNumericValue": 499353, "aggregationMethod": "median" }],
+        "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 9679, "aggregationMethod": "median" }],
+        "resource-summary:font:size": ["error", { "maxNumericValue": 62049, "aggregationMethod": "median" }],
+        "resource-summary:total:size": ["error", { "maxNumericValue": 577693, "aggregationMethod": "median" }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "lighthouse-reports/cold"
+    }
+  }
+}
