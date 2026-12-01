@@ -870,7 +870,9 @@ describe('cli', () => {
 
     it('exits 1 with the usage for a negative estimate', () => {
       const { flow } = costRepo();
-      expect(flow(['--', '-1']).status).toBe(1);
+      const { status, stderr } = flow(['--', '-1']);
+      expect(status).toBe(1);
+      expect(stderr).toContain('usage:');
     });
 
     it('counts a --ledger path inside the ledgers folder once', () => {
@@ -1132,6 +1134,11 @@ describe('costVerdict', () => {
     const verdict = costVerdict(0.9, 9.5, cost, now);
     expect(verdict).toMatch(/^wait:/);
     expect(verdict).toContain('2026-12-02');
+  });
+
+  it('names the next Berlin day when the UTC evening is already the next day there', () => {
+    const late = Date.parse('2026-12-01T23:30:00Z');
+    expect(costVerdict(0.9, 9.5, cost, late)).toContain('2026-12-03');
   });
 
   it('runs when the day spend reaches the day limit exactly', () => {

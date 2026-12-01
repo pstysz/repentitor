@@ -12,7 +12,7 @@ import { readPrices } from '@repentitor/pipeline/prices';
 import { loadPrompt } from '@repentitor/pipeline/request';
 import type { SourceState } from '@repentitor/pipeline/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flowCost, main } from './cli.ts';
+import { flowCost, flowVerdict, main } from './cli.ts';
 
 const seed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
 
@@ -242,6 +242,14 @@ describe('pipeline cli', () => {
     expect(stub.create).not.toHaveBeenCalled();
     expect(stub.stream).not.toHaveBeenCalled();
     expect(existsSync(join(dir, 'source.json'))).toBe(false);
+  });
+
+  it('run --owner-approved skips the cost check and proceeds', async () => {
+    const stub = api();
+    const check = vi.fn(() => 'ask: x');
+    expect(await main(args('1', '--owner-approved'), { ...stub.deps, cost: check })).toBe(0);
+    expect(check).not.toHaveBeenCalled();
+    expect(stub.create).toHaveBeenCalledTimes(1);
   });
 
   it('the ledger holds batch entries at the Batch prices', async () => {
@@ -759,19 +767,8 @@ describe('pipeline cli', () => {
 });
 
 describe('flowCost', () => {
-  const flowConfig = {
-    slotCap: 5,
-    stateDir: 'flow',
-    adapters: { tracker: 'github', runner: 'herdr', sessions: 'claude-agents' },
-    herdr: { spaceLabel: 'herdr.space' },
-    cost: { runLimit: 1, dayLimit: 10, timeZone: 'Europe/Berlin', ledgers: 'no-such-ledgers' },
-    labels: { waiting: 'waiting', needsOwner: 'needs-owner', priority: 'priority' },
-    board: { statusField: 'Status', inProgress: 'In Progress' },
-    baseRef: 'origin/main',
-    worktreeSetup: 'npm ci',
-    orderCommand: 'node tools/next-issues.mjs',
-    milestoneCommand: '/close-stage',
-  };
+  const repositoryConfig = JSON.parse(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8')) as { cost: object };
+  const flowConfig = { ...repositoryConfig, cost: { ...repositoryConfig.cost, ledgers: 'no-such-ledgers', timeZone: 'Europe/Berlin' } };
 
   it('returns run under the run limit and an ask line above it', { timeout: 30_000 }, () => {
     const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
@@ -787,5 +784,15 @@ describe('flowCost', () => {
     } finally {
       Object.assign(process.env, Object.fromEntries(saved));
     }
+  });
+
+  it('returns the cause when the flow CLI cannot start', () => {
+    const error = new Error('spawnSync node ENOENT');
+    expect(flowVerdict({ status: null, stdout: null as never, stderr: null as never, error })).toBe('spawnSync node ENOENT');
+  });
+
+  it('returns stdout on status 0 and stderr otherwise', () => {
+    expect(flowVerdict({ status: 0, stdout: 'run\n', stderr: 'x' })).toBe('run');
+    expect(flowVerdict({ status: 1, stdout: 'x', stderr: 'usage: y\n' })).toBe('usage: y');
   });
 });

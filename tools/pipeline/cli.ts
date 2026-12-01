@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -379,14 +379,16 @@ async function record(values: Values, deps: Deps): Promise<number> {
   });
 }
 
+export const flowVerdict = ({ status, stdout, stderr, error }: Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr' | 'error'>): string =>
+  error === undefined ? (status === 0 ? stdout : (stderr ?? '')).trim() : error.message;
+
 export const flowCost =
   (root: string): Deps['cost'] =>
   (estimate, ledger) => {
     const flow = fileURLToPath(new URL('../flow/flow.mjs', import.meta.url));
-    const { status, stdout, stderr } = spawnSync(process.execPath, [flow, 'cost', String(estimate), '--ledger', resolve(ledger), '--root', root], {
-      encoding: 'utf8',
-    });
-    return (status === 0 ? stdout : (stderr ?? '')).trim();
+    return flowVerdict(
+      spawnSync(process.execPath, [flow, 'cost', String(estimate), '--ledger', resolve(ledger), '--root', root], { encoding: 'utf8' }),
+    );
   };
 
 export async function main(argv: string[], deps: Deps): Promise<number> {
