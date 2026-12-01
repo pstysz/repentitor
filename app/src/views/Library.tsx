@@ -42,6 +42,23 @@ function LessonRow({ lesson, current }: { lesson: LessonDoc; current: boolean })
   );
 }
 
+function LibrarySwitch(): JSX.Element {
+  const t = useT();
+  return (
+    <nav aria-label={t('library.views')} className={styles.viewSwitch}>
+      <Link href="/library" className={styles.viewSwitchOption} aria-current="page">
+        {t('library.lessons')}
+      </Link>
+      <Link href="/library/words" className={styles.viewSwitchOption}>
+        {t('view.words.title')}
+      </Link>
+      <Link href="/library/tricky" className={styles.viewSwitchOption}>
+        {t('view.tricky.title')}
+      </Link>
+    </nav>
+  );
+}
+
 export function Library(): JSX.Element {
   const t = useT();
   const learner = useLearnerData();
@@ -52,6 +69,7 @@ export function Library(): JSX.Element {
   const shown = sortedLessons(lessons).filter((lesson) => matchesLesson(lesson, query));
   return (
     <ViewFrame title={t('view.library.title')}>
+      <LibrarySwitch />
       {loading ? (
         <Loading />
       ) : Object.keys(lessons).length === 0 ? (

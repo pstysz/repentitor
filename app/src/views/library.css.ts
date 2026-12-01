@@ -1,7 +1,42 @@
 import { style } from '@vanilla-extract/css';
-import { focusOffset, focusRing, hairline, listRowMin, rowRoundelNudge, searchMarkSize } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, hairline, listRowMin, rowRoundelNudge, searchMarkSize } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from './form.css.ts';
+
+const switchSegmentMin = '48px';
+const switchFocusOffset = '-6px';
+const switchSelectedWeight = 800;
+
+export const viewSwitch = style({
+  display: 'grid',
+  gridAutoFlow: 'column',
+  gridAutoColumns: 'minmax(0, 1fr)',
+  marginBottom: vars.space['space-5'],
+  border: `${controlBorder} solid ${vars.color.ink}`,
+  borderRadius: vars.radius.sm,
+  overflow: 'hidden',
+});
+
+export const viewSwitchOption = style({
+  display: 'grid',
+  placeItems: 'center',
+  boxSizing: 'border-box',
+  minHeight: switchSegmentMin,
+  paddingInline: vars.space['space-2'],
+  color: vars.color.ink,
+  fontFamily: vars.type.small.fontFamily,
+  fontSize: vars.type.small.fontSize,
+  fontWeight: vars.type.small.fontWeight,
+  lineHeight: vars.type.small.lineHeight,
+  textAlign: 'center',
+  textDecoration: 'none',
+  selectors: {
+    '& + &': { borderInlineStart: `${controlBorder} solid ${vars.color.ink}` },
+    '&:hover': { background: vars.color['surface-2'] },
+    '&[aria-current="page"]': { background: vars.color.current, color: vars.color['on-current'], fontWeight: switchSelectedWeight },
+    '&:focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: switchFocusOffset },
+  },
+});
 
 export const searchBox = style({ position: 'relative' });
 

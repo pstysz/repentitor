@@ -171,6 +171,6 @@ test('a route change ends the session and shows navigation again', () => {
   expect(screen.queryByRole('navigation')).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'Back' }));
   expect(screen.getByRole('heading', { name: 'Library' })).toBeDefined();
-  expect(screen.getByRole('navigation')).toBeDefined();
+  expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();
   expect(session?.active).toBe(false);
 });

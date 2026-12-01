@@ -35,6 +35,8 @@
   "training.count.vocabulary": "Vocabulary",
   "training.count.grammar": "Grammar",
   "training.count.exercises": "{count, plural, one {Exercise} other {Exercises}}",
+  "library.views": "Library views",
+  "library.lessons": "Lessons",
   "library.search": "Search lessons",
   "library.homework": "Homework",
   "library.noMatch": "No lessons match “{query}”",

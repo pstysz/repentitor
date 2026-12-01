@@ -35,6 +35,8 @@
   "training.count.vocabulary": "{count, plural, one {słówko} few {słówka} many {słówek} other {słówka}}",
   "training.count.grammar": "{count, plural, one {reguła gramatyczna} few {reguły gramatyczne} many {reguł gramatycznych} other {reguły gramatycznej}}",
   "training.count.exercises": "{count, plural, one {ćwiczenie} few {ćwiczenia} many {ćwiczeń} other {ćwiczenia}}",
+  "library.views": "Widoki biblioteki",
+  "library.lessons": "Lekcje",
   "library.search": "Szukaj lekcji",
   "library.homework": "Zadanie domowe",
   "library.noMatch": "Żadna lekcja nie pasuje do „{query}”",
