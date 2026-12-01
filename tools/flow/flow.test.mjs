@@ -9,6 +9,8 @@ import {
   claim,
   clearStop,
   cli,
+  costVerdict,
+  daySpend,
   isRunning,
   listSlots,
   markReady,
@@ -818,6 +820,66 @@ describe('cli', () => {
     });
   });
 
+  describe('cost', () => {
+    function costRepo() {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, cost: { timeZone: 'Europe/Berlin' } }));
+      const ledger = join(realpathSync(repo), 'ledgers/a/ledger.json');
+      const writeLedger = () => {
+        mkdirSync(join(repo, 'ledgers/a'), { recursive: true });
+        const id = `${new Date().toISOString().replace(/[-:.]/g, '')}-run`;
+        writeFileSync(ledger, JSON.stringify([{ id, model: 'm', batch: false, reserved: 12, actual: 9.5 }]));
+      };
+      const flow = (/** @type {string[]} */ args) =>
+        spawnSync(process.execPath, [flowPath, '--root', repo, 'cost', ...args], { encoding: 'utf8', env });
+      return { repo, ledger, writeLedger, flow };
+    }
+
+    it('waits when a ledger of the folder brings the day spend past the day limit', () => {
+      const { writeLedger, flow } = costRepo();
+      writeLedger();
+      const { status, stdout } = flow(['0.9']);
+      expect(status).toBe(0);
+      expect(stdout).toMatch(/^wait: /);
+    });
+
+    it('runs when a --ledger path does not exist', () => {
+      const { repo, flow } = costRepo();
+      expect(flow(['0.9', '--ledger', join(repo, 'missing/ledger.json')]).stdout.trim()).toBe('run');
+    });
+
+    it('runs without a ledgers folder', () => {
+      const { flow } = costRepo();
+      expect(flow(['0.9']).stdout.trim()).toBe('run');
+    });
+
+    it('runs a zero estimate', () => {
+      const { flow } = costRepo();
+      expect(flow(['0']).stdout.trim()).toBe('run');
+    });
+
+    it('exits 1 with the usage for an estimate that is not a number', () => {
+      const { flow } = costRepo();
+      const { status, stderr } = flow(['abc']);
+      expect(status).toBe(1);
+      expect(stderr).toContain('usage:');
+      expect(stderr).toContain('cost <estimate> [--ledger <path>]');
+    });
+
+    it('exits 1 with the usage for a negative estimate', () => {
+      const { flow } = costRepo();
+      expect(flow(['--', '-1']).status).toBe(1);
+    });
+
+    it('counts a --ledger path inside the ledgers folder once', () => {
+      const { ledger, writeLedger, flow } = costRepo();
+      writeLedger();
+      expect(flow(['0.4', '--ledger', ledger]).stdout.trim()).toBe('run');
+    });
+  });
+
   it('exits 1 and prints the config path when the root has no config', () => {
     const root = mkdtempSync(join(tmpdir(), 'flow-cli-'));
     const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8' });
@@ -1047,6 +1109,66 @@ describe('parallel invariants', () => {
   it.each(probeScenarios)('%s holds I1 to I6 in 3 runs', { timeout: 20000 }, async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
+  });
+});
+
+describe('costVerdict', () => {
+  const cost = { runLimit: 1, dayLimit: 10, timeZone: 'Europe/Berlin', ledgers: 'ledgers' };
+  const now = Date.parse('2026-12-01T10:00:00Z');
+
+  it('runs an estimate up to the run limit', () => {
+    expect(costVerdict(0, 0, cost, now)).toBe('run');
+    expect(costVerdict(0.9, 0, cost, now)).toBe('run');
+    expect(costVerdict(1, 0, cost, now)).toBe('run');
+  });
+
+  it('asks above the run limit', () => {
+    const verdict = costVerdict(1.1, 0, cost, now);
+    expect(verdict).toMatch(/^ask:/);
+    expect(verdict).toContain('1.1000 USD');
+  });
+
+  it('waits for the next day when the day spend passes the day limit', () => {
+    const verdict = costVerdict(0.9, 9.5, cost, now);
+    expect(verdict).toMatch(/^wait:/);
+    expect(verdict).toContain('2026-12-02');
+  });
+
+  it('runs when the day spend reaches the day limit exactly', () => {
+    expect(costVerdict(0.5, 9.5, cost, now)).toBe('run');
+  });
+
+  it('waits rather than asks when both limits are passed', () => {
+    expect(costVerdict(1.1, 9.5, cost, now)).toMatch(/^wait:/);
+  });
+});
+
+describe('daySpend', () => {
+  it('counts the runs of the day in the time zone', () => {
+    const ledgers = [
+      {
+        path: 'a.json',
+        entries: [
+          { id: '20261130T233000000Z-x', reserved: 2 },
+          { id: '20261130T223000000Z-y', reserved: 3 },
+        ],
+      },
+    ];
+    expect(daySpend(ledgers, '2026-12-01', 'Europe/Berlin')).toBe(2);
+  });
+
+  it('uses actual when present and reserved otherwise', () => {
+    const ledgers = [
+      { path: 'a.json', entries: [{ id: '20261201T100000000Z-x', reserved: 2, actual: 0.5 }] },
+      { path: 'b.json', entries: [{ id: '20261201T110000000Z-y', reserved: 3 }] },
+    ];
+    expect(daySpend(ledgers, '2026-12-01', 'Europe/Berlin')).toBe(3.5);
+  });
+
+  it('throws with the ledger path for an id without a run timestamp', () => {
+    expect(() => daySpend([{ path: 'a/ledger.json', entries: [{ id: 'L01', reserved: 1 }] }], '2026-12-01', 'Europe/Berlin')).toThrow(
+      'a/ledger.json: entry L01 has no run timestamp',
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
@@ -513,6 +513,8 @@ function recordPhase(dir, issue, phase, read, env) {
  *   read: (command: string[]) => string,
  *   env: Record<string, string | undefined>,
  *   adapters: () => ReturnType<typeof createAdapters>,
+ *   estimate: number,
+ *   ledgers: string[],
  * }} Context
  */
 
@@ -637,6 +639,87 @@ function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
 }
 
 /**
+ * @param {number} ms
+ * @param {string} timeZone
+ * @returns {string}
+ */
+function calendarDay(ms, timeZone) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+}
+
+/**
+ * @param {{ path: string, entries: { id: string, reserved: number, actual?: number }[] }[]} ledgers
+ * @param {string} day
+ * @param {string} timeZone
+ * @returns {number}
+ */
+export function daySpend(ledgers, day, timeZone) {
+  let spend = 0;
+  for (const { path, entries } of ledgers) {
+    for (const entry of entries) {
+      const stamp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-/.exec(entry.id);
+      if (!stamp) throw new Error(`${path}: entry ${entry.id} has no run timestamp`);
+      const [year, month, date, hour, minute, second, ms] = /** @type {[number, number, number, number, number, number, number]} */ (
+        stamp.slice(1).map(Number)
+      );
+      if (calendarDay(Date.UTC(year, month - 1, date, hour, minute, second, ms), timeZone) === day) spend += entry.actual ?? entry.reserved;
+    }
+  }
+  return spend;
+}
+
+/**
+ * @param {number} amount
+ * @returns {string}
+ */
+function usd(amount) {
+  return `${amount.toFixed(4)} USD`;
+}
+
+/**
+ * @param {number} estimate
+ * @param {number} spend
+ * @param {import('./config.mjs').FlowConfig['cost']} cost
+ * @param {number} now
+ * @returns {string}
+ */
+export function costVerdict(estimate, spend, cost, now) {
+  if (spend + estimate > cost.dayLimit) {
+    const [year, month, date] = /** @type {[number, number, number]} */ (calendarDay(now, cost.timeZone).split('-').map(Number));
+    const nextDay = new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
+    return `wait: the day spend ${usd(spend)} plus the estimate ${usd(estimate)} passes ${usd(cost.dayLimit)}. Wait for ${nextDay} in ${cost.timeZone} or an owner answer.`;
+  }
+  if (estimate > cost.runLimit) return `ask: the estimate ${usd(estimate)} is above ${usd(cost.runLimit)}. Ask the owner with the estimate.`;
+  return 'run';
+}
+
+/**
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function folderLedgers(dir) {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(dir, entry.name, 'ledger.json'));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  }
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function costCheck({ config, commonDir, estimate, ledgers }) {
+  const paths = [...new Set([...folderLedgers(join(dirname(commonDir), config.cost.ledgers)), ...ledgers].map((path) => resolve(path)))];
+  const read = paths.map((path) => ({ path, entries: readJson(path) ?? [] }));
+  const now = Date.now();
+  return costVerdict(estimate, daySpend(read, calendarDay(now, config.cost.timeZone), config.cost.timeZone), config.cost, now);
+}
+
+/**
  * @param {string | undefined} command
  * @param {Context} context
  * @returns {string | undefined}
@@ -646,6 +729,7 @@ function issueless(command, context) {
   if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
   if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
+  if (command === 'cost') return costCheck(context);
   return undefined;
 }
 
@@ -677,9 +761,11 @@ function withIssue(command, issue, arg, context) {
  * @returns {string}
  */
 export function cli(argv, env, read) {
-  const { root, configPath, dryRun, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | resume [--dry-run] | unlock [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] [--root <dir>] [--config <file>]`;
+  const estimate = Number(issueArg);
+  if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
   const reader = read ?? ((/** @type {string[]} */ words) => readCommand(words, root));
   const commonDir = gitCommonDir(reader);
@@ -693,6 +779,8 @@ export function cli(argv, env, read) {
     read: reader,
     env,
     adapters: () => createAdapters(config, readOnlyExec(reader), env),
+    estimate,
+    ledgers,
   };
   const output = issueless(command, context);
   if (output !== undefined) return output;
