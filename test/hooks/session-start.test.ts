@@ -41,6 +41,8 @@ describe('session-start hook', () => {
       ].join('\n'),
     );
     await chmod(join(bin, 'gh'), 0o755);
+    // macOS scans a new executable on its first run, which can exceed the 3 s gh timeout of the hook.
+    spawnSync(join(bin, 'gh'));
   });
   afterAll(async () => {
     await rm(base, { recursive: true, force: true });
