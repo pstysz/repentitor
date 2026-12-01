@@ -1,4 +1,12 @@
 {
   "slotCap": 5,
-  "stateDir": "flow"
+  "stateDir": "flow",
+  "adapters": { "tracker": "github", "runner": "herdr", "sessions": "claude-agents" },
+  "herdr": { "spaceLabel": "herdr.space" },
+  "labels": { "waiting": "waiting", "needsOwner": "needs-owner", "priority": "priority" },
+  "board": { "statusField": "Status", "inProgress": "In Progress" },
+  "baseRef": "origin/main",
+  "worktreeSetup": "npm ci",
+  "orderCommand": "node tools/next-issues.mjs",
+  "milestoneCommand": "/close-stage"
 }

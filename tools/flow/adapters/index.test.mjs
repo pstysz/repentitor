@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULTS } from '../config.mjs';
+import { createAdapters } from './index.mjs';
+
+const exec = { read: () => '', write: () => undefined };
+
+/** @param {Partial<{ tracker: string, runner: string, sessions: string }>} adapters */
+function config(adapters) {
+  return /** @type {import('../config.mjs').FlowConfig} */ ({
+    ...DEFAULTS,
+    adapters: { ...DEFAULTS.adapters, ...adapters },
+    labels: { waiting: 'a', needsOwner: 'b', priority: 'c' },
+    board: { statusField: 'Stage', inProgress: 'Doing' },
+    baseRef: 'trunk',
+    worktreeSetup: 'make setup',
+    orderCommand: 'make order',
+    milestoneCommand: 'make milestone',
+    herdr: { spaceLabel: 'room.label' },
+  });
+}
+
+describe('createAdapters', () => {
+  it('builds the configured adapters', () => {
+    const adapters = createAdapters(config({ runner: 'herdr' }), exec, {});
+    expect(Object.keys(adapters).sort()).toEqual(['runner', 'sessions', 'tracker']);
+    expect(typeof adapters.tracker.issueState).toBe('function');
+    expect(typeof adapters.runner.start).toBe('function');
+    expect(typeof adapters.sessions.list).toBe('function');
+  });
+
+  it('does not throw for the herdr runner with an empty env', () => {
+    expect(() => createAdapters(config({ runner: 'herdr' }), exec, {})).not.toThrow();
+  });
+
+  it.each([
+    ['tracker', 'jira'],
+    ['runner', 'tmux'],
+    ['sessions', 'files'],
+  ])('throws on an unknown %s backend', (kind, name) => {
+    expect(() => createAdapters(config({ [kind]: name }), exec, {})).toThrow(`flow config: unknown ${kind} backend ${name}`);
+  });
+});

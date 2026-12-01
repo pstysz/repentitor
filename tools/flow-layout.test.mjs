@@ -1,0 +1,214 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { loadConfig, projectStrings } from './flow/config.mjs';
+
+/** @typedef {{ path: string, text: string }} SourceFile */
+
+/**
+ * @param {SourceFile[]} files
+ * @param {string[]} strings
+ * @param {string} packageName
+ * @returns {string[]}
+ */
+function constantFindings(files, strings, packageName) {
+  const name = packageName.toLowerCase();
+  return files
+    .filter(({ path }) => path.startsWith('tools/flow/') || path.startsWith('.claude/skills/flow/'))
+    .flatMap(({ path, text }) => {
+      const found = strings
+        .filter((value) =>
+          /[ /.-]/.test(value) ? text.includes(value) : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => text.includes(literal)),
+        )
+        .map((value) => `${path}: project value ${value}`);
+      if (text.includes('tools/')) found.push(`${path}: tools path`);
+      if (text.toLowerCase().includes(name)) found.push(`${path}: package name`);
+      if (!path.endsWith('.test.mjs') && /#\d+/.test(text)) found.push(`${path}: issue number`);
+      return found;
+    });
+}
+
+/**
+ * @param {SourceFile[]} files
+ * @returns {string[]}
+ */
+function hookFindings(files) {
+  return files
+    .filter(({ path }) => /^\.claude\/(hooks|skills\/flow)\/.*\.(mjs|js|cjs|ts|sh)$/.test(path))
+    .flatMap(({ path, text }) =>
+      text
+        .split('\n')
+        .filter((line) => line.includes('tools/'))
+        .map((line) => `${path}: ${line.trim()}`),
+    );
+}
+
+/**
+ * @param {unknown} json
+ * @returns {string[]}
+ */
+function hookCommandFindings(json) {
+  if (Array.isArray(json)) return json.flatMap(hookCommandFindings);
+  if (typeof json !== 'object' || json === null) return [];
+  return Object.entries(json).flatMap(([key, value]) =>
+    key === 'command' && typeof value === 'string' ? (value.includes('tools/') ? [value] : []) : hookCommandFindings(value),
+  );
+}
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const strings = [
+  'herdr.space',
+  'waiting',
+  'needs-owner',
+  'priority',
+  'Status',
+  'In Progress',
+  'origin/main',
+  'npm ci',
+  'node tools/next-issues.mjs',
+  '/close-stage',
+];
+
+/**
+ * @param {string} path
+ * @param {string} text
+ * @returns {SourceFile[]}
+ */
+function one(path, text) {
+  return [{ path, text }];
+}
+
+describe('constantFindings', () => {
+  const find = (/** @type {string} */ path, /** @type {string} */ text) => constantFindings(one(path, text), strings, 'repentitor');
+
+  it('flags a one-word project value written as a quoted literal', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'priority';")).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', 'const x = "priority";')).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', 'const x = `priority`;')).toHaveLength(1);
+  });
+
+  it('flags a hyphenated project value anywhere', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'needs-owner';")).toHaveLength(1);
+  });
+
+  it('flags a project value with a space anywhere', () => {
+    expect(find('tools/flow/a.mjs', 'already In Progress on board')).toHaveLength(1);
+  });
+
+  it('flags a tools path in a skill', () => {
+    expect(find('.claude/skills/flow/a.md', 'node tools/x.mjs')).toHaveLength(1);
+  });
+
+  it('flags an issue number outside a test file', () => {
+    expect(find('tools/flow/a.mjs', 'see #373')).toHaveLength(1);
+  });
+
+  it('flags the package name in any letter case in a test file', () => {
+    expect(find('tools/flow/a.test.mjs', 'Repentitor')).toHaveLength(1);
+  });
+
+  it('accepts an issue number in a test file', () => {
+    expect(find('tools/flow/a.test.mjs', 'prints #7')).toEqual([]);
+  });
+
+  it('accepts an unquoted one-word value', () => {
+    expect(find('tools/flow/a.mjs', 'const waitingFor = waiting + 1;')).toEqual([]);
+  });
+
+  it('matches a one-word value by case', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'status';")).toEqual([]);
+  });
+
+  it('ignores a file outside both folders', () => {
+    expect(find('tools/other.mjs', "'priority' tools/ #7 Repentitor")).toEqual([]);
+  });
+});
+
+describe('hookFindings', () => {
+  const find = (/** @type {string} */ text) => hookFindings(one('.claude/hooks/a.mjs', text));
+
+  it('flags an import from tools', () => {
+    expect(find("import { x } from '../../tools/flow/flow.mjs';")).toHaveLength(1);
+  });
+
+  it('flags a wrapped import from tools', () => {
+    expect(find("import {\n  x,\n  y,\n} from '../../tools/flow/flow.mjs';")).toHaveLength(1);
+  });
+
+  it('flags a spawn with a tools path', () => {
+    expect(find("execFileSync('node', ['tools/flow/flow.mjs']);")).toHaveLength(1);
+  });
+
+  it('accepts a line without a tools path', () => {
+    expect(find("import { x } from './x.mjs';")).toEqual([]);
+  });
+
+  it('flags a wrapped spawn with a tools path', () => {
+    expect(find("execFileSync(\n  'node',\n  ['tools/flow/flow.mjs'],\n)")).toHaveLength(1);
+  });
+
+  it('flags a shell hook that sources a tools script', () => {
+    expect(hookFindings(one('.claude/hooks/a.sh', '. "$CLAUDE_PROJECT_DIR/tools/lib.sh"'))).toHaveLength(1);
+  });
+
+  it('flags a hook of the plugin folder', () => {
+    expect(hookFindings(one('.claude/skills/flow/hooks/a.sh', 'node tools/a.mjs'))).toHaveLength(1);
+  });
+
+  it('ignores a file of another kind or folder', () => {
+    expect(hookFindings(one('.claude/hooks/a.md', 'node tools/a.mjs'))).toEqual([]);
+    expect(hookFindings(one('tools/a.mjs', "import 'tools/a.mjs'"))).toEqual([]);
+  });
+});
+
+describe('hookCommandFindings', () => {
+  it('flags a hook command that holds a tools path', () => {
+    const json = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/tools/a.mjs"' }] }] } };
+    expect(hookCommandFindings(json)).toHaveLength(1);
+  });
+
+  it('accepts a hook command without a tools path', () => {
+    const json = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/a.mjs"' }] }] } };
+    expect(hookCommandFindings(json)).toEqual([]);
+  });
+
+  it('ignores a tools path outside a command', () => {
+    expect(hookCommandFindings({ permissions: { allow: ['Bash(node tools/a.mjs)'] } })).toEqual([]);
+  });
+});
+
+describe('tracked files', () => {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((path) => path !== '' && existsSync(join(root, path)));
+  /** @type {(prefixes: string[]) => SourceFile[]} */
+  const read = (prefixes) =>
+    tracked
+      .filter((path) => prefixes.some((prefix) => path.startsWith(prefix)))
+      .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
+  const config = loadConfig(join(root, 'flow.config.json'));
+  const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
+
+  it('holds the ten project values of the repository config', () => {
+    expect(projectStrings(config).sort()).toEqual([...strings].sort());
+  });
+
+  it('keeps project values out of both flow folders', () => {
+    const files = read(['tools/flow/', '.claude/skills/flow/']);
+    expect(files.map((file) => file.path)).toContain('tools/flow/flow.mjs');
+    expect(constantFindings(files, projectStrings(config), packageName)).toEqual([]);
+  });
+
+  it('keeps hooks from reaching into tools', () => {
+    expect(hookFindings(read(['.claude/hooks/', '.claude/skills/flow/']))).toEqual([]);
+  });
+
+  it('keeps hook commands from holding a tools path', () => {
+    const paths = ['.claude/settings.json', '.claude/skills/flow/hooks/hooks.json'];
+    const files = read(paths).filter((file) => paths.includes(file.path));
+    expect(files.map((file) => file.path)).toContain('.claude/settings.json');
+    expect(files.map((file) => hookCommandFindings(JSON.parse(file.text)))).toEqual(files.map(() => []));
+  });
+});

@@ -1,7 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir, staleLookup } from './flow.mjs';
+import { fileURLToPath } from 'node:url';
+import { createAdapters } from './flow/adapters/index.mjs';
+import { loadConfig } from './flow/config.mjs';
+import { gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
-import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './start-issue.mjs';
 
 /**
  * @typedef {{
@@ -20,26 +23,28 @@ import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProbl
 /**
  * @param {Issue[]} issues
  * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @param {{ waiting: string, inProgress: string }} names
  * @returns {Issue[]}
  */
-export function startable(issues, refs) {
+export function startable(issues, refs, names) {
   return issues.filter(
     (issue) =>
       issue.subIssuesSummary.total === 0 &&
       claimProblem(issue, '') === null &&
-      waitingProblem(issue.labels) === null &&
+      waitingProblem(issue.labels, names.waiting) === null &&
       blockerProblem(issue.blockedBy.nodes.map((node) => ({ state: node.state.toLowerCase(), html_url: node.url }))) === null &&
       branchProblem(issue.number, refs) === null &&
-      boardProblem(issue.projectItems) === null,
+      boardProblem(issue.projectItems, names.inProgress) === null,
   );
 }
 
 /**
  * @param {Issue[]} issues
+ * @param {string} waitingLabel
  * @returns {Issue[]}
  */
-export function waitingIssues(issues) {
-  return issues.filter((issue) => waitingProblem(issue.labels) !== null);
+export function waitingIssues(issues, waitingLabel) {
+  return issues.filter((issue) => waitingProblem(issue.labels, waitingLabel) !== null);
 }
 
 /**
@@ -74,7 +79,7 @@ export function freeSlotsLine(held, cap) {
 
 /**
  * @param {string} dir
- * @param {(slot: import('./flow.mjs').Slot) => boolean} isStale
+ * @param {(slot: import('./flow/flow.mjs').Slot) => boolean} isStale
  * @returns {number}
  */
 export function heldSlots(dir, isStale) {
@@ -235,7 +240,11 @@ function read(command) {
 }
 
 function main() {
-  console.log(freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand)), staleLookup(readCommand)), SLOT_CAP));
+  const config = loadConfig(fileURLToPath(new URL('../flow.config.json', import.meta.url)));
+  const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
+  console.log(
+    freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), config.stateDir), staleLookup(readCommand, tracker.issueState)), config.slotCap),
+  );
   execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
   const issues = JSON.parse(
     read([
@@ -266,7 +275,11 @@ function main() {
     .map((file) => ({ file, text: read(['git', 'show', `origin/main:${file}`]) }));
   const data = { roadmap: read(['git', 'show', 'origin/main:docs/roadmap.md']), specs, milestones, issues: all };
   const exitChecks = waitingExitChecks(data);
-  const { stage, backlog } = byPlan(startable(issues, refs).filter((issue) => !exitChecks.includes(issue.number)));
+  const { stage, backlog } = byPlan(
+    startable(issues, refs, { waiting: config.labels.waiting, inProgress: config.board.inProgress }).filter(
+      (issue) => !exitChecks.includes(issue.number),
+    ),
+  );
   for (const issue of stage) console.log(formatIssue(issue));
   const steps = stageSteps(data);
   if (steps.length > 0) {
@@ -277,7 +290,7 @@ function main() {
     console.log('backlog:');
     for (const issue of backlog) console.log(formatIssue(issue));
   }
-  const waiting = waitingIssues(issues);
+  const waiting = waitingIssues(issues, config.labels.waiting);
   if (waiting.length > 0) {
     console.log('waiting:');
     for (const issue of waiting) console.log(formatIssue(issue));
