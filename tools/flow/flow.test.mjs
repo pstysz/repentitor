@@ -8,17 +8,20 @@ import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
   claim,
+  clearStop,
   formatStatus,
   listSlots,
   markReady,
   PHASES,
   readOnlyExec,
+  readStop,
   release,
   slotsDir,
   staleLookup,
   stopPath,
   unlock,
   updateSlot,
+  writeStop,
 } from './flow.mjs';
 
 const run = promisify(execFile);
@@ -439,6 +442,28 @@ describe('stopPath', () => {
   });
 });
 
+describe('stop file', () => {
+  it('keeps the first time when written twice', () => {
+    const path = stopPath(mkdtempSync(join(tmpdir(), 'flow-stop-')), stateDir);
+    const first = writeStop(path);
+    expect(Number.isNaN(Date.parse(first.at))).toBe(false);
+    expect(writeStop(path)).toEqual(first);
+    expect(readStop(path)).toEqual(first);
+  });
+
+  it('reads undefined when absent', () => {
+    expect(readStop(stopPath(mkdtempSync(join(tmpdir(), 'flow-stop-')), stateDir))).toBeUndefined();
+  });
+
+  it('clears once', () => {
+    const path = stopPath(mkdtempSync(join(tmpdir(), 'flow-stop-')), stateDir);
+    writeStop(path);
+    expect(clearStop(path)).toBe(true);
+    expect(clearStop(path)).toBe(false);
+    expect(readStop(path)).toBeUndefined();
+  });
+});
+
 describe('PHASES', () => {
   it('lists the phases in order', () => {
     expect(PHASES).toEqual(['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged']);
@@ -502,6 +527,22 @@ describe('cli', () => {
     const { status, stdout } = spawnSync(process.execPath, [flowPath, '--root', repo, 'status'], { cwd: elsewhere, encoding: 'utf8', env });
     expect(status).toBe(0);
     expect(stdout.split('\n')[1]).toBe('#7 chore/7-x claimed 2026-11-27T10:00:00.000Z ready');
+  });
+
+  describe('stop', () => {
+    it('writes the STOP file and prints the same time on a second call', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const stop = () => spawnSync(process.execPath, [flowPath, 'stop', '--root', repo], { encoding: 'utf8', env });
+      const first = stop();
+      expect(first.status).toBe(0);
+      const path = stopPath(join(realpathSync(repo), '.git'), stateDir);
+      const written = readStop(path);
+      expect(first.stdout.trim()).toBe(`stopped since ${written?.at}`);
+      expect(stop().stdout).toBe(first.stdout);
+    });
   });
 
   describe('phase', () => {

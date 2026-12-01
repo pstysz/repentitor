@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
@@ -254,6 +254,39 @@ export function stopPath(gitCommonDir, stateDir) {
 }
 
 /**
+ * @param {string} path
+ * @returns {{ at: string } | undefined}
+ */
+export function readStop(path) {
+  return readJson(path);
+}
+
+/**
+ * @param {string} path
+ * @returns {{ at: string }}
+ */
+export function writeStop(path) {
+  mkdirSync(dirname(path), { recursive: true });
+  const stop = { at: new Date().toISOString() };
+  try {
+    writeFileSync(path, JSON.stringify(stop), { flag: 'wx' });
+    return stop;
+  } catch (error) {
+    const held = hasCode(error, 'EEXIST') ? readStop(path) : undefined;
+    if (!held) throw error;
+    return held;
+  }
+}
+
+/**
+ * @param {string} path
+ * @returns {boolean}
+ */
+export function clearStop(path) {
+  return remove(path);
+}
+
+/**
  * @param {number} pid
  * @returns {boolean}
  */
@@ -440,23 +473,35 @@ function recordPhase(dir, issue, phase, read, env) {
 }
 
 /**
+ * @param {string | undefined} command
+ * @param {string} dir
+ * @param {string} stopFile
+ * @param {number} slotCap
+ * @returns {string | undefined}
+ */
+function issueless(command, dir, stopFile, slotCap) {
+  if (command === 'status') return formatStatus(listSlots(dir), slotCap);
+  if (command === 'unlock') return unlock(dir) ? 'unlocked' : 'not locked';
+  if (command === 'stop') return `stopped since ${writeStop(stopFile).at}`;
+  return undefined;
+}
+
+/**
  * @param {string[]} argv
  */
 function main(argv) {
   const { root, configPath, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | status | unlock [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | status | stop | unlock [--root <dir>] [--config <file>]`;
   const config = loadConfig(configPath);
   const { slotCap, stateDir } = config;
   /** @param {string[]} words */
   const read = (words) => readCommand(words, root);
-  const dir = slotsDir(gitCommonDir(read), stateDir);
-  if (command === 'status') {
-    console.log(formatStatus(listSlots(dir), slotCap));
-    return;
-  }
-  if (command === 'unlock') {
-    console.log(unlock(dir) ? 'unlocked' : 'not locked');
+  const commonDir = gitCommonDir(read);
+  const dir = slotsDir(commonDir, stateDir);
+  const output = issueless(command, dir, stopPath(commonDir, stateDir), slotCap);
+  if (output !== undefined) {
+    console.log(output);
     return;
   }
   const issue = Number(issueArg);
