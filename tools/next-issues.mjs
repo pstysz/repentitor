@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir } from './flow.mjs';
+import { gitCommonDir, listSlots, readCommand, SLOT_CAP, slotsDir, staleLookup } from './flow.mjs';
 import { isMainModule } from './main-module.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './start-issue.mjs';
 
@@ -70,6 +70,15 @@ export function formatIssue(issue) {
  */
 export function freeSlotsLine(held, cap) {
   return `free slots: ${Math.max(cap - held, 0)} of ${cap}`;
+}
+
+/**
+ * @param {string} dir
+ * @param {(slot: import('./flow.mjs').Slot) => boolean} isStale
+ * @returns {number}
+ */
+export function heldSlots(dir, isStale) {
+  return listSlots(dir).filter((slot) => !isStale(slot)).length;
 }
 
 /**
@@ -226,7 +235,7 @@ function read(command) {
 }
 
 function main() {
-  console.log(freeSlotsLine(listSlots(slotsDir(gitCommonDir(readCommand))).length, SLOT_CAP));
+  console.log(freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand)), staleLookup(readCommand)), SLOT_CAP));
   execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
   const issues = JSON.parse(
     read([

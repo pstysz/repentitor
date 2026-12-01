@@ -1,5 +1,9 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { byPlan, formatIssue, freeSlotsLine, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
+import { claim } from './flow.mjs';
+import { byPlan, formatIssue, freeSlotsLine, heldSlots, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
 
 /**
  * @param {Partial<import('./next-issues.mjs').Issue>} [overrides]
@@ -369,5 +373,17 @@ describe('freeSlotsLine', () => {
 
   it('prints zero when more slots are held than the cap', () => {
     expect(freeSlotsLine(6, 5)).toBe('free slots: 0 of 5');
+  });
+
+  it('leaves out a stale slot', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'next-issues-')), 'slots');
+    claim(dir, 1, 'chore/1-x', () => false);
+    claim(dir, 2, 'chore/2-x', () => false);
+    expect(
+      freeSlotsLine(
+        heldSlots(dir, (slot) => slot.issue === 2),
+        5,
+      ),
+    ).toBe('free slots: 4 of 5');
   });
 });
