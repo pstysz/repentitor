@@ -187,7 +187,7 @@ Who enforces the merge condition is open. #380 starts with one priced owner ques
 - The paid runs of a day are summed from their ledgers. At 10 USD a day every paid run waits for the next day in Europe/Berlin or an owner answer.
 - Both limits live in `flow.config.json`. The values are from 2026-11-27.
 - `flow cost <estimate>` prints one verdict and exits 0. The verdicts are `run`, `ask` and `wait`.
-- `ask` means the estimate is above the run limit. `wait` means the day spend plus the estimate passes the day limit.
+- `ask` means the estimate is above the run limit. `wait` means the day spend plus the estimate passes the day limit. `ask` wins when both hold, because waiting does not lower the estimate.
 - The day spend sums `actual ?? reserved` of the ledger entries of the current day in the `cost.timeZone` of `flow.config.json`.
 - The day of an entry is the UTC run timestamp at the start of its id.
 - The ledgers are every `*/ledger.json` one level under `cost.ledgers` of the main checkout, plus each `--ledger` path.

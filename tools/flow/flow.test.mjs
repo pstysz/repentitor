@@ -1145,8 +1145,15 @@ describe('costVerdict', () => {
     expect(costVerdict(0.5, 9.5, cost, now)).toBe('run');
   });
 
-  it('waits rather than asks when both limits are passed', () => {
-    expect(costVerdict(1.1, 9.5, cost, now)).toMatch(/^wait:/);
+  it('asks and names the day limit when both limits are passed', () => {
+    const verdict = costVerdict(1.1, 9.5, cost, now);
+    expect(verdict).toMatch(/^ask:/);
+    expect(verdict).toContain('9.5000 USD');
+    expect(verdict).toContain('10.0000 USD');
+  });
+
+  it('asks when the estimate alone passes the day limit', () => {
+    expect(costVerdict(11, 0, cost, now)).toMatch(/^ask:/);
   });
 });
 

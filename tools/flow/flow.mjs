@@ -684,12 +684,16 @@ function usd(amount) {
  * @returns {string}
  */
 export function costVerdict(estimate, spend, cost, now) {
-  if (spend + estimate > cost.dayLimit) {
+  const pastDay = spend + estimate > cost.dayLimit;
+  if (estimate > cost.runLimit) {
+    const day = pastDay ? ` The day spend ${usd(spend)} plus the estimate also passes ${usd(cost.dayLimit)}.` : '';
+    return `ask: the estimate ${usd(estimate)} is above ${usd(cost.runLimit)}.${day} Ask the owner with the estimate.`;
+  }
+  if (pastDay) {
     const [year, month, date] = /** @type {[number, number, number]} */ (calendarDay(now, cost.timeZone).split('-').map(Number));
     const nextDay = new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
     return `wait: the day spend ${usd(spend)} plus the estimate ${usd(estimate)} passes ${usd(cost.dayLimit)}. Wait for ${nextDay} in ${cost.timeZone} or an owner answer.`;
   }
-  if (estimate > cost.runLimit) return `ask: the estimate ${usd(estimate)} is above ${usd(cost.runLimit)}. Ask the owner with the estimate.`;
   return 'run';
 }
 
