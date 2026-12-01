@@ -1,25 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { chromium, expect, type Page, test } from '@playwright/test';
 
-type PageOptions = {
-  baseURL: string | undefined;
-  locale: string | undefined;
-  timezoneId: string | undefined;
-  channel: string | undefined;
-};
-
-const withInstallablePage = async (options: PageOptions, body: (page: Page) => Promise<void>): Promise<void> => {
-  const folder = mkdtempSync(join(tmpdir(), 'installability-'));
-  const launchOptions = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
-  const context = await chromium.launchPersistentContext(folder, launchOptions);
+const withInstallablePage = async (body: (page: Page) => Promise<void>): Promise<void> => {
+  const context = await chromium.launchPersistentContext('');
   try {
     const page = context.pages()[0] ?? (await context.newPage());
     await body(page);
   } finally {
     await context.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 };
 
@@ -37,8 +24,8 @@ const activeWorker = (page: Page): Promise<{ state: string | undefined; scope: s
     return { state: registration.active?.state, scope: registration.scope };
   });
 
-test('the app is installable signed out', async ({ baseURL, locale, timezoneId, channel }) => {
-  await withInstallablePage({ baseURL, locale, timezoneId, channel }, async (page) => {
+test('the app is installable signed out', async () => {
+  await withInstallablePage(async (page) => {
     await page.goto('/');
     const worker = await activeWorker(page);
     expect(worker.state).toBe('activated');
@@ -60,8 +47,8 @@ test('the app is installable signed out', async ({ baseURL, locale, timezoneId, 
   });
 });
 
-test('a browser display manifest is not installable', async ({ baseURL, locale, timezoneId, channel }) => {
-  await withInstallablePage({ baseURL, locale, timezoneId, channel }, async (page) => {
+test('a browser display manifest is not installable', async () => {
+  await withInstallablePage(async (page) => {
     await page.route('**/manifest.webmanifest', async (route) => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...(await response.json()), display: 'browser' } });
