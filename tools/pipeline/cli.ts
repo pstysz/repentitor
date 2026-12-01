@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -9,7 +10,7 @@ import { type BatchesApi, releaseBatch } from '@repentitor/pipeline/batch';
 import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
-import { writeJson } from '@repentitor/pipeline/ledger';
+import { readLedger, spent, writeJson } from '@repentitor/pipeline/ledger';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
 import { runPath } from '@repentitor/pipeline/path';
 import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/prices';
@@ -26,6 +27,7 @@ export type Deps = {
   messages?: (apiKey: string) => MessagesApi;
   batches?: (apiKey: string) => BatchesApi;
   golden?: string;
+  cost: (estimate: number, ledger: string) => string;
 };
 
 type Profile = {
@@ -45,6 +47,7 @@ type Values = {
   wait?: boolean;
   'batch-id'?: string;
   trigger?: string;
+  'owner-approved'?: boolean;
 };
 
 const CLI = 'node tools/pipeline/cli.ts';
@@ -52,10 +55,10 @@ const CLI = 'node tools/pipeline/cli.ts';
 const PIN_WINDOW_MS = 10 * 60_000;
 
 const USAGE = [
-  `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --trigger schedule|refresh --key <key file> [--wait] [--batch-id <id>]`,
+  `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --trigger schedule|refresh --key <key file> [--wait] [--batch-id <id>] [--owner-approved]`,
   `       ${CLI} batches --key <key file>`,
   `       ${CLI} release --dir <dir>`,
-  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>] [--out <dir>]`,
+  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>] [--out <dir>] [--owner-approved]`,
 ].join('\n');
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -75,6 +78,23 @@ const readCeiling = (ceiling: string): number => {
   if (!Number.isFinite(limit) || limit <= 0) throw new Error('--ceiling must be a positive number');
   return limit;
 };
+
+const round = (usd: number): number => Math.round(usd * 10_000) / 10_000;
+
+const costCheck = (values: Values, deps: Deps, ledger: string, limit: number): boolean => {
+  if (values['owner-approved'] === true) return true;
+  const used = spent(readLedger(ledger));
+  const estimate = round(Math.max(0, limit - used));
+  const verdict = deps.cost(estimate, ledger);
+  if (verdict === 'run') return true;
+  deps.log(verdict);
+  deps.log(`estimate ${estimate} USD: ceiling ${limit} minus spent ${round(used)}`);
+  deps.log('after an owner answer, run again with --owner-approved');
+  return false;
+};
+
+const withCostCheck = (values: Values, deps: Deps, dir: string, limit: number, body: () => Promise<number>): Promise<number> =>
+  withLock(dir, async () => (costCheck(values, deps, join(dir, 'ledger.json'), limit) ? body() : 3));
 
 const requestsOf = (counts: Awaited<ReturnType<BatchesApi['retrieve']>>['request_counts']): number =>
   Object.values(counts).reduce((total, count) => total + count, 0);
@@ -129,7 +149,7 @@ async function run(values: Values, deps: Deps): Promise<number> {
   const apiKey = readKey(key);
   const batches = batchesOf(deps, apiKey);
   mkdirSync(dir, { recursive: true });
-  return withLock(dir, async () => {
+  return withCostCheck(values, deps, dir, limit, async () => {
     const { settings, learner } = readJson<Profile>(profile);
     const clock = () => (deps.now ?? (() => new Date()))().getTime();
     const now = new Date(clock());
@@ -309,7 +329,8 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   return result.ok ? 'recorded' : { error: result.error };
 };
 
-async function record({ key, dir, ceiling, source, model, out }: Values, deps: Deps): Promise<number> {
+async function record(values: Values, deps: Deps): Promise<number> {
+  const { key, dir, ceiling, source, model, out } = values;
   if (key === undefined || dir === undefined || ceiling === undefined) throw new Error(USAGE);
   const limit = readCeiling(ceiling);
   const sources = readSources(source);
@@ -318,7 +339,7 @@ async function record({ key, dir, ceiling, source, model, out }: Values, deps: D
   const apiKey = readKey(key);
   const real = messagesOf(deps, apiKey);
   mkdirSync(dir, { recursive: true });
-  return withLock(dir, async () => {
+  return withCostCheck(values, deps, dir, limit, async () => {
     const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
     const prices = readPrices();
     const now = (deps.now ?? (() => new Date()))();
@@ -358,6 +379,16 @@ async function record({ key, dir, ceiling, source, model, out }: Values, deps: D
   });
 }
 
+export const flowCost =
+  (root: string): Deps['cost'] =>
+  (estimate, ledger) => {
+    const flow = fileURLToPath(new URL('../flow/flow.mjs', import.meta.url));
+    const { status, stdout, stderr } = spawnSync(process.execPath, [flow, 'cost', String(estimate), '--ledger', resolve(ledger), '--root', root], {
+      encoding: 'utf8',
+    });
+    return (status === 0 ? stdout : (stderr ?? '')).trim();
+  };
+
 export async function main(argv: string[], deps: Deps): Promise<number> {
   try {
     const { values, positionals } = parseArgs({
@@ -375,6 +406,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         'batch-id': { type: 'string' },
         out: { type: 'string' },
         trigger: { type: 'string' },
+        'owner-approved': { type: 'boolean' },
       },
     });
     if (positionals.length === 1 && positionals[0] === 'run') return await run(values, deps);
@@ -389,5 +421,5 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await main(process.argv.slice(2), { log: console.log });
+  process.exitCode = await main(process.argv.slice(2), { log: console.log, cost: flowCost(fileURLToPath(new URL('../../', import.meta.url))) });
 }
