@@ -53,7 +53,7 @@ All steps run on one day.
 
 0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
    Check that the operator's account holds no lesson, progress, stats, review log or source and that the Doc is not linked.
-   A test link from an earlier stage can leave such data. It is deleted before step 1.
+   A test link from an earlier stage can leave such data. Step 0 always deletes it, and an import dry run then confirms the empty account.
 1. Take a final export of the legacy data. From then on the operator does not answer in the legacy app.
    The last legacy sync before the export starts at least 1 hour after the last Doc edit and ends `ok` or `no-changes`, so the import seeds hashes per step 8 of [Before cutover](#before-cutover).
    A section without a seeded hash is new to the first sync. It gets no previous JSON and new entry ids, so its imported progress detaches.
@@ -88,6 +88,7 @@ A dual run would need the operator to answer every card in two apps.
 Rollback is possible only within the first day after cutover.
 It restores the legacy data from the final export of step 1 and re-enables the legacy jobs. The operator answers in the legacy app again.
 It also deletes the imported data and the Doc link of the operator's account in the new app, as step 0 does. So the sync stops, and a retry starts from an empty account.
+The legacy app comes back first. The delete waits until the batch of the first sync has settled, so no cost reservation stays open.
 Answers given in the new app after cutover are lost, so a later rollback costs more than it saves.
 After the first day the new app is the only source of truth.
 

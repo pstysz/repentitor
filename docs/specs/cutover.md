@@ -21,6 +21,7 @@ Each section below that has repository files ships in one PR.
 
 - The Order of work names no issue of another milestone.
 - Cutover day holds operator steps only. It closes at the step 7 decision. Rollback runs inside it.
+- A rollback within the window after the decision reopens the Cutover day issue and is recorded there. A retry runs in the same issue.
 - #7 is the Legacy retirement issue. #6 is the Reference removal issue. `/create-issues 10` edits their bodies to the scope of their sections and adds their blockers.
 - Handoffs, Tests, Exit checks and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the Cutover day issue.
 
@@ -91,10 +92,11 @@ Before the day:
 Step 0:
 1. `gcloud firestore databases describe --database='(default)' --project <project> --format='value(pointInTimeRecoveryEnablement)'` prints `POINT_IN_TIME_RECOVERY_ENABLED`.
 2. `gcloud firestore backups list --project <project> --format='table(name,database,state,snapshotTime)'` lists at least one backup in state `READY`.
-3. The operator fetches `<doc.json>` and `<doc-meta.json>` as in step 1 below.
-4. `node tools/import-legacy/cli.ts --project <project> --uid <uid> --file <latest export> --doc <doc.json> --doc-meta <doc-meta.json> --dry-run` is the empty account gate.
+3. The operator runs [Clear the account](#clear-the-account). On an empty account it deletes nothing.
+   The dry run alone cannot prove an empty account, because it reads only the documents the export maps to.
+4. The operator fetches `<doc.json>` and `<doc-meta.json>` as in step 1 below.
+5. `node tools/import-legacy/cli.ts --project <project> --uid <uid> --file <latest export> --doc <doc.json> --doc-meta <doc-meta.json> --dry-run` confirms the empty account.
    It passes when every balance is `added` and no refusal is printed.
-5. A failed gate runs [Clear the account](#clear-the-account), then the gate again.
 
 Step 1:
 1. The legacy sync view shows a last sync that ended `ok` or with no changes. The Doc's last edit lies at least 1 hour before it.
@@ -139,7 +141,7 @@ firebase firestore:delete learners/<uid>/sources -r --project <project>
 firebase firestore:delete docLinks/<key> --project <project>
 ```
 
-- `<key>` is the `docLinks` key that the dry run prints.
+- `<key>` is the lowercase hex SHA-256 of the Doc id: `printf '%s' '<GOOGLE_DOC_ID>' | shasum -a 256`.
 - Own words, reports, `learners/{uid}`, `accounts/{uid}` and `usage/{uid}` stay.
 - The delete of the `docLinks` entry writes no audit entry. The admin unlink of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) comes with the "Platform" stage.
 - The delete releases no cost reservation. So it waits until the source has no open batch, and the batch's reservation has settled, per [Cost guard port](lesson-pipeline.md#cost-guard-port).
@@ -148,12 +150,13 @@ firebase firestore:delete docLinks/<key> --project <project>
 
 [Rollback](../migration.md#rollback) holds the window and the reasons.
 
-1. The operator runs [Clear the account](#clear-the-account). The sync of the new app stops with the source.
-2. In the legacy Export view, the operator imports `<export.json>` with "also load lessons" checked.
+1. In the legacy Export view, the operator imports `<export.json>` with "also load lessons" checked.
    The backup import writes the lessons, the student document, the entries, the hard flags and the days of the export.
-3. The main session resumes both triggers with `enabled: true`, after the owner's approval in the session, and reads them back.
-4. The operator answers in the legacy app again.
+2. The main session resumes both triggers with `enabled: true`, after the owner's approval in the session, and reads them back.
+3. The operator answers in the legacy app again.
+4. Once the source has no open batch, the operator runs [Clear the account](#clear-the-account). The sync of the new app stops with the source.
 
+- Until step 4, the new app keeps its sync. A tutor edit then costs one model call, and step 4 deletes its lesson.
 - Each failed check becomes an issue before a retry, per [Stage rules](../roadmap.md#stage-rules).
 - A retry starts from step 0.
 
