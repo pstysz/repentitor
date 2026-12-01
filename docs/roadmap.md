@@ -228,14 +228,18 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 - Goal: the repository becomes public with its protections switched on.
 - Scope: the checklist that makes the repository public.
+  The [stage spec](specs/publish-repository.md) holds its mechanisms.
   - A scan of every issue, PR, comment, title and commit message finds nothing left to fix.
-  - GitHub support purges the objects from before the history cleanup.
   - Rulesets and required checks protect `main`.
   - Secret scanning and push protection are on.
   - Keys are rotated.
   - `SECURITY.md` points at private vulnerability reporting, which works only in a public repository.
   - `CONTRIBUTING.md` points at `AGENTS.md`.
   - The owner switches the repository visibility to public.
+  - CodeQL default setup is on.
+  - A workflow run of a fork PR waits for the owner's approval.
+  - The project board is public.
+  - The GitHub text scan is removed after the switch.
 - Exit criteria: every issue of the milestone is closed and the repository is public.
 - Dependencies: the "Cutover" stage.
 
