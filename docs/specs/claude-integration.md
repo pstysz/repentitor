@@ -28,7 +28,7 @@ Each section below that has repository files ships in one PR, in this order.
 - Doc link proof holds operator steps and a docs change only.
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
 - Sync cost and Handoffs hold no work of this stage. Stage 14 and Stage 8 build the sync recording.
-- The main session runs Measurements and the golden recording on the real API. Each run has a ceiling that the owner approves first.
+- The main session runs Measurements and the golden recording on the real API. Each run has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 
 ## Cost guard
 
@@ -162,7 +162,7 @@ Each model call writes one structured log line, per [Observability](../architect
 
 ## Measurements
 
-The main session runs these on synthetic cases in `seed/`. Each run has a ceiling that the owner approves first.
+The main session runs these on synthetic cases in `seed/`. Each run has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 
 - The PR adds a `measure` command to the CLI in `tools/pipeline/`. It takes the judge of `tools/spike/`, from the git history once #187 has removed it.
 
@@ -179,7 +179,7 @@ The main session runs these on synthetic cases in `seed/`. Each run has a ceilin
 - Golden responses are recorded per task class on the synthetic cases, once per allowlisted model, as in [Golden tests](lesson-pipeline.md#golden-tests).
 - A golden test replays each response through the response check of its task class and compares the result with an expected file.
 - A golden test fails when the prompt version of its recording differs from the prompt file.
-- The owner approves the spend and the ceiling of the recording.
+- The recording has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 
 ## Sync cost
 
