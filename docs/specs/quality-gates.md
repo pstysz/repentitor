@@ -102,7 +102,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 - It writes the lessons, own words in pages, progress, stats months and review log of the "One-year learner" row. The 2 lessons of `newLearner` count toward the lessons.
 - It refuses to run without `FIRESTORE_EMULATOR_HOST`, as `tools/seed-content.ts` does.
 - It generates the data from a fixed random seed, so every run writes the same documents apart from `updatedAt`. The data are synthetic, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
-- Lessons and progress documents get the server time as `updatedAt`, as in [Legacy import](data.md#legacy-import).
+- Every document that carries `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants) gets the server time there.
 - Every document passes its schema in `packages/core/src/store/`.
 - It prints the count of lessons, word pages and training days, and the stored bytes. It fails when a count differs from the one-year learner.
 - It commits no generated file. Each run generates the data again.
@@ -176,6 +176,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | The service worker activates on the Hosting emulator in the `VITE_EMULATORS=1` build | The Installability check PR | An owner question |
 | axe `color-contrast` follows the emulated dark scheme | The Axe checks PR sets a dark ink token equal to the dark background in a local run, which must fail | The dark run sets `colorScheme: 'dark'` on a new browser context |
 | A Lighthouse run on the port of a Playwright persistent context sees its signed-in storage | The Lighthouse CI PR: each warm report shows Training | A Lighthouse CI `puppeteerScript` signs in and warms the app |
+| The Auth emulator popup signs an existing account in again after sign-out. No path in `e2e/` does that today | The Lighthouse CI PR | An owner question |
 | Seeding the one-year learner, the full read after sign-in and the 5 warm runs fit the 20-minute job timeout | The Lighthouse CI PR | An owner question |
 | The median `app-ready` of the one-year learner is below the limit on a GitHub runner today | The Lighthouse CI PR | A failing measure becomes an issue, per [Stage rules](../roadmap.md#stage-rules) |
 | A report without the `app-ready` mark fails `lhci assert`. The source of `assertions.js` returns a failed `auditRan` result then | The Lighthouse CI PR runs the assert on a signed-out report | The warm script fails a run whose report has no mark |
