@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { claim, formatStatus, listSlots, markReady, release, slotsDir, staleLookup, unlock } from './flow.mjs';
+import { claim, formatStatus, listSlots, markReady, readOnlyExec, release, slotsDir, staleLookup, unlock } from './flow.mjs';
 
 const run = promisify(execFile);
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -662,5 +662,13 @@ describe('parallel invariants', () => {
   it.each(probeScenarios)('%s holds I1 to I6 in 3 runs', { timeout: 20000 }, async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
+  });
+});
+
+describe('readOnlyExec', () => {
+  it('reads through the given reader and throws on write', () => {
+    const exec = readOnlyExec(() => 'out');
+    expect(exec.read(['x'])).toBe('out');
+    expect(() => exec.write(['gh', 'issue', 'edit'])).toThrow('read-only: gh issue edit');
   });
 });

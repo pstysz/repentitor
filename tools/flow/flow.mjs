@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -353,13 +354,27 @@ export function staleLookup(read, issueState) {
 }
 
 /**
+ * @param {(command: string[]) => string} read
+ * @returns {import('./adapters/index.mjs').Exec}
+ */
+export function readOnlyExec(read) {
+  return {
+    read,
+    write: (command) => {
+      throw new Error(`read-only: ${command.join(' ')}`);
+    },
+  };
+}
+
+/**
  * @param {string[]} argv
  */
 function main(argv) {
   const { root, configPath, positionals } = cliOptions(argv);
   const [command, issueArg, branch] = positionals;
   const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | status | unlock [--root <dir>] [--config <file>]`;
-  const { slotCap, stateDir } = loadConfig(configPath);
+  const config = loadConfig(configPath);
+  const { slotCap, stateDir } = config;
   /** @param {string[]} words */
   const read = (words) => readCommand(words, root);
   const dir = slotsDir(gitCommonDir(read), stateDir);
@@ -374,8 +389,8 @@ function main(argv) {
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (command === 'claim' && branch) {
-    const issueState = (/** @type {number} */ number) => read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']);
-    const result = claim(dir, issue, branch, staleLookup(read, issueState), slotCap, true);
+    const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
+    const result = claim(dir, issue, branch, staleLookup(read, tracker.issueState), slotCap, true);
     if (result.status === 'refused') throw new Error(result.reason);
     console.log(result.status);
   } else if (command === 'release') {

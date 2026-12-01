@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
+
+const board = { statusField: 'Stage', inProgress: 'Doing' };
+
+describe('board lookups', () => {
+  const projects = { projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] };
+  const items = {
+    items: [
+      { id: 'I_other_repo', content: { number: 61, repository: 'someone/else' } },
+      { id: 'I_draft', content: { title: 'draft' } },
+      { id: 'I_61', content: { number: 61, repository: 'acme/widgets' } },
+    ],
+  };
+  const fields = {
+    fields: [
+      { id: 'F_title', name: 'Title' },
+      {
+        id: 'F_stage',
+        name: 'Stage',
+        options: [
+          { id: 'o_todo', name: 'Todo' },
+          { id: 'o_doing', name: 'Doing' },
+        ],
+      },
+    ],
+  };
+
+  it('finds the project by title', () => {
+    expect(findProject(projects, 'Roadmap')).toEqual({ number: 1, id: 'PVT_1' });
+    expect(() => findProject(projects, 'Other')).toThrow(/Other/);
+  });
+
+  it('finds the item of the issue in the repository', () => {
+    expect(findItemId(items, 61, 'acme/widgets')).toBe('I_61');
+    expect(() => findItemId(items, 62, 'acme/widgets')).toThrow(/62/);
+  });
+
+  it('finds the status field and its in-progress option by the board names', () => {
+    expect(findStatusOption(fields, board)).toEqual({ fieldId: 'F_stage', optionId: 'o_doing' });
+    expect(() => findStatusOption({ fields: [{ id: 'F_stage', name: 'Stage', options: [] }] }, board)).toThrow(/Doing/);
+    expect(() => findStatusOption({ fields: [] }, board)).toThrow(/Stage/);
+  });
+});
+
+describe('createGithubTracker', () => {
+  /** @param {Record<string, string>} answers */
+  function fake(answers) {
+    /** @type {string[][]} */
+    const reads = [];
+    /** @type {string[][]} */
+    const writes = [];
+    const exec = {
+      read: (/** @type {string[]} */ command) => {
+        reads.push(command);
+        const answer = answers[command.join(' ')];
+        if (answer === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
+        return answer;
+      },
+      write: (/** @type {string[]} */ command) => {
+        writes.push(command);
+      },
+    };
+    return { tracker: createGithubTracker(exec, board), reads, writes };
+  }
+
+  const repository = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
+
+  it('reads the repository with the owner login', () => {
+    expect(fake(repository).tracker.repository()).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
+  });
+
+  it('reads the issue with its assignees, labels, url and board items', () => {
+    const issue = { state: 'OPEN', assignees: [], labels: [{ name: 'tools' }], url: 'https://example.test/12', projectItems: [] };
+    const { tracker } = fake({ 'gh issue view 12 --json state,assignees,labels,url,projectItems': JSON.stringify(issue) });
+    expect(tracker.issue(12)).toEqual(issue);
+  });
+
+  it('reads the state and the login', () => {
+    const { tracker } = fake({ 'gh issue view 12 --json state --jq .state': 'CLOSED', 'gh api user --jq .login': 'me' });
+    expect(tracker.issueState(12)).toBe('CLOSED');
+    expect(tracker.login()).toBe('me');
+  });
+
+  it('reads the blockers of the issue in the repository', () => {
+    const blockers = [{ number: 5, state: 'open', html_url: 'https://example.test/5' }];
+    const { tracker } = fake({ ...repository, 'gh api repos/acme/widgets/issues/12/dependencies/blocked_by?per_page=100': JSON.stringify(blockers) });
+    expect(tracker.blockers(12)).toEqual(blockers);
+  });
+
+  it('assigns the issue to the current login', () => {
+    const { tracker, writes } = fake({});
+    tracker.assign(12);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-assignee', '@me']]);
+  });
+
+  it('sets the issue in progress on the named board', () => {
+    const { tracker, writes } = fake({
+      ...repository,
+      'gh project list --owner acme --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] }),
+      'gh project item-list 1 --owner acme --format json --limit 1000': JSON.stringify({
+        items: [{ id: 'I_12', content: { number: 12, repository: 'acme/widgets' } }],
+      }),
+      'gh project field-list 1 --owner acme --format json': JSON.stringify({
+        fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }],
+      }),
+    });
+    tracker.setInProgress(12, 'Roadmap');
+    expect(writes).toEqual([
+      ['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--single-select-option-id', 'o_doing'],
+    ]);
+  });
+});

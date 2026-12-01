@@ -1,0 +1,48 @@
+import { createClaudeAgentsSessions } from './claude-agents.mjs';
+import { createGithubTracker } from './github.mjs';
+import { createHerdrRunner } from './herdr.mjs';
+import { createPrintRunner } from './print.mjs';
+
+/**
+ * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => void }} Exec
+ * @typedef {{
+ *   repository: () => { nameWithOwner: string, owner: string },
+ *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[] },
+ *   issueState: (number: number) => string,
+ *   login: () => string,
+ *   blockers: (number: number) => { state: string, html_url: string }[],
+ *   assign: (number: number) => void,
+ *   setInProgress: (number: number, projectTitle: string) => void,
+ * }} Tracker
+ * @typedef {{ start: (worker: { name: string, folder: string, prompt: string }) => void }} Runner
+ * @typedef {{ list: () => { pid: number, cwd: string, sessionId?: string, name?: string, status: string, waitingFor?: string }[] }} Sessions
+ */
+
+/**
+ * @param {string} kind
+ * @param {string} name
+ * @returns {never}
+ */
+function unknown(kind, name) {
+  throw new Error(`flow config: unknown ${kind} backend ${name}`);
+}
+
+/**
+ * @param {import('../config.mjs').FlowConfig} config
+ * @param {Exec} exec
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ tracker: Tracker, runner: Runner, sessions: Sessions }}
+ */
+export function createAdapters(config, exec, env) {
+  const { tracker, runner, sessions } = config.adapters;
+  return {
+    tracker: tracker === 'github' ? createGithubTracker(exec, config.board) : unknown('tracker', tracker),
+    runner:
+      runner === 'herdr'
+        ? createHerdrRunner(exec, config.herdr?.spaceLabel ?? '', env.HC_TERMINAL_ID)
+        : runner === 'print'
+          ? createPrintRunner((line) => console.log(line))
+          : unknown('runner', runner),
+    sessions: sessions === 'claude-agents' ? createClaudeAgentsSessions(exec) : unknown('sessions', sessions),
+  };
+}

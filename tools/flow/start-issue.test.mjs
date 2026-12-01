@@ -5,18 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.mjs';
 import { claim, listSlots, slotsDir } from './flow.mjs';
-import {
-  blockerProblem,
-  boardProblem,
-  branchProblem,
-  claimProblem,
-  findItemId,
-  findProject,
-  findStatusOption,
-  parseBranch,
-  start,
-  waitingProblem,
-} from './start-issue.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
 writeFileSync(
@@ -169,46 +158,6 @@ describe('boardProblem', () => {
   });
 });
 
-describe('board lookups', () => {
-  const projects = { projects: [{ number: 1, id: 'PVT_1', title: 'RepENtitor' }] };
-  const items = {
-    items: [
-      { id: 'I_other_repo', content: { number: 61, repository: 'someone/else' } },
-      { id: 'I_draft', content: { title: 'draft' } },
-      { id: 'I_61', content: { number: 61, repository: 'pstysz/repentitor' } },
-    ],
-  };
-  const fields = {
-    fields: [
-      { id: 'F_title', name: 'Title' },
-      {
-        id: 'F_status',
-        name: 'Status',
-        options: [
-          { id: 'o_todo', name: 'Todo' },
-          { id: 'o_progress', name: 'In Progress' },
-        ],
-      },
-    ],
-  };
-
-  it('finds the project by title', () => {
-    expect(findProject(projects, 'RepENtitor')).toEqual({ number: 1, id: 'PVT_1' });
-    expect(() => findProject(projects, 'Other')).toThrow(/Other/);
-  });
-
-  it('finds the item of the issue in the repository', () => {
-    expect(findItemId(items, 61, 'pstysz/repentitor')).toBe('I_61');
-    expect(() => findItemId(items, 62, 'pstysz/repentitor')).toThrow(/62/);
-  });
-
-  it('finds the Status field and its In Progress option', () => {
-    expect(findStatusOption(fields)).toEqual({ fieldId: 'F_status', optionId: 'o_progress' });
-    expect(() => findStatusOption({ fields: [{ id: 'F_status', name: 'Status', options: [] }] })).toThrow(/In Progress/);
-    expect(() => findStatusOption({ fields: [] })).toThrow(/Status/);
-  });
-});
-
 describe('start', () => {
   function fake() {
     const gitDir = mkdtempSync(join(tmpdir(), 'start-issue-'));
@@ -238,7 +187,7 @@ describe('start', () => {
         items: [{ id: 'I_12', content: { number: 12, repository: 'o/r' } }],
       }),
       'gh project field-list 1 --owner o --format json': JSON.stringify({
-        fields: [{ id: 'F_status', name: 'Status', options: [{ id: 'o_progress', name: 'In Progress' }] }],
+        fields: [{ id: 'F_phase', name: 'Phase', options: [{ id: 'o_doing', name: 'Doing' }] }],
       }),
     };
     const io = {
@@ -286,6 +235,25 @@ describe('start', () => {
     expect(start(['--config', configPath, 'chore/12-x'], io)).toBe(path);
     expect(writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, pid: process.pid }]);
+  });
+
+  it('assigns the issue and sets the configured board status', () => {
+    const { io, writes } = fake();
+    start(['--config', configPath, 'chore/12-x'], io);
+    expect(writes).toContainEqual(['gh', 'issue', 'edit', '12', '--add-assignee', '@me']);
+    expect(writes).toContainEqual([
+      'gh',
+      'project',
+      'item-edit',
+      '--id',
+      'I_12',
+      '--project-id',
+      'PVT_1',
+      '--field-id',
+      'F_phase',
+      '--single-select-option-id',
+      'o_doing',
+    ]);
   });
 
   it('refuses a second start', () => {

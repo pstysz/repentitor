@@ -1,0 +1,85 @@
+/**
+ * @param {{ projects: { number: number, id: string, title: string }[] }} list
+ * @param {string} title
+ * @returns {{ number: number, id: string }}
+ */
+export function findProject(list, title) {
+  const project = list.projects.find((candidate) => candidate.title === title);
+  if (!project) throw new Error(`project ${title} not found`);
+  return { number: project.number, id: project.id };
+}
+
+/**
+ * @param {{ items: { id: string, content: { number?: number, repository?: string } }[] }} list
+ * @param {number} issue
+ * @param {string} repository
+ * @returns {string}
+ */
+export function findItemId(list, issue, repository) {
+  const item = list.items.find(({ content }) => content.number === issue && content.repository === repository);
+  if (!item) throw new Error(`project item of issue ${issue} not found`);
+  return item.id;
+}
+
+/**
+ * @param {{ fields: { id: string, name: string, options?: { id: string, name: string }[] }[] }} list
+ * @param {import('../config.mjs').FlowConfig['board']} board
+ * @returns {{ fieldId: string, optionId: string }}
+ */
+export function findStatusOption(list, board) {
+  const field = list.fields.find((candidate) => candidate.name === board.statusField);
+  if (!field) throw new Error(`project field ${board.statusField} not found`);
+  const option = field.options?.find((candidate) => candidate.name === board.inProgress);
+  if (!option) throw new Error(`${board.statusField} option ${board.inProgress} not found`);
+  return { fieldId: field.id, optionId: option.id };
+}
+
+/**
+ * @param {import('./index.mjs').Exec} exec
+ * @param {import('../config.mjs').FlowConfig['board']} board
+ * @returns {import('./index.mjs').Tracker}
+ */
+export function createGithubTracker(exec, board) {
+  /** @param {string[]} command */
+  const readJson = (command) => JSON.parse(exec.read(command));
+  /** @type {{ nameWithOwner: string, owner: string } | undefined} */
+  let cached;
+  const repository = () => {
+    if (!cached) {
+      const { nameWithOwner, owner } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner']);
+      cached = { nameWithOwner, owner: owner.login };
+    }
+    return cached;
+  };
+  return {
+    repository,
+    issue: (number) => readJson(['gh', 'issue', 'view', String(number), '--json', 'state,assignees,labels,url,projectItems']),
+    issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
+    login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
+    blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
+    assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
+    setInProgress(number, projectTitle) {
+      const { nameWithOwner, owner } = repository();
+      const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), projectTitle);
+      const projectNumber = String(project.number);
+      const items = readJson(['gh', 'project', 'item-list', projectNumber, '--owner', owner, '--format', 'json', '--limit', '1000']);
+      const { fieldId, optionId } = findStatusOption(
+        readJson(['gh', 'project', 'field-list', projectNumber, '--owner', owner, '--format', 'json']),
+        board,
+      );
+      exec.write([
+        'gh',
+        'project',
+        'item-edit',
+        '--id',
+        findItemId(items, number, nameWithOwner),
+        '--project-id',
+        project.id,
+        '--field-id',
+        fieldId,
+        '--single-select-option-id',
+        optionId,
+      ]);
+    },
+  };
+}

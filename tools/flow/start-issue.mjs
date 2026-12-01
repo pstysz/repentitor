@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import { claim, decide, gitCommonDir, listSlots, markReady, readCommand, release, slotsDir, staleLookup, worktreeFolder } from './flow.mjs';
 
@@ -87,41 +88,6 @@ export function boardProblem(projectItems) {
 }
 
 /**
- * @param {{ projects: { number: number, id: string, title: string }[] }} list
- * @param {string} title
- * @returns {{ number: number, id: string }}
- */
-export function findProject(list, title) {
-  const project = list.projects.find((candidate) => candidate.title === title);
-  if (!project) throw new Error(`project ${title} not found`);
-  return { number: project.number, id: project.id };
-}
-
-/**
- * @param {{ items: { id: string, content: { number?: number, repository?: string } }[] }} list
- * @param {number} issue
- * @param {string} repository
- * @returns {string}
- */
-export function findItemId(list, issue, repository) {
-  const item = list.items.find(({ content }) => content.number === issue && content.repository === repository);
-  if (!item) throw new Error(`project item of issue ${issue} not found`);
-  return item.id;
-}
-
-/**
- * @param {{ fields: { id: string, name: string, options?: { id: string, name: string }[] }[] }} list
- * @returns {{ fieldId: string, optionId: string }}
- */
-export function findStatusOption(list) {
-  const field = list.fields.find((candidate) => candidate.name === 'Status');
-  if (!field) throw new Error('project field Status not found');
-  const option = field.options?.find((candidate) => candidate.name === 'In Progress');
-  if (!option) throw new Error('Status option In Progress not found');
-  return { fieldId: field.id, optionId: option.id };
-}
-
-/**
  * @param {string[]} command
  * @returns {string}
  */
@@ -141,15 +107,6 @@ function run(command, cwd) {
 
 /**
  * @param {Io} io
- * @param {string[]} command
- * @returns {any}
- */
-function readJson(io, command) {
-  return JSON.parse(io.read(command));
-}
-
-/**
- * @param {Io} io
  * @param {boolean} dryRun
  * @param {string[]} command
  * @param {string} [cwd]
@@ -163,53 +120,24 @@ function write(io, dryRun, command, cwd) {
 }
 
 /**
- * @param {Io} io
- * @param {boolean} dryRun
+ * @param {import('./adapters/index.mjs').Tracker} tracker
  * @param {number} issue
- * @param {string} repository
- * @param {string} owner
- * @param {string} title
+ * @returns {ReturnType<import('./adapters/index.mjs').Tracker['issue']>}
  */
-function setInProgress(io, dryRun, issue, repository, owner, title) {
-  const project = findProject(readJson(io, ['gh', 'project', 'list', '--owner', owner, '--format', 'json']), title);
-  const number = String(project.number);
-  const items = readJson(io, ['gh', 'project', 'item-list', number, '--owner', owner, '--format', 'json', '--limit', '1000']);
-  const { fieldId, optionId } = findStatusOption(readJson(io, ['gh', 'project', 'field-list', number, '--owner', owner, '--format', 'json']));
-  const itemId = findItemId(items, issue, repository);
-  write(io, dryRun, [
-    'gh',
-    'project',
-    'item-edit',
-    '--id',
-    itemId,
-    '--project-id',
-    project.id,
-    '--field-id',
-    fieldId,
-    '--single-select-option-id',
-    optionId,
-  ]);
-}
-
-/**
- * @param {Io} io
- * @param {number} issue
- * @returns {{ repo: any, state: any }}
- */
-function readIssue(io, issue) {
-  const repo = readJson(io, ['gh', 'repo', 'view', '--json', 'nameWithOwner,owner']);
-  const state = readJson(io, ['gh', 'issue', 'view', String(issue), '--json', 'state,assignees,labels,url,projectItems']);
-  const problem = claimProblem(state, io.read(['gh', 'api', 'user', '--jq', '.login']));
+function readIssue(tracker, issue) {
+  const state = tracker.issue(issue);
+  const problem = claimProblem(state, tracker.login());
   if (problem) throw new Error(`${state.url}: ${problem}`);
   const waiting = waitingProblem(state.labels);
   if (waiting) throw new Error(`${state.url}: ${waiting}`);
-  const blockers = blockerProblem(readJson(io, ['gh', 'api', `repos/${repo.nameWithOwner}/issues/${issue}/dependencies/blocked_by?per_page=100`]));
+  const blockers = blockerProblem(tracker.blockers(issue));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
-  return { repo, state };
+  return state;
 }
 
 /**
  * @param {Io} io
+ * @param {import('./adapters/index.mjs').Tracker} tracker
  * @param {boolean} dryRun
  * @param {string} dir
  * @param {number} issue
@@ -218,8 +146,8 @@ function readIssue(io, issue) {
  * @param {number} slotCap
  * @returns {boolean}
  */
-function claimSlot(io, dryRun, dir, issue, branch, url, slotCap) {
-  const isStale = staleLookup(io.read, (number) => io.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']));
+function claimSlot(io, tracker, dryRun, dir, issue, branch, url, slotCap) {
+  const isStale = staleLookup(io.read, tracker.issueState);
   const result = dryRun
     ? decide(
         listSlots(dir).filter((slot) => !isStale(slot)),
@@ -242,12 +170,14 @@ export function start(argv, io) {
   const { configPath, dryRun, positionals } = cliOptions(argv);
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
-  const { slotCap, stateDir } = loadConfig(configPath);
+  const config = loadConfig(configPath);
+  const { slotCap, stateDir } = config;
+  const { tracker } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, process.env);
   const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
-  const { repo, state } = readIssue(io, issue);
+  const state = readIssue(tracker, issue);
   const dir = slotsDir(commonDir, stateDir);
-  const rerun = claimSlot(io, dryRun, dir, issue, branch, state.url, slotCap);
+  const rerun = claimSlot(io, tracker, dryRun, dir, issue, branch, state.url, slotCap);
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = [
     branchProblem(
@@ -267,9 +197,9 @@ export function start(argv, io) {
   }
   if (!(rerun && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, 'origin/main']);
   write(io, dryRun, ['npm', 'ci'], path);
-  write(io, dryRun, ['gh', 'issue', 'edit', String(issue), '--add-assignee', '@me']);
+  tracker.assign(issue);
   if (state.projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
-  for (const { title } of state.projectItems) setInProgress(io, dryRun, issue, repo.nameWithOwner, repo.owner.login, title);
+  for (const { title } of state.projectItems) tracker.setInProgress(issue, title);
   if (!dryRun) markReady(dir, issue);
   return path;
 }
