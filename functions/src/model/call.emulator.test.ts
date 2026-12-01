@@ -469,6 +469,18 @@ describe('modelCall on the emulator', () => {
     expect((await learner())?.current.cost).toBe(0);
   });
 
+  test('a settle that throws still writes one modelCall line with the actual cost', async () => {
+    const h = harness();
+    h.streams.push({
+      finalMessage: async () => {
+        await db.doc(usagePath(UID)).set({ invalid: true });
+        return message();
+      },
+    });
+    await expect(h.handler(UID, { text: 'bird' })).rejects.toThrow();
+    expect(h.entries).toEqual([expect.objectContaining({ message: 'modelCall', result: 'ok', costUsd: ACTUAL })]);
+  });
+
   test('the log lines hold no input or answer text', async () => {
     const h = harness();
     h.streams.push({ finalMessage: async () => message({ content: [{ type: 'text', text: JSON.stringify({ hint: 'secret-answer' }) }] }) });

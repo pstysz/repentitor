@@ -42,7 +42,6 @@ export type ModelCallDeps = {
   timeoutMs: number;
   now?: () => number;
   creationTime?: (uid: string) => Promise<number>;
-  newId?: () => string;
   write?: LogWrite;
 };
 
@@ -70,15 +69,9 @@ const settingsFor = (config: unknown, taskClass: TaskClass, allowlist: readonly 
   return { ...settings, prices: modelPrices, batchFactor, limits };
 };
 
-const priceEntry = async (
-  api: MessagesApi,
-  call: ModelCall & { maxTokens: number },
-  newId: () => string,
-  prices: ModelPrices,
-  batchFactor: number,
-) => {
+const priceEntry = async (api: MessagesApi, call: ModelCall & { maxTokens: number }, prices: ModelPrices, batchFactor: number) => {
   const promptTokens = await countPromptTokens(api, call);
-  const entry = guardEntry({ id: newId(), model: call.model, batch: false, promptTokens, maxTokens: call.maxTokens }, prices, batchFactor);
+  const entry = guardEntry({ id: randomUUID(), model: call.model, batch: false, promptTokens, maxTokens: call.maxTokens }, prices, batchFactor);
   if (!Number.isFinite(entry.maxCost)) throw new Error(`the maximum cost ${entry.maxCost} is not finite`);
   return entry;
 };
@@ -109,7 +102,7 @@ const settleOf = <O>(output: Parser<O>, result: CallOutcome, prices: ModelPrices
 export const modelCall =
   <I, O>(definition: TaskClassDefinition<I, O>, deps: ModelCallDeps) =>
   async (uid: string | undefined, data: unknown): Promise<O> => {
-    const { db, allowlist, timeoutMs, now = Date.now, creationTime, newId = randomUUID, write } = deps;
+    const { db, allowlist, timeoutMs, now = Date.now, creationTime, write } = deps;
     const { taskClass, promptVersion } = definition;
     const begin = now();
     if (uid === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
@@ -145,7 +138,7 @@ export const modelCall =
         write,
       );
 
-    const entry = await priceEntry(api, call, newId, prices, batchFactor).catch(() => {
+    const entry = await priceEntry(api, call, prices, batchFactor).catch(() => {
       log(NO_USAGE, 0, 'api');
       throw new HttpsError('internal', 'api');
     });
@@ -161,8 +154,9 @@ export const modelCall =
 
     const { outcome, actual } = settleOf(definition.output, reserved.value, prices, entry.maxCost);
     if (!Number.isFinite(actual)) throw new Error(`the actual cost ${actual} is not finite`);
-    await guard.settle({ learner: uid, costs: [{ id: entry.id, actual }] });
-    log(reserved.value.usage ?? NO_USAGE, actual, outcome.result);
+    await guard
+      .settle({ learner: uid, costs: [{ id: entry.id, actual }] })
+      .finally(() => log(reserved.value.usage ?? NO_USAGE, actual, outcome.result));
     if (outcome.result !== 'ok') throw new HttpsError('internal', outcome.result);
     return outcome.answer;
   };
