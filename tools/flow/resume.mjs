@@ -22,6 +22,18 @@ export function sessionsKnown(list, ownId) {
 }
 
 /**
+ * @param {string | undefined} sessionId
+ * @param {string} worktree
+ * @param {Session[]} list
+ * @returns {Session | undefined}
+ */
+export function liveSession(sessionId, worktree, list) {
+  return list.find(
+    (session) => (sessionId !== undefined && session.sessionId === sessionId) || session.cwd === worktree || session.cwd.startsWith(`${worktree}/`),
+  );
+}
+
+/**
  * @param {Slot} slot
  * @param {string} worktree
  * @param {Session[] | undefined} list
@@ -31,10 +43,7 @@ export function sessionsKnown(list, ownId) {
  */
 export function slotState(slot, worktree, list, now, startRunning) {
   if (list === undefined) return '?';
-  const live = list.find(
-    (session) =>
-      (slot.sessionId !== undefined && session.sessionId === slot.sessionId) || session.cwd === worktree || session.cwd.startsWith(`${worktree}/`),
-  );
+  const live = liveSession(slot.sessionId, worktree, list);
   if (live) return live.status;
   if (startRunning) return 'starting';
   if (slot.resumedAt !== undefined && now - Date.parse(slot.resumedAt) < RESUME_GRACE_MS) return 'resuming';

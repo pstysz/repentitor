@@ -27,6 +27,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   heartbeat?: string,
  *   question?: string,
  * }} Slot
+ * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
 
 /**
@@ -314,12 +315,17 @@ export function isRunning(pid) {
 }
 
 /**
- * @param {{ branch: string, ready: boolean, pid: number }} held
+ * @param {Slot} held
  * @param {string} branch
- * @returns {boolean}
+ * @param {boolean} reserved
+ * @param {boolean} worktree
+ * @returns {{ status: 'claimed' | 'rerun' | 'continued' } | undefined}
  */
-function isRerun(held, branch) {
-  return held.branch === branch && !held.ready && !isRunning(held.pid);
+function heldDecision(held, branch, reserved, worktree) {
+  if (held.branch !== branch || isRunning(held.pid)) return undefined;
+  if (!held.ready && !(held.reserved && !reserved)) return { status: 'rerun' };
+  if (!held.ready) return { status: worktree ? 'continued' : 'claimed' };
+  return worktree ? { status: 'continued' } : undefined;
 }
 
 /**
@@ -348,13 +354,31 @@ function reap(dir, stale) {
  * @param {string} branch
  * @param {number} slotCap
  * @param {boolean} [reserved]
- * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string, full?: true }}
+ * @param {boolean} [worktree]
+ * @returns {Decision}
  */
-export function decide(slots, issue, branch, slotCap, reserved = false) {
+export function decide(slots, issue, branch, slotCap, reserved = false, worktree = false) {
   const held = slots.find((slot) => slot.issue === issue);
-  if (held) return isRerun(held, branch) ? { status: held.reserved && !reserved ? 'claimed' : 'rerun' } : refusal(issue, held);
+  if (held) return heldDecision(held, branch, reserved, worktree) ?? refusal(issue, held);
   if (slots.length >= slotCap) return { status: 'refused', reason: `${slots.length} of ${slotCap} slots are held`, full: true };
-  return { status: 'claimed' };
+  return { status: worktree ? 'continued' : 'claimed' };
+}
+
+/**
+ * @param {Slot | undefined} held
+ * @param {'claimed' | 'rerun' | 'continued'} status
+ * @param {number} issue
+ * @param {string} branch
+ * @param {boolean} reserved
+ * @returns {Slot}
+ */
+function claimedSlot(held, status, issue, branch, reserved) {
+  if (held && status === 'rerun') return { ...held, ...(reserved && { reserved }) };
+  if (held && status === 'continued') {
+    const { reserved: _reserved, ...kept } = held;
+    return { ...kept, ready: false };
+  }
+  return { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) };
 }
 
 /**
@@ -365,27 +389,18 @@ export function decide(slots, issue, branch, slotCap, reserved = false) {
  * @param {number} slotCap
  * @param {boolean} [reserved]
  * @param {string} [sessionId]
- * @returns {{ status: 'claimed' | 'rerun' } | { status: 'refused', reason: string, full?: true }}
+ * @param {boolean} [worktree]
+ * @returns {Decision}
  */
-export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId) {
+export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false) {
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);
     const slots = listSlots(dir);
-    const result = decide(slots, issue, branch, slotCap, reserved);
-    if (result.status === 'rerun') {
-      const held = /** @type {Slot} */ (slots.find((slot) => slot.issue === issue));
-      writeSlot(dir, { ...held, pid: process.pid, ...(reserved && { reserved }), ...(sessionId && { sessionId }) });
-    } else if (result.status === 'claimed') {
-      writeSlot(dir, {
-        issue,
-        branch,
-        claimedAt: new Date().toISOString(),
-        ready: false,
-        pid: process.pid,
-        ...(reserved && { reserved }),
-        ...(sessionId && { sessionId }),
-      });
+    const result = decide(slots, issue, branch, slotCap, reserved, worktree);
+    if (result.status !== 'refused') {
+      const held = slots.find((slot) => slot.issue === issue);
+      writeSlot(dir, { ...claimedSlot(held, result.status, issue, branch, reserved), pid: process.pid, ...(sessionId && { sessionId }) });
     }
     return result;
   });
