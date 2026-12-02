@@ -48,7 +48,7 @@ export const WAIT_PUSH_MS = 10 * MINUTE;
  */
 function openBlock(log) {
   const index = log.findLastIndex((entry) => entry.action === 'block');
-  if (index < 0 || log.slice(index + 1).some((entry) => entry.action === 'answer')) return undefined;
+  if (index < 0 || log.slice(index + 1).some((entry) => entry.action === 'answer' && entry.issue === null)) return undefined;
   return log[index];
 }
 
@@ -133,7 +133,9 @@ function stillAsked(slot, out) {
  * @param {Out} out
  */
 function orphanRule(slot, asked, out) {
-  const resumes = slot.resumes ?? 0;
+  const ranSince = slot.resumedAt !== undefined && slot.heartbeat !== undefined && Date.parse(slot.heartbeat) > Date.parse(slot.resumedAt);
+  if (ranSince && (slot.resumes ?? 0) > 0) mark(out, slot.issue, { resumes: 0 });
+  const resumes = ranSince ? 0 : (slot.resumes ?? 0);
   if (resumes < 2) {
     if (!out.stop) out.respawns.push(`respawn ${slot.issue} orphan`);
   } else if (!asked) ask(out, slot.issue, 'orphan', `orphan after ${resumes} respawns`, `resumes ${resumes}`);
@@ -148,7 +150,9 @@ function stallRule(slot, asked, out) {
   const activity = Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
   const idleFor = out.now - activity;
   if (slot.phase === 'merged' || idleFor <= out.stallMs) return;
-  if ((slot.nudges ?? 0) === 0) {
+  if (slot.terminal === undefined) {
+    if (!asked) ask(out, slot.issue, 'stall', 'idle, no terminal to nudge', `idle ${age(idleFor)}`);
+  } else if ((slot.nudges ?? 0) === 0) {
     if (!out.stop) out.nudges.push(`nudge ${slot.issue} idle ${age(idleFor)}`);
   } else if (!asked && slot.nudgedAt !== undefined && out.now - Date.parse(slot.nudgedAt) > out.stallMs) {
     ask(out, slot.issue, 'stall', 'idle after a nudge', `nudged at ${slot.nudgedAt}`);

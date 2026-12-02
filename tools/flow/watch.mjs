@@ -1,5 +1,5 @@
-import { worktreePath } from './flow.mjs';
-import { liveSession } from './resume.mjs';
+import { stateOf } from './flow.mjs';
+import { RESUME_GRACE_MS } from './resume.mjs';
 import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
@@ -26,15 +26,17 @@ export const WATCH_POLL_MS = 20 * 1000;
  * @returns {Facts}
  */
 export function watchFacts({ slots, tabs, stop, sessions, loginExpiresAt, mainRoot }, config, now) {
-  const live = slots.map((slot) => ({ slot, session: liveSession(slot.sessionId, slot.branch, worktreePath(mainRoot, slot.branch), sessions) }));
+  const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   const records = tabs.map((record) => ({ record, session: recordSession(record, sessions, mainRoot) }));
   const older = (/** @type {string | undefined} */ since, /** @type {number} */ ms) => since !== undefined && now - Date.parse(since) > ms;
+  const graced = (/** @type {import('./flow.mjs').TabRecord} */ record) =>
+    record.milestone !== undefined && now - Date.parse(record.at) < RESUME_GRACE_MS;
   return {
     slots: slots.map((slot) => slot.issue),
-    waiting: live.filter(({ session }) => session?.status === 'waiting').map(({ slot }) => slot.issue),
+    waiting: states.filter(({ status }) => status === 'waiting').map(({ slot }) => slot.issue),
     gone: [
-      ...live.filter(({ session }) => session === undefined).map(({ slot }) => `#${slot.issue}`),
-      ...records.filter(({ session }) => session === undefined).map(({ record }) => record.name),
+      ...states.filter(({ status }) => status === 'orphan').map(({ slot }) => `#${slot.issue}`),
+      ...records.filter(({ record, session }) => session === undefined && !graced(record)).map(({ record }) => record.name),
     ],
     idleTabs: records.filter(({ session }) => session?.status === 'idle').map(({ record }) => record.name),
     stale: slots.filter((slot) => older(slot.heartbeat, config.stallMinutes * MINUTE)).map((slot) => slot.issue),
@@ -71,12 +73,12 @@ export function watchEvent(baseline, current) {
 }
 
 /**
- * @param {{ read: () => Facts | undefined, idleMs: number, pollMs: number, sleep: (ms: number) => void, now: () => number }} options
+ * @param {{ read: () => Facts | undefined, saved?: Facts | undefined, idleMs: number, pollMs: number, sleep: (ms: number) => void, now: () => number }} options
  * @returns {string}
  */
-export function watchLoop({ read, idleMs, pollMs, sleep, now }) {
+export function watchLoop({ read, saved, idleMs, pollMs, sleep, now }) {
   const start = now();
-  const baseline = read();
+  let baseline = saved ?? read();
   if (baseline === undefined) return 'unknown';
   for (;;) {
     sleep(pollMs);
@@ -85,5 +87,6 @@ export function watchLoop({ read, idleMs, pollMs, sleep, now }) {
     const event = watchEvent(baseline, current);
     if (event !== undefined) return event;
     if (now() - start >= idleMs) return 'idle';
+    baseline = current;
   }
 }

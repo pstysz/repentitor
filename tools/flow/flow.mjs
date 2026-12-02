@@ -266,11 +266,10 @@ function writeSlot(dir, slot) {
  * @param {TabRecord} record
  */
 export function writeTab(dir, record) {
-  withLock(dir, () => {
-    const tmp = tempPath(dir, record.name);
-    writeFileSync(tmp, JSON.stringify(record));
-    renameSync(tmp, join(dir, `${record.name}.json`));
-  });
+  mkdirSync(dir, { recursive: true });
+  const tmp = tempPath(dir, record.name);
+  writeFileSync(tmp, JSON.stringify(record));
+  renameSync(tmp, join(dir, `${record.name}.json`));
 }
 
 /**
@@ -279,7 +278,7 @@ export function writeTab(dir, record) {
  * @returns {boolean}
  */
 export function removeTab(dir, name) {
-  return withLock(dir, () => remove(join(dir, `${name}.json`)));
+  return remove(join(dir, `${name}.json`));
 }
 
 /**
@@ -892,14 +891,17 @@ export function readLog(stateRoot) {
 
 /**
  * @param {string} stateRoot
- * @param {import('./tick.mjs').Notices} notices
+ * @param {string} name
+ * @param {unknown} value
  */
-function writeNotices(stateRoot, notices) {
+function writeState(stateRoot, name, value) {
   mkdirSync(stateRoot, { recursive: true });
-  const tmp = tempPath(stateRoot, 'notices');
-  writeFileSync(tmp, JSON.stringify(notices));
-  renameSync(tmp, join(stateRoot, 'notices.json'));
+  const tmp = tempPath(stateRoot, name);
+  writeFileSync(tmp, JSON.stringify(value));
+  renameSync(tmp, join(stateRoot, `${name}.json`));
 }
+
+const WATCH_FACTS = 'watch-facts';
 
 /**
  * @param {import('./adapters/index.mjs').Sessions} sessions
@@ -943,24 +945,20 @@ function tick(context) {
   const slots = listSlots(dir);
   const known = sessionsKnown(sessions, ownId);
   const notices = readJson(join(stateRoot, 'notices.json')) ?? {};
-  const plan = planTick(
-    {
-      slots,
-      tabs: listTabs(tabsDir(commonDir, config.stateDir)),
-      stop: readStop(stopPath(commonDir, config.stateDir)),
-      sessions,
-      ...(known ? trackerFacts(context, slots, adapters) : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {} }),
-      notices,
-      log: readLog(stateRoot),
-      ownId,
-      mainRoot: dirname(commonDir),
-    },
-    config,
-    Date.now(),
-  );
+  const tabs = listTabs(tabsDir(commonDir, config.stateDir));
+  const stop = readStop(stopPath(commonDir, config.stateDir));
+  const mainRoot = dirname(commonDir);
+  const now = Date.now();
+  const facts = known
+    ? trackerFacts(context, slots, adapters)
+    : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {} };
+  const plan = planTick({ slots, tabs, stop, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
-  if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeNotices(stateRoot, plan.notices);
+  if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
+  if (known && sessions !== undefined) {
+    writeState(stateRoot, WATCH_FACTS, watchFacts({ slots, tabs, stop, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now));
+  }
   return plan.lines.join('\n');
 }
 
@@ -974,6 +972,7 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
   const tabs = tabsDir(commonDir, config.stateDir);
   const stop = stopPath(commonDir, config.stateDir);
   const result = watchLoop({
+    saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
     read: () => {
       const list = readSessions(sessions);
       if (list === undefined || !sessionsKnown(list, ownId)) return undefined;

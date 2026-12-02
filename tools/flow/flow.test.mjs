@@ -682,6 +682,15 @@ describe('tab records', () => {
     expect(listTabs(dir).map((tab) => tab.name)).toEqual(['1-b']);
   });
 
+  it('writes and removes a record without a lock while a lock file exists', () => {
+    const dir = join(dirname(freshDir()), 'tabs');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid: 1, at: '2026-12-01T12:00:00.000Z' }));
+    writeTab(dir, { name: '3-a', at: '2026-12-01T12:00:00.000Z' });
+    expect(listTabs(dir).map((tab) => tab.name)).toEqual(['3-a']);
+    expect(removeTab(dir, '3-a')).toBe(true);
+  });
+
   it('lists nothing for a missing folder', () => {
     expect(listTabs(join(dirname(freshDir()), 'tabs'))).toEqual([]);
   });

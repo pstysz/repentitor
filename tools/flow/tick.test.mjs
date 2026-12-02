@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -129,7 +129,7 @@ describe('planTick', () => {
   });
 
   describe('stall', () => {
-    const stalled = { phase: 'planned', claimedAt: ago(90), phaseAt: ago(40), heartbeat: ago(31) };
+    const stalled = { phase: 'planned', claimedAt: ago(90), phaseAt: ago(40), heartbeat: ago(31), terminal: 't3' };
 
     /** @param {Partial<Slot>} fields */
     function idle(fields) {
@@ -157,6 +157,16 @@ describe('planTick', () => {
 
     it('does not nudge a merged slot', () => {
       expect(starting(idle({ phase: 'merged' }).lines, 'nudge')).toEqual([]);
+    });
+
+    it('asks at once and only once when an idle slot has no terminal', () => {
+      const { terminal: _terminal, ...bare } = slot(3, stalled);
+      const first = tick({ slots: [bare], sessions: [own, session(3, 'idle')] });
+      expect(starting(first.lines, 'nudge')).toEqual([]);
+      expect(starting(first.lines, 'ask')).toEqual(['ask 3 idle, no terminal to nudge']);
+      expect(first.marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString(), askedFor: 'stall' } }]);
+      const asked = tick({ slots: [{ ...bare, ...first.marks[0]?.fields }], sessions: [own, session(3, 'idle')] });
+      expect(starting(asked.lines, 'ask')).toEqual([]);
     });
   });
 
@@ -221,6 +231,13 @@ describe('planTick', () => {
     expect(log).toHaveLength(1);
   });
 
+  it('respawns an orphan whose heartbeat is newer than its last resume and resets resumes', () => {
+    const { lines, marks } = tick({ slots: [slot(3, { resumes: 2, resumedAt: ago(20), heartbeat: ago(10) })], queue: [issue(9)] });
+    expect(starting(lines, 'respawn')).toEqual(['respawn 3 orphan']);
+    expect(starting(lines, 'ask')).toEqual([]);
+    expect(marks).toEqual([{ issue: 3, fields: { resumes: 0 } }]);
+  });
+
   it('asks once about an orphan at resumes 2 after a busy-stale ask', () => {
     const stale = slot(3, { resumes: 2, heartbeat: ago(40) });
     const busy = tick({ slots: [stale], sessions: [own, session(3, 'busy')], queue: [issue(9)] });
@@ -272,7 +289,7 @@ describe('planTick', () => {
 
   describe('STOP', () => {
     const stop = { at: ago(5) };
-    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40) });
+    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40), terminal: 't2' });
     const stopped = {
       stop,
       slots: [slot(1), stalled],
@@ -318,6 +335,11 @@ describe('planTick', () => {
       const { lines } = tick({ ...busySlots(2), log: [block, answer], queue: [issue(9)] });
       expect(starting(lines, 'ask block')).toEqual([]);
       expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+    });
+
+    it('keeps the block after a later answer line of a worker', () => {
+      const answer = { time: ago(1), action: 'answer', issue: 3, reason: 'answered', evidence: '' };
+      expect(tick({ ...busySlots(2), log: [block, answer], queue: [issue(9)] }).lines).toEqual(['ask block classifier refused a push']);
     });
   });
 
@@ -400,7 +422,7 @@ describe('planTick', () => {
   });
 
   it('prints the lines in rule order', () => {
-    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40) });
+    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40), terminal: 't2' });
     const busy = slot(3, { heartbeat: ago(40) });
     const { lines } = tick({
       slots: [slot(1), stalled, busy],
@@ -495,13 +517,24 @@ describe('cli tick', () => {
     ]);
     expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);
     expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8'))).toEqual({ redHead: 'abc' });
+    expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8'))).toEqual({
+      slots: [3, 4],
+      waiting: [4],
+      gone: [],
+      idleTabs: [],
+      stale: [3, 4],
+      waits: [],
+      stop: false,
+      login: false,
+    });
     expect(starting(flow().split('\n'), 'ask')).toEqual([]);
     expect(starting(flow().split('\n'), 'push')).toEqual([]);
   });
 
   it('prints unknown without reading the tracker when the own session is not listed', () => {
-    const { reads, flow } = tickRepo('other');
+    const { reads, flow, stateRoot } = tickRepo('other');
     expect(flow()).toBe('unknown');
     expect(reads).toEqual(['git rev-parse --path-format=absolute --git-common-dir', 'claude agents --json']);
+    expect(existsSync(join(stateRoot, 'watch-facts.json'))).toBe(false);
   });
 });

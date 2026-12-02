@@ -93,6 +93,21 @@ describe('watchFacts', () => {
     expect(found.idleTabs).toEqual(['close-b']);
   });
 
+  it('leaves a starting slot, a resuming slot and a milestone record inside its grace out of gone', () => {
+    const found = watchFacts(
+      state({
+        slots: [slot(3, { ready: false, reserved: true, claimedAt: ago(1) }), slot(4, { resumedAt: ago(1) }), slot(5, { resumedAt: ago(6) })],
+        tabs: [
+          { name: 'close-10', milestone: 'Stage 10', at: ago(1) },
+          { name: 'close-11', milestone: 'Stage 11', at: ago(6) },
+        ],
+      }),
+      config,
+      now,
+    );
+    expect(found.gone).toEqual(['#5', 'close-11']);
+  });
+
   it('lists an idle issue tab record by its worktree session', () => {
     const found = watchFacts(
       state({ tabs: [{ name: '5-x', branch: 'chore/5-x', issue: 5, sessionId: 's5', at: ago(1) }], sessions: [own, session(5, 'idle')] }),
@@ -186,12 +201,14 @@ describe('watchLoop', () => {
   /**
    * @param {(Facts | undefined)[]} reads
    * @param {number} idleMs
+   * @param {Facts} [saved]
    */
-  function loop(reads, idleMs) {
+  function loop(reads, idleMs, saved) {
     let clock = 0;
     let index = 0;
     return watchLoop({
       read: () => reads[Math.min(index++, reads.length - 1)],
+      saved,
       idleMs,
       pollMs: 10,
       sleep: (ms) => {
@@ -209,13 +226,17 @@ describe('watchLoop', () => {
     expect(loop([facts()], 35)).toBe('idle');
   });
 
-  it('gives no event when a fact that held at the start turns false and true again', () => {
+  it('gives an event when a fact that held at the start turns false and true again', () => {
     const held = facts({ slots: [3], waiting: [3] });
-    expect(loop([held, facts({ slots: [3] }), held], 35)).toBe('idle');
+    expect(loop([held, facts({ slots: [3] }), held], 35)).toBe('waiting #3');
   });
 
-  it('gives no event for a slot claimed and released after the start', () => {
-    expect(loop([facts({ slots: [3] }), facts({ slots: [3, 4] }), facts({ slots: [3] })], 35)).toBe('idle');
+  it('gives released for a slot claimed and released after the start', () => {
+    expect(loop([facts({ slots: [3] }), facts({ slots: [3, 4] }), facts({ slots: [3] })], 35)).toBe('released #4');
+  });
+
+  it('compares the first read with the saved baseline of the tick', () => {
+    expect(loop([facts({ slots: [3] })], 35, facts({ slots: [3, 4] }))).toBe('released #4');
   });
 
   it('returns unknown when the first read has no sessions', () => {
@@ -258,6 +279,12 @@ describe('cli watch', () => {
   it('prints the first event and returns', () => {
     const { repo, read } = watchRepo(['busy', waitingStatus]);
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('waiting #4');
+  });
+
+  it('starts from the facts the tick saved', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
   });
 
   it('throws a printed unknown when the own session is not listed', () => {
