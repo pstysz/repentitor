@@ -4,7 +4,7 @@
   "ignoreBinaries": ["gitleaks", "herdr-app"],
   "workspaces": {
     ".": {
-      "entry": [".claude/hooks/*.mjs"]
+      "entry": [".claude/hooks/*.mjs", ".claude/skills/flow/hooks/*.mjs"]
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
     "packages/pipeline": { "includeEntryExports": false, "project": ["src/**/*.ts!"] },

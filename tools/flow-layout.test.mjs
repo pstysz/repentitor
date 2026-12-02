@@ -18,9 +18,10 @@ function constantFindings(files, strings, packageName) {
   return files
     .filter(({ path }) => path.startsWith('tools/flow/') || path.startsWith('.claude/skills/flow/'))
     .flatMap(({ path, text }) => {
+      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '');
       const found = strings
         .filter((value) =>
-          /[ /.-]/.test(value) ? text.includes(value) : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => text.includes(literal)),
+          /[ /.-]/.test(value) ? text.includes(value) : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => literalText.includes(literal)),
         )
         .map((value) => `${path}: project value ${value}`);
       if (text.includes('tools/')) found.push(`${path}: tools path`);
@@ -87,6 +88,15 @@ describe('constantFindings', () => {
     expect(find('tools/flow/a.mjs', "const x = 'priority';")).toHaveLength(1);
     expect(find('tools/flow/a.mjs', 'const x = "priority";')).toHaveLength(1);
     expect(find('tools/flow/a.mjs', 'const x = `priority`;')).toHaveLength(1);
+  });
+
+  it('accepts the session status waiting in a comparison and in a fixture', () => {
+    expect(find('tools/flow/a.mjs', "return session.status === 'waiting';")).toEqual([]);
+    expect(find('tools/flow/a.test.mjs', "const s = { pid: 1, status: 'waiting' };")).toEqual([]);
+  });
+
+  it('flags a bare waiting literal', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'waiting';")).toHaveLength(1);
   });
 
   it('flags a hyphenated project value anywhere', () => {

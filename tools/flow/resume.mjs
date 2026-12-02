@@ -99,7 +99,7 @@ export function collectFacts(slot, worktree, read, tracker) {
  * @param {number} ms
  * @returns {string}
  */
-function age(ms) {
+export function age(ms) {
   const minutes = Math.max(0, Math.floor(ms / 60000));
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${minutes}m`;
 }

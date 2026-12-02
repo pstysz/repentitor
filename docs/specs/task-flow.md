@@ -21,7 +21,7 @@ Terms used in this file:
 |---|---|
 | Orchestrator | the one Claude session that picks work, starts workers and watches them |
 | Worker | a Claude session that works one issue in its own worktree |
-| Slot | the record of one claimed issue under the flow state: issue, branch, `sessionId`, `phase`, heartbeat, stored question |
+| Slot | the record of one claimed issue under the flow state: issue, branch, `sessionId`, `phase`, heartbeat, `turns`, stored question |
 | `phase` | the last finished step of a worker, a slot field. It is never a synonym of a stage |
 | Wake | one run of the orchestrator after an event |
 
@@ -108,7 +108,7 @@ One worker skill `flow-work <N>` runs the steps in order:
 8. merge
 9. cleanup and release
 
-After each step the worker writes `phase`, `sessionId` and the head SHA to its slot. A generic PostToolUse hook writes a heartbeat time to the slot.
+After each step the worker writes `phase`, `sessionId` and the head SHA to its slot. A generic hook on PostToolUse and PostToolUseFailure writes a heartbeat time to the slot and counts turns.
 
 Until #380, the steps stay split across `start-issue`, `open-pr`, `task-end-report` and `merge-pr`.
 
@@ -128,13 +128,15 @@ Every owner question takes one path:
 1. The worker asks with AskUserQuestion in its own tab. In this repository the question follows `ask-owner`.
 2. A PreToolUse hook on `AskUserQuestion` stores the question text in the slot, adds the `needs-owner` label to the issue and writes a line to `log.jsonl`. It posts nothing else to GitHub.
 3. The question reaches the phone as a pick through Remote Control. The owner answers in the worker's dialog.
-4. After the answer, the worker posts a short English record on the issue and removes `needs-owner`. The owner writes no comment.
+4. After the answer, a hook in the worker session removes `needs-owner` and tells the worker to post a short English record on the issue. The owner writes no comment.
 
-`flow inbox` lists every `waiting` session from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. The orchestrator sends one PushNotification per wait older than 10 minutes.
+A declined question, by Esc or "Chat about this", runs no hook. The stored question and the label stay until the next answered question. A resume asks the stored question again.
+
+`flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. The orchestrator sends one PushNotification per wait older than 10 minutes.
 
 The owner gets a question only for: mockups, `owner-check` issues, the merge of a harness PR, judge `owner` verdicts, scope and stage work, destructive or IAM actions, classifier blocks, paid runs above the limits of [Cost guard](#cost-guard), a red `main`, a stalled worker and a stuck worker.
 
-The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure.
+The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure. A turn is one tool call of the worker's main session, without subagents, counted per phase. Past `maxTurns` the heartbeat hook reminds the worker once per phase and logs `stuck-reminder`.
 
 ## Watch
 
