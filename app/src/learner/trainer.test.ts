@@ -327,6 +327,16 @@ describe('telemetry', () => {
     expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBe(3);
   });
 
+  it('writes two level 2 hints with the next answer and no level 1 hint', async () => {
+    const { trainer, writes } = await setup();
+    trainer.describe();
+    trainer.describe();
+    trainer.answer(vocab, 'correct', true, 900);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l2')).toBe(2);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBeUndefined();
+  });
+
   it('drops a hint on a day with no stored day and no answer', async () => {
     const { trainer, writes, data } = await setup();
     trainer.hint(vocab);

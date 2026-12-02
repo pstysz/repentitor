@@ -85,7 +85,7 @@ A call runs these steps:
 - A learner who sends other text reaches only their own answers, within their limits and the schema.
 - The six model callables are not producers of [Producers and devices](platform.md#producers-and-devices). A write after an account deletion is removed by the second pass, as a queued client write is.
 - The app hides model buttons offline and says why, per [Offline](../architecture.md#offline).
-- After `resource-exhausted` without a retry time, the app turns model features off for the session. `translate` cards then leave the session mix.
+- After `resource-exhausted` without a retry time, the app turns model features off until the app is reopened or reloaded. `translate` cards then leave the session mix.
 - The PR of this section sets the timeout and `maxInstances` of the callables and adds them to [parameters.md](../parameters.md).
 
 ### Call logs

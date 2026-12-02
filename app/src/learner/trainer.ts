@@ -8,7 +8,15 @@ import { addCounters, answerCounters, type DayCounters, emptyCounters, hasCounts
 import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import { summaryOf } from '@repentitor/core/stats/summary';
-import { addTelemetry, answerTelemetry, HINT_TELEMETRY, type SessionMode, sessionTelemetry, type Telemetry } from '@repentitor/core/stats/telemetry';
+import {
+  addTelemetry,
+  answerTelemetry,
+  DESCRIBE_TELEMETRY,
+  HINT_TELEMETRY,
+  type SessionMode,
+  sessionTelemetry,
+  type Telemetry,
+} from '@repentitor/core/stats/telemetry';
 import { entryKeysOf, itemKeysOf, type Removals, statesOf, withDay, withRemovals, withStates } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
 import { answerOps, flushOps, removalOps, summaryOp } from './writes.ts';
@@ -19,6 +27,7 @@ export type Trainer = {
   answer(card: SessionCard, outcome: RatedOutcome, hinted: boolean, ms: number): Readonly<Record<string, EntryState>>;
   skip(card: SessionCard, ms: number): void;
   hint(card: SessionCard): void;
+  describe(): void;
   end(mode: SessionMode | null): void;
   hide(): void;
   start(): void;
@@ -137,6 +146,9 @@ export function createTrainer(deps: Deps): Trainer {
     },
     hint() {
       addToDay(dayKey(deps.now(), timeZone), emptyCounters(), HINT_TELEMETRY);
+    },
+    describe() {
+      addToDay(dayKey(deps.now(), timeZone), emptyCounters(), DESCRIBE_TELEMETRY);
     },
     end(mode) {
       if (mode !== null) addToDay(lastAnswerDay ?? dayKey(deps.now(), timeZone), emptyCounters(), sessionTelemetry(mode));
