@@ -141,7 +141,7 @@ A declined question, by Esc or "Chat about this", runs no hook. The stored quest
 
 The owner gets a question only for: mockups, `owner-check` issues, the merge of a harness PR, judge `owner` verdicts, scope and stage work, destructive or IAM actions, classifier blocks, paid runs above the limits of [Cost guard](#cost-guard), a red `main`, a stalled worker and a stuck worker.
 
-A judge settles a choice of behaviour, data, cost or scope itself when a document line, a recorded owner answer, a public standard or the current behaviour of `main` settles it. It names the source. The boundary is in the [plan judge](../../.claude/skills/start-issue/SKILL.md#plan-judge) of `start-issue`. The owner chose this on 2026-12-02. On that day the owner picked the recommended option in 16 of 16 decision questions, and 12 of them had such a source.
+A judge settles a choice itself when a source settles it and the choice is not of the owner kind. It names the source. The sources and the owner kind are in the [plan judge](../../.claude/skills/start-issue/SKILL.md#plan-judge) of `start-issue`. The owner chose this on 2026-12-02.
 
 The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure. A turn is one tool call of the worker's main session, without subagents, counted per phase. Past `maxTurns` the heartbeat hook reminds the worker once per phase and logs `stuck-reminder`.
 

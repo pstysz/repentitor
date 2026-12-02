@@ -60,7 +60,7 @@ A choice of the owner kind is an owner question under [ask-owner](../ask-owner/S
 - sets a look that needs a mockup,
 - or has no source that settles it.
 
-The judge checks that each draft question can be answered from the dialog alone. The owner chose this boundary on 2026-12-02.
+The first five stay owner questions when a source settles them. The judge checks that each draft question can be answered from the dialog alone. The owner chose this boundary on 2026-12-02.
 
 The order:
 
