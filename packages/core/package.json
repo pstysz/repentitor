@@ -17,6 +17,7 @@
     "./log/replay": "./src/log/replay.ts",
     "./platform/client-error": "./src/platform/client-error.ts",
     "./progress/merge": "./src/progress/merge.ts",
+    "./reminders/next": "./src/reminders/next.ts",
     "./session/card": "./src/session/card.ts",
     "./session/mix": "./src/session/mix.ts",
     "./session/removed": "./src/session/removed.ts",

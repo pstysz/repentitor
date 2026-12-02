@@ -24,6 +24,7 @@ describe('accountSchema', () => {
     ['timezone UTC', { ...onboarded, timezone: 'UTC' }],
     ['a null consent time', { ...onboarded, consents: { v1_v2: { acceptedAt: null } } }],
     ['an object consent time', { ...onboarded, consents: { v1_v2: { acceptedAt: { seconds: 1, nanoseconds: 0 } } } }],
+    ['reminders with a language and a next time', { ...onboarded, reminders: { ...onboarded.reminders, language: 'en', nextAt: NOW } }],
     ['a three-part timezone', { ...onboarded, timezone: 'America/Argentina/Buenos_Aires' }],
   ])('accepts %s', (_name, input) => {
     expect(accountSchema.parse(input)).toEqual(input);
@@ -47,6 +48,8 @@ describe('accountSchema', () => {
     ['day 8', { ...full, reminders: { ...full.reminders, days: [8] } }],
     ['a fractional day', { ...full, reminders: { ...full.reminders, days: [1.5] } }],
     ['a repeated day', { ...full, reminders: { ...full.reminders, days: [2, 2] } }],
+    ['a fractional next time', { ...full, reminders: { ...full.reminders, nextAt: 1.5 } }],
+    ['a reminder language that is not a code', { ...full, reminders: { ...full.reminders, language: 'english' } }],
     ['a numeric push token', { ...full, pushTokens: [1] }],
     ['a consent key without terms version', { ...full, consents: { v1: { acceptedAt: NOW } } }],
     ['a consent without its time', { ...full, consents: { v1_v2: {} } }],
