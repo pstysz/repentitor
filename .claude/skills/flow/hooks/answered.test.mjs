@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runAnswered } from './answered.mjs';
 
+// A git hook sets GIT_DIR, which would point the commands at the real repository.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
+
 const now = () => new Date('2026-12-01T10:05:00.000Z');
 const record =
   'Owner answered the question of issue #7. Post a short record of the question and the answer on the issue with gh issue comment. The owner writes no comment.';

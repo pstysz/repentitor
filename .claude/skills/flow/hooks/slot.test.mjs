@@ -6,6 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { appendLog, branchOf, changeSlot, findSlot, gh, readFlowConfig, readInput, stateRoot } from './slot.mjs';
 
+// A git hook sets GIT_DIR, which would point the commands at the real repository.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
+
 const slotUrl = pathToFileURL(fileURLToPath(new URL('./slot.mjs', import.meta.url))).href;
 
 function freshRepo() {

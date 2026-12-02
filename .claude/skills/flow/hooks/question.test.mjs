@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runQuestion } from './question.mjs';
 
+// A git hook sets GIT_DIR, which would point the commands at the real repository.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
+
 const hooksDir = fileURLToPath(new URL('.', import.meta.url));
 const now = () => new Date('2026-12-01T10:00:00.000Z');
 

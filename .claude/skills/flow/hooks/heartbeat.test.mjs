@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from './heartbeat.mjs';
 
+// A git hook sets GIT_DIR, which would point the commands at the real repository.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
+
 const now = () => new Date('2026-12-01T10:00:00.000Z');
 
 function freshRepo() {

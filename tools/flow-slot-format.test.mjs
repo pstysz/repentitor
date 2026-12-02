@@ -10,6 +10,9 @@ import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skil
 import { DEFAULTS, loadConfig } from './flow/config.mjs';
 import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir } from './flow/flow.mjs';
 
+// A git hook sets GIT_DIR, which would point the commands at the real repository.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
+
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const branch = 'feat/7-pick';
 const sessionId = 's1';
