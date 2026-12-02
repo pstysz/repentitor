@@ -13,9 +13,23 @@ const project = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   checkWorkflow: 'Build',
+  gateCommand: 'make gate',
 };
 
-const projectValues = ['paused', 'asks', 'urgent', 'Phase', 'Doing', 'trunk', 'make setup', 'make order', 'make milestone', 'make start', 'Build'];
+const projectValues = [
+  'paused',
+  'asks',
+  'urgent',
+  'Phase',
+  'Doing',
+  'trunk',
+  'make setup',
+  'make order',
+  'make milestone',
+  'make start',
+  'Build',
+  'make gate',
+];
 
 /**
  * @param {unknown} value
@@ -59,6 +73,12 @@ describe('parseConfig', () => {
   it('rejects a missing checkWorkflow', () => {
     expect(() => parseConfig(JSON.stringify(without(project, 'checkWorkflow')), 'fixture.json')).toThrow(
       'fixture.json: checkWorkflow must be a non-empty string',
+    );
+  });
+
+  it('rejects a missing gateCommand', () => {
+    expect(() => parseConfig(JSON.stringify(without(project, 'gateCommand')), 'fixture.json')).toThrow(
+      'fixture.json: gateCommand must be a non-empty string',
     );
   });
 

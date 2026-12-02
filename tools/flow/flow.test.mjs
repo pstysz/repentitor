@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -52,6 +52,7 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   checkWorkflow: 'Build',
+  gateCommand: 'make gate',
 };
 const { slotCap, stateDir } = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const issues = Array.from({ length: slotCap }, (_, index) => index + 1);
@@ -1385,6 +1386,62 @@ describe('cli', () => {
     const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8' });
     expect(status).toBe(1);
     expect(stderr).toContain(join(root, 'flow.config.json'));
+  });
+});
+
+describe('gate', () => {
+  /**
+   * @param {string} gateCommand
+   */
+  function gateRepo(gateCommand) {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-gate-'));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    const git = (/** @type {string[]} */ words) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
+        cwd: repo,
+        env,
+        encoding: 'utf8',
+      }).trim();
+    git(['init', '--quiet', '-b', 'gate-branch']);
+    writeFileSync(join(repo, '.gitignore'), 'ran.log\n');
+    git(['add', '.']);
+    git(['commit', '--quiet', '-m', 'first']);
+    const configPath = join(mkdtempSync(join(tmpdir(), 'flow-gate-config-')), 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand }));
+    const flow = () => cli(['gate', '--root', repo, '--config', configPath], {}, (words) => git(words.slice(1)));
+    return { repo, git, flow, record: (/** @type {string} */ sha) => join(repo, '.git', stateDir, 'gate', `${sha}.json`) };
+  }
+
+  it('runs once per SHA', () => {
+    const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
+    const sha = git(['rev-parse', 'HEAD']);
+    expect(flow()).toBe(`gate pass ${sha}`);
+    expect(flow()).toBe(`gate pass ${sha} reused`);
+    expect(readFileSync(join(repo, 'ran.log'), 'utf8')).toBe('x\n');
+    expect(JSON.parse(readFileSync(record(sha), 'utf8'))).toMatchObject({ result: 'pass', branch: 'gate-branch' });
+  });
+
+  it('runs again on a new commit', () => {
+    const { repo, git, flow } = gateRepo('echo x >> ran.log');
+    flow();
+    git(['commit', '--quiet', '--allow-empty', '-m', 'second']);
+    expect(flow()).toBe(`gate pass ${git(['rev-parse', 'HEAD'])}`);
+    expect(readFileSync(join(repo, 'ran.log'), 'utf8')).toBe('x\nx\n');
+  });
+
+  it('fails and records nothing', () => {
+    const { git, flow, record } = gateRepo('false');
+    const sha = git(['rev-parse', 'HEAD']);
+    expect(flow).toThrow(`gate fail ${sha}`);
+    expect(existsSync(record(sha))).toBe(false);
+    expect(flow).toThrow(`gate fail ${sha}`);
+  });
+
+  it('refuses a dirty tree', () => {
+    const { repo, flow } = gateRepo('echo x >> ran.log');
+    writeFileSync(join(repo, 'new.txt'), 'dirty');
+    expect(flow).toThrow('gate needs a clean tree: commit first');
+    expect(existsSync(join(repo, 'ran.log'))).toBe(false);
   });
 });
 

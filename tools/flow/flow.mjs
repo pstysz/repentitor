@@ -1230,6 +1230,23 @@ function lockedCommand(command, { config, root, commonDir, read }, args, usage) 
  * @param {Context} context
  * @returns {string | undefined}
  */
+function gate(command, { config, root, commonDir, read }) {
+  if (command !== 'gate') return undefined;
+  if (read(['git', 'status', '--porcelain']) !== '') throw new Error('gate needs a clean tree: commit first');
+  const sha = read(['git', 'rev-parse', 'HEAD']);
+  const stateRoot = join(commonDir, config.stateDir, 'gate');
+  if (readJson(join(stateRoot, `${sha}.json`))?.result === 'pass') return `gate pass ${sha} reused`;
+  const { status } = spawnSync('sh', ['-c', config.gateCommand], { cwd: root, stdio: 'inherit' });
+  if (status !== 0) throw new Error(`gate fail ${sha}`);
+  writeState(stateRoot, sha, { result: 'pass', at: new Date().toISOString(), branch: read(['git', 'branch', '--show-current']) });
+  return `gate pass ${sha}`;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @returns {string | undefined}
+ */
 function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'watch') return watch(context);
@@ -1297,7 +1314,7 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const { root, configPath, dryRun, wait, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
@@ -1321,7 +1338,8 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const output =
     issueless(command, context) ??
     pauseCommand(command, context, positionals.slice(1), usage) ??
-    lockedCommand(command, context, positionals.slice(1), usage);
+    lockedCommand(command, context, positionals.slice(1), usage) ??
+    gate(command, context);
   if (output !== undefined) return output;
   const action = command !== undefined && Object.hasOwn(actions, command) ? actions[command] : undefined;
   if (action) {

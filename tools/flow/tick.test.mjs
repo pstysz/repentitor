@@ -20,6 +20,7 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   checkWorkflow: 'Build',
+  gateCommand: 'make gate',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;

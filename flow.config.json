@@ -12,5 +12,6 @@
   "orderCommand": "node tools/next-issues.mjs",
   "milestoneCommand": "/close-stage",
   "startCommand": "/start-issue",
-  "checkWorkflow": "CI"
+  "checkWorkflow": "CI",
+  "gateCommand": "npm run check && npm run test:emulator && npm run build -w app"
 }
