@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 /**
- * @param {{ projects:{ number: number, id: string, title: string }[] }} list
+ * @param {{ projects: { number: number, id: string, title: string }[] }} list
  * @param {string} title
  * @returns {{ number: number, id: string }}
  */
