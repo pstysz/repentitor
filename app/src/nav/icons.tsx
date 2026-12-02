@@ -89,6 +89,22 @@ export function ChevronIcon(): JSX.Element {
   );
 }
 
+export function ArrowIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </Icon>
+  );
+}
+
+export function PlusIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
 export function OkIcon(): JSX.Element {
   return (
     <Icon>

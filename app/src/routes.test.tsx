@@ -29,14 +29,16 @@ test('a lesson route opens the lesson view', () => {
   expect(screen.getByText('Loading…')).toBeDefined();
 });
 
-test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/sync'])(
-  'each later route shows the coming later notice for %s',
-  (hash) => {
-    openAt(hash);
-    expect(screen.getByText('Coming later')).toBeDefined();
-    expect(location.hash).toBe(hash);
-  },
-);
+test('the new word route opens the own word form before the word route', () => {
+  openAt('#/library/words/new');
+  expect(screen.getByRole('heading', { level: 1, name: 'Add word' })).toBeDefined();
+});
+
+test.each(['#/library/tricky', '#/progress', '#/export', '#/sync'])('each later route shows the coming later notice for %s', (hash) => {
+  openAt(hash);
+  expect(screen.getByText('Coming later')).toBeDefined();
+  expect(location.hash).toBe(hash);
+});
 
 test('Settings shows Back to Profile', () => {
   openAt('#/settings');

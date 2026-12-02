@@ -1,8 +1,21 @@
 import type { EntryState } from '@repentitor/core/srs/state';
 import { answerCounters, emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
+import type { Word } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
-import { entryKeysOf, itemKeysOf, removedKeysOf, statesOf, withDay, withNewer, withRemovals, withStates } from './apply.ts';
+import {
+  entryKeysOf,
+  itemKeysOf,
+  pageOfWord,
+  removedKeysOf,
+  statesOf,
+  trainable,
+  withDay,
+  withNewer,
+  withRemovals,
+  withStates,
+  withWord,
+} from './apply.ts';
 import type { LearnerData } from './port.ts';
 
 const state = (reps: number, lastReviewAt: number | null = 500): EntryState => ({
@@ -31,6 +44,13 @@ const lesson = (id: string, itemIds: string[], exerciseIds: string[] = []) =>
 
 const empty = (): LearnerData => ({ lessons: {}, progress: {}, words: {}, removed: {}, stats: {} });
 
+const word = (patch: Partial<Word> = {}): Word => ({ native: 'dom', en: 'house', example: '', note: '', accept: [], at: 1, ...patch });
+
+const withOwn = (words: Record<string, Word>, items: Record<string, EntryState> = {}): LearnerData => ({
+  ...empty(),
+  words: { '2026-12': { schemaVersion: 1, updatedAt: 7, words, items } },
+});
+
 const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
 const right = answerCounters({ outcome: 'correct', hinted: false, ms: 1_000, category: 'vocab' });
 
@@ -45,6 +65,14 @@ describe('statesOf', () => {
       },
     };
     expect(statesOf(data)).toEqual({ 'L01:c01': state(1), 'L01:ex:e01': state(2), 'L02:c05': state(3) });
+  });
+
+  it('keys the state of a trainable own word', () => {
+    expect(statesOf(withOwn({ w1: word() }, { w1: state(1) }))).toEqual({ 'own:w1': state(1) });
+  });
+
+  it('leaves out the state of a word without English and of a state without its word', () => {
+    expect(statesOf(withOwn({ w1: word({ en: ' ' }) }, { w1: state(1), w2: state(2) }))).toEqual({});
   });
 });
 
@@ -61,6 +89,11 @@ describe('entryKeysOf', () => {
       removed: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: 5 }, exercises: { e01: 6 } } },
     };
     expect(entryKeysOf(data)).toEqual(['L01:c02']);
+  });
+
+  it('ends with the key of a trainable own word and leaves out a blank one', () => {
+    const data: LearnerData = { ...withOwn({ w1: word(), w2: word({ en: '' }) }), lessons: { L01: lesson('L01', ['c01']) } };
+    expect(entryKeysOf(data)).toEqual(['L01:c01', 'own:w1']);
   });
 });
 
@@ -101,6 +134,11 @@ describe('itemKeysOf', () => {
     };
     expect(itemKeysOf(data)).toEqual(['L01:c01']);
   });
+
+  it('ends with the key of a trainable own word and leaves out a blank one', () => {
+    const data: LearnerData = { ...withOwn({ w1: word(), w2: word({ en: '' }) }), lessons: { L01: lesson('L01', ['c01']) } };
+    expect(itemKeysOf(data)).toEqual(['L01:c01', 'own:w1']);
+  });
 });
 
 describe('withStates', () => {
@@ -122,8 +160,57 @@ describe('withStates', () => {
     expect(data).toEqual(before);
   });
 
-  it('rejects a key outside the progress documents', () => {
-    expect(() => withStates(empty(), { 'own:w1': state(1) })).toThrow('own:w1: not a progress key');
+  it('puts the state of an own word into the page that holds it', () => {
+    const data = withOwn({ w1: word() }, { w2: state(4) });
+    const before = structuredClone(data);
+    const next = withStates(data, { 'own:w1': state(1) });
+    expect(next.words['2026-12']).toEqual({ schemaVersion: 1, updatedAt: 7, words: { w1: word() }, items: { w1: state(1), w2: state(4) } });
+    expect(data).toEqual(before);
+  });
+
+  it('returns the data unchanged for an own key without its word', () => {
+    expect(withStates(empty(), { 'own:w1': state(1) })).toEqual(empty());
+  });
+});
+
+describe('trainable', () => {
+  it('needs English text', () => {
+    expect([trainable(word()), trainable(word({ en: '' })), trainable(word({ en: '  ' }))]).toEqual([true, false, false]);
+  });
+});
+
+describe('pageOfWord', () => {
+  it('finds the page that holds the word', () => {
+    expect([pageOfWord(withOwn({ w1: word() }), 'w1'), pageOfWord(withOwn({ w1: word() }), 'w2')]).toEqual(['2026-12', undefined]);
+  });
+});
+
+describe('withWord', () => {
+  it('sets a word and creates a missing page with a pending update time', () => {
+    const data = empty();
+    const next = withWord(data, '2026-12', 'w1', word());
+    expect(next.words['2026-12']).toEqual({ schemaVersion: 1, updatedAt: null, words: { w1: word() } });
+    expect(data).toEqual(empty());
+  });
+
+  it('sets a word on a stored page and keeps the others', () => {
+    const next = withWord(withOwn({ w1: word() }), '2026-12', 'w2', word({ en: 'car' }));
+    expect(next.words['2026-12']?.words).toEqual({ w1: word(), w2: word({ en: 'car' }) });
+  });
+
+  it('removes the word, its state and its explanation and keeps the rest', () => {
+    const page = {
+      schemaVersion: 1 as const,
+      updatedAt: 7,
+      words: { w1: word(), w2: word() },
+      items: { w1: state(1), w2: state(2) },
+      explanations: { w1: 'x', w2: 'y' },
+    };
+    const data: LearnerData = { ...empty(), words: { '2026-12': page } };
+    const before = structuredClone(data);
+    const next = withWord(data, '2026-12', 'w1', null);
+    expect(next.words['2026-12']).toEqual({ ...page, words: { w2: word() }, items: { w2: state(2) }, explanations: { w2: 'y' } });
+    expect(data).toEqual(before);
   });
 });
 

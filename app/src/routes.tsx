@@ -11,6 +11,8 @@ import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Lesson } from './views/Lesson.tsx';
 import { Library } from './views/Library.tsx';
+import { MyWords } from './views/MyWords.tsx';
+import { OwnWordForm } from './views/OwnWordForm.tsx';
 import { Profile } from './views/Profile.tsx';
 import { RemovedTasks } from './views/RemovedTasks.tsx';
 import { Review } from './views/Review.tsx';
@@ -62,8 +64,12 @@ function Views(): JSX.Element {
           <Library />
         </Route>
         <Route path="/library/words">
-          <ComingLater title={t('view.words.title')} back="/library" />
+          <MyWords />
         </Route>
+        <Route path="/library/words/new">
+          <OwnWordForm id={null} />
+        </Route>
+        <Route path="/library/words/:id">{(params) => <OwnWordForm key={params.id} id={params.id} />}</Route>
         <Route path="/library/tricky">
           <ComingLater title={t('view.tricky.title')} back="/library" />
         </Route>

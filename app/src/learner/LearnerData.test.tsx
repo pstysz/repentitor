@@ -88,6 +88,7 @@ const vocab: SessionCard = {
 let trainer: ReturnType<typeof useTraining> = null;
 let progress: string[] = [];
 let removed: LearnerData['removed'] = {};
+let words: LearnerData['words'] = {};
 
 function Trained(): string {
   const state = useLearnerData();
@@ -97,6 +98,7 @@ function Trained(): string {
   }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
   removed = state.status === 'loading' ? {} : state.data.removed;
+  words = state.status === 'loading' ? {} : state.data.words;
   return `${state.status}:${current === null ? 'no-trainer' : 'trainer'}`;
 }
 
@@ -220,6 +222,93 @@ test('an emission with an earlier removal keeps the pending removal', async () =
   });
   act(() => emit({ status: 'fresh', data: withMark('L01', 3) }));
   expect(removed.L01?.items?.c01).toBe(5);
+});
+
+const savedAt = Date.parse('2026-12-02T12:00:00+01:00');
+const fields = { native: 'kot', en: 'cat', example: '', note: '', accept: [] };
+const withWordOn = (id: string, at = savedAt) => ({
+  ...empty,
+  words: { '2026-12': { schemaVersion: 1 as const, updatedAt: 7, words: { [id]: { ...fields, at } } } },
+});
+const wordsOf = (): string[] => Object.values(words).flatMap((page) => Object.keys(page.words ?? {}));
+
+test('a fresh emission without a pending new word keeps the word', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(savedAt);
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let id = '';
+  act(() => {
+    id = trainer?.saveWord(null, fields) ?? '';
+  });
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(words['2026-12']?.words?.[id]).toEqual({ ...fields, at: savedAt });
+});
+
+test('an emission that holds the same word confirms the pending word', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(savedAt);
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let id = '';
+  act(() => {
+    id = trainer?.saveWord(null, fields) ?? '';
+  });
+  act(() => emit({ status: 'fresh', data: withWordOn(id) }));
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(wordsOf()).toEqual([]);
+});
+
+test('an emission with another version of the word keeps the pending word', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(savedAt);
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let id = '';
+  act(() => {
+    id = trainer?.saveWord(null, fields) ?? '';
+  });
+  act(() => emit({ status: 'fresh', data: withWordOn(id, 1) }));
+  expect(words['2026-12']?.words?.[id]?.at).toBe(savedAt);
+});
+
+test('a pending delete survives an emission that still holds the word', async () => {
+  const stored = withWordOn('w1');
+  const { port, emit } = liveLearner({ status: 'cached', data: stored });
+  await ready(port);
+  act(() => {
+    trainer?.deleteWord('w1');
+  });
+  act(() => emit({ status: 'fresh', data: stored }));
+  expect(wordsOf()).toEqual([]);
+});
+
+test('a confirmed delete yields to the word added again from another device', async () => {
+  const stored = withWordOn('w1');
+  const { port, emit } = liveLearner({ status: 'cached', data: stored });
+  await ready(port);
+  act(() => {
+    trainer?.deleteWord('w1');
+  });
+  act(() => emit({ status: 'fresh', data: empty }));
+  act(() => emit({ status: 'fresh', data: stored }));
+  expect(wordsOf()).toEqual(['w1']);
+});
+
+test('a pending new word answered before its emission keeps its answered state', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(savedAt);
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let id = '';
+  act(() => {
+    id = trainer?.saveWord(null, fields) ?? '';
+  });
+  act(() => {
+    trainer?.answer({ ...vocab, key: `own:${id}` }, 'correct', false, 900);
+  });
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(words['2026-12']?.items?.[id]?.reps).toBe(1);
 });
 
 test('the first fresh state writes one summary and a later emission none', async () => {
