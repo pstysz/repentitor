@@ -11,7 +11,7 @@ import { trainable } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
 import { formatRemovalDate } from '../lessons/lessons.ts';
-import { ChevronIcon, SearchIcon } from '../nav/icons.tsx';
+import { ArrowIcon, ChevronIcon, PlusIcon, SearchIcon } from '../nav/icons.tsx';
 import { primary, secondary } from '../theme/button.css.ts';
 import { cardsOf } from '../training/cards.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -31,24 +31,6 @@ const matchesWord = (word: Word, query: string): boolean => {
   const needle = query.trim().toLocaleLowerCase();
   return [word.native, word.en].some((text) => text.toLocaleLowerCase().includes(needle));
 };
-
-function Glyph({ path }: { path: string }): JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={path} />
-    </svg>
-  );
-}
 
 function WordRow({ id, word }: Entry): JSX.Element {
   const t = useT();
@@ -99,7 +81,7 @@ export function MyWords(): JSX.Element {
   const entries = data === undefined ? [] : entriesOf(data);
   const add = (className: string): JSX.Element => (
     <Link href="/library/words/new" className={`${className} ${styles.wide}`}>
-      <Glyph path="M12 5v14M5 12h14" />
+      <PlusIcon />
       {t('words.add')}
     </Link>
   );
@@ -131,7 +113,7 @@ export function MyWords(): JSX.Element {
       <div className={styles.actions}>
         <button type="button" className={`${primary} ${styles.wide}`} disabled={trainer === null || set.length === 0} onClick={() => setStarted(set)}>
           {t('words.practise')}
-          <Glyph path="M5 12h14M13 6l6 6-6 6" />
+          <ArrowIcon />
         </button>
         {add(secondary)}
       </div>

@@ -99,6 +99,20 @@ describe('My words: the list newest first, words without English stay out of rev
     expect(screen.getByText('kot')).toBeDefined();
   });
 
+  test('a Practise own words session counts as an own session', async () => {
+    const user = userEvent.setup();
+    const learner = open(fakeLearner({ status: 'fresh', data: data({ w1: word('kot', 'cat', '2026-02-04T23:30:00Z') }) }));
+    await waitFor(() => expect(practise().disabled).toBe(false));
+    await user.click(practise());
+    await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'cat{Enter}');
+    await user.click(screen.getByRole('button', { name: 'End' }));
+    const modes = vi
+      .mocked(learner.write)
+      .mock.calls.flatMap(([ops]) => ops.flatMap((op) => op.fields))
+      .flatMap(({ path }) => (path[2] === 'telemetry' && path[3] === 'sessions' ? [String(path[4])] : []));
+    expect(modes).toEqual(['own']);
+  });
+
   test('Practise own words is disabled when no word is trainable', async () => {
     const { port, emit } = liveLearner({ status: 'fresh', data: data({ w1: word('kot', 'cat', '2026-02-04T23:30:00Z') }) });
     open(port);
