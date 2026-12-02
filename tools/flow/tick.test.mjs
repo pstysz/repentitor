@@ -1,0 +1,486 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseConfig } from './config.mjs';
+import { cli, listSlots, slotsDir } from './flow.mjs';
+import { planTick } from './tick.mjs';
+
+/** @typedef {import('./tick.mjs').TickState} TickState */
+/** @typedef {import('./flow.mjs').Slot} Slot */
+
+const fixture = {
+  slotCap: 5,
+  stateDir: 'state',
+  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  board: { statusField: 'Phase', inProgress: 'Doing' },
+  baseRef: 'upstream/trunk',
+  worktreeSetup: 'make setup',
+  orderCommand: 'make order',
+  milestoneCommand: 'make milestone',
+  startCommand: 'make start',
+  checkWorkflow: 'Build',
+};
+const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
+const minute = 60 * 1000;
+const now = Date.parse('2026-12-02T12:00:00+01:00');
+const mainRoot = '/repo';
+
+/** @param {number} minutes */
+function ago(minutes) {
+  return new Date(now - minutes * minute).toISOString();
+}
+
+/**
+ * @param {number} issue
+ * @param {Partial<Slot>} [fields]
+ * @returns {Slot}
+ */
+function slot(issue, fields = {}) {
+  return { issue, branch: `chore/${issue}-x`, claimedAt: ago(5), ready: true, pid: 1, sessionId: `s${issue}`, heartbeat: ago(1), ...fields };
+}
+
+/**
+ * @param {number} issue
+ * @param {string} status
+ */
+function session(issue, status) {
+  return { pid: 100 + issue, cwd: `${mainRoot}/.claude/worktrees/chore+${issue}-x`, sessionId: `s${issue}`, name: `${issue}-x`, status };
+}
+
+const own = { pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' };
+
+/** @param {number} number */
+function issue(number, labels = /** @type {string[]} */ ([])) {
+  return { number, title: `Issue ${number}`, labels };
+}
+
+/**
+ * @param {Partial<TickState>} [fields]
+ * @returns {TickState}
+ */
+function state(fields = {}) {
+  return {
+    slots: [],
+    tabs: [],
+    stop: undefined,
+    sessions: [own],
+    queue: [],
+    closable: [],
+    parents: [],
+    runs: [],
+    loginExpiresAt: undefined,
+    notices: {},
+    log: [],
+    ownId: 'own',
+    mainRoot,
+    labels: {},
+    ...fields,
+  };
+}
+
+/** @param {Partial<TickState>} [fields] */
+function tick(fields) {
+  return planTick(state(fields), config, now);
+}
+
+/**
+ * @param {string[]} lines
+ * @param {string} prefix
+ */
+function starting(lines, prefix) {
+  return lines.filter((line) => line.startsWith(prefix));
+}
+
+/** @param {number} count */
+function busySlots(count) {
+  const issues = Array.from({ length: count }, (_, index) => index + 1);
+  return { slots: issues.map((number) => slot(number)), sessions: [own, ...issues.map((number) => session(number, 'busy'))] };
+}
+
+describe('planTick', () => {
+  it('prints wait full and no candidate when every slot is held', () => {
+    const { lines } = tick({ ...busySlots(5), queue: [issue(9)] });
+    expect(lines).toContain('wait full 5 of 5');
+    expect(starting(lines, 'candidate')).toEqual([]);
+  });
+
+  it('lists a priority candidate first after a release', () => {
+    const { lines } = tick({ ...busySlots(4), queue: [issue(9), issue(8, ['urgent'])] });
+    expect(starting(lines, 'candidate')).toEqual(['candidate 8 [urgent] Issue 8', 'candidate 9 [] Issue 9']);
+  });
+
+  it('prints a work line for an owner session and keeps the free slot count', () => {
+    const queue = [10, 11, 12, 13, 14].map((number) => issue(number));
+    const base = busySlots(4);
+    const owner = { pid: 50, cwd: `${mainRoot}/.claude/worktrees/x`, sessionId: 'o1', name: 'x', status: 'busy' };
+    const { lines } = tick({ ...base, sessions: [...base.sessions, owner], queue });
+    expect(lines).toContain(`work - ${mainRoot}/.claude/worktrees/x x`);
+    expect(starting(lines, 'candidate')).toHaveLength(3);
+  });
+
+  it('puts the labels of its issue on the work line of a slot', () => {
+    const { lines } = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], labels: { 3: ['urgent', 'paused'] } });
+    expect(starting(lines, 'work')).toEqual([`work #3 [urgent, paused] chore/3-x ${mainRoot}/.claude/worktrees/chore+3-x`]);
+  });
+
+  it('prints no work line for the own session', () => {
+    expect(starting(tick().lines, 'work')).toEqual([]);
+  });
+
+  describe('stall', () => {
+    const stalled = { phase: 'planned', claimedAt: ago(90), phaseAt: ago(40), heartbeat: ago(31) };
+
+    /** @param {Partial<Slot>} fields */
+    function idle(fields) {
+      return tick({ slots: [slot(3, { ...stalled, ...fields })], sessions: [own, session(3, 'idle')] });
+    }
+
+    it('nudges an idle session whose heartbeat is 31 minutes old', () => {
+      const { lines } = idle({});
+      expect(starting(lines, 'nudge')).toEqual(['nudge 3 idle 31m']);
+      expect(starting(lines, 'ask')).toEqual([]);
+    });
+
+    it('asks once after a nudge 31 minutes old and marks askedAt', () => {
+      const { lines, marks } = idle({ nudges: 1, nudgedAt: ago(31) });
+      expect(starting(lines, 'nudge')).toEqual([]);
+      expect(starting(lines, 'ask')).toEqual(['ask 3 idle after a nudge']);
+      expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString() } }]);
+    });
+
+    it('prints neither nudge nor ask when askedAt is set', () => {
+      const { lines } = idle({ nudges: 1, nudgedAt: ago(31), askedAt: ago(10) });
+      expect(starting(lines, 'nudge')).toEqual([]);
+      expect(starting(lines, 'ask')).toEqual([]);
+    });
+
+    it('does not nudge a merged slot', () => {
+      expect(starting(idle({ phase: 'merged' }).lines, 'nudge')).toEqual([]);
+    });
+  });
+
+  describe('busy stale', () => {
+    it('asks once and logs it', () => {
+      const first = tick({ slots: [slot(3, { heartbeat: ago(31) })], sessions: [own, session(3, 'busy')], queue: [issue(9)] });
+      expect(starting(first.lines, 'ask')).toEqual(['ask 3 busy, heartbeat 31m old']);
+      expect(first.log).toEqual([
+        { time: new Date(now).toISOString(), action: 'ask', issue: 3, reason: 'busy, heartbeat 31m old', evidence: `heartbeat ${ago(31)}` },
+      ]);
+      const second = tick({ slots: [slot(3, { heartbeat: ago(31), askedAt: ago(0) })], sessions: [own, session(3, 'busy')], queue: [issue(9)] });
+      expect(starting(second.lines, 'ask')).toEqual([]);
+      expect(second.log).toEqual([]);
+      expect(second.marks).toEqual([]);
+    });
+
+    it('clears askedAt on a newer heartbeat and asks again when that one is stale too', () => {
+      const { lines, marks } = tick({ slots: [slot(3, { heartbeat: ago(35), askedAt: ago(40) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual(['ask 3 busy, heartbeat 35m old']);
+      expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString() } }]);
+    });
+
+    it('clears askedAt on a newer fresh heartbeat', () => {
+      const { lines, marks } = tick({ slots: [slot(3, { heartbeat: ago(2), askedAt: ago(40) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual([]);
+      expect(marks).toEqual([{ issue: 3, fields: { askedAt: undefined } }]);
+    });
+  });
+
+  it('respawns orphans when no worker session runs and lists candidates for the free slots', () => {
+    const queue = [10, 11, 12, 13, 14, 15].map((number) => issue(number));
+    const { lines } = tick({ slots: [slot(1), slot(2), slot(3)], queue });
+    expect(starting(lines, 'respawn')).toEqual(['respawn 1 orphan', 'respawn 2 orphan', 'respawn 3 orphan']);
+    expect(starting(lines, 'candidate')).toEqual([
+      'candidate 10 [] Issue 10',
+      'candidate 11 [] Issue 11',
+      'candidate 12 [] Issue 12',
+      'candidate 13 [] Issue 13',
+    ]);
+  });
+
+  it('does not respawn a reserved slot claimed 1 minute ago', () => {
+    const { lines } = tick({ slots: [slot(3, { ready: false, reserved: true, claimedAt: ago(1) })] });
+    expect(starting(lines, 'respawn')).toEqual([]);
+  });
+
+  it('asks instead of a third respawn', () => {
+    const { lines, marks, log } = tick({ slots: [slot(3, { resumes: 2 })], queue: [issue(9)] });
+    expect(starting(lines, 'respawn')).toEqual([]);
+    expect(starting(lines, 'ask')).toEqual(['ask 3 orphan after 2 respawns']);
+    expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString() } }]);
+    expect(log).toHaveLength(1);
+  });
+
+  it('closes a parent whose sub-issues are all closed', () => {
+    expect(starting(tick({ parents: [{ number: 4, total: 3, completed: 3 }] }).lines, 'close-parent')).toEqual([
+      'close-parent 4 all 3 sub-issues closed',
+    ]);
+    expect(starting(tick({ parents: [{ number: 4, total: 3, completed: 2 }] }).lines, 'close-parent')).toEqual([]);
+  });
+
+  it('prints only unknown when the own session is not listed', () => {
+    expect(tick({ ...busySlots(2), sessions: [session(1, 'busy')], parents: [{ number: 4, total: 1, completed: 1 }] })).toEqual({
+      lines: ['unknown'],
+      marks: [],
+      notices: {},
+      log: [],
+    });
+    expect(tick({ sessions: undefined }).lines).toEqual(['unknown']);
+  });
+
+  describe('tab records', () => {
+    const record = { name: '7-x', branch: 'chore/7-x', issue: 7, sessionId: 's7', at: ago(60) };
+
+    it('closes an idle tab and keeps a busy one', () => {
+      expect(starting(tick({ tabs: [record], sessions: [own, session(7, 'busy')] }).lines, 'close-tab')).toEqual([]);
+      expect(starting(tick({ tabs: [record], sessions: [own, session(7, 'idle')] }).lines, 'close-tab')).toEqual(['close-tab 7-x idle']);
+    });
+
+    it('closes a tab whose session is gone', () => {
+      expect(starting(tick({ tabs: [record] }).lines, 'close-tab')).toEqual(['close-tab 7-x gone']);
+    });
+
+    it('keeps the tab of an issue that holds a slot again', () => {
+      const { lines } = tick({ tabs: [record], slots: [slot(7)], sessions: [own, session(7, 'idle')] });
+      expect(starting(lines, 'close-tab')).toEqual([]);
+    });
+
+    it('prints no work line for the session of a tab record', () => {
+      expect(starting(tick({ tabs: [record], sessions: [own, session(7, 'busy')] }).lines, 'work')).toEqual([]);
+    });
+  });
+
+  describe('STOP', () => {
+    const stop = { at: ago(5) };
+    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40) });
+    const stopped = {
+      stop,
+      slots: [slot(1), stalled],
+      sessions: [own, session(2, 'idle')],
+      closable: [{ argument: '10', title: 'Stage 10' }],
+      queue: [issue(9)],
+    };
+
+    it('starts nothing and pushes once when no slot session is busy', () => {
+      const first = tick(stopped);
+      for (const prefix of ['respawn', 'nudge', 'open-milestone', 'candidate']) expect(starting(first.lines, prefix)).toEqual([]);
+      expect(first.lines).toContain('wait stop');
+      expect(starting(first.lines, 'push')).toEqual(['push stop finished, no slot session busy']);
+      expect(first.notices).toEqual({ stopAt: stop.at });
+      const second = tick({ ...stopped, notices: first.notices });
+      expect(starting(second.lines, 'push')).toEqual([]);
+    });
+
+    it('does not push while a slot session is busy', () => {
+      const { lines } = tick({ ...stopped, sessions: [own, session(1, 'busy'), session(2, 'idle')] });
+      expect(starting(lines, 'push')).toEqual([]);
+    });
+  });
+
+  describe('block', () => {
+    const block = {
+      time: new Date(now - 24 * 60 * minute).toISOString(),
+      action: 'block',
+      issue: null,
+      reason: 'classifier refused a push',
+      evidence: '',
+    };
+
+    it('prints only ask block for a block line of yesterday', () => {
+      const { lines, log, marks } = tick({ ...busySlots(2), log: [block], queue: [issue(9)] });
+      expect(lines).toEqual(['ask block classifier refused a push']);
+      expect(log).toHaveLength(1);
+      expect(marks).toEqual([]);
+    });
+
+    it('lifts the block after a later answer line', () => {
+      const answer = { time: ago(1), action: 'answer', issue: null, reason: 'go on', evidence: '' };
+      const { lines } = tick({ ...busySlots(2), log: [block, answer], queue: [issue(9)] });
+      expect(starting(lines, 'ask block')).toEqual([]);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+    });
+  });
+
+  it('pushes a red newest check run once per head', () => {
+    const red = { headSha: 'abc', status: 'completed', conclusion: 'failure' };
+    const running = { headSha: 'def', status: 'in_progress', conclusion: '' };
+    const first = tick({ runs: [running, red], queue: [issue(9)] });
+    expect(starting(first.lines, 'push')).toEqual(['push Build failed at abc']);
+    expect(first.notices).toEqual({ redHead: 'abc' });
+    expect(starting(tick({ runs: [running, red], queue: [issue(9)], notices: first.notices }).lines, 'push')).toEqual([]);
+    const next = tick({ runs: [{ ...red, headSha: 'def' }, red], queue: [issue(9)], notices: first.notices });
+    expect(starting(next.lines, 'push')).toEqual(['push Build failed at def']);
+  });
+
+  it('opens a milestone with every slot held', () => {
+    const { lines } = tick({ ...busySlots(5), closable: [{ argument: '10', title: 'Stage 10' }] });
+    expect(starting(lines, 'open-milestone')).toEqual(['open-milestone 10 Stage 10']);
+    expect(lines).toContain('wait full 5 of 5');
+  });
+
+  describe('milestone record', () => {
+    const record = { name: 'close-10', milestone: 'Stage 10', at: ago(1) };
+    const closable = [{ argument: '10', title: 'Stage 10' }];
+    const closer = { pid: 60, cwd: mainRoot, sessionId: 'm1', name: 'close-10', status: 'idle' };
+
+    it('prints no open-milestone and no close-tab while its live session works', () => {
+      const { lines } = tick({ tabs: [record], closable, sessions: [own, closer] });
+      expect(starting(lines, 'open-milestone')).toEqual([]);
+      expect(starting(lines, 'close-tab')).toEqual([]);
+      expect(starting(lines, 'work')).toEqual([]);
+    });
+
+    it('waits the grace before it closes a record without a session', () => {
+      expect(starting(tick({ tabs: [record] }).lines, 'close-tab')).toEqual([]);
+      expect(starting(tick({ tabs: [{ ...record, at: ago(6) }] }).lines, 'close-tab')).toEqual(['close-tab close-10 gone']);
+    });
+
+    it('closes a gone record of a milestone that is still closable', () => {
+      expect(starting(tick({ tabs: [{ ...record, at: ago(6) }], closable }).lines, 'close-tab')).toEqual(['close-tab close-10 gone']);
+    });
+  });
+
+  describe('push', () => {
+    it('marks waitingSince on the first sight, pushes once after 10 minutes and clears it after the wait', () => {
+      const sessions = [own, { ...session(3, 'busy'), status: 'waiting' }];
+      const queue = [issue(9)];
+      expect(tick({ slots: [slot(3)], sessions, queue }).marks).toEqual([{ issue: 3, fields: { waitingSince: new Date(now).toISOString() } }]);
+      const long = tick({ slots: [slot(3, { waitingSince: ago(10) })], sessions, queue });
+      expect(starting(long.lines, 'push')).toEqual(['push #3 waiting 10m']);
+      expect(long.marks).toEqual([{ issue: 3, fields: { pushedAt: new Date(now).toISOString() } }]);
+      expect(starting(tick({ slots: [slot(3, { waitingSince: ago(12), pushedAt: ago(2) })], sessions, queue }).lines, 'push')).toEqual([]);
+      const back = tick({ slots: [slot(3, { waitingSince: ago(12), pushedAt: ago(2) })], sessions: [own, session(3, 'busy')] });
+      expect(back.marks).toEqual([{ issue: 3, fields: { waitingSince: undefined } }]);
+    });
+
+    it('pushes an empty queue once while slots are free', () => {
+      const first = tick();
+      expect(starting(first.lines, 'push')).toEqual(['push queue empty, 5 free slots']);
+      expect(first.log).toEqual([
+        { time: new Date(now).toISOString(), action: 'push', issue: null, reason: 'queue empty, 5 free slots', evidence: 'queue 0 issues' },
+      ]);
+      expect(starting(tick({ notices: first.notices }).lines, 'push')).toEqual([]);
+      expect(tick({ notices: first.notices, queue: [issue(9)] }).notices).toEqual({});
+    });
+
+    it('skips claimed issues and issues that wait for the owner or a blocker', () => {
+      const queue = [issue(1), issue(8, ['asks']), issue(9, ['paused']), issue(10)];
+      const { lines } = tick({ slots: [slot(1)], sessions: [own, session(1, 'busy')], queue });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 10 [] Issue 10']);
+    });
+
+    it('pushes a login that expires within loginWarnHours once', () => {
+      const soon = new Date(now + 23 * 60 * minute).toISOString();
+      const first = tick({ loginExpiresAt: soon, queue: [issue(9)] });
+      expect(starting(first.lines, 'push')).toEqual([`push login expires at ${soon}`]);
+      expect(starting(tick({ loginExpiresAt: soon, queue: [issue(9)], notices: first.notices }).lines, 'push')).toEqual([]);
+      const later = new Date(now + 25 * 60 * minute).toISOString();
+      expect(starting(tick({ loginExpiresAt: later, queue: [issue(9)] }).lines, 'push')).toEqual([]);
+    });
+  });
+
+  it('prints the lines in rule order', () => {
+    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40) });
+    const busy = slot(3, { heartbeat: ago(40) });
+    const { lines } = tick({
+      slots: [slot(1), stalled, busy],
+      sessions: [own, session(2, 'idle'), session(3, 'busy')],
+      tabs: [{ name: '7-x', branch: 'chore/7-x', issue: 7, at: ago(60) }],
+      runs: [{ headSha: 'abc', status: 'completed', conclusion: 'failure' }],
+      parents: [{ number: 4, total: 1, completed: 1 }],
+      closable: [{ argument: '10', title: 'Stage 10' }],
+      queue: [issue(9)],
+    });
+    expect(lines.map((line) => line.split(' ')[0])).toEqual([
+      'close-tab',
+      'respawn',
+      'nudge',
+      'ask',
+      'push',
+      'close-parent',
+      'open-milestone',
+      'candidate',
+      'work',
+      'work',
+      'work',
+    ]);
+  });
+});
+
+describe('cli tick', () => {
+  function tickRepo(ownId = 'own') {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-tick-'));
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+    const commonDir = join(repo, '.git');
+    const dir = slotsDir(commonDir, fixture.stateDir);
+    mkdirSync(dir, { recursive: true });
+    const heartbeat = new Date(Date.now() - 31 * minute).toISOString();
+    const claimedAt = new Date(Date.now() - 60 * minute).toISOString();
+    writeFileSync(join(dir, '3.json'), JSON.stringify({ issue: 3, branch: 'chore/3-x', claimedAt, ready: true, pid: 1, sessionId: 's3', heartbeat }));
+    writeFileSync(join(dir, '4.json'), JSON.stringify({ issue: 4, branch: 'chore/4-x', claimedAt, ready: true, pid: 1, sessionId: 's4', heartbeat }));
+    /** @type {string[]} */
+    const reads = [];
+    const issueJson = (/** @type {string} */ label) =>
+      JSON.stringify({ state: 'OPEN', assignees: [], labels: [{ name: label }], url: '', projectItems: [] });
+    /** @type {Record<string, string | (() => string)>} */
+    const table = {
+      'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+      'claude agents --json': JSON.stringify([
+        { pid: 13, cwd: join(repo, '.claude/worktrees/chore+3-x'), sessionId: 's3', name: '3-x', status: 'busy' },
+        { pid: 14, cwd: join(repo, '.claude/worktrees/chore+4-x'), sessionId: 's4', name: '4-x', status: 'waiting' },
+        { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+      ]),
+      'claude auth status --json': () => {
+        throw new Error('auth read failed');
+      },
+      'make order --json': JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] }),
+      'gh issue view 3 --json state,assignees,labels,url,projectItems': issueJson('urgent'),
+      'gh issue view 4 --json state,assignees,labels,url,projectItems': issueJson('paused'),
+      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': JSON.stringify([
+        { headSha: 'abc', status: 'completed', conclusion: 'failure' },
+      ]),
+    };
+    const read = (/** @type {string[]} */ command) => {
+      const key = command.join(' ');
+      reads.push(key);
+      const answer = table[key];
+      if (answer === undefined) throw new Error(`unexpected read: ${key}`);
+      return typeof answer === 'function' ? answer() : answer;
+    };
+    const flow = () => cli(['tick', '--root', repo], { CLAUDE_CODE_SESSION_ID: ownId }, read);
+    return { repo, stateRoot: join(commonDir, fixture.stateDir), dir, reads, flow };
+  }
+
+  it('prints the lines and writes the marks, the log and the notices', () => {
+    const { repo, stateRoot, dir, flow } = tickRepo();
+    expect(flow().split('\n')).toEqual([
+      'ask 3 busy, heartbeat 31m old',
+      'push Build failed at abc',
+      'candidate 9 [] Nine',
+      `work #3 [urgent] chore/3-x ${join(repo, '.claude/worktrees/chore+3-x')}`,
+      `work #4 [paused] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`,
+    ]);
+    const slots = listSlots(dir);
+    expect(slots[0]?.askedAt).toBeDefined();
+    expect(slots[1]?.waitingSince).toBeDefined();
+    const log = readFileSync(join(stateRoot, 'log.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(log.map((entry) => [entry.action, entry.issue])).toEqual([
+      ['ask', 3],
+      ['push', null],
+    ]);
+    expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);
+    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8'))).toEqual({ redHead: 'abc' });
+    expect(starting(flow().split('\n'), 'ask')).toEqual([]);
+    expect(starting(flow().split('\n'), 'push')).toEqual([]);
+  });
+
+  it('prints unknown without reading the tracker when the own session is not listed', () => {
+    const { reads, flow } = tickRepo('other');
+    expect(flow()).toBe('unknown');
+    expect(reads).toEqual(['git rev-parse --path-format=absolute --git-common-dir', 'claude agents --json']);
+  });
+});

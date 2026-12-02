@@ -1,0 +1,322 @@
+import { stateOf, worktreePath } from './flow.mjs';
+import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
+
+/** @typedef {import('./flow.mjs').Slot} Slot */
+/** @typedef {import('./flow.mjs').TabRecord} TabRecord */
+/** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
+/** @typedef {{ emptyQueue?: boolean, stopAt?: string, redHead?: string, login?: string }} Notices */
+/** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
+/** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
+/**
+ * @typedef {{
+ *   slots: Slot[],
+ *   tabs: TabRecord[],
+ *   stop: { at: string } | undefined,
+ *   sessions: Session[] | undefined,
+ *   queue: QueueIssue[],
+ *   closable: { argument: string, title: string }[],
+ *   parents: { number: number, total: number, completed: number }[],
+ *   runs: { headSha: string, status: string, conclusion: string }[],
+ *   loginExpiresAt: string | undefined,
+ *   notices: Notices,
+ *   log: LogEntry[],
+ *   ownId: string | undefined,
+ *   mainRoot: string,
+ *   labels: Record<number, string[]>,
+ * }} TickState
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[] }} TickPlan
+ * @typedef {{
+ *   time: string,
+ *   now: number,
+ *   stop: boolean,
+ *   stallMs: number,
+ *   log: LogEntry[],
+ *   marks: Map<number, Partial<Slot>>,
+ *   respawns: string[],
+ *   nudges: string[],
+ *   asks: string[],
+ *   pushes: string[],
+ * }} Out
+ */
+
+const MINUTE = 60 * 1000;
+const WAIT_PUSH_MS = 10 * MINUTE;
+
+/**
+ * @param {LogEntry[]} log
+ * @returns {LogEntry | undefined}
+ */
+function openBlock(log) {
+  const index = log.findLastIndex((entry) => entry.action === 'block');
+  if (index < 0 || log.slice(index + 1).some((entry) => entry.action === 'answer')) return undefined;
+  return log[index];
+}
+
+/**
+ * @param {TabRecord} record
+ * @param {Session[]} list
+ * @param {string} mainRoot
+ * @returns {Session | undefined}
+ */
+function recordSession(record, list, mainRoot) {
+  if (record.branch === undefined) return list.find((session) => session.name === record.name);
+  return liveSession(record.sessionId, record.branch, worktreePath(mainRoot, record.branch), list);
+}
+
+/**
+ * @param {TickState} state
+ * @param {Session[]} list
+ * @param {number} now
+ * @returns {string[]}
+ */
+function closeTabLines({ tabs, slots, closable, mainRoot }, list, now) {
+  const titles = closable.map((entry) => entry.title);
+  return tabs.flatMap((record) => {
+    const session = recordSession(record, list, mainRoot);
+    if (session) {
+      const done = record.milestone !== undefined ? !titles.includes(record.milestone) : !slots.some((slot) => slot.issue === record.issue);
+      return done && session.status === 'idle' ? [`close-tab ${record.name} idle`] : [];
+    }
+    if (record.milestone !== undefined && now - Date.parse(record.at) < RESUME_GRACE_MS) return [];
+    return [`close-tab ${record.name} gone`];
+  });
+}
+
+/**
+ * @param {Out} out
+ * @param {number} issue
+ * @param {Partial<Slot>} fields
+ */
+function mark(out, issue, fields) {
+  out.marks.set(issue, { ...out.marks.get(issue), ...fields });
+}
+
+/**
+ * @param {Out} out
+ * @param {number} issue
+ * @param {string} reason
+ * @param {string} evidence
+ */
+function ask(out, issue, reason, evidence) {
+  out.asks.push(`ask ${issue} ${reason}`);
+  out.log.push({ time: out.time, action: 'ask', issue, reason, evidence });
+  mark(out, issue, { askedAt: out.time });
+}
+
+/**
+ * @param {Out} out
+ * @param {number | null} issue
+ * @param {string} reason
+ * @param {string} evidence
+ */
+function push(out, issue, reason, evidence) {
+  out.pushes.push(`push ${reason}`);
+  out.log.push({ time: out.time, action: 'push', issue, reason, evidence });
+}
+
+/**
+ * @param {Slot} slot
+ * @param {Out} out
+ * @returns {boolean}
+ */
+function stillAsked(slot, out) {
+  if (slot.askedAt === undefined) return false;
+  if (slot.heartbeat === undefined || Date.parse(slot.heartbeat) <= Date.parse(slot.askedAt)) return true;
+  mark(out, slot.issue, { askedAt: undefined });
+  return false;
+}
+
+/**
+ * @param {Slot} slot
+ * @param {boolean} asked
+ * @param {Out} out
+ */
+function orphanRule(slot, asked, out) {
+  const resumes = slot.resumes ?? 0;
+  if (resumes < 2) {
+    if (!out.stop) out.respawns.push(`respawn ${slot.issue} orphan`);
+  } else if (!asked) ask(out, slot.issue, `orphan after ${resumes} respawns`, `resumes ${resumes}`);
+}
+
+/**
+ * @param {Slot} slot
+ * @param {boolean} asked
+ * @param {Out} out
+ */
+function stallRule(slot, asked, out) {
+  const activity = Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
+  const idleFor = out.now - activity;
+  if (slot.phase === 'merged' || idleFor <= out.stallMs) return;
+  if ((slot.nudges ?? 0) === 0) {
+    if (!out.stop) out.nudges.push(`nudge ${slot.issue} idle ${age(idleFor)}`);
+  } else if (!asked && slot.nudgedAt !== undefined && out.now - Date.parse(slot.nudgedAt) > out.stallMs) {
+    ask(out, slot.issue, 'idle after a nudge', `nudged at ${slot.nudgedAt}`);
+  }
+}
+
+/**
+ * @param {Slot} slot
+ * @param {boolean} asked
+ * @param {Out} out
+ */
+function busyRule(slot, asked, out) {
+  if (asked || slot.heartbeat === undefined) return;
+  const quiet = out.now - Date.parse(slot.heartbeat);
+  if (quiet > out.stallMs) ask(out, slot.issue, `busy, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+}
+
+/**
+ * @param {Slot} slot
+ * @param {boolean} waiting
+ * @param {Out} out
+ */
+function waitRule(slot, waiting, out) {
+  if (!waiting) {
+    if (slot.waitingSince !== undefined) mark(out, slot.issue, { waitingSince: undefined });
+    return;
+  }
+  const waitingSince = slot.waitingSince ?? out.time;
+  if (slot.waitingSince === undefined) mark(out, slot.issue, { waitingSince });
+  const waited = out.now - Date.parse(waitingSince);
+  const pushed = slot.pushedAt !== undefined && Date.parse(slot.pushedAt) >= Date.parse(waitingSince);
+  if (waited < WAIT_PUSH_MS || pushed) return;
+  push(out, slot.issue, `#${slot.issue} waiting ${age(waited)}`, `waitingSince ${waitingSince}`);
+  mark(out, slot.issue, { pushedAt: out.time });
+}
+
+/**
+ * @param {Slot} slot
+ * @param {string} status
+ * @param {Out} out
+ */
+function slotRules(slot, status, out) {
+  const asked = stillAsked(slot, out);
+  if (status === 'orphan') orphanRule(slot, asked, out);
+  if (status === 'idle') stallRule(slot, asked, out);
+  if (status === 'busy') busyRule(slot, asked, out);
+  waitRule(slot, status === 'waiting', out);
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {{ busy: boolean, free: number, candidates: number }} counts
+ * @param {Out} out
+ * @returns {Notices}
+ */
+function flowPushes({ notices, stop, runs, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
+  const next = { ...notices };
+  const run = runs.find((candidate) => candidate.status === 'completed');
+  if (run?.conclusion === 'failure' && notices.redHead !== run.headSha) {
+    push(out, null, `${config.checkWorkflow} failed at ${run.headSha}`, `head ${run.headSha}`);
+    next.redHead = run.headSha;
+  }
+  if (stop && !busy && notices.stopAt !== stop.at) {
+    push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
+    next.stopAt = stop.at;
+  }
+  if (candidates > 0) delete next.emptyQueue;
+  else if (!stop && free > 0 && !notices.emptyQueue) {
+    push(out, null, `queue empty, ${free} free slots`, `queue ${queue.length} issues`);
+    next.emptyQueue = true;
+  }
+  const warnMs = config.loginWarnHours * 60 * MINUTE;
+  if (loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - out.now <= warnMs && notices.login !== loginExpiresAt) {
+    push(out, null, `login expires at ${loginExpiresAt}`, `loginExpiresAt ${loginExpiresAt}`);
+    next.login = loginExpiresAt;
+  }
+  return next;
+}
+
+/**
+ * @param {QueueIssue[]} queue
+ * @param {Slot[]} slots
+ * @param {import('./config.mjs').FlowConfig['labels']} labels
+ * @returns {QueueIssue[]}
+ */
+function openQueue(queue, slots, labels) {
+  const open = queue.filter(
+    (issue) =>
+      !slots.some((slot) => slot.issue === issue.number) && !issue.labels.some((label) => label === labels.needsOwner || label === labels.waiting),
+  );
+  const first = (/** @type {QueueIssue} */ issue) => issue.labels.includes(labels.priority);
+  return [...open.filter(first), ...open.filter((issue) => !first(issue))];
+}
+
+/**
+ * @param {string[]} labels
+ * @returns {string}
+ */
+function bracket(labels) {
+  return `[${labels.join(', ')}]`;
+}
+
+/**
+ * @param {TickState} state
+ * @param {Session[]} list
+ * @returns {string[]}
+ */
+function workLines({ slots, tabs, labels, ownId, mainRoot }, list) {
+  const own = (/** @type {Session} */ session) =>
+    slots.some((slot) => liveSession(slot.sessionId, slot.branch, worktreePath(mainRoot, slot.branch), [session])) ||
+    tabs.some((record) => recordSession(record, [session], mainRoot));
+  return [
+    ...slots.map((slot) => `work #${slot.issue} ${bracket(labels[slot.issue] ?? [])} ${slot.branch} ${worktreePath(mainRoot, slot.branch)}`),
+    ...list
+      .filter((session) => session.sessionId !== ownId && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)) && !own(session))
+      .map((session) => `work - ${session.cwd} ${session.name ?? '-'}`),
+  ];
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {number} now
+ * @returns {TickPlan}
+ */
+export function planTick(state, config, now) {
+  const { slots, tabs, stop, sessions, notices, ownId, mainRoot } = state;
+  if (sessions === undefined || !sessionsKnown(sessions, ownId)) return { lines: ['unknown'], marks: [], notices, log: [] };
+  const time = new Date(now).toISOString();
+  const block = openBlock(state.log);
+  if (block) {
+    const entry = { time, action: 'ask', issue: null, reason: `block ${block.reason}`, evidence: `block at ${block.time}` };
+    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry] };
+  }
+  /** @type {Out} */
+  const out = {
+    time,
+    now,
+    stop: stop !== undefined,
+    stallMs: config.stallMinutes * MINUTE,
+    log: [],
+    marks: new Map(),
+    respawns: [],
+    nudges: [],
+    asks: [],
+    pushes: [],
+  };
+  const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
+  for (const { slot, status } of states) slotRules(slot, status, out);
+  const free = config.slotCap - slots.length;
+  const candidates = out.stop || free <= 0 ? [] : openQueue(state.queue, slots, config.labels).slice(0, free + 2);
+  const busy = states.some(({ status }) => status === 'busy');
+  const next = flowPushes(state, config, { busy, free, candidates: candidates.length }, out);
+  const wait = out.stop ? ['wait stop'] : free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : [];
+  const milestones = out.stop ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
+  const lines = [
+    ...closeTabLines(state, sessions, now),
+    ...out.respawns,
+    ...out.nudges,
+    ...out.asks,
+    ...out.pushes,
+    ...state.parents
+      .filter((parent) => parent.completed === parent.total)
+      .map((parent) => `close-parent ${parent.number} all ${parent.total} sub-issues closed`),
+    ...milestones.map((entry) => `open-milestone ${entry.argument} ${entry.title}`),
+    ...wait,
+    ...candidates.map((issue) => `candidate ${issue.number} ${bracket(issue.labels)} ${issue.title}`),
+    ...workLines(state, sessions),
+  ];
+  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log };
+}
