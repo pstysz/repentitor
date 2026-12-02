@@ -1,4 +1,5 @@
 import type { SessionCard } from '@repentitor/core/session/card';
+import type { EntryState } from '@repentitor/core/srs/state';
 import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
@@ -89,6 +90,7 @@ let trainer: ReturnType<typeof useTraining> = null;
 let progress: string[] = [];
 let removed: LearnerData['removed'] = {};
 let words: LearnerData['words'] = {};
+let items: NonNullable<LearnerData['progress'][string]['items']> = {};
 
 function Trained(): string {
   const state = useLearnerData();
@@ -97,6 +99,7 @@ function Trained(): string {
     trainer = current;
   }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
+  items = state.status === 'loading' ? {} : (state.data.progress.L01?.items ?? {});
   removed = state.status === 'loading' ? {} : state.data.removed;
   words = state.status === 'loading' ? {} : state.data.words;
   return `${state.status}:${current === null ? 'no-trainer' : 'trainer'}`;
@@ -156,6 +159,24 @@ test('a fresh emission keeps the answered state', async () => {
   answer();
   act(() => emit({ status: 'fresh', data: empty }));
   expect(progress).toEqual(['L01']);
+});
+
+test('a snapshot that still holds the wrong answer shows the override', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let wrong: EntryState | undefined;
+  let overridden: EntryState | undefined;
+  act(() => {
+    wrong = trainer?.answer(vocab, 'wrong', false, 900)['L01:c01'];
+  });
+  act(() => {
+    overridden = trainer?.override(vocab)['L01:c01'];
+  });
+  expect(overridden).not.toEqual(wrong);
+  act(() =>
+    emit({ status: 'fresh', data: { ...empty, progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: wrong as EntryState } } } } }),
+  );
+  expect(items.c01).toEqual(overridden);
 });
 
 test('a fresh emission keeps a pending removal and a pending restore', async () => {

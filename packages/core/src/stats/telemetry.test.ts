@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addTelemetry, answerTelemetry, HINT_TELEMETRY, sessionTelemetry, telemetryIncrements } from './telemetry.ts';
+import { ASK_TELEMETRY, addTelemetry, answerTelemetry, HINT_TELEMETRY, sessionTelemetry, telemetryIncrements } from './telemetry.ts';
 
 describe('addTelemetry', () => {
   test('sums answers by card type and outcome', () => {
@@ -9,6 +9,10 @@ describe('addTelemetry', () => {
 
   test('sums hints', () => {
     expect([HINT_TELEMETRY, HINT_TELEMETRY, HINT_TELEMETRY].reduce(addTelemetry)).toEqual({ hints: { l1: 3 } });
+  });
+
+  test('sums asks', () => {
+    expect(addTelemetry(ASK_TELEMETRY, ASK_TELEMETRY)).toEqual({ ask: 2 });
   });
 
   test('keeps only the touched keys', () => {

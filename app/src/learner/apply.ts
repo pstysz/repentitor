@@ -145,7 +145,7 @@ export const withNewer = (data: LearnerData, written: Readonly<Record<string, En
   const current = statesOf(data);
   const newer = Object.entries(written).filter(([key, state]) => {
     const seen = current[key]?.lastReviewAt ?? null;
-    return seen === null || (state.lastReviewAt !== null && state.lastReviewAt > seen);
+    return seen === null || (state.lastReviewAt !== null && state.lastReviewAt >= seen);
   });
   return withStates(data, Object.fromEntries(newer));
 };

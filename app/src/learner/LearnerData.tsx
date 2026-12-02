@@ -168,6 +168,11 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
         Object.assign(written.current, states);
         return states;
       },
+      override: (card) => {
+        const states = created.override(card);
+        Object.assign(written.current, states);
+        return states;
+      },
       remove: (key) => {
         const marked = created.remove(key);
         Object.assign(removals.current, marked);

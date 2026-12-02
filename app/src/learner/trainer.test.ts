@@ -84,6 +84,9 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
     setData: (next: LearnerData) => {
       data = next;
     },
+    change: (edit: (current: LearnerData) => LearnerData) => {
+      data = edit(data);
+    },
     setNow: (t: number) => {
       now = t;
     },
@@ -341,6 +344,26 @@ describe('telemetry', () => {
     trainer.end(null);
     expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l2')).toBe(2);
     expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.hints.l1')).toBeUndefined();
+  });
+
+  it('counts an ask on the day of the answer and does not advance the flush count', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'wrong', false, 900);
+    for (let i = 0; i < FLUSH_EVERY; i++) trainer.ask();
+    expect(statsWrites(writes)).toEqual([]);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.ask')).toBe(FLUSH_EVERY);
+  });
+
+  it('keeps an ask with no stored day and no answer in the buffer until the next answer', async () => {
+    const { trainer, writes, data } = await setup();
+    trainer.ask();
+    trainer.hide();
+    expect(statsWrites(writes)).toEqual([]);
+    expect(data().stats).toEqual({});
+    trainer.answer(vocab, 'correct', false, 900);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.ask')).toBe(1);
   });
 
   it('drops a hint on a day with no stored day and no answer', async () => {
@@ -642,5 +665,146 @@ describe('track', () => {
     trainer.hide();
     trainer.start();
     expect(tracked).toHaveLength(0);
+  });
+});
+
+describe('override', () => {
+  const practised = (): Partial<LearnerData> => ({
+    lessons: { L01: lesson('L01', ['c01', 'c02'], ['e01']) },
+    progress: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: { ...hardState(berlin('2026-03-04T12:00:00+01:00')), hard: null } } } },
+  });
+
+  it('recomputes the answered entries from their states before the answer with the outcome alt', async () => {
+    const { trainer, writes, data } = await setup(practised());
+    trainer.answer(exercise, 'wrong', false, 900);
+    const states = trainer.override(exercise);
+    const alt = await setup(practised());
+    expect(states).toEqual(alt.trainer.answer(exercise, 'alt', false, 900));
+    expect(data().progress.L01?.exercises?.e01).toEqual(states['L01:ex:e01']);
+    expect(data().progress.L01?.items?.c01).toEqual(states['L01:c01']);
+    expect(writes[1]?.[0]?.fields.map((field) => field.value)).toEqual([
+      { kind: 'value', value: states['L01:ex:e01'] },
+      { kind: 'value', value: states['L01:c01'] },
+      { kind: 'serverTime' },
+    ]);
+  });
+
+  it('writes records whose fix names the answered review', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(exercise, 'wrong', false, 700);
+    trainer.override(exercise);
+    const log = writes[1]?.[1];
+    expect(log?.path).toBe('learners/u1/reviewLog/2026-03-10');
+    expect(log?.mode).toBe('update');
+    expect(log?.fields).toEqual([
+      { path: ['r', 'r3'], value: { kind: 'value', value: expect.objectContaining({ k: 'L01:ex:e01', o: 'alt', ms: 700, fix: 'r1' }) } },
+      { path: ['r', 'r4'], value: { kind: 'value', value: expect.objectContaining({ k: 'L01:c01', o: 'alt', ms: 700, fix: 'r2' }) } },
+    ]);
+  });
+
+  it('keeps the hard flag set after the wrong answer', async () => {
+    const { trainer, change } = await setup();
+    trainer.answer(vocab, 'wrong', false, 900);
+    const flag = { state: 'hard' as const, at: berlin('2026-03-10T12:00:30+01:00'), auto: false };
+    change((data) => ({
+      ...data,
+      progress: { L01: { schemaVersion: 1, updatedAt: null, items: { c01: { ...(data.progress.L01?.items?.c01 as EntryState), hard: flag } } } },
+    }));
+    expect(trainer.override(vocab)['L01:c01']?.hard).toEqual(flag);
+  });
+
+  it('turns the wrong answer of the day into a right one and keeps the answer telemetry', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'wrong', false, 900);
+    trainer.override(vocab);
+    trainer.end(null);
+    const flush = statsWrites(writes)[0];
+    expect(incrementOf(flush, 'days.10.n')).toBe(1);
+    expect(incrementOf(flush, 'days.10.ok')).toBe(1);
+    expect(incrementOf(flush, 'days.10.wrong')).toBe(0);
+    expect(incrementOf(flush, 'days.10.cat.vocab.ok')).toBe(1);
+    expect(incrementOf(flush, 'days.10.telemetry.answers.vocab.wrong')).toBe(1);
+    expect(incrementOf(flush, 'days.10.telemetry.answers.vocab.alt')).toBeUndefined();
+  });
+
+  it('corrects an answer day that was already flushed', async () => {
+    const { trainer, writes } = await setup();
+    trainer.answer(vocab, 'wrong', false, 900);
+    trainer.hide();
+    trainer.override(vocab);
+    trainer.end(null);
+    const flush = statsWrites(writes)[1];
+    expect(flush?.mode).toBe('update');
+    expect(incrementOf(flush, 'days.10.ok')).toBe(1);
+    expect(incrementOf(flush, 'days.10.wrong')).toBe(-1);
+    expect(incrementOf(flush, 'days.10.n')).toBe(0);
+    expect(incrementOf(flush, 'days.10.cat.vocab.ok')).toBe(1);
+  });
+
+  it('files the correction under the answer day after midnight', async () => {
+    const { trainer, writes, setNow } = await setup();
+    setNow(berlin('2026-03-10T23:59:00+01:00'));
+    trainer.answer(vocab, 'wrong', false, 900);
+    setNow(berlin('2026-03-11T00:01:00+01:00'));
+    trainer.override(vocab);
+    trainer.end(null);
+    expect(writes[1]?.[1]?.path).toBe('learners/u1/reviewLog/2026-03-10');
+    const flushes = statsWrites(writes);
+    expect(flushes).toHaveLength(1);
+    expect(incrementOf(flushes[0], 'days.10.ok')).toBe(1);
+    expect(flushes[0]?.fields.some((field) => field.path[1] === '11')).toBe(false);
+  });
+
+  it('passes its write to track and makes the next hide write a summary', async () => {
+    const { trainer, writes, tracked } = await setup();
+    trainer.answer(vocab, 'wrong', false, 900);
+    trainer.hide();
+    trainer.override(vocab);
+    expect(tracked).toHaveLength(2);
+    trainer.hide();
+    expect(paths(writes.at(-1) ?? [])).toEqual(['learners/u1/stats/2026-03', 'learners/u1/stats/summary']);
+  });
+
+  const noOverride = async (act: (trainer: Awaited<ReturnType<typeof setup>>['trainer']) => void, card = vocab) => {
+    const { trainer, writes } = await setup();
+    act(trainer);
+    const before = writes.length;
+    expect(trainer.override(card)).toEqual({});
+    expect(writes).toHaveLength(before);
+    trainer.end(null);
+    const control = await setup();
+    act(control.trainer);
+    control.trainer.end(null);
+    expect(writes).toEqual(control.writes);
+  };
+
+  it('writes nothing without an answer', async () => {
+    await noOverride(() => undefined);
+  });
+
+  it('writes nothing a second time', async () => {
+    await noOverride((trainer) => {
+      trainer.answer(vocab, 'wrong', false, 900);
+      trainer.override(vocab);
+    });
+  });
+
+  it('writes nothing after a hinted wrong answer', async () => {
+    await noOverride((trainer) => trainer.answer(vocab, 'wrong', true, 900));
+  });
+
+  it('writes nothing after a typo, an alt or a correct answer', async () => {
+    for (const outcome of ['typo', 'alt', 'correct'] as const) await noOverride((trainer) => trainer.answer(vocab, outcome, false, 900));
+  });
+
+  it('writes nothing for another card', async () => {
+    await noOverride((trainer) => trainer.answer(vocab, 'wrong', false, 900), card('L01:c02'));
+  });
+
+  it('writes nothing after a skip that follows the wrong answer', async () => {
+    await noOverride((trainer) => {
+      trainer.answer(vocab, 'wrong', false, 900);
+      trainer.skip(vocab, 400);
+    });
   });
 });
