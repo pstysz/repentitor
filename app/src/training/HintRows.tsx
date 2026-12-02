@@ -4,6 +4,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { localTime } from '../profile/reminders-text.ts';
+import { spinner } from '../theme/button.css.ts';
 import * as styles from './session.css.ts';
 
 export type Description = { status: 'loading' } | { status: 'shown'; text: string } | { status: 'failed' };
@@ -38,17 +39,17 @@ export function HintButton({ shown, total, availability, description, spent, not
       </button>
     );
   }
-  const label =
-    description === undefined
-      ? shown === 0 && !spent
-        ? 'session.hint.start'
-        : 'session.hint.none'
-      : description.status === 'loading'
-        ? 'session.hint.describe'
-        : 'session.hint.none';
+  if (description?.status === 'loading') {
+    return (
+      <button type="button" className={styles.hintButton} disabled aria-busy="true">
+        <span className={spinner} aria-hidden="true" />
+        {t('session.hint.describe')}
+      </button>
+    );
+  }
   return (
     <button type="button" className={styles.hintButton} disabled>
-      {t(label)}
+      {t(description === undefined && shown === 0 && !spent ? 'session.hint.start' : 'session.hint.none')}
     </button>
   );
 }
@@ -114,18 +115,16 @@ function AvailabilityNote({ availability, id }: { availability: ModelAvailabilit
   );
 }
 
-export function HintRows({ step, used, availability, description, spent, noteId }: HintRowsProps): JSX.Element | null {
+export function HintRows({ step, used, availability, description, spent, noteId }: HintRowsProps): JSX.Element {
   const note = used && description === undefined && availability.status !== 'on';
-  if (step === undefined && description === undefined && !note) return null;
+  const announced = description !== undefined || note;
   return (
-    <div className={styles.hintRows}>
-      {step !== undefined && <LetterRow step={step} used={used} offered={canDescribe(availability) && !spent} />}
-      {(description !== undefined || note) && (
-        <div role="status" className={styles.hintRows}>
-          {description !== undefined && <DescriptionRow description={description} />}
-          {note && <AvailabilityNote availability={availability} id={noteId} />}
-        </div>
-      )}
+    <div className={step === undefined && !announced ? styles.hidden : styles.hintRows}>
+      {step !== undefined && <LetterRow step={step} used={used} offered={description !== undefined || (canDescribe(availability) && !spent)} />}
+      <div role="status" className={announced ? styles.hintRows : styles.hidden}>
+        {description !== undefined && <DescriptionRow description={description} />}
+        {note && <AvailabilityNote availability={availability} id={noteId} />}
+      </div>
     </div>
   );
 }

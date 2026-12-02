@@ -351,7 +351,10 @@ export const explain = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
-export const hintButton = style([secondary, { flex: '0 0 auto' }]);
+export const hintButton = style([
+  secondary,
+  { flex: '0 0 auto', columnGap: vars.space['space-2'], selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } },
+]);
 
 export const hintRows = style({ display: 'grid', gap: vars.space['space-2'] });
 

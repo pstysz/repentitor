@@ -72,21 +72,31 @@ function TypedField({ fieldRef, value, outcome, onChange, onEnter }: TypedFieldP
   );
 }
 
-const remember = (result: ModelResult<{ hint: string }>, key: string, hints: Map<string, string>, asked: Set<string>): void => {
+type Asked = ReadonlySet<string>;
+
+const without = (asked: Asked, key: string): Asked => new Set([...asked].filter((item) => item !== key));
+
+const remember = (
+  result: ModelResult<{ hint: string }>,
+  key: string,
+  hints: Map<string, string>,
+  setAsked: Dispatch<SetStateAction<Asked>>,
+): void => {
   if (result.ok) hints.set(key, result.data.hint);
-  if (result.ok || result.reason !== 'failed') asked.delete(key);
+  if (result.ok || result.reason !== 'failed') setAsked((asked) => without(asked, key));
 };
 
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
   hints: Map<string, string>;
-  asked: Set<string>;
+  asked: Asked;
+  setAsked: Dispatch<SetStateAction<Asked>>;
   onEnd: () => void;
   onFinish: () => void;
 };
 
-function CardView({ run, setRun, hints, asked, onEnd, onFinish }: CardViewProps): JSX.Element {
+function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
   const trainer = useTraining();
   const model = useModel('hint');
@@ -159,10 +169,10 @@ function CardView({ run, setRun, hints, asked, onEnd, onFinish }: CardViewProps)
     }
     const mine = {};
     pending.current = mine;
-    asked.add(card.key);
+    setAsked((before) => new Set(before).add(card.key));
     setDescription({ status: 'loading' });
     void model.call<{ hint: string }>({ card: { type: card.type, prompt: card.prompt, answer: card.answer } }).then((result) => {
-      remember(result, card.key, hints, asked);
+      remember(result, card.key, hints, setAsked);
       if (pending.current !== mine) return;
       pending.current = null;
       if (result.ok) show(result.data.hint);
@@ -320,7 +330,7 @@ function Round({
   const trainer = useTraining();
   const { setActive } = useSession();
   const [run, setRun] = useState(() => startRun(cards));
-  const [asked] = useState(() => new Set<string>());
+  const [asked, setAsked] = useState<Asked>(() => new Set());
   const [startedAt] = useState(() => Date.now());
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const ended = useRef(false);
@@ -365,7 +375,7 @@ function Round({
     const minutes = Math.max(1, Math.round((finishedAt - startedAt) / 60000));
     return <Summary run={run} minutes={minutes} onRedo={() => onRedo(redoWrong(run))} onDone={end} />;
   }
-  return <CardView run={run} setRun={setRun} hints={hints} asked={asked} onEnd={end} onFinish={finishRound} />;
+  return <CardView run={run} setRun={setRun} hints={hints} asked={asked} setAsked={setAsked} onEnd={end} onFinish={finishRound} />;
 }
 
 type TrainingSessionProps = { cards: readonly SessionCard[]; mode: Exclude<SessionMode, 'redo'>; onExit: () => void };

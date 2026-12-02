@@ -298,8 +298,11 @@ test('a cloze card shows its native sentence above the prompt in the fixed promp
   expect(cue.nextElementSibling?.textContent).toContain('in an office.');
   const frame = block.parentElement as HTMLElement;
   expect(frame.children).toHaveLength(1);
-  expect(frame.parentElement?.children).toHaveLength(2);
+  expect(frame.parentElement?.children).toHaveLength(3);
   expect(field().parentElement?.previousElementSibling).toBe(frame);
+  const hints = field().parentElement?.nextElementSibling as HTMLElement;
+  expect(hints.textContent).toBe('');
+  expect(hints.querySelector('[role="status"]')).not.toBeNull();
 });
 
 test('an exercise card shows no cue, so the prompt block holds only the prompt', async () => {
@@ -951,6 +954,52 @@ test('a relearned card whose first Describe is still pending sends no second req
   expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
   expect(noMore().disabled).toBe(true);
   expect(model.request).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve({ data: { hint: 'Late text.' } }));
+  expect(describeButton().disabled).toBe(false);
+});
+
+test('the used note does not show while a description is loading', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }),
+    false,
+    undefined,
+    fakeModel(() => pending.promise).port,
+  );
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(screen.getByText('Writing a description…')).toBeDefined();
+  expect(screen.queryByText('Letter hints are used up.')).toBeNull();
+});
+
+test('the description fills a status region that exists before the Describe tap', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }),
+    false,
+    undefined,
+    fakeModel(() => pending.promise).port,
+  );
+  const regions = screen.getAllByRole('status');
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(regions.some((region) => region.textContent?.includes('Writing a description…'))).toBe(true);
+});
+
+test('Describe is busy while the description loads', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }),
+    false,
+    undefined,
+    fakeModel(() => pending.promise).port,
+  );
+  await throughLetters(user);
+  expect(describeButton().getAttribute('aria-busy')).toBeNull();
+  await user.click(describeButton());
+  expect(describeButton().getAttribute('aria-busy')).toBe('true');
+  await act(async () => pending.resolve({ data: { hint: 'Done.' } }));
+  expect(noMore().getAttribute('aria-busy')).toBeNull();
 });
 
 test('the loading text and the arrived hint fill the same status region', async () => {
