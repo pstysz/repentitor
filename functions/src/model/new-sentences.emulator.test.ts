@@ -34,7 +34,7 @@ const ITEM = {
   sentence: 'The ___ sleeps.',
   answer: 'cat',
   accept: [],
-  native: 'NATIVE: Kot spi.',
+  native: 'NATIVE: The cat sleeps.',
   explain: 'NATIVE: A countable noun.',
 };
 const ANSWER = { items: [ITEM] };
@@ -83,7 +83,7 @@ const harness = (answer: unknown = ANSWER) => {
 };
 
 const request = () => ({
-  entries: [{ key: 'L01:a1', prompt: 'NATIVE: kot', answer: 'cat', note: '' }],
+  entries: [{ key: 'L01:a1', prompt: 'NATIVE: cat', answer: 'cat', note: '' }],
   profile: { nativeLanguage: 'pl', level: 'B1' },
 });
 
