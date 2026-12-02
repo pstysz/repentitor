@@ -5,7 +5,7 @@ import type { FieldWrite } from './flush.ts';
 export type SessionMode = 'quick' | 'review' | 'random' | 'lesson' | 'redo';
 
 export type Telemetry = {
-  readonly sessions?: Readonly<Partial<Record<SessionMode, number>>>;
+  readonly sessions?: Readonly<Partial<Record<string, number>>>;
   readonly answers?: Readonly<Partial<Record<CardType, Readonly<Partial<Record<Outcome, number>>>>>>;
   readonly hints?: Readonly<{ l1?: number; l2?: number }>;
   readonly ask?: number;

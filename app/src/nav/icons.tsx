@@ -46,6 +46,15 @@ export function LibraryIcon(): JSX.Element {
   );
 }
 
+export function ProgressIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M5 20v-7M12 20V5M19 20v-10" />
+      <path d="M3 20.5h18" />
+    </Icon>
+  );
+}
+
 export function ProfileIcon(): JSX.Element {
   return (
     <Icon>

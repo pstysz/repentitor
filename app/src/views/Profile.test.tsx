@@ -1,5 +1,5 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
@@ -255,6 +255,14 @@ test('the Data section links to Removed tasks with the count', () => {
   expect(screen.getByRole('heading', { level: 2, name: 'Data' })).toBeDefined();
   expect(removedLink().getAttribute('href')).toBe('#/profile/removed');
   expect(removedLink().textContent).toBe('Removed tasks3 tasks');
+});
+
+test('the Data section lists Removed tasks, Settings and Export in order', () => {
+  open();
+  const dataLinks = within(screen.getByRole('heading', { level: 2, name: 'Data' }).closest('section') as HTMLElement).getAllByRole('link');
+  expect(dataLinks.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export']);
+  expect(dataLinks[1]?.textContent).toBe('Settings');
+  expect(dataLinks[2]?.textContent).toBe('ExportAll data or Anki file');
 });
 
 test('the count leaves out a mark of a tombstoned lesson and of an unknown entry id', () => {

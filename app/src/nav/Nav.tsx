@@ -6,13 +6,14 @@ import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { useSession } from '../session.tsx';
 import { countsOf } from '../training/counts.ts';
 import { hidden } from '../training/session.css.ts';
-import { LibraryIcon, ProfileIcon, ReviewIcon, TrainingIcon } from './icons.tsx';
+import { LibraryIcon, ProfileIcon, ProgressIcon, ReviewIcon, TrainingIcon } from './icons.tsx';
 import * as styles from './nav.css.ts';
 
 export const tabs: readonly { path: string; label: MessageKey; icon: ComponentType }[] = [
   { path: '/training', label: 'nav.training', icon: TrainingIcon },
   { path: '/review', label: 'nav.review', icon: ReviewIcon },
   { path: '/library', label: 'nav.library', icon: LibraryIcon },
+  { path: '/progress', label: 'nav.progress', icon: ProgressIcon },
   { path: '/profile', label: 'nav.profile', icon: ProfileIcon },
 ];
 

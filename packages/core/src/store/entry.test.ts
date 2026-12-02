@@ -9,6 +9,8 @@ import type { StoredDay } from '../stats/flush.ts';
 import { rebuildDays } from '../stats/rebuild.ts';
 import { BERLIN, importFixture, NOW, reviewState, srsMap } from '../test-support.ts';
 import { entryStateSchema, reviewLogRecordSchema, storedDaySchema } from './entry.ts';
+import { statsMonthSchema } from './stats.ts';
+import { SCHEMA_VERSION } from './version.ts';
 
 const scheduler = await createScheduler();
 
@@ -143,8 +145,20 @@ describe('storedDaySchema', () => {
     expect(storedDaySchema.parse(day)).toEqual(day);
   });
 
+  test('accepts telemetry with an unknown lower-case session mode', () => {
+    const day = { ...fullDay, telemetry: { sessions: { own: 1, quick: 2 } } };
+    expect(storedDaySchema.parse(day)).toEqual(day);
+  });
+
+  test('a stats month with an unknown lower-case session mode parses', () => {
+    const month = { schemaVersion: SCHEMA_VERSION, days: { '05': { n: 1, telemetry: { sessions: { weak: 1 } } } } };
+    expect(statsMonthSchema.safeParse(month).success).toBe(true);
+  });
+
   test.each([
-    ['an unknown session mode', { sessions: { practise: 1 } }],
+    ['an upper-case session mode', { sessions: { Own: 1 } }],
+    ['a session mode with a digit', { sessions: { own2: 1 } }],
+    ['a session mode with an underscore', { sessions: { own_x: 1 } }],
     ['an unknown outcome', { answers: { vocab: { maybe: 1 } } }],
     ['an unknown card type', { answers: { quiz: { correct: 1 } } }],
     ['an unknown hint level', { hints: { l3: 1 } }],

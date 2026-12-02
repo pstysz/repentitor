@@ -90,6 +90,27 @@ export function Profile(): JSX.Element {
               </span>
             </Link>
           </li>
+          <li>
+            <Link href="/settings" className={styles.dataRow}>
+              <span>
+                <span className={library.title}>{t('profile.data.settings')}</span>
+              </span>
+              <span className={library.chevron}>
+                <ChevronIcon />
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/export" className={styles.dataRow}>
+              <span>
+                <span className={library.title}>{t('profile.data.export')}</span>
+                <span className={library.sub}>{t('profile.data.exportSub')}</span>
+              </span>
+              <span className={library.chevron}>
+                <ChevronIcon />
+              </span>
+            </Link>
+          </li>
         </ul>
       </section>
       {perf && <PerfToggle perf={perf} />}

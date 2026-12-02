@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from './App.tsx';
 import { signedIn } from './test-auth.ts';
@@ -29,7 +29,7 @@ test('a lesson route opens the lesson view', () => {
   expect(screen.getByText('Loading…')).toBeDefined();
 });
 
-test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/sync'])(
+test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/settings', '#/sync'])(
   'each later route shows the coming later notice for %s',
   (hash) => {
     openAt(hash);
@@ -37,3 +37,9 @@ test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/s
     expect(location.hash).toBe(hash);
   },
 );
+
+test('Settings shows Back to Profile', () => {
+  openAt('#/settings');
+  const band = screen.getByRole('banner');
+  expect(within(band).getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/profile');
+});

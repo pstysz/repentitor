@@ -40,6 +40,21 @@ test('a lesson marks Library active', () => {
   expectOnlyActive('Library');
 });
 
+test('the tabs are Training, Review, Library, Progress and Profile', () => {
+  expect(tabs.map((tab) => t(tab.label))).toEqual(['Training', 'Review', 'Library', 'Progress', 'Profile']);
+  expect(tabs.map((tab) => tab.path)).toEqual(['/training', '/review', '/library', '/progress', '/profile']);
+});
+
+test('Progress marks the Progress tab active', () => {
+  openAt('#/progress');
+  expectOnlyActive('Progress');
+});
+
+test.each(['#/library/words', '#/library/tricky'])('%s marks Library active', (hash) => {
+  openAt(hash);
+  expectOnlyActive('Library');
+});
+
 const vocab = (n: number): LessonDoc['items'][number] => ({
   id: `v${n}`,
   kind: 'vocab',
@@ -156,6 +171,6 @@ test('a route change ends the session and shows navigation again', () => {
   expect(screen.queryByRole('navigation')).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'Back' }));
   expect(screen.getByRole('heading', { name: 'Library' })).toBeDefined();
-  expect(screen.getByRole('navigation')).toBeDefined();
+  expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();
   expect(session?.active).toBe(false);
 });

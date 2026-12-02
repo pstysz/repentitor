@@ -140,6 +140,19 @@ test('Library shows the Training empty state on fresh and offline data with zero
   }
 });
 
+test('the view switch links Lessons, My words and Tricky with Lessons current', () => {
+  openAt('#/library', fakeLearner({ status: 'fresh', data: data(lessons) }));
+  const links = within(screen.getByRole('navigation', { name: 'Library views' })).getAllByRole('link');
+  expect(links.map((link) => link.textContent)).toEqual(['Lessons', 'My words', 'Tricky']);
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/library', '#/library/words', '#/library/tricky']);
+  expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null, null]);
+});
+
+test('the view switch shows with zero lessons', () => {
+  openAt('#/library', fakeLearner({ status: 'fresh', data: data({}) }));
+  expect(screen.getByRole('navigation', { name: 'Library views' })).toBeDefined();
+});
+
 test('Library marks the last opened lesson', async () => {
   const user = userEvent.setup();
   openAt('#/lesson/L02', fakeLearner({ status: 'fresh', data: data(lessons) }));
