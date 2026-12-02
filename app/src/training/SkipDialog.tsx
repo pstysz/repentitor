@@ -1,11 +1,12 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { type JSX, useRef } from 'react';
+import type { Line } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import * as styles from './session.css.ts';
 
 type Props = {
   open: boolean;
-  line: 'items' | 'grammar';
+  line: Line;
   onSkip: () => void;
   onRemove?: (() => void) | undefined;
   onCancel: () => void;

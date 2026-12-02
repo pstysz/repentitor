@@ -71,8 +71,8 @@ const data: LearnerData = {
 
 const NOW = Date.UTC(2026, 0, 20, 10);
 
-test('quickCards builds the mix from every lesson with no translate cards', () => {
-  const cards = quickCards(data, 15, NOW, mulberry32(1));
+test('quickCards builds the mix from every lesson with no translate cards while model grading is off', () => {
+  const cards = quickCards(data, 15, NOW, mulberry32(1), false);
   const all = new Map(
     Object.values(data.lessons)
       .flatMap((doc) => lessonCards(doc))
@@ -87,8 +87,13 @@ test('quickCards builds the mix from every lesson with no translate cards', () =
   expect(lessonIds).toEqual(new Set(['L01', 'L02']));
 });
 
+test('quickCards adds translate cards while model grading is on', () => {
+  const cards = quickCards(data, 15, NOW, mulberry32(1), true);
+  expect(cards.filter((card) => card.type === 'translate').map((card) => card.key)).toEqual(['L01:ex:t1']);
+});
+
 test('quickCards gives the same cards for the same random seed', () => {
-  const keys = () => quickCards(data, 10, NOW, mulberry32(7)).map((card) => card.key);
+  const keys = () => quickCards(data, 10, NOW, mulberry32(7), false).map((card) => card.key);
   expect(keys()).toEqual(keys());
 });
 
@@ -98,7 +103,7 @@ test('quickCards never picks a removed entry', () => {
     ...data,
     removed: { L01: { schemaVersion: 1, updatedAt: null, items: removedItems, exercises: { e1: 5 } } },
   };
-  const keys = quickCards(marked, 15, NOW, mulberry32(1)).map((card) => card.key);
+  const keys = quickCards(marked, 15, NOW, mulberry32(1), false).map((card) => card.key);
   expect(keys.length).toBeGreaterThan(0);
   expect(keys.filter((key) => key.startsWith('L01:') && key !== 'L01:ex:e2')).toEqual([]);
 });

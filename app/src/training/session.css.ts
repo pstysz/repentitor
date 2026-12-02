@@ -41,6 +41,13 @@ const lines = {
         [buttonHover]: vars.color['line-grammar-primary-hover'],
       },
     },
+    '&[data-line="translations"]': {
+      vars: {
+        [lineColor]: vars.color['line-translations'],
+        [buttonFill]: vars.color['line-translations-primary'],
+        [buttonHover]: vars.color['line-translations-primary-hover'],
+      },
+    },
   },
 } as const;
 

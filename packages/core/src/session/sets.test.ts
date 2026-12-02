@@ -186,6 +186,7 @@ describe('lessonSet', () => {
       exerciseKey('L01', 'L01-e01'),
       exerciseKey('L01', 'L01-e02'),
       exerciseKey('L01', 'L01-e03'),
+      exerciseKey('L01', 'L01-e04'),
     ]);
   });
 
@@ -197,6 +198,7 @@ describe('lessonSet', () => {
       exerciseKey('L01', 'L01-e01'),
       exerciseKey('L01', 'L01-e02'),
       exerciseKey('L01', 'L01-e03'),
+      exerciseKey('L01', 'L01-e04'),
     ]);
   });
 

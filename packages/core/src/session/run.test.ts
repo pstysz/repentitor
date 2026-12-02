@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { RatedOutcome } from '../srs/outcome.ts';
 import type { SessionCard } from './card.ts';
-import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from './run.ts';
+import { answerRun, currentCard, dropModelCards, overrideRun, type Run, redoWrong, skipRun, startRun } from './run.ts';
 
 const card = (key: string): SessionCard => ({
   key,
@@ -16,6 +16,9 @@ const card = (key: string): SessionCard => ({
   linkedKey: null,
   category: 'vocab',
 });
+
+const T = { ...card('L01:t'), type: 'translate' as const, category: 'gram' as const };
+const U = { ...card('L01:u'), type: 'translate' as const, category: 'gram' as const };
 
 const A = card('L01:a');
 const B = card('L01:b');
@@ -118,5 +121,97 @@ describe('redoWrong', () => {
 
   test('is empty while nothing was wrong', () => {
     expect(redoWrong(play([A, B], ['correct', 'alt']))).toEqual([]);
+  });
+});
+
+describe('dropModelCards', () => {
+  test('removes translate cards at the index or later and keeps the rest', () => {
+    const run = startRun([A, T, B, U, C]);
+    expect(keys(dropModelCards(run, 1))).toEqual(['L01:a', 'L01:b', 'L01:c']);
+  });
+
+  test('keeps a translate card before the index', () => {
+    const run = startRun([A, T, B, U, C]);
+    expect(keys(dropModelCards(run, 2))).toEqual(['L01:a', 'L01:t', 'L01:b', 'L01:c']);
+  });
+
+  test('a drop that leaves no card after the position finishes the run', () => {
+    const run = answer(startRun([A, T, U]), 'correct');
+    const dropped = dropModelCards(run, run.at);
+    expect(keys(dropped)).toEqual(['L01:a']);
+    expect(currentCard(dropped)).toBeNull();
+  });
+
+  test('keeps the marks, the tally and the position', () => {
+    const run = answer(startRun([A, T]), 'wrong');
+    const dropped = dropModelCards(run, run.at);
+    expect(dropped).toMatchObject({ at: run.at, marks: run.marks, tally: run.tally, relearned: run.relearned });
+  });
+});
+
+describe('overrideRun', () => {
+  test('turns the mark of the answered card to pass and moves one wrong to ok', () => {
+    const run = overrideRun(play([T, A], ['wrong']));
+    expect(run.marks).toEqual(['pass']);
+    expect(run.tally).toMatchObject({ n: 1, ok: 1, wrong: 0 });
+    expect(run.tally.cat.gram).toEqual({ n: 1, ok: 1 });
+  });
+
+  test('removes the relearn copy at the end of the queue and the key from relearned', () => {
+    const run = overrideRun(play([T, A], ['wrong']));
+    expect(keys(run)).toEqual(['L01:t', 'L01:a']);
+    expect(run.relearned).toEqual([]);
+    expect(run.at).toBe(1);
+  });
+
+  test('works on the last card of the queue', () => {
+    const run = overrideRun(play([A, T], ['correct', 'wrong']));
+    expect(keys(run)).toEqual(['L01:a', 'L01:t']);
+    expect(currentCard(run)).toBeNull();
+    expect(run.marks).toEqual(['pass', 'pass']);
+  });
+
+  test('removes the relearn copy when it sits right at the position', () => {
+    const run = overrideRun(play([T], ['wrong']));
+    expect(keys(run)).toEqual(['L01:t']);
+    expect(run.at).toBe(1);
+    expect(currentCard(run)).toBeNull();
+  });
+
+  test('keeps the copies of other cards', () => {
+    const run = overrideRun(play([T, A, B], ['wrong', 'wrong']));
+    expect(keys(overrideRun(play([T, A, B], ['wrong', 'wrong', 'correct'])))).toEqual(['L01:t', 'L01:a', 'L01:b', 'L01:t', 'L01:a']);
+    expect(keys(run)).toEqual(['L01:t', 'L01:a', 'L01:b', 'L01:t']);
+  });
+
+  test('overriding the answer of a relearn copy has no copy left to remove', () => {
+    const wrongTwice = play([T], ['wrong', 'wrong']);
+    expect(keys(wrongTwice)).toEqual(['L01:t', 'L01:t']);
+    const run = overrideRun(wrongTwice);
+    expect(keys(run)).toEqual(['L01:t', 'L01:t']);
+    expect(run.marks).toEqual(['again', 'pass']);
+    expect(run.tally).toMatchObject({ n: 2, ok: 1, wrong: 1 });
+  });
+
+  test('a second override changes nothing', () => {
+    const once = overrideRun(play([T, A], ['wrong']));
+    expect(overrideRun(once)).toBe(once);
+  });
+
+  test('a card that passed is not overridden', () => {
+    const run = play([T, A], ['correct']);
+    expect(overrideRun(run)).toBe(run);
+  });
+
+  test('a run with no answer yet stays unchanged', () => {
+    const run = startRun([T]);
+    expect(overrideRun(run)).toBe(run);
+  });
+
+  test('does not mutate its input', () => {
+    const run = play([T, A], ['wrong']);
+    const before = structuredClone(run);
+    overrideRun(run);
+    expect(run).toEqual(before);
   });
 });

@@ -1162,3 +1162,42 @@ test('a typed card with no letters reads Hint and its first tap sends the Descri
   expect(model.request).toHaveBeenCalledTimes(1);
   expect(noMore().disabled).toBe(true);
 });
+
+const translateAsk: Exercise = {
+  id: 'e9',
+  type: 'translate',
+  prompt: 'Translate into English.',
+  explain: 'Present simple.',
+  native: 'Pracuję w domu.',
+  answer: 'I work from home.',
+  accept: ['I work from home.'],
+};
+const translateLesson = lessonOf('L01', 1, { exercises: [translateAsk] });
+
+test('a translate card takes the translations line and the translate title', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
+  expect(screen.getByRole('heading', { level: 1, name: 'Translate the sentence' })).toBeDefined();
+  expect(screen.getByRole('banner').getAttribute('data-line')).toBe('translations');
+  expect(screen.getByText('Pracuję w domu.')).toBeDefined();
+  expect(screen.getByRole('list').getAttribute('data-line')).toBe('translations');
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(screen.getByRole('dialog', { name: 'Skip this card?' }).getAttribute('data-line')).toBe('translations');
+});
+
+test('a translate card is graded locally against its accepted answers', async () => {
+  const model = described('x');
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, model.port);
+  await user.type(field(), 'I work from home.{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
+  expect(model.request).not.toHaveBeenCalled();
+});
+
+test('the summary lists a translate card on the translations line', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
+  await user.type(field(), 'nothing{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.type(field(), 'nothing{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  const meta = screen.getByText(/· Translate the sentence$/);
+  expect(meta.closest('li')?.getAttribute('data-line')).toBe('translations');
+});

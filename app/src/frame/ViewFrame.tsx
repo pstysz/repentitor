@@ -7,10 +7,12 @@ import { BackIcon } from '../nav/icons.tsx';
 import { FlashSlot } from '../notices/flash.tsx';
 import * as styles from './frame.css.ts';
 
+export type Line = 'items' | 'grammar' | 'translations';
+
 type Props = {
   title: string;
   back?: string;
-  line?: 'items' | 'grammar';
+  line?: Line;
   roundel?: Pick<LessonDoc, 'kind' | 'number'>;
   action?: ReactNode;
   children?: ReactNode;

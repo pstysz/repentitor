@@ -5,7 +5,7 @@ import { exerciseKey, itemKey } from '../entry/key.ts';
 import { createScheduler } from '../srs/scheduler.ts';
 import { type EntryState, newEntry } from '../srs/state.ts';
 import { importFixture, NOW, srsMap } from '../test-support.ts';
-import { buildMix, type CardType, type MixCard } from './mix.ts';
+import { buildMix, type CardType, type MixCard, withoutModelCards } from './mix.ts';
 
 const SEQ = [0.1, 0.9, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.0];
 
@@ -134,5 +134,21 @@ describe('buildMix', () => {
   test('a session with no cards is empty', () => {
     const mix = buildMix({ items: [], exercises: [], minutes: 10, now: NOW, modelGrading: true }, () => 0);
     expect(mix).toEqual({ cards: [], seconds: 0 });
+  });
+});
+
+describe('withoutModelCards', () => {
+  const cards: MixCard[] = [
+    { key: 'a', type: 'vocab', state: null },
+    { key: 'b', type: 'translate', state: null },
+    { key: 'c', type: 'gap', state: null },
+  ];
+
+  test('drops translate cards when model features are not available', () => {
+    expect(withoutModelCards(cards, false).map((card) => card.key)).toEqual(['a', 'c']);
+  });
+
+  test('keeps every card when model features are available', () => {
+    expect(withoutModelCards(cards, true)).toEqual(cards);
   });
 });
