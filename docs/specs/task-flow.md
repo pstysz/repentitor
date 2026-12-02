@@ -72,9 +72,8 @@ Until #380 merges, each worker asks the owner for the PR and the merge in its ow
 ## Pick
 
 The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count.
-The milestone tab of [Close](#close) holds no slot and is outside the cap. At most one opens per ready stage, and none opens while `STOP` exists. It closes when its stage is closed and its session is `idle`. The owner chose this on 2026-12-02.
 
-The orchestrator wakes on events. `flow watch` calls no model. It prints one event and exits when:
+The orchestrator wakes on events. `flow watch` calls no model. It runs as a background Bash with the sandbox off, as the owner chose on 2026-12-02. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
 
 - a slot is released
 - a worker turns `waiting`
@@ -83,10 +82,9 @@ The orchestrator wakes on events. `flow watch` calls no model. It prints one eve
 - `STOP` is written or removed
 - the Claude login expires within `loginWarnHours`, default 24 on 2026-12-02
 - `idleWakeMinutes` passed, default 30 on 2026-11-30
+- the session state is unknown. It then prints `unknown` and exits 1
 
-The orchestrator runs `flow watch` as a background Bash with the sandbox off. The owner chose this on 2026-12-02. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints `unknown` and exits 1 when the session state is unknown. Each wake runs `flow tick`.
-
-`flow tick` is deterministic and keeps no memory between wakes:
+Each wake runs `flow tick`. It is deterministic and keeps no memory between wakes:
 
 1. Read open issues through the tracker adapter.
 2. Order them by the `priority` label, then by the order command of the config. In this repository that is `tools/next-issues.mjs`.
@@ -94,8 +92,8 @@ The orchestrator runs `flow watch` as a background Bash with the sandbox off. Th
 4. Stop when the cap is full or `STOP` exists.
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label.
 6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
-
-Each wake also sends one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
+7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` exists. It holds no slot and is outside the cap. It closes when its stage is closed and its session is `idle`. The owner chose this on 2026-12-02.
+8. Send one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
 

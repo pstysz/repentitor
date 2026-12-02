@@ -15,6 +15,7 @@ The orchestrator holds no slot. Each wake acts on the lines of the tick, never o
 4. Run `npm run --silent flow -- watch` as a background Bash with `run_in_background: true` and `dangerouslyDisableSandbox: true`. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time.
 5. End the turn. Never poll. When `watch` exits 0 with an event or `idle`, start again at step 1.
 6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick.
+7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. No `watch` runs until the answer. Then start again at step 1.
 
 ## Lines
 
@@ -22,7 +23,7 @@ Each action is `npm run --silent flow -- <keyword> <arguments>` with `dangerousl
 
 | Line | Action |
 |---|---|
-| `unknown` | One owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It prints alone |
+| `unknown` | `note ask-unknown - "session state unknown"`, then one owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It prints alone |
 | `ask block <reason>` | [Block](#block). It prints alone |
 | `close-tab <name> <reason>` | `close-tab <name>` |
 | `respawn <N> <reason>` | `respawn <N>` |
@@ -54,13 +55,13 @@ Before a start, judge which candidates can start beside the work in progress. Th
 1. The free slots are `slotCap` of the config minus the `work #<N>` lines.
 2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
 3. Name the branch as the project's start skill does.
-4. Run `start <N> <branch>`. A refusal is printed as a decision line. The next candidate gets the slot.
+4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"` and a decision line. The next candidate gets the slot.
 
 ## Questions
 
 - `ask` lines follow the project's question skill. Each question names the issue, the reason of the line and what happens when nobody answers.
 - `push` lines go to PushNotification, one per line.
-- The owner answer decides the action on its issue. Then the loop goes on at step 3 of [Loop](#loop).
+- The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. Then the loop goes on at step 3 of [Loop](#loop).
 
 ## Block
 
