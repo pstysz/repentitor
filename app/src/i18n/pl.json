@@ -96,6 +96,8 @@
   "profile.data.removed": "Usunięte zadania",
   "profile.data.removedCount": "{count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}}",
   "profile.data.settings": "Ustawienia",
+  "profile.data.remindersOn": "Przypomnienia: {days}, {time}",
+  "profile.data.remindersOff": "Przypomnienia wyłączone",
   "profile.data.export": "Eksport",
   "profile.data.exportSub": "Wszystkie dane lub plik Anki",
   "settings.reminders.title": "Przypomnienia",

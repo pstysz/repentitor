@@ -96,6 +96,8 @@
   "profile.data.removed": "Removed tasks",
   "profile.data.removedCount": "{count, plural, one {# task} other {# tasks}}",
   "profile.data.settings": "Settings",
+  "profile.data.remindersOn": "Reminders {days} at {time}",
+  "profile.data.remindersOff": "Reminders off",
   "profile.data.export": "Export",
   "profile.data.exportSub": "All data or Anki file",
   "settings.reminders.title": "Reminders",
