@@ -76,7 +76,7 @@ export function watchEvent(baseline, current) {
  */
 export function watchLoop({ read, idleMs, pollMs, sleep, now }) {
   const start = now();
-  let baseline = read();
+  const baseline = read();
   if (baseline === undefined) return 'unknown';
   for (;;) {
     sleep(pollMs);
@@ -85,6 +85,5 @@ export function watchLoop({ read, idleMs, pollMs, sleep, now }) {
     const event = watchEvent(baseline, current);
     if (event !== undefined) return event;
     if (now() - start >= idleMs) return 'idle';
-    baseline = current;
   }
 }

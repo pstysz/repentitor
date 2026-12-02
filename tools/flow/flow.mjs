@@ -191,6 +191,8 @@ function lockHolder(dir) {
   return readJson(lockPath(dir));
 }
 
+export class PrintedError extends Error {}
+
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
 /**
@@ -981,7 +983,7 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
     sleep,
     now: Date.now,
   });
-  if (result === 'unknown') throw new Error(result);
+  if (result === 'unknown') throw new PrintedError(result);
   return result;
 }
 
@@ -1066,7 +1068,8 @@ if (import.meta.main) {
   try {
     console.log(cli(process.argv.slice(2), process.env));
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    if (error instanceof PrintedError) console.log(error.message);
+    else console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   }
 }

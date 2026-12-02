@@ -1,14 +1,18 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { cli, slotsDir, tabsDir } from './flow.mjs';
+import { cli, PrintedError, slotsDir, tabsDir } from './flow.mjs';
 import { watchEvent, watchFacts, watchLoop } from './watch.mjs';
 
 /** @typedef {import('./watch.mjs').Facts} Facts */
 /** @typedef {import('./flow.mjs').Slot} Slot */
 
+const { status: waitingStatus } = { status: 'waiting' };
+const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
   slotCap: 5,
   stateDir: 'state',
@@ -67,7 +71,7 @@ function facts(fields = {}) {
 
 describe('watchFacts', () => {
   it('lists the slots and the waiting sessions', () => {
-    const found = watchFacts(state({ slots: [slot(3), slot(4)], sessions: [own, session(3, 'busy'), session(4, 'waiting')] }), config, now);
+    const found = watchFacts(state({ slots: [slot(3), slot(4)], sessions: [own, session(3, 'busy'), session(4, waitingStatus)] }), config, now);
     expect(found).toEqual(facts({ slots: [3, 4], waiting: [4] }));
   });
 
@@ -115,7 +119,7 @@ describe('watchFacts', () => {
     const found = watchFacts(
       state({
         slots: [slot(3, { waitingSince: ago(11) }), slot(4, { waitingSince: ago(9) }), slot(5)],
-        sessions: [own, session(3, 'waiting'), session(4, 'waiting'), session(5, 'busy')],
+        sessions: [own, session(3, waitingStatus), session(4, waitingStatus), session(5, 'busy')],
       }),
       config,
       now,
@@ -141,7 +145,7 @@ describe('watchEvent', () => {
   });
 
   it.each([
-    ['waiting', { waiting: [3] }, 'waiting #3'],
+    ['a waiting session', { waiting: [3] }, 'waiting #3'],
     ['gone slot', { gone: ['#3'] }, 'gone #3'],
     ['gone tab', { gone: ['close-a'] }, 'gone close-a'],
     ['idle tab', { idleTabs: ['close-a'] }, 'idle close-a'],
@@ -163,7 +167,12 @@ describe('watchEvent', () => {
 
   it('gives nothing for a fact that already held at the baseline', () => {
     const held = { slots: [3, 4], waiting: [3], gone: ['#4'], stale: [3], login: true };
-    expect(watchEvent(facts(held), facts({ ...held, slots: [3, 4] }))).toBeUndefined();
+    expect(watchEvent(facts(held), facts(held))).toBeUndefined();
+  });
+
+  it('gives nothing when a fact that held at the baseline turns false', () => {
+    const held = { slots: [3, 4], waiting: [3], gone: ['#4'], stale: [3], login: true };
+    expect(watchEvent(facts(held), facts({ ...held, waiting: [], login: false }))).toBeUndefined();
   });
 
   it('gives nothing when a slot session changes from busy to idle', () => {
@@ -198,6 +207,15 @@ describe('watchLoop', () => {
 
   it('returns idle after the idle limit with no event', () => {
     expect(loop([facts()], 35)).toBe('idle');
+  });
+
+  it('gives no event when a fact that held at the start turns false and true again', () => {
+    const held = facts({ slots: [3], waiting: [3] });
+    expect(loop([held, facts({ slots: [3] }), held], 35)).toBe('idle');
+  });
+
+  it('gives no event for a slot claimed and released after the start', () => {
+    expect(loop([facts({ slots: [3] }), facts({ slots: [3, 4] }), facts({ slots: [3] })], 35)).toBe('idle');
   });
 
   it('returns unknown when the first read has no sessions', () => {
@@ -238,12 +256,26 @@ describe('cli watch', () => {
   }
 
   it('prints the first event and returns', () => {
-    const { repo, read } = watchRepo(['busy', 'waiting']);
+    const { repo, read } = watchRepo(['busy', waitingStatus]);
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('waiting #4');
   });
 
-  it('throws unknown when the own session is not listed', () => {
+  it('throws a printed unknown when the own session is not listed', () => {
     const { repo, read } = watchRepo([]);
-    expect(() => cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toThrow('unknown');
+    const run = () => cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1);
+    expect(run).toThrow(PrintedError);
+    expect(run).toThrow('unknown');
+  });
+
+  it('prints unknown on stdout and exits 1 when the own session is not listed', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-watch-'));
+    spawnSync('git', ['init', '--quiet', repo]);
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+    const bin = mkdtempSync(join(tmpdir(), 'flow-bin-'));
+    writeFileSync(join(bin, 'claude'), "#!/bin/sh\necho '[]'\n");
+    chmodSync(join(bin, 'claude'), 0o755);
+    const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CODE_SESSION_ID: 'own' };
+    const { status, stdout, stderr } = spawnSync(process.execPath, [flowPath, 'watch', '--root', repo], { encoding: 'utf8', env });
+    expect({ status, stdout, stderr }).toEqual({ status: 1, stdout: 'unknown\n', stderr: '' });
   });
 });
