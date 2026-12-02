@@ -69,7 +69,13 @@ export const kpisOf = (input: {
   return {
     today: storedDay(input.months, today).n ?? 0,
     accuracy: answered === 0 ? null : Math.round((100 * totalOf(input.months, week, (day) => day.ok)) / answered),
-    minutes: Math.round(totalOf(input.months, daysFrom(addDays(today, -2), 3), (day) => day.ms) / 60_000),
+    minutes: Math.round(
+      totalOf(
+        input.months,
+        daysFrom(mondayOf(today), 7).filter((day) => day <= today),
+        (day) => day.ms,
+      ) / 60_000,
+    ),
     mastered: masteredCount(input.itemKeys.map((key) => input.states[key] ?? null)),
     total: input.itemKeys.length,
     tricky: entryCounts({ states: input.states, keys: input.entryKeys, now: input.now }).hard,

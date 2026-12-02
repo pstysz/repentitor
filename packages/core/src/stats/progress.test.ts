@@ -50,6 +50,22 @@ describe('kpisOf', () => {
     const kpis = kpisOf({ months: {}, states: {}, itemKeys: [], entryKeys: [], now: NOW, timeZone: BERLIN });
     expect(kpis).toEqual({ today: 0, accuracy: null, minutes: 0, mastered: 0, total: 0, tricky: 0, streak: 0 });
   });
+
+  const minuteMonths: Months = {
+    '2026-11': month({
+      '15': { n: 1, ms: 600_000 },
+      ...Object.fromEntries(['16', '17', '18', '19', '20', '21', '22'].map((day) => [day, { n: 1, ms: 60_000 }])),
+    }),
+  };
+  const minutesAt = (now: number): number => kpisOf({ months: minuteMonths, states: {}, itemKeys: [], entryKeys: [], now, timeZone: BERLIN }).minutes;
+
+  test('this week on a Monday counts only that day', () => {
+    expect(minutesAt(Date.UTC(2026, 10, 16, 11))).toBe(1);
+  });
+
+  test('this week on a Sunday counts the 7 days from Monday', () => {
+    expect(minutesAt(Date.UTC(2026, 10, 22, 11))).toBe(7);
+  });
 });
 
 describe('activityOf', () => {
