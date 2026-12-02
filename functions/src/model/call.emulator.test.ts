@@ -512,6 +512,14 @@ describe('modelCall on the emulator', () => {
     ]);
   });
 
+  test('finish returns the finished answer and store receives it', async () => {
+    const h = harness();
+    const store = vi.fn(async () => undefined);
+    const handler = h.call({ ...hint, finish: (_input, answer) => ({ ...answer, extra: 1 }), store });
+    expect(await handler(UID, { text: 'bird' })).toEqual({ hint: 'a word for a bird', extra: 1 });
+    expect(store).toHaveBeenCalledWith(expect.objectContaining({ answer: { hint: 'a word for a bird', extra: 1 } }));
+  });
+
   test('a schema failure skips store', async () => {
     const h = harness();
     const store = vi.fn(async () => undefined);

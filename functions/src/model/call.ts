@@ -33,6 +33,7 @@ export type TaskClassDefinition<I, O> = {
   format: NonNullable<ModelCall['format']>;
   promptVersion: number;
   request(input: I, uid: string): Promise<Pick<ModelCall, 'system' | 'messages'>>;
+  finish?: (input: I, answer: O) => O;
   store?: (context: { db: Firestore; uid: string; input: I; answer: O }) => Promise<void>;
 };
 
@@ -177,8 +178,9 @@ export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: Mod
       .settle({ learner: uid, costs: [{ id: entry.id, actual }] })
       .finally(() => log(reserved.value.usage ?? NO_USAGE, actual, outcome.result));
     if (outcome.result !== 'ok') throw new HttpsError('internal', outcome.result);
-    await definition.store?.({ db, uid, input: input.data, answer: outcome.answer });
-    return outcome.answer;
+    const answer = definition.finish?.(input.data, outcome.answer) ?? outcome.answer;
+    await definition.store?.({ db, uid, input: input.data, answer });
+    return answer;
   };
 };
 
