@@ -804,6 +804,22 @@ describe('cli', () => {
       expect(Date.parse(second.phaseAt ?? '')).toBeGreaterThanOrEqual(Date.parse(first.phaseAt ?? ''));
     });
 
+    it('phase resets turns', () => {
+      const { dir, flow } = phaseRepo();
+      updateSlot(dir, 7, { turns: 5 });
+      const { status } = flow(['phase', '7', 'planned']);
+      expect(status).toBe(0);
+      expect(listSlots(dir)[0]).toMatchObject({ phase: 'planned', turns: 0 });
+    });
+
+    it('phase without a phase keeps turns', () => {
+      const { dir, flow } = phaseRepo();
+      updateSlot(dir, 7, { turns: 5 });
+      const { status } = flow(['phase', '7']);
+      expect(status).toBe(0);
+      expect(listSlots(dir)[0]).toMatchObject({ turns: 5 });
+    });
+
     it('rejects a phase outside PHASES', () => {
       const { dir, flow } = phaseRepo();
       const { status, stderr } = flow(['phase', '7', 'bogus']);

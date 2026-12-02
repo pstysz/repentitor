@@ -26,6 +26,8 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   resumedAt?: string,
  *   heartbeat?: string,
  *   question?: string,
+ *   questionAt?: string,
+ *   turns?: number,
  * }} Slot
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
@@ -495,7 +497,7 @@ function recordPhase(dir, issue, phase, read, env) {
   if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
   const sessionId = env.CLAUDE_CODE_SESSION_ID;
   const slot = updateSlot(dir, issue, {
-    ...(phase && { phase }),
+    ...(phase && { phase, turns: 0 }),
     ...(sessionId && { sessionId }),
     head: read(['git', 'rev-parse', 'HEAD']),
     phaseAt: new Date().toISOString(),
