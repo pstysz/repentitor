@@ -17,21 +17,21 @@ Each section below that has repository files ships in one PR.
 
 1. Legal pages, Auth domain and Processor terms. These three have no blocker.
 2. Consent record, after Legal pages.
-3. Cookie check, after Legal pages and after #234.
-4. Consent screen, after Legal pages and Auth domain are deployed.
+3. Cookie check, after Legal pages.
+4. Consent screen, after Legal pages is deployed and after the Auth domain issue closes.
 5. Cost monitoring, after the Statistics tab of the Platform stage.
 6. Open registration, after all sections above and after the milestones of the Platform and Cutover stages close.
 7. Exit checks, last.
 
 - #15 is the Cookie check issue. `/create-issues 11` edits its body to the operator review of [Cookie check](#cookie-check) and adds its blockers.
-- #234 records the storage inventory that the Cookie check reads.
+- #234 records the storage inventory that the Cookie check reads. The Cookie check issue gets a native "blocked by" link to #234.
 - The Order of work names no issue of the Platform stage.
 - Auth domain holds one PR and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
 - Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names.
 
 ## Legal pages
 
-The privacy policy and the terms are static HTML pages. A build step generates them from text files in the repository.
+The privacy policy and the terms are static HTML pages. A build step generates them from plain HTML fragments in the repository, so it needs no new dependency.
 They load without the app bundle. The router is hash-based, so an in-app route would be a `/#/privacy` fragment URL.
 
 | Text | `en` page | `pl` page |
@@ -40,7 +40,7 @@ They load without the app bundle. The router is hash-based, so an in-app route w
 | Terms | `terms/index.html` | `terms/pl/index.html` |
 
 - The pages land in `app/dist`, which both Hosting targets serve. `firebase.json` has no rewrites.
-- The text files live in `app/legal/`, one file per text and language.
+- The fragments live in `app/legal/`, one `.html` file per text and language.
 - Each page shows its version, a link to the other language and a link to the app at `/`. The layout follows `DESIGN.md`.
 - Each page also carries its version in `<meta name="legal-version" content="YYYY-MM-DD">`, which [Versions in the config](#versions-in-the-config) reads.
 - Each text states that the Polish version governs.
@@ -53,15 +53,17 @@ They load without the app bundle. The router is hash-based, so an in-app route w
 - The PWA config of `app/vite.config.ts` adds `/^\/privacy/` and `/^\/terms/` to `navigateFallbackDenylist`.
 - `globPatterns` includes `html`, so the worker would precache the pages and serve an old text until the learner accepts an update.
 - The PWA config adds `privacy/**` and `terms/**` to `globIgnores`. The pages then always come from Hosting.
-- Build tests check that the generated service worker holds both patterns and that its precache manifest holds no legal page.
-- Whichever PR lands first, Legal pages or Auth domain, creates this build test. The other PR extends it.
+- `app/build.test.ts` already tests the precache and the service worker. The Legal pages PR and the Auth domain PR each extend it.
+- The extended tests check that the service worker holds the denylist patterns and that its precache manifest holds no legal page.
 
 ### Controller values
 
 - The policy shows `<controller name>`, the operator's full name, and `<contact email>`, a data contact email.
-- The text files hold placeholders for both. The build fills them from the repository variables `LEGAL_CONTROLLER_NAME` and `LEGAL_CONTACT_EMAIL`.
+- The fragments hold placeholders for both. The build fills them from the repository variables `LEGAL_CONTROLLER_NAME` and `LEGAL_CONTACT_EMAIL`.
 - Workflows `deploy` and `preview-build` pass both to the build.
-- The page generator fails on an empty value unless `VITE_EMULATORS=1`. Emulator builds fill fixed test values, so the gates need no variable.
+- The page generator fails on an empty value with a message that names both variables, unless `VITE_EMULATORS=1`. So a local `npm run build -w app` without the values fails.
+- Emulator builds fill fixed test values, so the gates need no variable.
+- The builds of `app/build.test.ts` set both variables, because `npm run check` runs that test in CI.
 - The Legal pages PR adds both variables to the variable table of the [Delivery stage spec](delivery.md#workload-identity-federation).
 - A build test fails on any placeholder left in a page.
 
@@ -90,7 +92,7 @@ The policy covers each item below. The Legal pages issue drafts the text, and th
 | People named in the notes | GDPR Art. 14, [People named in the notes](../adr/0011-privacy-and-data-rights.md#people-named-in-the-notes) |
 | Minimum age | [Project limits](../parameters.md#project-limits) |
 | The `_GRECAPTCHA` cookie and reCAPTCHA | [ADR 0010](../adr/0010-app-check-and-consent.md#decision), #15 |
-| Performance Monitoring consent on first launch. #473 has no milestone, so the [Operator review](#operator-review) checks this item against the shipped behaviour | #473 |
+| Performance Monitoring as it is live at the [Operator review](#operator-review). #473 owns the later policy edit when its consent banner ships | [ADR 0010](../adr/0010-app-check-and-consent.md#decision), #473 |
 | Google user data: the `drive.file` scope and the Picker, what the app reads, the share with `doc-sync` | [ADR 0009](../adr/0009-google-doc-access.md#decision) |
 | Version and the governing language | [Versions](#versions) |
 
@@ -110,7 +112,7 @@ The terms follow Art. 8 of the e-services act as a content list.
 
 ### Links and sign-in view
 
-- App links go to the page in the UI language and open in a new tab.
+- App links go to the page in the UI language. A UI language without a legal page falls back to the `en` page. Links open in a new tab.
 - The sign-in view, onboarding, the consent dialog of [Consent record](#consent-record) and Profile link both texts.
 - The sign-in view gains a short description of the service. Google rejects a homepage that is only a login page, per [Consent screen](#consent-screen).
 - Both catalogs get the description and the link labels.
@@ -130,7 +132,7 @@ The Legal pages issue runs the step. Its PR waits for the approval. The Consent 
 - The operator reviews the policy and the terms against the two content tables and the sources.
 - The operator also judges which acts apply: the e-services act and the Polish language act.
 - When the e-services act applies, the question of a postal address in the texts returns to the owner.
-- The operator checks the Performance Monitoring item against the behaviour that ships with #473.
+- The policy states the Performance Monitoring behaviour that is live at the review. #473 owns the later policy edit when its banner ships.
 - The Legal pages issue records the review and the reviewed versions.
 
 ## Consent record
@@ -145,7 +147,7 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 - The tool reads the `legal-version` meta of the four live pages. It refuses when the `en` and `pl` version of a text differ.
 - So a learner accepts only a text that is live.
 - The versions first enter `platform/config` at step 1 of [Open registration](#open-registration), after the Platform milestone closes. Until then no consent dialog shows.
-- A later text change runs the same tool after the release deploy that ships it.
+- A later text change runs the same tool after the [production deploy](delivery.md#production-deploy) that ships it.
 
 ### Consent callable
 
@@ -154,7 +156,7 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 - It refuses when `platform/config` lacks a version, or when a sent version differs from it.
 - It refuses when `accounts/{uid}` does not exist. A record before the onboarding batch would break that batch's create.
 - It refuses in `hardStop` and works in `maintenance`, per the Consent row of [Functions](../architecture.md#functions).
-- It enforces App Check, per the same row.
+- It sets `enforceAppCheck: false`, like the other callables. The Full App Check of the Platform stage switches it on with them, per [App Check](app-mvp.md#app-check).
 - In a transaction it writes `accounts/{uid}.consents.{policyVersion}_{termsVersion}` with `acceptedAt` set to the server time.
 - An existing key stays. The call then succeeds without a write.
 - Its timeout and instance limit go into [Project limits](../parameters.md#project-limits) with the PR.
@@ -169,40 +171,38 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 
 ### Consent dialog
 
-- At each start the app compares `accounts/{uid}.consents` with the versions of `platform/config`.
+- The app runs the check once at each start, after `accounts/{uid}` exists. It never runs in the onboarding session.
+- The check compares `accounts/{uid}.consents` with the versions of `platform/config`.
 - When both versions exist and their key is missing, a blocking dialog shows before Training.
 - This covers a changed text, the two accounts from before this stage and a failed record after onboarding.
 - The dialog shows both links, one checkbox and an accept button. Accept calls `recordConsent`.
 - The dialog closes when the listener on `accounts/{uid}` shows the key.
 - Accept needs a connection. Offline, the button stays disabled with a note.
-- The dialog also offers sign-out, the data export and account deletion. These work without acceptance.
+- The dialog also offers sign-out and a link to the Data section of Profile, where the data export and account deletion live. Both work without acceptance.
+- The dialog holds no export or deletion action of its own.
 - A version change during a session applies at the next start.
 
 ## Auth domain
 
 `authDomain` moves to `<APP_DOMAIN>`, so the Google sign-in shows the app domain. Brand verification of [Consent screen](#consent-screen) needs it.
-Workflows `deploy` and `preview-build` both read the Firebase web config from the repository variable `FIREBASE_WEB_CONFIG`.
-
 The sign-in popup then opens `https://<APP_DOMAIN>/__/auth/handler`, inside the scope of the service worker. The navigation fallback would answer it with `index.html`.
-So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist`, and the build test of [Service worker](#service-worker) covers it. Whichever of the two PRs lands second extends that test. Its release deploys before step 4.
+So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and extends `app/build.test.ts`, per [Service worker](#service-worker). Its [production deploy](delivery.md#production-deploy) runs before step 4.
 
 1. Open https://console.cloud.google.com/auth/branding?project=<project>. Click "Clients" in the left menu.
 2. Click the web client that Firebase created. Under "Authorized redirect URIs", click "Add URI" and enter `https://<APP_DOMAIN>/__/auth/handler`. Click "Save".
 3. Open https://console.firebase.google.com and select the project. Click "Authentication", then the "Settings" tab, then "Authorized domains". `<APP_DOMAIN>` is listed. If not, click "Add domain" and add it.
-4. The owner runs `gh variable get FIREBASE_WEB_CONFIG` into a file outside the repository, sets `authDomain` to `<APP_DOMAIN>` in it and runs `gh variable set FIREBASE_WEB_CONFIG < <file>`. The owner deletes the file.
-5. The next release deploy and the next preview build read the new value.
+4. The owner runs `gh variable get FIREBASE_WEB_CONFIG` into a file outside the repository, sets `authDomain` to `<APP_DOMAIN>` in it and runs `gh variable set FIREBASE_WEB_CONFIG < <file>`. The owner deletes the file. Workflows `deploy` and `preview-build` both read this variable.
+5. The next production deploy reads the new value. The [review site](delivery.md#review-site) gets it at the next PR build.
+6. Check that `gh variable get FIREBASE_WEB_CONFIG | jq -r .authDomain` prints `<APP_DOMAIN>`. After both builds, sign in on `https://<APP_DOMAIN>/` and on the review site with the service worker installed, per [Open checks](#open-checks).
+7. Open https://console.cloud.google.com/auth/branding?project=<project> and click "Clients" in the left menu. List every redirect URI and JavaScript origin of the Firebase web client and of the Picker client, and note each domain.
+8. In the web client, remove the redirect URI on `<project>.firebaseapp.com`. Click "Save".
+9. For each other domain of step 7 except `<authorized domain>`, either verify it in Search Console with a Domain property and a DNS TXT record, or remove it from its client. [Open checks](#open-checks) holds the review site host.
+10. Click "Branding" in the left menu. Under "Authorized domains", remove `<project>.firebaseapp.com` and each domain that step 9 removed. Click "Save".
+11. Sign in again on `https://<APP_DOMAIN>/` and on the review site. Both still work.
 
-Check: `gh variable get FIREBASE_WEB_CONFIG | jq -r .authDomain` prints `<APP_DOMAIN>`. After the deploy, a sign-in on `https://<APP_DOMAIN>/` and on a preview channel works with the service worker installed, per [Open checks](#open-checks).
+Steps 7 to 11 wait until the review site holds a build made after step 4. An older build still uses the removed redirect URI.
 
-After the check, brand verification must see only domains the operator verifies:
-
-6. Open https://console.cloud.google.com/auth/branding?project=<project> and click "Clients" in the left menu. In the web client, remove the redirect URI on `<project>.firebaseapp.com`. Click "Save".
-7. Click "Branding" in the left menu. Under "Authorized domains", remove `<project>.firebaseapp.com`. Click "Save".
-8. Sign in again on `https://<APP_DOMAIN>/`. It still works.
-
-After steps 6 and 7, preview channels built before step 5 fail sign-in until they are rebuilt.
-
-Record: the Auth domain issue records the release version, both sign-ins and the two removals.
+Record: the Auth domain issue records the version, both sign-ins, the domain list of step 7 and the outcome for each domain.
 
 ## Cookie check
 
@@ -236,9 +236,10 @@ Anthropic:
 
 5. Open https://www.anthropic.com/legal/commercial-terms. The Commercial Terms incorporate the DPA with SCC modules 2 and 3. Nothing is signed.
 6. Note the DPA effective date and the URL of the subprocessor list that the DPA names.
+7. Note the date the console organization accepted the Commercial Terms, per [Open checks](#open-checks).
 
-Check: the Privacy & Security page shows the addendum as accepted.
-Record: the Processor terms issue records the acceptance date, the Firebase terms finding, the DPA effective date and the subprocessor list URL.
+Check: the Privacy & Security page shows the addendum as accepted, or the Cloud Terms incorporate it with no accept control on the page.
+Record: the Processor terms issue records the Google result of step 2 with its date, the Firebase terms finding, the Commercial Terms acceptance date, the DPA effective date and the subprocessor list URL.
 
 ## Consent screen
 
@@ -250,7 +251,7 @@ Branding:
 1. Open https://console.cloud.google.com/auth/branding?project=<project>.
 2. Enter the app name `RepENtitor` and the user support email.
 3. Under "App domain", enter `https://<APP_DOMAIN>/` as the home page, `https://<APP_DOMAIN>/privacy/` as the privacy policy and `https://<APP_DOMAIN>/terms/` as the terms of service.
-4. Under "Authorized domains", check that `<authorized domain>` is listed. Click "Save".
+4. Under "Authorized domains", check that each listed domain is `<authorized domain>` or a domain that step 9 of [Auth domain](#auth-domain) verified. Click "Save".
 
 Domain verification:
 
@@ -283,7 +284,7 @@ The app records a batch cost at collection, per [ADR 0015](../adr/0015-batch-api
 
 1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 4.
 2. When the test session's day fails that rule, the test learner runs a session that makes a model call, such as a level 2 hint, on a later day, and that day is D.
-3. No other key of the production workspace makes a model call on D.
+3. Open the Usage page of the Claude Console at https://platform.claude.com, grouped by API key. When another key made a model call on D, pick another D.
 4. The comparison waits until D ends on the console's day boundary.
 5. Open the Cost page of the Claude Console at https://platform.claude.com. Read the cost of the production workspace for D.
 6. Open the Statistics tab of the admin panel. Read the cost of D.
@@ -303,9 +304,8 @@ The [Exit checks](#exit-checks) run it again for the fresh test account.
 
 - The sign-in view loses the fixed notice `signIn.closed`.
 - The refusal of `beforeUserCreated` keeps the key `signIn.closed`. The switch still closes on abuse or budget, per [ADR 0006](../adr/0006-auth-open-signup-and-admin.md#decision) and [ADR 0008](../adr/0008-claude-api-cost-guards.md#registration-and-imports).
-- The key gets new texts:
-  - `en`: "Sign-up is paused. Please try again later."
-  - `pl`: "Rejestracja jest wstrzymana. Spróbuj ponownie później."
+- The `en` text of the key becomes "Sign-up is paused. Please try again later."
+- The `pl` catalog gets its translation in the Open registration PR.
 - [Sign-in and registration](app-mvp.md#sign-in-and-registration) in the App MVP stage spec states the fixed notice and describes the refusal as the fixed-notice message. The Open registration PR edits both places.
 - `SignIn.test.tsx` loses the fixed notice case. `e2e/closed-registration.spec.ts` drops the visible-before-attempt step and keeps the refusal.
 - The README already describes open sign-up.
@@ -320,25 +320,26 @@ Record: the Open registration issue records the date.
 
 ## Handoffs
 
-The Platform stage builds what this stage uses. The [Platform stage spec](platform.md) is a Draft with a section only for account deletion.
+The Platform stage builds what this stage uses. The [Platform stage spec](platform.md) is a Draft with no section for the admin panel or the Statistics tab.
 
 - The registration switch in the admin panel. [Open registration](#open-registration) opens it.
-- [Account deletion](platform.md#account-deletion). The [Exit checks](#exit-checks) delete the Stage 8 test account with it. The consent dialog offers it.
-- The Statistics tab shows the cost per day on the console's day boundary and the month cost, with at least the precision of the console Cost page. [Cost monitoring](#cost-monitoring) reads both.
+- [Account deletion](platform.md#account-deletion). The [Exit checks](#exit-checks) delete the Stage 8 test account with it. The consent dialog links to it in Profile.
+- The Statistics tab shows the cost per day on the console's day boundary and the month cost, with at least the precision of the console Cost page. [Cost monitoring](#cost-monitoring) reads both. The scope line is in the [Platform stage](../roadmap.md#stage-9-platform).
 - The Platform stage spec takes these items before its Statistics tab and admin panel issues are created.
 
 ## Tests
 
-- Emulator tests of `recordConsent`: it writes the key with `acceptedAt`, keeps an existing key, refuses an unknown version, refuses without versions in `platform/config`, refuses without `accounts/{uid}`, refuses a call without App Check, refuses in `hardStop` and works in `maintenance`.
+- Emulator tests of `recordConsent`: it writes the key with `acceptedAt`, keeps an existing key, refuses an unknown version, refuses without versions in `platform/config`, refuses without `accounts/{uid}`, refuses in `hardStop` and works in `maintenance`.
 - The rule test that a learner cannot write `consents` exists, per the [Data stage spec](data.md#tests).
 - A unit test of `platformConfigSchema` accepts a config with and without both versions.
 - Unit tests of `tools/legal-versions.ts`: it reads the versions from fixture pages, refuses differing `en` and `pl` versions, refuses a version not in the `YYYY-MM-DD` form and writes no field besides the two.
 - Component tests of onboarding: Submit stays disabled without the second checkbox, and both links point at the pages of the UI language.
-- Component tests of the consent dialog: it shows when the key is missing, stays hidden with the key or without versions, offers sign-out, export and deletion, and disables accept offline.
+- Component tests of the consent dialog: it shows when the key is missing, stays hidden with the key or without versions, stays hidden in the onboarding session, offers sign-out and the link to the Data section of Profile, and disables accept offline.
 - Component tests of the sign-in view: the description and both links show, the fixed notice does not, and the refusal shows the new text.
-- Build tests: the four pages exist in `app/dist` with their version meta and no placeholder, and the `en` and `pl` versions of a text match.
-- Build tests of the page generator: an empty controller value fails it, and `VITE_EMULATORS=1` fills the test values.
-- Build tests of the service worker: the denylist holds `/^\/privacy/`, `/^\/terms/` and `/^\/__\//`. The precache manifest holds no legal page. The first of the Legal pages and Auth domain PRs creates the test, and the other extends it.
+- `app/build.test.ts` gains these cases. Its builds set both controller variables.
+  - The four pages exist in `app/dist` with their version meta and no placeholder, and the `en` and `pl` versions of a text match.
+  - The page generator fails on an empty controller value with a message that names both variables, and `VITE_EMULATORS=1` fills the test values.
+  - The service worker denylist holds `/^\/privacy/` and `/^\/terms/` from the Legal pages PR, and `/^\/__\//` from the Auth domain PR. The precache manifest holds no legal page.
 - `e2e/closed-registration.spec.ts` and `newLearner` of `e2e/support.ts` check both onboarding checkboxes by label.
 
 ## Exit checks
@@ -351,7 +352,7 @@ They wait for the closed milestones of the Platform and Cutover stages, per [Rel
 | A fresh test account signs up, links a synthetic Doc and finishes a session | The operator deletes the [Stage 8 test account](automation.md#test-account) through account deletion. The same Google account signs up again at `https://<APP_DOMAIN>/`, links the synthetic Doc and finishes a session. The Exit checks issue records the day |
 | The consent screen is in production status | Audience shows "In production". The Consent screen issue records it |
 | The operator has reviewed the policy and the terms | The Legal pages issue records the review and the reviewed versions |
-| The operator has accepted the Google and Anthropic data processing terms | The Processor terms issue records the acceptance date and the DPA effective date |
+| The operator has accepted the Google and Anthropic data processing terms | The Processor terms issue records the Google result with its date and the Commercial Terms acceptance date |
 | A test model call shows the same cost in the admin panel and the console | The [Day comparison](#day-comparison) of a day with the test learner's calls passes. The Exit checks issue records day D and both costs |
 
 ## Open checks
@@ -360,12 +361,15 @@ Each fact below is unconfirmed. The Check column names who runs it.
 
 | Fact | Check | Fallback |
 |---|---|---|
-| Popup sign-in works with `authDomain` on `<APP_DOMAIN>` in production, with the service worker installed | The Auth domain issue, after the release deploy | An owner question |
-| Popup sign-in works on a preview channel with that `authDomain`, with the service worker installed | The Auth domain issue, on the first preview after the change | An owner question |
-| Brand verification accepts the authorized domains after steps 6 and 7 of [Auth domain](#auth-domain) remove `<project>.firebaseapp.com` | The Consent screen issue, step 10 | An owner question |
+| Popup sign-in works with `authDomain` on `<APP_DOMAIN>` in production, with the service worker installed | The Auth domain issue, step 6, after the production deploy | An owner question |
+| Popup sign-in works on the review site with that `authDomain`, with the service worker installed | The Auth domain issue, step 6, after the first PR build of the review site | An owner question |
+| The operator can verify the review site host in Search Console | The Auth domain issue, step 9 | An owner question |
+| Brand verification accepts the authorized domains after steps 8 to 10 of [Auth domain](#auth-domain) | The Consent screen issue, step 10 | An owner question |
 | A Google account that granted access before sees the consent screen again after its account is deleted | The Exit checks issue, at the sign-up of the fresh test account | The operator removes the app's access in the Google account settings before the sign-up |
 | Where the Firebase console shows the Firebase Data Processing and Security Terms | The Processor terms issue, step 4 | The issue records the terms URL and the Cloud console acceptance |
 | The Privacy & Security page has fields for a DPO and an EU representative | The Processor terms issue, step 3 | The fields stay empty. The policy names `<contact email>` |
+| The Privacy & Security page offers an accept control for the Cloud Data Processing Addendum | The Processor terms issue, step 2 | None needed. The Cloud Terms incorporate the addendum, and the issue records that |
+| Where the console shows the date the organization accepted the Commercial Terms | The Processor terms issue, step 7 | An owner question |
 | Whether "Publish app" checks the homepage, privacy and terms links, and whether Google asks for the homepage description without brand verification | The Consent screen issue, step 9 | None needed. The Consent screen runs after the Legal pages deploy |
 | Which day boundary and precision the console Cost page uses | The operator reads the Cost page. The Platform stage spec takes the result before its Statistics tab and admin panel issues are created | An owner question |
 | Which day the console books a batch | The Cost monitoring issue | An owner question |
