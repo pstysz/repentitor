@@ -40,7 +40,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  */
 
 const MINUTE = 60 * 1000;
-const WAIT_PUSH_MS = 10 * MINUTE;
+export const WAIT_PUSH_MS = 10 * MINUTE;
 
 /**
  * @param {LogEntry[]} log
@@ -58,7 +58,7 @@ function openBlock(log) {
  * @param {string} mainRoot
  * @returns {Session | undefined}
  */
-function recordSession(record, list, mainRoot) {
+export function recordSession(record, list, mainRoot) {
   if (record.branch === undefined) return list.find((session) => session.name === record.name);
   return liveSession(record.sessionId, record.branch, worktreePath(mainRoot, record.branch), list);
 }

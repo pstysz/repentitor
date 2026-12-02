@@ -1,0 +1,249 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseConfig } from './config.mjs';
+import { cli, slotsDir, tabsDir } from './flow.mjs';
+import { watchEvent, watchFacts, watchLoop } from './watch.mjs';
+
+/** @typedef {import('./watch.mjs').Facts} Facts */
+/** @typedef {import('./flow.mjs').Slot} Slot */
+
+const fixture = {
+  slotCap: 5,
+  stateDir: 'state',
+  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  board: { statusField: 'Phase', inProgress: 'Doing' },
+  baseRef: 'upstream/trunk',
+  worktreeSetup: 'make setup',
+  orderCommand: 'make order',
+  milestoneCommand: 'make milestone',
+  startCommand: 'make start',
+  checkWorkflow: 'Build',
+};
+const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
+const minute = 60 * 1000;
+const now = Date.parse('2026-12-02T12:00:00+01:00');
+const mainRoot = '/repo';
+const own = { pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' };
+
+/** @param {number} minutes */
+function ago(minutes) {
+  return new Date(now - minutes * minute).toISOString();
+}
+
+/**
+ * @param {number} issue
+ * @param {Partial<Slot>} [fields]
+ * @returns {Slot}
+ */
+function slot(issue, fields = {}) {
+  return { issue, branch: `chore/${issue}-x`, claimedAt: ago(5), ready: true, pid: 1, sessionId: `s${issue}`, heartbeat: ago(1), ...fields };
+}
+
+/**
+ * @param {number} issue
+ * @param {string} status
+ */
+function session(issue, status) {
+  return { pid: 100 + issue, cwd: `${mainRoot}/.claude/worktrees/chore+${issue}-x`, sessionId: `s${issue}`, name: `${issue}-x`, status };
+}
+
+/**
+ * @param {Partial<Parameters<typeof watchFacts>[0]>} [fields]
+ * @returns {Parameters<typeof watchFacts>[0]}
+ */
+function state(fields = {}) {
+  return { slots: [], tabs: [], stop: undefined, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
+}
+
+/**
+ * @param {Partial<Facts>} [fields]
+ * @returns {Facts}
+ */
+function facts(fields = {}) {
+  return { slots: [], waiting: [], gone: [], idleTabs: [], stale: [], waits: [], stop: false, login: false, ...fields };
+}
+
+describe('watchFacts', () => {
+  it('lists the slots and the waiting sessions', () => {
+    const found = watchFacts(state({ slots: [slot(3), slot(4)], sessions: [own, session(3, 'busy'), session(4, 'waiting')] }), config, now);
+    expect(found).toEqual(facts({ slots: [3, 4], waiting: [4] }));
+  });
+
+  it('lists a slot and a tab record whose session is not listed as gone', () => {
+    const found = watchFacts(
+      state({
+        slots: [slot(3)],
+        tabs: [
+          { name: 'close-a', at: ago(1) },
+          { name: 'close-b', at: ago(1) },
+          { name: '5-x', branch: 'chore/5-x', issue: 5, sessionId: 's5', at: ago(1) },
+        ],
+        sessions: [own, { pid: 9, cwd: mainRoot, sessionId: 'x', name: 'close-b', status: 'idle' }],
+      }),
+      config,
+      now,
+    );
+    expect(found.gone).toEqual(['#3', 'close-a', '5-x']);
+    expect(found.idleTabs).toEqual(['close-b']);
+  });
+
+  it('lists an idle issue tab record by its worktree session', () => {
+    const found = watchFacts(
+      state({ tabs: [{ name: '5-x', branch: 'chore/5-x', issue: 5, sessionId: 's5', at: ago(1) }], sessions: [own, session(5, 'idle')] }),
+      config,
+      now,
+    );
+    expect(found).toEqual(facts({ idleTabs: ['5-x'] }));
+  });
+
+  it('lists a slot whose heartbeat is older than the stall limit as stale', () => {
+    const { heartbeat: _heartbeat, ...silent } = slot(5);
+    const found = watchFacts(
+      state({
+        slots: [slot(3, { heartbeat: ago(config.stallMinutes + 1) }), slot(4, { heartbeat: ago(config.stallMinutes - 1) }), silent],
+        sessions: [own, session(3, 'busy'), session(4, 'busy'), session(5, 'busy')],
+      }),
+      config,
+      now,
+    );
+    expect(found.stale).toEqual([3]);
+  });
+
+  it('lists a slot waiting for more than 10 minutes in waits', () => {
+    const found = watchFacts(
+      state({
+        slots: [slot(3, { waitingSince: ago(11) }), slot(4, { waitingSince: ago(9) }), slot(5)],
+        sessions: [own, session(3, 'waiting'), session(4, 'waiting'), session(5, 'busy')],
+      }),
+      config,
+      now,
+    );
+    expect(found.waits).toEqual([3]);
+  });
+
+  it('sets stop when the stop file exists', () => {
+    expect(watchFacts(state({ stop: { at: ago(1) } }), config, now).stop).toBe(true);
+  });
+
+  it('sets login when the login expires within the warning hours', () => {
+    const at = (/** @type {number} */ hours) => new Date(now + hours * 60 * minute).toISOString();
+    expect(watchFacts(state({ loginExpiresAt: at(config.loginWarnHours - 1) }), config, now).login).toBe(true);
+    expect(watchFacts(state({ loginExpiresAt: at(config.loginWarnHours + 1) }), config, now).login).toBe(false);
+    expect(watchFacts(state(), config, now).login).toBe(false);
+  });
+});
+
+describe('watchEvent', () => {
+  it('gives released when a number leaves the slots', () => {
+    expect(watchEvent(facts({ slots: [3, 4] }), facts({ slots: [4] }))).toBe('released #3');
+  });
+
+  it.each([
+    ['waiting', { waiting: [3] }, 'waiting #3'],
+    ['gone slot', { gone: ['#3'] }, 'gone #3'],
+    ['gone tab', { gone: ['close-a'] }, 'gone close-a'],
+    ['idle tab', { idleTabs: ['close-a'] }, 'idle close-a'],
+    ['stale', { stale: [3] }, 'stale #3'],
+    ['wait', { waits: [3] }, 'wait #3'],
+    ['login', { login: true }, 'login expires'],
+    ['stop written', { stop: true }, 'stop written'],
+  ])('gives %s when it joins its list', (_name, fields, line) => {
+    expect(watchEvent(facts({ slots: [3] }), facts({ slots: [3], ...fields }))).toBe(line);
+  });
+
+  it('gives stop removed when the stop file goes', () => {
+    expect(watchEvent(facts({ stop: true }), facts())).toBe('stop removed');
+  });
+
+  it('gives nothing for equal facts', () => {
+    expect(watchEvent(facts({ slots: [3], waiting: [3], stop: true }), facts({ slots: [3], waiting: [3], stop: true }))).toBeUndefined();
+  });
+
+  it('gives nothing for a fact that already held at the baseline', () => {
+    const held = { slots: [3, 4], waiting: [3], gone: ['#4'], stale: [3], login: true };
+    expect(watchEvent(facts(held), facts({ ...held, slots: [3, 4] }))).toBeUndefined();
+  });
+
+  it('gives nothing when a slot session changes from busy to idle', () => {
+    const before = watchFacts(state({ slots: [slot(3)], sessions: [own, session(3, 'busy')] }), config, now);
+    const after = watchFacts(state({ slots: [slot(3)], sessions: [own, session(3, 'idle')] }), config, now);
+    expect(watchEvent(before, after)).toBeUndefined();
+  });
+});
+
+describe('watchLoop', () => {
+  /**
+   * @param {(Facts | undefined)[]} reads
+   * @param {number} idleMs
+   */
+  function loop(reads, idleMs) {
+    let clock = 0;
+    let index = 0;
+    return watchLoop({
+      read: () => reads[Math.min(index++, reads.length - 1)],
+      idleMs,
+      pollMs: 10,
+      sleep: (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+    });
+  }
+
+  it('returns the first event', () => {
+    expect(loop([facts({ slots: [3] }), facts({ slots: [3] }), facts({ slots: [3], waiting: [3] })], 1000)).toBe('waiting #3');
+  });
+
+  it('returns idle after the idle limit with no event', () => {
+    expect(loop([facts()], 35)).toBe('idle');
+  });
+
+  it('returns unknown when the first read has no sessions', () => {
+    expect(loop([undefined], 1000)).toBe('unknown');
+  });
+
+  it('returns unknown when a later read has no sessions', () => {
+    expect(loop([facts(), undefined], 1000)).toBe('unknown');
+  });
+});
+
+describe('cli watch', () => {
+  /** @param {string[]} statuses */
+  function watchRepo(statuses) {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-watch-'));
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+    const commonDir = join(repo, '.git');
+    mkdirSync(slotsDir(commonDir, fixture.stateDir), { recursive: true });
+    mkdirSync(tabsDir(commonDir, fixture.stateDir), { recursive: true });
+    writeFileSync(
+      join(slotsDir(commonDir, fixture.stateDir), '4.json'),
+      JSON.stringify({ issue: 4, branch: 'chore/4-x', claimedAt: ago(5), ready: true, pid: 1, sessionId: 's4', heartbeat: new Date().toISOString() }),
+    );
+    const agents = statuses.map((status) =>
+      JSON.stringify([
+        { pid: 14, cwd: join(repo, '.claude/worktrees/chore+4-x'), sessionId: 's4', name: '4-x', status },
+        { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+      ]),
+    );
+    let call = 0;
+    const read = (/** @type {string[]} */ command) => {
+      const key = command.join(' ');
+      if (key === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
+      if (key === 'claude agents --json') return agents[Math.min(call++, agents.length - 1)] ?? '[]';
+      throw new Error(`unexpected read: ${key}`);
+    };
+    return { repo, read };
+  }
+
+  it('prints the first event and returns', () => {
+    const { repo, read } = watchRepo(['busy', 'waiting']);
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('waiting #4');
+  });
+
+  it('throws unknown when the own session is not listed', () => {
+    const { repo, read } = watchRepo([]);
+    expect(() => cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toThrow('unknown');
+  });
+});

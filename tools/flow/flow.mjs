@@ -7,6 +7,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { planTick } from './tick.mjs';
+import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
@@ -193,6 +194,13 @@ function lockHolder(dir) {
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
 /**
+ * @param {number} ms
+ */
+function sleep(ms) {
+  Atomics.wait(pause, 0, 0, ms);
+}
+
+/**
  * @param {string} dir
  */
 function acquire(dir) {
@@ -202,7 +210,7 @@ function acquire(dir) {
     if (holder) {
       throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node ${flowPath} unlock`);
     }
-    Atomics.wait(pause, 0, 0, 20);
+    sleep(20);
   }
 }
 
@@ -610,6 +618,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   adapters: () => ReturnType<typeof createAdapters>,
  *   estimate: number,
  *   ledgers: string[],
+ *   pollMs: number,
  * }} Context
  */
 
@@ -952,12 +961,38 @@ function tick(context) {
 }
 
 /**
+ * @param {Context} context
+ * @returns {string}
+ */
+function watch({ config, commonDir, dir, env, adapters, pollMs }) {
+  const { sessions } = adapters();
+  const ownId = env.CLAUDE_CODE_SESSION_ID;
+  const tabs = tabsDir(commonDir, config.stateDir);
+  const stop = stopPath(commonDir, config.stateDir);
+  const result = watchLoop({
+    read: () => {
+      const list = readSessions(sessions);
+      if (list === undefined || !sessionsKnown(list, ownId)) return undefined;
+      const state = { slots: listSlots(dir), tabs: listTabs(tabs), stop: readStop(stop), sessions: list, loginExpiresAt: readLoginExpiry(sessions) };
+      return watchFacts({ ...state, mainRoot: dirname(commonDir) }, config, Date.now());
+    },
+    idleMs: config.idleWakeMinutes * 60 * 1000,
+    pollMs,
+    sleep,
+    now: Date.now,
+  });
+  if (result === 'unknown') throw new Error(result);
+  return result;
+}
+
+/**
  * @param {string | undefined} command
  * @param {Context} context
  * @returns {string | undefined}
  */
 function issueless(command, context) {
   if (command === 'tick') return tick(context);
+  if (command === 'watch') return watch(context);
   if (command === 'status') return status(context);
   if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
@@ -992,12 +1027,13 @@ function withIssue(command, issue, arg, context) {
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
  * @param {(command: string[]) => string} [read]
+ * @param {number} [pollMs]
  * @returns {string}
  */
-export function cli(argv, env, read) {
+export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const { root, configPath, dryRun, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
@@ -1015,6 +1051,7 @@ export function cli(argv, env, read) {
     adapters: () => createAdapters(config, readOnlyExec(reader), env),
     estimate,
     ledgers,
+    pollMs,
   };
   const output = issueless(command, context);
   if (output !== undefined) return output;
