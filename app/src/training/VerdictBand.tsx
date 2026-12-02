@@ -2,13 +2,11 @@ import type { SessionCard } from '@repentitor/core/session/card';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import { Fragment, type JSX, useId } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useTimeZone } from '../learner/LearnerData.tsx';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { capsOk } from '../lessons/task-row.css.ts';
-import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { BadIcon, OfflineIcon, OkIcon } from '../nav/icons.tsx';
-import { localTime } from '../profile/reminders-text.ts';
 import { spinner } from '../theme/button.css.ts';
+import { type Unavailable, useAvailabilityNote } from './availability-note.ts';
 import { revealOf } from './reveal.ts';
 import * as styles from './session.css.ts';
 
@@ -24,11 +22,11 @@ export type ModelCheck = { verdict: 'correct' | 'acceptable' | 'wrong'; explanat
 
 export type Checked = { status: 'loading' } | { status: 'failed' } | { status: 'done'; check: ModelCheck; corrected: boolean };
 
-export type CheckBox = Checked | Exclude<ModelAvailability, { status: 'on' }>;
+export type CheckBox = Checked | Unavailable;
 
 function CheckContent({ box }: { box: CheckBox }): JSX.Element {
   const t = useT();
-  const timeZone = useTimeZone();
+  const note = useAvailabilityNote('check');
   switch (box.status) {
     case 'done':
       return (
@@ -54,13 +52,13 @@ function CheckContent({ box }: { box: CheckBox }): JSX.Element {
       return (
         <p className={styles.checkRow}>
           <OfflineIcon />
-          {t('session.check.offline')}
+          {note(box)}
         </p>
       );
-    case 'wait':
-      return <p className={styles.checkRow}>{t('session.check.wait', { time: localTime(box.until, timeZone) })}</p>;
+    case 'failed':
+      return <p className={styles.checkRow}>{t('session.check.failed')}</p>;
     default:
-      return <p className={styles.checkRow}>{t(`session.check.${box.status}`)}</p>;
+      return <p className={styles.checkRow}>{note(box)}</p>;
   }
 }
 

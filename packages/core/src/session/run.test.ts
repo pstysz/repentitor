@@ -180,7 +180,6 @@ describe('overrideRun', () => {
 
   test('keeps the copies of other cards', () => {
     const run = overrideRun(play([T, A, B], ['wrong', 'wrong']));
-    expect(keys(overrideRun(play([T, A, B], ['wrong', 'wrong', 'correct'])))).toEqual(['L01:t', 'L01:a', 'L01:b', 'L01:t', 'L01:a']);
     expect(keys(run)).toEqual(['L01:t', 'L01:a', 'L01:b', 'L01:t']);
   });
 

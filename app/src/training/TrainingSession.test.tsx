@@ -14,6 +14,8 @@ import type { ReloadNoticeProps } from '../pwa/ReloadNotice.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import * as styles from './session.css.ts';
+import type { ModelCheck } from './VerdictBand.tsx';
 
 type Item = LessonDoc['items'][number];
 type Exercise = LessonDoc['exercises'][number];
@@ -1202,8 +1204,6 @@ test('the summary lists a translate card on the translations line', async () => 
   expect(meta.closest('li')?.getAttribute('data-line')).toBe('translations');
 });
 
-type ModelCheck = { verdict: 'correct' | 'acceptable' | 'wrong'; explanation: string; corrected: string };
-
 const acceptableCheck: ModelCheck = {
   verdict: 'acceptable',
   explanation: 'It works, but it sounds formal.',
@@ -1459,7 +1459,8 @@ test('Count my answer is the primary on the first row, Next sits under it and ke
   const count = await screen.findByRole<HTMLButtonElement>('button', { name: 'Count my answer' });
   const next = nextButton();
   expect(count.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(count.className).not.toBe(next.className);
+  expect(count.className).toBe(styles.action);
+  expect(next.className).toBe(styles.secondRow);
   expect(document.activeElement).toBe(next);
   await user.keyboard('{Enter}');
   expect(screen.getByText('2 of 2')).toBeDefined();
@@ -1651,6 +1652,24 @@ test('a refusal that turns the check off drops the relearn copy of the translate
 test('Redo wrong leaves out translate cards while the check is off', async () => {
   const model = checkModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapTranslateLesson }) }), false, undefined, model.port);
+  while (screen.queryByRole('heading', { level: 1, name: 'Session done' }) === null) {
+    await user.type(field(), 'nothing{Enter}');
+    await user.click(nextButton());
+  }
+  expect(screen.getByText(/· Translate the sentence$/)).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Fill the gap' })).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+});
+
+test('Redo wrong leaves out translate cards while the device is offline', async () => {
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: gapTranslateLesson }) }),
+    false,
+    undefined,
+    checked(wrongCheck).port,
+  );
+  setOnline(false);
   while (screen.queryByRole('heading', { level: 1, name: 'Session done' }) === null) {
     await user.type(field(), 'nothing{Enter}');
     await user.click(nextButton());

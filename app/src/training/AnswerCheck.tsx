@@ -15,10 +15,10 @@ import {
   useState,
 } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useTimeZone, useTraining } from '../learner/LearnerData.tsx';
+import { useTraining } from '../learner/LearnerData.tsx';
 import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { localTime } from '../profile/reminders-text.ts';
+import { type Unavailable, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
 import type { CheckBox, Checked, ModelCheck } from './VerdictBand.tsx';
 
@@ -100,14 +100,11 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
   };
 }
 
-function AskNote({ availability, id }: { availability: Exclude<ModelAvailability, { status: 'on' }>; id: string }): JSX.Element {
-  const t = useT();
-  const timeZone = useTimeZone();
+function AskNote({ availability, id }: { availability: Unavailable; id: string }): JSX.Element {
+  const note = useAvailabilityNote('check');
   return (
     <p id={id} className={styles.checkLabel}>
-      {availability.status === 'wait'
-        ? t('session.check.wait', { time: localTime(availability.until, timeZone) })
-        : t(`session.check.${availability.status}`)}
+      {note(availability)}
     </p>
   );
 }

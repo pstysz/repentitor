@@ -113,9 +113,9 @@ describe('the check callable on the emulator', () => {
   test('writes no learner document', async () => {
     const h = harness();
     await h.handler(UID, request());
-    const collections = await db.collection('learners').doc(UID).listCollections();
-    expect(collections.map((collection) => collection.id)).not.toContain('lessons');
-    expect(collections.map((collection) => collection.id)).not.toContain('words');
+    const learner = db.collection('learners').doc(UID);
+    expect((await learner.get()).exists).toBe(false);
+    expect(await learner.listCollections()).toEqual([]);
     expect(JSON.stringify(h.stream.mock.calls[0]?.[0])).not.toContain(UID);
   });
 

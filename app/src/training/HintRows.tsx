@@ -1,10 +1,9 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
 import type { JSX } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useTimeZone } from '../learner/LearnerData.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
-import { localTime } from '../profile/reminders-text.ts';
 import { spinner } from '../theme/button.css.ts';
+import { useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
 
 export type Description = { status: 'loading' } | { status: 'shown'; text: string } | { status: 'failed' };
@@ -100,17 +99,11 @@ function DescriptionRow({ description }: { description: Description }): JSX.Elem
 }
 
 function AvailabilityNote({ availability, id }: { availability: ModelAvailability; id: string }): JSX.Element | null {
-  const t = useT();
-  const timeZone = useTimeZone();
+  const note = useAvailabilityNote('hint');
   if (availability.status === 'on') return null;
-  const text = {
-    offline: t('session.hint.offline'),
-    off: t('session.hint.off'),
-    wait: availability.status === 'wait' ? t('session.hint.wait', { time: localTime(availability.until, timeZone) }) : '',
-  }[availability.status];
   return (
     <p id={id} className={styles.hintNote}>
-      {text}
+      {note(availability)}
     </p>
   );
 }
