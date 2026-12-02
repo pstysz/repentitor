@@ -71,12 +71,13 @@ Until #380 merges, each worker asks the owner for the PR and the merge in its ow
 
 ## Pick
 
-The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count.
+The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
 
 The orchestrator wakes on events. `flow watch` calls no model. It runs as a background Bash with the sandbox off, as the owner chose on 2026-12-02. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
 
 - a slot is released
-- a worker turns `waiting`
+- a worker turns `waiting` while `STOP` exists, its finish is not yet pushed and no slot session is `busy`
+- a worker has waited longer than 10 minutes
 - a heartbeat is older than `stallMinutes`
 - a worker session disappears
 - `STOP` is written or removed
@@ -84,13 +85,13 @@ The orchestrator wakes on events. `flow watch` calls no model. It runs as a back
 - `idleWakeMinutes` passed, default 30 on 2026-11-30
 - the session state is unknown. It then prints `unknown` and exits 1
 
-Each wake runs `flow tick`. It is deterministic and keeps no memory between wakes:
+Each wake runs `flow tick`. It is deterministic. It keeps one pick key between wakes, per step 5:
 
 1. Read open issues through the tracker adapter.
 2. Order them by the `priority` label, then by the order command of the config. In this repository that is `tools/next-issues.mjs`.
 3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start the Exit checks issue of a stage only when the milestones of its dependencies are closed, per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
 4. Stop when the cap is full or `STOP` exists.
-5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label.
+5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label. The tick stores the pick key in `pick.json`. The key covers the candidates in order, the scope hash and the `priority` flag of each candidate, the slot issues, the assigned issues, and the HEAD, status and diff of every path of `git worktree list`. While the key holds, a candidate with a `skip` log entry at or after the stored pick time prints `kept <N> <reason>` instead of `candidate`. The skip verdict stands and the orchestrator judges nothing.
 6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
 7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
 8. Send one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
@@ -153,7 +154,7 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 |---|---|
 | `busy`, heartbeat younger than `stallMinutes` | none |
 | `busy`, no heartbeat for `stallMinutes` | an owner question |
-| `waiting` | the owner queue of [Escalate](#escalate). No timeout |
+| `waiting` | the owner queue of [Escalate](#escalate). `flow watch` stamps `waitingSince` on each poll and wakes the orchestrator after 10 minutes |
 | `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
 | missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
 
@@ -237,9 +238,9 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 Each bullet ships with the issue of its section.
 
-- Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted. It never blocks a `priority` issue.
+- Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted. It never blocks a `priority` issue. With an unchanged pick key, a candidate with a `skip` log entry prints `kept` and not `candidate`. A change of the key prints `candidate` again.
 - Escalate: the hook writes the slot, the label and the log line. `inbox` lists a waiting session from a fixture. A probe tab question answered from the phone clears `needs-owner`. A test fails when a hook and the CLI disagree on the slot format.
-- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question.
+- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A session `waiting` for more than 10 minutes ends it.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.

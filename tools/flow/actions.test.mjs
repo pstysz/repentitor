@@ -322,7 +322,14 @@ describe('orchestrate', () => {
     writeStop(stopFile);
     flow(['orchestrate']);
     expect(existsSync(stopFile)).toBe(false);
-    expect(lines()).toEqual([`cd ${repo} && claude -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`]);
+    expect(lines()).toEqual([
+      `cd ${repo} && claude --autocompact 150000 -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`,
+    ]);
+  });
+
+  it('orchestrate starts with the autocompact window', () => {
+    const { flow } = flowRepo();
+    expect(flow(['orchestrate', '--dry-run'])).toContain('--autocompact 150000');
   });
 });
 
@@ -334,6 +341,7 @@ describe('a tick from no running session', () => {
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
       'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': '[]',
+      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
     });
     const claimedAt = new Date(Date.now() - 60 * minute).toISOString();
@@ -374,6 +382,29 @@ describe('note and log', () => {
     const { flow, log } = flowRepo();
     flow(['note', 'push', '-', 'queue empty']);
     expect(log()).toMatchObject([{ action: 'push', issue: null, reason: 'queue empty' }]);
+  });
+
+  it('writes one log line per triple', () => {
+    const { flow, log } = flowRepo();
+    const output = flow(['note', 'skip', '7', 'blocked', 'PR 3', '-', 'queue empty', 'none']);
+    expect(log()).toMatchObject([
+      { action: 'skip', issue: 7, reason: 'blocked', evidence: 'PR 3' },
+      { action: 'skip', issue: null, reason: 'queue empty', evidence: 'none' },
+    ]);
+    expect(output.split('\n')).toHaveLength(2);
+  });
+
+  it('refuses a broken triple', () => {
+    const { flow, log } = flowRepo();
+    expect(() => flow(['note', 'skip', '7', 'blocked', 'PR 3', '8'])).toThrow('usage');
+    expect(() => flow(['note', 'skip', '7', 'blocked', 'PR 3', '8', 'late'])).toThrow('usage');
+    expect(log()).toEqual([]);
+  });
+
+  it('refuses a bad issue in a later triple before writing any', () => {
+    const { flow, log } = flowRepo();
+    expect(() => flow(['note', 'skip', '7', 'a', 'b', 'x', 'c', 'd'])).toThrow('usage');
+    expect(log()).toEqual([]);
   });
 
   it('prints the lines of one day in the configured time zone', () => {
