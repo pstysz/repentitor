@@ -377,6 +377,29 @@ describe('note and log', () => {
     expect(log()).toMatchObject([{ action: 'push', issue: null, reason: 'queue empty' }]);
   });
 
+  it('writes one log line per triple', () => {
+    const { flow, log } = flowRepo();
+    const output = flow(['note', 'skip', '7', 'blocked', 'PR 3', '-', 'queue empty', 'none']);
+    expect(log()).toMatchObject([
+      { action: 'skip', issue: 7, reason: 'blocked', evidence: 'PR 3' },
+      { action: 'skip', issue: null, reason: 'queue empty', evidence: 'none' },
+    ]);
+    expect(output.split('\n')).toHaveLength(2);
+  });
+
+  it('refuses a broken triple', () => {
+    const { flow, log } = flowRepo();
+    expect(() => flow(['note', 'skip', '7', 'blocked', 'PR 3', '8'])).toThrow('usage');
+    expect(() => flow(['note', 'skip', '7', 'blocked', 'PR 3', '8', 'late'])).toThrow('usage');
+    expect(log()).toEqual([]);
+  });
+
+  it('refuses a bad issue in a later triple before writing any', () => {
+    const { flow, log } = flowRepo();
+    expect(() => flow(['note', 'skip', '7', 'a', 'b', 'x', 'c', 'd'])).toThrow('usage');
+    expect(log()).toEqual([]);
+  });
+
   it('prints the lines of one day in the configured time zone', () => {
     const { stateRoot, flow } = flowRepo();
     mkdirSync(stateRoot, { recursive: true });

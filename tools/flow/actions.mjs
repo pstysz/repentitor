@@ -212,9 +212,17 @@ function openMilestone([argument, ...words], deps) {
 }
 
 /** @type {Action} */
-function note([action, issueArg, reason, evidence = '-'], deps) {
-  if (!action || !issueArg || !reason) throw new Error(deps.usage);
-  return finish(deps, action, issueArg === '-' ? null : issueNumber(issueArg, deps.usage), reason, evidence);
+function note([action, ...rest], deps) {
+  const fields = rest.length === 2 ? [...rest, '-'] : rest;
+  if (!action || rest.length < 2 || fields.length % 3 !== 0) throw new Error(deps.usage);
+  /** @type {[number | null, string, string][]} */
+  const triples = [];
+  for (let at = 0; at < fields.length; at += 3) {
+    const [issueArg, reason, evidence = '-'] = fields.slice(at, at + 3);
+    if (!issueArg || !reason) throw new Error(deps.usage);
+    triples.push([issueArg === '-' ? null : issueNumber(issueArg, deps.usage), reason, evidence]);
+  }
+  return triples.map(([issue, reason, evidence]) => finish(deps, action, issue, reason, evidence)).join('\n');
 }
 
 /** @type {Action} */
