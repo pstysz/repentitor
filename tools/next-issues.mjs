@@ -61,6 +61,20 @@ export function byPlan(issues) {
 }
 
 /**
+ * @param {Issue[]} stage
+ * @param {Issue[]} backlog
+ * @param {string} priorityLabel
+ * @returns {Issue[]}
+ */
+export function queueOf(stage, backlog, priorityLabel) {
+  const hasLabel = (/** @type {Issue} */ issue, /** @type {string} */ name) => issue.labels.some((label) => label.name === name);
+  return [
+    ...stage.filter((issue) => !hasLabel(issue, 'harness') || hasLabel(issue, priorityLabel)),
+    ...backlog.filter((issue) => hasLabel(issue, priorityLabel)),
+  ];
+}
+
+/**
  * @param {Issue} issue
  * @returns {string}
  */
@@ -213,6 +227,17 @@ export function stageSteps({ specs, milestones, issues }) {
 }
 
 /**
+ * @param {{ milestone: string, step: string }[]} steps
+ * @returns {{ argument: string, title: string }[]}
+ */
+export function closableOf(steps) {
+  return steps.flatMap(({ milestone, step }) => {
+    const argument = milestone.match(/^Stage (\d+): /)?.[1];
+    return step === 'close' && argument !== undefined ? [{ argument, title: milestone }] : [];
+  });
+}
+
+/**
  * @param {StageData} data
  * @returns {number[]}
  */
@@ -242,9 +267,12 @@ function read(command) {
 function main() {
   const config = loadConfig(fileURLToPath(new URL('../flow.config.json', import.meta.url)));
   const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
-  console.log(
-    freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), config.stateDir), staleLookup(readCommand, tracker.issueState)), config.slotCap),
-  );
+  const json = process.argv.includes('--json');
+  if (!json) {
+    console.log(
+      freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), config.stateDir), staleLookup(readCommand, tracker.issueState)), config.slotCap),
+    );
+  }
   execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
   const issues = JSON.parse(
     read([
@@ -280,8 +308,17 @@ function main() {
       (issue) => !exitChecks.includes(issue.number),
     ),
   );
-  for (const issue of stage) console.log(formatIssue(issue));
   const steps = stageSteps(data);
+  if (json) {
+    const queue = queueOf(stage, backlog, config.labels.priority).map(({ number, title, labels }) => ({
+      number,
+      title,
+      labels: labels.map((label) => label.name),
+    }));
+    console.log(JSON.stringify({ issues: queue, closable: closableOf(steps) }));
+    return;
+  }
+  for (const issue of stage) console.log(formatIssue(issue));
   if (steps.length > 0) {
     console.log('stages:');
     for (const line of steps) console.log(`${line.step} [${line.milestone}]`);
