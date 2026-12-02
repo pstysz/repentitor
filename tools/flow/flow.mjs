@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
@@ -530,11 +530,17 @@ export function worktreePath(mainRoot, branch) {
 /**
  * @param {string[]} command
  * @param {string} [cwd]
+ * @param {number} [maxBuffer]
  * @returns {string}
  */
-export function readCommand(command, cwd) {
+export function readCommand(command, cwd, maxBuffer) {
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return execFileSync(file, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    ...(maxBuffer !== undefined && { maxBuffer }),
+  }).trim();
 }
 
 /**
@@ -616,7 +622,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   dryRun: boolean,
  *   commonDir: string,
  *   dir: string,
- *   read: (command: string[]) => string,
+ *   read: (command: string[], maxBuffer?: number) => string,
  *   env: Record<string, string | undefined>,
  *   adapters: () => ReturnType<typeof createAdapters>,
  *   estimate: number,
@@ -915,8 +921,10 @@ function readLoginExpiry(sessions) {
   }
 }
 
+const TREE_READ_BUFFER = 256 * 1024 * 1024;
+
 /**
- * @param {(command: string[]) => string} read
+ * @param {(command: string[], maxBuffer?: number) => string} read
  * @returns {Record<string, string>}
  */
 function worktreeTrees(read) {
@@ -926,16 +934,13 @@ function worktreeTrees(read) {
     .map((line) => line.slice('worktree '.length));
   return Object.fromEntries(
     paths.map((path) => {
-      try {
-        const parts = [
-          ['rev-parse', 'HEAD'],
-          ['status', '--porcelain'],
-          ['diff', 'HEAD'],
-        ].map((args) => read(['git', '-C', path, ...args]));
-        return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
-      } catch {
-        return [path, '-'];
-      }
+      if (!existsSync(path)) return [path, '-'];
+      const parts = [
+        ['rev-parse', 'HEAD'],
+        ['status', '--porcelain'],
+        ['diff', 'HEAD'],
+      ].map((args) => read(['git', '-C', path, ...args], TREE_READ_BUFFER));
+      return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
     }),
   );
 }
@@ -1090,7 +1095,7 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
 /**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
- * @param {(command: string[]) => string} [read]
+ * @param {(command: string[], maxBuffer?: number) => string} [read]
  * @param {number} [pollMs]
  * @returns {string}
  */
@@ -1101,7 +1106,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
-  const reader = read ?? ((/** @type {string[]} */ words) => readCommand(words, root));
+  const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const commonDir = gitCommonDir(reader);
   /** @type {Context} */
   const context = {

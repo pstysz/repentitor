@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { cli, listSlots, slotsDir } from './flow.mjs';
+import { cli, listSlots, readCommand, slotsDir } from './flow.mjs';
 import { planTick } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
@@ -603,30 +603,58 @@ describe('cli tick', () => {
       [`git -C ${repo} rev-parse HEAD`]: 'abc',
       [`git -C ${repo} status --porcelain`]: ' M a.txt',
       [`git -C ${repo} diff HEAD`]: 'diff a.txt',
-      [`git -C ${loose} rev-parse HEAD`]: () => {
-        throw new Error('not a git repository');
-      },
     };
-    const read = (/** @type {string[]} */ command) => {
+    /** @type {Record<string, number | undefined>} */
+    const buffers = {};
+    const read = (/** @type {string[]} */ command, /** @type {number | undefined} */ maxBuffer) => {
       const key = command.join(' ');
       reads.push(key);
+      buffers[key] = maxBuffer;
       const answer = table[key];
       if (answer === undefined) throw new Error(`unexpected read: ${key}`);
       return typeof answer === 'function' ? answer() : answer;
     };
     const flow = () => cli(['tick', '--root', repo], { CLAUDE_CODE_SESSION_ID: ownId }, read);
-    return { repo, stateRoot: join(commonDir, fixture.stateDir), dir, reads, read, flow };
+    return { repo, loose, stateRoot: join(commonDir, fixture.stateDir), dir, table, reads, buffers, read, flow };
   }
 
   it('keeps a skip verdict on a second run with the same facts', () => {
-    const { repo, stateRoot, reads, read, flow } = tickRepo();
+    const { repo, loose, stateRoot, reads, read, flow } = tickRepo();
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
     expect(JSON.parse(readFileSync(join(stateRoot, 'pick.json'), 'utf8')).key).toMatch(/^[0-9a-f]{64}$/);
     expect(reads).toEqual(expect.arrayContaining([`git -C ${repo} rev-parse HEAD`, `git -C ${repo} status --porcelain`, `git -C ${repo} diff HEAD`]));
+    expect(reads.filter((key) => key.startsWith(`git -C ${loose}`))).toEqual([]);
     cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
     const second = flow().split('\n');
     expect(starting(second, 'kept')).toEqual(['kept 9 same config file as #3']);
     expect(starting(second, 'candidate')).toEqual([]);
+  });
+
+  it('asks for judgment again after a changed diff', () => {
+    const { repo, table, read, flow } = tickRepo();
+    flow();
+    cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
+    table[`git -C ${repo} diff HEAD`] = 'diff a.txt b.txt';
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
+  });
+
+  it('fails the tick when a tree read of a listed path fails', () => {
+    const { repo, table, stateRoot, flow } = tickRepo();
+    table[`git -C ${repo} diff HEAD`] = () => {
+      throw new Error('diff failed');
+    };
+    expect(flow).toThrow('diff failed');
+    expect(existsSync(join(stateRoot, 'pick.json'))).toBe(false);
+  });
+
+  it('reads a diff larger than the default buffer of a command read', () => {
+    const { repo, buffers, flow } = tickRepo();
+    flow();
+    const maxBuffer = buffers[`git -C ${repo} diff HEAD`];
+    expect([`rev-parse HEAD`, 'status --porcelain'].map((args) => buffers[`git -C ${repo} ${args}`])).toEqual([maxBuffer, maxBuffer]);
+    const size = 2 * 1024 * 1024;
+    expect(readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`], undefined, maxBuffer)).toHaveLength(size);
+    expect(() => readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`])).toThrow();
   });
 
   it('prints the lines and writes the marks, the log and the notices', () => {
