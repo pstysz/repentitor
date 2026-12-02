@@ -33,6 +33,7 @@ Each action is `npm run --silent flow -- <keyword> <arguments>` with `dangerousl
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
 | `wait stop`, `wait full <held> of <cap>` | no start |
+| `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `candidate <N> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
 | `work #<N> ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
