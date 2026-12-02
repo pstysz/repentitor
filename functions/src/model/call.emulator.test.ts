@@ -63,7 +63,7 @@ let clock: number;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
-const hint: TaskClassDefinition<{ text: string }, { hint: string }> = {
+const hint = {
   taskClass: 'hint',
   input: {
     safeParse: (data) =>
@@ -75,7 +75,7 @@ const hint: TaskClassDefinition<{ text: string }, { hint: string }> = {
   format: FORMAT,
   promptVersion: 1,
   request: async ({ text }) => ({ system: 'Describe the answer.', messages: [{ role: 'user', content: text }] }),
-};
+} satisfies TaskClassDefinition<{ text: string }, { hint: string }>;
 
 const settings = (patch: Partial<ModelSettings> = {}, model = MODEL): ModelSettings => ({
   prices: { [MODEL]: PRICES },
@@ -495,6 +495,43 @@ describe('modelCall on the emulator', () => {
     await expect(h.handler(UID, { text: 'bird' })).rejects.toMatchObject({ code: 'internal', message: 'schema' });
     expect((await learner())?.current).toMatchObject({ cost: ACTUAL, reservations: {} });
     expect(h.entries).toEqual([expect.objectContaining({ message: 'modelCall', result: 'schema', costUsd: ACTUAL })]);
+  });
+
+  test('runs store with the uid, the parsed input and the answer after the settle', async () => {
+    const h = harness();
+    const seen: unknown[] = [];
+    const handler = h.call({
+      ...hint,
+      store: async (context) => {
+        seen.push({ ...context, usage: (await learner())?.current });
+      },
+    });
+    expect(await handler(UID, { text: 'bird' })).toEqual({ hint: 'a word for a bird' });
+    expect(seen).toEqual([
+      { db, uid: UID, input: { text: 'bird' }, answer: { hint: 'a word for a bird' }, usage: expect.objectContaining({ cost: ACTUAL }) },
+    ]);
+  });
+
+  test('a schema failure skips store', async () => {
+    const h = harness();
+    const store = vi.fn(async () => undefined);
+    h.streams.push({ finalMessage: async () => message({ content: [{ type: 'text', text: '{"answer":"bird"}' }] }) });
+    await expect(h.call({ ...hint, store })(UID, { text: 'bird' })).rejects.toMatchObject({ code: 'internal', message: 'schema' });
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  test('a failed store keeps the settled cost and one modelCall line', async () => {
+    const h = harness();
+    const failure = new Error('store down');
+    const handler = h.call({
+      ...hint,
+      store: async () => {
+        throw failure;
+      },
+    });
+    await expect(handler(UID, { text: 'bird' })).rejects.toBe(failure);
+    expect((await learner())?.current).toMatchObject({ cost: ACTUAL, reservations: {} });
+    expect(h.entries).toEqual([expect.objectContaining({ message: 'modelCall', result: 'ok', costUsd: ACTUAL })]);
   });
 
   test('two calls in a row hold distinct reservations', async () => {
