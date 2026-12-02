@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
+
 /**
- * @param {{ projects: { number: number, id: string, title: string }[] }} list
+ * @param {{ projects:{ number: number, id: string, title: string }[] }} list
  * @param {string} title
  * @returns {{ number: number, id: string }}
  */
@@ -69,6 +71,17 @@ export function createGithubTracker(exec, board) {
           total: issue.subIssuesSummary.total,
           completed: issue.subIssuesSummary.completed,
         })),
+    scopes: () =>
+      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,body,comments,assignees,labels']).map(
+        (/** @type {{ number: number, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[] }} */ issue) => ({
+          number: issue.number,
+          scope: createHash('sha256')
+            .update([issue.body, ...issue.comments.map((comment) => comment.body)].join('\n'))
+            .digest('hex'),
+          assigned: issue.assignees.length > 0,
+          labels: issue.labels.map((label) => label.name),
+        }),
+      ),
     baseRuns: (branch, workflow) =>
       readJson(['gh', 'run', 'list', '--branch', branch, '--workflow', workflow, '--limit', '5', '--json', 'headSha,status,conclusion']),
     setInProgress(number, projectTitle) {
