@@ -600,9 +600,9 @@ describe('cli tick', () => {
         'detached',
         '',
       ].join('\n'),
-      [`git -C ${repo} rev-parse HEAD`]: 'abc',
-      [`git -C ${repo} status --porcelain`]: ' M a.txt',
-      [`git -C ${repo} diff HEAD`]: 'diff a.txt',
+      [`git --no-optional-locks -C ${repo} rev-parse HEAD`]: 'abc',
+      [`git --no-optional-locks -C ${repo} status --porcelain`]: ' M a.txt',
+      [`git --no-optional-locks -C ${repo} diff HEAD`]: 'diff a.txt',
     };
     /** @type {Record<string, number | undefined>} */
     const buffers = {};
@@ -622,7 +622,13 @@ describe('cli tick', () => {
     const { repo, loose, stateRoot, reads, read, flow } = tickRepo();
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
     expect(JSON.parse(readFileSync(join(stateRoot, 'pick.json'), 'utf8')).key).toMatch(/^[0-9a-f]{64}$/);
-    expect(reads).toEqual(expect.arrayContaining([`git -C ${repo} rev-parse HEAD`, `git -C ${repo} status --porcelain`, `git -C ${repo} diff HEAD`]));
+    expect(reads).toEqual(
+      expect.arrayContaining([
+        `git --no-optional-locks -C ${repo} rev-parse HEAD`,
+        `git --no-optional-locks -C ${repo} status --porcelain`,
+        `git --no-optional-locks -C ${repo} diff HEAD`,
+      ]),
+    );
     expect(reads.filter((key) => key.startsWith(`git -C ${loose}`))).toEqual([]);
     cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
     const second = flow().split('\n');
@@ -634,13 +640,13 @@ describe('cli tick', () => {
     const { repo, table, read, flow } = tickRepo();
     flow();
     cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
-    table[`git -C ${repo} diff HEAD`] = 'diff a.txt b.txt';
+    table[`git --no-optional-locks -C ${repo} diff HEAD`] = 'diff a.txt b.txt';
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
   });
 
   it('fails the tick when a tree read of a listed path fails', () => {
     const { repo, table, stateRoot, flow } = tickRepo();
-    table[`git -C ${repo} diff HEAD`] = () => {
+    table[`git --no-optional-locks -C ${repo} diff HEAD`] = () => {
       throw new Error('diff failed');
     };
     expect(flow).toThrow('diff failed');
@@ -650,8 +656,11 @@ describe('cli tick', () => {
   it('reads a diff larger than the default buffer of a command read', () => {
     const { repo, buffers, flow } = tickRepo();
     flow();
-    const maxBuffer = buffers[`git -C ${repo} diff HEAD`];
-    expect([`rev-parse HEAD`, 'status --porcelain'].map((args) => buffers[`git -C ${repo} ${args}`])).toEqual([maxBuffer, maxBuffer]);
+    const maxBuffer = buffers[`git --no-optional-locks -C ${repo} diff HEAD`];
+    expect([`rev-parse HEAD`, 'status --porcelain'].map((args) => buffers[`git --no-optional-locks -C ${repo} ${args}`])).toEqual([
+      maxBuffer,
+      maxBuffer,
+    ]);
     const size = 2 * 1024 * 1024;
     expect(readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`], undefined, maxBuffer)).toHaveLength(size);
     expect(() => readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`])).toThrow();
@@ -689,6 +698,7 @@ describe('cli tick', () => {
       waits: [],
       busy: [3],
       stop: false,
+      stopDue: false,
       login: false,
     });
     expect(starting(flow().split('\n'), 'ask')).toEqual([]);

@@ -58,7 +58,7 @@ function session(issue, status) {
  * @returns {Parameters<typeof watchFacts>[0]}
  */
 function state(fields = {}) {
-  return { slots: [], tabs: [], stop: undefined, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
+  return { slots: [], tabs: [], stop: undefined, notices: {}, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
 }
 
 /**
@@ -66,7 +66,7 @@ function state(fields = {}) {
  * @returns {Facts}
  */
 function facts(fields = {}) {
-  return { slots: [], waiting: [], gone: [], idleTabs: [], stale: [], waits: [], busy: [], stop: false, login: false, ...fields };
+  return { slots: [], waiting: [], gone: [], idleTabs: [], stale: [], waits: [], busy: [], stop: false, stopDue: false, login: false, ...fields };
 }
 
 describe('watchFacts', () => {
@@ -151,6 +151,13 @@ describe('watchFacts', () => {
     expect(watchFacts(state({ stop: { at: ago(1) } }), config, now).stop).toBe(true);
   });
 
+  it('sets stopDue while the stop file exists and its finish is not pushed', () => {
+    const stop = { at: ago(1) };
+    expect(watchFacts(state({ stop }), config, now).stopDue).toBe(true);
+    expect(watchFacts(state({ stop, notices: { stopAt: stop.at } }), config, now).stopDue).toBe(false);
+    expect(watchFacts(state({ notices: { stopAt: 'old' } }), config, now).stopDue).toBe(false);
+  });
+
   it('sets login when the login expires within the warning hours', () => {
     const at = (/** @type {number} */ hours) => new Date(now + hours * 60 * minute).toISOString();
     expect(watchFacts(state({ loginExpiresAt: at(config.loginWarnHours - 1) }), config, now).login).toBe(true);
@@ -176,8 +183,14 @@ describe('watchEvent', () => {
     expect(watchEvent(facts({ slots: [3] }), facts({ slots: [3], ...fields }))).toBe(line);
   });
 
-  it('gives waiting under stop when no slot is busy', () => {
-    expect(watchEvent(facts({ slots: [3], stop: true }), facts({ slots: [3], waiting: [3], stop: true }))).toBe('waiting #3');
+  it('gives waiting under stop when its finish is not pushed and no slot is busy', () => {
+    const base = { slots: [3], stop: true, stopDue: true };
+    expect(watchEvent(facts(base), facts({ ...base, waiting: [3] }))).toBe('waiting #3');
+  });
+
+  it('gives nothing for a second waiting session under a stop whose finish was pushed', () => {
+    const base = { slots: [3], stop: true, stopDue: false };
+    expect(watchEvent(facts(base), facts({ ...base, waiting: [3] }))).toBeUndefined();
   });
 
   it('gives nothing for a waiting session without stop', () => {
@@ -185,7 +198,7 @@ describe('watchEvent', () => {
   });
 
   it('gives nothing for a waiting session under stop while a slot is busy', () => {
-    const base = { slots: [3, 5], stop: true };
+    const base = { slots: [3, 5], stop: true, stopDue: true };
     expect(watchEvent(facts(base), facts({ ...base, waiting: [3], busy: [5] }))).toBeUndefined();
   });
 

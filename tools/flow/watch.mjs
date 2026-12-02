@@ -13,6 +13,7 @@ import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
  *   waits: number[],
  *   busy: number[],
  *   stop: boolean,
+ *   stopDue: boolean,
  *   login: boolean,
  * }} Facts
  */
@@ -21,12 +22,12 @@ const MINUTE = 60 * 1000;
 export const WATCH_POLL_MS = 20 * 1000;
 
 /**
- * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
+ * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {Facts}
  */
-export function watchFacts({ slots, tabs, stop, sessions, loginExpiresAt, mainRoot }, config, now) {
+export function watchFacts({ slots, tabs, stop, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   const records = tabs.map((record) => ({ record, session: recordSession(record, sessions, mainRoot) }));
   const older = (/** @type {string | undefined} */ since, /** @type {number} */ ms) => since !== undefined && now - Date.parse(since) > ms;
@@ -44,6 +45,7 @@ export function watchFacts({ slots, tabs, stop, sessions, loginExpiresAt, mainRo
     waits: states.filter(({ slot, status }) => status === 'waiting' && older(slot.waitingSince, WAIT_PUSH_MS)).map(({ slot }) => slot.issue),
     busy: states.filter(({ status }) => status === 'busy').map(({ slot }) => slot.issue),
     stop: stop !== undefined,
+    stopDue: stop !== undefined && notices.stopAt !== stop.at,
     login: loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - now <= config.loginWarnHours * 60 * MINUTE,
   };
 }
@@ -64,7 +66,7 @@ export function watchEvent(baseline, current) {
   const joined = (before, after, line) => after.filter((item) => !before.includes(item)).map(line);
   return [
     ...joined(current.slots, baseline.slots, (issue) => `released #${issue}`),
-    ...(current.stop && current.busy.length === 0 ? joined(baseline.waiting, current.waiting, (issue) => `waiting #${issue}`) : []),
+    ...(current.stopDue && current.busy.length === 0 ? joined(baseline.waiting, current.waiting, (issue) => `waiting #${issue}`) : []),
     ...joined(baseline.gone, current.gone, (name) => `gone ${name}`),
     ...joined(baseline.idleTabs, current.idleTabs, (name) => `idle ${name}`),
     ...joined(baseline.stale, current.stale, (issue) => `stale #${issue}`),

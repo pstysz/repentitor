@@ -939,7 +939,7 @@ function worktreeTrees(read) {
         ['rev-parse', 'HEAD'],
         ['status', '--porcelain'],
         ['diff', 'HEAD'],
-      ].map((args) => read(['git', '-C', path, ...args], TREE_READ_BUFFER));
+      ].map((args) => read(['git', '--no-optional-locks', '-C', path, ...args], TREE_READ_BUFFER));
       return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
     }),
   );
@@ -993,7 +993,11 @@ function tick(context) {
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
   if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
-    writeState(stateRoot, WATCH_FACTS, watchFacts({ slots, tabs, stop, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now));
+    writeState(
+      stateRoot,
+      WATCH_FACTS,
+      watchFacts({ slots, tabs, stop, notices: plan.notices, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now),
+    );
   }
   return plan.lines.join('\n');
 }
@@ -1007,6 +1011,7 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const tabs = tabsDir(commonDir, config.stateDir);
   const stop = stopPath(commonDir, config.stateDir);
+  const noticesFile = join(commonDir, config.stateDir, 'notices.json');
   const result = watchLoop({
     saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
     read: () => {
@@ -1019,7 +1024,14 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
         const stamp = waitStamp(slot, status === 'waiting', new Date(now).toISOString());
         return stamp === undefined ? slot : (changeSlot(dir, slot.issue, (held) => ({ ...held, ...stamp })) ?? slot);
       });
-      const state = { slots, tabs: listTabs(tabs), stop: readStop(stop), sessions: list, loginExpiresAt: readLoginExpiry(sessions) };
+      const state = {
+        slots,
+        tabs: listTabs(tabs),
+        stop: readStop(stop),
+        notices: readJson(noticesFile) ?? {},
+        sessions: list,
+        loginExpiresAt: readLoginExpiry(sessions),
+      };
       return watchFacts({ ...state, mainRoot }, config, now);
     },
     idleMs: config.idleWakeMinutes * 60 * 1000,
