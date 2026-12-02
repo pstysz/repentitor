@@ -30,6 +30,8 @@ export const suggestionLead = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
+export const cardArea = style({ alignSelf: 'stretch' });
+
 export const card = style({
   boxSizing: 'border-box',
   display: 'flex',

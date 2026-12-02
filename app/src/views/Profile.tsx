@@ -1,4 +1,4 @@
-import { type FormEvent, type JSX, useId, useState } from 'react';
+import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
@@ -65,6 +65,7 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
   const { availability, call } = useModel('suggestLevel');
   const [run, setRun] = useState<Run>('idle');
   const noteId = useId();
+  const leadRef = useRef<HTMLParagraphElement>(null);
   const suggestion = data.levelSuggestion;
   const noLessons = learner.status !== 'loading' && Object.keys(learner.data.lessons).length === 0;
   const hidden = availability.status === 'offline' || availability.status === 'off';
@@ -80,23 +81,34 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
   return (
     <section className={styles.suggestion}>
       <h2 className={styles.dataHeading}>{t('profile.suggestion.title')}</h2>
-      <p className={styles.suggestionLead}>{t('profile.suggestion.lead', { count: LEVEL_INPUT_LESSONS })}</p>
-      {suggestion !== undefined && (
-        <div className={styles.card}>
-          <p className={styles.cardLevel}>{suggestion.level}</p>
-          <p className={styles.cardReason} lang={data.nativeLanguage}>
-            {suggestion.reason}
-          </p>
-          <p className={styles.cardMeta}>{t('profile.suggestion.at', { date: formatRemovalDate(suggestion.at, timeZone, language) })}</p>
-          {suggestion.level === data.level ? (
-            <p className={styles.cardMeta}>{t('profile.suggestion.current')}</p>
-          ) : (
-            <button type="button" className={`${secondary} ${styles.useLevel}`} onClick={() => onUse(suggestion.level)}>
-              {t('profile.suggestion.use')}
-            </button>
-          )}
-        </div>
-      )}
+      <p ref={leadRef} tabIndex={-1} className={styles.suggestionLead}>
+        {t('profile.suggestion.lead', { count: LEVEL_INPUT_LESSONS })}
+      </p>
+      <div aria-live="polite" className={styles.cardArea}>
+        {suggestion !== undefined && (
+          <div className={styles.card}>
+            <p className={styles.cardLevel}>{suggestion.level}</p>
+            <p className={styles.cardReason} lang={data.nativeLanguage}>
+              {suggestion.reason}
+            </p>
+            <p className={styles.cardMeta}>{t('profile.suggestion.at', { date: formatRemovalDate(suggestion.at, timeZone, language) })}</p>
+            {suggestion.level === data.level ? (
+              <p className={styles.cardMeta}>{t('profile.suggestion.current')}</p>
+            ) : (
+              <button
+                type="button"
+                className={`${secondary} ${styles.useLevel}`}
+                onClick={() => {
+                  onUse(suggestion.level);
+                  leadRef.current?.focus();
+                }}
+              >
+                {t('profile.suggestion.use')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {!hidden && (
         <button
           type="button"

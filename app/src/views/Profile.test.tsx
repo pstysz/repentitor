@@ -438,6 +438,31 @@ test('Use this level writes the level at once without a toast', async () => {
   expect(screen.queryByText('Changes saved.')).toBeNull();
 });
 
+test('Use this level moves focus to the lead line', async () => {
+  openWithModel(idleModel(), withSuggestion);
+  const lead = screen.getByText(`Claude estimates your level from your last ${LEVEL_INPUT_LESSONS} lessons and their homework.`);
+  await act(async () => fireEvent.click(useButton()));
+  expect(document.activeElement).toBe(lead);
+});
+
+const cardRegion = (): Element | null | undefined =>
+  screen.getByRole('heading', { level: 2, name: 'Level suggestion' }).closest('section')?.querySelector('[aria-live="polite"]');
+
+test('the card area is a polite live region that is mounted with no suggestion', () => {
+  openWithModel(idleModel());
+  expect(cardRegion()).not.toBeNull();
+  expect(cardRegion()?.childElementCount).toBe(0);
+});
+
+test('the polite live region holds the card once the snapshot carries a suggestion', () => {
+  const live = liveProfile({ status: 'present', data: withUi });
+  mount(live.port, undefined, { status: 'loading' }, idleModel());
+  const region = cardRegion();
+  act(() => live.emit({ status: 'present', data: withSuggestion }));
+  expect(cardRegion()).toBe(region);
+  expect(region?.contains(screen.getByText(suggestion.reason))).toBe(true);
+});
+
 test('Use this level drops a pending level edit of the form', async () => {
   const live = liveProfile({ status: 'present', data: withSuggestion });
   mount(live.port, undefined, { status: 'loading' }, idleModel());
