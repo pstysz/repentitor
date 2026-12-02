@@ -22,6 +22,7 @@ import { Notice } from '../notices/Notice.tsx';
 import { HomeScreenCard } from '../offline/HomeScreenCard.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
 import { primary, secondary } from '../theme/button.css.ts';
+import { canAsk } from '../training/availability-note.ts';
 import { cardsOf } from '../training/cards.ts';
 import { countsOf } from '../training/counts.ts';
 import { quickCards } from '../training/quick.ts';
@@ -165,8 +166,7 @@ function LatestLesson({
 export function Training(): JSX.Element {
   const t = useT();
   const learner = useLearnerData();
-  const { status } = useModel('check').availability;
-  const available = status === 'on' || status === 'wait';
+  const available = canAsk(useModel('check').availability);
   const [started, setStarted] = useState<Started | null>(null);
   const data = learner.status === 'loading' ? undefined : learner.data;
   const latest = sortedLessons(data?.lessons ?? {})[0];

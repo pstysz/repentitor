@@ -29,7 +29,7 @@ const USAGE = {
   cache_read_input_tokens: 0,
   output_tokens_details: { thinking_tokens: 50 },
 };
-const ANSWER: Check = { verdict: 'acceptable', explanation: 'Oba zdania są poprawne.', corrected: 'She works in an office.' };
+const ANSWER: Check = { verdict: 'acceptable', explanation: 'Both sentences are correct.', corrected: 'She works in an office.' };
 
 let app: App;
 let db: Firestore;

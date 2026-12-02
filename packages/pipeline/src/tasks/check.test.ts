@@ -8,7 +8,7 @@ import { MAX_TEXT_LENGTH } from './explain.ts';
 const profile = { nativeLanguage: 'pl', level: 'B1' };
 const card = {
   type: 'translate',
-  prompt: 'Mieszkam w Berlinie.',
+  prompt: 'Say where you live.',
   answer: 'I live in Berlin.',
   accept: ['I am living in Berlin.'],
   given: 'I live at Berlin.',

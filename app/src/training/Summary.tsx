@@ -36,7 +36,8 @@ function RedCard({ card, station }: { card: SessionCard; station: number }): JSX
 
 export function Summary({ run, minutes, redo, onRedo, onDone }: Props): JSX.Element {
   const t = useT();
-  const { line, lesson } = useCardLesson(run.queue[0] as SessionCard);
+  const { line: firstLine, lesson } = useCardLesson(run.queue[0] as SessionCard);
+  const line = firstLine === 'translations' ? 'grammar' : firstLine;
   const headRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     headRef.current?.focus();

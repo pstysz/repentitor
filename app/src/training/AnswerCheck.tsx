@@ -1,4 +1,4 @@
-import { checkAnswer, type Verdict } from '@repentitor/core/answer/check';
+import { sameAnswer, type Verdict } from '@repentitor/core/answer/check';
 import type { SessionCard } from '@repentitor/core/session/card';
 import { dropModelCards, type Run } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
@@ -16,16 +16,25 @@ import {
 } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useTraining } from '../learner/LearnerData.tsx';
-import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
+import { type ModelAvailability, type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { type Unavailable, useAvailabilityNote } from './availability-note.ts';
+import { spinner } from '../theme/button.css.ts';
+import { canAsk, type Unavailable, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
 import type { CheckBox, Checked, ModelCheck } from './VerdictBand.tsx';
 
 export type Answered = { card: SessionCard; outcome: RatedOutcome; verdict: Exclude<Verdict, 'empty'>; given: string; hinted: boolean };
 
 const differs = (card: SessionCard, given: string, corrected: string): boolean =>
-  corrected.trim() !== '' && checkAnswer(corrected, { ...card.target, accept: [given], alt: [], strictSpelling: true }) !== 'correct';
+  corrected.trim() !== '' && !sameAnswer(corrected, given, card.target.strictPunct);
+
+const settle = (result: ModelResult<ModelCheck>, card: SessionCard, given: string, again: boolean): Checked | undefined => {
+  if (result.ok) return { status: 'done', check: result.data, corrected: differs(card, given, result.data.corrected) };
+  return result.reason === 'failed' || (again && result.reason === 'wait') ? { status: 'failed' } : undefined;
+};
+
+const typedMiss = ({ card, verdict }: Answered): boolean =>
+  card.options === null && card.type !== 'translate' && (verdict === 'wrong' || verdict === 'alt');
 
 type AnswerCheck = {
   availability: ModelAvailability;
@@ -41,6 +50,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
   const { data: profile } = useProfile();
   const [checked, setChecked] = useState<Checked | undefined>();
   const checking = useRef<object | null>(null);
+  const resent = useRef<Answered | null>(null);
   const availability = checker.availability;
 
   useEffect(
@@ -50,7 +60,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
     [],
   );
 
-  const start = (done: Answered): void => {
+  const start = (done: Answered, automatic = false): void => {
     if (availability.status !== 'on' || done.verdict === 'correct') return;
     const verdict = done.verdict;
     trainer?.ask();
@@ -58,6 +68,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
     checking.current = mine;
     setChecked({ status: 'loading' });
     const { card, given } = done;
+    const again = automatic && resent.current === done;
     void checker
       .call<ModelCheck>({
         card: { type: card.type, prompt: card.prompt, answer: card.answer, accept: card.target.accept, given, verdict },
@@ -66,12 +77,12 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
       .then((result) => {
         if (checking.current !== mine) return;
         checking.current = null;
-        if (result.ok) setChecked({ status: 'done', check: result.data, corrected: differs(card, given, result.data.corrected) });
-        else setChecked(result.reason === 'failed' ? { status: 'failed' } : undefined);
+        if (automatic && !result.ok && result.reason === 'wait') resent.current = done;
+        setChecked(settle(result, card, given, again));
       });
   };
 
-  const auto = useEffectEvent(start);
+  const auto = useEffectEvent((done: Answered) => start(done, true));
 
   useEffect(() => {
     if (answered?.card.type === 'translate' && checked === undefined && availability.status === 'on') auto(answered);
@@ -122,11 +133,10 @@ export function AnsweredActions({ answered, line, check, nextRef, onNext, onCoun
   const t = useT();
   const noteId = useId();
   const { availability, checked } = check;
-  const askable =
-    answered.card.options === null &&
-    answered.card.type !== 'translate' &&
-    (answered.verdict === 'wrong' || answered.verdict === 'alt') &&
-    checked === undefined;
+  const typed = typedMiss(answered);
+  const askable = typed && checked === undefined;
+  const busy = typed && checked?.status === 'loading';
+  const waiting = availability.status === 'wait';
   const countable = answered.outcome === 'wrong' && !answered.hinted && checked?.status === 'done' && checked.check.verdict !== 'wrong';
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.repeat) event.preventDefault();
@@ -145,14 +155,16 @@ export function AnsweredActions({ answered, line, check, nextRef, onNext, onCoun
       <button ref={nextRef} type="button" className={countable ? styles.secondRow : styles.action} onClick={onNext} onKeyDown={onNextKey}>
         {t('session.next')}
       </button>
-      {askable && (availability.status === 'on' || availability.status === 'wait') && (
+      {((askable && canAsk(availability)) || busy) && (
         <button
           type="button"
-          className={styles.secondRow}
-          disabled={availability.status === 'wait'}
-          aria-describedby={availability.status === 'wait' ? noteId : undefined}
+          className={styles.hintButton}
+          disabled={busy || waiting}
+          aria-busy={busy || undefined}
+          aria-describedby={askable && waiting ? noteId : undefined}
           onClick={ask}
         >
+          {busy && <span className={spinner} aria-hidden="true" />}
           {t('session.check.ask')}
         </button>
       )}

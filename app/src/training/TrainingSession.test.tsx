@@ -14,6 +14,7 @@ import type { ReloadNoticeProps } from '../pwa/ReloadNotice.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import { spinner } from '../theme/button.css.ts';
 import * as styles from './session.css.ts';
 import type { ModelCheck } from './VerdictBand.tsx';
 
@@ -1170,7 +1171,7 @@ const translateAsk: Exercise = {
   type: 'translate',
   prompt: 'Translate into English.',
   explain: 'Present simple.',
-  native: 'Pracuję w domu.',
+  native: 'Say that your office is your home.',
   answer: 'I work from home.',
   accept: ['I work from home.'],
 };
@@ -1180,7 +1181,7 @@ test('a translate card takes the translations line and the translate title', asy
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
   expect(screen.getByRole('heading', { level: 1, name: 'Translate the sentence' })).toBeDefined();
   expect(screen.getByRole('banner').getAttribute('data-line')).toBe('translations');
-  expect(screen.getByText('Pracuję w domu.')).toBeDefined();
+  expect(screen.getByText('Say that your office is your home.')).toBeDefined();
   expect(screen.getByRole('list').getAttribute('data-line')).toBe('translations');
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   expect(screen.getByRole('dialog', { name: 'Skip this card?' }).getAttribute('data-line')).toBe('translations');
@@ -1202,6 +1203,24 @@ test('the summary lists a translate card on the translations line', async () => 
   await user.click(screen.getByRole('button', { name: 'Next' }));
   const meta = screen.getByText(/· Translate the sentence$/);
   expect(meta.closest('li')?.getAttribute('data-line')).toBe('translations');
+});
+
+test('a summary that starts with a translate card takes the grammar line for its frame, session line and buttons', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, checked(wrongCheck).port);
+  await user.type(field(), 'nothing{Enter}');
+  await user.click(nextButton());
+  await user.type(field(), 'nothing{Enter}');
+  await user.click(nextButton());
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(screen.getByRole('banner').getAttribute('data-line')).toBe('grammar');
+  expect(screen.getByRole('list', { name: '2 of 2' }).getAttribute('data-line')).toBe('grammar');
+  expect(screen.getByRole('button', { name: 'Redo wrong' }).parentElement?.getAttribute('data-line')).toBe('grammar');
+  expect(
+    screen
+      .getByText(/· Translate the sentence$/)
+      .closest('li')
+      ?.getAttribute('data-line'),
+  ).toBe('translations');
 });
 
 const acceptableCheck: ModelCheck = {
@@ -1229,7 +1248,7 @@ const progressWrites = (port: LearnerPort): number =>
 
 const worksAlt: Exercise = { ...works, id: 'e10', alt: ['does work'] };
 const worksAltLesson = lessonOf('L01', 1, { exercises: [worksAlt] });
-const translateToo: Exercise = { ...translateAsk, id: 'e11', native: 'Pracuję z domu.' };
+const translateToo: Exercise = { ...translateAsk, id: 'e11', native: 'Say that you do your job at home.' };
 const twoTranslateLesson = lessonOf('L01', 1, { exercises: [translateAsk, translateToo] });
 const gapTranslateLesson = lessonOf('L01', 1, { exercises: [works, translateAsk] });
 
@@ -1322,13 +1341,19 @@ test('the relearn copy of a translate card gets its own automatic check', async 
   expect(model.request).toHaveBeenCalledTimes(2);
 });
 
-test('Ask hides once the check of the answer started', async () => {
+test('Ask stays in its place, disabled and busy while its check loads, and hides when the check ends', async () => {
   const pending = deferred<{ data: unknown }>();
   const model = checkModel(() => pending.promise);
   const user = await answerCard(gapLesson, 'sleeps', model.port);
-  await user.click(askButton());
-  expect(noAsk()).toBeNull();
+  const ask = askButton();
+  await user.click(ask);
+  expect(askButton()).toBe(ask);
+  expect(ask.disabled).toBe(true);
+  expect(ask.getAttribute('aria-busy')).toBe('true');
+  expect(ask.querySelector(`.${spinner}`)).not.toBeNull();
   expect(screen.getByText('Claude is checking your answer…')).toBeDefined();
+  await user.click(ask);
+  expect(screen.getByText('1 of 2')).toBeDefined();
   await act(async () => pending.resolve({ data: wrongCheck }));
   expect(noAsk()).toBeNull();
   expect(model.request).toHaveBeenCalledTimes(1);
@@ -1499,12 +1524,11 @@ test('Count my answer does not show after a hinted wrong answer', async () => {
   expect(countButton()).toBeNull();
 });
 
-test('the check box has no verdict tone and holds the state sentence of a translate card', async () => {
+test('the check box holds the state sentence of a translate card', async () => {
   await answerCard(translateLesson, 'I home.', checked(acceptableCheck).port, true);
   const sentence = screen.getByText('The answer check needs a connection.');
   const box = sentence.closest('[role="status"]') as HTMLElement;
   expect(box.closest('section')).toBe(screen.getByRole('region', { name: 'Not quite' }));
-  expect(box.hasAttribute('data-tone')).toBe(false);
   expect(noAsk()).toBeNull();
 });
 
@@ -1573,6 +1597,21 @@ test('the corrected answer shows only when it differs from the answer after norm
   await same.click(askButton());
   await screen.findByText('Claude: correct, but less natural');
   expect(screen.queryByText('is working')).toBeNull();
+});
+
+test('a corrected answer that only adds a leading article shows', async () => {
+  await answerCard(translateLesson, 'Cat sits on the mat.', checked({ ...acceptableCheck, corrected: 'A cat sits on the mat.' }).port);
+  await screen.findByText('Claude: correct, but less natural');
+  expect(screen.getByText('A cat sits on the mat.')).toBeDefined();
+});
+
+test('the automatic check sends again once after a wait refusal and fails on a second one', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt: Date.now() - 1000 })));
+  await answerCard(translateLesson, 'I home.', model.port);
+  expect(await screen.findByText('No answer check this time.')).toBeDefined();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(model.request).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('No answer check this time.')).toBeDefined();
 });
 
 test('ask counts each call made while the status is on, automatic ones included', async () => {

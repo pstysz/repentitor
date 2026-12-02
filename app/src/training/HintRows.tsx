@@ -3,12 +3,10 @@ import type { JSX } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { spinner } from '../theme/button.css.ts';
-import { useAvailabilityNote } from './availability-note.ts';
+import { canAsk, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
 
 export type Description = { status: 'loading' } | { status: 'shown'; text: string } | { status: 'failed' };
-
-const canDescribe = (availability: ModelAvailability): boolean => availability.status === 'on' || availability.status === 'wait';
 
 type HintButtonProps = {
   shown: number;
@@ -31,7 +29,7 @@ export function HintButton({ shown, total, availability, description, spent, not
     );
   }
   const waiting = availability.status === 'wait';
-  if (description === undefined && !spent && canDescribe(availability)) {
+  if (description === undefined && !spent && canAsk(availability)) {
     return (
       <button type="button" className={styles.hintButton} disabled={waiting} aria-describedby={waiting ? noteId : undefined} onClick={onDescribe}>
         {t(shown === 0 ? 'session.hint.start' : 'session.hint.describe')}
@@ -113,7 +111,7 @@ export function HintRows({ step, used, availability, description, spent, noteId 
   const announced = description !== undefined || note;
   return (
     <div className={step === undefined && !announced ? styles.hidden : styles.hintRows}>
-      {step !== undefined && <LetterRow step={step} used={used} offered={description !== undefined || (canDescribe(availability) && !spent)} />}
+      {step !== undefined && <LetterRow step={step} used={used} offered={description !== undefined || (canAsk(availability) && !spent)} />}
       <div role="status" className={announced ? styles.hintRows : styles.hidden}>
         {description !== undefined && <DescriptionRow description={description} />}
         {note && <AvailabilityNote availability={availability} id={noteId} />}

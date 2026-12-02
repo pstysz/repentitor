@@ -27,6 +27,7 @@ import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { useSession } from '../session.tsx';
 import { help } from '../views/form.css.ts';
 import { type Answered, AnsweredActions, useAnswerCheck } from './AnswerCheck.tsx';
+import { canAsk } from './availability-note.ts';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
@@ -358,8 +359,7 @@ function Round({
   onRedo: (cards: SessionCard[]) => void;
 }): JSX.Element {
   const trainer = useTraining();
-  const { status } = useModel('check').availability;
-  const available = status === 'on' || status === 'wait';
+  const available = canAsk(useModel('check').availability);
   const { setActive } = useSession();
   const [run, setRun] = useState(() => startRun(cards));
   const [asked, setAsked] = useState<Asked>(() => new Set());

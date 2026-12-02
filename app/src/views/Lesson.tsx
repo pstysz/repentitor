@@ -23,6 +23,7 @@ import * as rows from '../lessons/task-row.css.ts';
 import { useModel } from '../model/ModelCalls.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { secondary } from '../theme/button.css.ts';
+import { canAsk } from '../training/availability-note.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import * as styles from './lesson.css.ts';
 
@@ -36,8 +37,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const [chosen, setChosen] = useState<Tab | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const trainer = useTraining();
-  const { status } = useModel('check').availability;
-  const available = status === 'on' || status === 'wait';
+  const available = canAsk(useModel('check').availability);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [started, setStarted] = useState<SessionCard[] | null>(null);
 

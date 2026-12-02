@@ -5,6 +5,8 @@ import { localTime } from '../profile/reminders-text.ts';
 
 export type Unavailable = Exclude<ModelAvailability, { status: 'on' }>;
 
+export const canAsk = (availability: ModelAvailability): boolean => availability.status === 'on' || availability.status === 'wait';
+
 export function useAvailabilityNote(prefix: 'hint' | 'check'): (availability: Unavailable) => string {
   const t = useT();
   const timeZone = useTimeZone();
