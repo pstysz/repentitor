@@ -8,7 +8,7 @@ import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
 import { runQuestion } from '../.claude/skills/flow/hooks/question.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
 import { DEFAULTS, loadConfig } from './flow/config.mjs';
-import { claim, cli, listSlots, slotsDir } from './flow/flow.mjs';
+import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir } from './flow/flow.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const branch = 'feat/7-pick';
@@ -84,12 +84,13 @@ describe('hook and CLI agree on the slot format', () => {
   });
 
   it('hook reads the stateDir, label and maxTurns that loadConfig reads', () => {
-    const configs = [repoRoot, configDir(neutral)];
+    const configs = [repoRoot, configDir(neutral), configDir({ ...neutral, stateDir: 'x', maxTurns: 7 })];
     for (const dir of configs) {
       const loaded = loadConfig(join(dir, 'flow.config.json'));
       expect(readFlowConfig(dir)).toEqual({ stateDir: loaded.stateDir, needsOwner: loaded.labels.needsOwner, maxTurns: loaded.maxTurns });
     }
     expect(readFlowConfig(configs[1] ?? '')).toMatchObject({ stateDir: DEFAULTS.stateDir, maxTurns: DEFAULTS.maxTurns });
+    expect(readFlowConfig(configs[2] ?? '')).toMatchObject({ stateDir: 'x', maxTurns: 7 });
   });
 
   it('CLI next prints the question a hook stored', () => {
@@ -130,9 +131,14 @@ describe('hook and CLI agree on the slot format', () => {
   });
 
   it('hook waits for a lock the CLI holds', () => {
-    const { config, commonDir, root } = freshRepo();
-    writeFileSync(join(slotsDir(commonDir, config.stateDir), '.lock'), JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
-    expect(changeSlot(root, 7, (slot) => ({ ...slot, question: 'x' }), 50)).toBe(false);
-    expect(listSlots(slotsDir(commonDir, config.stateDir))[0]).not.toHaveProperty('question');
+    const { dir, root } = freshRepo();
+    /** @type {boolean | undefined} */
+    let hookChanged;
+    cliChangeSlot(dir, 7, (slot) => {
+      hookChanged = changeSlot(root, 7, (current) => ({ ...current, question: 'x' }), 50);
+      return slot;
+    });
+    expect(hookChanged).toBe(false);
+    expect(listSlots(dir)[0]).not.toHaveProperty('question');
   });
 });
