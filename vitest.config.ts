@@ -23,7 +23,7 @@ export default defineConfig({
       {
         test: {
           name: 'repo',
-          include: ['test/**/*.test.ts', 'tools/**/*.test.mjs'],
+          include: ['test/**/*.test.ts', 'tools/**/*.test.mjs', '.claude/skills/flow/**/*.test.mjs'],
           exclude: [...configDefaults.exclude, 'test/rules/**', '**/*.emulator.test.*'],
           testTimeout: 0,
           hookTimeout: 0,
