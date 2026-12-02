@@ -365,6 +365,14 @@ export const hintLabel = style({
   lineHeight: vars.type.label.lineHeight,
 });
 
+export const hintText = style({
+  color: vars.color.ink,
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
 export const slots = style({
   display: 'flex',
   flexWrap: 'wrap',

@@ -20,10 +20,11 @@ import {
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useTraining } from '../learner/LearnerData.tsx';
+import { useModel } from '../model/ModelCalls.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
-import { HintButton, HintRows } from './HintRows.tsx';
+import { type Description, HintButton, HintRows } from './HintRows.tsx';
 import { Prompt } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
@@ -73,16 +74,20 @@ function TypedField({ fieldRef, value, outcome, onChange, onEnter }: TypedFieldP
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
+  hints: Map<string, string>;
   onEnd: () => void;
   onFinish: () => void;
 };
 
-function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element {
+function CardView({ run, setRun, hints, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
   const trainer = useTraining();
+  const model = useModel('hint');
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
+  const [description, setDescription] = useState<Description | undefined>();
+  const pending = useRef<object | null>(null);
   const [skipping, setSkipping] = useState(false);
   const shownAt = useRef(0);
   const fieldRef = useRef<HTMLInputElement>(null);
@@ -106,9 +111,12 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
     if (answered !== null) return;
     const verdict = gradeCard(card, given);
     if (verdict === 'empty') return;
-    const outcome = outcomeOf(verdict, shown === 0 ? 'none' : (steps[shown - 1] as HintStep).hints) as RatedOutcome;
+    const described = description?.status === 'shown';
+    const letters = shown === 0 ? 'none' : (steps[shown - 1] as HintStep).hints;
+    const outcome = outcomeOf(verdict, described ? 'more' : letters) as RatedOutcome;
     const ms = Date.now() - shownAt.current;
-    trainer?.answer(card, outcome, shown > 0, ms);
+    pending.current = null;
+    trainer?.answer(card, outcome, shown > 0 || described, ms);
     setRun(answerRun(run, { outcome, hinted: shown > 0, ms }));
     setAnswered({ card, outcome });
   };
@@ -120,6 +128,35 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
   const hint = (): void => {
     trainer?.hint(card);
     setShown(shown + 1);
+  };
+
+  const show = (text: string): void => {
+    trainer?.describe();
+    setDescription({ status: 'shown', text });
+  };
+
+  const describe = (): void => {
+    const cached = hints.get(card.key);
+    if (cached !== undefined) {
+      show(cached);
+      return;
+    }
+    const mine = {};
+    pending.current = mine;
+    setDescription({ status: 'loading' });
+    void model.call<{ hint: string }>({ card: { type: card.type, prompt: card.prompt, answer: card.answer } }).then((result) => {
+      if (result.ok) hints.set(card.key, result.data.hint);
+      if (pending.current !== mine) return;
+      pending.current = null;
+      if (result.ok) show(result.data.hint);
+      else setDescription(result.reason === 'failed' ? { status: 'failed' } : undefined);
+    });
+  };
+
+  const reset = (): void => {
+    pending.current = null;
+    setDescription(undefined);
+    setShown(0);
   };
 
   const pick = (option: string): void => {
@@ -135,7 +172,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
     }
     setAnswered(null);
     setInput('');
-    setShown(0);
+    reset();
   };
 
   const leave = (): void => {
@@ -147,7 +184,7 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
       return;
     }
     setInput('');
-    setShown(0);
+    reset();
   };
 
   const skip = (): void => {
@@ -194,7 +231,14 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
           ) : (
             <ChoiceOptions groupRef={optionsRef} card={card} picked={answered === null ? null : input} onPick={pick} />
           )}
-          {answered === null && shown > 0 && <HintRows step={steps[shown - 1] as HintStep} used={shown === steps.length} />}
+          {answered === null && card.options === null && (
+            <HintRows
+              step={shown === 0 ? undefined : (steps[shown - 1] as HintStep)}
+              used={shown === steps.length}
+              availability={model.availability}
+              description={description}
+            />
+          )}
         </div>
         {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
         <div className={styles.actions} data-line={line}>
@@ -205,7 +249,15 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
               </button>
               {card.options === null && (
                 <>
-                  <HintButton key="hint" shown={shown} total={steps.length} onTap={hint} />
+                  <HintButton
+                    key="hint"
+                    shown={shown}
+                    total={steps.length}
+                    availability={model.availability}
+                    description={description}
+                    onTap={hint}
+                    onDescribe={describe}
+                  />
                   <button key="check" type="button" className={styles.action} onClick={check}>
                     {t('session.check')}
                   </button>
@@ -233,11 +285,13 @@ function CardView({ run, setRun, onEnd, onFinish }: CardViewProps): JSX.Element 
 function Round({
   cards,
   mode,
+  hints,
   onExit,
   onRedo,
 }: {
   cards: readonly SessionCard[];
   mode: SessionMode;
+  hints: Map<string, string>;
   onExit: () => void;
   onRedo: (cards: SessionCard[]) => void;
 }): JSX.Element {
@@ -288,18 +342,20 @@ function Round({
     const minutes = Math.max(1, Math.round((finishedAt - startedAt) / 60000));
     return <Summary run={run} minutes={minutes} onRedo={() => onRedo(redoWrong(run))} onDone={end} />;
   }
-  return <CardView run={run} setRun={setRun} onEnd={end} onFinish={finishRound} />;
+  return <CardView run={run} setRun={setRun} hints={hints} onEnd={end} onFinish={finishRound} />;
 }
 
 type TrainingSessionProps = { cards: readonly SessionCard[]; mode: Exclude<SessionMode, 'redo'>; onExit: () => void };
 
 export function TrainingSession({ cards, mode, onExit }: TrainingSessionProps): JSX.Element {
   const [round, setRound] = useState({ id: 0, cards });
+  const [hints] = useState(() => new Map<string, string>());
   return (
     <Round
       key={round.id}
       cards={round.cards}
       mode={round.id === 0 ? mode : 'redo'}
+      hints={hints}
       onExit={onExit}
       onRedo={(redo) => setRound({ id: round.id + 1, cards: redo })}
     />

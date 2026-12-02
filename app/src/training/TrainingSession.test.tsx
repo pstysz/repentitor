@@ -4,10 +4,12 @@ import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath, removedPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { FunctionsError } from 'firebase/functions';
 import { StrictMode } from 'react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, WriteOp } from '../learner/port.ts';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import type { ReloadNoticeProps } from '../pwa/ReloadNotice.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
@@ -127,6 +129,11 @@ const fixLesson = lessonOf('L01', 1, { items: [oftenFix] });
 
 const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress: {}, words: {}, removed: {}, stats: {} });
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
 const summaryPath = statsSummaryPath('learner-1');
 
 const summaries = (port: LearnerPort): number => vi.mocked(port.write).mock.calls.filter(([ops]) => ops.some((op) => op.path === summaryPath)).length;
@@ -148,10 +155,10 @@ const field = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('textbo
 
 const nav = (): HTMLElement | null => screen.queryByRole('navigation', { name: 'Main' });
 
-async function startSession(port: LearnerPort, strict = false, update?: ReloadNoticeProps): Promise<UserEvent> {
+async function startSession(port: LearnerPort, strict = false, update?: ReloadNoticeProps, model?: ModelPort): Promise<UserEvent> {
   const user = userEvent.setup();
   history.replaceState(null, '', '#/training');
-  const app = <App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} update={update} />;
+  const app = <App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} update={update} model={model} />;
   render(strict ? <StrictMode>{app}</StrictMode> : app);
   await user.click(screen.getByRole('radio', { name: /^15 min/ }));
   const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
@@ -786,4 +793,207 @@ test('each Hint tap counts one first-letters hint', async () => {
   await user.type(field(), 'have lived{Enter}');
   await user.click(screen.getByRole('button', { name: 'End' }));
   expect(telemetryTotal(port, 'hints.l1')).toBe(2);
+});
+
+const livedToo: Exercise = { ...lived, id: 'e7', sentence: 'We ___ here for years.' };
+const twoLivedLesson = lessonOf('L01', 1, { exercises: [lived, livedToo] });
+const bang: Exercise = { ...works, id: 'e8', sentence: 'Say it ___', answer: '!', accept: ['!'] };
+const bangLesson = lessonOf('L01', 1, { exercises: [bang] });
+
+const fakeModel = (request: (data: unknown) => Promise<{ data: unknown }>): { port: ModelPort; request: ReturnType<typeof vi.fn> } => {
+  const fn = vi.fn(request);
+  return { port: { callable: vi.fn(() => fn) }, request: fn };
+};
+
+const described = (hint: string): ReturnType<typeof fakeModel> => fakeModel(() => Promise.resolve({ data: { hint } }));
+
+const deferred = <T,>(): { promise: Promise<T>; resolve: (value: T) => void } => {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+
+const throughLetters = async (user: UserEvent, steps = 3): Promise<void> => {
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  for (let step = 1; step < steps; step += 1) await user.click(screen.getByRole('button', { name: 'Next letter' }));
+};
+
+const describeButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Describe' });
+
+const noMore = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'No more hints' });
+
+test('Describe follows the last letter step, sends the card and shows the hint under Description', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const model = described('Something about living in a place.');
+  const user = await startSession(port, false, undefined, model.port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(describeButton());
+  expect(await screen.findByText('Something about living in a place.')).toBeDefined();
+  expect(screen.getByText('Description')).toBeDefined();
+  expect(noMore().disabled).toBe(true);
+  expect(model.request).toHaveBeenCalledTimes(1);
+  expect(model.request).toHaveBeenCalledWith({ card: { type: 'gap', prompt: 'They ___ here for years.', answer: 'have lived' } });
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'hints.l2')).toBe(1);
+});
+
+test('the loading text shows while the request is pending and Describe is disabled', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }),
+    false,
+    undefined,
+    fakeModel(() => pending.promise).port,
+  );
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(screen.getByText('Writing a description…')).toBeDefined();
+  expect(describeButton().disabled).toBe(true);
+  await act(async () => pending.resolve({ data: { hint: 'Done.' } }));
+  expect(screen.getByText('Done.')).toBeDefined();
+});
+
+test('a correct answer after a shown Describe shows Correct after hints', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: fixLesson }) }), false, undefined, described('Reorder it.').port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(describeButton());
+  await screen.findByText('Reorder it.');
+  await user.type(field(), 'I often go there.{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct after hints' })).toBeDefined();
+});
+
+test('a redo round shows the cached hint with no second request and counts it', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const model = described('Cached text.');
+  const user = await startSession(port, false, undefined, model.port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  await screen.findByText('Cached text.');
+  await user.type(field(), 'wrong{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(screen.getByText('Cached text.')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'hints.l2')).toBe(2);
+});
+
+test('a rejected call shows the failed text, ends the ladder and keeps the letter-step outcome', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: fixLesson }) });
+  const model = fakeModel(() => Promise.reject(new FunctionsError('internal', 'x')));
+  const user = await startSession(port, false, undefined, model.port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(describeButton());
+  expect(await screen.findByText('No description this time.')).toBeDefined();
+  expect(noMore().disabled).toBe(true);
+  await user.type(field(), 'I often go there.{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct with first letters' })).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'hints.l2')).toBe(0);
+});
+
+test('a failed Describe is not cached, so a redo round asks again', async () => {
+  let calls = 0;
+  const model = fakeModel(() =>
+    calls++ === 0 ? Promise.reject(new FunctionsError('internal', 'x')) : Promise.resolve({ data: { hint: 'Second try.' } }),
+  );
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  await screen.findByText('No description this time.');
+  await user.type(field(), 'wrong{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(await screen.findByText('Second try.')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('offline after the letter steps offers no Describe and says why', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  const model = described('Never.');
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
+  expect(screen.getByText('Describe needs a connection.')).toBeDefined();
+  expect(noMore().disabled).toBe(true);
+  expect(model.request).not.toHaveBeenCalled();
+});
+
+test('a refusal without a retry time turns Describe off for the next card too', async () => {
+  const model = fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: twoLivedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(await screen.findByText('Describe is off until you reopen the app.')).toBeDefined();
+  expect(screen.queryByText('No description this time.')).toBeNull();
+  expect(noMore().disabled).toBe(true);
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await throughLetters(user);
+  expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
+  expect(screen.getByText('Describe is off until you reopen the app.')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('a refusal with a retry time shows the local time and keeps Describe disabled', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 11, 2, 12, 0, 0));
+  const retryAt = Date.UTC(2026, 11, 2, 13, 0, 0);
+  const model = fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt })));
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(await screen.findByText('Describe is back at 14:00.')).toBeDefined();
+  expect(screen.queryByText('No description this time.')).toBeNull();
+  expect(describeButton().disabled).toBe(true);
+});
+
+test('Next during loading leaves the next card clean and caches the late result for the first', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const model = fakeModel(() => pending.promise);
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: twoLivedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  await user.type(field(), 'wrong{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await act(async () => pending.resolve({ data: { hint: 'Late text.' } }));
+  expect(screen.queryByText('Late text.')).toBeNull();
+  expect(screen.queryByText('Description')).toBeNull();
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect(screen.getByText('Late text.')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('a choice card offers no hint button with a model', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }), false, undefined, described('x').port);
+  expect(screen.queryByRole('button', { name: /Hint|Describe/ })).toBeNull();
+});
+
+test('a typed card with no letters reads Hint and its first tap sends the Describe request', async () => {
+  expect(hintLadder('gap', '!', exerciseKey('L01', 'e8'))).toEqual([]);
+  const model = described('Say it loudly.');
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: bangLesson }) }), false, undefined, model.port);
+  const first = screen.getByRole<HTMLButtonElement>('button', { name: 'Hint' });
+  expect(first.disabled).toBe(false);
+  await user.click(first);
+  expect(await screen.findByText('Say it loudly.')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(1);
+  expect(noMore().disabled).toBe(true);
 });

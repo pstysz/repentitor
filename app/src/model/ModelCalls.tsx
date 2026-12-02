@@ -63,8 +63,12 @@ export function ModelCallsProvider({ port, children }: { port?: ModelPort | unde
       } catch (error) {
         if ((error as { code?: unknown }).code === 'functions/resource-exhausted') {
           const retryAt = retryAtOf(error);
-          if (retryAt === undefined) setOff(true);
-          else setUntil(retryAt);
+          if (retryAt === undefined) {
+            setOff(true);
+            return { ok: false, reason: 'off' };
+          }
+          setUntil(retryAt);
+          return { ok: false, reason: 'wait' };
         }
         return { ok: false, reason: 'failed' };
       }

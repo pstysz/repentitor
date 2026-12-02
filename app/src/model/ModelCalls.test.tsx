@@ -70,7 +70,7 @@ test('a call passes the name and the timeout to the port and returns the data', 
 test('a limit refusal without a retry time turns every name off', async () => {
   const request = vi.fn(() => Promise.reject(refusal({ limit: 'day' })));
   setup(request);
-  expect(await call(hint)).toEqual({ ok: false, reason: 'failed' });
+  expect(await call(hint)).toEqual({ ok: false, reason: 'off' });
   expect(availability(hint)).toEqual({ status: 'off' });
   expect(availability(other)).toEqual({ status: 'off' });
   expect(await call(other)).toEqual({ ok: false, reason: 'off' });
@@ -80,7 +80,7 @@ test('a limit refusal without a retry time turns every name off', async () => {
 test('a burst refusal makes every name wait until the retry time', async () => {
   const request = vi.fn(() => Promise.reject(refusal({ limit: 'burst', retryAt: T + 30_000 })));
   setup(request);
-  await call(hint);
+  expect(await call(hint)).toEqual({ ok: false, reason: 'wait' });
   expect(availability(hint)).toEqual({ status: 'wait', until: T + 30_000 });
   expect(availability(other)).toEqual({ status: 'wait', until: T + 30_000 });
   expect(await call(other)).toEqual({ ok: false, reason: 'wait' });
@@ -88,6 +88,13 @@ test('a burst refusal makes every name wait until the retry time', async () => {
   act(() => vi.advanceTimersByTime(30_000));
   expect(availability(hint)).toEqual({ status: 'on' });
   expect(availability(other)).toEqual({ status: 'on' });
+});
+
+test('a refusal with no details turns every name off', async () => {
+  setup(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  expect(await call(hint)).toEqual({ ok: false, reason: 'off' });
+  expect(availability(hint)).toEqual({ status: 'off' });
+  expect(availability(other)).toEqual({ status: 'off' });
 });
 
 test('an offline event blocks calls until the online event', async () => {
