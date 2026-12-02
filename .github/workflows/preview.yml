@@ -53,6 +53,25 @@ jobs:
         env:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: npx --no-install firebase target:apply hosting app "$PROJECT_ID" --project "$PROJECT_ID"
+      - name: Delete the channels of closed PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          list=$(npx --no-install firebase hosting:channel:list --site "$PROJECT_ID" --project "$PROJECT_ID" --json)
+          channels=$(jq -r '.result.channels[].name | split("/") | last | select(test("^pr-[0-9]+$"))' <<< "$list")
+          deleted=0
+          for channel in $channels; do
+            state=$(gh pr view "${channel#pr-}" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
+            if [ "$state" = CLOSED ] || [ "$state" = MERGED ]; then
+              if npx --no-install firebase hosting:channel:delete "$channel" --site "$PROJECT_ID" --project "$PROJECT_ID" --force; then
+                deleted=$((deleted + 1))
+              else
+                echo "::warning::The delete of channel $channel failed."
+              fi
+            fi
+          done
+          echo "Deleted $deleted channels of closed PRs."
       - name: Deploy to channel pr-<n>
         id: deploy
         env:

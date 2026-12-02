@@ -86,7 +86,9 @@ Two workflows keep PR code away from the token.
 - The deploy uses the `firebase.json` of `main`. It runs no code from the artifact.
 - A run whose head repository is not this repository deploys nothing.
 - Dependabot PRs get a preview like other PRs, because the build needs no token.
-- A channel expires after the PR preview expiry of [Project limits](../parameters.md#project-limits). No workflow deletes channels.
+- A channel expires after the PR preview expiry of [Project limits](../parameters.md#project-limits).
+- Before its deploy, job `pr` deletes each `pr-<n>` channel whose PR is closed or merged.
+- A failed delete only warns, because two `pr` jobs can run at once.
 - `--no-authorized-domains` keeps the list of sign-in domains unchanged, so the preview account needs no Auth role.
   Sign-in fails on a `pr-<n>` channel.
 
