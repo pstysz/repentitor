@@ -4,6 +4,7 @@ import { exerciseKey, itemKey, ownKey } from '@repentitor/core/entry/key';
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { ratingOf } from '@repentitor/core/srs/outcome';
+import { DAY } from '@repentitor/core/srs/time';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { lessonDocSchema } from '@repentitor/core/store/lesson';
 import { learnerPath, lessonPath, progressPath, reviewLogPath, statsMonthPath, wordPagePath } from '@repentitor/core/store/paths';
@@ -19,10 +20,9 @@ const USAGE = 'usage: node tools/seed-year-learner.ts --uid <uid>';
 const PROJECT_ID = 'demo-repentitor';
 const TIME_ZONE = 'Europe/Berlin';
 const SEED = 20251201;
-const DAY_MS = 86_400_000;
 const FIRST_DAY = Date.UTC(2025, 11, 1, 10);
-const LAST_DAY = FIRST_DAY + 364 * DAY_MS;
-const CALENDAR = Array.from({ length: 365 }, (_, index) => dayKey(FIRST_DAY + index * DAY_MS, TIME_ZONE));
+const LAST_DAY = FIRST_DAY + 364 * DAY;
+const CALENDAR = Array.from({ length: 365 }, (_, index) => dayKey(FIRST_DAY + index * DAY, TIME_ZONE));
 const RECORDS_PER_DAY = 150;
 const OWN_WORDS = 200;
 const GENERATED_FROM = 2;
@@ -97,14 +97,14 @@ const generator = () => {
   };
   const id = (length: number): string => Array.from({ length }, () => pick([...ALPHABET])).join('');
   const entryState = (): Data => {
-    const reviewedAt = LAST_DAY - int(0, 60) * DAY_MS;
+    const reviewedAt = LAST_DAY - int(0, 60) * DAY;
     return {
       state: 2,
       scheduleStatus: 'review',
       stability: Math.round(random() * 600_000) / 10_000,
       stabilityFast: Math.round(random() * 400_000) / 10_000,
       difficulty: Math.round((1 + random() * 9) * 10_000) / 10_000,
-      dueAt: reviewedAt + int(1, 90) * DAY_MS,
+      dueAt: reviewedAt + int(1, 90) * DAY,
       lastReviewAt: reviewedAt,
       reps: int(1, 25),
       lapses: int(0, 4),
@@ -112,7 +112,7 @@ const generator = () => {
       learningStep: 0,
       v: 1,
       recent: Array.from({ length: int(3, 8) }, (_, index) => ({
-        t: reviewedAt - (8 - index) * DAY_MS,
+        t: reviewedAt - (8 - index) * DAY,
         o: pick(['correct', 'correct', 'alt', 'typo', 'wrong']),
       })),
       hard: null,

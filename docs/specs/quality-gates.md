@@ -104,7 +104,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 - It generates the data from a fixed random seed, so every run writes the same documents apart from `updatedAt`. The data are synthetic, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
 - Every document that carries `updatedAt` per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants) gets the server time there.
 - Every document passes its schema in `packages/core/src/store/`.
-- It prints the count of lessons, word pages and training days, and the stored bytes. It fails when a count differs from the one-year learner.
+- It prints the count of lessons, word pages and training days, and the JSON byte length of the documents it generates. It fails when a count differs from the one-year learner.
 - It commits no generated file. Each run generates the data again.
 
 ### Returning load

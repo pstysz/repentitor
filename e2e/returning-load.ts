@@ -91,11 +91,16 @@ try {
   console.log(`median app-ready: ${times.length === RUNS ? `${median(times).toFixed(0)} ms` : 'missing'}`);
 
   await page.goto('/');
-  await expect(mainNav(page)).toBeVisible();
+  const signedIn = await mainNav(page)
+    .waitFor({ state: 'visible', timeout: 10_000 })
+    .then(
+      () => true,
+      () => false,
+    );
   const controlled = await page.evaluate(() => navigator.serviceWorker.controller !== null);
   console.log(`service worker controls the page: ${controlled}`);
-  console.log('signed in: main navigation visible');
-  expect(controlled).toBe(true);
+  console.log(`signed in: main navigation ${signedIn ? 'visible' : 'missing'}`);
+  if (!controlled || !signedIn) throw new Error('the returning learner has no service worker control or is signed out');
 } finally {
   await context.close();
   await rm(profile, { recursive: true, force: true });
