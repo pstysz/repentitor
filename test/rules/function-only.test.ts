@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, Timestamp, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { describe, it } from 'vitest';
 import {
   adminReportPath,
@@ -86,6 +86,12 @@ describe('function-only rules', () => {
     await seed(usageMonth, { a: 1 });
     await assertFails(getDoc(doc(owner(), usageMonth)));
     await assertFails(getDocs(collection(owner(), `${usage}/months`)));
+  });
+
+  it('rejects an admin update of levelSuggestion', async () => {
+    const profile = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: [], openReports: 0, reportSeq: 0 };
+    await seed(learnerPath(OWNER), { ...profile, levelSuggestion: { level: 'B2', reason: 'r', at: 1 } });
+    await assertFails(updateDoc(doc(admin(), learnerPath(OWNER)), 'levelSuggestion', { level: 'C1', reason: 'r', at: 2 }));
   });
 
   it('lets a signed-in account without a learner document read platform config', async () => {

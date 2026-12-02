@@ -110,7 +110,7 @@ test('onboard rejects an account with consents before any write', async () => {
 });
 
 test('onboard rejects a learner with a level suggestion before any write', async () => {
-  const learner = { ...newLearner(fields), levelSuggestion: 'B2' };
+  const learner = { ...newLearner(fields), levelSuggestion: { level: 'B2' as const, reason: 'r', at: 1 } };
   await expect(firestoreProfilePort(app).onboard('learner-1', newAccount('en', 'en', BERLIN), learner)).rejects.toThrow();
   expect(writeBatch).not.toHaveBeenCalled();
 });
