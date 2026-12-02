@@ -1,6 +1,6 @@
 # Stage spec: Public launch
 
-Status: Draft. It holds the mechanisms of stage "Public launch" in [roadmap.md](../roadmap.md#stage-11-public-launch).
+Status: Approved by the owner on 2026-12-02. It holds the mechanisms of stage "Public launch" in [roadmap.md](../roadmap.md#stage-11-public-launch).
 The exit criteria are in the same section.
 
 [ADR 0006](../adr/0006-auth-open-signup-and-admin.md) and [ADR 0008](../adr/0008-claude-api-cost-guards.md#registration-and-imports) hold open sign-up and its guards.
