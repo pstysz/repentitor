@@ -46,9 +46,9 @@ const calendarLabels = { weekdays: ['Mon', 'Wed', 'Fri'] as const, months: [{ in
 
 const linePoints = (items: readonly (number | null)[], grammar: readonly (number | null)[]) =>
   items.map((value, i) => ({
-    items: value === null ? null : { value, tip: tip(`Week ${i}`, `${value}% items`) },
-    grammar:
-      grammar[i] === null || grammar[i] === undefined ? null : { value: grammar[i] as number, tip: tip(`Week ${i}`, `${grammar[i]}% grammar`) },
+    items: value === null ? null : { value },
+    grammar: grammar[i] === null || grammar[i] === undefined ? null : { value: grammar[i] as number },
+    tip: tip(`Week ${i}`, `${value ?? '-'}% items, ${grammar[i] ?? '-'}% grammar`),
   }));
 
 const lineLabels = { items: 'Items', grammar: 'Grammar', x: [{ index: 0, text: 'Dec 1' }] };
@@ -236,5 +236,12 @@ describe('Charts as own SVG with the legacy palette', () => {
   test('each chart lists the tooltip text of its marks as hidden text', () => {
     render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     expect(screen.getByText('Mon, Feb 9, 22 due').closest('ul')?.querySelectorAll('li')).toHaveLength(3);
+  });
+
+  test('a line chart lists one hidden text per week, also for a week without a point', () => {
+    const { container } = render(<LineChart points={linePoints([60, null], [65, null])} labels={lineLabels} format={percent} />);
+    const rows = [...(screen.getByText('Week 0, 60% items, 65% grammar').closest('ul')?.querySelectorAll('li') ?? [])];
+    expect(rows.map((row) => row.textContent)).toEqual(['Week 0, 60% items, 65% grammar', 'Week 1, -% items, -% grammar']);
+    expect(marks(container).map((mark) => mark.getAttribute('data-tip-value'))).toEqual(['60% items, 65% grammar', '60% items, 65% grammar']);
   });
 });

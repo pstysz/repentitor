@@ -2,8 +2,8 @@ import type { JSX } from 'react';
 import { type AxisLabel, ChartFrame, canvas, plot, type Tip } from './ChartTip.tsx';
 import * as styles from './charts.css.ts';
 
-type LinePoint = { readonly value: number; readonly tip: Tip };
-type Week = { readonly items: LinePoint | null; readonly grammar: LinePoint | null };
+type LinePoint = { readonly value: number };
+type Week = { readonly items: LinePoint | null; readonly grammar: LinePoint | null; readonly tip: Tip };
 
 const LEFT = 44;
 const RIGHT = 76;
@@ -47,7 +47,7 @@ export function LineChart({
   const [itemsEnd, grammarEnd] = apart(endOf('items'), endOf('grammar'));
   const nameY = { items: itemsEnd, grammar: grammarEnd };
   return (
-    <ChartFrame tips={drawn.map((point) => point.tip)}>
+    <ChartFrame tips={points.map((week) => week.tip)}>
       {(mark, canvasWidth) => {
         const width = canvasWidth - LEFT - RIGHT;
         const xOf = (i: number): number => LEFT + (width * i) / Math.max(points.length - 1, 1);
@@ -77,7 +77,7 @@ export function LineChart({
                   {points.map((week, i) => {
                     const point = week[name];
                     return point === null ? null : (
-                      <g key={point.tip.date} {...mark(point.tip)}>
+                      <g key={week.tip.date} {...mark(week.tip)}>
                         <circle className={styles.hit} cx={xOf(i)} cy={yOf(point.value)} r={HIT} />
                         {name === 'items' ? (
                           <circle className={marker} cx={xOf(i)} cy={yOf(point.value)} r={DOT} />
