@@ -1,17 +1,34 @@
-import { exerciseKey, itemKey, placeOf } from '@repentitor/core/entry/key';
+import { exerciseKey, itemKey, ownKey, placeOf } from '@repentitor/core/entry/key';
 import { withoutRemoved } from '@repentitor/core/session/removed';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { addCounters, type DayCounters, emptyCounters, hasCounts } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { addTelemetry, type Telemetry, telemetryIncrements } from '@repentitor/core/stats/telemetry';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
+import type { Word, WordPage } from '@repentitor/core/store/words';
 import type { LearnerData } from './port.ts';
+
+export const trainable = (word: Word): boolean => word.en.trim() !== '';
+
+export const pageOfWord = (data: LearnerData, id: string): string | undefined =>
+  Object.entries(data.words).find(([, page]) => page.words?.[id] !== undefined)?.[0];
+
+const trainableIds = (data: LearnerData): string[] =>
+  Object.values(data.words).flatMap((page) => Object.entries(page.words ?? {}).flatMap(([id, word]) => (trainable(word) ? [id] : [])));
+
+const ownKeysOf = (data: LearnerData): string[] => trainableIds(data).map(ownKey);
 
 export const statesOf = (data: LearnerData): Record<string, EntryState> => {
   const states: Record<string, EntryState> = {};
   for (const [lessonId, progress] of Object.entries(data.progress)) {
     for (const [id, state] of Object.entries(progress.items ?? {})) states[itemKey(lessonId, id)] = state;
     for (const [id, state] of Object.entries(progress.exercises ?? {})) states[exerciseKey(lessonId, id)] = state;
+  }
+  for (const page of Object.values(data.words)) {
+    for (const [id, word] of Object.entries(page.words ?? {})) {
+      const state = page.items?.[id];
+      if (state !== undefined && trainable(word)) states[ownKey(id)] = state;
+    }
   }
   return states;
 };
@@ -34,30 +51,59 @@ export const removalsOf = (data: LearnerData): Record<string, number> => {
 
 export const removedKeysOf = (data: LearnerData): ReadonlySet<string> => new Set(Object.keys(removalsOf(data)));
 
-export const itemKeysOf = (data: LearnerData): string[] =>
-  withoutRemoved(
+export const itemKeysOf = (data: LearnerData): string[] => [
+  ...withoutRemoved(
     Object.values(data.lessons).flatMap((lesson) => lesson.items.map((item) => itemKey(lesson.id, item.id))),
     removedKeysOf(data),
-  );
+  ),
+  ...ownKeysOf(data),
+];
 
-export const entryKeysOf = (data: LearnerData): string[] =>
-  withoutRemoved(
+export const entryKeysOf = (data: LearnerData): string[] => [
+  ...withoutRemoved(
     Object.values(data.lessons).flatMap((lesson) => [
       ...lesson.items.map((item) => itemKey(lesson.id, item.id)),
       ...lesson.exercises.map((exercise) => exerciseKey(lesson.id, exercise.id)),
     ]),
     removedKeysOf(data),
-  );
+  ),
+  ...ownKeysOf(data),
+];
 
 export const withStates = (data: LearnerData, states: Readonly<Record<string, EntryState>>): LearnerData => {
   const progress = { ...data.progress };
+  const words = { ...data.words };
   for (const [key, state] of Object.entries(states)) {
     const place = placeOf(key);
-    if (place.collection !== 'progress') throw new Error(`${key}: not a progress key`);
+    if (place.collection === 'words') {
+      const pageId = pageOfWord(data, place.id);
+      const page = pageId === undefined ? undefined : words[pageId];
+      if (pageId !== undefined && page !== undefined) words[pageId] = { ...page, items: { ...page.items, [place.id]: state } };
+      continue;
+    }
     const doc = progress[place.doc] ?? { schemaVersion: SCHEMA_VERSION, updatedAt: null };
     progress[place.doc] = { ...doc, [place.map]: { ...doc[place.map], [place.id]: state } };
   }
-  return { ...data, progress };
+  return { ...data, progress, words };
+};
+
+const without = <T>(map: Readonly<Record<string, T>>, id: string): Record<string, T> => {
+  const { [id]: _, ...rest } = map;
+  return rest;
+};
+
+export const withWord = (data: LearnerData, pageId: string, id: string, word: Word | null): LearnerData => {
+  const page: WordPage = data.words[pageId] ?? { schemaVersion: SCHEMA_VERSION, updatedAt: null };
+  const next: WordPage =
+    word === null
+      ? {
+          ...page,
+          words: without(page.words ?? {}, id),
+          ...(page.items === undefined ? {} : { items: without(page.items, id) }),
+          ...(page.explanations === undefined ? {} : { explanations: without(page.explanations, id) }),
+        }
+      : { ...page, words: { ...page.words, [id]: word } };
+  return { ...data, words: { ...data.words, [pageId]: next } };
 };
 
 export type Removals = Readonly<Record<string, number | null>>;
