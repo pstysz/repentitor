@@ -24,7 +24,7 @@ Each section below that has repository files ships in one PR.
 7. Exit checks, last.
 
 - #15 is the Cookie check issue. `/create-issues 11` edits its body to the operator review of [Cookie check](#cookie-check) and adds its blockers.
-- #234 records the storage inventory that the Cookie check reads. The Cookie check issue gets a native "blocked by" link to #234.
+- The Cookie check reads the storage inventory of the App MVP stage. Its issue gets a native "blocked by" link to the inventory issue.
 - The Order of work names no issue of the Platform stage.
 - Auth domain holds one PR and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
 - Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names.
@@ -195,8 +195,8 @@ So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and extends
 5. The next production deploy reads the new value. The [review site](delivery.md#review-site) gets it at the next PR build.
 6. Check that `gh variable get FIREBASE_WEB_CONFIG | jq -r .authDomain` prints `<APP_DOMAIN>`. After both builds, sign in on `https://<APP_DOMAIN>/` and on the review site with the service worker installed, per [Open checks](#open-checks).
 7. Open https://console.cloud.google.com/auth/branding?project=<project> and click "Clients" in the left menu. List every redirect URI and JavaScript origin of the Firebase web client and of the Picker client, and note each domain.
-8. In the web client, remove the redirect URI on `<project>.firebaseapp.com`. Click "Save".
-9. For each other domain of step 7 except `<authorized domain>`, either verify it in Search Console with a Domain property and a DNS TXT record, or remove it from its client. [Open checks](#open-checks) holds the review site host.
+8. In both clients, remove every redirect URI and JavaScript origin on `<project>.firebaseapp.com`. Click "Save".
+9. For each domain of step 7 other than `<authorized domain>` and `<project>.firebaseapp.com`, either verify it in Search Console or remove it from its client. A host on Firebase Hosting, such as the review site, takes a URL-prefix property with the HTML file method, deployed to that site. Any other domain takes a Domain property with a DNS TXT record. [Open checks](#open-checks) holds the review site host.
 10. Click "Branding" in the left menu. Under "Authorized domains", remove `<project>.firebaseapp.com` and each domain that step 9 removed. Click "Save".
 11. Sign in again on `https://<APP_DOMAIN>/` and on the review site. Both still work.
 
@@ -282,10 +282,10 @@ The cost report API needs an organization and an Admin key, so neither check use
 The exit check compares the cost of one day D with model calls of the test learner.
 The app records a batch cost at collection, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The day the console books a batch is an [open check](#open-checks).
 
-1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 4.
+1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 3.
 2. When the test session's day fails that rule, the test learner runs a session that makes a model call, such as a level 2 hint, on a later day, and that day is D.
-3. Open the Usage page of the Claude Console at https://platform.claude.com, grouped by API key. When another key made a model call on D, pick another D.
-4. The comparison waits until D ends on the console's day boundary.
+3. The comparison waits until D ends on the console's day boundary.
+4. Open the Usage page of the Claude Console at https://platform.claude.com, grouped by API key. When another key made a model call on D, pick another D.
 5. Open the Cost page of the Claude Console at https://platform.claude.com. Read the cost of the production workspace for D.
 6. Open the Statistics tab of the admin panel. Read the cost of D.
 7. The two costs are equal within the [cost exit tolerance](../parameters.md#project-limits).
