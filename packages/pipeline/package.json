@@ -18,6 +18,7 @@
     "./single": "./src/single.ts",
     "./tasks/explain": "./src/tasks/explain.ts",
     "./tasks/hint": "./src/tasks/hint.ts",
+    "./tasks/sentences": "./src/tasks/sentences.ts",
     "./tasks/word": "./src/tasks/word.ts"
   },
   "dependencies": {
