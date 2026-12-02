@@ -486,6 +486,34 @@ describe('start', () => {
     expect(writes).toEqual([]);
   });
 
+  it('refuses a dry run while paused and writes nothing', () => {
+    const { io, writes, dir } = fake();
+    const pause = writePause(pausePath(dirname(dirname(dir)), stateDir), 'main red');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toThrow(
+        `https://github.com/o/r/issues/12: paused since ${pause.at}: main red`,
+      );
+      expect(error.mock.calls.map((call) => String(call[0]))).not.toContainEqual(expect.stringContaining('would claim'));
+    } finally {
+      error.mockRestore();
+    }
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('plans a dry run for the issue the pause allows', () => {
+    const { io, path, dir } = fake();
+    const file = pausePath(dirname(dirname(dir)), stateDir);
+    writeFileSync(file, JSON.stringify({ ...writePause(file, 'main red'), allow: 12 }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toBe(path);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('creates the worktree from the base ref and runs the setup in it', () => {
     const { io, writes, path } = fake();
     start(['--config', configPath, 'chore/12-x'], io, {});

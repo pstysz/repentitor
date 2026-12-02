@@ -97,7 +97,7 @@ function hasCode(error, code) {
  * @param {string} path
  * @returns {any}
  */
-function readJson(path) {
+export function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
@@ -641,6 +641,16 @@ export function slotNumber(slots, issue) {
 /**
  * @param {string} dir
  * @param {number} issue
+ * @returns {Decision | undefined}
+ */
+export function pauseRefusal(dir, issue) {
+  const paused = readPause(join(dirname(dir), 'PAUSE'));
+  return paused && paused.allow !== issue ? { status: 'refused', reason: pauseLine(paused) } : undefined;
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
  * @param {string} branch
  * @param {(slot: Slot) => boolean} isStale
  * @param {number} slotCap
@@ -650,8 +660,8 @@ export function slotNumber(slots, issue) {
  * @returns {Decision}
  */
 export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false) {
-  const paused = readPause(join(dirname(dir), 'PAUSE'));
-  if (paused && paused.allow !== issue) return { status: 'refused', reason: pauseLine(paused) };
+  const refused = pauseRefusal(dir, issue);
+  if (refused) return refused;
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);

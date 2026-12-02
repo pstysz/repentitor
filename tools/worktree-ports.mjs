@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from './flow/config.mjs';
-import { gitCommonDir, readCommand, withNamedLock } from './flow/flow.mjs';
+import { gitCommonDir, readCommand, readJson, withNamedLock } from './flow/flow.mjs';
 import { isMainModule } from './main-module.mjs';
 
 const SLOT_FILE = '.emulator-slot.json';
@@ -59,19 +59,6 @@ export function portClash(firebase, slotCap, step) {
 function parseSlot(value, slotCap) {
   const slot = value !== undefined && /^\d+$/.test(value) ? Number(value) : 0;
   return slot >= 1 && slot <= slotCap ? slot : undefined;
-}
-
-/**
- * @param {string} path
- * @returns {any}
- */
-function readJson(path) {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
-    throw error;
-  }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   gitCommonDir,
   listSlots,
   markReady,
+  pauseRefusal,
   readCommand,
   readSessions,
   refusalText,
@@ -203,7 +204,7 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
     if (problem) throw new Error(`${url}: ${problem}`);
   }
   const result = dryRun
-    ? decide(live(), issue, branch, slotCap, false, worktree)
+    ? (pauseRefusal(dir, issue) ?? decide(live(), issue, branch, slotCap, false, worktree))
     : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree);
   if (result.status === 'refused') {
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);

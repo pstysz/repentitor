@@ -175,6 +175,22 @@ describe('start', () => {
     expect(slot(12)).toBeUndefined();
   });
 
+  it('start refuses a dry run while paused', () => {
+    const { commonDir, flow, slot, log } = flowRepo();
+    const pause = writePause(pausePath(commonDir, fixture.stateDir), 'main red');
+    expect(() => flow(['start', '12', 'feat/12-a-b', '--dry-run'])).toThrow(`paused since ${pause.at}: main red`);
+    expect(lines()).toEqual([]);
+    expect(slot(12)).toBeUndefined();
+    expect(log()).toEqual([]);
+  });
+
+  it('start plans a dry run for the issue the pause allows', () => {
+    const { commonDir, flow } = flowRepo();
+    const file = pausePath(commonDir, fixture.stateDir);
+    writeFileSync(file, JSON.stringify({ ...writePause(file, 'main red'), allow: 12 }));
+    expect(flow(['start', '12', 'feat/12-a-b', '--dry-run'])).toContain('would run: ');
+  });
+
   it('releases the claim without a tab record when the runner fails', () => {
     const repo = flowRepo();
     const runner = fakeRunner({

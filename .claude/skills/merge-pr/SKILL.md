@@ -28,7 +28,7 @@ A Dependabot PR runs steps 1 and 2 only. `CONFLICTING` on it stops this skill an
 3. `CONFLICTING`: run `git fetch origin`, then `git merge origin/main` with `dangerouslyDisableSandbox: true`. Resolve the conflicts and commit the merge.
 4. When `git diff --quiet HEAD^1 HEAD -- package-lock.json` exits 1, run `npm ci` with `dangerouslyDisableSandbox: true`.
 5. One verify round reads `git show --remerge-diff HEAD`. It is the `reviewer` agent, then the [judge](../open-pr/SKILL.md#judge). A `fix` verdict is applied once, in one commit with one more verify round. A second `fix` verdict is an [owner question](../open-pr/SKILL.md#owner-questions). The last round's head is the reviewed head.
-6. The gate of [open-pr](../open-pr/SKILL.md#rounds) Rounds step 6 runs on the reviewed head, with its fallback for a branch cut before #378.
+6. The gate of [open-pr](../open-pr/SKILL.md#rounds) Rounds step 6 runs on the reviewed head.
 7. `git push origin <branch>`. The [record](../open-pr/SKILL.md#record) gets the rounds and the reviewed head. One PR comment repeats it.
 8. Temporary step: when `gh issue view 510 --json state` shows `OPEN`, run `gh issue comment 510 --body "<PR URL>"`. Then remove its `waiting` label with `gh issue edit 510 --remove-label waiting`.
 

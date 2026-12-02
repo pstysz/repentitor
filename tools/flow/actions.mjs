@@ -10,6 +10,7 @@ import {
   listTabs,
   pauseLine,
   pausePath,
+  pauseRefusal,
   readLog,
   readPause,
   readSessions,
@@ -124,7 +125,7 @@ function start([issueArg, branch], deps) {
   const { config, commonDir, dir, read, env, runner, tracker, sessions, dryRun } = deps;
   refuseStopped(deps);
   const result = dryRun
-    ? decide(listSlots(dir), issue, branch, config.slotCap, true)
+    ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
