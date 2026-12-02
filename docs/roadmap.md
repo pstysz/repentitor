@@ -249,15 +249,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 13: Quality gates
 
-- Goal: CI blocks a change that breaks a main path, accessibility, installability or load time.
+- Goal: CI blocks a change that breaks a main path, accessibility or installability.
 - Scope:
   - Playwright smoke paths against the Firebase emulators, per [Environments](architecture.md#environments).
     The [stage spec](specs/quality-gates.md) holds its mechanisms.
   - axe checks in the Playwright paths.
   - An installability check in the Playwright paths: a valid web app manifest and an active service worker.
-  - Lighthouse CI with performance budgets.
+  - Lighthouse CI is on hold, per [Non-functional requirements](architecture.md#non-functional-requirements).
 - Exit criteria: smoke paths, axe checks and the installability check pass in CI, and a PR that breaks one fails its checks.
-  On a 4G profile, Lighthouse CI asserts the returning load time of [Non-functional requirements](architecture.md#non-functional-requirements) on a run that keeps the storage of a previous run.
 - Dependencies: the "App MVP" and "Delivery" stages.
 
 ## Stage 14: Lesson pipeline

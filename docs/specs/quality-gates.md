@@ -12,11 +12,11 @@ Current values are in [parameters.md](../parameters.md).
 Each section below that has repository files ships in one PR, in this order.
 
 1. E2E job.
-2. Axe checks, Installability check and Lighthouse CI, after E2E job. These three have no order between them.
-3. Exit checks, after the three.
+2. Axe checks and Installability check, after E2E job. These two have no order between them.
+3. Exit checks, after the two.
 
 - The E2E job PR creates workflow `Gates` with the triggers of [Path filter](#path-filter).
-- Lighthouse CI ships as one PR with its five subsections.
+- Lighthouse CI is on hold, per [Non-functional requirements](../architecture.md#non-functional-requirements). Its section stays for a later restart from #471.
 - No section waits for an open issue of another stage. The paths of [Playwright paths](app-mvp.md#playwright-paths) in the App MVP stage spec are on `main`.
 - The exit checks wait for the closed milestones of the "App MVP" and "Delivery" stages, per [Releases](../roadmap.md#releases).
 
@@ -31,7 +31,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 The repository is private on GitHub Free, per [Workload Identity Federation](delivery.md#workload-identity-federation). Its GitHub Actions minutes have a monthly limit until publication. The gates run only on changes that can break the app.
 
-- Workflow `Gates` in `.github/workflows/gates.yml` holds the jobs `e2e` and `lighthouse`.
+- Workflow `Gates` in `.github/workflows/gates.yml` holds job `e2e`.
 - It runs on `pull_request` and on a push to `main` that change `app/**`, `functions/**`, `packages/**`, `e2e/**`, `lighthouse/**`, `seed/**`, `tools/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `playwright.config.ts` or `.github/workflows/gates.yml`.
 - It also runs on `workflow_dispatch`, so a docs-only PR such as Exit checks can start it.
 - A required check whose workflow a path filter skips stays pending and blocks the merge. #2 decides on the filter when it sets required checks.
@@ -74,6 +74,8 @@ Workflow `Gates` gets job `e2e`.
 - The check asks for no `fetch` handler. Menu install needs none since Chrome 108 on Android and 112 on desktop. The Workbox worker of the build registers one anyway.
 
 ## Lighthouse CI
+
+On hold since 2026-12-02, see [Order of work](#order-of-work). Nothing below runs in CI.
 
 Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` does. Inside `firebase emulators:exec` it runs, in sequence:
 
@@ -160,8 +162,6 @@ Each [exit criterion](../roadmap.md#stage-13-quality-gates) has one check.
 | A PR that breaks a smoke path fails | A draft PR that removes the verdict of a typed answer fails job `e2e`. It closes unmerged. |
 | A PR that breaks accessibility fails | A draft PR that removes the label of the answer field fails job `e2e` with an axe violation. It closes unmerged. |
 | A PR that breaks installability fails | A draft PR that removes the 512 px icon from the manifest fails job `e2e`. It closes unmerged. |
-| Returning load on 4G with kept storage | Job `lighthouse` is green in the same run. Its log shows steps 3, 6 and 7 of [Returning load](#returning-load): the counts of the one-year learner in the browser, a controlling service worker, a signed-in learner and the median `app-ready` below the limit. |
-| A PR that breaks the load time fails | A draft PR that delays the `app-ready` mark past the limit fails job `lighthouse`. It closes unmerged. |
 
 The Exit checks PR records each run URL in this table.
 

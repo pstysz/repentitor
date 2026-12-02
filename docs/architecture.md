@@ -34,11 +34,11 @@ The script never uses a key file.
 
 The count columns use the learner counts of [Cost at scale](parameters.md#cost-at-scale).
 "Same" means the requirement does not depend on scale.
+The app has no load time target. A 2 s target on 4G and its Lighthouse CI check are on hold since 2026-12-02 until a slow start shows as a real problem, see #471.
 
 | Requirement | 20 learners | 75 learners | 100 learners | Verified by |
 |---|---|---|---|---|
 | Phone first: layouts work from 375 px wide. | same | same | same | Playwright path at phone width, [Stage 4](roadmap.md#stage-4-app-mvp) |
-| A returning learner loads the app in under 2 s on 4G. | same | same | same | Lighthouse CI on a 4G profile, [Stage 13](roadmap.md#stage-13-quality-gates) |
 | A training card reacts in under 100 ms. | same | same | same | Playwright with CPU throttling, [Stage 4](roadmap.md#stage-4-app-mvp) |
 | Training works offline. Progress writes queue and sync on reconnect. | same | same | same | offline queue test, [Stage 4](roadmap.md#stage-4-app-mvp) |
 | Model features need a connection. | same | same | same | none yet |
