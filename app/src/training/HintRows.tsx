@@ -15,11 +15,13 @@ type HintButtonProps = {
   total: number;
   availability: ModelAvailability;
   description: Description | undefined;
+  spent: boolean;
+  noteId: string;
   onTap: () => void;
   onDescribe: () => void;
 };
 
-export function HintButton({ shown, total, availability, description, onTap, onDescribe }: HintButtonProps): JSX.Element {
+export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe }: HintButtonProps): JSX.Element {
   const t = useT();
   if (shown < total) {
     return (
@@ -28,16 +30,17 @@ export function HintButton({ shown, total, availability, description, onTap, onD
       </button>
     );
   }
-  if (description === undefined && canDescribe(availability)) {
+  const waiting = availability.status === 'wait';
+  if (description === undefined && !spent && canDescribe(availability)) {
     return (
-      <button type="button" className={styles.hintButton} disabled={availability.status === 'wait'} onClick={onDescribe}>
+      <button type="button" className={styles.hintButton} disabled={waiting} aria-describedby={waiting ? noteId : undefined} onClick={onDescribe}>
         {t(shown === 0 ? 'session.hint.start' : 'session.hint.describe')}
       </button>
     );
   }
   const label =
     description === undefined
-      ? shown === 0
+      ? shown === 0 && !spent
         ? 'session.hint.start'
         : 'session.hint.none'
       : description.status === 'loading'
@@ -55,6 +58,8 @@ type HintRowsProps = {
   used: boolean;
   availability: ModelAvailability;
   description: Description | undefined;
+  spent: boolean;
+  noteId: string;
 };
 
 function LetterRow({ step, used, offered }: { step: HintStep; used: boolean; offered: boolean }): JSX.Element {
@@ -93,7 +98,7 @@ function DescriptionRow({ description }: { description: Description }): JSX.Elem
   );
 }
 
-function AvailabilityNote({ availability }: { availability: ModelAvailability }): JSX.Element | null {
+function AvailabilityNote({ availability, id }: { availability: ModelAvailability; id: string }): JSX.Element | null {
   const t = useT();
   const timeZone = useTimeZone();
   if (availability.status === 'on') return null;
@@ -102,17 +107,25 @@ function AvailabilityNote({ availability }: { availability: ModelAvailability })
     off: t('session.hint.off'),
     wait: availability.status === 'wait' ? t('session.hint.wait', { time: localTime(availability.until, timeZone) }) : '',
   }[availability.status];
-  return <p className={styles.hintNote}>{text}</p>;
+  return (
+    <p id={id} className={styles.hintNote}>
+      {text}
+    </p>
+  );
 }
 
-export function HintRows({ step, used, availability, description }: HintRowsProps): JSX.Element | null {
+export function HintRows({ step, used, availability, description, spent, noteId }: HintRowsProps): JSX.Element | null {
   const note = used && description === undefined && availability.status !== 'on';
   if (step === undefined && description === undefined && !note) return null;
   return (
     <div className={styles.hintRows}>
-      {step !== undefined && <LetterRow step={step} used={used} offered={canDescribe(availability)} />}
-      {description !== undefined && <DescriptionRow description={description} />}
-      {note && <AvailabilityNote availability={availability} />}
+      {step !== undefined && <LetterRow step={step} used={used} offered={canDescribe(availability) && !spent} />}
+      {(description !== undefined || note) && (
+        <div role="status" className={styles.hintRows}>
+          {description !== undefined && <DescriptionRow description={description} />}
+          {note && <AvailabilityNote availability={availability} id={noteId} />}
+        </div>
+      )}
     </div>
   );
 }

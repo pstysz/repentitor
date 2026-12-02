@@ -118,6 +118,9 @@ const settleOf = <O>(output: Parser<O>, result: CallOutcome, prices: ModelPrices
   return { outcome: parsed.success ? { result: 'ok', answer: parsed.data } : { result: 'schema' }, actual };
 };
 
+const finished = <I, O>(definition: TaskClassDefinition<I, O>, input: I, answer: O): O =>
+  definition.finish ? definition.finish(input, answer) : answer;
+
 export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: ModelCallDeps) => {
   const bursts = new Map<string, Burst>();
   return async (uid: string | undefined, data: unknown): Promise<O> => {
@@ -178,7 +181,7 @@ export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: Mod
       .settle({ learner: uid, costs: [{ id: entry.id, actual }] })
       .finally(() => log(reserved.value.usage ?? NO_USAGE, actual, outcome.result));
     if (outcome.result !== 'ok') throw new HttpsError('internal', outcome.result);
-    const answer = definition.finish?.(input.data, outcome.answer) ?? outcome.answer;
+    const answer = finished(definition, input.data, outcome.answer);
     await definition.store?.({ db, uid, input: input.data, answer });
     return answer;
   };
