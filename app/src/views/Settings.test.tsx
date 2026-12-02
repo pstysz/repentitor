@@ -32,9 +32,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(reminders: Reminders = DEFAULT_REMINDERS, perf?: PerfOptIn): void {
+function mount(reminders: Reminders = DEFAULT_REMINDERS, perf?: PerfOptIn, uiLanguage: 'en' | 'pl' = 'en'): void {
   history.replaceState(null, '', '#/settings');
-  port = fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en', reminders } });
+  port = fakeProfile({ status: 'present', data: { ...presentData, uiLanguage, reminders } });
   render(
     <LanguageProvider>
       <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={port} perf={perf} />
@@ -105,6 +105,22 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(screen.getByText('Your time zone: Europe/Berlin. Next reminder: Wednesday, 18:30.')).toBeDefined();
   });
 
+  test('the day toggles are named by the full weekday', () => {
+    mount(storedOn);
+    const names = within(daysGroup())
+      .getAllByRole('button')
+      .map((toggle) => toggle.getAttribute('aria-label'));
+    expect(names).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+    expect(within(daysGroup()).getByRole('button', { name: 'Monday' }).textContent).toBe('Mon');
+  });
+
+  test('the Polish day toggles come from the catalog', () => {
+    mount(storedOn, undefined, 'pl');
+    const toggles = within(screen.getByRole('group', { name: 'Dni' })).getAllByRole('button');
+    expect(toggles.map((toggle) => toggle.textContent)).toEqual(['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']);
+    expect(toggles[0]?.getAttribute('aria-label')).toBe('poniedziałek');
+  });
+
   test('turning the switch off before Save hides the next reminder', () => {
     mount(storedOn);
     fireEvent.click(remindSwitch());
@@ -134,19 +150,24 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(vi.mocked(port.setReminders).mock.calls[0]?.[1]).not.toHaveProperty('nextAt');
   });
 
-  test('an empty time disables Save', async () => {
+  test('an empty time while on saves the stored time', async () => {
     mount(storedOn);
     setTime('');
-    expect(save().disabled).toBe(true);
     await clickSave();
-    expect(port.setReminders).not.toHaveBeenCalled();
+    expect(port.setReminders).toHaveBeenCalledExactlyOnceWith('learner-1', {
+      on: true,
+      time: '18:30',
+      days: [1, 3, 5],
+      language: 'en',
+      nextAt: WEDNESDAY_1830,
+    });
+    expect(timeField().value).toBe('18:30');
   });
 
   test('an empty time while off saves the stored time', async () => {
     mount(storedOn);
     setTime('');
     fireEvent.click(remindSwitch());
-    expect(save().disabled).toBe(false);
     await clickSave();
     expect(port.setReminders).toHaveBeenCalledExactlyOnceWith('learner-1', { on: false, time: '18:30', days: [1, 3, 5], language: 'en' });
     expect(vi.mocked(port.setReminders).mock.calls[0]?.[1]).not.toHaveProperty('nextAt');

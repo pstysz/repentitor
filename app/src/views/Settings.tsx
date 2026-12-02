@@ -17,7 +17,7 @@ import * as styles from './settings.css.ts';
 
 type Schedule = Pick<Reminders, 'on' | 'days' | 'time'>;
 
-const WEEK = [1, 2, 3, 4, 5, 6, 7];
+const WEEK = [1, 2, 3, 4, 5, 6, 7] as const;
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const localWeekday = (at: number, timezone: string): number =>
@@ -40,7 +40,6 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
   const errorId = `${id}-error`;
   const timeId = `${id}-time`;
   const noDay = refused && days.length === 0;
-  const blankTime = on && time === '';
 
   function toggle(day: number): void {
     setEdits((current) => {
@@ -51,7 +50,6 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    if (blankTime) return;
     if (on && days.length === 0) {
       setRefused(true);
       return;
@@ -94,8 +92,15 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
             <legend className={`${form.label} ${styles.legend}`}>{t('settings.reminders.days')}</legend>
             <div className={styles.days}>
               {WEEK.map((day) => (
-                <button key={day} type="button" className={styles.day} aria-pressed={days.includes(day)} onClick={() => toggle(day)}>
-                  {weekdayName(day, language, 'short')}
+                <button
+                  key={day}
+                  type="button"
+                  className={styles.day}
+                  aria-label={weekdayName(day, language, 'long')}
+                  aria-pressed={days.includes(day)}
+                  onClick={() => toggle(day)}
+                >
+                  {t(`settings.reminders.day.${day}`)}
                 </button>
               ))}
             </div>
@@ -132,7 +137,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
         </p>
       )}
       {available && (
-        <button type="submit" className={`${primary} ${form.submit}`} disabled={blankTime}>
+        <button type="submit" className={`${primary} ${form.submit}`}>
           {t('settings.save')}
         </button>
       )}
