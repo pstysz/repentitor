@@ -15,7 +15,7 @@ Placeholders: `<APP_DOMAIN>` is the app domain. `<project>` is the Google Cloud 
 
 Each section below that has repository files ships in one PR.
 
-1. Legal pages, Auth domain and Processor terms. These three have no blocker.
+1. Legal pages, Auth domain and Processor terms. These three wait for no other section of this stage.
 2. Consent record, after Legal pages.
 3. Cookie check, after Legal pages.
 4. Consent screen, after Legal pages is deployed and after the Auth domain issue closes.
@@ -24,9 +24,8 @@ Each section below that has repository files ships in one PR.
 7. Exit checks, last.
 
 - #15 is the Cookie check issue. `/create-issues 11` edits its body to the operator review of [Cookie check](#cookie-check) and adds its blockers.
-- The Cookie check reads the storage inventory of the App MVP stage. Its issue gets a native "blocked by" link to the inventory issue.
-- The Order of work names no issue of the Platform stage.
-- Auth domain holds one PR and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
+- The Order of work names no issue of another milestone. Auth domain, Consent screen and Cookie check name their waits in their sections.
+- Auth domain holds two PRs and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
 - Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names. The day boundary and precision row names no issue of this stage. The operator reads it for the Platform stage spec, per [Handoffs](#handoffs).
 
 ## Legal pages
@@ -53,7 +52,7 @@ They load without the app bundle. The router is hash-based, so an in-app route w
 - The PWA config of `app/vite.config.ts` adds `/^\/privacy/` and `/^\/terms/` to `navigateFallbackDenylist`.
 - `globPatterns` includes `html`, so the worker would precache the pages and serve an old text until the learner accepts an update.
 - The PWA config adds `privacy/**` and `terms/**` to `globIgnores`. The pages then always come from Hosting.
-- `app/build.test.ts` already tests the precache and the service worker. The Legal pages PR and the Auth domain PR each extend it.
+- `app/build.test.ts` already tests the precache and the service worker. The Legal pages PR and both Auth domain PRs extend it.
 - The extended tests check that the service worker holds the denylist patterns and that its precache manifest holds no legal page.
 
 ### Controller values
@@ -186,7 +185,7 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 
 `authDomain` moves to `<APP_DOMAIN>`, so the Google sign-in shows the app domain. Brand verification of [Consent screen](#consent-screen) needs it.
 The sign-in popup then opens `https://<APP_DOMAIN>/__/auth/handler`, inside the scope of the service worker. The navigation fallback would answer it with `index.html`.
-So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and extends `app/build.test.ts`, per [Service worker](#service-worker). Its [production deploy](delivery.md#production-deploy) runs before step 4.
+So the first Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and extends `app/build.test.ts`, per [Service worker](#service-worker). Its [production deploy](delivery.md#production-deploy) runs before step 4. The second PR comes from step 9.
 
 1. Open https://console.cloud.google.com/auth/branding?project=<project>. Click "Clients" in the left menu.
 2. Click the web client that Firebase created. Under "Authorized redirect URIs", click "Add URI" and enter `https://<APP_DOMAIN>/__/auth/handler`. Click "Save".
@@ -196,17 +195,23 @@ So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and extends
 6. Check that `gh variable get FIREBASE_WEB_CONFIG | jq -r .authDomain` prints `<APP_DOMAIN>`. After both builds, sign in on `https://<APP_DOMAIN>/` and on the review site with the service worker installed, per [Open checks](#open-checks).
 7. Open https://console.cloud.google.com/auth/branding?project=<project> and click "Clients" in the left menu. List every redirect URI and JavaScript origin of the Firebase web client and of the Picker client, and note each domain.
 8. In both clients, remove every redirect URI and JavaScript origin on `<project>.firebaseapp.com`. Click "Save".
-9. For each domain of step 7 other than `<authorized domain>` and `<project>.firebaseapp.com`, either verify it in Search Console or remove it from its client. A host on Firebase Hosting, such as the review site, takes a URL-prefix property with the HTML file method, deployed to that site. Any other domain takes a Domain property with a DNS TXT record. [Open checks](#open-checks) holds the review site host.
+9. For each domain of step 7 other than `<authorized domain>` and `<project>.firebaseapp.com`, either verify it in Search Console or remove it from its client.
+   The review site host takes a URL-prefix property with the HTML file method. The operator downloads the Google verification file in Search Console. The file is not a secret.
+   A second Auth domain PR commits it to `app/public/`, so every PR build and every production deploy carries it. A build test checks that it is in `app/dist`.
+   After the next PR build reaches the review site, the operator clicks "Verify" in Search Console.
+   Any other domain takes a Domain property with a DNS TXT record. [Open checks](#open-checks) holds the review site host.
 10. Click "Branding" in the left menu. Under "Authorized domains", remove `<project>.firebaseapp.com` and each domain that step 9 removed. Click "Save".
 11. Sign in again on `https://<APP_DOMAIN>/` and on the review site. Both still work.
 
 Steps 7 to 11 wait until the review site holds a build made after step 4. An older build still uses the removed redirect URI.
+Steps 7 to 11 also wait for the Picker client of #412 in the Claude integration stage. The Auth domain issue gets a native "blocked by" link to #412.
 
 Record: the Auth domain issue records the version, both sign-ins, the domain list of step 7 and the outcome for each domain.
 
 ## Cookie check
 
 #15 holds the check. The operator judges it from the sources.
+It reads the storage inventory of #234. #15 gets a native "blocked by" link to #234.
 
 Input:
 - The inventory table of #234 in [Storage inventory](app-mvp.md#storage-inventory).
@@ -245,6 +250,7 @@ Record: the Processor terms issue records the Google result of step 2 with its d
 
 The consent screen moves to production with brand verification. The same screen serves Google sign-in and the Picker.
 Verification is not mandatory with non-sensitive scopes only, and `drive.file` is non-sensitive. Without it, Google shows only the app domain, with no name.
+The check uses the [test account](automation.md#test-account) of the Automation stage. The Consent screen issue carries the `waiting` label until that work has an issue. It then gets a native "blocked by" link to it.
 
 Branding:
 
@@ -339,7 +345,8 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
 - `app/build.test.ts` gains these cases. Its builds set both controller variables.
   - The four pages exist in `app/dist` with their version meta and no placeholder, and the `en` and `pl` versions of a text match.
   - The page generator fails on an empty controller value with a message that names both variables, and `VITE_EMULATORS=1` fills the test values.
-  - The service worker denylist holds `/^\/privacy/` and `/^\/terms/` from the Legal pages PR, and `/^\/__\//` from the Auth domain PR. The precache manifest holds no legal page.
+  - The service worker denylist holds `/^\/privacy/` and `/^\/terms/` from the Legal pages PR, and `/^\/__\//` from the first Auth domain PR. The precache manifest holds no legal page.
+  - The Google verification file of the review site host is in `app/dist`, from the second Auth domain PR.
 - `e2e/closed-registration.spec.ts` and `newLearner` of `e2e/support.ts` check both onboarding checkboxes by label.
 
 ## Exit checks
@@ -363,7 +370,7 @@ Each fact below is unconfirmed. The Check column names who runs it.
 |---|---|---|
 | Popup sign-in works with `authDomain` on `<APP_DOMAIN>` in production, with the service worker installed | The Auth domain issue, step 6, after the production deploy | An owner question |
 | Popup sign-in works on the review site with that `authDomain`, with the service worker installed | The Auth domain issue, step 6, after the first PR build of the review site | An owner question |
-| The operator can verify the review site host in Search Console | The Auth domain issue, step 9 | An owner question |
+| Search Console verifies the review site host with the Google verification file that the second Auth domain PR adds to `app/public/` | The Auth domain issue, step 9 | An owner question |
 | Brand verification accepts the authorized domains after steps 8 to 10 of [Auth domain](#auth-domain) | The Consent screen issue, step 10 | An owner question |
 | A Google account that granted access before sees the consent screen again after its account is deleted | The Exit checks issue, at the sign-up of the fresh test account | The operator removes the app's access in the Google account settings before the sign-up |
 | Where the Firebase console shows the Firebase Data Processing and Security Terms | The Processor terms issue, step 4 | The issue records the terms URL and the Cloud console acceptance |
