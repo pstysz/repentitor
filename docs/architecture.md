@@ -34,11 +34,11 @@ The script never uses a key file.
 
 The count columns use the learner counts of [Cost at scale](parameters.md#cost-at-scale).
 "Same" means the requirement does not depend on scale.
+The app has no load time target. A 2 s target on 4G and its Lighthouse CI check are on hold since 2026-12-02 until a slow start shows as a real problem, see #471.
 
 | Requirement | 20 learners | 75 learners | 100 learners | Verified by |
 |---|---|---|---|---|
 | Phone first: layouts work from 375 px wide. | same | same | same | Playwright path at phone width, [Stage 4](roadmap.md#stage-4-app-mvp) |
-| A returning learner loads the app in under 2 s on 4G. | same | same | same | Lighthouse CI on a 4G profile, [Stage 13](roadmap.md#stage-13-quality-gates) |
 | A training card reacts in under 100 ms. | same | same | same | Playwright with CPU throttling, [Stage 4](roadmap.md#stage-4-app-mvp) |
 | Training works offline. Progress writes queue and sync on reconnect. | same | same | same | offline queue test, [Stage 4](roadmap.md#stage-4-app-mvp) |
 | Model features need a connection. | same | same | same | none yet |
@@ -378,12 +378,12 @@ UI coverage is thin by design.
 
 | Environment | Backend | Data | Used by |
 |---|---|---|---|
-| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths, Lighthouse CI and the trial import of [migration.md step 1](migration.md#before-cutover) |
+| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths and the trial import of [migration.md step 1](migration.md#before-cutover) |
 | PR previews | Hosting preview channels and the review site on the production project, from [Stage 5](roadmap.md#stage-5-delivery) | production data under its security rules | review of a PR |
 | Production | the Firebase project on Blaze of [ADR 0013](adr/0013-platform-firebase-on-blaze.md), at `<APP_DOMAIN>` | production data | learners. CI deploys it on the merge of the release PR, per [Stage 5](roadmap.md#stage-5-delivery) |
 | Scratch project | a separate project | test data only | the scratch project test of the [Stage 9 exit criteria](roadmap.md#stage-9-platform). The spend cap check of [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec). If it shares the billing account, its Scheduler jobs count there, per the Cloud Scheduler jobs row of [Prices](parameters.md#prices) |
 
-The Playwright smoke paths and Lighthouse CI run against the emulator, not a preview, because sign-in is Google-only.
+The Playwright smoke paths run against the emulator, not a preview, because sign-in is Google-only.
 A preview URL is public. Anyone who knows it can open it.
 An app at a preview URL works with the real resources of the project.
 A preview channel expires, and its expiry is set per channel.
