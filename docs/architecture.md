@@ -378,12 +378,12 @@ UI coverage is thin by design.
 
 | Environment | Backend | Data | Used by |
 |---|---|---|---|
-| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths, Lighthouse CI and the trial import of [migration.md step 1](migration.md#before-cutover) |
+| Firebase emulators | local emulators | synthetic data from `seed/`. The trial import uses a local, untracked copy | local runs, CI, the Playwright smoke paths and the trial import of [migration.md step 1](migration.md#before-cutover) |
 | PR previews | Hosting preview channels and the review site on the production project, from [Stage 5](roadmap.md#stage-5-delivery) | production data under its security rules | review of a PR |
 | Production | the Firebase project on Blaze of [ADR 0013](adr/0013-platform-firebase-on-blaze.md), at `<APP_DOMAIN>` | production data | learners. CI deploys it on the merge of the release PR, per [Stage 5](roadmap.md#stage-5-delivery) |
 | Scratch project | a separate project | test data only | the scratch project test of the [Stage 9 exit criteria](roadmap.md#stage-9-platform). The spend cap check of [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec). If it shares the billing account, its Scheduler jobs count there, per the Cloud Scheduler jobs row of [Prices](parameters.md#prices) |
 
-The Playwright smoke paths and Lighthouse CI run against the emulator, not a preview, because sign-in is Google-only.
+The Playwright smoke paths run against the emulator, not a preview, because sign-in is Google-only.
 A preview URL is public. Anyone who knows it can open it.
 An app at a preview URL works with the real resources of the project.
 A preview channel expires, and its expiry is set per channel.
