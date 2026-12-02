@@ -24,7 +24,7 @@ const cut = (text: string, cap: number): string => {
   return text.length > cap && /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head;
 };
 
-const capped = (cap: number) => z.string().transform((text) => cut(text, cap));
+export const capped = (cap: number) => z.string().transform((text) => cut(text, cap));
 
 const isOwnKey = (key: string): boolean => {
   try {

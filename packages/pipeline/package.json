@@ -16,7 +16,8 @@
     "./request": "./src/request.ts",
     "./run": "./src/run.ts",
     "./single": "./src/single.ts",
-    "./tasks/explain": "./src/tasks/explain.ts"
+    "./tasks/explain": "./src/tasks/explain.ts",
+    "./tasks/word": "./src/tasks/word.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.10.0",
