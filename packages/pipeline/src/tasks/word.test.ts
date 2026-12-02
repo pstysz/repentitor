@@ -6,7 +6,7 @@ import { MAX_TEXT_LENGTH } from './explain.ts';
 import { wordInputSchema, wordJsonSchema, wordRequest, wordSuggestionSchema } from './word.ts';
 
 const profile = { nativeLanguage: 'pl', level: 'B1' };
-const word = { native: 'kot', en: '', example: '', note: '', accept: [] as string[] };
+const word = { native: 'NATIVE: cat', en: '', example: '', note: '', accept: [] as string[] };
 const input = (overrides: Record<string, unknown> = {}): unknown => ({ word, profile, ...overrides });
 const withWord = (overrides: Record<string, unknown>): unknown => input({ word: { ...word, ...overrides } });
 

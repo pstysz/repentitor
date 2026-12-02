@@ -41,10 +41,12 @@ const target = z
     message: 'must be set for an own word and null for a lesson entry',
   });
 
+export const profileSchema = z.strictObject({ nativeLanguage: learnerSchema.shape.nativeLanguage.max(35), level: learnerSchema.shape.level });
+
 export const explainInputSchema = z.strictObject({
   target,
   entry: z.strictObject({ prompt: capped(MAX_TEXT_LENGTH), answer: capped(MAX_TEXT_LENGTH), note: capped(MAX_TEXT_LENGTH) }),
-  profile: z.strictObject({ nativeLanguage: learnerSchema.shape.nativeLanguage.max(35), level: learnerSchema.shape.level }),
+  profile: profileSchema,
   previous: z
     .object({ memo: capped(MAX_TEXT_LENGTH), compare: capped(MAX_TEXT_LENGTH), examples: z.array(capped(MAX_EXAMPLE_LENGTH)).max(3) })
     .nullable(),

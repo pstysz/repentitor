@@ -29,7 +29,7 @@ const USAGE = {
   cache_read_input_tokens: 0,
   output_tokens_details: { thinking_tokens: 50 },
 };
-const ANSWER: WordSuggestion = { en: 'cat', example: 'The cat sleeps.', note: 'Rzeczownik policzalny.', accept: [] };
+const ANSWER: WordSuggestion = { en: 'cat', example: 'The cat sleeps.', note: 'NATIVE: A countable noun.', accept: [] };
 
 let app: App;
 let db: Firestore;
@@ -74,7 +74,7 @@ const harness = (answer: unknown = ANSWER) => {
   return { handler, countTokens, stream };
 };
 
-const request = (native = 'kot') => ({
+const request = (native = 'NATIVE: cat') => ({
   word: { native, en: '', example: '', note: '', accept: [] },
   profile: { nativeLanguage: 'pl', level: 'B1' },
 });

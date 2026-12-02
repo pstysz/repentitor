@@ -1,9 +1,8 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { toStructuredSchema } from '@repentitor/core/lesson/json-schema';
-import { learnerSchema } from '@repentitor/core/store/learner';
 import { z } from 'zod';
 import type { ModelCall } from '../client.ts';
-import { capped, MAX_TEXT_LENGTH } from './explain.ts';
+import { capped, MAX_TEXT_LENGTH, profileSchema } from './explain.ts';
 
 export const wordSuggestionSchema = z.strictObject({
   en: z.string(),
@@ -24,7 +23,7 @@ export const wordInputSchema = z.strictObject({
     note: capped(MAX_TEXT_LENGTH),
     accept: z.array(capped(MAX_TEXT_LENGTH)).max(3),
   }),
-  profile: z.strictObject({ nativeLanguage: learnerSchema.shape.nativeLanguage.max(35), level: learnerSchema.shape.level }),
+  profile: profileSchema,
 });
 
 export type WordInput = z.infer<typeof wordInputSchema>;
