@@ -11,6 +11,7 @@ import {
   cli,
   costVerdict,
   daySpend,
+  inboxLines,
   isRunning,
   listSlots,
   markReady,
@@ -543,6 +544,74 @@ describe('orphanLines', () => {
   });
 });
 
+describe('inboxLines', () => {
+  const mainRoot = '/repo';
+  const now = Date.parse('2026-12-01T10:00:00.000Z');
+  const ago = (/** @type {number} */ minutes) => new Date(now - minutes * 60 * 1000).toISOString();
+  const worktree = '/repo/.claude/worktrees/chore+7-x';
+  const asked = {
+    issue: 7,
+    branch: 'chore/7-x',
+    claimedAt: ago(90),
+    ready: true,
+    pid: 1,
+    sessionId: 's7',
+    heartbeat: ago(1),
+    question: 'Which name?',
+    questionAt: ago(3),
+  };
+  const other = { issue: 8, branch: 'chore/8-x', claimedAt: ago(90), ready: true, pid: 1, sessionId: 's8' };
+  const waiting = { pid: 11, cwd: worktree, sessionId: 's7', name: '7-x', status: 'waiting', waitingFor: 'input needed' };
+
+  it('lists a waiting worker with its question and age', () => {
+    expect(inboxLines([asked, other], [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+  });
+
+  it('lists a permission prompt with waitingFor', () => {
+    const { question: _question, questionAt: _questionAt, ...plain } = asked;
+    const slots = [{ ...plain, heartbeat: ago(12) }, other];
+    const sessions = [
+      { ...waiting, waitingFor: 'permission needed' },
+      { pid: 12, cwd: '/repo/.claude/worktrees/chore+8-x', sessionId: 's8', name: '8-x', status: 'waiting', waitingFor: 'permission needed' },
+    ];
+    expect(inboxLines(slots, sessions, mainRoot, now)).toEqual(['#7 12m 7-x permission needed', '#8 - 8-x permission needed']);
+  });
+
+  it('lists a waiting owner session without a slot', () => {
+    const sessions = [
+      { pid: 13, cwd: mainRoot, sessionId: 'own', name: 'owner', status: 'waiting', waitingFor: 'input needed' },
+      { pid: 14, cwd: `${mainRoot}/app`, sessionId: 'plain', status: 'waiting', waitingFor: 'input needed' },
+    ];
+    expect(inboxLines([asked, other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
+  });
+
+  it('prints the first line of a multi-line question', () => {
+    const slots = [{ ...asked, question: 'Which name?\n\nThe second question' }];
+    expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+  });
+
+  it('maps a second session in a worktree to its slot', () => {
+    const helper = { pid: 15, cwd: `${worktree}/app`, sessionId: 's9', name: 'helper', status: 'waiting', waitingFor: 'input needed' };
+    expect(inboxLines([asked, other], [helper], mainRoot, now)).toEqual(['#7 3m helper Which name?']);
+  });
+
+  it('leaves out a waiting session of another repository', () => {
+    const sessions = [
+      { ...waiting, sessionId: 'x1', name: 'elsewhere', cwd: '/other/repo' },
+      { ...waiting, sessionId: 'x2', name: 'sibling', cwd: '/repo-two' },
+    ];
+    expect(inboxLines([asked], sessions, mainRoot, now)).toEqual([]);
+  });
+
+  it('leaves out busy and idle sessions', () => {
+    const sessions = [
+      { ...waiting, status: 'busy' },
+      { ...waiting, status: 'idle' },
+    ];
+    expect(inboxLines([asked], sessions, mainRoot, now)).toEqual([]);
+  });
+});
+
 describe('listSlots', () => {
   it('ignores temp files', () => {
     const dir = freshDir();
@@ -749,6 +818,29 @@ describe('cli', () => {
     it('fails for an issue without a slot', () => {
       const { flow } = statusRepo();
       expect(() => flow(['next', '9'])).toThrow('slot of issue 9 is not held');
+    });
+
+    describe('inbox', () => {
+      it('prints the waiting sessions of the repository', () => {
+        const { repo, worktree, flow } = statusRepo({
+          'claude agents --json': () =>
+            JSON.stringify([
+              { pid: 11, cwd: worktree, sessionId: 's7', name: '7-x', status: 'waiting', waitingFor: 'input needed' },
+              { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+            ]),
+        });
+        expect(flow(['inbox'])).toBe('#7 3m 7-x Which name?');
+      });
+
+      it('prints no waiting sessions', () => {
+        const { flow } = statusRepo();
+        expect(flow(['inbox'])).toBe('no waiting sessions');
+      });
+
+      it('warns when the session state is unknown', () => {
+        const { flow } = statusRepo();
+        expect(flow(['inbox'], { CLAUDE_CODE_SESSION_ID: 'other' })).toBe('session state unknown: run outside the sandbox');
+      });
     });
   });
 

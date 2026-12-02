@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
-import { collectFacts, formatRow, nextStep, resume, sessionsKnown, slotState } from './resume.mjs';
+import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState } from './resume.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
@@ -595,6 +595,38 @@ function status({ config, commonDir, dir, read, env, adapters }) {
 }
 
 /**
+ * @param {Slot[]} slots
+ * @param {ReturnType<import('./adapters/index.mjs').Sessions['list']>} list
+ * @param {string} mainRoot
+ * @param {number} now
+ * @returns {string[]}
+ */
+export function inboxLines(slots, list, mainRoot, now) {
+  return list
+    .filter((session) => session.status === 'waiting' && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)))
+    .map((session) => {
+      const name = session.name ?? session.cwd;
+      const waitingFor = session.waitingFor ?? '-';
+      const slot = slots.find((candidate) => liveSession(candidate.sessionId, candidate.branch, worktreePath(mainRoot, candidate.branch), [session]));
+      if (!slot) return `- - ${name} ${waitingFor}`;
+      const since = slot.questionAt ?? slot.heartbeat;
+      const text = slot.question ? slot.question.split('\n')[0] : waitingFor;
+      return `#${slot.issue} ${since ? age(now - Date.parse(since)) : '-'} ${name} ${text}`;
+    });
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function inbox({ commonDir, dir, env, adapters }) {
+  const list = readSessions(adapters().sessions);
+  if (list === undefined || !sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID)) return 'session state unknown: run outside the sandbox';
+  const lines = inboxLines(listSlots(dir), list, dirname(commonDir), Date.now());
+  return lines.length > 0 ? lines.join('\n') : 'no waiting sessions';
+}
+
+/**
  * @param {Context} context
  * @param {number} issue
  * @returns {string}
@@ -732,6 +764,7 @@ function costCheck({ config, commonDir, estimate, ledgers }) {
  */
 function issueless(command, context) {
   if (command === 'status') return status(context);
+  if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
   if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
@@ -769,7 +802,7 @@ function withIssue(command, issue, arg, context) {
 export function cli(argv, env, read) {
   const { root, configPath, dryRun, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);

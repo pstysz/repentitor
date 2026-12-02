@@ -109,6 +109,16 @@ describe('hook and CLI agree on the slot format', () => {
     expect(flow(repo, { 'claude agents --json': sessions })('status').split('\n').at(-1)).toBe(`#7 ${branch} - busy - heartbeat 5m`);
   });
 
+  it('CLI inbox prints the age of a question a hook stored', () => {
+    const { repo } = freshRepo();
+    const sessions = JSON.stringify([
+      { pid: 11, cwd: repo, sessionId, name: '7-pick', status: 'waiting', waitingFor: 'input needed' },
+      { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+    ]);
+    runQuestion(questionInput(repo, 'Which name?'), { CLAUDE_PROJECT_DIR: repo }, { gh: () => '', now: () => new Date(Date.now() - 4 * minute) });
+    expect(flow(repo, { 'claude agents --json': sessions })('inbox')).toBe('#7 4m 7-pick Which name?');
+  });
+
   it('CLI phase resets the turns a hook counted', () => {
     const { repo, dir } = freshRepo();
     const env = { CLAUDE_PROJECT_DIR: repo };
