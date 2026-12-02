@@ -201,13 +201,18 @@ function resumeRepo(slots) {
       const issue = Number(worker.prompt.split(' ').at(-1));
       beforeStart[issue]?.();
       starts.push({ ...worker, stopped: existsSync(stopFile), resumedAt: listSlots(dir).find((held) => held.issue === issue)?.resumedAt });
+      return undefined;
     },
+    send() {},
+    kill() {},
+    foreground: () => undefined,
+    self: () => undefined,
     disableRevive() {},
   };
   /**
    * @param {{ list?: SessionList, at?: number, dryRun?: boolean, sessions?: import('./adapters/index.mjs').Sessions }} [options]
    */
-  const run = ({ list = own, at = now, dryRun = false, sessions = { list: () => list } } = {}) =>
+  const run = ({ list = own, at = now, dryRun = false, sessions = { list: () => list, loginExpiresAt: () => undefined } } = {}) =>
     resume({ dir, stopFile, mainRoot, runner, sessions, ownId: 'own', now: at, dryRun, print: (line) => printed.push(line) });
   return { mainRoot, dir, stopFile, own, starts, printed, beforeStart, run };
 }
@@ -259,7 +264,16 @@ describe('resume failures and races', () => {
       write: () => JSON.stringify({ error: 'space s is gone' }),
     };
     const runner = createHerdrRunner(exec, 'space', 't-1');
-    const options = { dir, stopFile, mainRoot, runner, sessions: { list: () => own }, ownId: 'own', now, dryRun: false };
+    const options = {
+      dir,
+      stopFile,
+      mainRoot,
+      runner,
+      sessions: { list: () => own, loginExpiresAt: () => undefined },
+      ownId: 'own',
+      now,
+      dryRun: false,
+    };
     expect(() => resume({ ...options, print: (line) => printed.push(line) })).toThrow('tabs failed: 1, tabs opened: 0');
     expect(printed).toEqual(['failed #7: herdr runner: tab.new failed: "space s is gone"']);
     expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
@@ -295,6 +309,7 @@ describe('resume', () => {
       list: () => {
         throw new Error('spawnSync claude ENOENT');
       },
+      loginExpiresAt: () => undefined,
     };
     expect(() => run({ sessions })).toThrow('session state unknown: run outside the sandbox');
     expect(existsSync(stopFile)).toBe(true);

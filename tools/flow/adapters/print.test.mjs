@@ -30,6 +30,22 @@ describe('createPrintRunner', () => {
     ]);
   });
 
+  it('prints one command line for send and kill', () => {
+    /** @type {string[]} */
+    const lines = [];
+    const runner = createPrintRunner((line) => lines.push(line));
+    runner.send('t1', 'go on');
+    runner.kill('t1');
+    expect(lines).toEqual(["hc send t1 'go on'", 'herdr-app do terminal.kill --terminal t1']);
+  });
+
+  it('returns undefined from start, foreground and self', () => {
+    const runner = createPrintRunner(() => undefined);
+    expect(runner.start({ name: 'w-1', folder: '/tmp/a', prompt: 'go' })).toBeUndefined();
+    expect(runner.foreground('t1')).toBeUndefined();
+    expect(runner.self({ HC_TERMINAL_ID: 't9' })).toBeUndefined();
+  });
+
   it('does nothing on disableRevive', () => {
     /** @type {string[]} */
     const lines = [];

@@ -101,6 +101,28 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-assignee', '@me']]);
   });
 
+  it('closes the issue with a comment', () => {
+    const { tracker, writes } = fake({});
+    tracker.closeIssue(7, 'x');
+    expect(writes).toEqual([['gh', 'issue', 'close', '7', '--comment', 'x']]);
+  });
+
+  it('lists the open issues that have sub-issues', () => {
+    const list = [
+      { number: 1, subIssuesSummary: { total: 3, completed: 2, percentCompleted: 66 } },
+      { number: 2, subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 } },
+      { number: 3 },
+    ];
+    const { tracker } = fake({ 'gh issue list --state open --limit 500 --json number,subIssuesSummary': JSON.stringify(list) });
+    expect(tracker.openParents()).toEqual([{ number: 1, total: 3, completed: 2 }]);
+  });
+
+  it('reads the latest runs of a workflow on a branch', () => {
+    const runs = [{ headSha: 'abc', status: 'completed', conclusion: 'success' }];
+    const { tracker } = fake({ 'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': JSON.stringify(runs) });
+    expect(tracker.baseRuns('trunk', 'Build')).toEqual(runs);
+  });
+
   it('sets the issue in progress on the named board', () => {
     const { tracker, writes } = fake({
       ...repository,
