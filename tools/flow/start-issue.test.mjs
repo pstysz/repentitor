@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.mjs';
-import { claim, listSlots, listTabs, slotsDir, updateSlot } from './flow.mjs';
+import { claim, listSlots, listTabs, pausePath, slotsDir, updateSlot, writePause } from './flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -473,6 +473,16 @@ describe('start', () => {
     env.labels = [{ name: 'paused' }];
     expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/paused/);
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('refuses while paused', () => {
+    const { io, writes, dir } = fake();
+    const pause = writePause(pausePath(dirname(dirname(dir)), stateDir), 'main red');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(
+      `https://github.com/o/r/issues/12: paused since ${pause.at}: main red`,
+    );
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
   });
 
   it('creates the worktree from the base ref and runs the setup in it', () => {

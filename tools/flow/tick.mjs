@@ -12,6 +12,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   slots: Slot[],
  *   tabs: TabRecord[],
  *   stop: { at: string } | undefined,
+ *   pause: import('./flow.mjs').Pause | undefined,
  *   sessions: Session[] | undefined,
  *   queue: QueueIssue[],
  *   closable: { argument: string, title: string }[],
@@ -29,6 +30,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   time: string,
  *   now: number,
  *   stop: boolean,
+ *   pause: import('./flow.mjs').Pause | undefined,
  *   stallMs: number,
  *   log: LogEntry[],
  *   marks: Map<number, Partial<Slot>>,
@@ -128,6 +130,15 @@ function stillAsked(slot, out) {
 }
 
 /**
+ * @param {Out} out
+ * @param {number} issue
+ * @returns {boolean}
+ */
+function held(out, issue) {
+  return out.stop || (out.pause !== undefined && out.pause.allow !== issue);
+}
+
+/**
  * @param {Slot} slot
  * @param {boolean} asked
  * @param {Out} out
@@ -138,7 +149,7 @@ function orphanRule(slot, asked, out) {
   if (ranSince && (slot.resumes ?? 0) > 0) mark(out, slot.issue, { resumes: 0 });
   const resumes = ranSince ? 0 : (slot.resumes ?? 0);
   if (resumes < 2) {
-    if (!out.stop) out.respawns.push(`respawn ${slot.issue} orphan`);
+    if (!held(out, slot.issue)) out.respawns.push(`respawn ${slot.issue} orphan`);
   } else if (!asked) ask(out, slot.issue, 'orphan', `orphan after ${resumes} respawns`, `resumes ${resumes}`);
 }
 
@@ -154,7 +165,7 @@ function stallRule(slot, asked, out) {
   if (slot.terminal === undefined) {
     if (!asked) ask(out, slot.issue, 'stall', 'idle, no terminal to nudge', `idle ${age(idleFor)}`);
   } else if ((slot.nudges ?? 0) === 0) {
-    if (!out.stop) out.nudges.push(`nudge ${slot.issue} idle ${age(idleFor)}`);
+    if (!held(out, slot.issue)) out.nudges.push(`nudge ${slot.issue} idle ${age(idleFor)}`);
   } else if (!asked && slot.nudgedAt !== undefined && out.now - Date.parse(slot.nudgedAt) > out.stallMs) {
     ask(out, slot.issue, 'stall', 'idle after a nudge', `nudged at ${slot.nudgedAt}`);
   }
@@ -210,7 +221,7 @@ function slotRules(slot, status, out) {
  * @param {Out} out
  * @returns {Notices}
  */
-function flowPushes({ notices, stop, runs, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
+function flowPushes({ notices, stop, pause, runs, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
   const next = { ...notices };
   const run = runs.find((candidate) => candidate.status === 'completed');
   if (run?.conclusion === 'failure' && notices.redHead !== run.headSha) {
@@ -222,7 +233,7 @@ function flowPushes({ notices, stop, runs, queue, loginExpiresAt }, config, { bu
     next.stopAt = stop.at;
   }
   if (candidates > 0) delete next.emptyQueue;
-  else if (!stop && free > 0 && !notices.emptyQueue) {
+  else if (!stop && !pause && free > 0 && !notices.emptyQueue) {
     push(out, null, `queue empty, ${free} free slots`, `queue ${queue.length} issues`);
     next.emptyQueue = true;
   }
@@ -281,7 +292,7 @@ function workLines({ slots, tabs, labels, ownId, mainRoot }, list) {
  * @returns {TickPlan}
  */
 export function planTick(state, config, now) {
-  const { slots, tabs, stop, sessions, notices, ownId, mainRoot } = state;
+  const { slots, tabs, stop, pause, sessions, notices, ownId, mainRoot } = state;
   if (sessions === undefined || !sessionsKnown(sessions, ownId)) return { lines: ['unknown'], marks: [], notices, log: [] };
   const time = new Date(now).toISOString();
   const block = openBlock(state.log);
@@ -294,6 +305,7 @@ export function planTick(state, config, now) {
     time,
     now,
     stop: stop !== undefined,
+    pause,
     stallMs: config.stallMinutes * MINUTE,
     log: [],
     marks: new Map(),
@@ -305,11 +317,18 @@ export function planTick(state, config, now) {
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   for (const { slot, status } of states) slotRules(slot, status, out);
   const free = config.slotCap - slots.length;
-  const candidates = out.stop || free <= 0 ? [] : openQueue(state.queue, slots, config.labels).slice(0, free + 2);
+  const candidates =
+    out.stop || free <= 0
+      ? []
+      : openQueue(state.queue, slots, config.labels)
+          .filter((issue) => !held(out, issue.number))
+          .slice(0, free + 2);
   const busy = states.some(({ status }) => status === 'busy');
   const next = flowPushes(state, config, { busy, free, candidates: candidates.length }, out);
-  const wait = out.stop ? ['wait stop'] : free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : [];
-  const milestones = out.stop ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
+  const wait = out.stop
+    ? ['wait stop']
+    : [...(pause ? [`wait pause ${pause.reason}`] : []), ...(free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : [])];
+  const milestones = out.stop || pause ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
   const lines = [
     ...closeTabLines(state, sessions, now),
     ...out.respawns,

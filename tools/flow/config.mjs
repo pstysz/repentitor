@@ -121,19 +121,26 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string, dryRun: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { root: { type: 'string' }, config: { type: 'string' }, 'dry-run': { type: 'boolean' }, ledger: { type: 'string', multiple: true } },
+    options: {
+      root: { type: 'string' },
+      config: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      wait: { type: 'boolean' },
+      ledger: { type: 'string', multiple: true },
+    },
   });
   const root = values.root ?? process.cwd();
   return {
     root,
     configPath: values.config ?? join(root, 'flow.config.json'),
     dryRun: values['dry-run'] ?? false,
+    wait: values.wait ?? false,
     ledgers: values.ledger ?? [],
     positionals,
   };

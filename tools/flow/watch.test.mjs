@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { cli, PrintedError, slotsDir, tabsDir } from './flow.mjs';
+import { cli, PrintedError, pausePath, slotsDir, tabsDir, writePause } from './flow.mjs';
 import { watchEvent, watchFacts, watchLoop } from './watch.mjs';
 
 /** @typedef {import('./watch.mjs').Facts} Facts */
@@ -58,7 +58,7 @@ function session(issue, status) {
  * @returns {Parameters<typeof watchFacts>[0]}
  */
 function state(fields = {}) {
-  return { slots: [], tabs: [], stop: undefined, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
+  return { slots: [], tabs: [], stop: undefined, pause: undefined, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
 }
 
 /**
@@ -66,7 +66,7 @@ function state(fields = {}) {
  * @returns {Facts}
  */
 function facts(fields = {}) {
-  return { slots: [], waiting: [], gone: [], idleTabs: [], stale: [], waits: [], stop: false, login: false, ...fields };
+  return { slots: [], waiting: [], gone: [], idleTabs: [], stale: [], waits: [], stop: false, pause: undefined, login: false, ...fields };
 }
 
 describe('watchFacts', () => {
@@ -146,6 +146,12 @@ describe('watchFacts', () => {
     expect(watchFacts(state({ stop: { at: ago(1) } }), config, now).stop).toBe(true);
   });
 
+  it('sets pause to the pause time and its allowed issue', () => {
+    expect(watchFacts(state(), config, now).pause).toBeUndefined();
+    expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red' } }), config, now).pause).toBe(ago(1));
+    expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red', allow: 9 } }), config, now).pause).toBe(`${ago(1)} allows #9`);
+  });
+
   it('sets login when the login expires within the warning hours', () => {
     const at = (/** @type {number} */ hours) => new Date(now + hours * 60 * minute).toISOString();
     expect(watchFacts(state({ loginExpiresAt: at(config.loginWarnHours - 1) }), config, now).login).toBe(true);
@@ -174,6 +180,13 @@ describe('watchEvent', () => {
 
   it('gives stop removed when the stop file goes', () => {
     expect(watchEvent(facts({ stop: true }), facts())).toBe('stop removed');
+  });
+
+  it('gives pause written, changed and removed', () => {
+    expect(watchEvent(facts(), facts({ pause: 'a' }))).toBe('pause written');
+    expect(watchEvent(facts({ pause: 'a' }), facts({ pause: 'a allows #9' }))).toBe('pause changed');
+    expect(watchEvent(facts({ pause: 'a' }), facts())).toBe('pause removed');
+    expect(watchEvent(facts({ pause: 'a' }), facts({ pause: 'a' }))).toBeUndefined();
   });
 
   it('gives nothing for equal facts', () => {
@@ -285,6 +298,35 @@ describe('cli watch', () => {
     const { repo, read } = watchRepo(['busy']);
     writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
+  });
+
+  /**
+   * @param {(command: string[]) => string} read
+   * @param {() => void} change
+   * @returns {(command: string[]) => string}
+   */
+  function changeOnSecondPoll(read, change) {
+    let polls = 0;
+    return (command) => {
+      if (command.join(' ') === 'claude agents --json' && ++polls === 2) change();
+      return read(command);
+    };
+  }
+
+  it('a pause wakes the orchestrator', () => {
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    const { repo, read } = watchRepo(['busy']);
+    const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(read, change), 1);
+    expect(watching(() => cli(['pause', 'main red', '--root', repo], env, read))).toBe('pause written');
+    expect(watching(() => cli(['unpause', '--root', repo], env, read))).toBe('pause removed');
+  });
+
+  it('allow wakes the orchestrator', () => {
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    const { repo, read } = watchRepo(['busy']);
+    writePause(pausePath(join(repo, '.git'), fixture.stateDir), 'main red');
+    const allowing = changeOnSecondPoll(read, () => cli(['allow', '9', '--root', repo], env, read));
+    expect(cli(['watch', '--root', repo], env, allowing, 1)).toBe('pause changed');
   });
 
   it('throws a printed unknown when the own session is not listed', () => {

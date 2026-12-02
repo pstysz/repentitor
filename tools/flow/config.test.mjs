@@ -166,6 +166,7 @@ describe('cliOptions', () => {
       root: process.cwd(),
       configPath: join(process.cwd(), 'flow.config.json'),
       dryRun: false,
+      wait: false,
       ledgers: [],
       positionals: ['status'],
     });
@@ -176,9 +177,14 @@ describe('cliOptions', () => {
       root: '/r',
       configPath: '/c.json',
       dryRun: false,
+      wait: false,
       ledgers: [],
       positionals: ['status'],
     });
+  });
+
+  it('cliOptions accepts --wait', () => {
+    expect(cliOptions(['paused', '-', '--wait'])).toMatchObject({ wait: true, positionals: ['paused', '-'] });
   });
 
   it('collects every ledger option', () => {

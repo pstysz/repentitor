@@ -64,6 +64,7 @@ function state(fields = {}) {
     slots: [],
     tabs: [],
     stop: undefined,
+    pause: undefined,
     sessions: [own],
     queue: [],
     closable: [],
@@ -317,6 +318,42 @@ describe('planTick', () => {
     it('does not push while a slot session is busy', () => {
       const { lines } = tick({ ...stopped, sessions: [own, session(1, 'busy'), session(2, 'idle')] });
       expect(starting(lines, 'push')).toEqual([]);
+    });
+  });
+
+  describe('pause', () => {
+    const pause = { at: ago(5), reason: 'main red' };
+    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40), terminal: 't2' });
+    const held = { slots: [slot(1), stalled], sessions: [own, session(2, 'idle')] };
+
+    it('a pause stops the next start', () => {
+      const { lines, notices } = tick({ pause, queue: [issue(9)], closable: [{ argument: '10', title: 'Stage 10' }] });
+      expect(lines).toContain('wait pause main red');
+      for (const prefix of ['candidate', 'open-milestone', 'push']) expect(starting(lines, prefix)).toEqual([]);
+      expect(notices).toEqual({});
+    });
+
+    it('a pause holds respawns and nudges', () => {
+      const { lines } = tick({ ...held, pause });
+      expect(starting(lines, 'respawn')).toEqual([]);
+      expect(starting(lines, 'nudge')).toEqual([]);
+    });
+
+    it('the allowed issue still gets respawns and nudges', () => {
+      expect(starting(tick({ ...held, pause: { ...pause, allow: 1 } }).lines, 'respawn')).toEqual(['respawn 1 orphan']);
+      expect(starting(tick({ ...held, pause: { ...pause, allow: 2 } }).lines, 'nudge')).toEqual(['nudge 2 idle 40m']);
+    });
+
+    it('allow lets one issue start and merge', () => {
+      const { lines } = tick({ pause: { ...pause, allow: 9 }, queue: [issue(8), issue(9)] });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(lines).toContain('wait pause main red');
+    });
+
+    it('prints wait full beside wait pause when every slot is held', () => {
+      const { lines } = tick({ ...busySlots(5), pause: { ...pause, allow: 9 }, queue: [issue(9)] });
+      expect(starting(lines, 'wait')).toEqual(['wait pause main red', 'wait full 5 of 5']);
+      expect(starting(lines, 'candidate')).toEqual([]);
     });
   });
 

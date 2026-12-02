@@ -7,7 +7,7 @@ import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
 import { parseConfig } from './config.mjs';
-import { cli, listSlots, listTabs, slotsDir, stopPath, tabsDir, worktreePath, writeStop, writeTab } from './flow.mjs';
+import { cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>} SessionList */
@@ -166,6 +166,14 @@ describe('start', () => {
     expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
   });
 
+  it('start refuses while paused', () => {
+    const { commonDir, flow, slot } = flowRepo();
+    const pause = writePause(pausePath(commonDir, fixture.stateDir), 'main red');
+    expect(() => flow(['start', '12', 'feat/12-a-b'])).toThrow(`paused since ${pause.at}: main red`);
+    expect(lines()).toEqual([]);
+    expect(slot(12)).toBeUndefined();
+  });
+
   it('releases the claim without a tab record when the runner fails', () => {
     const repo = flowRepo();
     const runner = fakeRunner({
@@ -296,6 +304,14 @@ describe('open-milestone', () => {
     flow(['open-milestone', '3', 'Stage', '3:', 'Lessons']);
     expect(lines()).toEqual([`cd ${repo} && claude -n close-3 --remote-control close-3 'make milestone 3'`]);
     expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toMatchObject([{ name: 'close-3', milestone: 'Stage 3: Lessons' }]);
+  });
+
+  it('open-milestone refuses while paused', () => {
+    const { commonDir, flow } = flowRepo();
+    const pause = writePause(pausePath(commonDir, fixture.stateDir), 'main red');
+    expect(() => flow(['open-milestone', '3', 'Stage', 'three'])).toThrow(`paused since ${pause.at}: main red`);
+    expect(lines()).toEqual([]);
+    expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
   });
 });
 

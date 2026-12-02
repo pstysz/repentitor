@@ -8,7 +8,10 @@ import {
   decide,
   listSlots,
   listTabs,
+  pauseLine,
+  pausePath,
   readLog,
+  readPause,
   readSessions,
   readStop,
   refusalText,
@@ -204,6 +207,8 @@ function openMilestone([argument, ...words], deps) {
   if (!argument || title === '') throw new Error(deps.usage);
   const { config, commonDir, runner, now, dryRun } = deps;
   refuseStopped(deps);
+  const paused = readPause(pausePath(commonDir, config.stateDir));
+  if (paused) throw new Error(pauseLine(paused));
   const name = `close-${argument}`;
   const terminal = runner.start({ name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}` });
   if (!dryRun)
