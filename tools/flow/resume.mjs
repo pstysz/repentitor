@@ -25,7 +25,7 @@ export function sessionsKnown(list, ownId) {
  * @param {string} branch
  * @returns {string}
  */
-function tabName(branch) {
+export function tabName(branch) {
   return branch.slice(branch.indexOf('/') + 1);
 }
 
@@ -59,7 +59,7 @@ export function slotState(slot, worktree, list, now, startRunning) {
   if (list === undefined) return '?';
   const live = liveSession(slot.sessionId, slot.branch, worktree, list);
   if (live) return live.status;
-  if (startRunning) return 'starting';
+  if (startRunning || (slot.reserved && now - Date.parse(slot.claimedAt) < RESUME_GRACE_MS)) return 'starting';
   if (slot.resumedAt !== undefined && now - Date.parse(slot.resumedAt) < RESUME_GRACE_MS) return 'resuming';
   return 'orphan';
 }
@@ -159,7 +159,7 @@ function releaseResume(dir, issue, now) {
  * @param {Slot} slot
  * @returns {boolean}
  */
-function openTab({ dir, mainRoot, runner, now }, slot) {
+export function openTab({ dir, mainRoot, runner, now }, slot) {
   if (!claimResume(dir, slot.issue, now)) return false;
   const name = tabName(slot.branch);
   try {

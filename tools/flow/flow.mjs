@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
-import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState } from './resume.mjs';
+import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
 
@@ -28,7 +28,15 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   question?: string,
  *   questionAt?: string,
  *   turns?: number,
+ *   terminal?: string,
+ *   waitingSince?: string,
+ *   nudges?: number,
+ *   nudgedAt?: string,
+ *   resumes?: number,
+ *   pushedAt?: string,
+ *   askedAt?: string | undefined,
  * }} Slot
+ * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
 
@@ -39,6 +47,15 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  */
 export function slotsDir(gitCommonDir, stateDir) {
   return join(gitCommonDir, stateDir, 'slots');
+}
+
+/**
+ * @param {string} gitCommonDir
+ * @param {string} stateDir
+ * @returns {string}
+ */
+export function tabsDir(gitCommonDir, stateDir) {
+  return join(gitCommonDir, stateDir, 'tabs');
 }
 
 /**
@@ -101,6 +118,26 @@ export function listSlots(dir) {
     if (slot !== undefined) slots.push(slot);
   }
   return slots.sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {string} dir
+ * @returns {TabRecord[]}
+ */
+export function listTabs(dir) {
+  /** @type {string[]} */
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  }
+  return names
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => readJson(join(dir, name)))
+    .filter((tab) => tab !== undefined);
 }
 
 /**
@@ -212,11 +249,52 @@ function writeSlot(dir, slot) {
 
 /**
  * @param {string} dir
- * @param {number} issue
+ * @param {TabRecord} record
+ */
+export function writeTab(dir, record) {
+  withLock(dir, () => {
+    const tmp = tempPath(dir, record.name);
+    writeFileSync(tmp, JSON.stringify(record));
+    renameSync(tmp, join(dir, `${record.name}.json`));
+  });
+}
+
+/**
+ * @param {string} dir
+ * @param {string} name
  * @returns {boolean}
  */
-export function release(dir, issue) {
-  return withLock(dir, () => remove(slotPath(dir, issue)));
+export function removeTab(dir, name) {
+  return withLock(dir, () => remove(join(dir, `${name}.json`)));
+}
+
+/**
+ * @param {string} dir
+ * @param {Slot} slot
+ */
+function recordTab(dir, { branch, issue, terminal, sessionId }) {
+  writeTab(join(dirname(dir), 'tabs'), {
+    name: tabName(branch),
+    ...(terminal && { terminal }),
+    ...(sessionId && { sessionId }),
+    branch,
+    issue,
+    at: new Date().toISOString(),
+  });
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {boolean} [record]
+ * @returns {boolean}
+ */
+export function release(dir, issue, record = true) {
+  return withLock(dir, () => {
+    const slot = findSlot(dir, issue);
+    if (slot && record) recordTab(dir, slot);
+    return remove(slotPath(dir, issue));
+  });
 }
 
 /**
@@ -346,7 +424,10 @@ function refusal(issue, held) {
 function reap(dir, stale) {
   for (const old of stale) {
     const current = findSlot(dir, old.issue);
-    if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) remove(slotPath(dir, old.issue));
+    if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) {
+      recordTab(dir, current);
+      remove(slotPath(dir, old.issue));
+    }
   }
 }
 
@@ -380,7 +461,15 @@ function claimedSlot(held, status, issue, branch, reserved) {
     const { reserved: _reserved, ...kept } = held;
     return { ...kept, ready: false };
   }
-  return { issue, branch, claimedAt: new Date().toISOString(), ready: false, pid: process.pid, ...(reserved && { reserved }) };
+  return {
+    issue,
+    branch,
+    claimedAt: new Date().toISOString(),
+    ready: false,
+    pid: process.pid,
+    ...(reserved && { reserved }),
+    ...(held?.terminal && { terminal: held.terminal }),
+  };
 }
 
 /**
@@ -491,14 +580,16 @@ export function writingExec(read, root) {
  * @param {string | undefined} phase
  * @param {(command: string[]) => string} read
  * @param {Record<string, string | undefined>} env
+ * @param {string | undefined} terminal
  * @returns {string}
  */
-function recordPhase(dir, issue, phase, read, env) {
+function recordPhase(dir, issue, phase, read, env, terminal) {
   if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
   const sessionId = env.CLAUDE_CODE_SESSION_ID;
   const slot = updateSlot(dir, issue, {
-    ...(phase && { phase, turns: 0 }),
+    ...(phase && { phase, turns: 0, nudges: 0, resumes: 0, askedAt: undefined }),
     ...(sessionId && { sessionId }),
+    ...(terminal && { terminal }),
     head: read(['git', 'rev-parse', 'HEAD']),
     phaseAt: new Date().toISOString(),
   });
@@ -787,7 +878,7 @@ function withIssue(command, issue, arg, context) {
       throw new Error(refusalText(result, listSlots(dir), commonDir, context.adapters().sessions, env.CLAUDE_CODE_SESSION_ID));
     return result.status;
   }
-  if (command === 'phase') return recordPhase(dir, issue, arg, read, env);
+  if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
   if (command === 'release') return release(dir, issue) ? 'released' : 'not held';
   if (command === 'next') return next(context, issue);
   return undefined;

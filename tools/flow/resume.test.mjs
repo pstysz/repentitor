@@ -5,7 +5,19 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from './adapters/herdr.mjs';
 import { cli, listSlots, PHASES, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
-import { claimResume, collectFacts, formatRow, nextStep, RESUME_GRACE_MS, resume, resumePlan, sessionsKnown, slotState } from './resume.mjs';
+import {
+  claimResume,
+  collectFacts,
+  formatRow,
+  nextStep,
+  openTab,
+  RESUME_GRACE_MS,
+  resume,
+  resumePlan,
+  sessionsKnown,
+  slotState,
+  tabName,
+} from './resume.mjs';
 
 const now = Date.parse('2026-12-01T12:00:00+01:00');
 const minutes = (/** @type {number} */ count) => count * 60 * 1000;
@@ -90,6 +102,17 @@ describe('slotState', () => {
 
   it('gives starting while the start runs', () => {
     expect(slotState(slot, worktree, [], now, true)).toBe('starting');
+  });
+
+  it('gives starting to a reserved slot inside the grace time and orphan after it', () => {
+    const reserved = { ...slot, ready: false, reserved: true };
+    expect(slotState({ ...reserved, claimedAt: iso(now - minutes(1)) }, worktree, [], now, false)).toBe('starting');
+    expect(slotState({ ...reserved, claimedAt: iso(now - minutes(6)) }, worktree, [], now, false)).toBe('orphan');
+  });
+
+  it('gives the session status to a reserved slot inside the grace time', () => {
+    const reserved = { ...slot, reserved: true, claimedAt: iso(now - minutes(1)) };
+    expect(slotState(reserved, worktree, [{ ...session, cwd: worktree }], now, false)).toBe('busy');
   });
 
   it('gives resuming inside the grace time and orphan after it', () => {
@@ -231,6 +254,24 @@ describe('claimResume', () => {
     const { dir } = resumeRepo([]);
     expect(claimResume(dir, 7, now)).toBe(false);
     expect(listSlots(dir)).toEqual([]);
+  });
+});
+
+describe('tabName', () => {
+  it('drops the type of the branch', () => {
+    expect(tabName('feat/3-a')).toBe('3-a');
+  });
+});
+
+describe('openTab', () => {
+  it('starts the tab of a slot once inside the grace time', () => {
+    const { mainRoot, dir, starts, run } = resumeRepo([{ issue: 7, sessionId: 's7' }]);
+    run();
+    expect(starts).toHaveLength(1);
+    const runner = { start: vi.fn(), send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    expect(openTab({ dir, mainRoot, runner, now: now + minutes(1) }, held)).toBe(false);
+    expect(runner.start).not.toHaveBeenCalled();
   });
 });
 
