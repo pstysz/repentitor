@@ -1,5 +1,5 @@
 import type { FirebaseApp } from 'firebase/app';
-import { type DocumentData, deleteField, onSnapshot, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { type DocumentData, deleteField, onSnapshot, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { DEFAULT_REMINDERS, newAccount, newLearner } from './fields.ts';
 import { firestoreProfilePort, profileState } from './firestore-profile.ts';
@@ -15,6 +15,15 @@ vi.mock('firebase/firestore', () => ({
   setDoc: vi.fn(),
   deleteField: vi.fn(() => 'DELETE_FIELD'),
   onSnapshot: vi.fn(() => () => undefined),
+  Timestamp: class {
+    readonly ms: number;
+    constructor(seconds: number, nanoseconds: number) {
+      this.ms = seconds * 1000 + nanoseconds / 1_000_000;
+    }
+    toMillis(): number {
+      return this.ms;
+    }
+  },
 }));
 
 const app = {} as FirebaseApp;
@@ -83,6 +92,25 @@ test.each([[undefined], ['x']])('profileState falls back to the onboarding remin
     status: 'present',
     data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
   });
+});
+
+test('profileState carries a stored level suggestion with at in milliseconds', () => {
+  const levelSuggestion = { level: 'B2', reason: 'r', at: new Timestamp(1_764_000_000, 500_000_000) };
+  expect(profileState(server({ timezone: BERLIN }), server({ ...learnerData, levelSuggestion }))).toEqual({
+    status: 'present',
+    data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS, levelSuggestion: { level: 'B2', reason: 'r', at: 1_764_000_000_500 } },
+  });
+});
+
+test.each([
+  ['a level outside the scale', { level: 'B3', reason: 'r', at: new Timestamp(1, 0) }],
+  ['an at that is not a timestamp', { level: 'B2', reason: 'r', at: null }],
+  ['a missing reason', { level: 'B2', at: new Timestamp(1, 0) }],
+  ['a value that is not a map', 'B2'],
+])('profileState leaves out a level suggestion with %s', (_name, levelSuggestion) => {
+  const state = profileState(server({ timezone: BERLIN }), server({ ...learnerData, levelSuggestion }));
+  expect(state).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS } });
+  expect(state.status === 'present' && 'levelSuggestion' in state.data).toBe(false);
 });
 
 test('a learner without an account document from the cache is loading', () => {

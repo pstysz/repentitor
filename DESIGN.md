@@ -620,13 +620,22 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the profile form. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. Sign out stays last. The rows come in this order:
 
 - **Removed tasks**: the count, such as "3 tasks".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
+
+### Level suggestion
+
+A section between Save changes and the Data section. Its sub-heading matches the Data heading. A lead in `ink-2` follows.
+
+- **Card**: a stored suggestion sits on `surface` with a 1 px rule and 8 px corners. It holds the level in Heading type, the reason, "Suggested Dec 2" in `ink-3` and a Secondary "Use this level". When the suggestion equals the level, "This is your level." replaces the button.
+- **Button**: a Secondary at content width under the card, "Suggest again", or "Suggest my level" with no suggestion. Save changes stays the only Primary.
+- **Status line**: Label type `ink-2`, 8 px under the button. Busy keeps full opacity with the spinner and "Reading your lessons…". A failed call keeps the button enabled.
+- **Off states**: offline and model features off hide the button. Offline adds the struck-out cloud. A burst wait and no lessons disable it.
 
 ### Removed tasks view
 

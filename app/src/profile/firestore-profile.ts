@@ -1,10 +1,20 @@
 import { type Account, accountSchema } from '@repentitor/core/store/account';
-import { type Learner, learnerSchema } from '@repentitor/core/store/learner';
+import { cefrLevel, type Learner, learnerSchema } from '@repentitor/core/store/learner';
 import { accountPath, learnerPath } from '@repentitor/core/store/paths';
 import type { FirebaseApp } from 'firebase/app';
-import { type DocumentData, type DocumentSnapshot, deleteField, doc, getFirestore, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
+import {
+  type DocumentData,
+  type DocumentSnapshot,
+  deleteField,
+  doc,
+  getFirestore,
+  onSnapshot,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import { DEFAULT_REMINDERS } from './fields.ts';
-import type { ProfileFields, ProfilePort, ProfileState, Reminders } from './port.ts';
+import type { LevelSuggestion, ProfileFields, ProfilePort, ProfileState, Reminders } from './port.ts';
 
 const PROFILE_KEYS = ['displayName', 'nativeLanguage', 'level', 'interests'] as const satisfies readonly (keyof ProfileFields)[];
 
@@ -17,6 +27,7 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
   const timezone: unknown = account.exists ? account.data?.timezone : undefined;
   if (typeof timezone !== 'string') return { status: account.fromCache ? 'loading' : 'error' };
   const uiLanguage: unknown = account.data?.uiLanguage;
+  const levelSuggestion = storedSuggestion(learner.data?.levelSuggestion);
   return {
     status: 'present',
     data: {
@@ -27,8 +38,16 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
       timezone,
       ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}),
       reminders: storedReminders(account.data?.reminders),
+      ...(levelSuggestion === undefined ? {} : { levelSuggestion }),
     },
   };
+}
+
+function storedSuggestion(value: unknown): LevelSuggestion | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { level, reason, at } = value as Record<string, unknown>;
+  const parsed = cefrLevel.safeParse(level);
+  return parsed.success && typeof reason === 'string' && at instanceof Timestamp ? { level: parsed.data, reason, at: at.toMillis() } : undefined;
 }
 
 function storedReminders(value: unknown): Reminders {

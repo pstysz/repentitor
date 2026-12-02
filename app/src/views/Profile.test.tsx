@@ -1,15 +1,20 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import parameters from '../../../docs/parameters.md?raw';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { LearnerData, LearnerState } from '../learner/port.ts';
+import { formatRemovalDate } from '../lessons/lessons.ts';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
+import { LEVEL_INPUT_LESSONS } from './Profile.tsx';
 
 let port: ProfilePort;
 
@@ -28,12 +33,12 @@ function open(data: ProfileData = withUi): void {
   mount(fakeProfile({ status: 'present', data }));
 }
 
-function mount(profile: ProfilePort, perf?: PerfOptIn, learner: LearnerState = { status: 'loading' }): void {
+function mount(profile: ProfilePort, perf?: PerfOptIn, learner: LearnerState = { status: 'loading' }, model?: ModelPort): void {
   history.replaceState(null, '', '#/profile');
   port = profile;
   render(
     <LanguageProvider>
-      <App learner={fakeLearner(learner)} auth={signedIn} profile={profile} perf={perf} />
+      <App learner={fakeLearner(learner)} auth={signedIn} profile={profile} perf={perf} model={model} />
     </LanguageProvider>,
   );
 }
@@ -257,4 +262,222 @@ test('the count leaves out a mark of a tombstoned lesson and of an unknown entry
 test('the count is absent while the learner data loads', () => {
   open();
   expect(removedLink().textContent).toBe('Removed tasks');
+});
+
+const homework = { ...lesson, id: 'H03', kind: 'homework' } as unknown as LessonDoc;
+
+const learnerOf = (lessons: Record<string, LessonDoc>): LearnerState => ({
+  status: 'fresh',
+  data: { lessons, progress: {}, words: {}, stats: {}, removed: {} },
+});
+
+const fakeModel = (request: (data: unknown) => Promise<{ data: unknown }>): { port: ModelPort; request: ReturnType<typeof vi.fn> } => {
+  const fn = vi.fn(request);
+  return { port: { callable: vi.fn(() => fn) }, request: fn };
+};
+
+const idleModel = (): ModelPort => fakeModel(() => Promise.resolve({ data: {} })).port;
+
+const deferred = <T,>(): { promise: Promise<T>; resolve: (value: T) => void } => {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+
+const suggestion = { level: 'B2' as const, reason: 'Your homework uses the Present Perfect well.', at: Date.UTC(2026, 11, 2, 9, 0, 0) };
+
+const withSuggestion: ProfileData = { ...withUi, levelSuggestion: suggestion };
+
+const suggestButton = (name = 'Suggest my level'): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name });
+
+const useButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Use this level' });
+
+function openWithModel(model: ModelPort, data: ProfileData = withUi, learner: LearnerState = { status: 'loading' }): void {
+  mount(fakeProfile({ status: 'present', data }), undefined, learner, model);
+}
+
+test('the level suggestion input matches the documented parameter', () => {
+  expect(parameters).toContain(`| Level suggestion input | the ${LEVEL_INPUT_LESSONS} most recent lessons`);
+});
+
+test('the Level suggestion section shows the lead with the input count', () => {
+  openWithModel(idleModel());
+  expect(screen.getByRole('heading', { level: 2, name: 'Level suggestion' })).toBeDefined();
+  expect(screen.getByText(`Claude estimates your level from your last ${LEVEL_INPUT_LESSONS} lessons and their homework.`)).toBeDefined();
+});
+
+test('the Level suggestion section sits between Save changes and the Data heading', () => {
+  openWithModel(idleModel());
+  const heading = screen.getByRole('heading', { level: 2, name: 'Level suggestion' });
+  const data = screen.getByRole('heading', { level: 2, name: 'Data' });
+  expect(save().compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(heading.compareDocumentPosition(data) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(save().form?.contains(heading)).toBe(false);
+});
+
+test('the suggest button calls suggestLevel with an empty object', async () => {
+  const model = fakeModel(() => Promise.resolve({ data: { level: 'B2', reason: 'r' } }));
+  openWithModel(model.port);
+  await act(async () => fireEvent.click(suggestButton()));
+  expect(model.port.callable).toHaveBeenCalledWith('suggestLevel', expect.any(Number));
+  expect(model.request).toHaveBeenCalledExactlyOnceWith({});
+});
+
+test('a successful call shows no card until the snapshot carries the suggestion', async () => {
+  const live = liveProfile({ status: 'present', data: withUi });
+  mount(live.port, undefined, { status: 'loading' }, fakeModel(() => Promise.resolve({ data: { level: 'B2', reason: 'From the call.' } })).port);
+  await act(async () => fireEvent.click(suggestButton()));
+  expect(screen.queryByText('From the call.')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Use this level' })).toBeNull();
+  act(() => live.emit({ status: 'present', data: withSuggestion }));
+  expect(screen.getByText(suggestion.reason)).toBeDefined();
+});
+
+test('the suggest button is busy during the call', async () => {
+  const pending = deferred<{ data: unknown }>();
+  openWithModel(fakeModel(() => pending.promise).port);
+  await act(async () => fireEvent.click(suggestButton()));
+  const line = screen.getByText('Reading your lessons…');
+  expect(suggestButton().disabled).toBe(true);
+  expect(suggestButton().getAttribute('aria-busy')).toBe('true');
+  expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
+  await act(async () => pending.resolve({ data: { level: 'B2', reason: 'r' } }));
+  expect(screen.queryByText('Reading your lessons…')).toBeNull();
+  expect(suggestButton().getAttribute('aria-busy')).toBeNull();
+});
+
+test('a failed call shows the failed note and leaves the button enabled', async () => {
+  openWithModel(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'x'))).port);
+  await act(async () => fireEvent.click(suggestButton()));
+  const line = screen.getByText('No suggestion this time. Try again later.');
+  expect(screen.getAllByRole('status').some((region) => region.contains(line))).toBe(true);
+  expect(suggestButton().disabled).toBe(false);
+  expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
+});
+
+test('offline hides the suggest button and says why', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  openWithModel(idleModel());
+  expect(screen.queryByRole('button', { name: 'Suggest my level' })).toBeNull();
+  expect(screen.getByText('Level suggestion needs a connection.')).toBeDefined();
+});
+
+test('model features off hide the suggest button and say why', () => {
+  open();
+  expect(screen.queryByRole('button', { name: 'Suggest my level' })).toBeNull();
+  expect(screen.getByText('Level suggestion is off until you reopen the app.')).toBeDefined();
+});
+
+test('a refusal without a retry time turns the suggest button off', async () => {
+  openWithModel(fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x'))).port);
+  await act(async () => fireEvent.click(suggestButton()));
+  expect(screen.queryByRole('button', { name: 'Suggest my level' })).toBeNull();
+  expect(screen.getByText('Level suggestion is off until you reopen the app.')).toBeDefined();
+  expect(screen.queryByText('No suggestion this time. Try again later.')).toBeNull();
+});
+
+test('a burst wait disables the suggest button with the local time', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 11, 2, 12, 0, 0));
+  const retryAt = Date.UTC(2026, 11, 2, 13, 0, 0);
+  try {
+    openWithModel(fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt }))).port);
+    await act(async () => fireEvent.click(suggestButton()));
+    const line = screen.getByText('Level suggestion is back at 14:00.');
+    expect(suggestButton().disabled).toBe(true);
+    expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
+    expect(screen.queryByText('No suggestion this time. Try again later.')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('no suggestion offers Suggest my level and no card', () => {
+  openWithModel(idleModel());
+  expect(suggestButton()).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Suggest again' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Use this level' })).toBeNull();
+});
+
+test('a stored suggestion shows its level, reason and date with Use this level and Suggest again', () => {
+  openWithModel(idleModel(), withSuggestion);
+  expect(screen.getByText('B2', { selector: 'p' })).toBeDefined();
+  expect(screen.getByText(suggestion.reason).getAttribute('lang')).toBe('pl');
+  expect(screen.getByText(`Suggested ${formatRemovalDate(suggestion.at, 'Europe/Berlin', 'en')}`)).toBeDefined();
+  expect(useButton()).toBeDefined();
+  expect(suggestButton('Suggest again')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Suggest my level' })).toBeNull();
+});
+
+test('the date line uses the Berlin day of the suggestion time', () => {
+  const lateAt = Date.UTC(2026, 11, 2, 23, 30, 0);
+  openWithModel(idleModel(), { ...withUi, levelSuggestion: { ...suggestion, at: lateAt } });
+  expect(screen.getByText(`Suggested ${formatRemovalDate(lateAt, 'Europe/Berlin', 'en')}`).textContent).toBe('Suggested Dec 3');
+});
+
+test('a suggestion equal to the current level says so and offers no Use this level', () => {
+  openWithModel(idleModel(), { ...withSuggestion, level: 'B2' });
+  expect(screen.getByText('This is your level.')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Use this level' })).toBeNull();
+});
+
+test('the card and Use this level stay offline', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  openWithModel(idleModel(), withSuggestion);
+  expect(screen.getByText(suggestion.reason)).toBeDefined();
+  expect(useButton().disabled).toBe(false);
+});
+
+test('Use this level writes the level at once without a toast', async () => {
+  openWithModel(idleModel(), withSuggestion);
+  await act(async () => fireEvent.click(useButton()));
+  expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { level: 'B2' });
+  expect(port.setUiLanguage).not.toHaveBeenCalled();
+  expect(screen.queryByText('Changes saved.')).toBeNull();
+});
+
+test('Use this level drops a pending level edit of the form', async () => {
+  const live = liveProfile({ status: 'present', data: withSuggestion });
+  mount(live.port, undefined, { status: 'loading' }, idleModel());
+  choose('CEFR level', 'C1');
+  expect(save().disabled).toBe(false);
+  await act(async () => fireEvent.click(useButton()));
+  expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { level: 'B2' });
+  act(() => live.emit({ status: 'present', data: { ...withSuggestion, level: 'B2' } }));
+  expect(screen.getByLabelText<HTMLSelectElement>('CEFR level').value).toBe('B2');
+  expect(save().disabled).toBe(true);
+});
+
+test('a rejected Use this level shows the error toast', async () => {
+  openWithModel(idleModel(), withSuggestion);
+  vi.mocked(port.updateProfile).mockRejectedValue(new Error('denied'));
+  await act(async () => fireEvent.click(useButton()));
+  expect(await screen.findByText('Your changes were not saved. Try again.')).toBeDefined();
+});
+
+test('learner data with no lessons disables the suggest button and says why', () => {
+  openWithModel(idleModel(), withUi, learnerOf({}));
+  const line = screen.getByText('A suggestion needs at least one lesson.');
+  expect(suggestButton().disabled).toBe(true);
+  expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
+});
+
+test('no lessons with a stored suggestion disables Suggest again', () => {
+  openWithModel(idleModel(), withSuggestion, learnerOf({}));
+  expect(suggestButton('Suggest again').disabled).toBe(true);
+  expect(screen.getByText('A suggestion needs at least one lesson.')).toBeDefined();
+});
+
+test('loading learner data keeps the suggest button enabled without the no-lessons line', () => {
+  openWithModel(idleModel());
+  expect(suggestButton().disabled).toBe(false);
+  expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
+});
+
+test('homework alone enables the suggest button', () => {
+  openWithModel(idleModel(), withUi, learnerOf({ H03: homework }));
+  expect(suggestButton().disabled).toBe(false);
+  expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
 });
