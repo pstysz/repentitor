@@ -14,10 +14,11 @@ Each section below that has repository files ships in one PR, in this order.
 1. E2E job.
 2. Axe checks, Installability check and Lighthouse CI, after E2E job. These three have no order between them.
 3. Exit checks, after the three.
+4. Run Lighthouse CI before the production deploy (#495), after #234 of the App MVP stage.
 
 - The E2E job PR creates workflow `Gates` with the triggers of [Path filter](#path-filter).
 - Lighthouse CI ships as one PR with its five subsections.
-- No section waits for an open issue of another stage. The paths of [Playwright paths](app-mvp.md#playwright-paths) in the App MVP stage spec are on `main`.
+- No section waits for an open issue of another stage. The deploy wiring of Lighthouse CI waits for #234 of the App MVP stage, per the owner's answer of 2026-12-02. The paths of [Playwright paths](app-mvp.md#playwright-paths) in the App MVP stage spec are on `main`.
 - The exit checks wait for the closed milestones of the "App MVP" and "Delivery" stages, per [Releases](../roadmap.md#releases).
 
 ## Gate
@@ -31,8 +32,8 @@ Each section below that has repository files ships in one PR, in this order.
 
 The repository is private on GitHub Free, per [Workload Identity Federation](delivery.md#workload-identity-federation). Its GitHub Actions minutes have a monthly limit until publication. The gates run only on changes that can break the app.
 
-- Workflow `Gates` in `.github/workflows/gates.yml` holds the jobs `e2e` and `lighthouse`.
-- It runs on `pull_request` and on a push to `main` that change `app/**`, `functions/**`, `packages/**`, `e2e/**`, `lighthouse/**`, `seed/**`, `tools/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `playwright.config.ts` or `.github/workflows/gates.yml`.
+- Workflow `Gates` in `.github/workflows/gates.yml` holds the jobs `e2e` and `lighthouse`. Job `lighthouse` calls workflow `Lighthouse` and runs only on `workflow_dispatch`.
+- It runs on `pull_request` and on a push to `main` that change `app/**`, `functions/**`, `packages/**`, `e2e/**`, `seed/**`, `tools/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `playwright.config.ts` or `.github/workflows/gates.yml`.
 - It also runs on `workflow_dispatch`, so a docs-only PR such as Exit checks can start it.
 - A required check whose workflow a path filter skips stays pending and blocks the merge. #2 decides on the filter when it sets required checks.
 
@@ -84,7 +85,8 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 
 - `lhci assert` reads every report in `.lighthouseci/`. `lhci collect` empties that folder first, and the warm script does the same, so each assert sees only its own runs.
 - `collect.chromePath` names the Chromium of Playwright, so both collections use one browser build.
-- Workflow `Gates` gets job `lighthouse`, set up as job `e2e`.
+- Workflow `Lighthouse` in `.github/workflows/lighthouse.yml` holds job `lighthouse`, set up as job `e2e`. It runs on `workflow_dispatch`, from job `lighthouse` of `Gates`, and before the production deploy of a release. It runs on no PR and no push, to save the Actions minutes of [Path filter](#path-filter). It is not a gate in the sense of [Gate](#gate).
+- The cold collection launches Chromium with `--no-sandbox` through `collect.puppeteerLaunchOptions`, because Ubuntu on the GitHub runner blocks the sandbox, as Playwright does for job `e2e` and the warm runs, per the owner's answer of 2026-12-02.
 
 ### App ready mark
 
@@ -132,7 +134,7 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 - The Lighthouse CI PR measures the cold transfer sizes and sets each limit 10% above them. It adds the limits as a row of [Project limits](../parameters.md#project-limits).
 - A resource type with no bytes on the cold load gets no assertion.
 - The Hosting emulator compresses responses with gzip, so the sizes are compressed sizes.
-- A PR that grows a size past its limit raises the limit in `parameters.md` and `lighthouse/cold.json` and says why in its description.
+- When a run shows a size past its limit, the fixing PR raises the limit in `parameters.md` and `lighthouse/cold.json` and says why in its description.
 
 ### Reports
 
@@ -161,7 +163,7 @@ Each [exit criterion](../roadmap.md#stage-13-quality-gates) has one check.
 | A PR that breaks accessibility fails | A draft PR that removes the label of the answer field fails job `e2e` with an axe violation. It closes unmerged. |
 | A PR that breaks installability fails | A draft PR that removes the 512 px icon from the manifest fails job `e2e`. It closes unmerged. |
 | Returning load on 4G with kept storage | Job `lighthouse` is green in the same run. Its log shows steps 3, 6 and 7 of [Returning load](#returning-load): the counts of the one-year learner in the browser, a controlling service worker, a signed-in learner and the median `app-ready` below the limit. |
-| A PR that breaks the load time fails | A draft PR that delays the `app-ready` mark past the limit fails job `lighthouse`. It closes unmerged. |
+| A change that breaks the load time fails | A `workflow_dispatch` run of `Gates` on the branch of a draft PR that delays the `app-ready` mark past the limit fails job `lighthouse`. The PR closes unmerged. |
 
 The Exit checks PR records each run URL in this table.
 

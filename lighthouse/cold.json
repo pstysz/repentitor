@@ -3,7 +3,8 @@
     "collect": {
       "url": ["http://127.0.0.1:5002/"],
       "numberOfRuns": 3,
-      "puppeteerScript": "lighthouse/block-worker.cjs"
+      "puppeteerScript": "lighthouse/block-worker.cjs",
+      "puppeteerLaunchOptions": { "args": ["--no-sandbox"] }
     },
     "assert": {
       "assertions": {
