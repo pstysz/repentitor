@@ -34,8 +34,7 @@ The parts, in this order:
 The [owner questions](../open-pr/SKILL.md#owner-questions) of the review come first. The action question comes in its own later call. After a fix answer, the verify round runs and the report is printed again first. After `stop`, the action question is not asked.
 
 1. Ask one `AskUserQuestion` with `multiSelect: true` and the [options](#options) `Open PR` and `Merge when ready`.
-2. Offer only the actions not yet done. When only `Merge when ready` remains, the second option is `Wait`.
-3. Selecting `Wait` cancels every other selection.
+2. Offer only the actions not yet done. When only `Merge when ready` remains, the question has `multiSelect: false` and the second option is `Wait`.
 
 ## Options
 
