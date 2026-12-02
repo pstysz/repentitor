@@ -15,6 +15,7 @@ import {
   findSlot,
   inboxLines,
   isRunning,
+  listNamedLocks,
   listSlots,
   listTabs,
   markReady,
@@ -33,6 +34,7 @@ import {
   tabsDir,
   unlock,
   updateSlot,
+  withNamedLock,
   writePause,
   writeStop,
   writeTab,
@@ -481,6 +483,87 @@ describe('lock', () => {
   });
 });
 
+describe('named lock', () => {
+  const owner = { issue: 7, branch: 'chore/7-x' };
+  const fast = { waitMs: 50, pollMs: 10 };
+
+  function freshRoot() {
+    const root = mkdtempSync(join(tmpdir(), 'flow-lock-'));
+    mkdirSync(join(root, 'locks'));
+    return { root, path: join(root, 'locks', 'main.json') };
+  }
+
+  it('writes the owner and removes the file after fn', () => {
+    const { root, path } = freshRoot();
+    let held;
+    expect(
+      withNamedLock(root, 'main', owner, () => {
+        held = JSON.parse(readFileSync(path, 'utf8'));
+        return 'result';
+      }),
+    ).toBe('result');
+    expect(held).toEqual({ ...owner, pid: process.pid, at: expect.any(String) });
+    expect(listNamedLocks(root)).toEqual([]);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('removes the file when fn throws', () => {
+    const { root, path } = freshRoot();
+    expect(() =>
+      withNamedLock(root, 'main', owner, () => {
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('takes over a lock of a dead pid', () => {
+    const { root, path } = freshRoot();
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(path, JSON.stringify({ issue: 3, branch: 'chore/3-x', pid, at: '2026-11-27T10:00:00.000Z' }));
+    expect(withNamedLock(root, 'main', owner, () => listNamedLocks(root), fast)).toEqual([
+      { name: 'main', ...owner, pid: process.pid, at: expect.any(String) },
+    ]);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('throws with the holder after waitMs', () => {
+    const { root, path } = freshRoot();
+    const held = { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' };
+    writeFileSync(path, JSON.stringify(held));
+    let ran = false;
+    expect(() =>
+      withNamedLock(
+        root,
+        'main',
+        owner,
+        () => {
+          ran = true;
+        },
+        fast,
+      ),
+    ).toThrow(`lock main held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
+    expect(ran).toBe(false);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(held);
+  });
+
+  it('waits for a live holder to release', () => {
+    const { root, path } = freshRoot();
+    const holder = `
+      const fs = require('node:fs');
+      const path = process.argv[1];
+      fs.writeFileSync(path, JSON.stringify({ issue: 3, branch: 'chore/3-x', pid: process.pid, at: new Date().toISOString() }));
+      setTimeout(() => fs.unlinkSync(path), 300);
+    `;
+    spawn(process.execPath, ['-e', holder, path], { stdio: 'ignore' });
+    const deadline = Date.now() + 5000;
+    while (!existsSync(path) && Date.now() < deadline) {}
+    const startedAt = Date.now();
+    expect(withNamedLock(root, 'main', owner, () => 'ran', { waitMs: 5000, pollMs: 10 })).toBe('ran');
+    expect(Date.now() - startedAt).toBeGreaterThan(100);
+  });
+});
+
 describe('markReady', () => {
   it('marks its own slot ready', () => {
     const dir = freshDir();
@@ -900,6 +983,39 @@ describe('cli', () => {
       expect(flow(['unpause'])).toBe('unpaused');
       expect(flow(['paused', '-'])).toBe('not paused');
       expect(flow(['unpause'])).toBe('not paused');
+    });
+
+    it('status lists each lock', () => {
+      const { commonDir, flow } = statusRepo();
+      const locks = join(commonDir, stateDir, 'locks');
+      mkdirSync(locks, { recursive: true });
+      writeFileSync(join(locks, 'main.json'), JSON.stringify({ issue: 7, branch: 'chore/7-x', pid: 41, at: '2026-11-27T10:00:00.000Z' }));
+      writeFileSync(join(locks, 'emulator.json'), JSON.stringify({ issue: null, branch: 'main', pid: 42, at: '2026-11-27T11:00:00.000Z' }));
+      expect(flow(['status']).split('\n').slice(3)).toEqual([
+        'lock emulator #- main pid 42 since 2026-11-27T11:00:00.000Z',
+        'lock main #7 chore/7-x pid 41 since 2026-11-27T10:00:00.000Z',
+      ]);
+    });
+
+    it('locked runs the command in the root and passes its failure', () => {
+      const { repo, commonDir, flow } = statusRepo({ 'git branch --show-current': 'chore/7-x' });
+      const path = join(commonDir, stateDir, 'locks', 'main.json');
+      expect(flow(['locked', 'main', '7', 'touch ran'])).toBe('locked main done');
+      expect(existsSync(join(repo, 'ran'))).toBe(true);
+      expect(existsSync(path)).toBe(false);
+      expect(flow(['locked', 'main', '-', 'true'])).toBe('locked main done');
+      expect(() => flow(['locked', 'main', '-', 'false'])).toThrow('locked main failed: exit 1');
+      expect(existsSync(path)).toBe(false);
+    });
+
+    it('locked records the issue and branch while the command runs', () => {
+      const { commonDir, flow } = statusRepo({ 'git branch --show-current': 'chore/7-x' });
+      const path = join(commonDir, stateDir, 'locks', 'main.json');
+      const held = join(commonDir, 'held.json');
+      flow(['locked', 'main', '7', `cp ${path} ${held}`]);
+      expect(JSON.parse(readFileSync(held, 'utf8'))).toMatchObject({ issue: 7, branch: 'chore/7-x', pid: process.pid });
+      flow(['locked', 'main', '-', `cp ${path} ${held}`]);
+      expect(JSON.parse(readFileSync(held, 'utf8'))).toMatchObject({ issue: null });
     });
 
     it('allow lets one issue start and merge', () => {
