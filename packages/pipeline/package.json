@@ -16,6 +16,7 @@
     "./request": "./src/request.ts",
     "./run": "./src/run.ts",
     "./single": "./src/single.ts",
+    "./tasks/check": "./src/tasks/check.ts",
     "./tasks/explain": "./src/tasks/explain.ts",
     "./tasks/hint": "./src/tasks/hint.ts",
     "./tasks/level": "./src/tasks/level.ts",
