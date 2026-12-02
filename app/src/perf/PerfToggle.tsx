@@ -17,7 +17,7 @@ export function PerfToggle({ perf }: { perf: PerfOptIn }): JSX.Element {
   }
 
   return (
-    <div className={form.field}>
+    <div className={`${form.field} ${styles.sectionBody}`}>
       <label className={styles.switchRow}>
         {t('settings.perf.label')}
         <input

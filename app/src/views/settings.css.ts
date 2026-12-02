@@ -11,8 +11,10 @@ const timeMaxWidth = '12rem';
 
 export const section = style({
   marginTop: vars.space['space-7'],
-  selectors: { '& + &': { marginTop: vars.space['space-8'] } },
+  selectors: { '& + &': { marginTop: vars.space['space-4'] } },
 });
+
+export const sectionBody = style({ marginTop: vars.space['space-7'] });
 
 export const switchRow = style({
   display: 'flex',

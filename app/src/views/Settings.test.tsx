@@ -8,7 +8,7 @@ import type { ProfilePort, Reminders } from '../profile/port.ts';
 import { remindersAvailable } from '../profile/reminders-available.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
-import { fakeProfile, presentData } from '../test-profile.ts';
+import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 
 vi.mock('../profile/reminders-available.ts', () => ({ remindersAvailable: vi.fn(() => true) }));
 
@@ -40,6 +40,18 @@ function mount(reminders: Reminders = DEFAULT_REMINDERS, perf?: PerfOptIn): void
       <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={port} perf={perf} />
     </LanguageProvider>,
   );
+}
+
+function mountLive(reminders: Reminders): (next: Reminders) => void {
+  history.replaceState(null, '', '#/settings');
+  const live = liveProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en', reminders } });
+  port = live.port;
+  render(
+    <LanguageProvider>
+      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={port} />
+    </LanguageProvider>,
+  );
+  return (next) => act(() => live.emit({ status: 'present', data: { ...presentData, uiLanguage: 'en', reminders: next } }));
 }
 
 function openWithPerf(): PerfControl {
@@ -162,6 +174,28 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(error.id).not.toBe('');
     expect(daysGroup().getAttribute('aria-describedby')).toBe(error.id);
     expect(port.setReminders).not.toHaveBeenCalled();
+  });
+
+  test('the refused Save is announced', async () => {
+    mount({ on: true, time: '19:00', days: ALL_DAYS });
+    for (const toggle of within(daysGroup()).getAllByRole('button')) fireEvent.click(toggle);
+    await clickSave();
+    expect(within(screen.getByRole('alert')).getByText('Pick at least one day.')).toBeDefined();
+  });
+
+  test('a newer snapshot reaches an untouched editor', async () => {
+    const emit = mountLive({ on: true, time: '18:30', days: [1, 3] });
+    emit({ on: true, time: '18:30', days: [2, 4] });
+    await clickSave();
+    expect(port.setReminders).toHaveBeenCalledExactlyOnceWith('learner-1', expect.objectContaining({ days: [2, 4] }));
+  });
+
+  test('unsaved edits survive a newer snapshot', async () => {
+    const emit = mountLive({ on: true, time: '18:30', days: [1, 3] });
+    setTime('07:00');
+    emit({ on: true, time: '18:30', days: [2, 4] });
+    await clickSave();
+    expect(port.setReminders).toHaveBeenCalledExactlyOnceWith('learner-1', expect.objectContaining({ time: '07:00', days: [2, 4] }));
   });
 
   test('a failed save says so', async () => {

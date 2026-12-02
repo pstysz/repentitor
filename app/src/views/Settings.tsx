@@ -15,6 +15,8 @@ import * as form from './form.css.ts';
 import { dataHeading } from './profile.css.ts';
 import * as styles from './settings.css.ts';
 
+type Schedule = Pick<Reminders, 'on' | 'days' | 'time'>;
+
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -28,9 +30,10 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
   const timezone = useTimeZone();
   const { uid, data, port } = useProfile();
   const stored = data.reminders;
-  const [on, setOn] = useState(stored.on);
-  const [days, setDays] = useState<number[]>(stored.days);
-  const [time, setTime] = useState(stored.time);
+  const [saved, setSaved] = useState<{ base: Reminders; values: Schedule } | null>(null);
+  const [edits, setEdits] = useState<Partial<Schedule>>({});
+  const base: Schedule = saved !== null && saved.base === stored ? saved.values : stored;
+  const { on, days, time } = { ...base, ...edits };
   const [refused, setRefused] = useState(false);
   const id = useId();
   const hintId = `${id}-hint`;
@@ -40,7 +43,10 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
   const blankTime = on && time === '';
 
   function toggle(day: number): void {
-    setDays((current) => (current.includes(day) ? current.filter((entry) => entry !== day) : [...current, day]));
+    setEdits((current) => {
+      const picked = current.days ?? base.days;
+      return { ...current, days: picked.includes(day) ? picked.filter((entry) => entry !== day) : [...picked, day] };
+    });
   }
 
   function submit(event: FormEvent): void {
@@ -51,9 +57,10 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
       return;
     }
     setRefused(false);
-    const rounded = floorToStep(time === '' ? stored.time : time);
-    setTime(rounded);
+    const rounded = floorToStep(time === '' ? base.time : time);
     const sorted = [...days].sort((a, b) => a - b);
+    setSaved({ base: stored, values: { on, time: rounded, days: sorted } });
+    setEdits({});
     const schedule: ReminderSchedule = { on, time: rounded, days: sorted };
     const nextAt = on ? nextReminderAt(schedule, timezone, Date.now()) : undefined;
     const reminders: Reminders = { on, time: rounded, days: sorted, language, ...(nextAt === undefined ? {} : { nextAt }) };
@@ -74,7 +81,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
             aria-describedby={hintId}
             checked={on}
             disabled={!available}
-            onChange={(event) => setOn(event.target.checked)}
+            onChange={(event) => setEdits((current) => ({ ...current, on: event.target.checked }))}
           />
         </label>
         <p id={hintId} className={form.help}>
@@ -92,11 +99,13 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
                 </button>
               ))}
             </div>
-            {noDay && (
-              <p id={errorId} className={styles.error}>
-                {t('settings.reminders.noDay')}
-              </p>
-            )}
+            <div role="alert">
+              {noDay && (
+                <p id={errorId} className={styles.error}>
+                  {t('settings.reminders.noDay')}
+                </p>
+              )}
+            </div>
           </fieldset>
           <div className={form.field}>
             <label htmlFor={timeId} className={form.label}>
@@ -108,7 +117,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
               type="time"
               step={REMINDER_STEP_MINUTES * 60}
               value={time}
-              onChange={(event) => setTime(event.target.value)}
+              onChange={(event) => setEdits((current) => ({ ...current, time: event.target.value }))}
             />
           </div>
         </>
