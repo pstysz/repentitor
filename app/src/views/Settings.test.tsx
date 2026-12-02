@@ -130,6 +130,16 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(port.setReminders).not.toHaveBeenCalled();
   });
 
+  test('an empty time while off saves the stored time', async () => {
+    mount(storedOn);
+    setTime('');
+    fireEvent.click(remindSwitch());
+    expect(save().disabled).toBe(false);
+    await clickSave();
+    expect(port.setReminders).toHaveBeenCalledExactlyOnceWith('learner-1', { on: false, time: '18:30', days: [1, 3, 5], language: 'en' });
+    expect(vi.mocked(port.setReminders).mock.calls[0]?.[1]).not.toHaveProperty('nextAt');
+  });
+
   test('an off-step time saves rounded down', async () => {
     mount({ on: true, time: '19:00', days: ALL_DAYS });
     setTime('18:32');

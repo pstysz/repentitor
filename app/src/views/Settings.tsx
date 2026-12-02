@@ -37,6 +37,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
   const errorId = `${id}-error`;
   const timeId = `${id}-time`;
   const noDay = refused && days.length === 0;
+  const blankTime = on && time === '';
 
   function toggle(day: number): void {
     setDays((current) => (current.includes(day) ? current.filter((entry) => entry !== day) : [...current, day]));
@@ -44,13 +45,13 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    if (time === '') return;
+    if (blankTime) return;
     if (on && days.length === 0) {
       setRefused(true);
       return;
     }
     setRefused(false);
-    const rounded = floorToStep(time);
+    const rounded = floorToStep(time === '' ? stored.time : time);
     setTime(rounded);
     const sorted = [...days].sort((a, b) => a - b);
     const schedule: ReminderSchedule = { on, time: rounded, days: sorted };
@@ -122,7 +123,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
         </p>
       )}
       {available && (
-        <button type="submit" className={`${primary} ${form.submit}`} disabled={time === ''}>
+        <button type="submit" className={`${primary} ${form.submit}`} disabled={blankTime}>
           {t('settings.save')}
         </button>
       )}
