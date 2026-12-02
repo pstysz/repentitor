@@ -14,6 +14,7 @@ import { Library } from './views/Library.tsx';
 import { Profile } from './views/Profile.tsx';
 import { RemovedTasks } from './views/RemovedTasks.tsx';
 import { Review } from './views/Review.tsx';
+import { Settings } from './views/Settings.tsx';
 import { Training } from './views/Training.tsx';
 
 // The default wouter parser matches case-insensitively. Routes here are case-sensitive.
@@ -74,7 +75,7 @@ function Views(): JSX.Element {
           <RemovedTasks />
         </Route>
         <Route path="/settings">
-          <ComingLater title={t('view.settings.title')} back="/profile" />
+          <Settings />
         </Route>
         <Route path="/progress">
           <ComingLater title={t('view.progress.title')} />

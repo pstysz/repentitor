@@ -8,8 +8,6 @@ import { useLearnerData } from '../learner/LearnerData.tsx';
 import { ChevronIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
-import { usePerf } from '../perf/PerfContext.tsx';
-import { PerfToggle } from '../perf/PerfToggle.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary } from '../theme/button.css.ts';
@@ -23,7 +21,6 @@ export function Profile(): JSX.Element {
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
-  const perf = usePerf();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
   const [edits, setEdits] = useState<Partial<ProfileValues>>({});
@@ -113,7 +110,6 @@ export function Profile(): JSX.Element {
           </li>
         </ul>
       </section>
-      {perf && <PerfToggle perf={perf} />}
       <SignOut />
     </ViewFrame>
   );

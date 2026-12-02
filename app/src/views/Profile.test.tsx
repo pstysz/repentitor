@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { LearnerData, LearnerState } from '../learner/port.ts';
-import { createPerfOptIn, PERF_KEY, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
+import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
@@ -173,59 +173,10 @@ test('a save keeps the typed values until the snapshot of the write arrives', as
   expect(save().disabled).toBe(true);
 });
 
-function openWithPerf(): PerfControl {
-  localStorage.clear();
+test('Profile shows no Share performance data', () => {
   const control: PerfControl = { instrumentationEnabled: true, dataCollectionEnabled: true };
-  const perf = createPerfOptIn({ storage: localStorage, load: () => Promise.resolve(control) });
-  mount(fakeProfile({ status: 'present', data: withUi }), perf);
-  return control;
-}
-
-function perfToggle(): HTMLInputElement {
-  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share performance data' });
-}
-
-test('Profile hides the toggle without an opt-in', () => {
-  open();
-  expect(screen.queryByRole('checkbox', { name: 'Share performance data' })).toBeNull();
-});
-
-test('Profile shows the toggle off by default', () => {
-  openWithPerf();
-  expect(perfToggle().checked).toBe(false);
-  expect(
-    screen.getByText('Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.'),
-  ).toBeDefined();
-});
-
-test('the toggle is described by its hint', () => {
-  openWithPerf();
-  const hint = screen.getByText(
-    'Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.',
-  );
-  expect(hint.id).not.toBe('');
-  expect(perfToggle().getAttribute('aria-describedby')).toBe(hint.id);
-});
-
-test('a click on the toggle stores the opt-in', async () => {
-  openWithPerf();
-  await act(async () => fireEvent.click(perfToggle()));
-  expect(localStorage.getItem(PERF_KEY)).toBe('1');
-  expect(perfToggle().checked).toBe(true);
-});
-
-test('a second click turns both flags off', async () => {
-  const control = openWithPerf();
-  await act(async () => fireEvent.click(perfToggle()));
-  await act(async () => fireEvent.click(perfToggle()));
-  expect(localStorage.getItem(PERF_KEY)).toBeNull();
-  expect(control).toEqual({ instrumentationEnabled: false, dataCollectionEnabled: false });
-});
-
-test('the toggle leaves Save disabled', async () => {
-  openWithPerf();
-  await act(async () => fireEvent.click(perfToggle()));
-  expect(save().disabled).toBe(true);
+  mount(fakeProfile({ status: 'present', data: withUi }), createPerfOptIn({ storage: localStorage, load: () => Promise.resolve(control) }));
+  expect(screen.queryByText('Share performance data')).toBeNull();
 });
 
 const lesson = {
