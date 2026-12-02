@@ -2,10 +2,12 @@ import { outcomeOf } from '@repentitor/core/answer/check';
 import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
-import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
+import { withoutModelCards } from '@repentitor/core/session/mix';
+import { answerRun, currentCard, overrideRun, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import {
+  type ChangeEvent,
   type Dispatch,
   type JSX,
   type KeyboardEvent,
@@ -23,6 +25,8 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { useTraining } from '../learner/LearnerData.tsx';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { useSession } from '../session.tsx';
+import { help } from '../views/form.css.ts';
+import { type Answered, AnsweredActions, useAnswerCheck } from './AnswerCheck.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
@@ -34,39 +38,58 @@ import * as styles from './session.css.ts';
 import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
 
 type TypedFieldProps = {
-  fieldRef: RefObject<HTMLInputElement | null>;
+  fieldRef: RefObject<HTMLElement | null>;
+  multiline: boolean;
   value: string;
   outcome: RatedOutcome | undefined;
   onChange: (value: string) => void;
   onEnter: () => void;
 };
 
-function TypedField({ fieldRef, value, outcome, onChange, onEnter }: TypedFieldProps): JSX.Element {
+function TypedField({ fieldRef, multiline, value, outcome, onChange, onEnter }: TypedFieldProps): JSX.Element {
   const t = useT();
-  const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
+  const helpId = useId();
+  const onKey = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     if (event.key !== 'Enter' || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return;
     event.preventDefault();
     onEnter();
   };
-  return (
+  const props = {
+    ref: (node: HTMLElement | null) => {
+      fieldRef.current = node;
+    },
+    'aria-label': t('session.answer'),
+    value,
+    readOnly: outcome !== undefined,
+    autoComplete: 'off',
+    autoCapitalize: 'off',
+    autoCorrect: 'off',
+    spellCheck: false,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
+    onKeyDown: onKey,
+  };
+  const box = (
     <div className={styles.fieldBox} data-tone={outcome === undefined ? undefined : toneOf(outcome)}>
-      <input
-        ref={fieldRef}
-        className={styles.field}
-        aria-label={t('session.answer')}
-        value={value}
-        readOnly={outcome !== undefined}
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKey}
-      />
+      {multiline ? (
+        <textarea {...props} className={`${styles.field} ${styles.area}`} aria-describedby={outcome === undefined ? helpId : undefined} />
+      ) : (
+        <input {...props} className={styles.field} />
+      )}
       {outcome !== undefined && (
         <span className={styles.fieldMark}>
           <ToneIcon outcome={outcome} />
         </span>
+      )}
+    </div>
+  );
+  if (!multiline) return box;
+  return (
+    <div className={styles.fieldWrap}>
+      {box}
+      {outcome === undefined && (
+        <p id={helpId} className={help}>
+          {t('session.answerHelp')}
+        </p>
       )}
     </div>
   );
@@ -101,16 +124,17 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const trainer = useTraining();
   const model = useModel('hint');
   const noteId = useId();
-  const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
+  const [answered, setAnswered] = useState<Answered | null>(null);
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
   const [description, setDescription] = useState<Description | undefined>();
   const pending = useRef<object | null>(null);
   const [skipping, setSkipping] = useState(false);
   const shownAt = useRef(0);
-  const fieldRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const answerCheck = useAnswerCheck(answered, setRun);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
@@ -144,7 +168,13 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     pending.current = null;
     trainer?.answer(card, outcome, hinted, ms);
     setRun(answerRun(run, { outcome, hinted, ms }));
-    setAnswered({ card, outcome });
+    setAnswered({ card, outcome, verdict, given, hinted });
+  };
+
+  const count = (done: Answered): void => {
+    trainer?.override(done.card);
+    setRun(overrideRun);
+    setAnswered({ ...done, outcome: 'alt' });
   };
 
   const check = (): void => {
@@ -182,6 +212,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
 
   const reset = (): void => {
     pending.current = null;
+    answerCheck.clear();
     setDescription(undefined);
     setShown(0);
   };
@@ -224,10 +255,6 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     leave();
   };
 
-  const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.repeat) event.preventDefault();
-  };
-
   const { line, lesson } = useCardLesson(card);
   const spent = asked.has(card.key);
   return (
@@ -255,7 +282,14 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             </div>
           </div>
           {card.options === null ? (
-            <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />
+            <TypedField
+              fieldRef={fieldRef}
+              multiline={card.type === 'translate'}
+              value={input}
+              outcome={answered?.outcome}
+              onChange={setInput}
+              onEnter={check}
+            />
           ) : (
             <ChoiceOptions groupRef={optionsRef} card={card} picked={answered === null ? null : input} onPick={pick} />
           )}
@@ -270,38 +304,34 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             />
           )}
         </div>
-        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
-        <div className={styles.actions} data-line={line}>
-          {answered === null ? (
-            <>
-              <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
-                {t('session.skip')}
-              </button>
-              {card.options === null && (
-                <>
-                  <HintButton
-                    key="hint"
-                    shown={shown}
-                    total={steps.length}
-                    availability={model.availability}
-                    description={description}
-                    spent={spent}
-                    noteId={noteId}
-                    onTap={hint}
-                    onDescribe={describe}
-                  />
-                  <button key="check" type="button" className={styles.action} onClick={check}>
-                    {t('session.check')}
-                  </button>
-                </>
-              )}
-            </>
-          ) : (
-            <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
-              {t('session.next')}
+        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} check={answerCheck.box} />}
+        {answered === null ? (
+          <div className={styles.actions} data-line={line}>
+            <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
+              {t('session.skip')}
             </button>
-          )}
-        </div>
+            {card.options === null && (
+              <>
+                <HintButton
+                  key="hint"
+                  shown={shown}
+                  total={steps.length}
+                  availability={model.availability}
+                  description={description}
+                  spent={spent}
+                  noteId={noteId}
+                  onTap={hint}
+                  onDescribe={describe}
+                />
+                <button key="check" type="button" className={styles.action} onClick={check}>
+                  {t('session.check')}
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          <AnsweredActions answered={answered} line={line} check={answerCheck} nextRef={nextRef} onNext={next} onCount={count} />
+        )}
         <SkipDialog
           open={skipping}
           line={line}
@@ -328,6 +358,8 @@ function Round({
   onRedo: (cards: SessionCard[]) => void;
 }): JSX.Element {
   const trainer = useTraining();
+  const { status } = useModel('check').availability;
+  const available = status === 'on' || status === 'wait';
   const { setActive } = useSession();
   const [run, setRun] = useState(() => startRun(cards));
   const [asked, setAsked] = useState<Asked>(() => new Set());
@@ -373,7 +405,8 @@ function Round({
 
   if (finishedAt !== null) {
     const minutes = Math.max(1, Math.round((finishedAt - startedAt) / 60000));
-    return <Summary run={run} minutes={minutes} onRedo={() => onRedo(redoWrong(run))} onDone={end} />;
+    const redo = withoutModelCards(redoWrong(run), available);
+    return <Summary run={run} minutes={minutes} redo={redo.length} onRedo={() => onRedo(redo)} onDone={end} />;
   }
   return <CardView run={run} setRun={setRun} hints={hints} asked={asked} setAsked={setAsked} onEnd={end} onFinish={finishRound} />;
 }

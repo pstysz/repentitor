@@ -807,4 +807,18 @@ describe('override', () => {
       trainer.skip(vocab, 400);
     });
   });
+
+  it('writes nothing after the session ends', async () => {
+    await noOverride((trainer) => {
+      trainer.answer(vocab, 'wrong', false, 900);
+      trainer.end(null);
+    });
+  });
+
+  it('writes nothing after the card is removed', async () => {
+    await noOverride((trainer) => {
+      trainer.answer(vocab, 'wrong', false, 900);
+      trainer.remove(vocab.key);
+    });
+  });
 });

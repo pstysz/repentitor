@@ -1,7 +1,7 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 import { bandOn } from '../frame/frame.css.ts';
 import { destructive, primary, secondary } from '../theme/button.css.ts';
-import { controlBorder, focusOffset, focusRing, hoverTint, pressShift, ruleMeasure } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, hairline, hoverTint, pressShift, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
 
@@ -21,6 +21,8 @@ const shadowNear = '10%';
 const scrimLight = '55%';
 const scrimDark = '62%';
 const wipeTime = '420ms';
+const areaHeight = '112px';
+const areaMarkTop = '14px';
 
 const lineColor = createVar();
 const buttonFill = createVar();
@@ -174,6 +176,17 @@ export const fieldMark = style({
 
 globalStyle(`${fieldMark} path`, { stroke: vars.color.surface });
 
+export const fieldWrap = style({ display: 'grid', gap: vars.space['space-2'] });
+
+export const area = style({
+  display: 'block',
+  minHeight: areaHeight,
+  paddingBlock: vars.space['space-3'],
+  resize: 'none',
+});
+
+globalStyle(`${area} + ${fieldMark}`, { top: areaMarkTop, transform: 'none' });
+
 export const page = style({
   display: 'flex',
   flexDirection: 'column',
@@ -204,6 +217,8 @@ export const actions = style({
     pointerEvents: 'none',
   },
 });
+
+export const stackedActions = style([actions, { flexDirection: 'column', alignItems: 'stretch' }]);
 
 export const action = style([
   primary,
@@ -357,6 +372,39 @@ export const explain = style({
   fontWeight: vars.type['body-large'].fontWeight,
   lineHeight: vars.type['body-large'].lineHeight,
 });
+
+export const checkBox = style({
+  display: 'grid',
+  gap: vars.space['space-2'],
+  paddingBlock: vars.space['space-3'],
+  paddingInline: vars.space['space-4'],
+  border: `${hairline} solid ${vars.color.rule}`,
+  borderRadius: vars.radius.md,
+});
+
+const checkLabelType = {
+  margin: 0,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+} as const;
+
+export const checkLabel = style({ ...checkLabelType, color: vars.color['ink-2'] });
+
+export const checkFix = style({ ...checkLabelType, color: vars.color.ink });
+
+export const checkRow = style({
+  ...checkLabelType,
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.space['space-2'],
+  color: vars.color['ink-2'],
+});
+
+globalStyle(`${checkRow} svg`, { flexShrink: 0 });
+
+export const secondRow = style([secondary, { flex: '0 0 auto' }]);
 
 export const hintButton = style([
   secondary,

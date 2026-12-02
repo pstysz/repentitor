@@ -105,6 +105,15 @@ export function PlusIcon(): JSX.Element {
   );
 }
 
+export function OfflineIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 9.1 4.5 4.5 0 0 0 7 18z" />
+      <path d="M3 3l18 18" />
+    </Icon>
+  );
+}
+
 export function OkIcon(): JSX.Element {
   return (
     <Icon>

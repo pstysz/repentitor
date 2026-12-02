@@ -1193,11 +1193,486 @@ test('a translate card is graded locally against its accepted answers', async ()
 });
 
 test('the summary lists a translate card on the translations line', async () => {
-  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, checked(wrongCheck).port);
   await user.type(field(), 'nothing{Enter}');
   await user.click(screen.getByRole('button', { name: 'Next' }));
   await user.type(field(), 'nothing{Enter}');
   await user.click(screen.getByRole('button', { name: 'Next' }));
   const meta = screen.getByText(/· Translate the sentence$/);
   expect(meta.closest('li')?.getAttribute('data-line')).toBe('translations');
+});
+
+type ModelCheck = { verdict: 'correct' | 'acceptable' | 'wrong'; explanation: string; corrected: string };
+
+const acceptableCheck: ModelCheck = {
+  verdict: 'acceptable',
+  explanation: 'It works, but it sounds formal.',
+  corrected: 'She is working in an office.',
+};
+const wrongCheck: ModelCheck = { verdict: 'wrong', explanation: 'The tense is wrong.', corrected: 'She works in an office.' };
+
+const checkModel = (check: (data: unknown) => Promise<{ data: unknown }>): { port: ModelPort; request: ReturnType<typeof vi.fn> } => {
+  const request = vi.fn(check);
+  const hint = vi.fn(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  return { port: { callable: vi.fn((name: string) => (name === 'check' ? request : hint)) }, request };
+};
+
+const checked = (result: ModelCheck): ReturnType<typeof checkModel> => checkModel(() => Promise.resolve({ data: result }));
+
+const askButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Is my version OK too?' });
+const noAsk = (): HTMLElement | null => screen.queryByRole('button', { name: 'Is my version OK too?' });
+const countButton = (): HTMLElement | null => screen.queryByRole('button', { name: 'Count my answer' });
+const nextButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Next' });
+
+const progressWrites = (port: LearnerPort): number =>
+  vi.mocked(port.write).mock.calls.filter(([ops]) => ops.some((op) => op.path === progressPath('learner-1', 'L01'))).length;
+
+const worksAlt: Exercise = { ...works, id: 'e10', alt: ['does work'] };
+const worksAltLesson = lessonOf('L01', 1, { exercises: [worksAlt] });
+const translateToo: Exercise = { ...translateAsk, id: 'e11', native: 'Pracuję z domu.' };
+const twoTranslateLesson = lessonOf('L01', 1, { exercises: [translateAsk, translateToo] });
+const gapTranslateLesson = lessonOf('L01', 1, { exercises: [works, translateAsk] });
+
+const setOnline = (online: boolean): void => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+  act(() => {
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+  });
+};
+
+const answerCard = async (
+  lesson: LessonDoc,
+  given: string,
+  model: ModelPort = checked(acceptableCheck).port,
+  offline = false,
+): Promise<UserEvent> => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: lesson }) }), false, undefined, model);
+  if (offline) setOnline(false);
+  await user.type(field(), `${given}{Enter}`);
+  return user;
+};
+
+test('Ask shows after a wrong answer of a typed card', async () => {
+  await answerCard(gapLesson, 'sleeps');
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+  expect(askButton().disabled).toBe(false);
+});
+
+test('Ask shows after an alternative answer of a typed card', async () => {
+  await answerCard(worksAltLesson, 'does work');
+  expect(screen.getByRole('region', { name: 'Also correct' })).toBeDefined();
+  expect(askButton().disabled).toBe(false);
+});
+
+test('Ask never shows for a correct answer, a typo, a correct answer after hints or a choice card', async () => {
+  await answerCard(gapLesson, 'works');
+  expect(noAsk()).toBeNull();
+  cleanup();
+  await answerCard(gapLesson, 'worka');
+  expect(screen.getByRole('region', { name: 'Almost: check the spelling' })).toBeDefined();
+  expect(noAsk()).toBeNull();
+  cleanup();
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, undefined, checked(acceptableCheck).port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'works{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct with first letters' })).toBeDefined();
+  expect(noAsk()).toBeNull();
+  cleanup();
+  const choice = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }),
+    false,
+    undefined,
+    checked(acceptableCheck).port,
+  );
+  await choice.click(screen.getByRole('button', { name: 'comes' }));
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+  expect(noAsk()).toBeNull();
+});
+
+test('Ask sends the card, the answer, the local verdict and the profile', async () => {
+  const model = checked(acceptableCheck);
+  const user = await answerCard(gapLesson, 'is working', model.port);
+  await user.click(askButton());
+  expect(model.request).toHaveBeenCalledWith({
+    card: { type: 'gap', prompt: 'She ___ in an office.', answer: 'works', accept: ['works'], given: 'is working', verdict: 'wrong' },
+    profile: { nativeLanguage: 'pl', level: 'B1' },
+  });
+});
+
+test('the relearn copy of a card is a new answer with its own Ask', async () => {
+  const model = checked(wrongCheck);
+  const user = await answerCard(gapLesson, 'sleeps', model.port);
+  await user.click(askButton());
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  await user.click(nextButton());
+  await user.type(field(), 'sleeps{Enter}');
+  expect(screen.queryByText('Claude: not correct')).toBeNull();
+  await user.click(askButton());
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('the relearn copy of a translate card gets its own automatic check', async () => {
+  const model = checked(wrongCheck);
+  const user = await answerCard(translateLesson, 'I home.', model.port);
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  await user.click(nextButton());
+  await user.type(field(), 'I home.{Enter}');
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('Ask hides once the check of the answer started', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const model = checkModel(() => pending.promise);
+  const user = await answerCard(gapLesson, 'sleeps', model.port);
+  await user.click(askButton());
+  expect(noAsk()).toBeNull();
+  expect(screen.getByText('Claude is checking your answer…')).toBeDefined();
+  await act(async () => pending.resolve({ data: wrongCheck }));
+  expect(noAsk()).toBeNull();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('the automatic check of a translate card is its one check and it offers no Ask', async () => {
+  const model = checked(acceptableCheck);
+  await answerCard(translateLesson, 'I am working at home.', model.port);
+  expect(await screen.findByText('Claude: correct, but less natural')).toBeDefined();
+  expect(noAsk()).toBeNull();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('a refusal is not a check, so Ask shows again when the status is on', async () => {
+  let calls = 0;
+  const model = checkModel(() =>
+    calls++ === 0
+      ? Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt: Date.now() + 200 }))
+      : Promise.resolve({ data: wrongCheck }),
+  );
+  const user = await answerCard(gapLesson, 'sleeps', model.port);
+  await user.click(askButton());
+  await waitFor(() => expect(askButton().disabled).toBe(true));
+  expect(screen.queryByText('Claude is checking your answer…')).toBeNull();
+  await waitFor(() => expect(askButton().disabled).toBe(false), { timeout: 2000 });
+  await user.click(askButton());
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('a translate answer given offline gets its check once the status is on', async () => {
+  const model = checked(acceptableCheck);
+  await answerCard(translateLesson, 'I am working at home.', model.port, true);
+  expect(screen.getByText('The answer check needs a connection.')).toBeDefined();
+  expect(model.request).not.toHaveBeenCalled();
+  setOnline(true);
+  expect(await screen.findByText('Claude: correct, but less natural')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('a translate answer given during the wait gets its check once the status is on', async () => {
+  let calls = 0;
+  const model = checkModel(() =>
+    calls++ === 0
+      ? Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt: Date.now() + 200 }))
+      : Promise.resolve({ data: acceptableCheck }),
+  );
+  await answerCard(translateLesson, 'I am working at home.', model.port);
+  expect(await screen.findByText(/^The answer check is back at /)).toBeDefined();
+  expect(await screen.findByText('Claude: correct, but less natural', undefined, { timeout: 2000 })).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('a failed check shows failed and allows no retry on that answer', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('internal', 'x')));
+  const user = await answerCard(gapLesson, 'sleeps', model.port);
+  await user.click(askButton());
+  expect(await screen.findByText('No answer check this time.')).toBeDefined();
+  expect(noAsk()).toBeNull();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('a translate answer with a typo gets the automatic check with its local verdict', async () => {
+  const usually: Exercise = { ...translateAsk, id: 'e12', answer: 'I usually work from home.', accept: ['I usually work from home.'] };
+  const model = checked(acceptableCheck);
+  await answerCard(lessonOf('L01', 1, { exercises: [usually] }), 'I usualy work from home.', model.port);
+  expect(screen.getByRole('region', { name: 'Almost: check the spelling' })).toBeDefined();
+  await screen.findByText('Claude: correct, but less natural');
+  expect(model.request).toHaveBeenCalledWith(
+    expect.objectContaining({ card: expect.objectContaining({ given: 'I usualy work from home.', verdict: 'typo' }) }),
+  );
+});
+
+test('a failed automatic check of a translate card is not retried', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('internal', 'x')));
+  await answerCard(translateLesson, 'I home.', model.port);
+  expect(await screen.findByText('No answer check this time.')).toBeDefined();
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test('offline hides Ask with a note', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await answerCard(gapLesson, 'sleeps');
+  expect(noAsk()).toBeNull();
+  expect(screen.getByText('The answer check needs a connection.')).toBeDefined();
+});
+
+test('model features off hide Ask with a note', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.type(field(), 'sleeps{Enter}');
+  expect(noAsk()).toBeNull();
+  expect(screen.getByText('The answer check is off until you reopen the app.')).toBeDefined();
+});
+
+test('a wait disables Ask with the note of its time', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 11, 2, 12, 0, 0));
+  const retryAt = Date.UTC(2026, 11, 2, 13, 0, 0);
+  const model = checkModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt })));
+  const user = await answerCard(gapLesson, 'sleeps', model.port);
+  await user.click(askButton());
+  const note = await screen.findByText('The answer check is back at 14:00.');
+  expect(askButton().disabled).toBe(true);
+  expect(document.activeElement).toBe(nextButton());
+  expect(askButton().getAttribute('aria-describedby')).toBe(note.id);
+});
+
+test('the model verdict never changes the outcome, the marks, the tally or a write', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port, false, undefined, checked({ verdict: 'correct', explanation: 'Fine.', corrected: 'sleeps' }).port);
+  await user.type(field(), 'sleeps{Enter}');
+  const writes = vi.mocked(port.write).mock.calls.length;
+  await user.click(askButton());
+  expect(await screen.findByText('Claude: correct')).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+  expect(screen.getByText('1 of 2')).toBeDefined();
+  expect(vi.mocked(port.write).mock.calls.length).toBe(writes);
+  await user.click(nextButton());
+  await user.type(field(), 'works{Enter}');
+  await user.click(nextButton());
+  expect(screen.getByText('Again').parentElement?.textContent).toContain('1');
+});
+
+test('Count my answer is the primary on the first row, Next sits under it and keeps the focus', async () => {
+  const user = await answerCard(gapLesson, 'is working');
+  await user.click(askButton());
+  expect(document.activeElement).toBe(nextButton());
+  const count = await screen.findByRole<HTMLButtonElement>('button', { name: 'Count my answer' });
+  const next = nextButton();
+  expect(count.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(count.className).not.toBe(next.className);
+  expect(document.activeElement).toBe(next);
+  await user.keyboard('{Enter}');
+  expect(screen.getByText('2 of 2')).toBeDefined();
+});
+
+test('Next keeps the focus while the check result arrives', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const model = checkModel(() => pending.promise);
+  await answerCard(translateLesson, 'I am working at home.', model.port);
+  expect(document.activeElement).toBe(nextButton());
+  await act(async () => pending.resolve({ data: acceptableCheck }));
+  expect(countButton()).not.toBeNull();
+  expect(document.activeElement).toBe(nextButton());
+});
+
+test('Count my answer does not show when the model verdict is wrong', async () => {
+  const user = await answerCard(gapLesson, 'sleeps', checked(wrongCheck).port);
+  await user.click(askButton());
+  await screen.findByText('Claude: not correct');
+  expect(countButton()).toBeNull();
+});
+
+test('Count my answer does not show after an alternative answer', async () => {
+  const user = await answerCard(worksAltLesson, 'does work', checked({ verdict: 'correct', explanation: 'Fine.', corrected: 'does work' }).port);
+  await user.click(askButton());
+  await screen.findByText('Claude: correct');
+  expect(countButton()).toBeNull();
+});
+
+test('Count my answer does not show after a hinted wrong answer', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, undefined, checked(acceptableCheck).port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'is working{Enter}');
+  await user.click(askButton());
+  await screen.findByText('Claude: correct, but less natural');
+  expect(countButton()).toBeNull();
+});
+
+test('the check box has no verdict tone and holds the state sentence of a translate card', async () => {
+  await answerCard(translateLesson, 'I home.', checked(acceptableCheck).port, true);
+  const sentence = screen.getByText('The answer check needs a connection.');
+  const box = sentence.closest('[role="status"]') as HTMLElement;
+  expect(box.closest('section')).toBe(screen.getByRole('region', { name: 'Not quite' }));
+  expect(box.hasAttribute('data-tone')).toBe(false);
+  expect(noAsk()).toBeNull();
+});
+
+test('a typed card shows Ask and its note in the action row', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await answerCard(gapLesson, 'sleeps');
+  const note = screen.getByText('The answer check needs a connection.');
+  expect(note.closest('section')).toBeNull();
+  expect(note.parentElement).toBe(nextButton().parentElement);
+});
+
+test('a translate card shows the Enter help under its text area until the answer', async () => {
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }),
+    false,
+    undefined,
+    checked(acceptableCheck).port,
+  );
+  expect(screen.getByText('Enter checks. Shift+Enter adds a line.')).toBeDefined();
+  await user.type(field(), 'I home.{Enter}');
+  expect(screen.queryByText('Enter checks. Shift+Enter adds a line.')).toBeNull();
+});
+
+test('a typed card that is not translate shows no Enter help', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, undefined, checked(acceptableCheck).port);
+  expect(screen.queryByText('Enter checks. Shift+Enter adds a line.')).toBeNull();
+  expect(field().tagName).toBe('INPUT');
+});
+
+test('an override shows Also correct on the ok plate, keeps the box, removes the buttons and writes once', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port, false, undefined, checked(acceptableCheck).port);
+  await user.type(field(), 'is working{Enter}');
+  await user.click(askButton());
+  const count = await screen.findByRole('button', { name: 'Count my answer' });
+  const before = progressWrites(port);
+  await user.click(count);
+  expect(screen.getByRole('region', { name: 'Also correct' }).getAttribute('data-tone')).toBe('ok');
+  expect(screen.getByText('Claude: correct, but less natural')).toBeDefined();
+  expect(countButton()).toBeNull();
+  expect(noAsk()).toBeNull();
+  expect(progressWrites(port)).toBe(before + 1);
+  expect(document.activeElement).toBe(nextButton());
+  await user.click(nextButton());
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(progressWrites(port)).toBe(before + 1);
+});
+
+test('an override leaves the telemetry answers counters as answered', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) });
+  const user = await startSession(port, false, undefined, checked(acceptableCheck).port);
+  await user.type(field(), 'is working{Enter}');
+  await user.click(askButton());
+  await user.click(await screen.findByRole('button', { name: 'Count my answer' }));
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'answers.gap.wrong')).toBe(1);
+  expect(telemetryTotal(port, 'answers.gap.alt')).toBe(0);
+});
+
+test('the corrected answer shows only when it differs from the answer after normalisation', async () => {
+  const user = await answerCard(gapLesson, 'is working');
+  await user.click(askButton());
+  expect(await screen.findByText('She is working in an office.')).toBeDefined();
+  cleanup();
+  const same = await answerCard(gapLesson, 'Is  working', checked({ ...acceptableCheck, corrected: 'is working' }).port);
+  await same.click(askButton());
+  await screen.findByText('Claude: correct, but less natural');
+  expect(screen.queryByText('is working')).toBeNull();
+});
+
+test('ask counts each call made while the status is on, automatic ones included', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: gapTranslateLesson }) });
+  const user = await startSession(port, false, undefined, checked(wrongCheck).port);
+  for (let card = 0; card < 2; card += 1) {
+    await user.type(field(), 'nothing{Enter}');
+    if (screen.queryByRole('heading', { level: 1, name: 'Fill the gap' })) await user.click(askButton());
+    await screen.findByText('Claude: not correct');
+    await user.click(nextButton());
+  }
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(telemetryTotal(port, 'ask')).toBe(2);
+});
+
+test('a check while offline sends nothing and counts nothing', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) });
+  const model = checked(wrongCheck);
+  const user = await startSession(port, false, undefined, model.port);
+  setOnline(false);
+  await user.type(field(), 'I home.{Enter}');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(model.request).not.toHaveBeenCalled();
+  expect(telemetryTotal(port, 'ask')).toBe(0);
+});
+
+test('the automatic check runs once under StrictMode', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) });
+  const model = checked(wrongCheck);
+  const user = await startSession(port, true, undefined, model.port);
+  await user.type(field(), 'I home.{Enter}');
+  await screen.findByText('Claude: not correct');
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(model.request).toHaveBeenCalledTimes(1);
+  expect(telemetryTotal(port, 'ask')).toBe(1);
+});
+
+test('a check result that arrives after Next does not show on the relearn copy', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const user = await answerCard(gapLesson, 'sleeps', checkModel(() => pending.promise).port);
+  await user.click(askButton());
+  await user.click(nextButton());
+  await user.type(field(), 'sleeps{Enter}');
+  await act(async () => pending.resolve({ data: wrongCheck }));
+  expect(screen.queryByText('Claude: not correct')).toBeNull();
+  expect(askButton().disabled).toBe(false);
+});
+
+test('when the status turns off, queued translate cards leave the run and the card on screen keeps local grading', async () => {
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: twoTranslateLesson }) }),
+    false,
+    undefined,
+    checked(wrongCheck).port,
+  );
+  expect(screen.getByText('1 of 2')).toBeDefined();
+  await throughLetters(user, hintLadder('translate', 'I work from home.', exerciseKey('L01', 'e9')).length);
+  await user.click(describeButton());
+  expect(await screen.findByText('Describe is off until you reopen the app.')).toBeDefined();
+  await user.type(field(), 'I home.{Enter}');
+  expect(screen.getByRole('region', { name: 'Not quite' })).toBeDefined();
+  expect(screen.getByText('The answer check is off until you reopen the app.')).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+  await user.click(nextButton());
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+});
+
+test('a refusal that turns the check off drops the relearn copy of the translate card on screen', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  const user = await answerCard(translateLesson, 'I home.', model.port);
+  expect(await screen.findByText('The answer check is off until you reopen the app.')).toBeDefined();
+  await user.click(nextButton());
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
+});
+
+test('Redo wrong leaves out translate cards while the check is off', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapTranslateLesson }) }), false, undefined, model.port);
+  while (screen.queryByRole('heading', { level: 1, name: 'Session done' }) === null) {
+    await user.type(field(), 'nothing{Enter}');
+    await user.click(nextButton());
+  }
+  expect(screen.getByText(/· Translate the sentence$/)).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Fill the gap' })).toBeDefined();
+  expect(screen.getByText('1 of 1')).toBeDefined();
+});
+
+test('a translate card answers in a text area where Enter checks and Shift+Enter adds a line', async () => {
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }),
+    false,
+    undefined,
+    checked(acceptableCheck).port,
+  );
+  expect(field().tagName).toBe('TEXTAREA');
+  expect(screen.getByRole('banner').getAttribute('data-line')).toBe('translations');
+  await user.type(field(), 'I work{Shift>}{Enter}{/Shift}from home.');
+  expect(field().value).toBe('I work\nfrom home.');
+  expect(screen.queryByRole('region', { name: 'Correct' })).toBeNull();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
 });

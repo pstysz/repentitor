@@ -210,6 +210,7 @@ export function createTrainer(deps: Deps): Trainer {
       addToDay(dayKey(deps.now(), timeZone), emptyCounters(), ASK_TELEMETRY);
     },
     end(mode) {
+      answered = null;
       if (mode !== null) addToDay(lastAnswerDay ?? dayKey(deps.now(), timeZone), emptyCounters(), sessionTelemetry(mode));
       send([...flush(), summarise()]);
     },
@@ -221,6 +222,7 @@ export function createTrainer(deps: Deps): Trainer {
       send([...flush(), summarise()]);
     },
     remove(key) {
+      if (answered?.key === key) answered = null;
       return mark({ [key]: deps.now() });
     },
     restore(key) {

@@ -1,5 +1,5 @@
 import type { SessionCard } from '@repentitor/core/session/card';
-import { type Run, redoWrong } from '@repentitor/core/session/run';
+import type { Run } from '@repentitor/core/session/run';
 import { type JSX, useEffect, useRef } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
@@ -9,7 +9,7 @@ import { SessionLine } from './SessionLine.tsx';
 import * as session from './session.css.ts';
 import * as styles from './summary.css.ts';
 
-type Props = { run: Run; minutes: number; onRedo: () => void; onDone: () => void };
+type Props = { run: Run; minutes: number; redo: number; onRedo: () => void; onDone: () => void };
 
 const redMarked = (run: Run): { card: SessionCard; station: number }[] => {
   const seen = new Set<string>();
@@ -34,7 +34,7 @@ function RedCard({ card, station }: { card: SessionCard; station: number }): JSX
   );
 }
 
-export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
+export function Summary({ run, minutes, redo, onRedo, onDone }: Props): JSX.Element {
   const t = useT();
   const { line, lesson } = useCardLesson(run.queue[0] as SessionCard);
   const headRef = useRef<HTMLParagraphElement>(null);
@@ -68,7 +68,7 @@ export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
         ))}
       </ul>
       <div className={styles.buttons} data-line={line}>
-        {redoWrong(run).length > 0 && (
+        {redo > 0 && (
           <button type="button" className={session.action} onClick={onRedo}>
             {t('session.summary.redo')}
           </button>
