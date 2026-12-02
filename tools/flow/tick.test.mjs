@@ -146,11 +146,11 @@ describe('planTick', () => {
       const { lines, marks } = idle({ nudges: 1, nudgedAt: ago(31) });
       expect(starting(lines, 'nudge')).toEqual([]);
       expect(starting(lines, 'ask')).toEqual(['ask 3 idle after a nudge']);
-      expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString() } }]);
+      expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString(), askedFor: 'stall' } }]);
     });
 
     it('prints neither nudge nor ask when askedAt is set', () => {
-      const { lines } = idle({ nudges: 1, nudgedAt: ago(31), askedAt: ago(10) });
+      const { lines } = idle({ nudges: 1, nudgedAt: ago(31), askedAt: ago(10), askedFor: 'stall' });
       expect(starting(lines, 'nudge')).toEqual([]);
       expect(starting(lines, 'ask')).toEqual([]);
     });
@@ -167,22 +167,32 @@ describe('planTick', () => {
       expect(first.log).toEqual([
         { time: new Date(now).toISOString(), action: 'ask', issue: 3, reason: 'busy, heartbeat 31m old', evidence: `heartbeat ${ago(31)}` },
       ]);
-      const second = tick({ slots: [slot(3, { heartbeat: ago(31), askedAt: ago(0) })], sessions: [own, session(3, 'busy')], queue: [issue(9)] });
+      const second = tick({
+        slots: [slot(3, { heartbeat: ago(31), askedAt: ago(0), askedFor: 'busy' })],
+        sessions: [own, session(3, 'busy')],
+        queue: [issue(9)],
+      });
       expect(starting(second.lines, 'ask')).toEqual([]);
       expect(second.log).toEqual([]);
       expect(second.marks).toEqual([]);
     });
 
     it('clears askedAt on a newer heartbeat and asks again when that one is stale too', () => {
-      const { lines, marks } = tick({ slots: [slot(3, { heartbeat: ago(35), askedAt: ago(40) })], sessions: [own, session(3, 'busy')] });
+      const { lines, marks } = tick({
+        slots: [slot(3, { heartbeat: ago(35), askedAt: ago(40), askedFor: 'busy' })],
+        sessions: [own, session(3, 'busy')],
+      });
       expect(starting(lines, 'ask')).toEqual(['ask 3 busy, heartbeat 35m old']);
-      expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString() } }]);
+      expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString(), askedFor: 'busy' } }]);
     });
 
     it('clears askedAt on a newer fresh heartbeat', () => {
-      const { lines, marks } = tick({ slots: [slot(3, { heartbeat: ago(2), askedAt: ago(40) })], sessions: [own, session(3, 'busy')] });
+      const { lines, marks } = tick({
+        slots: [slot(3, { heartbeat: ago(2), askedAt: ago(40), askedFor: 'busy' })],
+        sessions: [own, session(3, 'busy')],
+      });
       expect(starting(lines, 'ask')).toEqual([]);
-      expect(marks).toEqual([{ issue: 3, fields: { askedAt: undefined } }]);
+      expect(marks).toEqual([{ issue: 3, fields: { askedAt: undefined, askedFor: undefined } }]);
     });
   });
 
@@ -207,8 +217,18 @@ describe('planTick', () => {
     const { lines, marks, log } = tick({ slots: [slot(3, { resumes: 2 })], queue: [issue(9)] });
     expect(starting(lines, 'respawn')).toEqual([]);
     expect(starting(lines, 'ask')).toEqual(['ask 3 orphan after 2 respawns']);
-    expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString() } }]);
+    expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString(), askedFor: 'orphan' } }]);
     expect(log).toHaveLength(1);
+  });
+
+  it('asks once about an orphan at resumes 2 after a busy-stale ask', () => {
+    const stale = slot(3, { resumes: 2, heartbeat: ago(40) });
+    const busy = tick({ slots: [stale], sessions: [own, session(3, 'busy')], queue: [issue(9)] });
+    expect(starting(busy.lines, 'ask')).toEqual(['ask 3 busy, heartbeat 40m old']);
+    const asked = { ...stale, ...busy.marks[0]?.fields };
+    const gone = tick({ slots: [asked], queue: [issue(9)] });
+    expect(starting(gone.lines, 'ask')).toEqual(['ask 3 orphan after 2 respawns']);
+    expect(starting(tick({ slots: [{ ...asked, ...gone.marks[0]?.fields }], queue: [issue(9)] }).lines, 'ask')).toEqual([]);
   });
 
   it('closes a parent whose sub-issues are all closed', () => {
@@ -463,6 +483,7 @@ describe('cli tick', () => {
     ]);
     const slots = listSlots(dir);
     expect(slots[0]?.askedAt).toBeDefined();
+    expect(slots[0]?.askedFor).toBe('busy');
     expect(slots[1]?.waitingSince).toBeDefined();
     const log = readFileSync(join(stateRoot, 'log.jsonl'), 'utf8')
       .trim()

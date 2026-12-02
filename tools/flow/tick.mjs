@@ -94,13 +94,14 @@ function mark(out, issue, fields) {
 /**
  * @param {Out} out
  * @param {number} issue
+ * @param {string} rule
  * @param {string} reason
  * @param {string} evidence
  */
-function ask(out, issue, reason, evidence) {
+function ask(out, issue, rule, reason, evidence) {
   out.asks.push(`ask ${issue} ${reason}`);
   out.log.push({ time: out.time, action: 'ask', issue, reason, evidence });
-  mark(out, issue, { askedAt: out.time });
+  mark(out, issue, { askedAt: out.time, askedFor: rule });
 }
 
 /**
@@ -117,13 +118,13 @@ function push(out, issue, reason, evidence) {
 /**
  * @param {Slot} slot
  * @param {Out} out
- * @returns {boolean}
+ * @returns {string | undefined}
  */
 function stillAsked(slot, out) {
-  if (slot.askedAt === undefined) return false;
-  if (slot.heartbeat === undefined || Date.parse(slot.heartbeat) <= Date.parse(slot.askedAt)) return true;
-  mark(out, slot.issue, { askedAt: undefined });
-  return false;
+  if (slot.askedAt === undefined) return undefined;
+  if (slot.heartbeat === undefined || Date.parse(slot.heartbeat) <= Date.parse(slot.askedAt)) return slot.askedFor;
+  mark(out, slot.issue, { askedAt: undefined, askedFor: undefined });
+  return undefined;
 }
 
 /**
@@ -135,7 +136,7 @@ function orphanRule(slot, asked, out) {
   const resumes = slot.resumes ?? 0;
   if (resumes < 2) {
     if (!out.stop) out.respawns.push(`respawn ${slot.issue} orphan`);
-  } else if (!asked) ask(out, slot.issue, `orphan after ${resumes} respawns`, `resumes ${resumes}`);
+  } else if (!asked) ask(out, slot.issue, 'orphan', `orphan after ${resumes} respawns`, `resumes ${resumes}`);
 }
 
 /**
@@ -150,7 +151,7 @@ function stallRule(slot, asked, out) {
   if ((slot.nudges ?? 0) === 0) {
     if (!out.stop) out.nudges.push(`nudge ${slot.issue} idle ${age(idleFor)}`);
   } else if (!asked && slot.nudgedAt !== undefined && out.now - Date.parse(slot.nudgedAt) > out.stallMs) {
-    ask(out, slot.issue, 'idle after a nudge', `nudged at ${slot.nudgedAt}`);
+    ask(out, slot.issue, 'stall', 'idle after a nudge', `nudged at ${slot.nudgedAt}`);
   }
 }
 
@@ -162,7 +163,7 @@ function stallRule(slot, asked, out) {
 function busyRule(slot, asked, out) {
   if (asked || slot.heartbeat === undefined) return;
   const quiet = out.now - Date.parse(slot.heartbeat);
-  if (quiet > out.stallMs) ask(out, slot.issue, `busy, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  if (quiet > out.stallMs) ask(out, slot.issue, 'busy', `busy, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 
 /**
@@ -191,9 +192,9 @@ function waitRule(slot, waiting, out) {
  */
 function slotRules(slot, status, out) {
   const asked = stillAsked(slot, out);
-  if (status === 'orphan') orphanRule(slot, asked, out);
-  if (status === 'idle') stallRule(slot, asked, out);
-  if (status === 'busy') busyRule(slot, asked, out);
+  if (status === 'orphan') orphanRule(slot, asked === 'orphan', out);
+  if (status === 'idle') stallRule(slot, asked === 'stall', out);
+  if (status === 'busy') busyRule(slot, asked === 'busy', out);
   waitRule(slot, status === 'waiting', out);
 }
 

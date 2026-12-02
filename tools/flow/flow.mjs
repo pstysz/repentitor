@@ -36,6 +36,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   resumes?: number,
  *   pushedAt?: string,
  *   askedAt?: string | undefined,
+ *   askedFor?: string | undefined,
  * }} Slot
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
@@ -588,7 +589,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
   if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
   const sessionId = env.CLAUDE_CODE_SESSION_ID;
   const slot = updateSlot(dir, issue, {
-    ...(phase && { phase, turns: 0, nudges: 0, resumes: 0, askedAt: undefined }),
+    ...(phase && { phase, turns: 0, nudges: 0, resumes: 0, askedAt: undefined, askedFor: undefined }),
     ...(sessionId && { sessionId }),
     ...(terminal && { terminal }),
     head: read(['git', 'rev-parse', 'HEAD']),
