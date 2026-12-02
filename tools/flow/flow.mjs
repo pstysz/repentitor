@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -916,12 +916,38 @@ function readLoginExpiry(sessions) {
 }
 
 /**
+ * @param {(command: string[]) => string} read
+ * @returns {Record<string, string>}
+ */
+function worktreeTrees(read) {
+  const paths = read(['git', 'worktree', 'list', '--porcelain'])
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length));
+  return Object.fromEntries(
+    paths.map((path) => {
+      try {
+        const parts = [
+          ['rev-parse', 'HEAD'],
+          ['status', '--porcelain'],
+          ['diff', 'HEAD'],
+        ].map((args) => read(['git', '-C', path, ...args]));
+        return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
+      } catch {
+        return [path, '-'];
+      }
+    }),
+  );
+}
+
+/**
  * @param {Context} context
  * @param {Slot[]} slots
  * @param {ReturnType<typeof createAdapters>} adapters
  */
 function trackerFacts({ config, read }, slots, { tracker, sessions }) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
+  const scopes = tracker.scopes();
   return {
     queue: order.issues,
     closable: order.closable,
@@ -929,6 +955,9 @@ function trackerFacts({ config, read }, slots, { tracker, sessions }) {
     runs: tracker.baseRuns(config.baseRef.slice(config.baseRef.indexOf('/') + 1), config.checkWorkflow),
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
+    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { scope: issue.scope, labels: issue.labels }])),
+    assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
+    trees: worktreeTrees(read),
   };
 }
 
@@ -951,11 +980,13 @@ function tick(context) {
   const now = Date.now();
   const facts = known
     ? trackerFacts(context, slots, adapters)
-    : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {} };
-  const plan = planTick({ slots, tabs, stop, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot }, config, now);
+    : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
+  const pick = readJson(join(stateRoot, 'pick.json'));
+  const plan = planTick({ slots, tabs, stop, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
+  if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
     writeState(stateRoot, WATCH_FACTS, watchFacts({ slots, tabs, stop, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now));
   }
