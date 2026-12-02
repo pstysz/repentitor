@@ -220,7 +220,7 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
 function undoClaim(dir, issue, status, held) {
   if (status === 'rerun') return;
   if (status === 'continued' && held) changeSlot(dir, issue, (slot) => (slot.pid === process.pid ? held : undefined));
-  else release(dir, issue);
+  else release(dir, issue, false);
 }
 
 /**
@@ -246,12 +246,16 @@ function takenProblems(io, issue, own, projectItems, inProgress) {
  * @param {boolean} dryRun
  * @param {string} dir
  * @param {number} issue
+ * @param {string | undefined} terminal
  */
-function markStarted(tracker, projectItems, dryRun, dir, issue) {
+function markStarted(tracker, projectItems, dryRun, dir, issue, terminal) {
   tracker.assign(issue);
   if (projectItems.length === 0) console.error(`note: issue ${issue} is on no project board`);
   for (const { title } of projectItems) tracker.setInProgress(issue, title);
-  if (!dryRun) markReady(dir, issue, listSlots(dir).some((slot) => slot.issue === issue && slot.phase) ? {} : { phase: 'started' });
+  if (!dryRun) {
+    const phased = listSlots(dir).some((slot) => slot.issue === issue && slot.phase);
+    markReady(dir, issue, { ...(!phased && { phase: 'started' }), ...(terminal && { terminal }) });
+  }
 }
 
 /**
@@ -273,7 +277,8 @@ export function start(argv, io, env = process.env) {
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const { status, held } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
-  if (env.HC_TERMINAL_ID && !dryRun) runner.disableRevive(env.HC_TERMINAL_ID);
+  const terminal = runner.self(env);
+  if (terminal && !dryRun) runner.disableRevive(terminal);
   const own = status !== 'claimed';
   write(io, dryRun, ['git', 'fetch', '--prune', 'origin']);
   const taken = takenProblems(io, issue, own ? branch : undefined, own ? [] : state.projectItems, config.board.inProgress);
@@ -283,7 +288,7 @@ export function start(argv, io, env = process.env) {
   }
   if (!(own && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);
   write(io, dryRun, worktreeSetup.trim().split(/\s+/), path);
-  markStarted(tracker, state.projectItems, dryRun, dir, issue);
+  markStarted(tracker, state.projectItems, dryRun, dir, issue, terminal);
   if (status === 'continued') console.error(dryRun ? 'would continue' : 'continued');
   return path;
 }

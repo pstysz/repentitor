@@ -14,9 +14,22 @@ import { createPrintRunner } from './print.mjs';
  *   blockers: (number: number) => { state: string, html_url: string }[],
  *   assign: (number: number) => void,
  *   setInProgress: (number: number, projectTitle: string) => void,
+ *   closeIssue: (number: number, comment: string) => void,
+ *   openParents: () => { number: number, total: number, completed: number }[],
+ *   baseRuns: (branch: string, workflow: string) => { headSha: string, status: string, conclusion: string }[],
  * }} Tracker
- * @typedef {{ start: (worker: { name: string, folder: string, prompt: string, resume?: string }) => void, disableRevive: (terminal: string) => void }} Runner
- * @typedef {{ list: () => { pid: number, cwd: string, sessionId?: string, name?: string, status: string, waitingFor?: string }[] }} Sessions
+ * @typedef {{
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string }) => string | undefined,
+ *   send: (terminal: string, text: string) => void,
+ *   kill: (terminal: string) => void,
+ *   foreground: (terminal: string) => number | undefined,
+ *   self: (env: Record<string, string | undefined>) => string | undefined,
+ *   disableRevive: (terminal: string) => void,
+ * }} Runner
+ * @typedef {{
+ *   list: () => { pid: number, cwd: string, sessionId?: string, name?: string, status: string, waitingFor?: string }[],
+ *   loginExpiresAt: () => string | undefined,
+ * }} Sessions
  */
 
 /**

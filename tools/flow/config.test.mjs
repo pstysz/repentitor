@@ -11,9 +11,11 @@ const project = {
   worktreeSetup: 'make setup',
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
+  startCommand: 'make start',
+  checkWorkflow: 'Build',
 };
 
-const projectValues = ['paused', 'asks', 'urgent', 'Phase', 'Doing', 'trunk', 'make setup', 'make order', 'make milestone'];
+const projectValues = ['paused', 'asks', 'urgent', 'Phase', 'Doing', 'trunk', 'make setup', 'make order', 'make milestone', 'make start', 'Build'];
 
 /**
  * @param {unknown} value
@@ -42,6 +44,22 @@ function without(source, path) {
 describe('parseConfig', () => {
   it('fills the defaults around a valid file', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, ...project });
+  });
+
+  it('defaults loginWarnHours to 24', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').loginWarnHours).toBe(24);
+  });
+
+  it('rejects a missing startCommand', () => {
+    expect(() => parseConfig(JSON.stringify(without(project, 'startCommand')), 'fixture.json')).toThrow(
+      'fixture.json: startCommand must be a non-empty string',
+    );
+  });
+
+  it('rejects a missing checkWorkflow', () => {
+    expect(() => parseConfig(JSON.stringify(without(project, 'checkWorkflow')), 'fixture.json')).toThrow(
+      'fixture.json: checkWorkflow must be a non-empty string',
+    );
   });
 
   it('merges a partial default group one level deep', () => {

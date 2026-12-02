@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from './herdr.mjs';
 import { workerArgv } from './worker.mjs';
 
-const worker = { name: 'w-1', folder: '/tmp/a b', prompt: '/start-issue 12 "x"' };
+const worker = { name: 'w-1', folder: '/tmp/a b', prompt: '/begin 12 "x"' };
 
 /**
  * @param {string} terminalId
@@ -48,7 +48,7 @@ describe('createHerdrRunner', () => {
         '--focus',
         'false',
         '--argv',
-        JSON.stringify(['claude', '-n', 'w-1', '--remote-control', 'w-1', '/start-issue 12 "x"']),
+        JSON.stringify(['claude', '-n', 'w-1', '--remote-control', 'w-1', '/begin 12 "x"']),
       ],
       ['hc', 'label', 'term-1', 'revive.auto=off'],
     ]);
@@ -104,6 +104,57 @@ describe('createHerdrRunner', () => {
     const { runner, writes } = fake('t-1');
     runner.disableRevive('t1');
     expect(writes).toEqual([['hc', 'label', 't1', 'revive.auto=off']]);
+  });
+
+  it('returns the terminal of the tab.new reply from start', () => {
+    expect(fake('t-1').runner.start(worker)).toBe('term-1');
+  });
+
+  it('sends text to a terminal', () => {
+    const { runner, writes } = fake('t-1');
+    runner.send('t1', 'go');
+    expect(writes).toEqual([['hc', 'send', 't1', 'go']]);
+  });
+
+  it('kills a terminal', () => {
+    const { runner, writes } = fake('t-1');
+    runner.kill('t1');
+    expect(writes).toEqual([['herdr-app', 'do', 'terminal.kill', '--terminal', 't1']]);
+  });
+
+  it('reads the foreground pid of a terminal', () => {
+    /** @type {string[][]} */
+    const reads = [];
+    const exec = {
+      read: (/** @type {string[]} */ command) => {
+        reads.push(command);
+        return JSON.stringify({ foreground: { pid: 4242 } });
+      },
+      write: () => '',
+    };
+    expect(createHerdrRunner(exec, 'room.label', 't-1').foreground('t1')).toBe(4242);
+    expect(reads).toEqual([['hc', 'get', 't1', '--json']]);
+  });
+
+  it('returns no foreground pid when the read throws or the field is absent', () => {
+    const failing = createHerdrRunner(
+      {
+        read: () => {
+          throw new Error('gone');
+        },
+        write: () => '',
+      },
+      'room.label',
+      't-1',
+    );
+    expect(failing.foreground('t1')).toBeUndefined();
+    expect(createHerdrRunner({ read: () => '{}', write: () => '' }, 'room.label', 't-1').foreground('t1')).toBeUndefined();
+  });
+
+  it('reads its own terminal from the environment', () => {
+    const { runner } = fake('t-1');
+    expect(runner.self({ HC_TERMINAL_ID: 't9' })).toBe('t9');
+    expect(runner.self({})).toBeUndefined();
   });
 
   it('throws on start without a terminal id', () => {

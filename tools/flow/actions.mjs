@@ -1,0 +1,253 @@
+import { dirname, join } from 'node:path';
+import {
+  appendLog,
+  calendarDay,
+  changeSlot,
+  claim,
+  clearStop,
+  decide,
+  listSlots,
+  listTabs,
+  readLog,
+  readSessions,
+  readStop,
+  refusalText,
+  release,
+  removeTab,
+  staleLookup,
+  stopPath,
+  tabsDir,
+  writeTab,
+} from './flow.mjs';
+import { openTab, sessionsKnown, tabName } from './resume.mjs';
+import { recordSession } from './tick.mjs';
+
+/** @typedef {import('./tick.mjs').LogEntry} LogEntry */
+/**
+ * @typedef {{
+ *   config: import('./config.mjs').FlowConfig,
+ *   commonDir: string,
+ *   dir: string,
+ *   read: (command: string[]) => string,
+ *   env: Record<string, string | undefined>,
+ *   runner: import('./adapters/index.mjs').Runner,
+ *   tracker: import('./adapters/index.mjs').Tracker,
+ *   sessions: import('./adapters/index.mjs').Sessions,
+ *   now: number,
+ *   dryRun: boolean,
+ *   usage: string,
+ * }} Deps
+ * @typedef {(args: string[], deps: Deps) => string} Action
+ */
+
+const ORCHESTRATOR = 'flow-orchestrator';
+const UNKNOWN = 'session state unknown: run outside the sandbox';
+
+/**
+ * @param {Deps} deps
+ * @returns {string}
+ */
+function stateRoot({ commonDir, config }) {
+  return join(commonDir, config.stateDir);
+}
+
+/**
+ * @param {LogEntry} entry
+ * @returns {string}
+ */
+function logLine({ time, action, issue, reason, evidence }) {
+  return `${time} ${action} ${issue === null || issue === undefined ? '-' : `#${issue}`} ${reason} ${evidence}`;
+}
+
+/**
+ * @param {Deps} deps
+ * @param {string} action
+ * @param {number | null} issue
+ * @param {string} reason
+ * @param {string} evidence
+ * @returns {string}
+ */
+function finish(deps, action, issue, reason, evidence) {
+  const entry = { time: new Date(deps.now).toISOString(), action, issue, reason, evidence };
+  if (deps.dryRun) return `would log: ${logLine(entry)}`;
+  appendLog(stateRoot(deps), entry);
+  return logLine(entry);
+}
+
+/**
+ * @param {string | undefined} value
+ * @param {string} usage
+ * @returns {number}
+ */
+function issueNumber(value, usage) {
+  const issue = Number(value);
+  if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
+  return issue;
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {import('./flow.mjs').Slot}
+ */
+function heldSlot(dir, issue) {
+  const slot = listSlots(dir).find((held) => held.issue === issue);
+  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
+  return slot;
+}
+
+/**
+ * @param {Deps} deps
+ */
+function refuseStopped({ commonDir, config }) {
+  const stop = readStop(stopPath(commonDir, config.stateDir));
+  if (stop) throw new Error(`stopped since ${stop.at}`);
+}
+
+/**
+ * @param {Deps} deps
+ * @returns {ReturnType<import('./adapters/index.mjs').Sessions['list']>}
+ */
+function knownSessions({ sessions, env }) {
+  const list = readSessions(sessions);
+  if (list === undefined || !sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID)) throw new Error(UNKNOWN);
+  return list;
+}
+
+/** @type {Action} */
+function start([issueArg, branch], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  if (!branch) throw new Error(deps.usage);
+  const { config, commonDir, dir, read, env, runner, tracker, sessions, dryRun } = deps;
+  refuseStopped(deps);
+  const result = dryRun
+    ? decide(listSlots(dir), issue, branch, config.slotCap, true)
+    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true);
+  if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
+  if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
+  /** @type {string | undefined} */
+  let terminal;
+  try {
+    terminal = runner.start({ name: tabName(branch), folder: dirname(commonDir), prompt: `${config.startCommand} ${issue}` });
+  } catch (error) {
+    if (!dryRun) release(dir, issue, false);
+    throw error;
+  }
+  if (terminal && !dryRun) changeSlot(dir, issue, (slot) => ({ ...slot, terminal }));
+  return finish(deps, 'start', issue, branch, terminal ?? '-');
+}
+
+/** @type {Action} */
+function respawn([issueArg], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  const { commonDir, dir, runner, now, dryRun } = deps;
+  const slot = heldSlot(dir, issue);
+  if (dryRun) return `would open #${issue} ${dirname(commonDir)}`;
+  if (!openTab({ dir, mainRoot: dirname(commonDir), runner, now }, slot)) {
+    return finish(deps, 'respawn-skipped', issue, 'resumed inside the grace time', `resumedAt ${slot.resumedAt}`);
+  }
+  const resumed = changeSlot(dir, issue, (held) => ({ ...held, resumes: (held.resumes ?? 0) + 1 }));
+  return finish(deps, 'respawn', issue, `resume ${resumed?.resumes}`, resumed?.terminal ?? '-');
+}
+
+/** @type {Action} */
+function nudge([issueArg], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  const { dir, runner, now, dryRun } = deps;
+  const { terminal } = heldSlot(dir, issue);
+  if (!terminal) throw new Error(`issue ${issue} has no terminal`);
+  runner.send(terminal, `Continue issue ${issue}: run /flow:flow-resume ${issue}.`);
+  const nudgedAt = new Date(now).toISOString();
+  const nudged = dryRun ? undefined : changeSlot(dir, issue, (slot) => ({ ...slot, nudges: (slot.nudges ?? 0) + 1, nudgedAt }));
+  return finish(deps, 'nudge', issue, `nudge ${nudged?.nudges ?? '-'}`, terminal);
+}
+
+/**
+ * @param {Deps} deps
+ * @param {string} terminal
+ * @param {number} pid
+ * @returns {number | undefined}
+ */
+function sessionForeground({ runner, read }, terminal, pid) {
+  const foreground = runner.foreground(terminal);
+  if (foreground === undefined) return undefined;
+  if (foreground === pid || foreground === Number(read(['ps', '-o', 'ppid=', '-p', String(pid)]))) return foreground;
+  return undefined;
+}
+
+/** @type {Action} */
+function closeTab([name], deps) {
+  if (!name) throw new Error(deps.usage);
+  const { config, commonDir, runner, dryRun } = deps;
+  const tabs = tabsDir(commonDir, config.stateDir);
+  const record = listTabs(tabs).find((tab) => tab.name === name);
+  if (!record) throw new Error(`tab ${name} has no record`);
+  const session = recordSession(record, knownSessions(deps), dirname(commonDir));
+  const foreground = session && record.terminal ? sessionForeground(deps, record.terminal, session.pid) : undefined;
+  if (record.terminal && foreground !== undefined) runner.kill(record.terminal);
+  if (!dryRun) removeTab(tabs, name);
+  const issue = record.issue ?? null;
+  if (foreground !== undefined) return finish(deps, 'close-tab', issue, name, `foreground ${foreground}`);
+  return finish(deps, 'tab-left', issue, name, session ? `session ${session.pid} not in the foreground` : 'no session');
+}
+
+/** @type {Action} */
+function closeParent([issueArg], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  deps.tracker.closeIssue(issue, 'All sub-issues are closed.');
+  return finish(deps, 'close-parent', issue, 'all sub-issues closed', '-');
+}
+
+/** @type {Action} */
+function openMilestone([argument, ...words], deps) {
+  const title = words.join(' ');
+  if (!argument || title === '') throw new Error(deps.usage);
+  const { config, commonDir, runner, now, dryRun } = deps;
+  refuseStopped(deps);
+  const name = `close-${argument}`;
+  const terminal = runner.start({ name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}` });
+  if (!dryRun)
+    writeTab(tabsDir(commonDir, config.stateDir), { name, ...(terminal && { terminal }), milestone: title, at: new Date(now).toISOString() });
+  return finish(deps, 'open-milestone', null, title, terminal ?? '-');
+}
+
+/** @type {Action} */
+function note([action, issueArg, reason, evidence = '-'], deps) {
+  if (!action || !issueArg || !reason) throw new Error(deps.usage);
+  return finish(deps, action, issueArg === '-' ? null : issueNumber(issueArg, deps.usage), reason, evidence);
+}
+
+/** @type {Action} */
+function log([day], deps) {
+  const { timeZone } = deps.config.cost;
+  if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error(deps.usage);
+  const wanted = day ?? calendarDay(deps.now, timeZone);
+  const lines = readLog(stateRoot(deps))
+    .filter((entry) => calendarDay(Date.parse(entry.time), timeZone) === wanted)
+    .map(logLine);
+  return lines.length > 0 ? lines.join('\n') : `no log lines on ${wanted}`;
+}
+
+/** @type {Action} */
+function orchestrate(_args, deps) {
+  const { config, commonDir, runner, dryRun } = deps;
+  if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) throw new Error('orchestrator already runs');
+  const stopFile = stopPath(commonDir, config.stateDir);
+  const stop = readStop(stopFile);
+  if (!dryRun) clearStop(stopFile);
+  const terminal = runner.start({ name: ORCHESTRATOR, folder: dirname(commonDir), prompt: '/flow:flow-orchestrate' });
+  return finish(deps, 'orchestrate', null, stop ? `STOP at ${stop.at} removed` : 'no STOP', terminal ?? '-');
+}
+
+/** @type {Record<string, Action>} */
+export const actions = {
+  start,
+  respawn,
+  nudge,
+  'close-tab': closeTab,
+  'close-parent': closeParent,
+  'open-milestone': openMilestone,
+  note,
+  log,
+  orchestrate,
+};

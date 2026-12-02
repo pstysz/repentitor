@@ -23,6 +23,7 @@
     "screenshots": "README_SCREENSHOTS=1 npm run test:e2e",
     "knip": "knip",
     "flow": "node tools/flow/flow.mjs",
+    "orchestrate": "node tools/flow/flow.mjs orchestrate",
     "docs:links": "node tools/check-docs-links.mjs",
     "rules:generate": "node tools/generate-rules.mjs",
     "rules:check": "node tools/generate-rules.mjs --check",

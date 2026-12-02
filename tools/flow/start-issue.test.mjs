@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.mjs';
-import { claim, listSlots, slotsDir, updateSlot } from './flow.mjs';
+import { claim, listSlots, listTabs, slotsDir, updateSlot } from './flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -19,6 +19,8 @@ writeFileSync(
     worktreeSetup: 'pnpm install',
     orderCommand: 'make order',
     milestoneCommand: 'make milestone',
+    startCommand: 'make start',
+    checkWorkflow: 'Build',
   }),
 );
 const { slotCap, stateDir } = loadConfig(configPath);
@@ -398,7 +400,10 @@ describe('start', () => {
      * @param {string | undefined} sessions
      */
     function fill(found, sessions) {
-      for (let issue = 100; issue < 100 + slotCap; issue++) claim(found.dir, issue, `chore/${issue}-x`, () => false, slotCap, true);
+      for (let issue = 100; issue < 100 + slotCap; issue++) {
+        claim(found.dir, issue, `chore/${issue}-x`, () => false, slotCap, true);
+        updateSlot(found.dir, issue, { claimedAt: new Date(Date.now() - 6 * 60 * 1000).toISOString() });
+      }
       const read = found.io.read;
       found.io.read = (command) => {
         if (command.join(' ') !== 'claude agents --json') return read(command);
@@ -751,6 +756,20 @@ describe('start', () => {
       const { io, writes } = fake();
       start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't1' });
       expect(writes).toContainEqual(['hc', 'label', 't1', 'revive.auto=off']);
+    });
+
+    it('marks the slot ready with the own terminal', () => {
+      const { io, dir } = fake();
+      start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't5' });
+      expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, terminal: 't5' }]);
+    });
+
+    it('leaves no tab record when the start is refused', () => {
+      const { io, env, dir } = fake();
+      env.local = 'chore/12-other';
+      expect(() => start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't5' })).toThrow(/already carried/);
+      expect(listSlots(dir)).toEqual([]);
+      expect(listTabs(join(dirname(dir), 'tabs'))).toEqual([]);
     });
 
     it('goes on when the label fails', () => {

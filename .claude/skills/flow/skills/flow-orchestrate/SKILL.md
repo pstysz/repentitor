@@ -1,0 +1,75 @@
+---
+name: flow-orchestrate
+description: Use in the orchestrator session, such as `/flow:flow-orchestrate` from `npm run orchestrate`. Runs the wake loop of the flow, starts workers, closes their tabs and asks the owner only from the lines of the tick.
+---
+
+# Orchestrate the flow
+
+The orchestrator holds no slot. Each wake acts on the lines of the tick, never on conversation memory.
+
+## Loop
+
+1. Run `npm run --silent flow -- tick` with `dangerouslyDisableSandbox: true`. The sandbox hides the other sessions.
+2. Act on each line as [Lines](#lines) says. Every line but `ask` goes first. Then all `ask` lines go in one question call, because a question blocks the loop. The question skill caps one call at 4 questions. Further `ask` lines go in the next call.
+3. Print each decision as one line in the owner's language.
+4. Run `npm run --silent flow -- watch` as a background Bash with `run_in_background: true` and `dangerouslyDisableSandbox: true`. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time.
+5. End the turn. Never poll. When `watch` exits 0 with an event or `idle`, start again at step 1.
+6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick.
+7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. No `watch` runs until the answer. Then start again at step 1.
+
+## Lines
+
+Each action is `npm run --silent flow -- <keyword> <arguments>` with `dangerouslyDisableSandbox: true`. A reason or evidence with spaces is quoted, because each is one argument.
+
+| Line | Action |
+|---|---|
+| `unknown` | `note ask-unknown - "session state unknown"`, then one owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It prints alone |
+| `ask block <reason>` | [Block](#block). It prints alone |
+| `close-tab <name> <reason>` | `close-tab <name>` |
+| `respawn <N> <reason>` | `respawn <N>` |
+| `nudge <N> <reason>` | `nudge <N>` |
+| `ask <N> <reason>` | [Questions](#questions) |
+| `push <message>` | one PushNotification with the message |
+| `close-parent <N> <reason>` | `close-parent <N>` |
+| `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
+| `wait stop`, `wait full <held> of <cap>` | no start |
+| `candidate <N> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
+| `work #<N> ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
+
+The tick logs its own `ask` and `push` lines. They get no `note`.
+
+## Conflicts
+
+Before a start, judge which candidates can start beside the work in progress. This is a judgment from the code, not a match of paths.
+
+- Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
+- Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
+- For each candidate, read its body, its comments and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
+- Two pieces of work conflict when both edit the same function or code block, the same document section, or the same config, manifest, lockfile, workflow or data file. Edits in different functions or sections of one file are no conflict.
+- Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
+- Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
+- Each skip gets `note skip <N> "<reason>" "<evidence>"`.
+
+## Start
+
+1. The free slots are `slotCap` of the config minus the `work #<N>` lines.
+2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
+3. Name the branch as the project's start skill does.
+4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"` and a decision line. The next candidate gets the slot.
+
+## Questions
+
+- `ask` lines follow the project's question skill. Each question names the issue, the reason of the line and what happens when nobody answers.
+- `push` lines go to PushNotification, one per line.
+- The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. Then the loop goes on at step 3 of [Loop](#loop).
+
+## Block
+
+A classifier block of any call, or an `ask block` line:
+
+1. On a new block, run `note block - "<reason>"` and send one PushNotification. An `ask block` line skips this step, because the note exists.
+2. Ask one owner question that follows the project's question skill.
+3. Start nothing new until the answer. No `watch` runs meanwhile.
+4. After the answer, run `note answer - "<answer>"`. Then start again at step 1 of [Loop](#loop).
+
+A blocked call is never retried in another form.

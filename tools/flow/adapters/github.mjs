@@ -60,6 +60,17 @@ export function createGithubTracker(exec, board) {
       readJson(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
     assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
+    closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
+    openParents: () =>
+      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,subIssuesSummary'])
+        .filter((/** @type {{ subIssuesSummary?: { total: number } }} */ issue) => (issue.subIssuesSummary?.total ?? 0) > 0)
+        .map((/** @type {{ number: number, subIssuesSummary: { total: number, completed: number } }} */ issue) => ({
+          number: issue.number,
+          total: issue.subIssuesSummary.total,
+          completed: issue.subIssuesSummary.completed,
+        })),
+    baseRuns: (branch, workflow) =>
+      readJson(['gh', 'run', 'list', '--branch', branch, '--workflow', workflow, '--limit', '5', '--json', 'headSha,status,conclusion']),
     setInProgress(number, projectTitle) {
       const { nameWithOwner, owner } = repository();
       const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), projectTitle);

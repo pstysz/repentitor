@@ -20,9 +20,12 @@ function constantFindings(files, strings, packageName) {
     .flatMap(({ path, text }) => {
       const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '');
       const found = strings
-        .filter((value) =>
-          /[ /.-]/.test(value) ? text.includes(value) : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => literalText.includes(literal)),
-        )
+        .filter((value) => {
+          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text);
+          return /[ /.-]/.test(value)
+            ? text.includes(value)
+            : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => literalText.includes(literal));
+        })
         .map((value) => `${path}: project value ${value}`);
       if (text.includes('tools/')) found.push(`${path}: tools path`);
       if (text.toLowerCase().includes(name)) found.push(`${path}: package name`);
@@ -70,6 +73,8 @@ const strings = [
   'npm ci',
   'node tools/next-issues.mjs',
   '/close-stage',
+  '/start-issue',
+  'CI',
 ];
 
 /**
@@ -101,6 +106,14 @@ describe('constantFindings', () => {
 
   it('flags a hyphenated project value anywhere', () => {
     expect(find('tools/flow/a.mjs', "const x = 'needs-owner';")).toHaveLength(1);
+  });
+
+  it('flags a slash command value only when it starts a word', () => {
+    const slash = (/** @type {string} */ text) =>
+      constantFindings(one('tools/flow/a.mjs', text), ['/begin'], 'repentitor').filter((finding) => finding.includes('project value'));
+    expect(slash("run '/begin 1'")).toHaveLength(1);
+    expect(slash("import './begin.mjs';")).toEqual([]);
+    expect(slash('tools/flow/begin.mjs')).toEqual([]);
   });
 
   it('flags a project value with a space anywhere', () => {
@@ -201,7 +214,7 @@ describe('tracked files', () => {
   const config = loadConfig(join(root, 'flow.config.json'));
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the ten project values of the repository config', () => {
+  it('holds the twelve project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 

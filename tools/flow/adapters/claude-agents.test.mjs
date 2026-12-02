@@ -20,6 +20,24 @@ describe('createClaudeAgentsSessions', () => {
     expect(reads).toEqual([['claude', 'agents', '--json']]);
   });
 
+  it('reads the login expiry of claude auth status', () => {
+    /** @type {string[][]} */
+    const reads = [];
+    const exec = {
+      read: (/** @type {string[]} */ command) => {
+        reads.push(command);
+        return JSON.stringify({ loggedIn: true, loginExpiresAt: '2026-12-03T10:00:00Z' });
+      },
+      write: () => '',
+    };
+    expect(createClaudeAgentsSessions(exec).loginExpiresAt()).toBe('2026-12-03T10:00:00Z');
+    expect(reads).toEqual([['claude', 'auth', 'status', '--json']]);
+  });
+
+  it('returns no login expiry when the field is absent', () => {
+    expect(createClaudeAgentsSessions({ read: () => '{"loggedIn":true}', write: () => '' }).loginExpiresAt()).toBeUndefined();
+  });
+
   it('returns an empty list for no sessions', () => {
     expect(createClaudeAgentsSessions({ read: () => '[]', write: () => '' }).list()).toEqual([]);
   });

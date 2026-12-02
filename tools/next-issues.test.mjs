@@ -3,7 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claim } from './flow/flow.mjs';
-import { byPlan, formatIssue, freeSlotsLine, heldSlots, stageSteps, startable, waitingExitChecks, waitingIssues } from './next-issues.mjs';
+import {
+  byPlan,
+  closableOf,
+  formatIssue,
+  freeSlotsLine,
+  heldSlots,
+  queueOf,
+  stageSteps,
+  startable,
+  waitingExitChecks,
+  waitingIssues,
+} from './next-issues.mjs';
 
 /**
  * @param {Partial<import('./next-issues.mjs').Issue>} [overrides]
@@ -360,6 +371,45 @@ describe('waitingExitChecks', () => {
     ];
     const pipelineIssues = [task(296, 'The Exit checks section of `docs/specs/y.md`.', { milestone: 'Stage 14: Lesson pipeline' })];
     expect(waitingExitChecks({ roadmap, specs: pipelineSpecs, milestones, issues: pipelineIssues })).toEqual([]);
+  });
+});
+
+describe('queueOf', () => {
+  const label = (/** @type {string} */ name) => ({ name });
+
+  it('keeps a stage issue without the harness label', () => {
+    expect(queueOf([issue()], [], 'priority')).toEqual([issue()]);
+  });
+
+  it('drops a harness issue without the priority label', () => {
+    expect(queueOf([issue({ labels: [label('harness')] })], [], 'priority')).toEqual([]);
+  });
+
+  it('drops a backlog issue without the priority label', () => {
+    expect(queueOf([], [issue({ milestone: null })], 'priority')).toEqual([]);
+  });
+
+  it('keeps a harness issue and a backlog issue that carry the priority label', () => {
+    const harness = issue({ number: 1, labels: [label('harness'), label('priority')] });
+    const backlog = issue({ number: 2, milestone: null, labels: [label('priority')] });
+    expect(queueOf([harness], [backlog], 'priority')).toEqual([harness, backlog]);
+  });
+
+  it('keeps stage order then backlog order', () => {
+    const stage = [issue({ number: 5 }), issue({ number: 6 })];
+    const backlog = [issue({ number: 2, milestone: null, labels: [label('priority')] })];
+    expect(queueOf(stage, backlog, 'priority').map((entry) => entry.number)).toEqual([5, 6, 2]);
+  });
+});
+
+describe('closableOf', () => {
+  it('keeps only the close steps with the stage number as argument', () => {
+    expect(
+      closableOf([
+        { milestone: 'Stage 10: Cutover', step: 'close' },
+        { milestone: 'Stage 11: X', step: 'issues' },
+      ]),
+    ).toEqual([{ argument: '10', title: 'Stage 10: Cutover' }]);
   });
 });
 

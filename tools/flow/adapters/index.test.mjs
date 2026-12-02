@@ -15,6 +15,8 @@ function config(adapters) {
     worktreeSetup: 'make setup',
     orderCommand: 'make order',
     milestoneCommand: 'make milestone',
+    startCommand: 'make start',
+    checkWorkflow: 'Build',
     herdr: { spaceLabel: 'room.label' },
   });
 }

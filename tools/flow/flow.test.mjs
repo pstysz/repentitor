@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
@@ -14,18 +14,22 @@ import {
   inboxLines,
   isRunning,
   listSlots,
+  listTabs,
   markReady,
   orphanLines,
   PHASES,
   readOnlyExec,
   readStop,
   release,
+  removeTab,
   slotsDir,
   staleLookup,
   stopPath,
+  tabsDir,
   unlock,
   updateSlot,
   writeStop,
+  writeTab,
 } from './flow.mjs';
 
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -38,6 +42,8 @@ const fixture = {
   worktreeSetup: 'make setup',
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
+  startCommand: 'make start',
+  checkWorkflow: 'Build',
 };
 const { slotCap, stateDir } = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const issues = Array.from({ length: slotCap }, (_, index) => index + 1);
@@ -459,6 +465,17 @@ describe('markReady fields', () => {
   });
 });
 
+describe('claim terminal', () => {
+  it('keeps the terminal of a reserved slot on a fresh claim', () => {
+    const dir = freshDir();
+    claim(dir, 3, 'feat/3-a', () => false, slotCap, true);
+    updateSlot(dir, 3, { terminal: 't3' });
+    endStart(dir, 3);
+    expect(claim(dir, 3, 'feat/3-a', () => false, slotCap)).toEqual({ status: 'claimed' });
+    expect(listSlots(dir)).toMatchObject([{ issue: 3, terminal: 't3' }]);
+  });
+});
+
 describe('claim session', () => {
   it('stores the session id on a fresh claim and a rerun', () => {
     const dir = freshDir();
@@ -641,6 +658,74 @@ describe('release', () => {
   });
 });
 
+describe('tab records', () => {
+  /** @param {string} dir */
+  const tabs = (dir) => join(dirname(dir), 'tabs');
+
+  /** @param {string} dir */
+  function holdThree(dir) {
+    claim(dir, 3, 'feat/3-a', () => false, slotCap);
+    updateSlot(dir, 3, { terminal: 't3', sessionId: 's3' });
+  }
+
+  it('names the tabs folder in the state dir of the git common dir', () => {
+    expect(tabsDir('/repo/.git', 'state')).toBe('/repo/.git/state/tabs');
+  });
+
+  it('writes, lists and removes a record', () => {
+    const dir = join(dirname(freshDir()), 'tabs');
+    writeTab(dir, { name: '3-a', terminal: 't3', at: '2026-12-01T12:00:00.000Z' });
+    writeTab(dir, { name: '1-b', at: '2026-12-01T12:00:00.000Z' });
+    expect(listTabs(dir).map((tab) => tab.name)).toEqual(['1-b', '3-a']);
+    expect(removeTab(dir, '3-a')).toBe(true);
+    expect(removeTab(dir, '3-a')).toBe(false);
+    expect(listTabs(dir).map((tab) => tab.name)).toEqual(['1-b']);
+  });
+
+  it('writes and removes a record without a lock while a lock file exists', () => {
+    const dir = join(dirname(freshDir()), 'tabs');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid: 1, at: '2026-12-01T12:00:00.000Z' }));
+    writeTab(dir, { name: '3-a', at: '2026-12-01T12:00:00.000Z' });
+    expect(listTabs(dir).map((tab) => tab.name)).toEqual(['3-a']);
+    expect(removeTab(dir, '3-a')).toBe(true);
+  });
+
+  it('lists nothing for a missing folder', () => {
+    expect(listTabs(join(dirname(freshDir()), 'tabs'))).toEqual([]);
+  });
+
+  it('release leaves the record of the slot', () => {
+    const dir = freshDir();
+    holdThree(dir);
+    expect(release(dir, 3)).toBe(true);
+    const [tab] = listTabs(tabs(dir));
+    expect(tab).toMatchObject({ name: '3-a', terminal: 't3', sessionId: 's3', branch: 'feat/3-a', issue: 3 });
+    expect(Number.isNaN(Date.parse(tab?.at ?? ''))).toBe(false);
+  });
+
+  it('release without record leaves none', () => {
+    const dir = freshDir();
+    holdThree(dir);
+    expect(release(dir, 3, false)).toBe(true);
+    expect(listTabs(tabs(dir))).toEqual([]);
+  });
+
+  it('release of a missing slot leaves none', () => {
+    const dir = freshDir();
+    expect(release(dir, 3)).toBe(false);
+    expect(listTabs(tabs(dir))).toEqual([]);
+  });
+
+  it('reaping a stale slot leaves its record', () => {
+    const dir = freshDir();
+    holdThree(dir);
+    claim(dir, 4, 'feat/4-b', (slot) => slot.issue === 3, slotCap);
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([4]);
+    expect(listTabs(tabs(dir))).toMatchObject([{ name: '3-a', terminal: 't3', issue: 3 }]);
+  });
+});
+
 describe('cli', () => {
   it('claims a reserved slot in the git common dir of the cwd', () => {
     const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
@@ -715,10 +800,11 @@ describe('cli', () => {
     it('shows starting for a running start and orphan for a reserved slot', () => {
       const { dir, flow } = statusRepo();
       const claimedAt = new Date().toISOString();
+      const reservedAt = new Date(Date.now() - 6 * minute).toISOString();
       writeFileSync(join(dir, '9.json'), JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt, ready: false, pid: process.pid }));
       writeFileSync(
         join(dir, '10.json'),
-        JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt, ready: false, pid: process.pid, reserved: true }),
+        JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt: reservedAt, ready: false, pid: process.pid, reserved: true }),
       );
       expect(flow(['status']).split('\n').slice(3)).toEqual(['#9 chore/9-x - starting - heartbeat -', '#10 chore/10-x - orphan - heartbeat -']);
     });
@@ -861,13 +947,14 @@ describe('cli', () => {
   });
 
   describe('phase', () => {
-    function phaseRepo() {
+    /** @param {Record<string, unknown>} [config] */
+    function phaseRepo(config = fixture) {
       const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
       const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_CODE_SESSION_ID'));
       const git = (/** @type {string[]} */ ...args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8', env });
       git('init', '--quiet');
       git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '--quiet', '-m', 'init');
-      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(config));
       const dir = slotsDir(join(realpathSync(repo), '.git'), stateDir);
       claim(dir, 7, 'chore/7-x', () => false, slotCap);
       const head = git('rev-parse', 'HEAD').stdout.trim();
@@ -910,6 +997,37 @@ describe('cli', () => {
       const { status } = flow(['phase', '7']);
       expect(status).toBe(0);
       expect(listSlots(dir)[0]).toMatchObject({ turns: 5 });
+    });
+
+    it('records the terminal of the runner', () => {
+      const { dir, flow } = phaseRepo({ ...fixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } });
+      const { status } = flow(['phase', '7', 'planned'], { HC_TERMINAL_ID: 't4' });
+      expect(status).toBe(0);
+      expect(listSlots(dir)[0]).toMatchObject({ terminal: 't4' });
+    });
+
+    it('records no terminal when the runner has none', () => {
+      const { dir, flow } = phaseRepo();
+      flow(['phase', '7', 'planned'], { HC_TERMINAL_ID: 't4' });
+      expect(listSlots(dir)[0]).not.toHaveProperty('terminal');
+    });
+
+    it('a new phase resets nudges, resumes and askedAt', () => {
+      const { dir, flow } = phaseRepo();
+      updateSlot(dir, 7, { nudges: 2, resumes: 3, askedAt: '2026-12-01T12:00:00.000Z' });
+      const { status } = flow(['phase', '7', 'planned']);
+      expect(status).toBe(0);
+      const slot = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+      expect(slot).toMatchObject({ nudges: 0, resumes: 0 });
+      expect(slot).not.toHaveProperty('askedAt');
+    });
+
+    it('phase without a phase keeps nudges, resumes and askedAt', () => {
+      const { dir, flow } = phaseRepo();
+      updateSlot(dir, 7, { nudges: 2, resumes: 3, askedAt: '2026-12-01T12:00:00.000Z' });
+      const { status } = flow(['phase', '7']);
+      expect(status).toBe(0);
+      expect(listSlots(dir)[0]).toMatchObject({ nudges: 2, resumes: 3, askedAt: '2026-12-01T12:00:00.000Z' });
     });
 
     it('rejects a phase outside PHASES', () => {
