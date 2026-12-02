@@ -15,9 +15,12 @@ type MarkProps = {
 
 type Shown = { readonly tip: Tip; readonly left: number; readonly top: number };
 
-export const plot = { width: 320, height: 144, base: 120, top: 18 } as const;
+export const plot = { height: 144, base: 120, top: 18 } as const;
 
+const FALLBACK_WIDTH = 320;
 const TIP_HALF_WIDTH = 64;
+
+export const canvas = (width: number, height: number) => ({ className: styles.svg, width, height, viewBox: `0 0 ${width} ${height}` }) as const;
 
 const shownOf = (mark: Element, area: Element): Shown => {
   const box = mark.getBoundingClientRect();
@@ -30,9 +33,32 @@ const shownOf = (mark: Element, area: Element): Shown => {
   };
 };
 
-export function ChartFrame({ tips, children }: { tips: readonly Tip[]; children: (mark: (tip: Tip) => MarkProps) => ReactNode }): JSX.Element {
+export function ChartFrame({
+  tips,
+  children,
+}: {
+  tips: readonly Tip[];
+  children: (mark: (tip: Tip) => MarkProps, width: number) => ReactNode;
+}): JSX.Element {
   const area = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown | null>(null);
+  const [width, setWidth] = useState(FALLBACK_WIDTH);
+
+  useEffect(() => {
+    const node = area.current;
+    if (node === null || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const measure = (): void => {
+      if (node.clientWidth > 0) {
+        setWidth(node.clientWidth);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const onClick = (event: MouseEvent): void => {
@@ -65,7 +91,7 @@ export function ChartFrame({ tips, children }: { tips: readonly Tip[]; children:
 
   return (
     <div ref={area} className={styles.frame}>
-      {children(mark)}
+      {children(mark, width)}
       <ul className={hidden}>
         {tips.map((tip) => (
           <li key={`${tip.date}|${tip.value}`}>{`${tip.date}, ${tip.value}`}</li>

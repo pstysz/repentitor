@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 import { chartBaseline, hairline } from '../../theme/constants.ts';
 import { vars } from '../../theme/theme.css.ts';
 
@@ -9,9 +9,11 @@ const small = {
   lineHeight: vars.type.small.lineHeight,
 } as const;
 
-export const frame = style({ position: 'relative', margin: 0 });
+export const frame = style({ position: 'relative', margin: 0, minWidth: 0 });
 
-export const svg = style({ display: 'block', width: '100%', height: 'auto', overflow: 'visible' });
+globalStyle(`${frame} [data-tip-date]`, { cursor: 'pointer' });
+
+export const svg = style({ display: 'block', overflow: 'visible' });
 
 export const label = style({ ...small, fill: vars.color['ink-2'] });
 

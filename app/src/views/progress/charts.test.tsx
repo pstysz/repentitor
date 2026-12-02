@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { BarChart } from './BarChart.tsx';
 import { Calendar } from './Calendar.tsx';
 import type { Tip } from './ChartTip.tsx';
@@ -8,9 +8,17 @@ import * as styles from './charts.css.ts';
 import { LineChart } from './LineChart.tsx';
 import { StackedBars } from './StackedBars.tsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const tip = (date: string, value: string): Tip => ({ date, value });
+
+const percent = (value: number): string => `${value}%`;
+
+const minutes = (value: number): string => `${value} min`;
 
 const marks = (container: HTMLElement): Element[] => [...container.querySelectorAll('[data-tip-date]')];
 
@@ -55,8 +63,8 @@ describe('Charts as own SVG with the legacy palette', () => {
     const { container: calendar } = render(
       <Calendar weeks={[week('a', [false, false, false, false, false, false, false])]} today="a1" labels={calendarLabels} />,
     );
-    const { container: line } = render(<LineChart points={linePoints([60, 70], [65, 75])} labels={lineLabels} />);
-    const { container: bar } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    const { container: line } = render(<LineChart points={linePoints([60, 70], [65, 75])} labels={lineLabels} format={percent} />);
+    const { container: bar } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     const { container: stacked } = render(
       <StackedBars columns={columns} labels={barLabels} keyLabels={['Under 7 days', '7 to 35 days', '35 days or more']} />,
     );
@@ -66,7 +74,7 @@ describe('Charts as own SVG with the legacy palette', () => {
   });
 
   test('bars fill from chart-3 and stacked segments from chart-1 to chart-3', () => {
-    const { container: bar } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    const { container: bar } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     expect(bar.querySelectorAll(`path.${styles.fill3}`)).toHaveLength(2);
     const { container: stacked } = render(<StackedBars columns={columns} labels={barLabels} keyLabels={['a', 'b', 'c']} />);
     expect(stacked.querySelectorAll(`rect.${styles.fill1}`)).toHaveLength(2);
@@ -107,13 +115,13 @@ describe('Charts as own SVG with the legacy palette', () => {
   });
 
   test('a line chart draws no point for a null value', () => {
-    const { container } = render(<LineChart points={linePoints([60, null, 70], [65, 75, null])} labels={lineLabels} />);
+    const { container } = render(<LineChart points={linePoints([60, null, 70], [65, 75, null])} labels={lineLabels} format={percent} />);
     expect(container.querySelectorAll(`circle.${styles.itemsMarker}`)).toHaveLength(2);
     expect(container.querySelectorAll(`rect.${styles.grammarMarker}`)).toHaveLength(2);
   });
 
   test('the grammar line is dashed with square markers and each line ends in its name', () => {
-    const { container } = render(<LineChart points={linePoints([60, 70], [65, 75])} labels={lineLabels} />);
+    const { container } = render(<LineChart points={linePoints([60, 70], [65, 75])} labels={lineLabels} format={percent} />);
     expect(container.querySelector(`path.${styles.grammarLine}`)).toBeTruthy();
     expect(container.querySelector(`path.${styles.itemsLine}`)).toBeTruthy();
     expect(container.querySelectorAll(`circle.${styles.grammarMarker}`)).toHaveLength(0);
@@ -122,26 +130,26 @@ describe('Charts as own SVG with the legacy palette', () => {
   });
 
   test('a line chart omits the name of a line with no point', () => {
-    render(<LineChart points={linePoints([60, 70], [null, null])} labels={lineLabels} />);
+    render(<LineChart points={linePoints([60, 70], [null, null])} labels={lineLabels} format={percent} />);
     expect(screen.queryByText('Grammar')).toBeNull();
   });
 
   test('the y axis runs 50 to 100 when every point is 60 or above', () => {
-    render(<LineChart points={linePoints([60, 70, 100], [65, 75, 80])} labels={lineLabels} />);
+    render(<LineChart points={linePoints([60, 70, 100], [65, 75, 80])} labels={lineLabels} format={percent} />);
     expect(['50%', '75%', '100%'].map((text) => screen.queryByText(text) !== null)).toEqual([true, true, true]);
     expect(screen.queryByText('0%')).toBeNull();
     expect(screen.queryByText('25%')).toBeNull();
   });
 
   test('the y axis runs 0 to 100 when a point is 40', () => {
-    render(<LineChart points={linePoints([60, 40, 70], [65, 75, 80])} labels={lineLabels} />);
+    render(<LineChart points={linePoints([60, 40, 70], [65, 75, 80])} labels={lineLabels} format={percent} />);
     for (const text of ['0%', '25%', '50%', '75%', '100%']) {
       expect(screen.getByText(text)).toBeTruthy();
     }
   });
 
   test('a bar chart draws the last bar hatched when the emphasis is last', () => {
-    const { container } = render(<BarChart bars={bars.slice(0, 2)} labels={barLabels} emphasis="last" grid={false} />);
+    const { container } = render(<BarChart bars={bars.slice(0, 2)} labels={barLabels} emphasis="last" grid={null} />);
     const drawn = [...container.querySelectorAll('path')];
     expect(drawn.at(-1)?.classList.contains(styles.partial)).toBe(true);
     expect(drawn.at(-1)?.getAttribute('fill')).toMatch(/^url\(#/);
@@ -149,20 +157,20 @@ describe('Charts as own SVG with the legacy palette', () => {
   });
 
   test('a bar chart sets the first label bold when the emphasis is first', () => {
-    render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     expect(screen.getByText('Today').classList.contains(styles.labelStrong)).toBe(true);
     expect(screen.getByText('Tue').classList.contains(styles.labelStrong)).toBe(false);
   });
 
   test('a bar chart draws grid lines at half and full scale', () => {
-    render(<BarChart bars={[{ value: 90, text: '90', tip: tip('Week', '90 minutes') }]} labels={[]} emphasis="last" grid />);
-    expect(screen.getByText('50')).toBeTruthy();
-    expect(screen.getByText('100')).toBeTruthy();
+    render(<BarChart bars={[{ value: 90, text: '90', tip: tip('Week', '90 minutes') }]} labels={[]} emphasis="last" grid={minutes} />);
+    expect(screen.getByText('50 min')).toBeTruthy();
+    expect(screen.getByText('100 min')).toBeTruthy();
   });
 
   test('a click on a bar shows the tooltip and Escape hides it', async () => {
-    const user = userEvent.setup();
-    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    const user = userEvent.setup({ skipHover: true });
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     expect(screen.queryByText('Mon, Feb 9')).toBeNull();
     await user.click(marks(container)[0] as Element);
     expect(screen.getByText('Mon, Feb 9')).toBeTruthy();
@@ -173,7 +181,7 @@ describe('Charts as own SVG with the legacy palette', () => {
 
   test('pointerenter shows the tooltip and pointerleave hides it', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     await user.hover(marks(container)[1] as Element);
     expect(screen.getByText('Tue, Feb 10')).toBeTruthy();
     await user.unhover(marks(container)[1] as Element);
@@ -181,24 +189,52 @@ describe('Charts as own SVG with the legacy palette', () => {
   });
 
   test('a click outside the chart hides the tooltip', async () => {
-    const user = userEvent.setup();
-    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    const user = userEvent.setup({ skipHover: true });
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     await user.click(marks(container)[0] as Element);
+    expect(screen.getByText('Mon, Feb 9')).toBeTruthy();
     await user.click(document.body);
     expect(screen.queryByText('Mon, Feb 9')).toBeNull();
   });
 
   test('a click on another mark moves the tooltip to it', async () => {
-    const user = userEvent.setup();
-    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    const user = userEvent.setup({ skipHover: true });
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     await user.click(marks(container)[0] as Element);
     await user.click(marks(container)[1] as Element);
     expect(screen.queryByText('Mon, Feb 9')).toBeNull();
     expect(screen.getByText('Tue, Feb 10')).toBeTruthy();
   });
 
+  test('a chart keeps its fallback width without a ResizeObserver', () => {
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
+    expect(container.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 320 144');
+  });
+
+  test('a chart draws in pixels at the measured width and follows a resize', () => {
+    let resized: () => void = () => {};
+    let measured = 600;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => measured);
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
+    const svg = container.querySelector('svg');
+    expect([svg?.getAttribute('width'), svg?.getAttribute('height'), svg?.getAttribute('viewBox')]).toEqual(['600', '144', '0 0 600 144']);
+    measured = 400;
+    act(() => resized());
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 400 144');
+  });
+
   test('each chart lists the tooltip text of its marks as hidden text', () => {
-    render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={false} />);
+    render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
     expect(screen.getByText('Mon, Feb 9, 22 due').closest('ul')?.querySelectorAll('li')).toHaveLength(3);
   });
 });
