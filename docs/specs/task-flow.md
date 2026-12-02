@@ -37,6 +37,8 @@ Measured on this machine with Claude Code 2.1.332:
 | 2026-11-30 | `hc --version` printed `hc 0.1.22`. `herdr-app --version` printed `herdr-app 0.1.18` | this file |
 | 2026-11-30 | A tab started with `claude --remote-control <name>` showed its AskUserQuestion on the owner's phone as a pick. The answer reached the tab. With phone notifications on, the push arrived at once | #373 |
 | 2026-11-30 | `gh api repos/pstysz/repentitor/rulesets` returned 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." Auto-merge is off | #380 |
+| 2026-12-02 | A command run through the Monitor tool ran inside the sandbox and saw 0 sessions in `claude agents --json`. The same command as a background Bash with the sandbox off saw all 9 | #381 |
+| 2026-12-02 | `claude auth status --json` printed `loginExpiresAt` as an ISO time | #381 |
 
 From documentation, checked on 2026-11-30:
 
@@ -70,6 +72,7 @@ Until #380 merges, each worker asks the owner for the PR and the merge in its ow
 ## Pick
 
 The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count.
+The milestone tab of [Close](#close) holds no slot and is outside the cap. At most one opens per ready stage, and none opens while `STOP` exists. It closes when its stage is closed and its session is `idle`. The owner chose this on 2026-12-02.
 
 The orchestrator wakes on events. `flow watch` calls no model. It prints one event and exits when:
 
@@ -78,10 +81,10 @@ The orchestrator wakes on events. `flow watch` calls no model. It prints one eve
 - a heartbeat is older than `stallMinutes`
 - a worker session disappears
 - `STOP` is written or removed
-- the Claude login is close to expiry
+- the Claude login expires within `loginWarnHours`, default 24 on 2026-12-02
 - `idleWakeMinutes` passed, default 30 on 2026-11-30
 
-The orchestrator runs `flow watch` through the Monitor tool. Each wake runs `flow tick`.
+The orchestrator runs `flow watch` as a background Bash with the sandbox off. The owner chose this on 2026-12-02. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints `unknown` and exits 1 when the session state is unknown. Each wake runs `flow tick`.
 
 `flow tick` is deterministic and keeps no memory between wakes:
 
@@ -90,7 +93,9 @@ The orchestrator runs `flow watch` through the Monitor tool. Each wake runs `flo
 3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start the Exit checks issue of a stage only when the milestones of its dependencies are closed, per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
 4. Stop when the cap is full or `STOP` exists.
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label.
-6. Claim the issue, then start a worker through the runner adapter.
+6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
+
+Each wake also sends one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
 
@@ -115,7 +120,9 @@ Until #380, the steps stay split across `start-issue`, `open-pr`, `task-end-repo
 ## Close
 
 The worker merges, cleans up and releases its slot.
+The release turns the slot into a tab record that keeps its terminal.
 On the next wake the orchestrator closes the worker tab through the runner `kill` once the session is `idle` and the slot is released.
+The kill runs only when the terminal still runs the recorded session. Otherwise the tab stays and the record goes.
 With the `herdr` runner that is `herdr-app do terminal.kill`.
 A worker never closes its own tab.
 A parent issue whose sub-issues are all closed is closed with a comment.
@@ -162,8 +169,9 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 - A worker in the middle of implementation is not interrupted.
 - `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age.
 - The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
-- An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot resumed less than 5 minutes ago is `resuming`, not an orphan.
+- An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot resumed less than 5 minutes ago is `resuming`, not an orphan. A reserved slot claimed less than 5 minutes ago with no live session is `starting`, not an orphan.
 - The session state is unknown when the list lacks the caller's own session, as inside the sandbox. `status` then prints `?` and `resume` refuses before it touches `STOP`.
+- `npm run orchestrate` removes `STOP`, as `flow resume` does. The owner chose this on 2026-12-02. It refuses before it touches `STOP` when the session state is unknown or a session named `flow-orchestrator` runs. Then it opens the orchestrator tab with `/flow:flow-orchestrate`.
 - `flow resume` removes `STOP`. For each orphan it opens a tab in the main checkout with `claude --resume <sessionId>`. When that exits 1, as it does for an unknown session, the tab starts a new session with `/flow:flow-resume <N>`. A quit or a signal starts nothing.
 - A full-cap refusal lists each orphan slot with its release command.
 - `flow next <N>` prints the step that `flow-resume` continues at. It derives the step from the slot, git and the PR. A merged or open PR beats the phase. `flow-resume` never relies on conversation memory.
@@ -202,12 +210,12 @@ Who enforces the merge condition is open. #380 starts with one priced owner ques
 
 The generic tool has two folders. The owner chose this split on 2026-11-30.
 
-- `tools/flow/` holds the CLI and the adapters. Agents change this code most often, and it runs only through the Bash and Monitor tools, so it needs no protected path.
+- `tools/flow/` holds the CLI and the adapters. Agents change this code most often, and it runs only through the Bash tool, so it needs no protected path.
 - `.claude/skills/flow/` holds `.claude-plugin/plugin.json`, the skills and the hooks. Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills`, so a sandboxed command cannot rewrite a hook. A hook imports nothing from `tools/` and runs nothing from `tools/`.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `phase`, `next`, `inbox`, `log`, `cost` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `phase`, `next`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
 | Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
