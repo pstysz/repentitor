@@ -10,7 +10,6 @@ import { nativeLanguageName } from '../profile/languages.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { destructive, primary, secondary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
-import { meta } from './removed.css.ts';
 import * as styles from './words.css.ts';
 
 type Fields = Omit<Word, 'at'>;
@@ -107,7 +106,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
           {SLOTS.map((slot) => (
             <input
               key={slot}
-              className={form.input}
+              className={styles.variant}
               type="text"
               lang="en"
               aria-labelledby={`${field}-accept`}
@@ -138,7 +137,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
           >
             {t(confirming ? 'word.confirm' : 'word.delete')}
           </button>
-          {confirming && <p className={meta}>{t('word.deleteNote')}</p>}
+          {confirming && <p className={styles.note}>{t('word.deleteNote')}</p>}
         </div>
       )}
     </ViewFrame>

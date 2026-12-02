@@ -2,10 +2,10 @@ import { style } from '@vanilla-extract/css';
 import { chip } from '../lessons/chip.css.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from './form.css.ts';
+import { meta } from './lesson.css.ts';
 import { row as libraryRow } from './library.css.ts';
-import { meta } from './removed.css.ts';
 
-const noteMinHeight = '96px';
+const noteMinHeight = '112px';
 
 export const actions = style({
   display: 'flex',
@@ -19,11 +19,13 @@ export const row = style([libraryRow, { gridTemplateColumns: 'minmax(0, 1fr) aut
 
 export const missing = style({ color: vars.color['ink-3'] });
 
-export const metaLine = style([meta, { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: vars.space['space-2'] }]);
+export const metaLine = style([meta]);
 
 export const warnChip = style([chip.plain, { background: vars.color['warn-bg'], borderColor: vars.color.warn, color: vars.color.warn }]);
 
-export const note = style([meta, { margin: 0 }]);
+export const note = style([meta]);
+
+export const variant = style([input, { '::placeholder': { color: vars.color['ink-3'], opacity: 1 } }]);
 
 export const required = style({ marginInlineStart: vars.space['space-2'], color: vars.color['ink-3'] });
 
