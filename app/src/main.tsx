@@ -19,6 +19,7 @@ import { createReporter, type Report, routeOf } from './errors/report.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
+import type { ModelPort } from './model/ModelCalls.tsx';
 import { removeAppKeys } from './offline/sign-out.ts';
 import { createPerfOptIn, type PerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
@@ -53,7 +54,9 @@ function startApp(): JSX.Element {
   let report: Report | undefined;
   try {
     const app = boot(import.meta.env);
-    const send = httpsCallable<ClientErrorPayload>(getFunctions(app, FUNCTIONS_REGION), CLIENT_ERROR_CALLABLE);
+    const functions = getFunctions(app, FUNCTIONS_REGION);
+    const send = httpsCallable<ClientErrorPayload>(functions, CLIENT_ERROR_CALLABLE);
+    const model: ModelPort = { callable: (name, timeout) => httpsCallable(functions, name, { timeout }) };
     report = createReporter({
       send,
       signedIn: () => getAuth(app).currentUser !== null,
@@ -79,7 +82,15 @@ function startApp(): JSX.Element {
     };
     return withErrorReporting(
       report,
-      <App update={update} auth={firebaseAuthPort(app)} profile={firestoreProfilePort(app)} learner={learner} perf={perf} cleanup={cleanup} />,
+      <App
+        update={update}
+        auth={firebaseAuthPort(app)}
+        profile={firestoreProfilePort(app)}
+        learner={learner}
+        perf={perf}
+        model={model}
+        cleanup={cleanup}
+      />,
     );
   } catch (error) {
     console.error(error);
