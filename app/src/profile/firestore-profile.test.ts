@@ -1,7 +1,7 @@
 import type { FirebaseApp } from 'firebase/app';
 import { type DocumentData, deleteField, onSnapshot, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { newAccount, newLearner } from './fields.ts';
+import { DEFAULT_REMINDERS, newAccount, newLearner } from './fields.ts';
 import { firestoreProfilePort, profileState } from './firestore-profile.ts';
 import type { ProfileFields, ProfileState } from './port.ts';
 
@@ -58,12 +58,31 @@ test('an absent learner from the server is absent', () => {
 test('a cached learner is present with the account language and timezone', () => {
   expect(profileState(cache({ uiLanguage: 'pl', timezone: BERLIN }), cache(learnerData))).toEqual({
     status: 'present',
-    data: { ...fields, timezone: BERLIN, uiLanguage: 'pl' },
+    data: { ...fields, timezone: BERLIN, uiLanguage: 'pl', reminders: DEFAULT_REMINDERS },
   });
 });
 
 test('an account without a language has no uiLanguage', () => {
-  expect(profileState(server({ timezone: BERLIN }), server(learnerData))).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN } });
+  expect(profileState(server({ timezone: BERLIN }), server(learnerData))).toEqual({
+    status: 'present',
+    data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
+  });
+});
+
+test('profileState carries the stored reminders', () => {
+  const reminders = { on: true, time: '18:30', days: [1, 3], language: 'pl', nextAt: 1 };
+  expect(profileState(server({ timezone: BERLIN, reminders }), server(learnerData))).toEqual({
+    status: 'present',
+    data: { ...fields, timezone: BERLIN, reminders },
+  });
+});
+
+test.each([[undefined], ['x']])('profileState falls back to the onboarding reminders for %s', (reminders) => {
+  const account = reminders === undefined ? { timezone: BERLIN } : { timezone: BERLIN, reminders };
+  expect(profileState(server(account), server(learnerData))).toEqual({
+    status: 'present',
+    data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
+  });
 });
 
 test('a learner without an account document from the cache is loading', () => {
@@ -122,6 +141,23 @@ test('setUiLanguage writes the language', async () => {
   expect(updateDoc).toHaveBeenCalledWith({ path: 'accounts/learner-1' }, { uiLanguage: 'pl' });
 });
 
+test('setUiLanguage rewrites the reminder language when given', async () => {
+  await firestoreProfilePort(app).setUiLanguage('learner-1', 'pl', 'pl');
+  expect(updateDoc).toHaveBeenCalledTimes(1);
+  expect(updateDoc).toHaveBeenCalledWith({ path: 'accounts/learner-1' }, { uiLanguage: 'pl', 'reminders.language': 'pl' });
+});
+
+test('setReminders replaces the whole map', async () => {
+  const reminders = { on: true, time: '18:30', days: [1, 3], language: 'pl' };
+  await firestoreProfilePort(app).setReminders('learner-1', reminders);
+  expect(updateDoc).toHaveBeenCalledWith({ path: 'accounts/learner-1' }, { reminders });
+});
+
+test('setReminders refuses a map the schema rejects', async () => {
+  await expect(firestoreProfilePort(app).setReminders('learner-1', { ...DEFAULT_REMINDERS, days: [0] })).rejects.toThrow();
+  expect(updateDoc).not.toHaveBeenCalled();
+});
+
 test('watch listens to both documents with metadata changes and reports an error', () => {
   const states: ProfileState[] = [];
   const unsubscribe = vi.fn();
@@ -142,7 +178,7 @@ test('watch emits the combined state once both snapshots arrived', () => {
   const [accountCall, learnerCall] = vi.mocked(onSnapshot).mock.calls as unknown as [unknown, unknown, (snap: unknown) => void][];
   accountCall?.[2](snapshot({ uiLanguage: 'pl', timezone: BERLIN }));
   learnerCall?.[2](snapshot(learnerData));
-  expect(states.at(-1)).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN, uiLanguage: 'pl' } });
+  expect(states.at(-1)).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN, uiLanguage: 'pl', reminders: DEFAULT_REMINDERS } });
 });
 
 test('watch shows absent only after the server confirms both documents are missing', () => {

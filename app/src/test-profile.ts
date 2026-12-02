@@ -1,8 +1,9 @@
 import { vi } from 'vitest';
+import { DEFAULT_REMINDERS } from './profile/fields.ts';
 import type { ProfileData, ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
 
 export const presentProfile: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
-export const presentData: ProfileData = { ...presentProfile, timezone: 'Europe/Berlin' };
+export const presentData: ProfileData = { ...presentProfile, timezone: 'Europe/Berlin', reminders: DEFAULT_REMINDERS };
 
 export function fakeProfile(state: ProfileState): ProfilePort {
   return {
@@ -13,6 +14,7 @@ export function fakeProfile(state: ProfileState): ProfilePort {
     onboard: vi.fn(async () => undefined),
     updateProfile: vi.fn(async () => undefined),
     setUiLanguage: vi.fn(async () => undefined),
+    setReminders: vi.fn(async () => undefined),
   };
 }
 
