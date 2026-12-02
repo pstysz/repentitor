@@ -18,6 +18,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
 /**
  * @typedef {{
  *   issue: number,
+ *   number?: number,
  *   branch: string,
  *   claimedAt: string,
  *   ready: boolean,
@@ -247,7 +248,7 @@ export function unlock(dir) {
  * @param {number} issue
  * @returns {Slot | undefined}
  */
-function findSlot(dir, issue) {
+export function findSlot(dir, issue) {
   return readJson(slotPath(dir, issue));
 }
 
@@ -486,6 +487,20 @@ function claimedSlot(held, status, issue, branch, reserved) {
 }
 
 /**
+ * @param {Slot[]} slots
+ * @param {number} issue
+ * @returns {number}
+ */
+export function slotNumber(slots, issue) {
+  const held = slots.find((slot) => slot.issue === issue);
+  if (held?.number !== undefined) return held.number;
+  const taken = new Set(slots.map((slot) => slot.number));
+  let number = 1;
+  while (taken.has(number)) number++;
+  return number;
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
@@ -504,7 +519,12 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
     const result = decide(slots, issue, branch, slotCap, reserved, worktree);
     if (result.status !== 'refused') {
       const held = slots.find((slot) => slot.issue === issue);
-      writeSlot(dir, { ...claimedSlot(held, result.status, issue, branch, reserved), pid: process.pid, ...(sessionId && { sessionId }) });
+      writeSlot(dir, {
+        ...claimedSlot(held, result.status, issue, branch, reserved),
+        number: slotNumber(slots, issue),
+        pid: process.pid,
+        ...(sessionId && { sessionId }),
+      });
     }
     return result;
   });

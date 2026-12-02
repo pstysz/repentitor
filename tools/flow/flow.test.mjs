@@ -11,6 +11,7 @@ import {
   cli,
   costVerdict,
   daySpend,
+  findSlot,
   inboxLines,
   isRunning,
   listSlots,
@@ -186,6 +187,39 @@ describe('claim', () => {
     const slots = listSlots(dir);
     expect(slots).toHaveLength(1);
     expect(slots[0]).toMatchObject({ issue: 12, branch: 'chore/12-x', ready: false });
+  });
+
+  it('gives the lowest free slot number', () => {
+    const dir = freshDir();
+    for (const issue of [1, 2, 3]) claim(dir, issue, `chore/${issue}-x`, () => false, slotCap);
+    expect(listSlots(dir).map((slot) => slot.number)).toEqual([1, 2, 3]);
+    release(dir, 2);
+    claim(dir, 4, 'chore/4-x', () => false, slotCap);
+    expect(findSlot(dir, 4)?.number).toBe(2);
+  });
+
+  it('keeps the slot number on a rerun and a continued start', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    endStart(dir, 2);
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap)).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, 2)?.number).toBe(2);
+    markReady(dir, 2);
+    endStart(dir, 2);
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true)).toEqual({ status: 'continued' });
+    expect(findSlot(dir, 2)?.number).toBe(2);
+  });
+
+  it('gives a number to a held slot without one', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    const path = join(dir, '1.json');
+    const { number: _number, ...bare } = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify(bare));
+    endStart(dir, 1);
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    expect(findSlot(dir, 1)?.number).toBe(1);
   });
 
   it('refuses the issue over the cap', () => {
