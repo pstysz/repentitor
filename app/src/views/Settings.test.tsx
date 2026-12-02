@@ -105,20 +105,20 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(screen.getByText('Your time zone: Europe/Berlin. Next reminder: Wednesday, 18:30.')).toBeDefined();
   });
 
-  test('the day toggles are named by the full weekday', () => {
+  test('the day toggles are named by their label and the full weekday', () => {
     mount(storedOn);
     const names = within(daysGroup())
       .getAllByRole('button')
       .map((toggle) => toggle.getAttribute('aria-label'));
-    expect(names).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
-    expect(within(daysGroup()).getByRole('button', { name: 'Monday' }).textContent).toBe('Mon');
+    expect(names).toEqual(['Mon, Monday', 'Tue, Tuesday', 'Wed, Wednesday', 'Thu, Thursday', 'Fri, Friday', 'Sat, Saturday', 'Sun, Sunday']);
+    expect(within(daysGroup()).getByRole('button', { name: 'Mon, Monday' }).textContent).toBe('Mon');
   });
 
   test('the Polish day toggles come from the catalog', () => {
     mount(storedOn, undefined, 'pl');
     const toggles = within(screen.getByRole('group', { name: 'Dni' })).getAllByRole('button');
     expect(toggles.map((toggle) => toggle.textContent)).toEqual(['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']);
-    expect(toggles[0]?.getAttribute('aria-label')).toBe('poniedziałek');
+    expect(toggles[0]?.getAttribute('aria-label')).toBe('Pn, poniedziałek');
   });
 
   test('turning the switch off before Save hides the next reminder', () => {

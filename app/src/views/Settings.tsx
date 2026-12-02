@@ -96,7 +96,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
                   key={day}
                   type="button"
                   className={styles.day}
-                  aria-label={weekdayName(day, language, 'long')}
+                  aria-label={`${t(`settings.reminders.day.${day}`)}, ${weekdayName(day, language, 'long')}`}
                   aria-pressed={days.includes(day)}
                   onClick={() => toggle(day)}
                 >
