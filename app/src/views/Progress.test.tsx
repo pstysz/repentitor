@@ -324,7 +324,7 @@ describe('Weakest lessons and tags with practise', () => {
     ).toBeDefined();
     const [row] = rows();
     expect(within(row as HTMLElement).getByText('L3')).toBeDefined();
-    expect(within(row as HTMLElement).getByText('Future plans')).toBeDefined();
+    expect(within(row as HTMLElement).getByText('Future plans', { ignore: `.${hidden}` })).toBeDefined();
     expect((row as HTMLElement).querySelector('strong')?.textContent).toBe('58%');
     expect(within(row as HTMLElement).getByText(/correct$/).textContent).toBe('58% correct');
     expect(within(weakest).queryByText('Tags')).toBeNull();
@@ -334,12 +334,37 @@ describe('Weakest lessons and tags with practise', () => {
     openProgress(dataOf({ states: weakStates, tagged: 4 }));
     expect(within(section('Weakest lessons and tags')).getByText('Tags')).toBeDefined();
     expect(rows()).toHaveLength(2);
-    expect(within(rows()[1] as HTMLElement).getByText('phrasal verbs')).toBeDefined();
+    expect(within(rows()[1] as HTMLElement).getByText('phrasal verbs', { ignore: `.${hidden}` })).toBeDefined();
+  });
+
+  test('an own word gets no weakest lesson row', () => {
+    openProgress({
+      ...dataOf({ states: weakStates }),
+      words: {
+        '2026-11': {
+          schemaVersion: 1,
+          updatedAt: null,
+          words: { w1: { native: 'Słowo', en: 'word', example: '', note: '', accept: [], at: NOW } },
+          items: { w1: reviewState(1, NOW + DAY, { recent: answers('wrong', 'wrong', 'wrong', 'wrong', 'wrong', 'wrong') }) },
+        },
+      },
+    });
+    expect(rows()).toHaveLength(1);
+    const [row] = rows();
+    expect(within(row as HTMLElement).getByText('Future plans', { ignore: `.${hidden}` })).toBeDefined();
+    expect((row as HTMLElement).querySelector('strong')?.textContent).toBe('58%');
+  });
+
+  test('each Practise button names its lesson or tag', () => {
+    openProgress(dataOf({ states: weakStates, tagged: 4 }));
+    const weakest = section('Weakest lessons and tags');
+    expect(within(weakest).getByRole('button', { name: 'Practise Future plans' })).toBeDefined();
+    expect(within(weakest).getByRole('button', { name: 'Practise phrasal verbs' })).toBeDefined();
   });
 
   test('Practise starts a weak session of 15 cards without the translate exercise', async () => {
     const learner = openProgress(dataOf({ states: weakStates }));
-    const practise = within(rows()[0] as HTMLElement).getByRole<HTMLButtonElement>('button', { name: 'Practise' });
+    const practise = within(rows()[0] as HTMLElement).getByRole<HTMLButtonElement>('button', { name: 'Practise Future plans' });
     await waitFor(() => expect(practise.disabled).toBe(false));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(practise);
@@ -353,7 +378,7 @@ describe('Weakest lessons and tags with practise', () => {
 
   test('Practise of a tag starts a session of its cards', async () => {
     openProgress(dataOf({ states: weakStates, tagged: 4 }));
-    const practise = within(rows()[1] as HTMLElement).getByRole<HTMLButtonElement>('button', { name: 'Practise' });
+    const practise = within(rows()[1] as HTMLElement).getByRole<HTMLButtonElement>('button', { name: 'Practise phrasal verbs' });
     await waitFor(() => expect(practise.disabled).toBe(false));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(practise);

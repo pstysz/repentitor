@@ -27,6 +27,7 @@ import { Roundel } from '../lessons/Roundel.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { cardsOf } from '../training/cards.ts';
+import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import { BarChart } from './progress/BarChart.tsx';
 import { Calendar } from './progress/Calendar.tsx';
@@ -59,7 +60,7 @@ function Kpi({ label, value, unit }: { label: string; value: string; unit: React
 
 function Section({ title, caption, children }: { title: string; caption: ReactNode; children: ReactNode }): JSX.Element {
   return (
-    <section className={styles.section}>
+    <section>
       <h2 className={styles.subhead}>{title}</h2>
       {children}
       {caption}
@@ -71,11 +72,10 @@ const entriesOf = (data: LearnerData): ProgressEntry[] => {
   const tags = new Map(
     Object.values(data.lessons).flatMap((lesson) => lesson.items.map((item) => [itemKey(lesson.id, item.id), item.tags] as const)),
   );
-  return cardsOf(data).map((card) => ({
-    key: card.key,
-    lessonId: (parseKey(card.key) as { lessonId: string }).lessonId,
-    tags: tags.get(card.linkedKey ?? card.key) ?? [],
-  }));
+  return cardsOf(data).flatMap((card) => {
+    const entry = parseKey(card.key);
+    return entry.kind === 'own' ? [] : [{ key: card.key, lessonId: entry.lessonId, tags: tags.get(card.linkedKey ?? card.key) ?? [] }];
+  });
 };
 
 function Content({ data, onStart }: { data: LearnerData; onStart: (cards: SessionCard[]) => void }): JSX.Element {
@@ -128,17 +128,18 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
 
   const weakRow = (kind: 'lesson' | 'tag', name: string, share: number): JSX.Element => {
     const lesson = kind === 'lesson' ? data.lessons[name] : undefined;
+    const title = lesson === undefined ? name : lesson.topic;
     return (
       <li key={name} className={lesson === undefined ? styles.tagRow : styles.row}>
         {lesson === undefined ? null : <Roundel lesson={lesson} />}
         <span>
-          <span className={styles.rowTitle}>{lesson === undefined ? name : lesson.topic}</span>
+          <span className={styles.rowTitle}>{title}</span>
           <span className={styles.meta}>
             <strong>{percent(Math.round(100 * share))}</strong> {t('progress.correct')}
           </span>
         </span>
         <button type="button" className={secondary} disabled={trainer === null} onClick={() => practise(kind, name)}>
-          {t('progress.weak.practise')}
+          {t('progress.weak.practise')} <span className={hidden}>{title}</span>
         </button>
       </li>
     );

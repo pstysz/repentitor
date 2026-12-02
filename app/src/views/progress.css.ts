@@ -49,9 +49,14 @@ export const kpiValue = style({
 
 export const kpiUnit = style({ ...labelType, margin: 0, color: vars.color['ink-2'] });
 
-export const link = style({ color: vars.color.ink });
+const linkPad = `calc((${vars.layout.tap} - ${vars.type.label.lineHeight} * 1em) / 2)`;
 
-export const section = style({ paddingTop: vars.space['space-7'] });
+export const link = style({
+  display: 'inline-block',
+  paddingBlock: linkPad,
+  marginBlock: `calc(-1 * ${linkPad})`,
+  color: vars.color.ink,
+});
 
 export const subhead = style({
   margin: 0,
@@ -65,7 +70,7 @@ export const subhead = style({
 
 export const caption = style({ ...bodyType, margin: 0, marginTop: vars.space['space-3'], color: vars.color['ink-3'] });
 
-export const meta = style({ ...bodyType, margin: 0, color: vars.color['ink-2'] });
+export const meta = style({ ...bodyType, margin: 0, color: vars.color['ink-3'] });
 
 export const tags = style({
   margin: 0,
@@ -96,4 +101,12 @@ export const row = style({
 
 export const tagRow = style([row, { gridTemplateColumns: 'minmax(0, 1fr) auto' }]);
 
-export const rowTitle = style({ ...labelType, display: 'block', color: vars.color.ink });
+export const rowTitle = style({
+  display: 'block',
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+  color: vars.color.ink,
+});

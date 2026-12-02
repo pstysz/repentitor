@@ -1,5 +1,5 @@
 import { type JSX, useId } from 'react';
-import { type AxisLabel, ChartFrame, canvas, plot, type Tip } from './ChartTip.tsx';
+import { type AxisLabel, ChartFrame, canvas, plot, type Tip, topRounded } from './ChartTip.tsx';
 import * as styles from './charts.css.ts';
 
 type Bar = { readonly value: number; readonly text: string; readonly tip: Tip };
@@ -8,7 +8,6 @@ const MIN_SCALE = 10;
 const STEPS = [1, 2, 4, 5, 10] as const;
 const GRID_MARGIN = 40;
 const BAR_SHARE = 0.7;
-const CORNER = 4;
 const HATCH = 6;
 const LABEL_DROP = 18;
 const VALUE_RISE = 4;
@@ -17,11 +16,6 @@ const niceMax = (largest: number): number => {
   const wanted = Math.max(largest, MIN_SCALE);
   const power = 10 ** Math.floor(Math.log10(wanted));
   return STEPS.map((step) => step * power).find((scale) => scale >= wanted) ?? 10 * power;
-};
-
-const topRounded = (x: number, y: number, width: number, height: number): string => {
-  const r = Math.min(CORNER, height);
-  return `M${x} ${y + height}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}H${x + width - r}A${r} ${r} 0 0 1 ${x + width} ${y + r}V${y + height}Z`;
 };
 
 export function BarChart({

@@ -77,7 +77,9 @@ export const tip = style({
   border: `${hairline} solid ${vars.color.rule}`,
   borderRadius: vars.radius.md,
   color: vars.color.ink,
-  whiteSpace: 'nowrap',
+  width: 'max-content',
+  maxWidth: '100%',
+  whiteSpace: 'normal',
   pointerEvents: 'none',
   ...small,
 });

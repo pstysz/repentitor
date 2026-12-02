@@ -20,9 +20,9 @@ type ByKind<T> = Record<Kind, T>;
 
 const KINDS: readonly Kind[] = ['item', 'grammar', 'translate'];
 const SECONDS: Record<CardType, number> = { vocab: 20, cloze: 25, fix: 40, gap: 30, choice: 20, translate: 60 };
-export const HARD_BONUS = 3;
+const HARD_BONUS = 3;
 
-const hardBonus = (state: EntryState | null): number => (state?.hard?.state === 'hard' ? HARD_BONUS : 0);
+export const hardBonus = (state: EntryState | null): number => (state?.hard?.state === 'hard' ? HARD_BONUS : 0);
 
 const dueWeight = (state: EntryState | null, now: number): number => {
   if (state === null) return 1.5;

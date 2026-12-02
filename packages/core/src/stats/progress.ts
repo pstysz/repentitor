@@ -1,4 +1,4 @@
-import { HARD_BONUS, staleness } from '../session/mix.ts';
+import { hardBonus, staleness } from '../session/mix.ts';
 import type { States } from '../session/sets.ts';
 import { classOf } from '../srs/outcome.ts';
 import type { Category } from './day.ts';
@@ -21,7 +21,6 @@ export type ProgressEntry = { readonly key: string; readonly lessonId: string; r
 type ActivityDay = {
   readonly day: string;
   readonly n: number;
-  readonly ok: number;
   readonly percent: number | null;
   readonly level: 0 | 1 | 2 | 3;
   readonly future: boolean;
@@ -95,7 +94,6 @@ export const activityOf = (months: Months, today: string): { weeks: readonly (re
     return {
       day,
       n,
-      ok: each.ok ?? 0,
       percent: n === 0 ? null : Math.round((100 * (each.ok ?? 0)) / n),
       level: n === 0 ? 0 : (Math.ceil((LEVELS * n) / max) as 1 | 2 | 3),
       future: day > today,
@@ -109,22 +107,20 @@ export const activityOf = (months: Months, today: string): { weeks: readonly (re
   };
 };
 
-export const weeklyAccuracyOf = (
-  months: Months,
-  today: string,
-): readonly { week: string; items: number | null; grammar: number | null; itemsN: number; grammarN: number }[] =>
+export const weeklyAccuracyOf = (months: Months, today: string): readonly { week: string; items: number | null; grammar: number | null }[] =>
   weeksEndingAt(today, TREND_WEEKS).map((week) => {
     const days = daysFrom(week, 7);
-    const items = categoryTotals(months, days, ['vocab', 'corr']);
-    const grammar = categoryTotals(months, days, ['gram']);
-    return { week, items: percentOf(items), grammar: percentOf(grammar), itemsN: items.n, grammarN: grammar.n };
+    return {
+      week,
+      items: percentOf(categoryTotals(months, days, ['vocab', 'corr'])),
+      grammar: percentOf(categoryTotals(months, days, ['gram'])),
+    };
   });
 
-export const minutesPerWeekOf = (months: Months, today: string): readonly { week: string; minutes: number; partial: boolean }[] =>
-  weeksEndingAt(today, TREND_WEEKS).map((week, i) => ({
+export const minutesPerWeekOf = (months: Months, today: string): readonly { week: string; minutes: number }[] =>
+  weeksEndingAt(today, TREND_WEEKS).map((week) => ({
     week,
     minutes: Math.round(totalOf(months, daysFrom(week, 7), (day) => day.ms) / 60_000),
-    partial: i === TREND_WEEKS - 1,
   }));
 
 const groupsOf = (buckets: Buckets): readonly [number, number, number] => [
@@ -182,7 +178,7 @@ export const weakSet = (
     .filter((entry) => (input.kind === 'lesson' ? entry.lessonId === input.name : entry.tags.includes(input.name)))
     .map(({ key }) => {
       const state = input.states[key] ?? null;
-      return { key, weight: staleness(state, input.now, random) + (state?.hard?.state === 'hard' ? HARD_BONUS : 0) };
+      return { key, weight: staleness(state, input.now, random) + hardBonus(state) };
     })
     .sort((a, b) => b.weight - a.weight)
     .slice(0, WEAK_LIMIT)

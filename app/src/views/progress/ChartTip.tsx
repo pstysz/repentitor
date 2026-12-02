@@ -1,4 +1,4 @@
-import { type JSX, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type JSX, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hidden } from '../../training/session.css.ts';
 import * as styles from './charts.css.ts';
 
@@ -13,22 +13,27 @@ type MarkProps = {
   readonly onPointerLeave: () => void;
 };
 
-type Shown = { readonly tip: Tip; readonly left: number; readonly top: number };
+type Shown = { readonly tip: Tip; readonly centre: number; readonly top: number };
 
 export const plot = { height: 144, base: 120, top: 18 } as const;
 
+const CORNER = 4;
+
+export const topRounded = (x: number, y: number, width: number, height: number): string => {
+  const r = Math.min(CORNER, height, width / 2);
+  return `M${x} ${y + height}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}H${x + width - r}A${r} ${r} 0 0 1 ${x + width} ${y + r}V${y + height}Z`;
+};
+
 const FALLBACK_WIDTH = 320;
-const TIP_HALF_WIDTH = 64;
 
 export const canvas = (width: number, height: number) => ({ className: styles.svg, width, height, viewBox: `0 0 ${width} ${height}` }) as const;
 
 const shownOf = (mark: Element, area: Element): Shown => {
   const box = mark.getBoundingClientRect();
   const frame = area.getBoundingClientRect();
-  const centre = box.left + box.width / 2 - frame.left;
   return {
     tip: { date: mark.getAttribute('data-tip-date') ?? '', value: mark.getAttribute('data-tip-value') ?? '' },
-    left: Math.max(TIP_HALF_WIDTH, Math.min(centre, frame.width - TIP_HALF_WIDTH)),
+    centre: box.left + box.width / 2 - frame.left,
     top: box.top - frame.top,
   };
 };
@@ -41,8 +46,18 @@ export function ChartFrame({
   children: (mark: (tip: Tip) => MarkProps, width: number) => ReactNode;
 }): JSX.Element {
   const area = useRef<HTMLDivElement>(null);
+  const tipBox = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown | null>(null);
+  const [left, setLeft] = useState(0);
   const [width, setWidth] = useState(FALLBACK_WIDTH);
+
+  useLayoutEffect(() => {
+    if (shown === null || tipBox.current === null || area.current === null) {
+      return;
+    }
+    const half = tipBox.current.offsetWidth / 2;
+    setLeft(Math.max(half, Math.min(shown.centre, area.current.getBoundingClientRect().width - half)));
+  }, [shown]);
 
   useEffect(() => {
     const node = area.current;
@@ -98,7 +113,7 @@ export function ChartFrame({
         ))}
       </ul>
       {shown === null ? null : (
-        <div className={styles.tip} style={{ left: shown.left, top: shown.top }} aria-hidden="true">
+        <div ref={tipBox} className={styles.tip} style={{ left, top: shown.top }} aria-hidden="true">
           <span className={styles.tipDate}>{shown.tip.date}</span>
           <span className={styles.tipValue}>{shown.tip.value}</span>
         </div>

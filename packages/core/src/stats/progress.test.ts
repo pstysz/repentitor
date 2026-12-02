@@ -85,7 +85,7 @@ describe('activityOf', () => {
   });
 
   test('scales the level to the busiest day', () => {
-    expect(dayOf('2026-11-12')).toMatchObject({ n: 20, ok: 10, level: 3 });
+    expect(dayOf('2026-11-12')).toMatchObject({ n: 20, percent: 50, level: 3 });
     expect(dayOf('2026-11-17')?.level).toBe(2);
     expect(dayOf('2026-11-18')?.level).toBe(1);
     expect(dayOf('2026-11-13')).toMatchObject({ n: 0, level: 0 });
@@ -118,15 +118,15 @@ describe('weeklyAccuracyOf', () => {
   });
 
   test('sums vocab and corr as items and gram as grammar', () => {
-    expect(weeks[11]).toEqual({ week: '2026-11-16', items: 90, grammar: 50, itemsN: 10, grammarN: 10 });
+    expect(weeks[11]).toEqual({ week: '2026-11-16', items: 90, grammar: 50 });
   });
 
   test('a value under 5 answers is null', () => {
-    expect(weeks[0]).toEqual({ week: '2026-08-31', items: 80, grammar: null, itemsN: 5, grammarN: 4 });
+    expect(weeks[0]).toEqual({ week: '2026-08-31', items: 80, grammar: null });
   });
 
   test('a week of a month without a document counts zero answers', () => {
-    expect(weeks[1]).toEqual({ week: '2026-09-07', items: null, grammar: null, itemsN: 0, grammarN: 0 });
+    expect(weeks[1]).toEqual({ week: '2026-09-07', items: null, grammar: null });
   });
 });
 
@@ -135,12 +135,8 @@ describe('minutesPerWeekOf', () => {
 
   test('rounds the milliseconds of a week to minutes', () => {
     expect(weeks).toHaveLength(12);
-    expect(weeks[10]).toEqual({ week: '2026-11-09', minutes: 1, partial: false });
-    expect(weeks[11]).toEqual({ week: '2026-11-16', minutes: 4, partial: true });
-  });
-
-  test('marks only the last week partial', () => {
-    expect(weeks.filter((week) => week.partial)).toHaveLength(1);
+    expect(weeks[10]).toEqual({ week: '2026-11-09', minutes: 1 });
+    expect(weeks[11]).toEqual({ week: '2026-11-16', minutes: 4 });
   });
 });
 

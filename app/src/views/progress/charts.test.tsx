@@ -79,7 +79,20 @@ describe('Charts as own SVG with the legacy palette', () => {
     const { container: stacked } = render(<StackedBars columns={columns} labels={barLabels} keyLabels={['a', 'b', 'c']} />);
     expect(stacked.querySelectorAll(`rect.${styles.fill1}`)).toHaveLength(2);
     expect(stacked.querySelectorAll(`rect.${styles.fill2}`)).toHaveLength(2);
-    expect(stacked.querySelectorAll(`rect.${styles.fill3}`)).toHaveLength(2);
+    expect(stacked.querySelectorAll(`rect.${styles.fill3}`)).toHaveLength(0);
+  });
+
+  test('the top segment of each stacked column is a path with rounded corners', () => {
+    const { container } = render(
+      <StackedBars
+        columns={[...columns, { groups: [1, 0, 0] as const, tip: tip('Dec 1', '1 card') }]}
+        labels={barLabels}
+        keyLabels={['a', 'b', 'c']}
+      />,
+    );
+    const tops = marks(container).map((column) => [...column.querySelectorAll('path')]);
+    expect(tops.map((paths) => paths.map((path) => path.getAttribute('class')))).toEqual([[styles.fill3], [styles.fill3], [styles.fill1]]);
+    expect(tops.flat().every((path) => (path.getAttribute('d') ?? '').includes('A'))).toBe(true);
   });
 
   test('stacked bars show the key with a swatch per group', () => {
@@ -204,6 +217,22 @@ describe('Charts as own SVG with the legacy palette', () => {
     await user.click(marks(container)[1] as Element);
     expect(screen.queryByText('Mon, Feb 9')).toBeNull();
     expect(screen.getByText('Tue, Feb 10')).toBeTruthy();
+  });
+
+  test('the tooltip stays inside the chart frame by half its measured width', async () => {
+    let markX = 332;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const box = this.hasAttribute('data-tip-date') ? { left: markX, width: 0 } : { left: 0, width: 343 };
+      return { ...box, top: 0, height: 0, right: box.left + box.width, bottom: 0, x: box.left, y: 0, toJSON: () => box } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200);
+    const user = userEvent.setup({ skipHover: true });
+    const { container } = render(<BarChart bars={bars} labels={barLabels} emphasis="first" grid={null} />);
+    await user.click(marks(container)[0] as Element);
+    expect((container.querySelector(`.${styles.tip}`) as HTMLElement).style.left).toBe('243px');
+    markX = 5;
+    await user.click(marks(container)[1] as Element);
+    expect((container.querySelector(`.${styles.tip}`) as HTMLElement).style.left).toBe('100px');
   });
 
   test('a chart keeps its fallback width without a ResizeObserver', () => {
