@@ -61,3 +61,13 @@ A fail sends the plan back. The session revises it and the judge runs again. The
 A section Judge at the end of the plan holds the verdict lines as written.
 
 A stage spec, stage issue drafts and mockups stay owner approvals. A branch without an issue keeps the owner approval of its design and plan.
+
+## Stuck
+
+The worker stops and asks the owner under [ask-owner](../ask-owner/SKILL.md) in one of three cases:
+
+- A check cannot pass without weakening a test.
+- Two fixes of the same check failed.
+- The turns of one phase passed `maxTurns` of `flow.config.json`. The heartbeat hook then reminds the worker once.
+
+Asking is a valid outcome, never a failure. After the answer the worker posts the record that the hook asks for, in English.

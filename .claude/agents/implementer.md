@@ -11,3 +11,4 @@ description: Use for an implementation task from a brief. Edits files and runs c
 - Run the commands the brief names as evidence.
 - Never commit, push or rewrite history. The main session commits.
 - Reply with the changed files and the evidence: each command and its result.
+- Stop and reply `stuck` with the check, the two attempts and the error when a check cannot pass without weakening a test or after 2 failed fixes of the same check. Never weaken a test to pass it. A `stuck` reply is a valid result.
