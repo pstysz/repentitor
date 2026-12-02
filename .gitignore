@@ -2,6 +2,8 @@ node_modules/
 dist/
 functions/lib/
 .firebase/
+.emulator-slot.json
+firebase.worktree.json
 *.log
 .env*
 .DS_Store

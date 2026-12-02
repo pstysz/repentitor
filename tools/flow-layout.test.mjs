@@ -70,7 +70,7 @@ const strings = [
   'Status',
   'In Progress',
   'origin/main',
-  'npm ci',
+  'npm ci && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi',
   'node tools/next-issues.mjs',
   '/close-stage',
   '/start-issue',
