@@ -602,7 +602,7 @@ describe('cli tick', () => {
       ].join('\n'),
       [`git --no-optional-locks -C ${repo} rev-parse HEAD`]: 'abc',
       [`git --no-optional-locks -C ${repo} status --porcelain`]: ' M a.txt',
-      [`git --no-optional-locks -C ${repo} diff HEAD`]: 'diff a.txt',
+      [`git --no-optional-locks -C ${repo} diff-index -p HEAD`]: 'diff a.txt',
     };
     /** @type {Record<string, number | undefined>} */
     const buffers = {};
@@ -626,7 +626,7 @@ describe('cli tick', () => {
       expect.arrayContaining([
         `git --no-optional-locks -C ${repo} rev-parse HEAD`,
         `git --no-optional-locks -C ${repo} status --porcelain`,
-        `git --no-optional-locks -C ${repo} diff HEAD`,
+        `git --no-optional-locks -C ${repo} diff-index -p HEAD`,
       ]),
     );
     expect(reads.filter((key) => key.startsWith(`git -C ${loose}`))).toEqual([]);
@@ -640,13 +640,13 @@ describe('cli tick', () => {
     const { repo, table, read, flow } = tickRepo();
     flow();
     cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
-    table[`git --no-optional-locks -C ${repo} diff HEAD`] = 'diff a.txt b.txt';
+    table[`git --no-optional-locks -C ${repo} diff-index -p HEAD`] = 'diff a.txt b.txt';
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
   });
 
   it('fails the tick when a tree read of a listed path fails', () => {
     const { repo, table, stateRoot, flow } = tickRepo();
-    table[`git --no-optional-locks -C ${repo} diff HEAD`] = () => {
+    table[`git --no-optional-locks -C ${repo} diff-index -p HEAD`] = () => {
       throw new Error('diff failed');
     };
     expect(flow).toThrow('diff failed');
@@ -656,7 +656,7 @@ describe('cli tick', () => {
   it('reads a diff larger than the default buffer of a command read', () => {
     const { repo, buffers, flow } = tickRepo();
     flow();
-    const maxBuffer = buffers[`git --no-optional-locks -C ${repo} diff HEAD`];
+    const maxBuffer = buffers[`git --no-optional-locks -C ${repo} diff-index -p HEAD`];
     expect([`rev-parse HEAD`, 'status --porcelain'].map((args) => buffers[`git --no-optional-locks -C ${repo} ${args}`])).toEqual([
       maxBuffer,
       maxBuffer,

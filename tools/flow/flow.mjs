@@ -938,7 +938,7 @@ function worktreeTrees(read) {
       const parts = [
         ['rev-parse', 'HEAD'],
         ['status', '--porcelain'],
-        ['diff', 'HEAD'],
+        ['diff-index', '-p', 'HEAD'],
       ].map((args) => read(['git', '--no-optional-locks', '-C', path, ...args], TREE_READ_BUFFER));
       return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
     }),
