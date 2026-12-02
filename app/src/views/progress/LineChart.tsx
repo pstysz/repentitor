@@ -1,0 +1,104 @@
+import type { JSX } from 'react';
+import { type AxisLabel, ChartFrame, plot, type Tip } from './ChartTip.tsx';
+import * as styles from './charts.css.ts';
+
+type LinePoint = { readonly value: number; readonly tip: Tip };
+type Week = { readonly items: LinePoint | null; readonly grammar: LinePoint | null };
+
+const LEFT = 32;
+const RIGHT = 64;
+const TOP = 8;
+const DOT = 3.5;
+const HIT = 10;
+const TICK_GAP = 4;
+const NAME_GAP = 14;
+const LABEL_DROP = 18;
+const NAME_OFFSET = 8;
+const FLOOR_LEVELS = [50, 75, 100] as const;
+const FULL_LEVELS = [0, 25, 50, 75, 100] as const;
+const SERIES = [
+  { name: 'items', line: styles.itemsLine, marker: styles.itemsMarker, label: styles.itemsName },
+  { name: 'grammar', line: styles.grammarLine, marker: styles.grammarMarker, label: styles.grammarName },
+] as const;
+
+const apart = (first: number | null, second: number | null): readonly [number | null, number | null] => {
+  if (first === null || second === null || Math.abs(first - second) >= NAME_GAP) {
+    return [first, second];
+  }
+  return first <= second ? [first, first + NAME_GAP] : [second + NAME_GAP, second];
+};
+
+export function LineChart({
+  points,
+  labels,
+}: {
+  points: readonly Week[];
+  labels: { readonly items: string; readonly grammar: string; readonly x: readonly AxisLabel[] };
+}): JSX.Element {
+  const drawn = points.flatMap((week) => [week.items, week.grammar]).flatMap((point) => (point === null ? [] : [point]));
+  const levels = Math.min(...drawn.map((point) => point.value)) < FLOOR_LEVELS[0] ? FULL_LEVELS : FLOOR_LEVELS;
+  const width = plot.width - LEFT - RIGHT;
+  const xOf = (i: number): number => LEFT + (width * i) / Math.max(points.length - 1, 1);
+  const yOf = (value: number): number => plot.base - ((value - levels[0]) / (100 - levels[0])) * (plot.base - TOP);
+  const endOf = (name: 'items' | 'grammar'): number | null => {
+    const last = points.findLast((week) => week[name] !== null)?.[name];
+    return last === undefined || last === null ? null : yOf(last.value);
+  };
+  const [itemsEnd, grammarEnd] = apart(endOf('items'), endOf('grammar'));
+  const nameY = { items: itemsEnd, grammar: grammarEnd };
+  return (
+    <ChartFrame tips={drawn.map((point) => point.tip)}>
+      {(mark) => (
+        <svg className={styles.svg} viewBox={`0 0 ${plot.width} ${plot.height}`} aria-hidden="true">
+          {levels.map((level) => (
+            <g key={level}>
+              <line className={styles.grid} x1={LEFT} x2={LEFT + width} y1={yOf(level)} y2={yOf(level)} />
+              <text className={styles.label} x={LEFT - TICK_GAP} y={yOf(level) + TICK_GAP} textAnchor="end">
+                {`${level}%`}
+              </text>
+            </g>
+          ))}
+          {SERIES.map(({ name, line, marker, label }) => {
+            const end = nameY[name];
+            return (
+              <g key={name}>
+                <path
+                  className={line}
+                  d={points
+                    .map((week, i) => {
+                      const point = week[name];
+                      return point === null ? '' : `${points[i - 1]?.[name] ? 'L' : 'M'}${xOf(i)} ${yOf(point.value)}`;
+                    })
+                    .join('')}
+                />
+                {points.map((week, i) => {
+                  const point = week[name];
+                  return point === null ? null : (
+                    <g key={point.tip.date} {...mark(point.tip)}>
+                      <circle className={styles.hit} cx={xOf(i)} cy={yOf(point.value)} r={HIT} />
+                      {name === 'items' ? (
+                        <circle className={marker} cx={xOf(i)} cy={yOf(point.value)} r={DOT} />
+                      ) : (
+                        <rect className={marker} x={xOf(i) - DOT} y={yOf(point.value) - DOT} width={2 * DOT} height={2 * DOT} />
+                      )}
+                    </g>
+                  );
+                })}
+                {end === null ? null : (
+                  <text className={label} x={LEFT + width + NAME_OFFSET} y={end + TICK_GAP}>
+                    {labels[name]}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          {labels.x.map(({ index, text }) => (
+            <text key={index} className={styles.label} x={xOf(index)} y={plot.base + LABEL_DROP} textAnchor="middle">
+              {text}
+            </text>
+          ))}
+        </svg>
+      )}
+    </ChartFrame>
+  );
+}
