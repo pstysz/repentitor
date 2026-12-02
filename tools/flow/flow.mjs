@@ -8,7 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { planTick } from './tick.mjs';
+import { planTick, waitStamp } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -976,8 +976,15 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
     read: () => {
       const list = readSessions(sessions);
       if (list === undefined || !sessionsKnown(list, ownId)) return undefined;
-      const state = { slots: listSlots(dir), tabs: listTabs(tabs), stop: readStop(stop), sessions: list, loginExpiresAt: readLoginExpiry(sessions) };
-      return watchFacts({ ...state, mainRoot: dirname(commonDir) }, config, Date.now());
+      const mainRoot = dirname(commonDir);
+      const now = Date.now();
+      const slots = listSlots(dir).map((slot) => {
+        const status = stateOf(slot, mainRoot, list, now);
+        const stamp = waitStamp(slot, status === 'waiting', new Date(now).toISOString());
+        return stamp === undefined ? slot : (changeSlot(dir, slot.issue, (held) => ({ ...held, ...stamp })) ?? slot);
+      });
+      const state = { slots, tabs: listTabs(tabs), stop: readStop(stop), sessions: list, loginExpiresAt: readLoginExpiry(sessions) };
+      return watchFacts({ ...state, mainRoot }, config, now);
     },
     idleMs: config.idleWakeMinutes * 60 * 1000,
     pollMs,

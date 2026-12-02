@@ -174,15 +174,25 @@ function busyRule(slot, asked, out) {
 /**
  * @param {Slot} slot
  * @param {boolean} waiting
+ * @param {string} time
+ * @returns {Partial<Slot> | undefined}
+ */
+export function waitStamp(slot, waiting, time) {
+  if (waiting && slot.waitingSince === undefined) return { waitingSince: time };
+  if (!waiting && slot.waitingSince !== undefined) return { waitingSince: undefined };
+  return undefined;
+}
+
+/**
+ * @param {Slot} slot
+ * @param {boolean} waiting
  * @param {Out} out
  */
 function waitRule(slot, waiting, out) {
-  if (!waiting) {
-    if (slot.waitingSince !== undefined) mark(out, slot.issue, { waitingSince: undefined });
-    return;
-  }
+  const stamp = waitStamp(slot, waiting, out.time);
+  if (stamp !== undefined) mark(out, slot.issue, stamp);
+  if (!waiting) return;
   const waitingSince = slot.waitingSince ?? out.time;
-  if (slot.waitingSince === undefined) mark(out, slot.issue, { waitingSince });
   const waited = out.now - Date.parse(waitingSince);
   const pushed = slot.pushedAt !== undefined && Date.parse(slot.pushedAt) >= Date.parse(waitingSince);
   if (waited < WAIT_PUSH_MS || pushed) return;

@@ -11,6 +11,7 @@ import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
  *   idleTabs: string[],
  *   stale: number[],
  *   waits: number[],
+ *   busy: number[],
  *   stop: boolean,
  *   login: boolean,
  * }} Facts
@@ -40,7 +41,8 @@ export function watchFacts({ slots, tabs, stop, sessions, loginExpiresAt, mainRo
     ],
     idleTabs: records.filter(({ session }) => session?.status === 'idle').map(({ record }) => record.name),
     stale: slots.filter((slot) => older(slot.heartbeat, config.stallMinutes * MINUTE)).map((slot) => slot.issue),
-    waits: slots.filter((slot) => older(slot.waitingSince, WAIT_PUSH_MS)).map((slot) => slot.issue),
+    waits: states.filter(({ slot, status }) => status === 'waiting' && older(slot.waitingSince, WAIT_PUSH_MS)).map(({ slot }) => slot.issue),
+    busy: states.filter(({ status }) => status === 'busy').map(({ slot }) => slot.issue),
     stop: stop !== undefined,
     login: loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - now <= config.loginWarnHours * 60 * MINUTE,
   };
@@ -62,7 +64,7 @@ export function watchEvent(baseline, current) {
   const joined = (before, after, line) => after.filter((item) => !before.includes(item)).map(line);
   return [
     ...joined(current.slots, baseline.slots, (issue) => `released #${issue}`),
-    ...joined(baseline.waiting, current.waiting, (issue) => `waiting #${issue}`),
+    ...(current.stop && current.busy.length === 0 ? joined(baseline.waiting, current.waiting, (issue) => `waiting #${issue}`) : []),
     ...joined(baseline.gone, current.gone, (name) => `gone ${name}`),
     ...joined(baseline.idleTabs, current.idleTabs, (name) => `idle ${name}`),
     ...joined(baseline.stale, current.stale, (issue) => `stale #${issue}`),

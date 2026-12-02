@@ -530,6 +530,7 @@ describe('cli tick', () => {
       idleTabs: [],
       stale: [3, 4],
       waits: [],
+      busy: [3],
       stop: false,
       login: false,
     });
