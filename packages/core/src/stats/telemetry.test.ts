@@ -17,6 +17,12 @@ describe('addTelemetry', () => {
   });
 });
 
+describe('sessionTelemetry', () => {
+  test('counts an own words session', () => {
+    expect(sessionTelemetry('own')).toEqual({ sessions: { own: 1 } });
+  });
+});
+
 describe('telemetryIncrements', () => {
   test('writes one leaf per counter under the day', () => {
     const telemetry = addTelemetry(sessionTelemetry('quick'), answerTelemetry('fix', 'typo'));

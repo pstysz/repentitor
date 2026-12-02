@@ -2,7 +2,7 @@ import type { CardType } from '../session/mix.ts';
 import type { Outcome } from '../srs/outcome.ts';
 import type { FieldWrite } from './flush.ts';
 
-export type SessionMode = 'quick' | 'review' | 'random' | 'lesson' | 'redo';
+export type SessionMode = 'quick' | 'review' | 'random' | 'lesson' | 'redo' | 'own';
 
 export type Telemetry = {
   readonly sessions?: Readonly<Partial<Record<string, number>>>;

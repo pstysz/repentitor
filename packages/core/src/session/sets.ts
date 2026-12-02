@@ -56,6 +56,12 @@ const corrections = (cards: readonly SessionCard[], random: () => number): Sessi
     random,
   );
 
+export const ownSet = (cards: readonly SessionCard[], random: () => number): SessionCard[] =>
+  shuffled(
+    cards.filter((card) => parseKey(card.key).kind === 'own'),
+    random,
+  );
+
 const exercises = (cards: readonly SessionCard[]): SessionCard[] => cards.filter(isExercise);
 
 export const lessonSet = (cards: readonly SessionCard[], part: LessonPart, random: () => number): SessionCard[] => {
