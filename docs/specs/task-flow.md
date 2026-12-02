@@ -92,7 +92,7 @@ Each wake runs `flow tick`. It is deterministic and keeps no memory between wake
 4. Stop when the cap is full or `STOP` exists.
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label.
 6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
-7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` exists. It holds no slot and is outside the cap. It closes when its stage is closed and its session is `idle`. The owner chose this on 2026-12-02.
+7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
 8. Send one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
@@ -153,7 +153,7 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 | `busy`, no heartbeat for `stallMinutes` | an owner question |
 | `waiting` | the owner queue of [Escalate](#escalate). No timeout |
 | `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
-| missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question |
+| missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
 
 `stallMinutes` starts at 30 and `maxTurns` at 200 on 2026-11-30. Both are tuned from `log.jsonl`.
 

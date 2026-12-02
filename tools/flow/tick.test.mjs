@@ -231,11 +231,17 @@ describe('planTick', () => {
     expect(log).toHaveLength(1);
   });
 
-  it('respawns an orphan whose heartbeat is newer than its last resume and resets resumes', () => {
-    const { lines, marks } = tick({ slots: [slot(3, { resumes: 2, resumedAt: ago(20), heartbeat: ago(10) })], queue: [issue(9)] });
+  it('respawns an orphan whose heartbeat is stallMinutes after its last resume and resets resumes', () => {
+    const { lines, marks } = tick({ slots: [slot(3, { resumes: 2, resumedAt: ago(100), heartbeat: ago(10) })], queue: [issue(9)] });
     expect(starting(lines, 'respawn')).toEqual(['respawn 3 orphan']);
     expect(starting(lines, 'ask')).toEqual([]);
     expect(marks).toEqual([{ issue: 3, fields: { resumes: 0 } }]);
+  });
+
+  it('keeps resumes for an orphan whose heartbeat is 2 minutes after its last resume', () => {
+    const { lines } = tick({ slots: [slot(3, { resumes: 2, resumedAt: ago(20), heartbeat: ago(18) })], queue: [issue(9)] });
+    expect(starting(lines, 'respawn')).toEqual([]);
+    expect(starting(lines, 'ask')).toEqual(['ask 3 orphan after 2 respawns']);
   });
 
   it('asks once about an orphan at resumes 2 after a busy-stale ask', () => {

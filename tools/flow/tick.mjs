@@ -133,7 +133,8 @@ function stillAsked(slot, out) {
  * @param {Out} out
  */
 function orphanRule(slot, asked, out) {
-  const ranSince = slot.resumedAt !== undefined && slot.heartbeat !== undefined && Date.parse(slot.heartbeat) > Date.parse(slot.resumedAt);
+  const ranSince =
+    slot.resumedAt !== undefined && slot.heartbeat !== undefined && Date.parse(slot.heartbeat) - Date.parse(slot.resumedAt) >= out.stallMs;
   if (ranSince && (slot.resumes ?? 0) > 0) mark(out, slot.issue, { resumes: 0 });
   const resumes = ranSince ? 0 : (slot.resumes ?? 0);
   if (resumes < 2) {
