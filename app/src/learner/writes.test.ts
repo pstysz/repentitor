@@ -2,9 +2,11 @@ import type { ReviewLogRecord } from '@repentitor/core/log/record';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
+import { wordPagePath } from '@repentitor/core/store/paths';
 import type { StatsSummary } from '@repentitor/core/store/stats';
+import type { Word, WordPage } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
-import { answerOps, flushOps, type Known, removalOps, summaryOp } from './writes.ts';
+import { answerOps, flushOps, type Known, removalOps, summaryOp, wordOps } from './writes.ts';
 
 const state = (reps: number): EntryState => ({
   state: 2,
@@ -25,19 +27,33 @@ const state = (reps: number): EntryState => ({
 
 const record = (k: string): ReviewLogRecord => ({ k, t: 500, g: 3, o: 'correct', ms: 900, fix: null });
 
-const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set() };
+const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
 const everythingKnown: Known = {
   progress: new Set(['L01']),
   months: new Set(['2026-11']),
   logDays: new Set(['2026-11-26']),
   removed: new Set(['L01']),
+  words: new Set(['2026-12']),
 };
 const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
 const day = '2026-11-26';
 
+const word = (en: string): Word => ({ native: 'n', en, example: '', note: '', accept: [], at: 100 });
+const page = (words: Record<string, Word>, items: Record<string, EntryState> = {}): WordPage => ({
+  schemaVersion: 1,
+  updatedAt: null,
+  words,
+  items,
+});
+const updatedAt = { path: ['updatedAt'], value: { kind: 'serverTime' } };
+const orphanDeletes = [
+  { path: ['items', 'x'], value: { kind: 'delete' } },
+  { path: ['explanations', 'x'], value: { kind: 'delete' } },
+];
+
 describe('answerOps', () => {
   it('updates a known progress document without a schema version', () => {
-    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: {}, known: everythingKnown });
+    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: {}, pages: {}, known: everythingKnown });
     expect(ops).toEqual([
       {
         path: 'learners/u1/progress/L01',
@@ -51,7 +67,7 @@ describe('answerOps', () => {
   });
 
   it('merges an unknown progress document with the schema version', () => {
-    const [op] = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: {}, known: nothingKnown });
+    const [op] = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: {}, pages: {}, known: nothingKnown });
     expect(op).toEqual({
       path: 'learners/u1/progress/L01',
       mode: 'merge',
@@ -69,6 +85,7 @@ describe('answerOps', () => {
       day,
       states: { 'L01:ex:e01': state(2), 'L01:c01': state(1) },
       records: {},
+      pages: {},
       known: everythingKnown,
     });
     expect(ops).toHaveLength(1);
@@ -76,7 +93,7 @@ describe('answerOps', () => {
   });
 
   it('writes one op per lesson', () => {
-    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1), 'L02:c01': state(1) }, records: {}, known: everythingKnown });
+    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1), 'L02:c01': state(1) }, records: {}, pages: {}, known: everythingKnown });
     expect(ops.map((op) => [op.path, op.mode])).toEqual([
       ['learners/u1/progress/L01', 'update'],
       ['learners/u1/progress/L02', 'merge'],
@@ -84,7 +101,14 @@ describe('answerOps', () => {
   });
 
   it('updates a known day of the review log, one field per record', () => {
-    const ops = answerOps({ uid: 'u1', day, states: {}, records: { rv1: record('L01:c01'), rv2: record('L01:c02') }, known: everythingKnown });
+    const ops = answerOps({
+      uid: 'u1',
+      day,
+      states: {},
+      records: { rv1: record('L01:c01'), rv2: record('L01:c02') },
+      pages: {},
+      known: everythingKnown,
+    });
     expect(ops).toEqual([
       {
         path: 'learners/u1/reviewLog/2026-11-26',
@@ -98,22 +122,75 @@ describe('answerOps', () => {
   });
 
   it('merges an unknown day of the review log with the schema version', () => {
-    const [op] = answerOps({ uid: 'u1', day, states: {}, records: { rv1: record('L01:c01') }, known: nothingKnown });
+    const [op] = answerOps({ uid: 'u1', day, states: {}, records: { rv1: record('L01:c01') }, pages: {}, known: nothingKnown });
     expect(op?.mode).toBe('merge');
     expect(op?.fields.at(-1)).toEqual({ path: ['schemaVersion'], value: { kind: 'value', value: 1 } });
   });
 
   it('puts the progress op first and the log op second', () => {
-    const ops = answerOps({ uid: 'u1', day, states: { 'L01:c01': state(1) }, records: { rv1: record('L01:c01') }, known: everythingKnown });
+    const ops = answerOps({
+      uid: 'u1',
+      day,
+      states: { 'L01:c01': state(1) },
+      records: { rv1: record('L01:c01') },
+      pages: {},
+      known: everythingKnown,
+    });
     expect(ops.map((op) => op.path)).toEqual(['learners/u1/progress/L01', 'learners/u1/reviewLog/2026-11-26']);
   });
 
-  it('rejects the state of an own word', () => {
-    expect(() => answerOps({ uid: 'u1', day, states: { 'own:w1': state(1) }, records: {}, known: nothingKnown })).toThrow('not a progress key');
+  it('updates the known page of an own word with its state', () => {
+    const pages = { '2026-12': page({ w1: word('cat') }) };
+    expect(answerOps({ uid: 'u1', day, states: { 'own:w1': state(1) }, records: {}, pages, known: everythingKnown })).toEqual([
+      {
+        path: wordPagePath('u1', '2026-12'),
+        mode: 'update',
+        fields: [{ path: ['items', 'w1'], value: { kind: 'value', value: state(1) } }, updatedAt],
+      },
+    ]);
+  });
+
+  it('merges an unknown page of an own word with the schema version', () => {
+    const pages = { '2026-12': page({ w1: word('cat') }) };
+    expect(answerOps({ uid: 'u1', day, states: { 'own:w1': state(1) }, records: {}, pages, known: nothingKnown })).toEqual([
+      {
+        path: wordPagePath('u1', '2026-12'),
+        mode: 'merge',
+        fields: [
+          { path: ['items', 'w1'], value: { kind: 'value', value: state(1) } },
+          updatedAt,
+          { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+        ],
+      },
+    ]);
+  });
+
+  it('writes no page op for an own key without a word', () => {
+    const pages = { '2026-12': page({ w1: word('cat') }) };
+    expect(answerOps({ uid: 'u1', day, states: { 'own:w2': state(1) }, records: {}, pages, known: everythingKnown })).toEqual([]);
+  });
+
+  it('deletes the orphan states of the page it answers on', () => {
+    const pages = { '2026-12': page({ w1: word('cat') }, { w1: state(1), x: state(2) }) };
+    const [op] = answerOps({ uid: 'u1', day, states: { 'own:w1': state(3) }, records: {}, pages, known: everythingKnown });
+    expect(op?.fields).toEqual([{ path: ['items', 'w1'], value: { kind: 'value', value: state(3) } }, ...orphanDeletes, updatedAt]);
+  });
+
+  it('puts the progress op first, the page op second and the log op last', () => {
+    const pages = { '2026-12': page({ w1: word('cat') }) };
+    const ops = answerOps({
+      uid: 'u1',
+      day,
+      states: { 'own:w1': state(1), 'L01:c01': state(1) },
+      records: { rv1: record('own:w1') },
+      pages,
+      known: everythingKnown,
+    });
+    expect(ops.map((op) => op.path)).toEqual(['learners/u1/progress/L01', wordPagePath('u1', '2026-12'), 'learners/u1/reviewLog/2026-11-26']);
   });
 
   it('writes nothing for a call without states and records', () => {
-    expect(answerOps({ uid: 'u1', day, states: {}, records: {}, known: nothingKnown })).toEqual([]);
+    expect(answerOps({ uid: 'u1', day, states: {}, records: {}, pages: {}, known: nothingKnown })).toEqual([]);
   });
 });
 
@@ -215,6 +292,67 @@ describe('removalOps', () => {
 
   it('rejects an own word key', () => {
     expect(() => removalOps('u1', { 'own:w1': at }, nothingKnown)).toThrow('own:w1: not a lesson entry key');
+  });
+});
+
+describe('wordOps', () => {
+  const path = wordPagePath('u1', '2026-12');
+
+  it('updates the word on a known page', () => {
+    expect(wordOps('u1', '2026-12', 'w1', word('cat'), page({}), everythingKnown)).toEqual({
+      path,
+      mode: 'update',
+      fields: [{ path: ['words', 'w1'], value: { kind: 'value', value: word('cat') } }, updatedAt],
+    });
+  });
+
+  it('merges the word on an unknown page with the schema version', () => {
+    expect(wordOps('u1', '2026-12', 'w1', word('cat'), undefined, nothingKnown)).toEqual({
+      path,
+      mode: 'merge',
+      fields: [
+        { path: ['words', 'w1'], value: { kind: 'value', value: word('cat') } },
+        updatedAt,
+        { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+      ],
+    });
+  });
+
+  it('deletes the word, its state and its explanation', () => {
+    expect(wordOps('u1', '2026-12', 'w1', null, page({ w1: word('cat') }, { w1: state(1) }), everythingKnown)).toEqual({
+      path,
+      mode: 'update',
+      fields: [
+        { path: ['words', 'w1'], value: { kind: 'delete' } },
+        { path: ['items', 'w1'], value: { kind: 'delete' } },
+        { path: ['explanations', 'w1'], value: { kind: 'delete' } },
+        updatedAt,
+      ],
+    });
+  });
+
+  it('a save deletes the orphan states of the cached page', () => {
+    const op = wordOps('u1', '2026-12', 'w1', word('cat'), page({}, { x: state(1) }), everythingKnown);
+    expect(op.fields).toEqual([{ path: ['words', 'w1'], value: { kind: 'value', value: word('cat') } }, ...orphanDeletes, updatedAt]);
+  });
+
+  it('a delete deletes the orphan states of the cached page', () => {
+    const op = wordOps('u1', '2026-12', 'w1', null, page({ w1: word('cat') }, { w1: state(1), x: state(2) }), everythingKnown);
+    expect(op.fields.map((field) => field.path)).toEqual([
+      ['words', 'w1'],
+      ['items', 'w1'],
+      ['explanations', 'w1'],
+      ['items', 'x'],
+      ['explanations', 'x'],
+      ['updatedAt'],
+    ]);
+  });
+
+  it('never sets a page', () => {
+    const modes = [word('cat'), null].flatMap((each) =>
+      [nothingKnown, everythingKnown].map((known) => wordOps('u1', '2026-12', 'w1', each, undefined, known).mode),
+    );
+    expect(modes).not.toContain('set');
   });
 });
 

@@ -491,9 +491,9 @@ describe('write', () => {
   const MONTH = '2026-11';
   const buckets: Buckets = [1, 0, 0, 0, 0, 0, 0];
   const counters = { ...emptyCounters(), n: 1, ok: 1, ms: 900, cat: { vocab: { n: 1, ok: 1 } } };
-  const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set() };
-  const progressKnown: Known = { progress: new Set(['L01']), months: new Set(), logDays: new Set([DAY]), removed: new Set() };
-  const monthKnown: Known = { progress: new Set(), months: new Set([MONTH]), logDays: new Set(), removed: new Set() };
+  const nothingKnown: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+  const progressKnown: Known = { progress: new Set(['L01']), months: new Set(), logDays: new Set([DAY]), removed: new Set(), words: new Set() };
+  const monthKnown: Known = { progress: new Set(), months: new Set([MONTH]), logDays: new Set(), removed: new Set(), words: new Set() };
   const removedKnown: Known = { ...nothingKnown, removed: new Set(['L01']) };
   const MARKED = Date.parse('2026-11-27T21:00:00+01:00');
 
@@ -519,7 +519,7 @@ describe('write', () => {
   const port = (db: Firestore) => firestoreLearnerPort(db, memoryMarkStore(), () => Date.parse(NOVEMBER), manualNet(false));
 
   const answer = (known: Known, key: string, reps: number, records: Record<string, ReviewLogRecord> = {}) =>
-    answerOps({ uid: UID, day: DAY, states: { [key]: state(reps) }, records, known });
+    answerOps({ uid: UID, day: DAY, states: { [key]: state(reps) }, records, pages: {}, known });
 
   const dataAt = async (db: Firestore, path: string) => (await getDoc(doc(db, path))).data();
 
@@ -626,7 +626,7 @@ describe('write', () => {
     const db = client();
     await port(db).write(answer(nothingKnown, 'L01:c01', 1, { rv1: record('L01:c01') }));
 
-    await port(db).write(answerOps({ uid: UID, day: DAY, states: {}, records: { rv2: record('L01:c02') }, known: nothingKnown }));
+    await port(db).write(answerOps({ uid: UID, day: DAY, states: {}, records: { rv2: record('L01:c02') }, pages: {}, known: nothingKnown }));
 
     expect(await dataAt(db, reviewLogPath(UID, DAY))).toEqual({ schemaVersion: 1, r: { rv1: record('L01:c01'), rv2: record('L01:c02') } });
   });
@@ -658,7 +658,7 @@ describe('write', () => {
     const db = client();
     const skip: ReviewLogRecord = { k: 'L01:c01', t: 500, g: null, o: 'skip', ms: 300, fix: null };
 
-    await port(db).write(answerOps({ uid: UID, day: DAY, states: {}, records: { rv1: skip }, known: nothingKnown }));
+    await port(db).write(answerOps({ uid: UID, day: DAY, states: {}, records: { rv1: skip }, pages: {}, known: nothingKnown }));
 
     expect(await dataAt(db, reviewLogPath(UID, DAY))).toEqual({ schemaVersion: 1, r: { rv1: skip } });
     expect((await getDoc(doc(db, progressPath(UID, 'L01')))).exists()).toBe(false);
@@ -677,7 +677,14 @@ describe('write', () => {
   it('exercise and linked item land together in one update op', async () => {
     const db = client();
     await port(db).write(answer(nothingKnown, 'L01:first', 1));
-    const ops = answerOps({ uid: UID, day: DAY, states: { 'L01:ex:e01': state(2), 'L01:c01': state(3) }, records: {}, known: progressKnown });
+    const ops = answerOps({
+      uid: UID,
+      day: DAY,
+      states: { 'L01:ex:e01': state(2), 'L01:c01': state(3) },
+      records: {},
+      pages: {},
+      known: progressKnown,
+    });
 
     await port(db).write(ops);
 
@@ -688,7 +695,7 @@ describe('write', () => {
   });
 
   it("write to another learner's progress document fails under the rules", async () => {
-    const ops = answerOps({ uid: 'u2', day: DAY, states: { 'L01:c01': state(1) }, records: {}, known: nothingKnown });
+    const ops = answerOps({ uid: 'u2', day: DAY, states: { 'L01:c01': state(1) }, records: {}, pages: {}, known: nothingKnown });
 
     await assertFails(port(client()).write(ops));
   });
