@@ -16,10 +16,12 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
 1. `git fetch origin`. `git status --porcelain` prints nothing and no finding is open.
 2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head of the [record](../open-pr/SKILL.md#record) print one SHA.
 3. `gh pr view <PR> --json title,body` prints the title of the record and the text of the description file of [open-pr](../open-pr/SKILL.md#steps) step 3. Trailing whitespace does not count. Otherwise the merge waits. The PR text is updated as in the [Commits](../open-pr/SKILL.md#commits) of `open-pr` and the merge question repeats. Without the file, this skill stops and is an owner question.
-4. When step 1 or 2 fails, the merge waits. Local work gets a commit, the verify round of [Review](../open-pr/SKILL.md#review), the owner questions and a push. Then this section runs again.
+4. When step 1 or 2 fails, the merge waits. Local work gets a commit, the verify round of [Review](../open-pr/SKILL.md#review), the owner questions, the gate of [open-pr](../open-pr/SKILL.md#rounds) Rounds step 6 and a push. Then this section runs again.
 5. A pushed commit that the worktree lacks stops this skill and is an owner question. A conflict with `main` follows [Conflict](#conflict).
 
 ## Conflict
+
+A Dependabot PR runs steps 1 and 2 only. `CONFLICTING` on it stops this skill and is an owner question.
 
 1. Run `gh pr view <PR> --json mergeable`. `UNKNOWN` repeats the call, up to 5 times. Still `UNKNOWN` after that is an owner question.
 2. `MERGEABLE` changes nothing and ends this section.
@@ -38,6 +40,8 @@ A Dependabot PR has no review and skips this section. It goes through CI only.
    - A bucket is `cancel` on the head: an owner question.
    - A bucket is `pending`: start the watch again.
    - Every bucket is `pass` or `skipping`: go on.
+
+   For a Dependabot PR, `no checks reported`, a `fail` bucket and a `cancel` bucket stop this skill and are an owner question.
 2. Directly before `gh pr merge`, `node <main checkout>/tools/flow/flow.mjs paused <issue> --root <main checkout>` exits 0. It prints `not paused`, or `allowed #<issue>` when the pause allows the issue. `--root` makes the CLI read the config of the main checkout, not the branch's. That copy of the CLI is always current, also for a branch cut before #378. A Dependabot PR and a branch without an issue number pass `-` for `<issue>`.
 3. When it exits 1, the merge waits and the owner's merge approval stands. Print its paused line, which starts with `paused since`. Run `node <main checkout>/tools/flow/flow.mjs paused <issue> --wait --root <main checkout>` as a background Bash with `run_in_background: true` and end the turn. `--wait` checks every 20 s. It exits 0 once the pause is gone or allows the issue. Then run [Conflict](#conflict), step 1 and step 2 again, and merge. No second owner question. While paused, the tick sends this worker no nudge.
 4. `gh pr merge <PR> --squash --match-head-commit <reviewed head>`. GitHub refuses the merge when the PR head is another commit. Never add `--delete-branch`. GitHub deletes the remote branch. Then `node tools/flow/flow.mjs phase <issue> merged`. A branch without an issue number skips it.
