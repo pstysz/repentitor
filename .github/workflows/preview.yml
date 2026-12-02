@@ -58,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
-          list=$(npx --no-install firebase hosting:channel:list --site "$PROJECT_ID" --project "$PROJECT_ID" --json)
+          list=$(npx --no-install firebase hosting:channel:list --site "$PROJECT_ID" --project "$PROJECT_ID" --json) || { printf '%s\n' "$list"; exit 1; }
           channels=$(jq -r '.result.channels[].name | split("/") | last | select(test("^pr-[0-9]+$"))' <<< "$list")
           deleted=0
           for channel in $channels; do
