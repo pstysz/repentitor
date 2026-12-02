@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { DAY } from '../srs/time.ts';
 import { type StatsMonth, statsSummarySchema } from '../store/stats.ts';
 import { SCHEMA_VERSION } from '../store/version.ts';
 import { BERLIN, NOW, reviewState } from '../test-support.ts';
-import { entryCounts, type Months, streakOf, summaryOf } from './summary.ts';
+import { entryCounts, forecastOf, type Months, streakOf, summaryOf } from './summary.ts';
 
 const month = (days: Record<string, { n?: number; skip?: number }>): StatsMonth => ({ schemaVersion: SCHEMA_VERSION, days });
 
@@ -55,6 +56,35 @@ describe('entryCounts', () => {
   test('counts a state without a review as new, not due', () => {
     const states = { 'L01:v1': reviewState(5, { dueAt: NOW - 1, lastReviewAt: null }) };
     expect(entryCounts({ states, keys: ['L01:v1'], now: NOW })).toEqual({ due: 0, new: 1, hard: 0 });
+  });
+});
+
+describe('forecastOf', () => {
+  const now = Date.UTC(2026, 9, 24, 10);
+  const due = (dueAt: number) => reviewState(5, { dueAt });
+
+  test('counts the entries due on each of the next 7 local days across the DST change', () => {
+    const states = {
+      'L01:v1': due(Date.UTC(2026, 9, 25, 23, 30)),
+      'L01:v2': due(now - DAY),
+      'L01:v3': due(Date.UTC(2026, 9, 30, 23)),
+      'L01:v4': due(now + 3_600_000),
+      'L01:v5': due(Date.UTC(2026, 9, 30, 22)),
+    };
+    const keys = Object.keys(states);
+    expect(forecastOf({ states, keys, now, timeZone: BERLIN }).due).toEqual([2, 0, 1, 0, 0, 0, 1]);
+  });
+
+  test('leaves out a removed key and an exercise', () => {
+    const states = { 'L05:v1': due(now - DAY), 'L01:ex:e1': due(now - DAY) };
+    expect(forecastOf({ states, keys: ['L01:ex:e1'], now, timeZone: BERLIN }).due).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  test('fresh counts states without a review and keys without a state', () => {
+    const states = { 'L01:v1': reviewState(5, { lastReviewAt: null }), 'L01:v2': due(now - DAY) };
+    const forecast = forecastOf({ states, keys: ['L01:v1', 'L01:v2', 'L01:v3'], now, timeZone: BERLIN });
+    expect(forecast.fresh).toBe(2);
+    expect(forecast.fresh).toBe(entryCounts({ states, keys: ['L01:v1', 'L01:v2', 'L01:v3'], now }).new);
   });
 });
 
