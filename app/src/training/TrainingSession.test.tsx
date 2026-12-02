@@ -981,6 +981,71 @@ test('Next during loading leaves the next card clean and caches the late result 
   expect(model.request).toHaveBeenCalledTimes(1);
 });
 
+const hideTab = (): void => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+};
+
+const lateResult = async (
+  open: (user: UserEvent) => Promise<void>,
+  lesson: LessonDoc = livedLesson,
+  warm?: (user: UserEvent) => Promise<void>,
+): Promise<LearnerPort> => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: lesson }) });
+  const pending = deferred<{ data: unknown }>();
+  const user = await startSession(port, false, undefined, fakeModel(() => pending.promise).port);
+  await warm?.(user);
+  await throughLetters(user);
+  await user.click(describeButton());
+  await open(user);
+  await act(async () => pending.resolve({ data: { hint: 'Late text.' } }));
+  hideTab();
+  return port;
+};
+
+test('a result that arrives after the answer counts no hint', async () => {
+  const port = await lateResult(async (user) => {
+    await user.type(field(), 'have lived{Enter}');
+  });
+  expect(screen.queryByText('Late text.')).toBeNull();
+  expect(telemetryTotal(port, 'hints.l2')).toBe(0);
+});
+
+test('a result that arrives after Next counts no hint', async () => {
+  const port = await lateResult(async (user) => {
+    await user.type(field(), 'wrong{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  });
+  expect(screen.queryByText('Late text.')).toBeNull();
+  expect(telemetryTotal(port, 'hints.l2')).toBe(0);
+});
+
+test('a result that arrives after End counts no hint', async () => {
+  const port = await lateResult(
+    async (user) => {
+      await user.click(screen.getByRole('button', { name: 'End' }));
+    },
+    twoLivedLesson,
+    async (user) => {
+      await user.type(field(), 'have lived{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+    },
+  );
+  expect(screen.getByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(telemetryTotal(port, 'hints.l2')).toBe(0);
+});
+
+test('a result that arrives after the skip of the last card counts no hint', async () => {
+  const port = await lateResult(async (user) => {
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  });
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(telemetryTotal(port, 'hints.l2')).toBe(0);
+});
+
 test('a choice card offers no hint button with a model', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }), false, undefined, described('x').port);
   expect(screen.queryByRole('button', { name: /Hint|Describe/ })).toBeNull();

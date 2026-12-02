@@ -96,6 +96,13 @@ function CardView({ run, setRun, hints, onEnd, onFinish }: CardViewProps): JSX.E
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
+  useEffect(
+    () => () => {
+      pending.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
     if (answered !== null) {
       nextRef.current?.focus();
