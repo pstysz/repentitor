@@ -18,7 +18,7 @@ Each section below that has repository files ships in one PR.
 1. Legal pages, Auth domain and Processor terms. These three have no blocker.
 2. Consent record, after Legal pages.
 3. Cookie check, after Legal pages and after #234.
-4. Consent screen, after Legal pages and Auth domain are deployed. Its Doc link check waits for the admin unlink of the Platform stage.
+4. Consent screen, after Legal pages and Auth domain are deployed.
 5. Cost monitoring, after the Statistics tab of the Platform stage.
 6. Open registration, after all sections above and after the milestones of the Platform and Cutover stages close.
 7. Exit checks, last.
@@ -262,9 +262,9 @@ Publish and verification:
 10. Click "Verification Center" in the left menu and submit the brand verification. Google reviews it within the [review time](../parameters.md#vendor-limits).
 
 Check: Audience shows "In production". The Verification Center shows the brand verified.
-After the verification, the Stage 8 test learner signs in at `https://<APP_DOMAIN>/` and sees the app name on the consent screen. It is no longer a test user.
-That account already links the synthetic Doc, and an account has at most one source, per [ADR 0007](../adr/0007-data-model.md#invariants). So the admin unlinks that Doc with the admin unlink of the Platform stage, and the test learner links the same Doc again.
+After the verification, the Stage 8 test learner signs in at `https://<APP_DOMAIN>/` and sees the app name on the Google screen. It is no longer a test user.
 That account granted access before. When Google shows no consent screen, the operator first removes the app's access in that Google account's settings, as in [Open checks](#open-checks).
+The Doc link under the production consent screen is proven by the fresh test account of the [Exit checks](#exit-checks).
 Record: the Consent screen issue records the three results and the date.
 
 ## Cost monitoring
@@ -321,7 +321,6 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
 
 - The registration switch in the admin panel. [Open registration](#open-registration) opens it.
 - [Account deletion](platform.md#account-deletion). The [Exit checks](#exit-checks) delete the Stage 8 test account with it. The consent dialog offers it.
-- The admin unlink. The [Consent screen](#consent-screen) check unlinks the synthetic Doc of the Stage 8 test learner with it.
 - The Statistics tab shows the cost per day on the console's day boundary and the month cost, with at least the precision of the console Cost page. [Cost monitoring](#cost-monitoring) reads both.
 - The Platform stage spec takes these items before its Statistics tab and admin panel issues are created.
 
