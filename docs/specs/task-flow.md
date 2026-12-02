@@ -71,7 +71,7 @@ Until #380 merges, each worker asks the owner for the PR and the merge in its ow
 
 ## Pick
 
-The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count.
+The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
 
 The orchestrator wakes on events. `flow watch` calls no model. It runs as a background Bash with the sandbox off, as the owner chose on 2026-12-02. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
 

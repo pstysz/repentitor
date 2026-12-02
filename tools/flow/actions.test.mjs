@@ -322,7 +322,14 @@ describe('orchestrate', () => {
     writeStop(stopFile);
     flow(['orchestrate']);
     expect(existsSync(stopFile)).toBe(false);
-    expect(lines()).toEqual([`cd ${repo} && claude -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`]);
+    expect(lines()).toEqual([
+      `cd ${repo} && claude --autocompact 150000 -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`,
+    ]);
+  });
+
+  it('orchestrate starts with the autocompact window', () => {
+    const { flow } = flowRepo();
+    expect(flow(['orchestrate', '--dry-run'])).toContain('--autocompact 150000');
   });
 });
 

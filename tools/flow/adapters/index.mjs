@@ -20,7 +20,7 @@ import { createPrintRunner } from './print.mjs';
  *   baseRuns: (branch: string, workflow: string) => { headSha: string, status: string, conclusion: string }[],
  * }} Tracker
  * @typedef {{
- *   start: (worker: { name: string, folder: string, prompt: string, resume?: string }) => string | undefined,
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[] }) => string | undefined,
  *   send: (terminal: string, text: string) => void,
  *   kill: (terminal: string) => void,
  *   foreground: (terminal: string) => number | undefined,

@@ -243,7 +243,12 @@ function orchestrate(_args, deps) {
   const stopFile = stopPath(commonDir, config.stateDir);
   const stop = readStop(stopFile);
   if (!dryRun) clearStop(stopFile);
-  const terminal = runner.start({ name: ORCHESTRATOR, folder: dirname(commonDir), prompt: '/flow:flow-orchestrate' });
+  const terminal = runner.start({
+    name: ORCHESTRATOR,
+    folder: dirname(commonDir),
+    prompt: '/flow:flow-orchestrate',
+    args: ['--autocompact', String(config.orchestratorWindow)],
+  });
   return finish(deps, 'orchestrate', null, stop ? `STOP at ${stop.at} removed` : 'no STOP', terminal ?? '-');
 }
 
