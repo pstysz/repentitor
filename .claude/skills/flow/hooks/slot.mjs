@@ -186,10 +186,14 @@ export function appendLog(root, entry) {
  * @returns {string | undefined}
  */
 function ownerToken(cwd, env) {
-  const url = run(cwd, 'git', ['remote', 'get-url', 'origin'], env);
-  const owner = /[:/]([^/:]+)\/[^/]+$/.exec(url)?.[1];
-  if (!owner) return undefined;
-  return run(cwd, 'gh', ['auth', 'token', '-u', owner], env) || undefined;
+  try {
+    const url = run(cwd, 'git', ['remote', 'get-url', 'origin'], env);
+    const owner = /[:/]([^/:]+)\/[^/]+$/.exec(url)?.[1];
+    if (!owner) return undefined;
+    return run(cwd, 'gh', ['auth', 'token', '-u', owner], env) || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
