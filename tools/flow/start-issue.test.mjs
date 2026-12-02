@@ -19,6 +19,8 @@ writeFileSync(
     worktreeSetup: 'pnpm install',
     orderCommand: 'make order',
     milestoneCommand: 'make milestone',
+    startCommand: 'make start',
+    checkWorkflow: 'Build',
   }),
 );
 const { slotCap, stateDir } = loadConfig(configPath);

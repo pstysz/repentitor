@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, checkWorkflow: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
 
 export const DEFAULTS = {
   slotCap: 5,
@@ -12,6 +12,7 @@ export const DEFAULTS = {
   stallMinutes: 30,
   idleWakeMinutes: 30,
   maxTurns: 200,
+  loginWarnHours: 24,
   cost: { runLimit: 1, dayLimit: 10, timeZone: 'UTC', ledgers: 'ledgers' },
 };
 
@@ -22,6 +23,8 @@ const PROJECT = {
   worktreeSetup: '',
   orderCommand: '',
   milestoneCommand: '',
+  startCommand: '',
+  checkWorkflow: '',
 };
 
 const HERDR = { spaceLabel: '' };

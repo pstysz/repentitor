@@ -9,5 +9,7 @@
   "baseRef": "origin/main",
   "worktreeSetup": "npm ci",
   "orderCommand": "node tools/next-issues.mjs",
-  "milestoneCommand": "/close-stage"
+  "milestoneCommand": "/close-stage",
+  "startCommand": "/start-issue",
+  "checkWorkflow": "CI"
 }

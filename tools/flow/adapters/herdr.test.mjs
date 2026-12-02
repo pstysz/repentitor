@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from './herdr.mjs';
 import { workerArgv } from './worker.mjs';
 
-const worker = { name: 'w-1', folder: '/tmp/a b', prompt: '/start-issue 12 "x"' };
+const worker = { name: 'w-1', folder: '/tmp/a b', prompt: '/begin 12 "x"' };
 
 /**
  * @param {string} terminalId
@@ -48,7 +48,7 @@ describe('createHerdrRunner', () => {
         '--focus',
         'false',
         '--argv',
-        JSON.stringify(['claude', '-n', 'w-1', '--remote-control', 'w-1', '/start-issue 12 "x"']),
+        JSON.stringify(['claude', '-n', 'w-1', '--remote-control', 'w-1', '/begin 12 "x"']),
       ],
       ['hc', 'label', 'term-1', 'revive.auto=off'],
     ]);

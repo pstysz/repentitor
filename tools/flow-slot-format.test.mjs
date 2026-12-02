@@ -24,6 +24,8 @@ const neutral = {
   worktreeSetup: 'make setup',
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
+  startCommand: 'make start',
+  checkWorkflow: 'Build',
 };
 
 /**

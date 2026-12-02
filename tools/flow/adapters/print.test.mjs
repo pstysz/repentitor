@@ -11,8 +11,8 @@ function printed(worker) {
 
 describe('createPrintRunner', () => {
   it('prints the folder and the worker command with quoted parts', () => {
-    expect(printed({ name: 'w-1', folder: '/tmp/a b', prompt: '/start-issue 12 "x"' })).toEqual([
-      "cd '/tmp/a b' && claude -n w-1 --remote-control w-1 '/start-issue 12 \"x\"'",
+    expect(printed({ name: 'w-1', folder: '/tmp/a b', prompt: '/begin 12 "x"' })).toEqual([
+      "cd '/tmp/a b' && claude -n w-1 --remote-control w-1 '/begin 12 \"x\"'",
     ]);
   });
 
