@@ -3,7 +3,8 @@ import { type Learner, learnerSchema } from '@repentitor/core/store/learner';
 import { accountPath, learnerPath } from '@repentitor/core/store/paths';
 import type { FirebaseApp } from 'firebase/app';
 import { type DocumentData, type DocumentSnapshot, deleteField, doc, getFirestore, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
-import type { ProfileFields, ProfilePort, ProfileState } from './port.ts';
+import { DEFAULT_REMINDERS } from './fields.ts';
+import type { ProfileFields, ProfilePort, ProfileState, Reminders } from './port.ts';
 
 const PROFILE_KEYS = ['displayName', 'nativeLanguage', 'level', 'interests'] as const satisfies readonly (keyof ProfileFields)[];
 
@@ -18,8 +19,22 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
   const uiLanguage: unknown = account.data?.uiLanguage;
   return {
     status: 'present',
-    data: { displayName, nativeLanguage, level, interests, timezone, ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}) },
+    data: {
+      displayName,
+      nativeLanguage,
+      level,
+      interests,
+      timezone,
+      ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}),
+      reminders: storedReminders(account.data?.reminders),
+    },
   };
+}
+
+function storedReminders(value: unknown): Reminders {
+  if (typeof value !== 'object' || value === null) return DEFAULT_REMINDERS;
+  const { on, time, days } = value as Record<string, unknown>;
+  return typeof on === 'boolean' && typeof time === 'string' && Array.isArray(days) ? (value as Reminders) : DEFAULT_REMINDERS;
 }
 
 function toSnap(snapshot: DocumentSnapshot): Snap {
@@ -83,8 +98,14 @@ export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
       if (Object.keys(update).length === 0) return;
       await updateDoc(doc(db, learnerPath(uid)), update);
     },
-    setUiLanguage: async (uid, language) => {
-      await updateDoc(doc(db, accountPath(uid)), { uiLanguage: language === null ? deleteField() : language });
+    setUiLanguage: async (uid, language, reminderLanguage) => {
+      await updateDoc(doc(db, accountPath(uid)), {
+        uiLanguage: language === null ? deleteField() : language,
+        ...(reminderLanguage === undefined ? {} : { 'reminders.language': reminderLanguage }),
+      });
+    },
+    setReminders: async (uid, reminders) => {
+      await updateDoc(doc(db, accountPath(uid)), { reminders: accountSchema.shape.reminders.parse(reminders) });
     },
   };
 }

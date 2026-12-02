@@ -2,16 +2,15 @@ import { type FormEvent, type JSX, useState } from 'react';
 import { Link } from 'wouter';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
-import { useT } from '../i18n/LanguageProvider.tsx';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { removalsOf } from '../learner/apply.ts';
 import { useLearnerData } from '../learner/LearnerData.tsx';
 import { ChevronIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
-import { usePerf } from '../perf/PerfContext.tsx';
-import { PerfToggle } from '../perf/PerfToggle.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
+import { weekdayName } from '../profile/reminders-text.ts';
 import { primary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
@@ -20,10 +19,10 @@ import * as styles from './profile.css.ts';
 
 export function Profile(): JSX.Element {
   const t = useT();
+  const language = useLanguage();
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
-  const perf = usePerf();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
   const [edits, setEdits] = useState<Partial<ProfileValues>>({});
@@ -45,12 +44,23 @@ export function Profile(): JSX.Element {
   const uiChanged = uiLanguage !== data.uiLanguage;
   const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);
 
+  const { reminders } = data;
+  const remindersSub = reminders.on
+    ? t('profile.data.remindersOn', {
+        days: [...reminders.days]
+          .sort((a, b) => a - b)
+          .map((day) => weekdayName(day, language, 'short'))
+          .join(', '),
+        time: reminders.time,
+      })
+    : t('profile.data.remindersOff');
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!ready || changed === null) return;
     const writes: Promise<void>[] = [];
     if (Object.keys(changed).length > 0) writes.push(port.updateProfile(uid, changed));
-    if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage));
+    if (uiChanged) writes.push(port.setUiLanguage(uid, uiLanguage, data.reminders.on ? uiLanguage : undefined));
     toast(t('profile.saved'));
     const submitted = edits;
     Promise.all(writes).then(
@@ -94,6 +104,7 @@ export function Profile(): JSX.Element {
             <Link href="/settings" className={styles.dataRow}>
               <span>
                 <span className={library.title}>{t('profile.data.settings')}</span>
+                <span className={library.sub}>{remindersSub}</span>
               </span>
               <span className={library.chevron}>
                 <ChevronIcon />
@@ -113,7 +124,6 @@ export function Profile(): JSX.Element {
           </li>
         </ul>
       </section>
-      {perf && <PerfToggle perf={perf} />}
       <SignOut />
     </ViewFrame>
   );

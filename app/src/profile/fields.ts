@@ -1,10 +1,12 @@
 import type { Account } from '@repentitor/core/store/account';
 import type { Learner } from '@repentitor/core/store/learner';
-import type { Level, ProfileFields } from './port.ts';
+import type { Level, ProfileFields, Reminders } from './port.ts';
 
 export const MIN_AGE = 16;
 
 export const LEVELS: readonly Level[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+export const DEFAULT_REMINDERS: Reminders = { on: false, time: '19:00', days: [1, 2, 3, 4, 5, 6, 7] };
 
 export function firstWord(name: string | null): string {
   return name?.trim().split(/\s+/)[0] ?? '';
@@ -27,7 +29,7 @@ export function newAccount(uiLanguage: string, browser: string, timeZone: string
   return {
     ...(uiLanguage === browser ? {} : { uiLanguage }),
     timezone: timeZone,
-    reminders: { on: false, time: '19:00', days: [1, 2, 3, 4, 5, 6, 7] },
+    reminders: DEFAULT_REMINDERS,
     pushTokens: [],
   };
 }

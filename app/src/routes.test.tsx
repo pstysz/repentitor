@@ -29,7 +29,7 @@ test('a lesson route opens the lesson view', () => {
   expect(screen.getByText('Loading…')).toBeDefined();
 });
 
-test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/settings', '#/sync'])(
+test.each(['#/library/words', '#/library/tricky', '#/progress', '#/export', '#/sync'])(
   'each later route shows the coming later notice for %s',
   (hash) => {
     openAt(hash);

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { LearnerData, LearnerState } from '../learner/port.ts';
-import { createPerfOptIn, PERF_KEY, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
+import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
+import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
@@ -68,22 +69,47 @@ test('a UI language other than the browser one is stored', async () => {
   open();
   choose('UI language', 'pl');
   await act(async () => fireEvent.click(save()));
-  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'pl');
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'pl', undefined);
   expect(port.updateProfile).not.toHaveBeenCalled();
+});
+
+test('a language save rewrites the reminder language while reminders are on', async () => {
+  open({ ...withUi, reminders: { ...DEFAULT_REMINDERS, on: true } });
+  choose('UI language', 'pl');
+  await act(async () => fireEvent.click(save()));
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'pl', 'pl');
+});
+
+test('a language save leaves the reminder language while reminders are off', async () => {
+  open({ ...withUi, reminders: { ...DEFAULT_REMINDERS, on: false } });
+  choose('UI language', 'pl');
+  await act(async () => fireEvent.click(save()));
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'pl', undefined);
+});
+
+test('the Settings row shows the reminder days and time', () => {
+  open({ ...withUi, reminders: { on: true, time: '18:30', days: [5, 1, 3] } });
+  const link = screen.getByRole('link', { name: /^Settings/ });
+  expect(link.textContent).toBe('SettingsReminders Mon, Wed, Fri at 18:30');
+});
+
+test('the Settings row says when reminders are off', () => {
+  open({ ...withUi, reminders: DEFAULT_REMINDERS });
+  expect(screen.getByRole('link', { name: /^Settings/ }).textContent).toBe('SettingsReminders off');
 });
 
 test('a UI language equal to the browser one is stored', async () => {
   open({ ...presentData, uiLanguage: 'pl' });
   fireEvent.change(screen.getByLabelText('Język interfejsu'), { target: { value: 'en' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Zapisz zmiany' })));
-  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en');
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en', undefined);
 });
 
 test('an account without a UI language can save the shown one untouched', async () => {
   open(presentData);
   expect(save().disabled).toBe(false);
   await act(async () => fireEvent.click(save()));
-  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en');
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en', undefined);
   expect(port.updateProfile).not.toHaveBeenCalled();
 });
 
@@ -92,7 +118,7 @@ test('a level change on an account without a UI language also stores the shown o
   choose('CEFR level', 'B2');
   await act(async () => fireEvent.click(save()));
   expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { level: 'B2' });
-  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en');
+  expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en', undefined);
 });
 
 test('a stored native language outside the list stays selected', async () => {
@@ -173,59 +199,10 @@ test('a save keeps the typed values until the snapshot of the write arrives', as
   expect(save().disabled).toBe(true);
 });
 
-function openWithPerf(): PerfControl {
-  localStorage.clear();
+test('Profile shows no Share performance data', () => {
   const control: PerfControl = { instrumentationEnabled: true, dataCollectionEnabled: true };
-  const perf = createPerfOptIn({ storage: localStorage, load: () => Promise.resolve(control) });
-  mount(fakeProfile({ status: 'present', data: withUi }), perf);
-  return control;
-}
-
-function perfToggle(): HTMLInputElement {
-  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share performance data' });
-}
-
-test('Profile hides the toggle without an opt-in', () => {
-  open();
-  expect(screen.queryByRole('checkbox', { name: 'Share performance data' })).toBeNull();
-});
-
-test('Profile shows the toggle off by default', () => {
-  openWithPerf();
-  expect(perfToggle().checked).toBe(false);
-  expect(
-    screen.getByText('Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.'),
-  ).toBeDefined();
-});
-
-test('the toggle is described by its hint', () => {
-  openWithPerf();
-  const hint = screen.getByText(
-    'Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.',
-  );
-  expect(hint.id).not.toBe('');
-  expect(perfToggle().getAttribute('aria-describedby')).toBe(hint.id);
-});
-
-test('a click on the toggle stores the opt-in', async () => {
-  openWithPerf();
-  await act(async () => fireEvent.click(perfToggle()));
-  expect(localStorage.getItem(PERF_KEY)).toBe('1');
-  expect(perfToggle().checked).toBe(true);
-});
-
-test('a second click turns both flags off', async () => {
-  const control = openWithPerf();
-  await act(async () => fireEvent.click(perfToggle()));
-  await act(async () => fireEvent.click(perfToggle()));
-  expect(localStorage.getItem(PERF_KEY)).toBeNull();
-  expect(control).toEqual({ instrumentationEnabled: false, dataCollectionEnabled: false });
-});
-
-test('the toggle leaves Save disabled', async () => {
-  openWithPerf();
-  await act(async () => fireEvent.click(perfToggle()));
-  expect(save().disabled).toBe(true);
+  mount(fakeProfile({ status: 'present', data: withUi }), createPerfOptIn({ storage: localStorage, load: () => Promise.resolve(control) }));
+  expect(screen.queryByText('Share performance data')).toBeNull();
 });
 
 const lesson = {
@@ -261,7 +238,7 @@ test('the Data section lists Removed tasks, Settings and Export in order', () =>
   open();
   const dataLinks = within(screen.getByRole('heading', { level: 2, name: 'Data' }).closest('section') as HTMLElement).getAllByRole('link');
   expect(dataLinks.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export']);
-  expect(dataLinks[1]?.textContent).toBe('Settings');
+  expect(dataLinks[1]?.textContent).toBe('SettingsReminders off');
   expect(dataLinks[2]?.textContent).toBe('ExportAll data or Anki file');
 });
 
