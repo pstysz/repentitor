@@ -215,10 +215,13 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Goal: anyone can sign up at `<APP_DOMAIN>` and train.
 - Scope:
   - The privacy policy and the terms.
+    The [stage spec](specs/public-launch.md) holds its mechanisms.
+  - The consent record of [ADR 0011](adr/0011-privacy-and-data-rights.md#consent-record): the callable, the text versions, the onboarding checkbox and the consent dialog.
+  - The auth domain on `<APP_DOMAIN>` with brand verification.
   - The legal check of the reCAPTCHA cookie, issue #15.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration, which removes the closed notice of the sign-in view.
-  - Cost monitoring.
+  - Cost monitoring, with a monthly cost check.
   - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
     The same consent screen serves Google sign-in and the Picker.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.

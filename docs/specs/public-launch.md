@@ -54,6 +54,7 @@ They load without the app bundle. The router is hash-based, so an in-app route w
 - `globPatterns` includes `html`, so the worker would precache the pages and serve an old text until the learner accepts an update.
 - The PWA config adds `privacy/**` and `terms/**` to `globIgnores`. The pages then always come from Hosting.
 - Build tests check that the generated service worker holds both patterns and that its precache manifest holds no legal page.
+- Whichever PR lands first, Legal pages or Auth domain, creates this build test. The other PR extends it.
 
 ### Controller values
 
@@ -183,7 +184,7 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 Workflows `deploy` and `preview-build` both read the Firebase web config from the repository variable `FIREBASE_WEB_CONFIG`.
 
 The sign-in popup then opens `https://<APP_DOMAIN>/__/auth/handler`, inside the scope of the service worker. The navigation fallback would answer it with `index.html`.
-So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist`, and the build test of [Service worker](#service-worker) covers it. Its release deploys before step 4.
+So the Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist`, and the build test of [Service worker](#service-worker) covers it. Whichever of the two PRs lands second extends that test. Its release deploys before step 4.
 
 1. Open https://console.cloud.google.com/auth/branding?project=<project>. Click "Clients" in the left menu.
 2. Click the web client that Firebase created. Under "Authorized redirect URIs", click "Add URI" and enter `https://<APP_DOMAIN>/__/auth/handler`. Click "Save".
@@ -198,6 +199,8 @@ After the check, brand verification must see only domains the operator verifies:
 6. Open https://console.cloud.google.com/auth/branding?project=<project> and click "Clients" in the left menu. In the web client, remove the redirect URI on `<project>.firebaseapp.com`. Click "Save".
 7. Click "Branding" in the left menu. Under "Authorized domains", remove `<project>.firebaseapp.com`. Click "Save".
 8. Sign in again on `https://<APP_DOMAIN>/`. It still works.
+
+After steps 6 and 7, preview channels built before step 5 fail sign-in until they are rebuilt.
 
 Record: the Auth domain issue records the release version, both sign-ins and the two removals.
 
@@ -259,7 +262,7 @@ Publish and verification:
 
 8. Open the Branding page again and click "Audience" in the left menu. Under "Test users", remove the Stage 8 test learner.
 9. Click "Publish app" and confirm.
-10. Click "Verification Center" in the left menu and submit the brand verification. Google reviews it within the [review time](../parameters.md#vendor-limits).
+10. Click "Verification Center" in the left menu and submit the brand verification. Google reviews it within the [brand verification review time](../parameters.md#vendor-limits).
 
 Check: Audience shows "In production". The Verification Center shows the brand verified.
 After the verification, the Stage 8 test learner signs in at `https://<APP_DOMAIN>/` and sees the app name on the Google screen. It is no longer a test user.
@@ -278,13 +281,13 @@ The cost report API needs an organization and an Admin key, so neither check use
 The exit check compares the cost of one day D with model calls of the test learner.
 The app records a batch cost at collection, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The day the console books a batch is an [open check](#open-checks).
 
-1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D.
-2. When the test session's day fails that rule, the test learner trains again on a later day, and that day is D.
+1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 4.
+2. When the test session's day fails that rule, the test learner runs a session that makes a model call, such as a level 2 hint, on a later day, and that day is D.
 3. No other key of the production workspace makes a model call on D.
 4. The comparison waits until D ends on the console's day boundary.
 5. Open the Cost page of the Claude Console at https://platform.claude.com. Read the cost of the production workspace for D.
 6. Open the Statistics tab of the admin panel. Read the cost of D.
-7. The two costs are equal within the [exit tolerance](../parameters.md#project-limits).
+7. The two costs are equal within the [cost exit tolerance](../parameters.md#project-limits).
 
 The Cost monitoring issue runs the comparison once on a day of the operator's own training, and records both costs.
 The [Exit checks](#exit-checks) run it again for the fresh test account.
@@ -292,7 +295,7 @@ The [Exit checks](#exit-checks) run it again for the fresh test account.
 ### Monthly check
 
 - In the first days of each month, the operator reads the month cost of the month before on the console Cost page and in the Statistics tab.
-- A difference above the [monthly tolerance](../parameters.md#project-limits) opens an issue.
+- A difference above the [monthly cost check tolerance](../parameters.md#project-limits) opens an issue.
 - The check needs no Admin key.
 - The first monthly check follows the first full month after the launch.
 
@@ -335,7 +338,7 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
 - Component tests of the sign-in view: the description and both links show, the fixed notice does not, and the refusal shows the new text.
 - Build tests: the four pages exist in `app/dist` with their version meta and no placeholder, and the `en` and `pl` versions of a text match.
 - Build tests of the page generator: an empty controller value fails it, and `VITE_EMULATORS=1` fills the test values.
-- Build tests of the service worker: the denylist holds `/^\/privacy/`, `/^\/terms/` and, with the Auth domain PR, `/^\/__\//`. The precache manifest holds no legal page.
+- Build tests of the service worker: the denylist holds `/^\/privacy/`, `/^\/terms/` and `/^\/__\//`. The precache manifest holds no legal page. The first of the Legal pages and Auth domain PRs creates the test, and the other extends it.
 - `e2e/closed-registration.spec.ts` and `newLearner` of `e2e/support.ts` check both onboarding checkboxes by label.
 
 ## Exit checks

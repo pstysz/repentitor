@@ -147,7 +147,7 @@ A signed-in account without `learners/{uid}` opens onboarding.
 - The form asks for the display name, the native language, the CEFR level and the interests. The display name starts as the first word of the Google profile name.
 - It also offers the UI language. A choice that differs from the browser language sets `uiLanguage`.
 - A required checkbox confirms the [minimum age](../parameters.md#project-limits). Submit stays disabled without it.
-- The confirmation is not stored. The consent callable of the [consent record](../adr/0011-privacy-and-data-rights.md#consent-record) has no stage yet, per [Risks and open questions](../architecture.md#risks-and-open-questions).
+- The confirmation is not stored. The consent callable of the [consent record](../adr/0011-privacy-and-data-rights.md#consent-record) belongs to the [Public launch stage](public-launch.md#consent-record).
 - Submit commits the onboarding batch of the [Data stage spec](data.md#onboarding-and-consent). The consent callable is not part of this stage.
 - `timezone` comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`.
 - `reminders` starts as `on: false`, `time: "19:00"` and `days` 1 to 7. `pushTokens` starts empty.

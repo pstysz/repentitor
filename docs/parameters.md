@@ -49,6 +49,7 @@ List prices in USD.
 
 | Parameter | Value | As of | Source | Decided in | Change by |
 |---|---|---|---|---|---|
+| Brand verification review time | 2 to 3 business days for a manual review, a few minutes for the automated check | 2026-12-01 | https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification | [Public launch stage spec](specs/public-launch.md#consent-screen) | table edit |
 | Message Batch result retention | 29 days after the batch is created | 2026-11-24 | https://platform.claude.com/docs/en/build-with-claude/batch-processing | [0015](adr/0015-batch-api-for-unattended-syncs.md) | table edit |
 | Log match notification limits | at least 5 minutes between notifications and at most 20 notifications a day per log-based alerting policy | 2026-11-30 | https://docs.cloud.google.com/monitoring/quotas | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Firestore SLA | at least 99.99% for a regional database and 99.999% for a multi-region | 2026-11-05 | https://cloud.google.com/firestore/sla | [0002](adr/0002-firestore-location.md) | table edit |
@@ -163,6 +164,8 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Cloud Logging EU bucket retention | 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | App Check token TTL | 1 hour | 2026-11-05 | [0010](adr/0010-app-check-and-consent.md) | [0010](adr/0010-app-check-and-consent.md) | new ADR |
 | Minimum age | 16 | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
+| Cost exit tolerance | 1% or 0.01 USD, whichever is larger | 2026-12-02 | [Public launch stage spec](specs/public-launch.md#day-comparison) | [Public launch stage spec](specs/public-launch.md#day-comparison) | table edit |
+| Monthly cost check tolerance | 5% | 2026-12-02 | [Public launch stage spec](specs/public-launch.md#monthly-check) | [Public launch stage spec](specs/public-launch.md#monthly-check) | table edit |
 | Recent sign-in for self-service deletion | within the last 5 minutes | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | Second deletion pass | one hour after the first | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | PR preview expiry | 7 days | 2026-11-18 | [Delivery stage spec](specs/delivery.md#pr-previews) | [Delivery stage spec](specs/delivery.md#pr-previews) | table edit |
