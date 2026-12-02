@@ -3,6 +3,7 @@ import './theme/global.css.ts';
 import { AuthGate, type AuthPort } from './auth/auth.tsx';
 import { LearnerDataProvider } from './learner/LearnerData.tsx';
 import type { LearnerPort } from './learner/port.ts';
+import { ModelCallsProvider, type ModelPort } from './model/ModelCalls.tsx';
 import { FlashProvider } from './notices/flash.tsx';
 import { ToastProvider } from './notices/toast.tsx';
 import type { PerfOptIn } from './perf/opt-in.ts';
@@ -19,6 +20,7 @@ export function App({
   profile,
   learner,
   perf,
+  model,
   cleanup,
 }: {
   update?: ReloadNoticeProps | undefined;
@@ -26,6 +28,7 @@ export function App({
   profile: ProfilePort;
   learner: LearnerPort;
   perf?: PerfOptIn | undefined;
+  model?: ModelPort | undefined;
   cleanup?: (() => Promise<void>) | undefined;
 }): JSX.Element {
   return (
@@ -37,7 +40,9 @@ export function App({
             <AuthGate auth={auth} cleanup={cleanup}>
               <ProfileGate profile={profile}>
                 <LearnerDataProvider port={learner}>
-                  <AppRoutes />
+                  <ModelCallsProvider port={model}>
+                    <AppRoutes />
+                  </ModelCallsProvider>
                 </LearnerDataProvider>
               </ProfileGate>
             </AuthGate>

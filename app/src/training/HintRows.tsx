@@ -1,32 +1,74 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
 import type { JSX } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { useTimeZone } from '../learner/LearnerData.tsx';
+import type { ModelAvailability } from '../model/ModelCalls.tsx';
+import { localTime } from '../profile/reminders-text.ts';
+import { spinner } from '../theme/button.css.ts';
 import * as styles from './session.css.ts';
 
-type HintButtonProps = { shown: number; total: number; onTap: () => void };
+export type Description = { status: 'loading' } | { status: 'shown'; text: string } | { status: 'failed' };
 
-export function HintButton({ shown, total, onTap }: HintButtonProps): JSX.Element {
+const canDescribe = (availability: ModelAvailability): boolean => availability.status === 'on' || availability.status === 'wait';
+
+type HintButtonProps = {
+  shown: number;
+  total: number;
+  availability: ModelAvailability;
+  description: Description | undefined;
+  spent: boolean;
+  noteId: string;
+  onTap: () => void;
+  onDescribe: () => void;
+};
+
+export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe }: HintButtonProps): JSX.Element {
   const t = useT();
-  const label = shown === 0 ? 'session.hint.start' : shown < total ? 'session.hint.next' : 'session.hint.none';
+  if (shown < total) {
+    return (
+      <button type="button" className={styles.hintButton} onClick={onTap}>
+        {t(shown === 0 ? 'session.hint.start' : 'session.hint.next')}
+      </button>
+    );
+  }
+  const waiting = availability.status === 'wait';
+  if (description === undefined && !spent && canDescribe(availability)) {
+    return (
+      <button type="button" className={styles.hintButton} disabled={waiting} aria-describedby={waiting ? noteId : undefined} onClick={onDescribe}>
+        {t(shown === 0 ? 'session.hint.start' : 'session.hint.describe')}
+      </button>
+    );
+  }
+  if (description?.status === 'loading') {
+    return (
+      <button type="button" className={styles.hintButton} disabled aria-busy="true">
+        <span className={spinner} aria-hidden="true" />
+        {t('session.hint.describe')}
+      </button>
+    );
+  }
   return (
-    <button type="button" className={styles.hintButton} disabled={shown === total} onClick={onTap}>
-      {t(label)}
+    <button type="button" className={styles.hintButton} disabled>
+      {t(description === undefined && shown === 0 && !spent ? 'session.hint.start' : 'session.hint.none')}
     </button>
   );
 }
 
-export function HintRows({ step, used }: { step: HintStep; used: boolean }): JSX.Element {
+type HintRowsProps = {
+  step: HintStep | undefined;
+  used: boolean;
+  availability: ModelAvailability;
+  description: Description | undefined;
+  spent: boolean;
+  noteId: string;
+};
+
+function LetterRow({ step, used, offered }: { step: HintStep; used: boolean; offered: boolean }): JSX.Element {
   const t = useT();
-  if (step.pattern === '') {
-    return (
-      <div className={styles.hintRows}>
-        <p className={styles.hintNote}>{t('session.hint.noLetters')}</p>
-      </div>
-    );
-  }
+  if (step.pattern === '') return <p className={styles.hintNote}>{t('session.hint.noLetters')}</p>;
   const slots = Array.from(step.pattern, (char, id) => ({ char, id }));
   return (
-    <div className={styles.hintRows}>
+    <>
       <p className={styles.hintRow}>
         <span className={styles.hintLabel}>{t('session.hint.letters')}</span>
         <span role="img" aria-label={step.pattern} className={styles.slots}>
@@ -37,7 +79,52 @@ export function HintRows({ step, used }: { step: HintStep; used: boolean }): JSX
           ))}
         </span>
       </p>
-      {used && <p className={styles.hintNote}>{t('session.hint.used')}</p>}
+      {used && !offered && <p className={styles.hintNote}>{t('session.hint.used')}</p>}
+    </>
+  );
+}
+
+function DescriptionRow({ description }: { description: Description }): JSX.Element {
+  const t = useT();
+  const text = {
+    loading: t('session.hint.loading'),
+    failed: t('session.hint.failed'),
+    shown: description.status === 'shown' ? description.text : '',
+  }[description.status];
+  return (
+    <p className={styles.hintRow}>
+      <span className={styles.hintLabel}>{t('session.hint.description')}</span>
+      <span className={styles.hintText}>{text}</span>
+    </p>
+  );
+}
+
+function AvailabilityNote({ availability, id }: { availability: ModelAvailability; id: string }): JSX.Element | null {
+  const t = useT();
+  const timeZone = useTimeZone();
+  if (availability.status === 'on') return null;
+  const text = {
+    offline: t('session.hint.offline'),
+    off: t('session.hint.off'),
+    wait: availability.status === 'wait' ? t('session.hint.wait', { time: localTime(availability.until, timeZone) }) : '',
+  }[availability.status];
+  return (
+    <p id={id} className={styles.hintNote}>
+      {text}
+    </p>
+  );
+}
+
+export function HintRows({ step, used, availability, description, spent, noteId }: HintRowsProps): JSX.Element {
+  const note = used && description === undefined && availability.status !== 'on';
+  const announced = description !== undefined || note;
+  return (
+    <div className={step === undefined && !announced ? styles.hidden : styles.hintRows}>
+      {step !== undefined && <LetterRow step={step} used={used} offered={description !== undefined || (canDescribe(availability) && !spent)} />}
+      <div role="status" className={announced ? styles.hintRows : styles.hidden}>
+        {description !== undefined && <DescriptionRow description={description} />}
+        {note && <AvailabilityNote availability={availability} id={noteId} />}
+      </div>
     </div>
   );
 }

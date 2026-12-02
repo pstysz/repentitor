@@ -5,5 +5,6 @@ initializeApp();
 export { beforeUserCreated } from './auth/before-user-created.ts';
 export { clientError } from './client-error.ts';
 export { explain } from './model/explain.ts';
+export { hint } from './model/hint.ts';
 export { newSentences } from './model/new-sentences.ts';
 export { suggestWord } from './model/suggest-word.ts';
