@@ -70,5 +70,6 @@ export const summaryOf = (input: { months: Months; states: States; keys: readonl
     lastDay: lastCountingDay(input.months),
     due,
     hard,
+    forecast: forecastOf(input).due,
   };
 };
