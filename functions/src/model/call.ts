@@ -32,7 +32,7 @@ export type TaskClassDefinition<I, O> = {
   output: Parser<O>;
   format: NonNullable<ModelCall['format']>;
   promptVersion: number;
-  request(input: I, uid: string): Promise<Pick<ModelCall, 'system' | 'messages'>>;
+  request(input: I, uid: string, db: Firestore): Promise<Pick<ModelCall, 'system' | 'messages'>>;
   finish?: (input: I, answer: O) => O;
   store?: (context: { db: Firestore; uid: string; input: I; answer: O }) => Promise<void>;
 };
@@ -139,7 +139,7 @@ export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: Mod
     const { model, effort, maxTokens, prices, batchFactor, limits } = settingsFor(config, taskClass, allowlist);
     admitBurst(bursts, { uid, taskClass, minute: Math.floor(now() / MINUTE_MS), limit: limits.burstPerMinute }, write);
     const api = deps.messages();
-    const call = { ...(await definition.request(input.data, uid)), model, effort, maxTokens, format: definition.format } satisfies ModelCall;
+    const call = { ...(await definition.request(input.data, uid, db)), model, effort, maxTokens, format: definition.format } satisfies ModelCall;
 
     const log = ({ input, output, thinking, cacheWrite, cacheRead }: TokenUsage, costUsd: number, result: Outcome<O>['result']) =>
       logModelCall(
