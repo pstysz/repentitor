@@ -22,6 +22,7 @@ type ActivityDay = {
   readonly day: string;
   readonly n: number;
   readonly ok: number;
+  readonly percent: number | null;
   readonly level: 0 | 1 | 2 | 3;
   readonly future: boolean;
   readonly approx: boolean;
@@ -95,6 +96,7 @@ export const activityOf = (months: Months, today: string): { weeks: readonly (re
       day,
       n,
       ok: each.ok ?? 0,
+      percent: n === 0 ? null : Math.round((100 * (each.ok ?? 0)) / n),
       level: n === 0 ? 0 : (Math.ceil((LEVELS * n) / max) as 1 | 2 | 3),
       future: day > today,
       approx: each.approx === true,

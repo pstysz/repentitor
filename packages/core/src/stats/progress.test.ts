@@ -91,6 +91,13 @@ describe('activityOf', () => {
     expect(dayOf('2026-11-13')).toMatchObject({ n: 0, level: 0 });
   });
 
+  test('gives the rounded percent correct of each day and null without answers', () => {
+    expect(dayOf('2026-11-12')?.percent).toBe(50);
+    expect(dayOf('2026-11-18')?.percent).toBe(75);
+    expect(dayOf('2026-11-11')?.percent).toBe(0);
+    expect(dayOf('2026-11-13')?.percent).toBeNull();
+  });
+
   test('reports the day after the latest approximate day', () => {
     expect(dayOf('2026-10-30')?.approx).toBe(true);
     expect(approxBefore).toBe('2026-10-31');

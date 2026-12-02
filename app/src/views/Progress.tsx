@@ -182,9 +182,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
           weeks={activity.weeks.map((week) =>
             week.map((day) => {
               const value =
-                day.n === 0
-                  ? t('progress.tip.none')
-                  : t('progress.tip.answers', { count: day.n, percent: percent(Math.round((100 * day.ok) / day.n)) });
+                day.percent === null ? t('progress.tip.none') : t('progress.tip.answers', { count: day.n, percent: percent(day.percent) });
               return { ...day, tip: { date: dayText(day.day), value: day.approx ? t('progress.tip.approx', { value }) : value } };
             }),
           )}
