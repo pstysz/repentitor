@@ -175,7 +175,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - Admin panel with Health and Telemetry, audit log, registration switch.
     The [stage spec](specs/platform.md) holds its mechanisms.
   - A Statistics tab: daily and weekly active learners, new accounts, model requests, and cost in total and per learner.
-    The Statistics tab also shows the cost per day on the day boundary of the Anthropic console, per the [Public launch stage spec](specs/public-launch.md#handoffs).
+    The Statistics tab also shows the cost per day on the day boundary of the Anthropic console and the month cost, per the [Public launch stage spec](specs/public-launch.md#handoffs).
   - Health shows recent errors, failed syncs, model failures and the status of Anthropic, Docs API and FCM calls.
   - A list of all reports with their outcome.
   - Block an account, account deletion, per-learner limit override, a global switch for model features, model per task class.
@@ -223,6 +223,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration, which removes the closed notice of the sign-in view.
   - Cost monitoring, with a monthly cost check.
+  - A design step with mockups of the sign-in view, the onboarding checkbox and the consent dialog for owner review, before any view code of the stage.
   - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
     The same consent screen serves Google sign-in and the Picker.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.

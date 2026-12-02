@@ -27,7 +27,7 @@ Each section below that has repository files ships in one PR.
 - The Cookie check reads the storage inventory of the App MVP stage. Its issue gets a native "blocked by" link to the inventory issue.
 - The Order of work names no issue of the Platform stage.
 - Auth domain holds one PR and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
-- Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names.
+- Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names. The day boundary and precision row names no issue of this stage. The operator reads it for the Platform stage spec, per [Handoffs](#handoffs).
 
 ## Legal pages
 
@@ -156,7 +156,7 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 - It refuses when `platform/config` lacks a version, or when a sent version differs from it.
 - It refuses when `accounts/{uid}` does not exist. A record before the onboarding batch would break that batch's create.
 - It refuses in `hardStop` and works in `maintenance`, per the Consent row of [Functions](../architecture.md#functions).
-- It sets `enforceAppCheck: false`, like the other callables. The Full App Check of the Platform stage switches it on with them, per [App Check](app-mvp.md#app-check).
+- It sets `enforceAppCheck: false` until the Full App Check of the Platform stage, like the other callables, per [App Check](app-mvp.md#app-check). A Consent record PR that merges after Full App Check sets `true`.
 - In a transaction it writes `accounts/{uid}.consents.{policyVersion}_{termsVersion}` with `acceptedAt` set to the server time.
 - An existing key stays. The call then succeeds without a write.
 - Its timeout and instance limit go into [Project limits](../parameters.md#project-limits) with the PR.
