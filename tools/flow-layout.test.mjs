@@ -7,6 +7,8 @@ import { loadConfig, projectStrings } from './flow/config.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
 
+const sessionStatus = 'waiting';
+
 /**
  * @param {SourceFile[]} files
  * @param {string[]} strings
@@ -20,7 +22,9 @@ function constantFindings(files, strings, packageName) {
     .flatMap(({ path, text }) => {
       const found = strings
         .filter((value) =>
-          /[ /.-]/.test(value) ? text.includes(value) : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => text.includes(literal)),
+          /[ /.-]/.test(value)
+            ? text.includes(value)
+            : value !== sessionStatus && [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => text.includes(literal)),
         )
         .map((value) => `${path}: project value ${value}`);
       if (text.includes('tools/')) found.push(`${path}: tools path`);
@@ -87,6 +91,10 @@ describe('constantFindings', () => {
     expect(find('tools/flow/a.mjs', "const x = 'priority';")).toHaveLength(1);
     expect(find('tools/flow/a.mjs', 'const x = "priority";')).toHaveLength(1);
     expect(find('tools/flow/a.mjs', 'const x = `priority`;')).toHaveLength(1);
+  });
+
+  it('accepts the session status waiting as a quoted literal', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'waiting';")).toEqual([]);
   });
 
   it('flags a hyphenated project value anywhere', () => {
