@@ -273,6 +273,14 @@ describe('openTab', () => {
     expect(openTab({ dir, mainRoot, runner, now: now + minutes(1) }, held)).toBe(false);
     expect(runner.start).not.toHaveBeenCalled();
   });
+
+  it('stores the terminal of the new tab in the slot', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7, terminal: 't-old' }]);
+    const runner = { start: () => 't-new', send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    expect(openTab({ dir, mainRoot, runner, now }, held)).toBe(true);
+    expect(listSlots(dir)[0]?.terminal).toBe('t-new');
+  });
 });
 
 describe('resume failures and races', () => {

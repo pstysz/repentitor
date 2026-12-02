@@ -3,7 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
+import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { planTick } from './tick.mjs';
@@ -781,7 +783,7 @@ function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
  * @param {string} timeZone
  * @returns {string}
  */
-function calendarDay(ms, timeZone) {
+export function calendarDay(ms, timeZone) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
 }
 
@@ -874,7 +876,7 @@ export function appendLog(stateRoot, entry) {
  * @param {string} stateRoot
  * @returns {import('./tick.mjs').LogEntry[]}
  */
-function readLog(stateRoot) {
+export function readLog(stateRoot) {
   let text;
   try {
     text = readFileSync(join(stateRoot, 'log.jsonl'), 'utf8');
@@ -1026,6 +1028,29 @@ function withIssue(command, issue, arg, context) {
 }
 
 /**
+ * @param {Context} context
+ * @param {string} usage
+ * @param {string[]} lines
+ * @returns {import('./actions.mjs').Deps}
+ */
+function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, lines) {
+  const shown = (/** @type {string} */ line) => lines.push(`would run: ${line}`);
+  const exec = dryRun
+    ? {
+        read,
+        write: (/** @type {string[]} */ command) => {
+          shown(command.join(' '));
+          return '';
+        },
+      }
+    : writingExec(read, root);
+  const adapters = createAdapters(config, exec, env);
+  const printer = createPrintRunner(shown);
+  const runner = dryRun ? { ...adapters.runner, start: printer.start, send: printer.send, kill: printer.kill } : adapters.runner;
+  return { ...adapters, runner, config, commonDir, dir, read, env, now: Date.now(), dryRun, usage };
+}
+
+/**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
  * @param {(command: string[]) => string} [read]
@@ -1035,7 +1060,7 @@ function withIssue(command, issue, arg, context) {
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const { root, configPath, dryRun, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
@@ -1057,6 +1082,13 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   };
   const output = issueless(command, context);
   if (output !== undefined) return output;
+  const action = command !== undefined && Object.hasOwn(actions, command) ? actions[command] : undefined;
+  if (action) {
+    /** @type {string[]} */
+    const lines = [];
+    const result = action(positionals.slice(1), actionDeps(context, usage, lines));
+    return [...lines, result].join('\n');
+  }
   const issue = Number(issueArg);
   if (!Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   const result = withIssue(command, issue, arg, context);

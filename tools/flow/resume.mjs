@@ -162,13 +162,16 @@ function releaseResume(dir, issue, now) {
 export function openTab({ dir, mainRoot, runner, now }, slot) {
   if (!claimResume(dir, slot.issue, now)) return false;
   const name = tabName(slot.branch);
+  /** @type {string | undefined} */
+  let terminal;
   try {
-    runner.start({ name, folder: mainRoot, prompt: `/flow:flow-resume ${slot.issue}`, ...(slot.sessionId && { resume: slot.sessionId }) });
-    return true;
+    terminal = runner.start({ name, folder: mainRoot, prompt: `/flow:flow-resume ${slot.issue}`, ...(slot.sessionId && { resume: slot.sessionId }) });
   } catch (error) {
     releaseResume(dir, slot.issue, now);
     throw error;
   }
+  changeSlot(dir, slot.issue, ({ terminal: _old, ...held }) => ({ ...held, ...(terminal && { terminal }) }));
+  return true;
 }
 
 /**
