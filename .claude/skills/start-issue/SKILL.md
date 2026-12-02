@@ -40,23 +40,41 @@ The judge passes a plan when all of these hold:
 - No load-bearing `assumed:` fact is left.
 - Every Done-when item maps to a plan item.
 - The plan touches only the files in Owns or names each extra file.
-- No choice left changes user-visible behaviour, data, cost, security or scope.
+- No choice of the owner kind is left open.
 
-A choice about internal structure gets the judge's verdict with its reason. A choice of the kept kind changes user-visible behaviour, data, cost, security or scope. It is an owner question under [ask-owner](../ask-owner/SKILL.md). The judge checks that each draft question can be answered from the dialog alone.
+A choice about internal structure gets the judge's verdict with its reason. A choice that changes user-visible behaviour, data, cost, security or scope also gets the judge's verdict when one of these settles it:
+
+- a document line, such as a spec, an ADR, `docs/architecture.md` or `DESIGN.md`,
+- a recorded owner answer on a like case,
+- a public standard,
+- the current behaviour of `main`.
+
+That verdict names the option, the source and its location. The session copies it into one English comment on the issue.
+
+A choice of the owner kind is an owner question under [ask-owner](../ask-owner/SKILL.md). It is a choice that:
+
+- weakens security, such as a run outside the sandbox or wider access,
+- changes the scope of the issue,
+- contradicts a line of a spec, an ADR or `docs/architecture.md`,
+- deletes a resource in production,
+- sets a look that needs a mockup,
+- or has no source that settles it.
+
+The first five stay owner questions when a source settles them. The judge checks that each draft question can be answered from the dialog alone. The owner chose this boundary on 2026-12-02.
 
 The order:
 
 1. The session writes the plan.
-2. The judge checks the plan and names each kept-kind choice.
-3. The session drafts the kept-kind questions.
+2. The judge checks the plan and names each owner-kind choice.
+3. The session drafts the owner-kind questions.
 4. The judge checks the drafts.
 5. The session asks them in `ask-owner` calls.
 6. The answers go in the plan.
 7. The judge runs once more.
 
-A pass at step 2 ends the order there. A step 2 run that meets the first three conditions and names a kept-kind choice is not a fail. The order goes on to step 3.
+A pass at step 2 ends the order there. A step 2 run that meets the first three conditions and names an owner-kind choice is not a fail. The order goes on to step 3.
 
-A fail sends the plan back. The session revises it and the judge runs again. The third failed run in a row is one owner question. Every run counts, the draft check and the run after the answers too. A step 2 run that only names kept-kind choices does not count as a failed run.
+A fail sends the plan back. The session revises it and the judge runs again. The third failed run in a row is one owner question. Every run counts, the draft check and the run after the answers too. A step 2 run that only names owner-kind choices does not count as a failed run.
 
 A section Judge at the end of the plan holds the verdict lines as written.
 
