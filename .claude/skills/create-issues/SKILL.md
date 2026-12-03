@@ -20,9 +20,9 @@ The input is a stage number. The session runs in the main checkout or any worktr
    - `context`: why the work is needed. It names the section as "the <Section> section of `docs/specs/<file>.md`", never as a URL.
    - `scope`: bullets that point to the spec lines.
    - `outOfScope`: what the neighbouring sections own.
-   - `owns`: the files and resources the section changes. A folder the section names is listed as the files the section creates or extends in it. A file the section does not name gets the path the draft proposes, and that path is a judgment call of step 15. A folder stands alone only when the section creates it.
+   - `owns`: the files and resources the section changes. A folder the section names is listed as the files the section creates or extends in it. A file the section does not name gets the path the draft proposes, and that path is a judgment call of step 16. A folder stands alone only when the section creates it.
    - `doneWhen`: checks. It holds "`npm run check` passes." when code changes, and the operator steps of the section when it has them.
-   - `labels`: one repo label per area the issue changes. An issue that changes no repository area gets `chore`. A draft that waits on work with no issue yet also gets `waiting`, per step 9.
+   - `labels`: one repo label per area the issue changes. An issue that changes no repository area gets `chore`. A draft that waits on work with no issue yet also gets `waiting`, per step 10.
    - Work that a section assigns to another section, such as "The X PR also adds Y", goes into the X draft.
    - A row of the spec's "Open checks" table goes to the issue of the section its Check column names. A row that names no section goes to the first section that uses the fact. That placement is a judgment call.
    - The "Exit checks" issue gets one `doneWhen` line per row of its table.
@@ -33,29 +33,45 @@ The input is a stage number. The session runs in the main checkout or any worktr
    - The step after a group depends on every item of the group, unless the spec names fewer, such as "after X and Y".
    - An item without repository files, with operator steps only, gets an issue but is no link in the chain. The next item depends on the item before it. An item that needs the operator-only item is an open point.
    - An edge that other edges already imply is left out.
-9. Every other dependency is an open point with a proposed edge, never a draft edge. This covers a cross-stage dependency from a link to another stage's spec, a section that needs a later section, a sibling a section needs without the order saying so, a two-way dependency with an open issue of another stage, and a blocker for an existing issue outside the drafts, such as an issue the spec says gets a comment. A dependency on another stage whose issues are all closed needs no edge. A dependency on work that has no issue yet gets no edge. Its draft gets the `waiting` label, and its `context` names that work.
-10. A section that needs a later section to finish is a spec defect. It is an open point that proposes a fix in a separate docs PR. The drafts never reorder the spec.
-11. A one-time artifact is something the spec says is removed or replaced later. It gets a cleanup issue. Something another stage takes over unchanged is not one-time. One cleanup issue also goes to each spec line that asks for one. It goes in the milestone that triggers the removal, per `AGENTS.md`, and depends on the issue that produces the trigger. A cleanup issue of another milestone goes in that milestone's drafts file.
-12. Write the drafts to `.superpowers/issues/<milestone-slug>.json`, such as `stage-4-app-mvp.json`. The folder is gitignored. `dependsOn` holds draft keys or existing issue numbers. The script renders "Depends on" from it, so a draft holds no "Depends on" text.
+9. Group the drafts into feature chains. A flow group is the parent issue of a feature, so a chain gets a parent.
+   - A chain is the drafts of one numbered step of "Order of work" that the step joins with "then" or "after", such as "X, then Y". A section that the spec splits into parts is one chain.
+   - The edge from one step to the next never joins a chain.
+   - A chain gets one entry in `parents`. Its `title` is a short feature name. Its `labels` are the area labels of its drafts, never `priority` or `waiting`. Each draft of the chain gets `parent` with that key.
+   - An "Exit checks" draft, a cleanup draft and a draft with no in-step edge get no parent.
+   - A chain that continues an open parent gets no entry. Its drafts name that issue number in `parent`. Find the open parents with `gh issue list --state open --limit 500 --json number,title,subIssues`.
+   - A parent has no milestone, so it never holds a stage close open.
+10. Every other dependency is an open point with a proposed edge, never a draft edge. This covers a cross-stage dependency from a link to another stage's spec, a section that needs a later section, a sibling a section needs without the order saying so, a two-way dependency with an open issue of another stage, and a blocker for an existing issue outside the drafts, such as an issue the spec says gets a comment. A dependency on another stage whose issues are all closed needs no edge. A dependency on work that has no issue yet gets no edge. Its draft gets the `waiting` label, and its `context` names that work.
+11. A section that needs a later section to finish is a spec defect. It is an open point that proposes a fix in a separate docs PR. The drafts never reorder the spec.
+12. A one-time artifact is something the spec says is removed or replaced later. It gets a cleanup issue. Something another stage takes over unchanged is not one-time. One cleanup issue also goes to each spec line that asks for one. It goes in the milestone that triggers the removal, per `AGENTS.md`, and depends on the issue that produces the trigger. A cleanup issue of another milestone goes in that milestone's drafts file.
+13. Write the drafts to `.superpowers/issues/<milestone-slug>.json`, such as `stage-4-app-mvp.json`. The folder is gitignored. `dependsOn` holds draft keys or existing issue numbers. The script renders "Depends on" from it, so a draft holds no "Depends on" text.
+    - `parents` is optional. Each entry has a `key`, a `title`, `labels` and a `context`. It has no scope, owns or doneWhen, and its body is the `## Context` section only.
+    - `parent` on a draft holds a `parents` key or an existing issue number.
+    - The script rejects a `priority` or `waiting` label on a parent.
 
     ```json
     {
       "milestone": "Stage 4: App MVP",
+      "parents": [
+        { "key": "shell", "title": "App shell", "labels": ["app"], "context": "The feature, naming the spec section." }
+      ],
       "issues": [
-        { "key": "app-shell", "title": "Add the app shell", "labels": ["app"], "dependsOn": ["design"],
+        { "key": "app-shell", "title": "Add the app shell", "labels": ["app"], "dependsOn": ["design"], "parent": "shell",
           "context": "Why, naming the spec section.", "scope": ["item"], "outOfScope": ["item"],
           "owns": ["`app/src/main.tsx`"], "doneWhen": ["`npm run check` passes."] }
       ]
     }
     ```
 
-13. Run `node tools/create-issues.mjs <file> --dry-run`. Fix every problem it prints. Repeat until it prints none.
-14. The dry run writes the rendered bodies to `<file without .json>.preview.md`. Read it and check each body against the Rules below.
-15. Show the owner a table: key, title, labels, blocked by. Under it, list "Existing, not drafted": the milestone issues that cover no section. Then list the open points: each proposed edge, with an edge on an existing issue as "#N blocked by <key>", each open issue with the `waiting` label whose body names work of this stage as a proposed edge, each spec defect, an order the spec leaves ambiguous, each edge whose later item neither calls nor extends what the earlier item builds as a proposed removal, a spec status other than approved and each draft that needed a judgment call. Give the path of the preview file. The approval question follows `ask-owner`. Never create an issue before approval.
-16. Add each approved edge to `dependsOn`, remove each edge approved for removal from it and repeat steps 13 and 14.
-17. After approval, run `node tools/create-issues.mjs <file>`. A second run skips each issue whose title already exists and adds its missing blocker links, so an interrupted run is repeated as it is.
-18. Add each approved link on an existing issue with `gh issue edit <N> --add-blocked-by <M>`. An edge on an issue with the `waiting` label also removes the label: `gh issue edit <N> --add-blocked-by <M> --remove-label waiting`.
-19. Verify one created issue with `gh issue view <N> --json blockedBy`. Report each issue as "title (#N)".
+14. Run `node tools/create-issues.mjs <file> --dry-run`. Fix every problem it prints. Repeat until it prints none.
+15. The dry run writes the rendered bodies to `<file without .json>.preview.md`, the parents first. Read it and check each body against the Rules below.
+16. Show the owner a table: key, title, labels, parent, blocked by. Under it, list each parent with its sub-issues. Then list "Existing, not drafted": the milestone issues that cover no section. Then list the open points: each proposed edge, with an edge on an existing issue as "#N blocked by <key>", each open issue with the `waiting` label whose body names work of this stage as a proposed edge, each spec defect, an order the spec leaves ambiguous, each edge whose later item neither calls nor extends what the earlier item builds as a proposed removal, a spec status other than approved, each chain cut and each draft that needed a judgment call. Give the path of the preview file. The approval question follows `ask-owner`. Never create an issue before approval.
+17. Add each approved edge to `dependsOn`, remove each edge approved for removal from it, apply each changed chain to `parents` and `parent`, and repeat steps 14 and 15.
+18. After approval, run `node tools/create-issues.mjs <file>`. The script creates each missing parent first, without a milestone, and then the issues with `--parent`. It matches a parent by its exact title among the open issues that have no milestone.
+    - A second run skips each issue whose title already exists and adds its missing blocker links.
+    - It also links a skipped issue that has no parent. An issue with another parent keeps it, and the script logs `parent #<N> kept`.
+    - So an interrupted run is repeated as it is.
+19. Add each approved link on an existing issue with `gh issue edit <N> --add-blocked-by <M>`. An edge on an issue with the `waiting` label also removes the label: `gh issue edit <N> --add-blocked-by <M> --remove-label waiting`.
+20. Verify one created issue with `gh issue view <N> --json blockedBy,parent`. Report each parent and each issue as "title (#N)".
 
 ## Rules
 
