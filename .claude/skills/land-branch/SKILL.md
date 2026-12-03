@@ -5,7 +5,7 @@ description: Use when the work of a branch is committed and ready to land, from 
 
 # Land a branch
 
-`<issue>` is the issue number of the branch, or `-` for a branch without one. `<PR>` is the PR number. `<main>` is the folder of the main checkout. Every `flow` call is `node <main>/tools/flow/flow.mjs`, so a branch cut before a CLI change still runs the current CLI. A branch without an issue skips each `phase` call.
+`<issue>` is the issue number of the branch, or `-` for a branch without one. `<PR>` is the PR number. `<main>` is the folder of the main checkout. Every `flow` call is `node <main>/tools/flow/flow.mjs`, so a branch cut before a CLI change still runs the current CLI. A branch without an issue skips each `phase` call and the `release`.
 
 The main session dispatches and decides. It never edits a file. Each code change goes to one `implementer` agent with the finding lines, the worktree path and the check to pass. The session then commits its work with a message that follows `commit-changes`.
 
@@ -27,12 +27,12 @@ A merge needs no owner approval. The owner chose this on 2026-12-02 and 2026-12-
 ## Gate
 
 1. Run `flow gate` in one Bash call with a timeout of 600000 ms and `dangerouslyDisableSandbox: true`. It prints `gate pass <sha>`, `gate pass <sha> reused` or `gate fail <sha>`.
-2. `gate fail` goes to an implementer with the failing output, then a verify round as in [Review](#review) step 5, then the gate again. The second failure of one check is the stuck case.
+2. `gate fail` goes to an implementer with the failing output, then a verify round as in [Review](#review) step 5, then the gate again. The second failed fix of one check is the stuck case.
 3. `flow phase <issue> reviewed`.
 
 ## Pull request
 
-1. Write the title and the description to `pr-title.txt` and `pr-body.md` in `.superpowers`. They follow `commit-changes`. A `feat` or `fix` description ends with `Closes #<issue>`.
+1. Write the title and the description to `pr-title.txt` and `pr-body.md` in `.superpowers`. They follow `commit-changes`. A branch with an issue ends its description with `Closes #<issue>`.
 2. `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
 3. `git push origin <branch>`. Every push takes this form. The sandbox cannot write an upstream, so `-u` fails.
 4. `gh pr create --head <branch> --title "<title>" --body-file <file>`. Then `flow phase <issue> pr-open`.
@@ -40,24 +40,26 @@ A merge needs no owner approval. The owner chose this on 2026-12-02 and 2026-12-
 
 ## Checks
 
-1. Run `gh pr checks <PR> --watch --fail-fast` as a background Bash with `run_in_background: true`. End the turn with no text. On its exit, `gh pr checks <PR> --json name,bucket` decides:
+1. Run `gh pr checks <PR> --watch --fail-fast` as a background Bash with `run_in_background: true`. End the turn with no text. On its exit, `gh pr checks <PR> --json name,bucket,link` decides:
    - every bucket `pass` or `skipping`: go to [Merge](#merge),
    - a `pending` bucket: start the watch again,
-   - a `fail` bucket: `gh run view <run> --log-failed` goes to an implementer. Then the verify round, the gate and a push, and the watch again. The second `fail` of one check is the stuck case,
-   - `no checks reported` after a push: run [Conflict](#conflict). After 3 watches with no checks, push one empty commit. Still none is the stuck case.
-2. A commit that changes what the PR title or description says updates both files and runs `gh pr edit <PR> --title "<title>" --body-file <file>`.
+   - a `fail` bucket: `gh run view <run> --log-failed` goes to an implementer. `<run>` is the run id in the `link` (`.../actions/runs/<id>/job/<id>`). Then the verify round, the gate and a push, and the watch again. The second failed fix of one check is the stuck case,
+   - a `cancel` bucket: `gh run rerun <run>`, then the watch again,
+   - `no checks reported` after a push: run [Conflict](#conflict). After 3 watches with no checks, push one empty commit. The empty commit gets the gate and becomes the reviewed head. Still none is the stuck case.
+2. A commit that changes what the PR title or description says updates both files and runs `gh pr edit <PR> --title "<title>" --body-file <file>`. Step 2 of [Pull request](#pull-request) passes on the file first.
 
 ## Conflict
 
-1. `gh pr view <PR> --json mergeable`. `UNKNOWN` repeats, up to 5 times.
+1. `gh pr view <PR> --json mergeable`. `UNKNOWN` repeats, up to 5 times. Still `UNKNOWN` after that is the stuck case.
 2. `MERGEABLE` ends this section.
-3. `CONFLICTING`: `git merge origin/main` with `dangerouslyDisableSandbox: true`. An implementer resolves the conflicts. Commit the merge. Run `npm ci` with `dangerouslyDisableSandbox: true` when `package-lock.json` changed.
+3. `CONFLICTING`: `git fetch origin`, then `git merge origin/main` with `dangerouslyDisableSandbox: true`. An implementer resolves the conflicts. Commit the merge. Run `npm ci` with `dangerouslyDisableSandbox: true` when `package-lock.json` changed.
 4. One verify round reads `git show --remerge-diff HEAD`. Then the gate, a push and [Checks](#checks).
+5. Temporary step: when `gh issue view 510 --json state` shows `OPEN`, run `gh issue comment 510 --body "<PR URL>"` and `gh issue edit 510 --remove-label waiting`.
 
 ## Merge
 
 1. `flow paused <issue> --root <main>` exits 0. Otherwise run it again with `--wait` as a background Bash, end the turn with no text, and continue on its exit.
-2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head print one SHA. `git status --porcelain` prints nothing.
+2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head print one SHA. `git status --porcelain` prints nothing. A mismatch gets one verify round from the reviewed head to `HEAD`, the gate, a push and [Checks](#checks).
 3. `gh pr merge <PR> --squash --match-head-commit <reviewed head>`. Never add `--delete-branch`. A refusal for a new conflict runs [Conflict](#conflict). Never push to a merged branch.
 4. `flow phase <issue> merged`. Then `gh pr comment <PR> --body "Merged by the flow at <sha>: checks green, review record above."`
 
@@ -72,7 +74,7 @@ Steps 2 to 4 run with `dangerouslyDisableSandbox: true`.
 4. The result:
    - `locked main done`: when `flow paused -` prints `allows #<n>`, run `flow unpause`.
    - exit 10 or 11, or `lock main held by ...`: the stuck case.
-   - any other `locked main failed`: `main` is red. When `flow paused -` exits 0, run `flow pause "main red at <sha> after #<PR>"` and open the fix issue with the `priority` label. It reverts the PR unless the failure names a fix of up to about 20 lines. Then `flow allow <fix issue>`. When a pause exists already, `flow note red-main-again <issue> "main red at <sha> after #<PR>"`.
+   - any other `locked main failed`: `main` is red. When `flow paused -` exits 0, run `flow pause "main red at <sha> after #<PR>"` and open the fix issue with the `priority` label. It reverts the PR unless the failure names a fix of up to about 20 lines. Then `flow allow <fix issue>`. When a pause exists already, `flow note red-main-again <issue> "main red at <sha> after #<PR>"`. When the paused line holds `allows #<issue>` for the merged issue itself, the fix did not help. The pause stays and this is the stuck case.
 5. `flow release <issue>`. End the turn with one line: the PR URL and `merged`.
 
 ## Judge
@@ -87,4 +89,4 @@ A reviewer brief gives the issue number, the two SHAs and the diff file. It neve
 
 ## Dependabot
 
-A Dependabot PR has no review and no gate. It runs [Checks](#checks) and merges with a short `--body` and no `--match-head-commit`. A `fail` or a conflict is an owner question.
+A Dependabot PR has no review and no gate. It passes `-` for `<issue>`. It runs [Checks](#checks), [Merge](#merge) steps 1 and 3 and [Cleanup](#cleanup) steps 3 and 4, and no other step. It merges with a short `--body` and no `--match-head-commit`. A `fail` or a conflict leaves the PR open with no question. The turn ends with one line that names it.

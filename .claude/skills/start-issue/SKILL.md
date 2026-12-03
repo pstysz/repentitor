@@ -14,22 +14,22 @@ The main session dispatches agents and decides. It never writes the plan or code
 
 1. `gh issue view <N> --json title,body,labels,comments`. Comments can add scope.
 2. `flow next <N>`. When it prints `step start`, the orchestrator judged the conflicts and the branch is the printed one. Otherwise judge conflicts as [Conflicts](../flow/skills/flow-orchestrate/SKILL.md#conflicts) of `flow-orchestrate` does. A conflict ends the start with `flow note skip <N> "<reason>" "<evidence>"` and no question. An issue with the `priority` label starts past work without it.
-3. Name the branch `<type>/<N>-<slug>`: `feat` for a new capability, `fix` for a defect, `docs` for documents only, `chore` for harness and tools, `ci` for workflows. The slug is 2 to 4 lower-case words from the title.
-4. `node tools/flow/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`. A refusal ends the start and is printed as it is. Never work around it.
-5. `EnterWorktree` with `path` set to the printed path. After a `continued` start, run `/flow:flow-resume <N>` instead of the next sections.
+3. A new read-only `Explore` agent reads the issue and `<main>`. It reports a missing base: a view, write path or function the Scope needs that `main` lacks. A missing base that an open issue `<M>` builds gets `gh issue edit <N> --add-blocked-by <M>` and `flow release <N>`. The start ends. A missing base with no issue gets a new backlog issue first, then the same link.
+4. Name the branch `<type>/<N>-<slug>`: `feat` for a new capability, `fix` for a defect, `docs` for documents only, `chore` for harness and tools, `ci` for workflows. The slug is 2 to 4 lower-case words from the title.
+5. `node tools/flow/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`. A refusal ends the start and is printed as it is. Never work around it.
+6. `EnterWorktree` with `path` set to the printed path. After a `continued` start, run `/flow:flow-resume <N>` instead of the next sections.
 
 ## Plan
 
-1. A new `general-purpose` agent with `model: opus` is the planner. It reads the issue, the docs the issue links and the code its Scope touches. It writes the plan to `.superpowers/<N>-plan.md` in the worktree and edits nothing else. The plan has checkable tasks with files and tests, a Done-when map and the fact tags of [Plans](#plans). The planner reports a missing base: a view, write path or function the Scope needs that `main` lacks.
-2. A missing base that an open issue builds gets `gh issue edit <N> --add-blocked-by <M>` and `flow release <N>`. The start ends. A missing base with no issue gets a new backlog issue first, then the same link.
-3. The [plan judge](#plan-judge) checks the plan. A fail goes back to the same planner with the judge's lines, then the judge runs once more. A second fail is the stuck case of [Owner questions](#owner-questions).
-4. `flow phase <N> planned`.
+1. A new `general-purpose` agent with `model: opus` is the planner. It reads the issue, the docs the issue links and the code its Scope touches. It writes the plan to `.superpowers/<N>-plan.md` in the worktree and edits nothing else. The plan has checkable tasks with files and tests, a Done-when map and the fact tags of [Plans](#plans).
+2. The [plan judge](#plan-judge) checks the plan. A fail goes back to the same planner with the judge's lines, then the judge runs once more. A second fail is the stuck case of [Owner questions](#owner-questions).
+3. `flow phase <N> planned`.
 
 ## Implement
 
 1. Run `superpowers:subagent-driven-development` on the plan with these limits. One `implementer` agent per task, or per group of small tasks on the same files. It works with TDD and runs the tests it touches. No per-task spec or quality review runs, because [land-branch](../land-branch/SKILL.md#review) reviews the whole branch once.
 2. The session commits after each task. The message follows `commit-changes`. It ticks the task in the plan.
-3. A task report with a failing check goes back to its implementer once. The second failure of one check is the stuck case.
+3. A task report with a failing check goes back to its implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `land-branch`.
 
 ## Plans
@@ -63,7 +63,7 @@ The agent takes its own recommendation and records it on the issue. The owner ch
 - before a setting that weakens security, such as wider access or a run outside the sandbox,
 - before a paid run above the limits of the cost guard,
 - after a classifier block,
-- in the stuck case: a check cannot pass without weakening a test, the second failure of one check or one fix, past `maxTurns` of `flow.config.json`, or a worker the orchestrator finds stalled after a nudge or gone after 2 respawns.
+- in the stuck case: a check cannot pass without weakening a test, the second failed fix of one check, past `maxTurns` of `flow.config.json`, any step of `start-issue` or `land-branch` that names the stuck case, or a failure of the flow itself: a `tick` or `watch` failure, an unknown session state, a worker the tick reports as stalled, busy with a stale heartbeat or gone after 2 respawns, or a resume that `flow next` sends to `owner`.
 
 Asking is a valid outcome in these cases. After the answer, post the record that the hook asks for, in English. Scope that the issue lacks goes to a new backlog issue, never into the branch and never to a question.
 

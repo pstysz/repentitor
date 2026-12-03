@@ -35,7 +35,7 @@ An option block starts with a line holding its letter and name. The recommended 
 
 ## Approval
 
-A request to approve a stage spec, issue drafts, a design or plan without an issue, or the next step of a skill is an `AskUserQuestion` call, never a chat question. This holds when a plugin skill asks for the approval in chat.
+A request to approve a stage spec, issue drafts, or the next step of a skill is an `AskUserQuestion` call, never a chat question. This holds when a plugin skill asks for the approval in chat.
 
 The [plan judge](../start-issue/SKILL.md#plan-judge) replaces the design and plan approval of an issue. Work on an issue asks the owner only in the cases of [Owner questions](../start-issue/SKILL.md#owner-questions).
 
