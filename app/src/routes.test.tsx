@@ -34,7 +34,7 @@ test('the new word route opens the own word form before the word route', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Add word' })).toBeDefined();
 });
 
-test.each(['#/library/tricky', '#/progress', '#/export', '#/sync'])('each later route shows the coming later notice for %s', (hash) => {
+test.each(['#/library/tricky', '#/export', '#/sync'])('each later route shows the coming later notice for %s', (hash) => {
   openAt(hash);
   expect(screen.getByText('Coming later')).toBeDefined();
   expect(location.hash).toBe(hash);
