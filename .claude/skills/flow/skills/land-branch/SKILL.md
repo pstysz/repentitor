@@ -80,7 +80,7 @@ Steps 2 to 4 run with `dangerouslyDisableSandbox: true`.
 
 ## Judge
 
-The judge is a new `general-purpose` agent with `model: fable`. It makes no edits. It gets the diff file, each finding as written, `review.md` and the issue number. It reads the code to confirm each finding. The main session never changes a verdict.
+The judge is a new `judge` agent with `model: fable`. It gets the diff file, each finding as written, `review.md` and the issue number. It reads the code to confirm each finding. The main session never changes a verdict.
 
 - `fix`: a confirmed break of a written rule, an unmet Done-when item or acceptance criterion, or a concrete failure with its trigger, caused by the branch. A confirmed finding in a file the diff changes with a fix of up to about 20 lines is also `fix`.
 - `owner`: only a case of [Owner questions](../start-issue/SKILL.md#owner-questions).

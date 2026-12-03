@@ -1,6 +1,7 @@
 ---
 name: implementer
 description: Use for an implementation task from a brief. Edits files and runs commands. The project guard blocks its git commit, merge, rebase, cherry-pick, revert, am, pull, reset and push.
+tools: Read, Edit, Write, Grep, Glob, Bash, Monitor, TaskStop, ToolSearch, WebFetch
 ---
 
 # Implementer
