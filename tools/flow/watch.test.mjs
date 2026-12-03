@@ -65,7 +65,18 @@ function session(issue, status) {
  * @returns {Parameters<typeof watchFacts>[0]}
  */
 function state(fields = {}) {
-  return { slots: [], tabs: [], stop: undefined, pause: undefined, notices: {}, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
+  return {
+    slots: [],
+    tabs: [],
+    stop: undefined,
+    pause: undefined,
+    hold: undefined,
+    notices: {},
+    sessions: [own],
+    loginExpiresAt: undefined,
+    mainRoot,
+    ...fields,
+  };
 }
 
 /**
@@ -84,6 +95,7 @@ function facts(fields = {}) {
     stop: false,
     stopDue: false,
     pause: undefined,
+    hold: undefined,
     login: false,
     ...fields,
   };
@@ -173,6 +185,11 @@ describe('watchFacts', () => {
     expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red', allow: 9 } }), config, now).pause).toBe(`${ago(1)} allows #9`);
   });
 
+  it('sets hold to the hold time and its issues', () => {
+    expect(watchFacts(state(), config, now).hold).toBeUndefined();
+    expect(watchFacts(state({ hold: { at: ago(1), issues: [5, 6] } }), config, now).hold).toBe(`${ago(1)} #5 #6`);
+  });
+
   it('sets stopDue while the stop file exists and its finish is not pushed', () => {
     const stop = { at: ago(1) };
     expect(watchFacts(state({ stop }), config, now).stopDue).toBe(true);
@@ -233,6 +250,13 @@ describe('watchEvent', () => {
     expect(watchEvent(facts({ pause: 'a' }), facts({ pause: 'a allows #9' }))).toBe('pause changed');
     expect(watchEvent(facts({ pause: 'a' }), facts())).toBe('pause removed');
     expect(watchEvent(facts({ pause: 'a' }), facts({ pause: 'a' }))).toBeUndefined();
+  });
+
+  it('gives hold written, changed and removed', () => {
+    expect(watchEvent(facts(), facts({ hold: 'a #5' }))).toBe('hold written');
+    expect(watchEvent(facts({ hold: 'a #5' }), facts({ hold: 'b #5 #6' }))).toBe('hold changed');
+    expect(watchEvent(facts({ hold: 'a #5' }), facts())).toBe('hold removed');
+    expect(watchEvent(facts({ hold: 'a #5' }), facts({ hold: 'a #5' }))).toBeUndefined();
   });
 
   it('gives nothing for equal facts', () => {
@@ -455,6 +479,18 @@ describe('cli watch', () => {
     const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(read, change), 1);
     expect(watching(() => cli(['pause', 'main red', '--root', repo], env, read))).toBe('pause written');
     expect(watching(() => cli(['unpause', '--root', repo], env, read))).toBe('pause removed');
+  });
+
+  it('a hold wakes the orchestrator', () => {
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    const { repo, read } = watchRepo(['busy']);
+    const open = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels'
+        ? JSON.stringify([{ number: 4, body: 'Four body', comments: [], assignees: [], labels: [] }])
+        : read(command);
+    const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(open, change), 1);
+    expect(watching(() => cli(['hold', '4', '--root', repo], env, open))).toBe('hold written');
+    expect(watching(() => cli(['hold', 'clear', '--root', repo], env, open))).toBe('hold removed');
   });
 
   it('allow wakes the orchestrator', () => {

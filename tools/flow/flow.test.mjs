@@ -7,12 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
   claim,
+  clearHold,
   clearPause,
   clearStop,
   cli,
   costVerdict,
   daySpend,
   findSlot,
+  holdPath,
   inboxLines,
   isRunning,
   listNamedLocks,
@@ -23,6 +25,8 @@ import {
   PHASES,
   PrintedError,
   pausePath,
+  readHold,
+  readLog,
   readOnlyExec,
   readPause,
   readStop,
@@ -35,6 +39,7 @@ import {
   unlock,
   updateSlot,
   withNamedLock,
+  writeHold,
   writePause,
   writeStop,
   writeTab,
@@ -1059,6 +1064,85 @@ describe('cli', () => {
       expect(() => flow(['pause'])).toThrow('usage:');
       expect(() => flow(['paused'])).toThrow('usage:');
       expect(() => flow(['paused', 'x'])).toThrow('usage:');
+    });
+
+    it('hold writes HOLD with the sorted issues and logs it', () => {
+      const { commonDir, flow } = statusRepo();
+      const line = flow(['hold', '5', '6']);
+      const hold = readHold(holdPath(commonDir, stateDir));
+      expect(hold).toEqual({ at: expect.any(String), issues: [5, 6] });
+      expect(line).toBe(`hold since ${hold?.at}: #5 #6`);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'hold', issue: null, reason: '#5 #6' }]);
+    });
+
+    it('hold dedupes and sorts and a second hold replaces the set', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['hold', '6', '5', '5']);
+      expect(readHold(holdPath(commonDir, stateDir))?.issues).toEqual([5, 6]);
+      flow(['hold', '7']);
+      expect(readHold(holdPath(commonDir, stateDir))?.issues).toEqual([7]);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['hold', '#5 #6'],
+        ['hold', '#7'],
+      ]);
+    });
+
+    it('hold clear removes HOLD and logs each time', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['hold', '5']);
+      expect(flow(['hold', 'clear'])).toBe('hold cleared');
+      expect(existsSync(holdPath(commonDir, stateDir))).toBe(false);
+      expect(flow(['hold', 'clear'])).toBe('no hold');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['hold', 'hold-clear', 'hold-clear']);
+    });
+
+    it('rejects hold without a valid issue', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['hold'])).toThrow('usage:');
+      expect(() => flow(['hold', 'x'])).toThrow('usage:');
+      expect(() => flow(['hold', '0'])).toThrow('usage:');
+      expect(() => flow(['hold', '5', 'x'])).toThrow('usage:');
+    });
+
+    it('status prints the hold line after the paused line', () => {
+      const { flow } = statusRepo();
+      const paused = flow(['pause', 'main red']);
+      const held = flow(['hold', '5', '6']);
+      expect(flow(['status']).split('\n').slice(0, 3)).toEqual([`2 of ${slotCap} slots`, paused, held]);
+    });
+
+    it('clearHold with at removes the file only while at matches', () => {
+      const { commonDir } = statusRepo();
+      const path = holdPath(commonDir, stateDir);
+      const hold = writeHold(path, [5]);
+      expect(clearHold(path, 'other')).toBe(false);
+      expect(readHold(path)).toEqual(hold);
+      expect(clearHold(path, hold.at)).toBe(true);
+      expect(readHold(path)).toBeUndefined();
+      expect(clearHold(path)).toBe(false);
+    });
+
+    it('release logs merged for a merged slot', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { phase: 'merged' });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7, reason: 'merged', evidence: 'phase merged' }]);
+    });
+
+    it('release logs without a merge for another phase or none', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['release', '7']);
+      flow(['release', '8']);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([
+        { action: 'release', issue: 7, reason: 'without a merge', evidence: 'phase implemented' },
+        { action: 'release', issue: 8, reason: 'without a merge', evidence: 'phase -' },
+      ]);
+    });
+
+    it('release of a missing slot logs nothing', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['release', '9'])).toBe('not held');
+      expect(readLog(join(commonDir, stateDir))).toEqual([]);
     });
 
     it('shows ? on every row when the own session is not listed', () => {
