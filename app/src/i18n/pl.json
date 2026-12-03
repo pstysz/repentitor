@@ -232,6 +232,7 @@
   "session.answerHelp": "Enter sprawdza. Shift+Enter dodaje wiersz.",
   "session.check.ask": "Czy moja wersja też jest OK?",
   "session.check.count": "Zalicz moją odpowiedź",
+  "session.check.hinted": "Odpowiedzi po podpowiedzi nie można zaliczyć.",
   "session.check.verdict.correct": "Claude: dobrze",
   "session.check.verdict.acceptable": "Claude: dobrze, ale mniej naturalnie",
   "session.check.verdict.wrong": "Claude: niepoprawnie",

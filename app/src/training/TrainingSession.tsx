@@ -305,7 +305,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             />
           )}
         </div>
-        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} check={answerCheck.box} />}
+        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} hinted={answered.hinted} check={answerCheck.box} />}
         {answered === null ? (
           <div className={styles.actions} data-line={line}>
             <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>

@@ -24,7 +24,7 @@ export type Checked = { status: 'loading' } | { status: 'failed' } | { status: '
 
 export type CheckBox = Checked | Unavailable;
 
-function CheckContent({ box }: { box: CheckBox }): JSX.Element {
+function CheckContent({ box, uncountable }: { box: CheckBox; uncountable: boolean }): JSX.Element {
   const t = useT();
   const note = useAvailabilityNote('check');
   switch (box.status) {
@@ -39,6 +39,7 @@ function CheckContent({ box }: { box: CheckBox }): JSX.Element {
               <span>{box.check.corrected}</span>
             </p>
           )}
+          {uncountable && box.check.verdict !== 'wrong' && <p className={styles.checkLabel}>{t('session.check.hinted')}</p>}
         </>
       );
     case 'loading':
@@ -62,9 +63,9 @@ function CheckContent({ box }: { box: CheckBox }): JSX.Element {
   }
 }
 
-type VerdictBandProps = { card: SessionCard; outcome: RatedOutcome; check: CheckBox | undefined };
+type VerdictBandProps = { card: SessionCard; outcome: RatedOutcome; hinted: boolean; check: CheckBox | undefined };
 
-export function VerdictBand({ card, outcome, check }: VerdictBandProps): JSX.Element {
+export function VerdictBand({ card, outcome, hinted, check }: VerdictBandProps): JSX.Element {
   const t = useT();
   const id = useId();
   const reveal = revealOf(card);
@@ -97,7 +98,7 @@ export function VerdictBand({ card, outcome, check }: VerdictBandProps): JSX.Ele
       </p>
       {card.explain && <p className={styles.explain}>{card.explain}</p>}
       <div role="status" className={check === undefined ? styles.hidden : styles.checkBox}>
-        {check !== undefined && <CheckContent box={check} />}
+        {check !== undefined && <CheckContent box={check} uncountable={hinted && outcome === 'wrong'} />}
       </div>
     </section>
   );

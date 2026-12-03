@@ -542,13 +542,13 @@ The action row is pinned to the bottom edge. The content scrolls under it with a
 
 ### Answer check
 
-The check box ends the verdict band. It has a 1 px `rule` border, 8 px corners and no verdict fill.
+The check box ends the verdict band, with a 1 px `rule` border, 8 px corners, no verdict fill.
 
 - **Loading**: a spinner and "Claude is checking your answer…".
-- **Done**: the model verdict label in Label type `ink-2`, then the explanation in `ink-2`. A bold `ink` line with an arrow holds the corrected answer. It shows only when it differs from the given answer.
-- **Failed, offline, off and wait**: one quiet line in Label type. Offline leads with a struck-out cloud.
+- **Done**: the verdict label in Label type, then the explanation, both `ink-2`. A bold `ink` arrow line holds the corrected answer when it differs from the given one.
+- **Failed, offline, off and wait**: one quiet Label line. Offline leads with a struck-out cloud.
 
-A `translate` card checks by itself and shows its state line in the box. A typed card offers "Is my version OK too?" after a wrong or alternative answer. Off and offline hide it with a note under Next. A wait disables it with the note of its time. After "Count my answer" the plate turns to "Also correct" and the box stays.
+A `translate` card checks by itself and shows its state in the box. A typed card offers "Is my version OK too?" after a wrong or alternative answer. Off and offline hide it with a note under Next. A wait disables it and notes the time. After "Count my answer" the plate turns to "Also correct" and the box stays. A hinted answer gets the Label line "An answer after a hint can't be counted." instead.
 
 ### Hint ladder
 

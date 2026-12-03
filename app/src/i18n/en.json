@@ -232,6 +232,7 @@
   "session.answerHelp": "Enter checks. Shift+Enter adds a line.",
   "session.check.ask": "Is my version OK too?",
   "session.check.count": "Count my answer",
+  "session.check.hinted": "An answer after a hint can't be counted.",
   "session.check.verdict.correct": "Claude: correct",
   "session.check.verdict.acceptable": "Claude: correct, but less natural",
   "session.check.verdict.wrong": "Claude: not correct",

@@ -1524,6 +1524,38 @@ test('Count my answer does not show after a hinted wrong answer', async () => {
   expect(countButton()).toBeNull();
 });
 
+test('a hinted wrong answer that Claude accepts shows why it cannot be counted', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, undefined, checked(acceptableCheck).port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'is working{Enter}');
+  await user.click(askButton());
+  const sentence = await screen.findByText("An answer after a hint can't be counted.");
+  expect(sentence.closest('[role="status"]')).not.toBeNull();
+  expect(countButton()).toBeNull();
+});
+
+test('a hinted wrong translate answer that Claude accepts shows why it cannot be counted', async () => {
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }),
+    false,
+    undefined,
+    checked(acceptableCheck).port,
+  );
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'I home.{Enter}');
+  await screen.findByText("An answer after a hint can't be counted.");
+  expect(countButton()).toBeNull();
+});
+
+test('a hinted wrong answer that Claude rejects shows no counting sentence', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }), false, undefined, checked(wrongCheck).port);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.type(field(), 'is working{Enter}');
+  await user.click(askButton());
+  await screen.findByText('Claude: not correct');
+  expect(screen.queryByText("An answer after a hint can't be counted.")).toBeNull();
+});
+
 test('the check box holds the state sentence of a translate card', async () => {
   await answerCard(translateLesson, 'I home.', checked(acceptableCheck).port, true);
   const sentence = screen.getByText('The answer check needs a connection.');
