@@ -50,6 +50,10 @@ describe('stats rules', () => {
     await assertSucceeds(setDoc(doc(owner(), summary), { ...summaryData, streak: 2 }));
   });
 
+  it('lets the owner write the summary with a forecast', async () => {
+    await assertSucceeds(setDoc(doc(owner(), summary), { ...summaryData, forecast: [1, 0, 2, 0, 0, 3, 0] }));
+  });
+
   it('rejects a summary create without all summary fields', async () => {
     await assertFails(setDoc(doc(owner(), summary), { schemaVersion: 1 }));
   });

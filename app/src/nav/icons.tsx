@@ -123,3 +123,13 @@ export function BadIcon(): JSX.Element {
     </Icon>
   );
 }
+
+export function OfflineIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M8 19h9.5a4 4 0 0 0 1.3-7.8" />
+      <path d="M15.6 7.6A6 6 0 0 0 6.1 10 4.5 4.5 0 0 0 5 18.7" />
+      <path d="M3 3l18 18" />
+    </Icon>
+  );
+}

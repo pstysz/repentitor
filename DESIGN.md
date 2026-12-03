@@ -55,6 +55,7 @@ colors:
   chart-1: "#c4d6f0"
   chart-2: "#4a78c0"
   chart-3: "#0b47a1"
+  chart-1-ring: "#4a78c0"
   bg-dark: "#0d1420"
   surface-dark: "#172131"
   surface-2-dark: "#212d40"
@@ -108,6 +109,7 @@ colors:
   chart-1-dark: "#183053"
   chart-2-dark: "#234a7d"
   chart-3-dark: "#3c649b"
+  chart-1-ring-dark: "#3c649b"
 typography:
   prompt:
     fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
@@ -413,6 +415,7 @@ Data marks fill with a three-step ramp from low to high. Light follows the items
 | `chart-1` | #c4d6f0 | #183053 | Lowest step of the chart ramp. |
 | `chart-2` | #4a78c0 | #234a7d | Middle step of the chart ramp. |
 | `chart-3` | #0b47a1 | #3c649b | Highest step and default bar fill. |
+| `chart-1-ring` | #4a78c0 | #3c649b | 1 px ring of the lowest calendar step. |
 
 ## Typography
 
@@ -662,6 +665,14 @@ A subview. The band holds Back to My words and the title "Add word" or "Edit wor
 - **Example**: a text field.
 - **Note**: a textarea.
 - **Accepted variants**: a group of 3 fields with the placeholder "Another answer that counts" and the help "Other English answers that count. Up to 3."
+- **Suggest button**: a full-width Secondary "Suggest with Claude" sits 12 px (`space-3`) under the native field. It shows in the add and the edit state.
+- **Suggest status line**: Label type `ink-2`, 8 px under the button. With the button hidden, it sits 8 px under the native field.
+- **Suggest fill**: Claude fills only empty fields. English, example and note take the suggestion when empty. The three variant slots fill only when all three are empty. Nothing saves until Save.
+- **Suggest done**: after a fill, the line reads "Claude filled the empty fields. Check them before you save." It goes on the next change of any field.
+- **Suggest busy**: the button keeps full opacity with the spinner. The line reads "Writing a suggestion…".
+- **Suggest disabled**: the button disables with a line. Native text blank: "Type the word first." Nothing left to fill, meaning English, example and note filled and at least one variant: "Nothing left to fill. Claude adds variants only when all three are empty." A burst wait: "Word suggestion is back at 18:42."
+- **Suggest failed**: a failed call keeps the button enabled with "No suggestion this time. Try again later." It goes on the next change of any field.
+- **Suggest off states**: offline and model features off hide the button. Offline adds the struck-out cloud with "Word suggestion needs a connection." Off shows "Word suggestion is off until you reopen the app."
 - **Delete**: the edit state adds the destructive "Delete" under Save, 40 px below it and not full width.
 - **Confirm**: a tap on Delete replaces it in place with the destructive "Confirm" and the meta line "Deleting removes the word and its progress. Back keeps it." Back leaves this step without deleting.
 
@@ -730,7 +741,7 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 
 Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values sit above bars in Small type, and labels below in `ink-2`. Review shows the interval histogram with a span that marks mastered entries. Progress adds the marks below.
 
-- **Calendar**: day squares on the chart ramp. A day with no answers is an empty square with a 1 px `rule` ring. Today has a 2 px `ink` outline.
+- **Calendar**: day squares on the chart ramp. A day with no answers is an empty square with a 1 px `rule` ring. A day on the lowest step has a 1 px `chart-1-ring` ring. Today has a 2 px `ink` outline.
 - **Line chart**: thin strokes in the line colours with point markers. Grammar is dashed with square markers, so colour is never the only cue. Each line ends in its name.
 - **Stacked bars**: segments on the ramp, `chart-1` at the bottom and `chart-3` on top, with a key below.
 - **Partial bar**: a period that is still running is hatched in `chart-3` with a 2 px outline.

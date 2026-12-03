@@ -148,7 +148,7 @@ service cloud.firestore {
       match /stats/{docId} {
         function fields() {
           return docId == 'summary'
-            ? ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard']
+            ? ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard', 'forecast']
             : ['schemaVersion', 'activeDays', 'days'];
         }
 

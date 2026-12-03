@@ -103,3 +103,18 @@ export const submit = style({
   columnGap: googleGap,
   selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
+
+export const status = style({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: vars.space['space-2'],
+  margin: 0,
+  marginTop: vars.space['space-2'],
+  color: vars.color['ink-2'],
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+});
+
+export const statusIcon = style({ display: 'flex', flexShrink: 0 });

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { DAY } from '../srs/time.ts';
 import { type StatsMonth, statsSummarySchema } from '../store/stats.ts';
 import { SCHEMA_VERSION } from '../store/version.ts';
 import { BERLIN, NOW, reviewState } from '../test-support.ts';
-import { entryCounts, type Months, streakOf, summaryOf } from './summary.ts';
+import { entryCounts, forecastOf, type Months, streakOf, summaryOf } from './summary.ts';
 
 const month = (days: Record<string, { n?: number; skip?: number }>): StatsMonth => ({ schemaVersion: SCHEMA_VERSION, days });
 
@@ -58,6 +59,35 @@ describe('entryCounts', () => {
   });
 });
 
+describe('forecastOf', () => {
+  const now = Date.UTC(2026, 9, 24, 10);
+  const due = (dueAt: number) => reviewState(5, { dueAt });
+
+  test('counts the entries due on each of the next 7 local days across the DST change', () => {
+    const states = {
+      'L01:v1': due(Date.UTC(2026, 9, 25, 23, 30)),
+      'L01:v2': due(now - DAY),
+      'L01:v3': due(Date.UTC(2026, 9, 30, 23)),
+      'L01:v4': due(now + 3_600_000),
+      'L01:v5': due(Date.UTC(2026, 9, 30, 22)),
+    };
+    const keys = Object.keys(states);
+    expect(forecastOf({ states, keys, now, timeZone: BERLIN }).due).toEqual([2, 0, 1, 0, 0, 0, 1]);
+  });
+
+  test('leaves out a removed key and an exercise', () => {
+    const states = { 'L05:v1': due(now - DAY), 'L01:ex:e1': due(now - DAY) };
+    expect(forecastOf({ states, keys: ['L01:ex:e1'], now, timeZone: BERLIN }).due).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  test('fresh counts states without a review and keys without a state', () => {
+    const states = { 'L01:v1': reviewState(5, { lastReviewAt: null }), 'L01:v2': due(now - DAY) };
+    const forecast = forecastOf({ states, keys: ['L01:v1', 'L01:v2', 'L01:v3'], now, timeZone: BERLIN });
+    expect(forecast.fresh).toBe(2);
+    expect(forecast.fresh).toBe(entryCounts({ states, keys: ['L01:v1', 'L01:v2', 'L01:v3'], now }).new);
+  });
+});
+
 describe('summaryOf', () => {
   test('returns the latest counting day, due and hard counts', () => {
     const states = {
@@ -67,8 +97,24 @@ describe('summaryOf', () => {
     };
     const months: Months = { ...nov, '2026-10': month({ '31': { n: 4 } }) };
     const summary = summaryOf({ months, states, keys: ['L01:v1', 'L01:v2', 'L01:v3', 'L01:v4'], now: NOW, timeZone: BERLIN });
-    expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 3, lastDay: '2026-11-16', due: 2, hard: 1 });
+    expect(summary).toEqual({
+      schemaVersion: SCHEMA_VERSION,
+      at: NOW,
+      streak: 3,
+      lastDay: '2026-11-16',
+      due: 2,
+      hard: 1,
+      forecast: [3, 0, 0, 0, 0, 0, 0],
+    });
     expect(statsSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
+  test('forecasts the same days as forecastOf and counts today at least as many as due', () => {
+    const states = { 'L01:v1': reviewState(5, { dueAt: NOW - 1 }), 'L01:v2': reviewState(5, { dueAt: NOW + 2 * DAY }) };
+    const input = { states, keys: ['L01:v1', 'L01:v2'], now: NOW, timeZone: BERLIN };
+    const summary = summaryOf({ months: {}, ...input });
+    expect(summary.forecast).toEqual(forecastOf(input).due);
+    expect(summary.due).toBeLessThanOrEqual(summary.forecast?.[0] ?? -1);
   });
 
   test('leaves exercise states out of due', () => {
@@ -122,6 +168,6 @@ describe('summaryOf', () => {
 
   test('with no months the streak is 0 and lastDay is null', () => {
     const summary = summaryOf({ months: {}, states: {}, keys: [], now: NOW, timeZone: BERLIN });
-    expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 0, lastDay: null, due: 0, hard: 0 });
+    expect(summary).toEqual({ schemaVersion: SCHEMA_VERSION, at: NOW, streak: 0, lastDay: null, due: 0, hard: 0, forecast: [0, 0, 0, 0, 0, 0, 0] });
   });
 });

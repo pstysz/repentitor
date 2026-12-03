@@ -55,6 +55,7 @@ export const tokens = {
       'chart-1': '#c4d6f0',
       'chart-2': '#4a78c0',
       'chart-3': '#0b47a1',
+      'chart-1-ring': '#4a78c0',
     },
     dark: {
       bg: '#0d1420',
@@ -110,6 +111,7 @@ export const tokens = {
       'chart-1': '#183053',
       'chart-2': '#234a7d',
       'chart-3': '#3c649b',
+      'chart-1-ring': '#3c649b',
     },
   },
   typography: {

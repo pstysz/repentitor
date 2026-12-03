@@ -1,6 +1,7 @@
 import { style } from '@vanilla-extract/css';
 import { googleGap, hairline, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
+import { status } from './form.css.ts';
 import { row as libraryRow } from './library.css.ts';
 
 export const dataSection = style({ marginBlock: vars.space['space-7'] });
@@ -75,19 +76,4 @@ export const suggest = style({
   selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
 
-export const status = style({
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: vars.space['space-2'],
-  margin: 0,
-  marginTop: vars.space['space-2'],
-  color: vars.color['ink-2'],
-  fontFamily: vars.type.label.fontFamily,
-  fontSize: vars.type.label.fontSize,
-  fontWeight: vars.type.label.fontWeight,
-  lineHeight: vars.type.label.lineHeight,
-});
-
 export const statusAlone = style([status, { marginTop: vars.space['space-5'] }]);
-
-export const statusIcon = style({ flexShrink: 0 });

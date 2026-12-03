@@ -8,7 +8,7 @@ import { removalsOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
-import { ChevronIcon } from '../nav/icons.tsx';
+import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
@@ -24,27 +24,6 @@ import * as styles from './profile.css.ts';
 export const LEVEL_INPUT_LESSONS = 5;
 
 type Run = 'idle' | 'busy' | 'failed';
-
-function OfflineIcon(): JSX.Element {
-  return (
-    <svg
-      className={styles.statusIcon}
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M8 19h9.5a4 4 0 0 0 1.3-7.8" />
-      <path d="M15.6 7.6A6 6 0 0 0 6.1 10 4.5 4.5 0 0 0 5 18.7" />
-      <path d="M3 3l18 18" />
-    </svg>
-  );
-}
 
 function statusKey(availability: ModelAvailability, run: Run, noLessons: boolean): MessageKey | null {
   if (availability.status === 'offline') return 'profile.suggestion.offline';
@@ -124,8 +103,12 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
       )}
       <div role="status">
         {key !== null && (
-          <p id={noteId} className={hidden ? styles.statusAlone : styles.status}>
-            {availability.status === 'offline' && <OfflineIcon />}
+          <p id={noteId} className={hidden ? styles.statusAlone : form.status}>
+            {availability.status === 'offline' && (
+              <span className={form.statusIcon}>
+                <OfflineIcon />
+              </span>
+            )}
             {t(key, availability.status === 'wait' ? { time: localTime(availability.until, timeZone) } : undefined)}
           </p>
         )}
