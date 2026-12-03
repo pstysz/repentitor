@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseKey } from '@repentitor/core/entry/key';
 import { RECENT_LIMIT } from '@repentitor/core/srs/review';
 import { entryKey, MONTH_KEY } from '@repentitor/core/store/ids';
-import { learnerPath } from '@repentitor/core/store/paths';
+import { learnerPath, sourcePath } from '@repentitor/core/store/paths';
+import type { SectionState, SourceState } from '@repentitor/pipeline/run';
 import type { Firestore } from 'firebase-admin/firestore';
 import { type Collection, isMap, type LegacyExport, listOf, mapOf, OWN, STORED_DAYS_FROM } from './map.ts';
 
@@ -106,6 +107,19 @@ export const verifyExport = (data: unknown, stored: StoredDocs): string[] => {
   ];
   for (const [name, exported, inStore] of counts) if (exported !== inStore) lines.push(line('count', name, exported, inStore));
   return lines;
+};
+
+export const verifySource = (planned: SourceState, stored: SourceState | undefined): string[] =>
+  Object.entries(planned.sections).flatMap(([id, state]): string[] => {
+    const where = `source ${id}`;
+    const storedState = stored?.sections[id];
+    if (storedState === undefined) return [missing(where, 'state')];
+    return state.hash !== undefined && storedState.hash !== state.hash ? [line(where, 'hash', state.hash, storedState.hash)] : [];
+  });
+
+export const readSource = async (db: Firestore, uid: string, key: string): Promise<SourceState | undefined> => {
+  const data = (await db.doc(sourcePath(uid, key)).get()).data();
+  return data === undefined ? undefined : { sections: mapOf<SectionState>(data.sections) };
 };
 
 export const readStored = async (db: Firestore, uid: string): Promise<StoredDocs> => {

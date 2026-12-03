@@ -1,12 +1,21 @@
 import { readFileSync } from 'node:fs';
-import { accountPath, learnerPath } from '@repentitor/core/store/paths';
+import { accountPath, learnerPath, sourcePath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { FieldPath, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { runImport } from './run.ts';
-import { readStored, verifyExport } from './verify.ts';
+import { type SeedInput, seedInput, seedState } from './seed.ts';
+import { readSource, readStored, verifyExport, verifySource } from './verify.ts';
 
-const fixture: unknown = JSON.parse(readFileSync(new URL('../../seed/legacy-export.json', import.meta.url), 'utf8'));
+const json = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
+
+const fixture = json('legacy-export.json');
+const { doc } = json('doc-flatten.json') as { doc: Record<string, unknown> };
+const meta = json('doc-meta.json') as Record<string, unknown>;
+const synced = {
+  ...structuredClone(fixture as Record<string, unknown>),
+  student: { sync: { lastSyncAt: '2026-11-20T09:00:00.000Z', lastResult: 'ok' } },
+};
 
 let app: App;
 let db: Firestore;
@@ -112,5 +121,45 @@ describe('legacy import verify on the emulator', () => {
     const lines = await verify(uid);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(line);
+  });
+});
+
+describe('legacy import verify of the Doc source on the emulator', () => {
+  const seeded = async (uid: string): Promise<SeedInput> => {
+    const source = seedInput({ ...structuredClone(doc), documentId: `doc-${uid}` }, { ...meta, id: `doc-${uid}` });
+    await db.doc(accountPath(uid)).set({ timezone: 'Europe/Berlin', reminders: { on: false, time: '18:00', days: [] }, pushTokens: [] });
+    const { report } = await runImport(db, { uid, data: synced, dryRun: false, source });
+    expect(report.source).toMatchObject({ refusal: null, written: true });
+    return source;
+  };
+
+  const verifyDoc = async (uid: string, source: SeedInput): Promise<string[]> =>
+    verifySource((await seedState(source.doc, synced)).state, await readSource(db, uid, source.key));
+
+  test('a seeded import of the fixture gives no source difference', async () => {
+    const uid = 'verify-source-correct';
+    expect(await verifyDoc(uid, await seeded(uid))).toEqual([]);
+  });
+
+  test('a changed stored L01 hash prints the section and both hashes', async () => {
+    const uid = 'verify-source-hash';
+    const source = await seeded(uid);
+    await db.doc(sourcePath(uid, source.key)).update(new FieldPath('sections', 'L01', 'hash'), '0000000000000000');
+    expect(await verifyDoc(uid, source)).toEqual(['source L01 hash: export "ea7cfd12c8f941e5", stored "0000000000000000"']);
+  });
+
+  test('a deleted stored section state is reported missing', async () => {
+    const uid = 'verify-source-state';
+    const source = await seeded(uid);
+    await db.doc(sourcePath(uid, source.key)).update(new FieldPath('sections', 'H01'), FieldValue.delete());
+    expect(await verifyDoc(uid, source)).toEqual(['source H01 state: export present, stored missing']);
+  });
+
+  test('an account with no source reports every section state missing', async () => {
+    const source = seedInput({ ...structuredClone(doc), documentId: 'doc-verify-source-none' }, { ...meta, id: 'doc-verify-source-none' });
+    expect(await verifyDoc('verify-source-none', source)).toEqual([
+      'source L01 state: export present, stored missing',
+      'source H01 state: export present, stored missing',
+    ]);
   });
 });
