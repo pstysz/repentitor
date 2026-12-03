@@ -1098,17 +1098,74 @@ describe('cli', () => {
         join(dir, '10.json'),
         JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt: reservedAt, ready: false, pid: process.pid, reserved: true }),
       );
-      expect(flow(['status']).split('\n').slice(3)).toEqual(['#9 chore/9-x - starting - heartbeat -', '#10 chore/10-x - orphan - heartbeat -']);
+      expect(flow(['status']).split('\n').slice(3)).toEqual([
+        '#9 slot - - chore/9-x - starting - heartbeat -',
+        '#10 slot - - chore/10-x - orphan - heartbeat -',
+      ]);
     });
 
     it('prints a row per slot from the sessions and the worktree commit', () => {
       const { reads, flow } = statusRepo();
       expect(flow(['status']).split('\n')).toEqual([
         `2 of ${slotCap} slots`,
-        '#7 chore/7-x implemented busy abc1234 12m heartbeat 3m',
-        '#8 chore/8-x - orphan - heartbeat -',
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m',
+        '#8 slot - - chore/8-x - orphan - heartbeat -',
       ]);
       expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints a group line per group key before the slot rows', () => {
+      const { commonDir, dir, reads, flow } = statusRepo();
+      updateSlot(dir, 7, { number: 1, group: 'parent:5' });
+      updateSlot(dir, 8, { number: 2, group: 'parent:5' });
+      writeFileSync(
+        join(dir, '9.json'),
+        JSON.stringify({
+          issue: 9,
+          branch: 'chore/9-x',
+          claimedAt: new Date().toISOString(),
+          ready: false,
+          pid: process.pid,
+          number: 3,
+          group: 'issue:9',
+        }),
+      );
+      writeFileSync(
+        join(commonDir, stateDir, 'groups.json'),
+        JSON.stringify({ 'parent:5': { name: 'Feature', home: 1 }, 'issue:9': { name: 'Fix', home: 3 } }),
+      );
+      const lines = flow(['status']).split('\n');
+      expect(lines.slice(0, 3)).toEqual([`3 of ${slotCap} slots`, 'group #9 Fix slots 1', 'group #5 Feature slots 2']);
+      expect(lines[3]).toMatch(/^#7 slot 1 parent:5 chore\/7-x /);
+      expect(lines[5]).toMatch(/^#9 slot 3 issue:9 chore\/9-x /);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints a dash for a group name that groups.json lacks', () => {
+      const { dir, flow } = statusRepo();
+      updateSlot(dir, 7, { group: 'parent:5' });
+      expect(flow(['status']).split('\n')[1]).toBe('group #5 - slots 1');
+    });
+
+    it('prints the slot records and the groups as json', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { number: 1, group: 'parent:5' });
+      updateSlot(dir, 8, { number: 2, group: 'parent:5' });
+      writeFileSync(join(commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Feature', home: 1 } }));
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.slotCap).toBe(slotCap);
+      expect(
+        parsed.slots.map((/** @type {{ issue: number, number: number, group: string, state: string }} */ slot) => [
+          slot.issue,
+          slot.number,
+          slot.group,
+          slot.state,
+        ]),
+      ).toEqual([
+        [7, 1, 'parent:5', 'busy'],
+        [8, 2, 'parent:5', 'orphan'],
+      ]);
+      expect(parsed.groups).toEqual([{ key: 'parent:5', name: 'Feature', home: 1, slots: 2 }]);
     });
 
     it('prints the stop time when the flow is stopped', () => {
@@ -1364,8 +1421,8 @@ describe('cli', () => {
       expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 'other' }).split('\n')).toEqual([
         `2 of ${slotCap} slots`,
         'session state unknown: run outside the sandbox',
-        '#7 chore/7-x implemented ? abc1234 12m heartbeat 3m',
-        '#8 chore/8-x - ? - heartbeat -',
+        '#7 slot - - chore/7-x implemented ? abc1234 12m heartbeat 3m',
+        '#8 slot - - chore/8-x - ? - heartbeat -',
       ]);
     });
 
@@ -1377,7 +1434,7 @@ describe('cli', () => {
       });
       const lines = flow(['status'], {}).split('\n');
       expect(lines[1]).toBe('session state unknown: run outside the sandbox');
-      expect(lines.slice(2).map((line) => line.split(' ')[3])).toEqual(['?', '?']);
+      expect(lines.slice(2).map((line) => line.split(' ')[6])).toEqual(['?', '?']);
     });
 
     describe('full cap', () => {

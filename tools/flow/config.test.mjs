@@ -228,6 +228,7 @@ describe('cliOptions', () => {
       dryRun: false,
       wait: false,
       first: false,
+      json: false,
       ledgers: [],
       positionals: ['status'],
     });
@@ -240,9 +241,14 @@ describe('cliOptions', () => {
       dryRun: false,
       wait: false,
       first: false,
+      json: false,
       ledgers: [],
       positionals: ['status'],
     });
+  });
+
+  it('reads the json flag', () => {
+    expect(cliOptions(['status', '--json']).json).toBe(true);
   });
 
   it('reads the first flag', () => {

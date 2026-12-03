@@ -925,6 +925,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   dryRun: boolean,
  *   wait: boolean,
  *   first: boolean,
+ *   json: boolean,
  *   commonDir: string,
  *   dir: string,
  *   read: (command: string[], maxBuffer?: number) => string,
@@ -993,7 +994,7 @@ export function refusalText(result, slots, commonDir, sessions, ownId) {
  * @param {Context} context
  * @returns {string}
  */
-function status({ config, commonDir, dir, read, env, adapters }) {
+function status({ config, commonDir, dir, read, env, adapters, json }) {
   const slots = listSlots(dir);
   const list = readSessions(adapters().sessions);
   const known = sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID);
@@ -1002,6 +1003,15 @@ function status({ config, commonDir, dir, read, env, adapters }) {
   const hold = readHold(holdPath(commonDir, config.stateDir));
   const queued = readQueue(queuePath(commonDir, config.stateDir));
   const now = Date.now();
+  const stored = readGroups(dir);
+  const groups = [...new Set(slots.flatMap((slot) => (slot.group ? [slot.group] : [])))].sort().map((key) => ({
+    key,
+    name: stored[key]?.name,
+    home: stored[key]?.home,
+    slots: slots.filter((slot) => slot.group === key).length,
+  }));
+  const states = slots.map((slot) => stateOf(slot, dirname(commonDir), known ? list : undefined, now));
+  if (json) return JSON.stringify({ slotCap: config.slotCap, slots: slots.map((slot, index) => ({ ...slot, state: states[index] })), groups });
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
@@ -1009,10 +1019,10 @@ function status({ config, commonDir, dir, read, env, adapters }) {
     ...(hold ? [holdLine(hold)] : []),
     ...(queued.length > 0 ? [queueLine(queued)] : []),
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
-    ...slots.map((slot) => {
-      const state = stateOf(slot, dirname(commonDir), known ? list : undefined, now);
-      return formatRow(slot, state, collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now);
-    }),
+    ...groups.map((group) => `group #${group.key.slice(group.key.indexOf(':') + 1)} ${group.name ?? '-'} slots ${group.slots}`),
+    ...slots.map((slot, index) =>
+      formatRow(slot, states[index] ?? '-', collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now),
+    ),
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
   ].join('\n');
 }
@@ -1713,7 +1723,7 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, wait, first, ledgers, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, wait, first, json, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
   const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
@@ -1728,6 +1738,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     dryRun,
     wait,
     first,
+    json,
     commonDir,
     dir: slotsDir(commonDir, config.stateDir),
     read: reader,

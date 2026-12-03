@@ -175,13 +175,13 @@ describe('collectFacts', () => {
 
 describe('formatRow', () => {
   it('formats a full row', () => {
-    const full = { ...slot, phase: 'planned', heartbeat: iso(now - minutes(3) - 30000) };
+    const full = { ...slot, number: 2, group: 'parent:5', phase: 'planned', heartbeat: iso(now - minutes(3) - 30000) };
     const facts = { worktree: true, pr: 'none', commit: `abc1234 ${(now - minutes(125)) / 1000}` };
-    expect(formatRow(full, 'busy', facts, now)).toBe('#7 chore/7-x planned busy abc1234 2h heartbeat 3m');
+    expect(formatRow(full, 'busy', facts, now)).toBe('#7 slot 2 parent:5 chore/7-x planned busy abc1234 2h heartbeat 3m');
   });
 
-  it('formats a row without a worktree', () => {
-    expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe('#7 chore/7-x - orphan - heartbeat -');
+  it('formats a row without a worktree, a number or a group', () => {
+    expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe('#7 slot - - chore/7-x - orphan - heartbeat -');
   });
 });
 
