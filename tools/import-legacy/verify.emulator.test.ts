@@ -12,7 +12,7 @@ const json = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../s
 const fixture = json('legacy-export.json');
 const { doc } = json('doc-flatten.json') as { doc: Record<string, unknown> };
 const meta = json('doc-meta.json') as Record<string, unknown>;
-const synced = {
+const synced: Record<string, unknown> = {
   ...structuredClone(fixture as Record<string, unknown>),
   student: { sync: { lastSyncAt: '2026-11-20T09:00:00.000Z', lastResult: 'ok' } },
 };
@@ -153,6 +153,22 @@ describe('legacy import verify of the Doc source on the emulator', () => {
     const source = await seeded(uid);
     await db.doc(sourcePath(uid, source.key)).update(new FieldPath('sections', 'H01'), FieldValue.delete());
     expect(await verifyDoc(uid, source)).toEqual(['source H01 state: export present, stored missing']);
+  });
+
+  test('a rerun keeps a stored empty state whose lesson is now in the export, and verify reports the missing hash', async () => {
+    const uid = 'verify-source-empty';
+    const source = seedInput({ ...structuredClone(doc), documentId: `doc-${uid}` }, { ...meta, id: `doc-${uid}` });
+    const withoutH01 = structuredClone(synced) as { lessons: { id: string }[]; srs: Record<string, unknown>; hard: Record<string, unknown> };
+    withoutH01.lessons = withoutH01.lessons.filter(({ id }) => id !== 'H01');
+    withoutH01.srs = Object.fromEntries(Object.entries(withoutH01.srs).filter(([entry]) => !entry.startsWith('H01:')));
+    withoutH01.hard = Object.fromEntries(Object.entries(withoutH01.hard).filter(([entry]) => !entry.startsWith('H01:')));
+    await db.doc(accountPath(uid)).set({ timezone: 'Europe/Berlin', reminders: { on: false, time: '18:00', days: [] }, pushTokens: [] });
+    const first = await runImport(db, { uid, data: withoutH01, dryRun: false, source });
+    expect(first.report.source).toMatchObject({ refusal: null, written: true });
+    const rerun = await runImport(db, { uid, data: synced, dryRun: false, source });
+    expect(rerun.report.source).toMatchObject({ refusal: null, written: true });
+    expect((await readSource(db, uid, source.key))?.sections.H01).toEqual({});
+    expect(await verifyDoc(uid, source)).toEqual(['source H01 hash: export "3fb1af3d232d3224", stored missing']);
   });
 
   test('an account with no source reports every section state missing', async () => {

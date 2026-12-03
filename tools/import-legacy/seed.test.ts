@@ -93,8 +93,26 @@ describe('seedCondition', () => {
     });
   });
 
-  test('carries an absent sync as undefined', () => {
-    expect(seedCondition({}, MODIFIED)).toEqual({ holds: false, modifiedTime: MODIFIED, lastSyncAt: undefined, lastResult: undefined });
+  test.each([
+    ['no student', {}],
+    ['no sync', { student: { name: 'Synthetic learner' } }],
+    ['a sync without fields', { student: { sync: {} } }],
+  ])('prints the times and the result as null for %s', (_name, data) => {
+    expect(JSON.parse(JSON.stringify(seedCondition(data, MODIFIED)))).toEqual({
+      holds: false,
+      modifiedTime: MODIFIED,
+      lastSyncAt: null,
+      lastResult: null,
+    });
+  });
+
+  test('prints a missing lastSyncAt as null next to the result', () => {
+    expect(JSON.parse(JSON.stringify(seedCondition({ student: { sync: { lastResult: 'ok' } } }, MODIFIED)))).toEqual({
+      holds: false,
+      modifiedTime: MODIFIED,
+      lastSyncAt: null,
+      lastResult: 'ok',
+    });
   });
 });
 

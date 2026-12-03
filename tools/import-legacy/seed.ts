@@ -52,7 +52,12 @@ export const seedInput = (doc: unknown, meta: unknown): SeedInput => {
 export const seedCondition = (data: unknown, modifiedTime: string): SeedCondition => {
   const { lastSyncAt, lastResult } = mapOf(mapOf(mapOf(data).student).sync);
   const gap = typeof lastSyncAt === 'string' ? Date.parse(lastSyncAt) - Date.parse(modifiedTime) : Number.NaN;
-  return { holds: gap >= MIN_SETTLE_MS && SETTLED_RESULTS.includes(lastResult), modifiedTime, lastSyncAt, lastResult };
+  return {
+    holds: gap >= MIN_SETTLE_MS && SETTLED_RESULTS.includes(lastResult),
+    modifiedTime,
+    lastSyncAt: lastSyncAt ?? null,
+    lastResult: lastResult ?? null,
+  };
 };
 
 export const seedState = async (doc: GoogleDoc, data: unknown): Promise<SeedPlan> => {
