@@ -20,6 +20,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{
  *   issue: number,
  *   number?: number,
+ *   group?: string,
  *   branch: string,
  *   claimedAt: string,
  *   ready: boolean,
@@ -47,6 +48,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
  * @typedef {{ issues: number[] }} Queue
+ * @typedef {Record<string, { name?: string, home?: number }>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
@@ -729,14 +731,31 @@ function claimedSlot(held, status, issue, branch, reserved) {
 }
 
 /**
+ * @param {string} dir
+ * @returns {Groups}
+ */
+export function readGroups(dir) {
+  return readJson(join(dirname(dir), 'groups.json')) ?? {};
+}
+
+/**
  * @param {Slot[]} slots
  * @param {number} issue
+ * @param {number} slotCap
+ * @param {string | undefined} key
+ * @param {Groups} groups
  * @returns {number}
  */
-export function slotNumber(slots, issue) {
+export function slotNumber(slots, issue, slotCap, key, groups) {
   const held = slots.find((slot) => slot.issue === issue);
   if (held?.number !== undefined) return held.number;
   const taken = new Set(slots.map((slot) => slot.number));
+  const home = key === undefined ? undefined : groups[key]?.home;
+  if (home !== undefined && home <= slotCap && !taken.has(home)) return home;
+  const otherHomes = new Set(Object.entries(groups).flatMap(([other, { home: otherHome }]) => (other === key ? [] : [otherHome])));
+  for (let number = 1; number <= slotCap; number++) {
+    if (!taken.has(number) && !otherHomes.has(number)) return number;
+  }
   let number = 1;
   while (taken.has(number)) number++;
   return number;
@@ -761,9 +780,10 @@ export function pauseRefusal(dir, issue) {
  * @param {boolean} [reserved]
  * @param {string} [sessionId]
  * @param {boolean} [worktree]
+ * @param {{ key: string, name: string }} [group]
  * @returns {Decision}
  */
-export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false) {
+export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false, group = undefined) {
   const refused = pauseRefusal(dir, issue);
   if (refused) return refused;
   const stale = listSlots(dir).filter((slot) => isStale(slot));
@@ -773,12 +793,21 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
     const result = decide(slots, issue, branch, slotCap, reserved, worktree);
     if (result.status !== 'refused') {
       const held = slots.find((slot) => slot.issue === issue);
+      const groups = readGroups(dir);
+      const key = group?.key ?? held?.group;
+      const number = slotNumber(slots, issue, slotCap, key, groups);
       writeSlot(dir, {
         ...claimedSlot(held, result.status, issue, branch, reserved),
-        number: slotNumber(slots, issue),
+        number,
+        ...(key && { group: key }),
         pid: process.pid,
         ...(sessionId && { sessionId }),
       });
+      if (group) {
+        const firstOfGroup = held?.number === undefined && !slots.some((slot) => slot.issue !== issue && slot.group === group.key);
+        const home = firstOfGroup ? number : groups[group.key]?.home;
+        writeState(dirname(dir), 'groups', { ...groups, [group.key]: { name: group.name, ...(home !== undefined && { home }) } });
+      }
     }
     return result;
   });

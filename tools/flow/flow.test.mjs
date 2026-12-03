@@ -26,6 +26,7 @@ import {
   PrintedError,
   pausePath,
   queuePath,
+  readGroups,
   readHold,
   readLog,
   readOnlyExec,
@@ -89,17 +90,39 @@ function endStart(dir, issue) {
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
+ * @param {{ key: string, name: string }} [group]
  */
-function claimReservedInChild(dir, issue, branch) {
+function claimReservedInChild(dir, issue, branch, group = undefined) {
   const script = `
     import { claim } from ${JSON.stringify(flowPath)};
-    const [dir, issue, branch, cap] = process.argv.slice(1);
-    console.log(claim(dir, Number(issue), branch, () => false, Number(cap), true).status);
+    const [dir, issue, branch, cap, group] = process.argv.slice(1);
+    console.log(claim(dir, Number(issue), branch, () => false, Number(cap), true, undefined, false, group ? JSON.parse(group) : undefined).status);
   `;
-  const { stdout } = spawnSync(process.execPath, ['--input-type=module', '-e', script, dir, String(issue), branch, String(slotCap)], {
-    encoding: 'utf8',
-  });
+  const { stdout } = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', script, dir, String(issue), branch, String(slotCap), group ? JSON.stringify(group) : ''],
+    { encoding: 'utf8' },
+  );
   expect(stdout.trim()).toBe('claimed');
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} key
+ * @returns {import('./flow.mjs').Decision}
+ */
+function claimGrouped(dir, issue, key) {
+  return claim(dir, issue, `chore/${issue}-x`, () => false, slotCap, false, undefined, false, { key, name: `Name of ${key}` });
+}
+
+/**
+ * @param {string} dir
+ * @param {Record<string, { name?: string, home?: number }>} groups
+ */
+function writeGroups(dir, groups) {
+  mkdirSync(dirname(dir), { recursive: true });
+  writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify(groups));
 }
 
 /**
@@ -221,15 +244,18 @@ describe('claim', () => {
 
   it('keeps the slot number on a rerun and a continued start', () => {
     const dir = freshDir();
-    claim(dir, 1, 'chore/1-x', () => false, slotCap);
-    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'b');
     endStart(dir, 2);
-    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap)).toEqual({ status: 'rerun' });
-    expect(findSlot(dir, 2)?.number).toBe(2);
+    writeGroups(dir, { a: { home: 1 }, b: { home: 4 } });
+    expect(claimGrouped(dir, 2, 'b')).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, 2)).toMatchObject({ number: 2, group: 'b' });
     markReady(dir, 2);
     endStart(dir, 2);
-    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true)).toEqual({ status: 'continued' });
-    expect(findSlot(dir, 2)?.number).toBe(2);
+    const group = { key: 'b', name: 'B' };
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true, group)).toEqual({ status: 'continued' });
+    expect(findSlot(dir, 2)).toMatchObject({ number: 2, group: 'b' });
+    expect(readGroups(dir).b?.home).toBe(4);
   });
 
   it('gives a number to a held slot without one', () => {
@@ -241,6 +267,101 @@ describe('claim', () => {
     endStart(dir, 1);
     claim(dir, 1, 'chore/1-x', () => false, slotCap);
     expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('claims without groups.json and writes none when no group is given', () => {
+    const dir = freshDir();
+    expect(claim(dir, 1, 'chore/1-x', () => false, slotCap)).toEqual({ status: 'claimed' });
+    expect(readGroups(dir)).toEqual({});
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
+    expect(findSlot(dir, 1)).not.toHaveProperty('group');
+  });
+
+  it('records the group on the slot and its home number in groups.json', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 7, 'parent:5');
+    expect(findSlot(dir, 7)).toMatchObject({ number: 1, group: 'parent:5' });
+    expect(readGroups(dir)).toEqual({ 'parent:5': { name: 'Name of parent:5', home: 1 } });
+  });
+
+  it('after a release the next issue of the group gets the same number', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'b');
+    release(dir, 1);
+    claimGrouped(dir, 3, 'c');
+    expect(findSlot(dir, 3)?.number).toBe(3);
+    claimGrouped(dir, 4, 'a');
+    expect(findSlot(dir, 4)?.number).toBe(1);
+  });
+
+  it('a second slot does not move the home', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'a');
+    expect(findSlot(dir, 2)?.number).toBe(2);
+    expect(readGroups(dir).a?.home).toBe(1);
+    release(dir, 1);
+    claimGrouped(dir, 3, 'a');
+    expect(findSlot(dir, 3)?.number).toBe(1);
+    expect(readGroups(dir).a?.home).toBe(1);
+  });
+
+  it('skips a home held by another group record and the homes of other groups', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'b');
+    writeGroups(dir, { a: { name: 'A', home: 1 }, c: { name: 'C', home: 2 } });
+    claimGrouped(dir, 2, 'a');
+    expect(findSlot(dir, 2)?.number).toBe(3);
+    expect(readGroups(dir).a?.home).toBe(3);
+  });
+
+  it('takes the lowest free number when every free number is the home of another group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    writeGroups(dir, { x: { home: 3 }, y: { home: 4 }, z: { home: 5 } });
+    claimGrouped(dir, 10, 'a');
+    expect(findSlot(dir, 10)?.number).toBe(3);
+  });
+
+  it('ignores a home above the slot cap', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { home: slotCap + 4 } });
+    claimGrouped(dir, 1, 'a');
+    expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('keeps the number and the group on a reserved takeover without a group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claimReservedInChild(dir, 12, 'chore/12-x', { key: 'parent:5', name: 'Feature' });
+    release(dir, 1);
+    expect(findSlot(dir, 12)).toMatchObject({ number: 2, group: 'parent:5', reserved: true });
+    expect(claim(dir, 12, 'chore/12-x', lookup(''), slotCap)).toEqual({ status: 'claimed' });
+    expect(findSlot(dir, 12)).toMatchObject({ number: 2, group: 'parent:5' });
+  });
+
+  it('a slot record without group counts toward the cap', () => {
+    const dir = freshDir();
+    for (const issue of issues.slice(1)) claimGrouped(dir, issue, `g${issue}`);
+    const bare = 99;
+    writeFileSync(
+      join(dir, `${bare}.json`),
+      JSON.stringify({
+        issue: bare,
+        branch: `chore/${bare}-x`,
+        claimedAt: new Date().toISOString(),
+        ready: false,
+        pid: spawnSync(process.execPath, ['-e', '']).pid,
+      }),
+    );
+    const result = claimGrouped(dir, extra, 'late');
+    expect(result).toMatchObject({ status: 'refused', reason: `${slotCap} of ${slotCap} slots are held` });
+    expect(claim(dir, bare, `chore/${bare}-x`, () => false, slotCap)).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, bare)).toMatchObject({ number: slotCap });
+    expect(findSlot(dir, bare)).not.toHaveProperty('group');
+    expect(Object.keys(readGroups(dir))).toHaveLength(slotCap - 1);
   });
 
   it('claim refuses while paused', () => {
@@ -1817,7 +1938,7 @@ describe('parallel claims', () => {
   });
 });
 
-/** @typedef {{ op: string, issue: number, branch: string, delay?: number }} ProbeOp */
+/** @typedef {{ op: string, issue: number, branch: string, delay?: number, group?: { key: string, name: string } }} ProbeOp */
 /** @typedef {ProbeOp & { pid: number, result?: { status?: string, reason?: string, released?: boolean }, error?: { code?: string, message: string } }} ProbeResult */
 /** @typedef {{ wt: string[], ops: ProbeOp[], expectClaimed?: number }} ProbeSetup */
 /** @typedef {(dir: string, cleanup: (() => void)[]) => ProbeSetup} ProbeScenario */
@@ -1834,7 +1955,7 @@ while (Date.now() < cfg.t0 + (cfg.delay ?? 0)) {}
 const out = { op: cfg.op, issue: cfg.issue, branch: cfg.branch, pid: process.pid };
 try {
   if (cfg.op === 'release') out.result = { released: m.release(cfg.dir, cfg.issue) };
-  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale, cfg.slotCap);
+  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale, cfg.slotCap, false, undefined, false, cfg.group);
 } catch (e) {
   out.error = { code: e && e.code, message: String(e && e.message) };
 }
@@ -1919,6 +2040,18 @@ const probeScenarios = [
     () => ({ wt: [], ops: [...[1, 2, 3, 4, 5].map(claimOp), { ...claimOp(6), delay: 1500 }], expectClaimed: Math.min(slotCap, 5) }),
   ],
   [
+    'grouped claims',
+    (dir) => {
+      writeGroups(dir, { k1: { name: 'K1', home: 3 }, k2: { name: 'K2', home: 1 } });
+      const keys = ['k1', 'k1', 'k2', 'k2', 'k3', 'k3'];
+      return {
+        wt: [],
+        ops: keys.map((key, index) => ({ ...claimOp(index + 1), group: { key, name: key.toUpperCase() } })),
+        expectClaimed: Math.min(slotCap, 6),
+      };
+    },
+  ],
+  [
     'late rerun',
     (dir) => {
       probeSlot(dir, 31, deadPid());
@@ -1926,6 +2059,18 @@ const probeScenarios = [
     },
   ],
 ];
+
+/**
+ * @param {import('./flow.mjs').Slot[]} slots
+ * @returns {string[]}
+ */
+function sharedNumbers(slots) {
+  const numbers = slots.flatMap((slot) => (slot.number === undefined ? [] : [slot.number]));
+  return [...new Set(numbers)]
+    .map((number) => ({ number, count: numbers.filter((candidate) => candidate === number).length }))
+    .filter(({ count }) => count > 1)
+    .map(({ number, count }) => `I7 slot number ${number} held by ${count} records`);
+}
 
 /**
  * @param {string} name
@@ -1956,6 +2101,7 @@ function probeBreaks(name, dir, results, expectClaimed) {
   if (expectClaimed !== undefined && claimed !== expectClaimed) breaks.push(`I5 claimed ${claimed}, expected ${expectClaimed}`);
   const first = results[0];
   if (name === 'abandoned ready' && (first?.result?.status === 'refused' || first?.error)) breaks.push('I6 abandoned issue refused');
+  breaks.push(...sharedNumbers(slots));
   return breaks;
 }
 
@@ -1986,7 +2132,7 @@ async function probeOnce(name, setup) {
 }
 
 describe('parallel invariants', () => {
-  it.each(probeScenarios)('%s holds I1 to I6 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', { timeout: 20000 }, async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
   });

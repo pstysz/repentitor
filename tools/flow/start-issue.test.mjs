@@ -298,6 +298,29 @@ describe('start', () => {
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, phase: 'planned' }]);
   });
 
+  it('gives the setup the home number of the group of the issue', () => {
+    const { io, writes, dir } = fake();
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'issue:12': { name: 'x', home: 2 } }));
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(writes).toContainEqual(expect.arrayContaining(['env', 'FLOW_SLOT=2']));
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, number: 2, group: 'issue:12' }]);
+  });
+
+  it('gives a dry run the same home number', () => {
+    const { io, dir } = fake();
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'issue:12': { name: 'x', home: 2 } }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {});
+      expect(error.mock.calls.map((call) => String(call[0]))).toContainEqual(expect.stringContaining('FLOW_SLOT=2'));
+    } finally {
+      error.mockRestore();
+    }
+    expect(listSlots(dir)).toEqual([]);
+  });
+
   it('omits the session id when the environment has none', () => {
     const { io, dir } = fake();
     start(['--config', configPath, 'chore/12-x'], io, {});
