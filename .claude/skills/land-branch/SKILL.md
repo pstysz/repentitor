@@ -44,7 +44,7 @@ A merge needs no owner approval. The owner chose this on 2026-12-02 and 2026-12-
    - every bucket `pass` or `skipping`: go to [Merge](#merge),
    - a `pending` bucket: start the watch again,
    - a `fail` bucket: `gh run view <run> --log-failed` goes to an implementer. `<run>` is the run id in the `link` (`.../actions/runs/<id>/job/<id>`). Then the verify round, the gate and a push, and the watch again. The second failed fix of one check is the stuck case,
-   - a `cancel` bucket: `gh run rerun <run>`, then the watch again,
+   - a `cancel` bucket: `gh run rerun <run>`, then the watch again. A second `cancel` of one check is the stuck case,
    - `no checks reported` after a push: run [Conflict](#conflict). After 3 watches with no checks, push one empty commit. The empty commit gets the gate and becomes the reviewed head. Still none is the stuck case.
 2. A commit that changes what the PR title or description says updates both files and runs `gh pr edit <PR> --title "<title>" --body-file <file>`. Step 2 of [Pull request](#pull-request) passes on the file first.
 
@@ -53,8 +53,9 @@ A merge needs no owner approval. The owner chose this on 2026-12-02 and 2026-12-
 1. `gh pr view <PR> --json mergeable`. `UNKNOWN` repeats, up to 5 times. Still `UNKNOWN` after that is the stuck case.
 2. `MERGEABLE` ends this section.
 3. `CONFLICTING`: `git fetch origin`, then `git merge origin/main` with `dangerouslyDisableSandbox: true`. An implementer resolves the conflicts. Commit the merge. Run `npm ci` with `dangerouslyDisableSandbox: true` when `package-lock.json` changed.
-4. One verify round reads `git show --remerge-diff HEAD`. Then the gate, a push and [Checks](#checks).
+4. One verify round reads `git show --remerge-diff HEAD`. Then the gate and a push.
 5. Temporary step: when `gh issue view 510 --json state` shows `OPEN`, run `gh issue comment 510 --body "<PR URL>"` and `gh issue edit 510 --remove-label waiting`.
+6. Go to [Checks](#checks).
 
 ## Merge
 
@@ -89,4 +90,4 @@ A reviewer brief gives the issue number, the two SHAs and the diff file. It neve
 
 ## Dependabot
 
-A Dependabot PR has no review and no gate. It passes `-` for `<issue>`. It runs [Checks](#checks), [Merge](#merge) steps 1 and 3 and [Cleanup](#cleanup) steps 3 and 4, and no other step. It merges with a short `--body` and no `--match-head-commit`. A `fail` or a conflict leaves the PR open with no question. The turn ends with one line that names it.
+A Dependabot PR has no review and no gate. It passes `-` for `<issue>`. It runs [Checks](#checks), [Merge](#merge) steps 1 and 3 and [Cleanup](#cleanup) steps 3 and 4, and no other step. It merges with a short `--body` and no `--match-head-commit`. A `fail`, a conflict or `no checks reported` leaves the PR open with no question. The turn ends with one line that names it.
