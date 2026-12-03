@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { workerArgv } from './worker.mjs';
+import { groupTitle, workerArgv } from './worker.mjs';
 
 const quiet = ['--settings', '{"remoteControlAtStartup":false}'];
+
+describe('groupTitle', () => {
+  it('prefixes the name with the group name', () => {
+    expect(groupTitle('w-1', { name: 'Feature' })).toBe('Feature · w-1');
+  });
+
+  it('cuts the group name to 16 chars', () => {
+    expect(groupTitle('w-1', { name: 'Runner groups and slots' })).toBe('Runner groups an · w-1');
+  });
+
+  it('gives the name when there is no group', () => {
+    expect(groupTitle('w-1', undefined)).toBe('w-1');
+  });
+});
 
 describe('workerArgv', () => {
   it('starts a fresh session without Remote Control and without a resume id', () => {

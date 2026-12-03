@@ -1,4 +1,4 @@
-import { workerArgv } from './worker.mjs';
+import { groupTitle, workerArgv } from './worker.mjs';
 
 /**
  * @param {import('./index.mjs').Exec} exec
@@ -6,7 +6,7 @@ import { workerArgv } from './worker.mjs';
  */
 export function createTmuxRunner(exec) {
   return {
-    start({ name, folder, prompt, resume, args, remoteControl }) {
+    start({ name, folder, prompt, resume, args, remoteControl, group }) {
       const output = exec
         .write([
           'tmux',
@@ -16,7 +16,7 @@ export function createTmuxRunner(exec) {
           '-F',
           '#{pane_id}',
           '-n',
-          name,
+          groupTitle(name, group),
           '-c',
           folder,
           '--',
