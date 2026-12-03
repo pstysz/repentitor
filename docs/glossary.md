@@ -68,3 +68,16 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
   Avoid: release for a version that release-please tags. Call that a version.
 - **Backlog**: the open issues with no stage milestone and no `harness` label. A finding waits there unless it blocks an exit criterion of its stage, per [Main session](../AGENTS.md#main-session).
   Avoid: icebox, parking lot.
+
+## Task flow
+
+The rules are in [Task flow](specs/task-flow.md#groups).
+
+- **Slot**: one of `slotCap` places for a live worker of the task flow, numbered from 1.
+- **Slot record**: the record of one claimed issue under the flow state.
+  Avoid: slot for the record.
+- **Group**: the direct parent issue of an issue, named by its title. An issue without a parent is a group of one.
+  Avoid: group for a stage or a milestone.
+- **Turn**: the right of a group to start its issues. At most `activeGroups` groups hold one.
+  Avoid: turn alone for the turn end of a session or for the `turns` count.
+- **Home slot**: the first slot of a group with a turn. Each further slot is borrowed and returns at its release.
