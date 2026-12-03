@@ -20,7 +20,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{
  *   issue: number,
  *   number?: number,
- *   group?: string,
+ *   group?: string | undefined,
  *   branch: string,
  *   claimedAt: string,
  *   ready: boolean,

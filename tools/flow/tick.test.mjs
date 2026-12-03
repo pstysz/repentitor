@@ -84,6 +84,7 @@ function state(fields = {}) {
     mainRoot,
     labels: {},
     scopes: {},
+    groups: {},
     assigned: [],
     trees: {},
     pick: undefined,
@@ -249,11 +250,13 @@ describe('planTick', () => {
       expect(starting(first.lines, 'ask')).toEqual(['ask 3 busy, heartbeat 31m old']);
       expect(first.log).toEqual([
         { time: new Date(now).toISOString(), action: 'ask', issue: 3, reason: 'busy, heartbeat 31m old', evidence: `heartbeat ${ago(31)}` },
+        { time: new Date(now).toISOString(), action: 'turn', issue: 9, reason: 'start', evidence: 'issue:9' },
       ]);
       const second = tick({
         slots: [slot(3, { heartbeat: ago(31), askedAt: ago(0), askedFor: 'busy' })],
         sessions: [own, session(3, 'busy')],
         queue: [issue(9)],
+        groups: first.groups ?? {},
       });
       expect(starting(second.lines, 'ask')).toEqual([]);
       expect(second.log).toEqual([]);
@@ -286,7 +289,7 @@ describe('planTick', () => {
           queue: [issue(9)],
         });
         expect(starting(lines, 'ask')).toEqual([]);
-        expect(log).toEqual([]);
+        expect(log.filter((entry) => entry.action !== 'turn')).toEqual([]);
       }
     });
 
@@ -347,7 +350,7 @@ describe('planTick', () => {
     expect(starting(lines, 'respawn')).toEqual([]);
     expect(starting(lines, 'ask')).toEqual(['ask 3 orphan after 2 respawns']);
     expect(marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString(), askedFor: 'orphan' } }]);
-    expect(log).toHaveLength(1);
+    expect(log.filter((entry) => entry.action !== 'turn')).toHaveLength(1);
   });
 
   it('respawns an orphan whose heartbeat is stallMinutes after its last resume and resets resumes', () => {
@@ -1010,6 +1013,152 @@ describe('planTick', () => {
       expect(blocked.lines).toEqual(['ask block classifier refused a push']);
     });
   });
+
+  describe('groups', () => {
+    const time = new Date(now).toISOString();
+    const one = { ...config, activeGroups: 1 };
+
+    /**
+     * @param {Record<number, string>} keys
+     * @returns {TickState['scopes']}
+     */
+    function grouped(keys) {
+      return Object.fromEntries(
+        Object.entries(keys).map(([number, key]) => [number, { scope: `s${number}`, labels: [], group: { key, name: `Group ${key}` } }]),
+      );
+    }
+
+    /** @param {import('./tick.mjs').TickPlan} plan */
+    function turns(plan) {
+      return plan.log.filter((entry) => entry.action === 'turn');
+    }
+
+    it('starts a turn for the group of a ready issue and logs it', () => {
+      const plan = tick({ queue: [issue(7)], scopes: grouped({ 7: 'parent:60' }) });
+      expect(plan.groups).toEqual({ 'parent:60': { name: 'Group parent:60', turnAt: time, waitAt: time } });
+      expect(turns(plan)).toEqual([{ time, action: 'turn', issue: 60, reason: 'start', evidence: 'parent:60' }]);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+    });
+
+    it('gives no turn to the group of a priority, queued or pause-allowed slot record and marks it groupless', () => {
+      const slots = [
+        slot(3, { group: 'parent:50' }),
+        slot(4, { group: 'parent:51', queued: true }),
+        slot(5, { group: 'parent:52' }),
+        slot(6, { group: 'parent:53' }),
+      ];
+      const sessions = [own, ...[3, 4, 5, 6].map((number) => session(number, 'busy'))];
+      const plan = tick({ slots, sessions, labels: { 3: ['urgent'] }, pause: { at: ago(5), reason: 'main red', allow: 5 } });
+      expect(plan.groups).toEqual({ 'parent:53': { turnAt: time } });
+      expect(turns(plan)).toEqual([{ time, action: 'turn', issue: 53, reason: 'start', evidence: 'parent:53' }]);
+      expect(plan.marks).toStrictEqual([
+        { issue: 3, fields: { group: undefined } },
+        { issue: 4, fields: { group: undefined } },
+        { issue: 5, fields: { group: undefined } },
+      ]);
+    });
+
+    it('marks no groupless record of a priority issue', () => {
+      const plan = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], labels: { 3: ['urgent'] } });
+      expect(plan.marks).toEqual([]);
+    });
+
+    it('keeps the pick key and the group state on a conflict skip and offers the next issue of the group', () => {
+      const queue = [7, 8, 9, 10].map((number) => issue(number));
+      const base = { ...busySlots(4), queue, scopes: grouped({ 7: 'parent:60', 8: 'parent:60', 9: 'parent:60', 10: 'parent:60' }) };
+      const first = tick(base);
+      expect(starting(first.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7', 'candidate 8 [] Issue 8', 'candidate 9 [] Issue 9']);
+      const skip = { time: new Date(now + minute).toISOString(), action: 'skip', issue: 7, reason: 'same config file as #3', evidence: 'chore/3-x' };
+      const second = planTick(state({ ...base, groups: first.groups ?? {}, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+      expect(second.pick).toEqual(first.pick);
+      expect(second.groups).toEqual(first.groups);
+      expect(turns(second)).toEqual([]);
+      expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 8 [] Issue 8', 'candidate 9 [] Issue 9', 'candidate 10 [] Issue 10']);
+    });
+
+    it('changes no turn under STOP or a pause', () => {
+      const base = {
+        slots: [slot(3, { group: 'parent:61' })],
+        sessions: [own, session(3, 'busy')],
+        queue: [issue(7), issue(8)],
+        scopes: grouped({ 7: 'parent:60' }),
+        groups: { 'parent:62': { name: 'Done', turnAt: ago(30) } },
+      };
+      const plain = tick(base);
+      expect(turns(plain).map((entry) => [entry.issue, entry.reason])).toEqual([
+        [62, 'end'],
+        [61, 'start'],
+        [60, 'start'],
+        [8, 'start'],
+      ]);
+      for (const held of [{ stop: { at: ago(5) } }, { pause: { at: ago(5), reason: 'main red' } }]) {
+        const plan = tick({ ...base, ...held });
+        expect(plan.groups).toEqual(plain.groups);
+        expect(turns(plan)).toEqual(turns(plain));
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+      }
+    });
+
+    it('changes no turn under a full cap', () => {
+      const base = { queue: [issue(9)], scopes: grouped({ 9: 'parent:60' }) };
+      const full = tick({ ...base, ...busySlots(5) });
+      expect(full.groups).toEqual({ 'parent:60': { name: 'Group parent:60', turnAt: time, waitAt: time } });
+      expect(starting(full.lines, 'candidate')).toEqual([]);
+    });
+
+    it('counts only held issues as ready under a hold', () => {
+      const plan = tick({ hold: { at: ago(10), issues: [8] }, queue: [issue(7), issue(8)], scopes: grouped({ 7: 'parent:60', 8: 'parent:80' }) });
+      expect(Object.keys(plan.groups ?? {})).toEqual(['parent:80']);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 8 [] Issue 8']);
+    });
+
+    it('prints the candidate of the issue a pause allows while its group waits', () => {
+      const base = { queue: [issue(7), issue(9)], scopes: grouped({ 7: 'parent:60' }) };
+      const plan = planTick(state({ ...base, pause: { at: ago(5), reason: 'main red', allow: 9 } }), one, now);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(Object.keys(plan.groups ?? {})).toEqual(['parent:60']);
+      expect(plan.lines.at(-1)).toBe('wait group #9 Issue 9');
+    });
+
+    it('prints a wait group line last for a group without a turn', () => {
+      const plan = planTick(
+        state({
+          slots: [slot(3)],
+          sessions: [own, session(3, 'busy')],
+          queue: [issue(7), issue(9)],
+          scopes: grouped({ 7: 'parent:60', 9: 'parent:90' }),
+        }),
+        one,
+        now,
+      );
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+      expect(plan.lines.at(-1)).toBe('wait group #90 Group parent:90');
+      expect(starting(plan.lines, 'wait')).toEqual(['wait group #90 Group parent:90']);
+    });
+
+    it('gives a blocked group no turn and no wait group line', () => {
+      const scopes = grouped({ 7: 'parent:60', 8: 'parent:70' });
+      const plan = planTick(state({ queue: [issue(7)], scopes, blocked: [8] }), one, now);
+      expect(Object.keys(plan.groups ?? {})).toEqual(['parent:60']);
+      expect(starting(plan.lines, 'wait')).toEqual([]);
+    });
+
+    it('sends no empty-queue push while a ready issue waits behind a stored question of its group', () => {
+      const asking = slot(3, { group: 'parent:60', question: '{"questions":[]}', questionAt: ago(1) });
+      const plan = tick({ slots: [asking], sessions: [own, session(3, 'idle')], queue: [issue(7)], scopes: grouped({ 7: 'parent:60' }) });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(starting(plan.lines, 'push')).toEqual([]);
+      expect(plan.notices).toEqual({});
+    });
+
+    it('lists queued and priority candidates before the group candidates', () => {
+      const queue = [issue(7), issue(8, ['urgent']), issue(9)];
+      const plan = tick({ queue, queued: [9], scopes: { ...grouped({ 7: 'parent:60', 8: 'parent:60' }), 9: { scope: 's9', labels: [] } } });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 queued [] Issue 9', 'candidate 8 [urgent] Issue 8', 'candidate 7 [] Issue 7']);
+      expect(Object.keys(plan.groups ?? {})).toEqual(['parent:60']);
+    });
+  });
 });
 
 describe('cli tick', () => {
@@ -1155,6 +1304,7 @@ describe('cli tick', () => {
       .map((line) => JSON.parse(line));
     expect(log.map((entry) => [entry.action, entry.issue])).toEqual([
       ['ask', 3],
+      ['turn', 9],
       ['push', null],
     ]);
     expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);

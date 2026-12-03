@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { stateOf, worktreePath } from './flow.mjs';
+import { pickGroups } from './groups.mjs';
 import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -9,6 +10,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {{ emptyQueue?: boolean, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] } }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
+/** @typedef {import('./groups.mjs').GroupEntry} GroupEntry */
 /**
  * @typedef {{
  *   slots: Slot[],
@@ -25,7 +27,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   ownId: string | undefined,
  *   mainRoot: string,
  *   labels: Record<number, string[]>,
- *   scopes: Record<number, { title?: string, scope: string, labels: string[] }>,
+ *   scopes: Record<number, { title?: string, scope: string, labels: string[], group?: { key: string, name: string } }>,
+ *   groups?: Record<string, GroupEntry>,
  *   assigned: number[],
  *   trees: Record<string, string>,
  *   pick: PickKey | undefined,
@@ -35,7 +38,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   queueProblems: Record<number, string>,
  * }} TickState
  * @typedef {{ key: string, at: string }} PickKey
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[] }} TickPlan
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -222,17 +225,17 @@ function slotRules(slot, status, out) {
 /**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
- * @param {{ busy: boolean, free: number, candidates: number }} counts
+ * @param {{ busy: boolean, free: number, ready: number }} counts
  * @param {Out} out
  * @returns {Notices}
  */
-function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
+function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt }, config, { busy, free, ready }, out) {
   const next = { ...notices };
   if (stop && !busy && notices.stopAt !== stop.at) {
     push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
     next.stopAt = stop.at;
   }
-  if (candidates > 0) delete next.emptyQueue;
+  if (ready > 0) delete next.emptyQueue;
   else if (!stop && !pause && !hold && free > 0 && !notices.emptyQueue) {
     push(out, null, `queue empty, ${free} free slots`, `queue ${queue.length} issues`);
     next.emptyQueue = true;
@@ -344,9 +347,10 @@ function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
  * @param {number[]} remaining
  * @param {string} priority
  * @param {string} time
+ * @param {{ front: number, ready: QueueIssue[], regroup: (kept: number[]) => QueueIssue[] } | undefined} grouped
  * @returns {{ lines: string[], pick: PickKey }}
  */
-function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, remaining, priority, time) {
+function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, remaining, priority, time, grouped) {
   const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels, marked = false) => ({
     number,
     scope: scopes[number]?.scope ?? null,
@@ -369,16 +373,27 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${bracket(issue.labels)} ${issue.title}`;
   if (pick?.key !== key) return { lines: candidates.map(candidate), pick: { key, at: time } };
   const since = Date.parse(pick.at);
+  const skipOf = (/** @type {number} */ number) =>
+    log.findLast((logged) => logged.action === 'skip' && logged.issue === number && Date.parse(logged.time) >= since);
   /** @type {number | undefined} */
   let turn;
-  const lines = candidates.map((issue) => {
+  const front = grouped === undefined ? candidates : candidates.slice(0, grouped.front);
+  const lines = front.map((issue) => {
     if (turn !== undefined) return `kept ${issue.number} behind #${turn}`;
-    const skip = log.findLast((logged) => logged.action === 'skip' && logged.issue === issue.number && Date.parse(logged.time) >= since);
+    const skip = skipOf(issue.number);
     if (!skip) return candidate(issue);
     if (queued.includes(issue.number) || issue.labels.includes(priority)) turn = issue.number;
     return `kept ${issue.number} ${skip.reason}`;
   });
-  return { lines, pick };
+  if (grouped === undefined) return { lines, pick };
+  if (turn !== undefined)
+    return { lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)], pick };
+  const skipped = grouped.ready.flatMap((issue) => {
+    const skip = skipOf(issue.number);
+    return skip ? [{ number: issue.number, reason: skip.reason }] : [];
+  });
+  const rest = grouped.regroup(skipped.map((issue) => issue.number));
+  return { lines: [...lines, ...skipped.map((issue) => `kept ${issue.number} ${issue.reason}`), ...rest.map(candidate)], pick };
 }
 
 /** @param {string[]} lines */
@@ -417,6 +432,63 @@ function queueRules({ slots, scopes, queued, queueProblems, queue }, { labels },
 }
 
 /**
+ * @param {string} key
+ * @returns {number}
+ */
+function groupNumber(key) {
+  return Number(key.slice(key.indexOf(':') + 1));
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {Out} out
+ * @returns {import('./groups.mjs').GroupSlot[]}
+ */
+function groupSlots({ slots, labels, queued, pause }, config, out) {
+  return slots.map((slot) => {
+    const groupless = queuedSlot(slot, queued) || (labels[slot.issue] ?? []).includes(config.labels.priority) || pause?.allow === slot.issue;
+    if (groupless && slot.group !== undefined) mark(out, slot.issue, { group: undefined });
+    const group = groupless ? undefined : slot.group;
+    return { issue: slot.issue, ...(group !== undefined && { group }), ...(slot.question !== undefined && { question: slot.question }) };
+  });
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {{ queue: QueueIssue[], hold: Hold | undefined, free: number }} facts
+ * @param {Out} out
+ * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, candidates: QueueIssue[], grouped: Parameters<typeof keptLines>[5] }}
+ */
+function groupRules(state, config, { queue, hold, free }, out) {
+  const { pause, scopes, queued, groups = {} } = state;
+  const isFront = (/** @type {QueueIssue} */ issue) => queued.includes(issue.number) || issue.labels.includes(config.labels.priority);
+  const front = queue.filter(isFront).filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number);
+  const readyIssues = queue.filter((issue) => !isFront(issue) && (hold === undefined || hold.issues.includes(issue.number)));
+  const ready = readyIssues.map((issue) => ({
+    issue: issue.number,
+    group: scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title },
+  }));
+  const slots = groupSlots(state, config, out);
+  const turns = pickGroups({ slots, groups, ready, kept: [], time: out.time }, config);
+  for (const change of turns.turns)
+    out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
+  const waiting = turns.waiting.map((key) => `wait group #${groupNumber(key)} ${ready.find((entry) => entry.group.key === key)?.group.name}`);
+  const open = [...front, ...readyIssues].filter((issue) => !held(out, issue.number)).length;
+  if (out.stop || free <= 0) return { turns, waiting, ready: open, candidates: [], grouped: undefined };
+  if (pause)
+    return { turns, waiting, ready: open, candidates: queue.filter((issue) => !held(out, issue.number)).slice(0, free + 2), grouped: undefined };
+  const issueOf = (/** @type {number} */ number) => /** @type {QueueIssue} */ (readyIssues.find((issue) => issue.number === number));
+  const regroup = (/** @type {number[]} */ kept) =>
+    pickGroups({ slots, groups, ready, kept, time: out.time }, config)
+      .order.map((entry) => issueOf(entry.issue))
+      .slice(0, Math.max(0, free + 2 - front.length));
+  const candidates = [...front, ...turns.order.map((entry) => issueOf(entry.issue))].slice(0, free + 2);
+  return { turns, waiting, ready: open, candidates, grouped: { front: Math.min(front.length, free + 2), ready: readyIssues, regroup } };
+}
+
+/**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
@@ -425,12 +497,12 @@ function queueRules({ slots, scopes, queued, queueProblems, queue }, { labels },
 export function planTick(state, config, now) {
   const { slots, tabs, stop, pause, sessions, notices, ownId, mainRoot } = state;
   if (sessions === undefined || !sessionsKnown(sessions, ownId))
-    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false, dequeue: [] };
+    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false, dequeue: [], groups: undefined };
   const time = new Date(now).toISOString();
   const block = openBlock(state.log);
   if (block) {
     const entry = { time, action: 'ask', issue: null, reason: `block ${block.reason}`, evidence: `block at ${block.time}` };
-    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick, lift: false, dequeue: [] };
+    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick, lift: false, dequeue: [], groups: undefined };
   }
   /** @type {Out} */
   const out = {
@@ -452,15 +524,14 @@ export function planTick(state, config, now) {
   const { dequeue, problems, startable, queue } = queueRules(state, config, out);
   const { lift, hold, notices: holdNotices } = holdRules({ ...state, queue }, config, problems, out);
   const free = config.slotCap - slots.length;
-  const candidates =
-    out.stop || free <= 0
-      ? []
-      : openQueue(queue, slots, config.labels, startable)
-          .filter((issue) => !held(out, issue.number))
-          .filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number)
-          .slice(0, free + 2);
+  const { turns, waiting, ready, candidates, grouped } = groupRules(
+    state,
+    config,
+    { queue: openQueue(queue, slots, config.labels, startable), hold, free },
+    out,
+  );
   const busy = states.some(({ status }) => status === 'busy');
-  const next = flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, candidates: candidates.length }, out);
+  const next = flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, ready }, out);
   const wait = out.stop
     ? ['wait stop']
     : [
@@ -469,7 +540,7 @@ export function planTick(state, config, now) {
         ...(free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : []),
       ];
   const remaining = state.queued.filter((number) => !dequeue.includes(number));
-  const kept = keptLines({ ...state, hold }, candidates, remaining, config.labels.priority, time);
+  const kept = keptLines({ ...state, hold }, candidates, remaining, config.labels.priority, time, grouped);
   const milestones =
     out.stop || pause || hold ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
   const lines = [
@@ -487,6 +558,8 @@ export function planTick(state, config, now) {
     ...[...problems].map(([number, reason]) => `queued ${number} ${reason}`),
     ...kept.lines,
     ...workLines(state, sessions),
+    ...waiting,
   ];
-  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log, pick: kept.pick, lift, dequeue };
+  const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
+  return { lines, marks, notices: next, log: out.log, pick: kept.pick, lift, dequeue, groups: turns.groups };
 }
