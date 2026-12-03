@@ -4,6 +4,10 @@
       {
         "matcher": "AskUserQuestion",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/question.mjs\"; exit 0", "timeout": 20 }]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/main-edit.mjs\"; exit 0", "timeout": 10 }]
       }
     ],
     "PostToolUse": [

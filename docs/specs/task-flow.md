@@ -52,6 +52,7 @@ From documentation, checked on 2026-11-30:
 - A plugin agent ignores its `hooks` and `permissionMode` fields. [sub-agents](https://code.claude.com/docs/en/sub-agents.md#supported-frontmatter-fields)
 - `/loop` lives only inside its session and does not catch up on missed wakes. [scheduled-tasks](https://code.claude.com/docs/en/scheduled-tasks.md)
 - Symphony restarts a worker after a stall timeout and caps its retry backoff. [SPEC.md](https://raw.githubusercontent.com/openai/symphony/main/SPEC.md)
+- documented: a hook input carries `agent_id` and `agent_type` when the hook fires inside a subagent. [hooks](https://code.claude.com/docs/en/hooks), Common input fields, checked on 2026-12-03.
 - An explicit tool to flag a human cut test cheating for GPT-5 from 54% to 9% in ImpossibleBench. The effect for Claude Opus 4.1 was smaller. [arXiv 2510.20270](https://arxiv.org/abs/2510.20270)
 
 ## Order of work
@@ -120,6 +121,8 @@ Two skills run the steps of a worker in order. The owner chose this on 2026-12-0
 
 The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `land-branch` alone.
 
+A PreToolUse hook denies `Edit`, `Write` and `NotebookEdit` calls of the main session of a worker outside the worktree's `.superpowers/` folder. Worker main sessions made 38 to 86 edits each on 2026-12-02, though the skill text said subagent-driven.
+
 After each step the worker writes `phase`, `sessionId` and the head SHA to its slot. A generic hook on PostToolUse and PostToolUseFailure writes a heartbeat time to the slot and counts turns.
 
 ## Close
@@ -164,7 +167,7 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 | `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
 | missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
 
-`stallMinutes` starts at 30 and `maxTurns` at 200 on 2026-11-30. Both are tuned from `log.jsonl`.
+`stallMinutes` starts at 30 on 2026-11-30. `maxTurns` drops from 200 to 80 on 2026-12-03. Both are tuned from `log.jsonl`.
 
 After a classifier block the orchestrator never retries the call in another form. It logs the block, sends one PushNotification, asks one question and starts nothing new until the answer.
 
