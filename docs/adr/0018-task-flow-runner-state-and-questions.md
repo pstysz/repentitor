@@ -18,9 +18,9 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 
 ### Runner
 
-#### Option R1: Interactive tabs with Remote Control
+#### Option R1: Interactive tabs, Remote Control only in the orchestrator
 - Cost: a terminal app per machine, and a runner adapter per terminal.
-- Gain: the owner can read and type into every worker. A question reaches the phone as a pick, measured on 2026-11-30.
+- Gain: the owner can read and type into every worker. A Remote Control question reaches the phone as a pick, measured on 2026-11-30. Workers run without Remote Control, so a worker turn end sends no push.
 - Loss: a reboot ends the tabs. Resume is the flow's own work.
 
 #### Option R2: Background sessions with `claude --bg`
@@ -48,9 +48,9 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 ### Owner questions
 
 #### Option Q1: A pick in the worker tab, recorded by a hook
-- Cost: one PreToolUse hook and the `needs-owner` label.
+- Cost: one PreToolUse hook, the `needs-owner` label and Remote Control in every worker.
 - Gain: the owner answers by a pick on the phone. The question survives in the slot and as the `needs-owner` label.
-- Loss: a waiting worker keeps its slot.
+- Loss: each worker turn end sends a phone push, measured on 2026-12-02. A waiting worker keeps its slot.
 
 #### Option Q2: An issue comment that the owner answers
 - Cost: a resume of the ended worker per answer.
@@ -58,9 +58,9 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 - Loss: the owner answers by free text, and the owner writes no approval comments.
 
 #### Option Q3: The orchestrator relays every question
-- Cost: a relay between two sessions.
-- Gain: one place for all questions.
-- Loss: a hook would have to wait for an answer from another session. Hooks have timeouts.
+- Cost: a relay between two sessions. A hook denies AskUserQuestion in a worker. The worker stores its question and ends its turn, so no hook waits for an answer.
+- Gain: one place for all questions. The owner still answers by a pick. Workers need no Remote Control.
+- Loss: a relayed question blocks the orchestrator loop until the owner answers. A question asked mid-turn sends no push, measured on 2026-12-03, so the orchestrator sends one push first.
 
 ### Tool layout
 
@@ -85,9 +85,9 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 - Loss: a sandboxed command can rewrite a hook, and the hook then runs outside the sandbox. The sandbox protects `.claude/skills` against exactly this. [sandboxing](https://code.claude.com/docs/en/sandboxing.md#protected-paths)
 
 ## Decision
-Use R1, S1, Q1 and L1.
+Use R1, S1, Q3 and L1.
 
-R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q1 keeps the owner's answer a pick and keeps every open question visible on the issue. L1 keeps hook code protected and the CLI easy to change, and extraction needs no rewrite. The owner chose L1 over L3 on 2026-11-30.
+R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q3 keeps the owner's answer a pick and keeps every open question visible on the issue. The orchestrator relays every worker question. Workers run without Remote Control, so only the orchestrator reaches the phone. L1 keeps hook code protected and the CLI easy to change, and extraction needs no rewrite. The owner chose L1 over L3 on 2026-11-30.
 
 The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 

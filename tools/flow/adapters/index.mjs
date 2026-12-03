@@ -14,12 +14,13 @@ import { createPrintRunner } from './print.mjs';
  *   blockers: (number: number) => { state: string, html_url: string }[],
  *   assign: (number: number) => void,
  *   setInProgress: (number: number, projectTitle: string) => void,
+ *   label: (number: number, name: string, add: boolean) => void,
  *   closeIssue: (number: number, comment: string) => void,
  *   openParents: () => { number: number, total: number, completed: number }[],
  *   scopes: () => { number: number, scope: string, assigned: boolean, labels: string[] }[],
  * }} Tracker
  * @typedef {{
- *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[] }) => string | undefined,
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean }) => string | undefined,
  *   send: (terminal: string, text: string) => void,
  *   kill: (terminal: string) => void,
  *   foreground: (terminal: string) => number | undefined,

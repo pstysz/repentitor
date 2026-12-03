@@ -42,12 +42,12 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   respawns: string[],
  *   nudges: string[],
  *   asks: string[],
+ *   questions: string[],
  *   pushes: string[],
  * }} Out
  */
 
 const MINUTE = 60 * 1000;
-export const WAIT_PUSH_MS = 10 * MINUTE;
 
 /**
  * @param {LogEntry[]} log
@@ -166,7 +166,7 @@ function orphanRule(slot, asked, out) {
 function stallRule(slot, asked, out) {
   const activity = Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
   const idleFor = out.now - activity;
-  if (slot.phase === 'merged' || idleFor <= out.stallMs) return;
+  if (slot.phase === 'merged' || slot.question !== undefined || idleFor <= out.stallMs) return;
   if (slot.terminal === undefined) {
     if (!asked) ask(out, slot.issue, 'stall', 'idle, no terminal to nudge', `idle ${age(idleFor)}`);
   } else if ((slot.nudges ?? 0) === 0) {
@@ -178,42 +178,25 @@ function stallRule(slot, asked, out) {
 
 /**
  * @param {Slot} slot
+ * @param {string} status
  * @param {boolean} asked
  * @param {Out} out
  */
-function busyRule(slot, asked, out) {
+function heartbeatRule(slot, status, asked, out) {
   if (asked || slot.heartbeat === undefined) return;
   const quiet = out.now - Date.parse(slot.heartbeat);
-  if (quiet > out.stallMs) ask(out, slot.issue, 'busy', `busy, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  if (quiet > out.stallMs) ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 
 /**
  * @param {Slot} slot
- * @param {boolean} waiting
- * @param {string} time
- * @returns {Partial<Slot> | undefined}
- */
-export function waitStamp(slot, waiting, time) {
-  if (waiting && slot.waitingSince === undefined) return { waitingSince: time };
-  if (!waiting && slot.waitingSince !== undefined) return { waitingSince: undefined };
-  return undefined;
-}
-
-/**
- * @param {Slot} slot
- * @param {boolean} waiting
  * @param {Out} out
  */
-function waitRule(slot, waiting, out) {
-  const stamp = waitStamp(slot, waiting, out.time);
-  if (stamp !== undefined) mark(out, slot.issue, stamp);
-  if (!waiting) return;
-  const waitingSince = slot.waitingSince ?? out.time;
-  const waited = out.now - Date.parse(waitingSince);
-  const pushed = slot.pushedAt !== undefined && Date.parse(slot.pushedAt) >= Date.parse(waitingSince);
-  if (waited < WAIT_PUSH_MS || pushed) return;
-  push(out, slot.issue, `#${slot.issue} waiting ${age(waited)}`, `waitingSince ${waitingSince}`);
-  mark(out, slot.issue, { pushedAt: out.time });
+function questionRule(slot, out) {
+  if (slot.question === undefined) return;
+  if (slot.questionAskedAt !== undefined && out.now - Date.parse(slot.questionAskedAt) <= out.stallMs) return;
+  out.questions.push(`question ${slot.issue}`);
+  mark(out, slot.issue, { questionAskedAt: out.time });
 }
 
 /**
@@ -225,8 +208,8 @@ function slotRules(slot, status, out) {
   const asked = stillAsked(slot, out);
   if (status === 'orphan') orphanRule(slot, asked === 'orphan', out);
   if (status === 'idle') stallRule(slot, asked === 'stall', out);
-  if (status === 'busy') busyRule(slot, asked === 'busy', out);
-  waitRule(slot, status === 'waiting', out);
+  if ((status === 'busy' || status === 'waiting') && slot.question === undefined) heartbeatRule(slot, status, asked === status, out);
+  questionRule(slot, out);
 }
 
 /**
@@ -356,6 +339,7 @@ export function planTick(state, config, now) {
     respawns: [],
     nudges: [],
     asks: [],
+    questions: [],
     pushes: [],
   };
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
@@ -379,6 +363,7 @@ export function planTick(state, config, now) {
     ...out.respawns,
     ...out.nudges,
     ...out.asks,
+    ...out.questions,
     ...out.pushes,
     ...state.parents
       .filter((parent) => parent.completed === parent.total)

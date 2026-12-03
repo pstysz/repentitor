@@ -1,19 +1,24 @@
+const QUIET = ['--settings', '{"remoteControlAtStartup":false}'];
+
 /**
  * @param {string} name
  * @param {string} prompt
  * @param {string} [resume]
  * @param {string[]} [args]
+ * @param {boolean} [remoteControl]
  * @returns {string[]}
  */
-export function workerArgv(name, prompt, resume, args = []) {
-  if (resume === undefined) return ['claude', ...args, '-n', name, '--remote-control', name, prompt];
+export function workerArgv(name, prompt, resume, args = [], remoteControl = false) {
+  const control = remoteControl ? ['--remote-control', name] : QUIET;
+  if (resume === undefined) return ['claude', ...args, '-n', name, ...control, prompt];
   return [
     'sh',
     '-c',
-    'claude --resume "$1" -n "$2" --remote-control "$2" "$3"; if [ $? -eq 1 ]; then exec claude -n "$2" --remote-control "$2" "$3"; fi',
+    'claude --resume "$1" -n "$2" "$4" "$5" "$3"; if [ $? -eq 1 ]; then exec claude -n "$2" "$4" "$5" "$3"; fi',
     'sh',
     resume,
     name,
     prompt,
+    ...control,
   ];
 }

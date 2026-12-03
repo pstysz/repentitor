@@ -10,7 +10,7 @@ export const DEFAULTS = {
   adapters: { tracker: 'github', runner: 'print', sessions: 'claude-agents' },
   agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'general-purpose' },
   stallMinutes: 30,
-  idleWakeMinutes: 30,
+  idleWakeMinutes: 9,
   orchestratorWindow: 150000,
   maxTurns: 200,
   loginWarnHours: 24,
@@ -80,6 +80,7 @@ export function parseConfig(text, path) {
   validate(merged, DEFAULTS, '', path);
   if (typeof merged.stateDir === 'string' && isAbsolute(merged.stateDir)) throw new Error(`${path}: stateDir must be a relative path`);
   if (isAbsolute(merged.cost.ledgers)) throw new Error(`${path}: cost.ledgers must be a relative path`);
+  if (merged.idleWakeMinutes >= 10) throw new Error(`${path}: idleWakeMinutes must be below 10, the Bash timeout of the orchestrator watch`);
   const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
   validate(project, PROJECT, '', path);
   if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);

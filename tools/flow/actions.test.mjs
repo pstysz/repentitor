@@ -140,7 +140,7 @@ describe('start', () => {
   it('opens the start tab and leaves a reserved slot, then refuses a second start', () => {
     const { repo, dir, flow, slot, log } = flowRepo();
     flow(['start', '12', 'feat/12-a-b']);
-    expect(lines()).toEqual([`cd ${repo} && claude -n 12-a-b --remote-control 12-a-b 'make start 12'`]);
+    expect(lines()).toEqual([`cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`]);
     expect(slot(12)).toMatchObject({ branch: 'feat/12-a-b', reserved: true, ready: false });
     expect(log().map((entry) => [entry.action, entry.issue])).toEqual([['start', 12]]);
     writeFileSync(join(dir, '12.json'), JSON.stringify({ ...slot(12), pid: deadPid() }));
@@ -211,7 +211,7 @@ describe('start', () => {
   it('prints the start on a dry run and claims nothing', () => {
     const { repo, flow, slot, log } = flowRepo();
     expect(flow(['start', '12', 'feat/12-a-b', '--dry-run'])).toContain(
-      `would run: cd ${repo} && claude -n 12-a-b --remote-control 12-a-b 'make start 12'`,
+      `would run: cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`,
     );
     expect(slot(12)).toBeUndefined();
     expect(log()).toEqual([]);
@@ -232,6 +232,114 @@ describe('nudge', () => {
     expect(lines()).toEqual(["hc send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
     expect(slot(7)).toMatchObject({ nudges: 1, nudgedAt: expect.any(String) });
     expect(log().map((entry) => entry.action)).toEqual(['nudge']);
+  });
+});
+
+describe('ask', () => {
+  const input = { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] };
+
+  /** @param {unknown} json */
+  function questionFile(json) {
+    const file = join(mkdtempSync(join(tmpdir(), 'flow-ask-')), 'question.json');
+    writeFileSync(file, typeof json === 'string' ? json : JSON.stringify(json, null, 2));
+    return file;
+  }
+
+  /** @param {string} text */
+  function answerFile(text) {
+    const file = join(mkdtempSync(join(tmpdir(), 'flow-answer-')), 'answer.txt');
+    writeFileSync(file, text);
+    return file;
+  }
+
+  /** @param {ReturnType<typeof flowRepo>} repo */
+  function recordingTracker({ read }) {
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read,
+        write: (command) => {
+          writes.push(command);
+          return '';
+        },
+      },
+      config.board,
+    );
+    return { tracker, writes };
+  }
+
+  it('stores the question JSON on one line, adds the label and logs the question', () => {
+    const repo = flowRepo();
+    repo.hold(7, { questionAskedAt: '2026-12-02T11:00:00.000Z' });
+    const { tracker, writes } = recordingTracker(repo);
+    actions.ask?.(['7', questionFile(input)], deps(repo, { tracker }));
+    expect(repo.slot(7)).toMatchObject({ question: JSON.stringify(input), questionAt: expect.any(String) });
+    expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--add-label', 'asks']]);
+    expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, reason: 'owner asked', evidence: 'Which one?' }]);
+  });
+
+  it('refuses a file without a questions array and stores nothing', () => {
+    const repo = flowRepo();
+    repo.hold(7);
+    const file = questionFile({ question: 'Which one?' });
+    expect(() => actions.ask?.(['7', file], deps(repo, {}))).toThrow(`${file} holds no questions`);
+    expect(() => actions.ask?.(['7', questionFile('not json')], deps(repo, {}))).toThrow();
+    expect(repo.slot(7)).not.toHaveProperty('question');
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('logs a failed label call and keeps the stored question', () => {
+    const repo = flowRepo();
+    repo.hold(7);
+    const tracker = {
+      ...createGithubTracker({ read: repo.read, write: () => '' }, config.board),
+      label: () => {
+        throw new Error('no network');
+      },
+    };
+    actions.ask?.(['7', questionFile(input)], deps(repo, { tracker }));
+    expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
+    expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, evidence: 'label failed: no network' }]);
+  });
+
+  it('prints the stored question for the orchestrator and refuses a slot without one', () => {
+    const { flow, hold } = flowRepo();
+    hold(7, { question: JSON.stringify(input) });
+    hold(8);
+    expect(flow(['question', '7'])).toBe(JSON.stringify(input));
+    expect(() => flow(['question', '8'])).toThrow('issue 8 has no stored question');
+  });
+
+  it('answer sends the text to the worker, clears the question, removes the label and logs the answer', () => {
+    const repo = flowRepo();
+    repo.hold(7, {
+      terminal: 't-7',
+      question: JSON.stringify(input),
+      questionAt: '2026-12-02T11:00:00.000Z',
+      questionAskedAt: '2026-12-02T11:01:00.000Z',
+    });
+    const { tracker, writes } = recordingTracker(repo);
+    /** @type {string[][]} */
+    const sent = [];
+    const runner = fakeRunner({ send: (terminal, text) => sent.push([terminal, text]) });
+    actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner }));
+    expect(sent).toEqual([['t-7', 'Which one? A']]);
+    expect(repo.slot(7)).not.toHaveProperty('question');
+    expect(repo.slot(7)).not.toHaveProperty('questionAt');
+    expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+    expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
+  });
+
+  it('answer fails without a terminal or without a text', () => {
+    const repo = flowRepo();
+    repo.hold(7, { question: JSON.stringify(input) });
+    expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, {}))).toThrow('issue 7 has no terminal');
+    expect(() => actions.answer?.(['7'], deps(repo, {}))).toThrow('usage');
+    expect(() => actions.answer?.(['7', answerFile(' \n')], deps(repo, {}))).toThrow('usage');
+    expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
   });
 });
 
@@ -386,10 +494,10 @@ describe('a tick from no running session', () => {
     for (const line of respawns) flow(['respawn', String(line.split(' ')[1])]);
     for (const number of candidates.slice(0, fixture.slotCap - 2)) flow(['start', String(number), `feat/${number}-c`]);
     expect(lines()).toEqual([
-      `cd ${repo} && claude -n 3-x --remote-control 3-x '/flow:flow-resume 3'`,
-      `cd ${repo} && claude -n 4-x --remote-control 4-x '/flow:flow-resume 4'`,
-      `cd ${repo} && claude -n 9-c --remote-control 9-c 'make start 9'`,
-      `cd ${repo} && claude -n 10-c --remote-control 10-c 'make start 10'`,
+      `cd ${repo} && claude -n 3-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 3'`,
+      `cd ${repo} && claude -n 4-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 4'`,
+      `cd ${repo} && claude -n 9-c --settings '{"remoteControlAtStartup":false}' 'make start 9'`,
+      `cd ${repo} && claude -n 10-c --settings '{"remoteControlAtStartup":false}' 'make start 10'`,
     ]);
     expect([3, 4, 9, 10].map((issue) => slot(issue)?.issue)).toEqual([3, 4, 9, 10]);
     expect([slot(3)?.resumes, slot(4)?.resumes]).toEqual([1, 1]);

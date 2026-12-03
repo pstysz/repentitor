@@ -12,10 +12,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "AskUserQuestion",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/answered.mjs\"; exit 0", "timeout": 20 }]
-      },
-      {
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/heartbeat.mjs\"; exit 0", "timeout": 5 }]
       }
     ],

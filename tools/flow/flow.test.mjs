@@ -720,7 +720,7 @@ describe('inboxLines', () => {
     pid: 1,
     sessionId: 's7',
     heartbeat: ago(1),
-    question: 'Which name?',
+    question: JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] }),
     questionAt: ago(3),
   };
   const other = { issue: 8, branch: 'chore/8-x', claimedAt: ago(90), ready: true, pid: 1, sessionId: 's8' };
@@ -745,10 +745,15 @@ describe('inboxLines', () => {
       { pid: 13, cwd: mainRoot, sessionId: 'own', name: 'owner', status: 'waiting', waitingFor: 'input needed' },
       { pid: 14, cwd: `${mainRoot}/app`, sessionId: 'plain', status: 'waiting', waitingFor: 'input needed' },
     ];
-    expect(inboxLines([asked, other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
+    expect(inboxLines([other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
   });
 
-  it('prints the first line of a multi-line question', () => {
+  it('prints the first of several stored questions', () => {
+    const slots = [{ ...asked, question: JSON.stringify({ questions: [{ question: 'Which name?' }, { question: 'And when?' }] }) }];
+    expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+  });
+
+  it('prints the first line of a question stored as text', () => {
     const slots = [{ ...asked, question: 'Which name?\n\nThe second question' }];
     expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
   });
@@ -763,15 +768,21 @@ describe('inboxLines', () => {
       { ...waiting, sessionId: 'x1', name: 'elsewhere', cwd: '/other/repo' },
       { ...waiting, sessionId: 'x2', name: 'sibling', cwd: '/repo-two' },
     ];
-    expect(inboxLines([asked], sessions, mainRoot, now)).toEqual([]);
+    expect(inboxLines([other], sessions, mainRoot, now)).toEqual([]);
   });
 
-  it('leaves out busy and idle sessions', () => {
+  it('leaves out busy and idle sessions without a stored question', () => {
+    const { question: _question, questionAt: _questionAt, ...plain } = asked;
     const sessions = [
       { ...waiting, status: 'busy' },
       { ...waiting, status: 'idle' },
     ];
-    expect(inboxLines([asked], sessions, mainRoot, now)).toEqual([]);
+    expect(inboxLines([plain], sessions, mainRoot, now)).toEqual([]);
+  });
+
+  it('lists a stored question of a slot whose session is not waiting', () => {
+    expect(inboxLines([asked, other], [{ ...waiting, status: 'idle' }], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+    expect(inboxLines([asked], [], mainRoot, now)).toEqual(['#7 3m - Which name?']);
   });
 });
 
@@ -1136,8 +1147,11 @@ describe('cli', () => {
         expect(flow(['inbox'])).toBe('#7 3m 7-x Which name?');
       });
 
-      it('prints no waiting sessions', () => {
-        const { flow } = statusRepo();
+      it('prints a stored question of a busy session, then no waiting sessions once it is answered', () => {
+        const { dir, worktree, flow } = statusRepo();
+        expect(flow(['inbox'])).toBe(`#7 3m ${worktree} Which name?`);
+        const { question: _question, ...slot } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
+        writeFileSync(join(dir, '7.json'), JSON.stringify(slot));
         expect(flow(['inbox'])).toBe('no waiting sessions');
       });
 

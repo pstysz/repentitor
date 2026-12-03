@@ -1,6 +1,6 @@
 import { stateOf } from './flow.mjs';
 import { RESUME_GRACE_MS } from './resume.mjs';
-import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
+import { recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
 /**
@@ -10,7 +10,7 @@ import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
  *   gone: string[],
  *   idleTabs: string[],
  *   stale: number[],
- *   waits: number[],
+ *   questions: string[],
  *   busy: number[],
  *   stop: boolean,
  *   stopDue: boolean,
@@ -43,7 +43,9 @@ export function watchFacts({ slots, tabs, stop, pause, notices, sessions, loginE
     ],
     idleTabs: records.filter(({ session }) => session?.status === 'idle').map(({ record }) => record.name),
     stale: slots.filter((slot) => older(slot.heartbeat, config.stallMinutes * MINUTE)).map((slot) => slot.issue),
-    waits: states.filter(({ slot, status }) => status === 'waiting' && older(slot.waitingSince, WAIT_PUSH_MS)).map(({ slot }) => slot.issue),
+    questions: slots
+      .filter((slot) => slot.question !== undefined && slot.questionAskedAt === undefined)
+      .map((slot) => `#${slot.issue} ${slot.questionAt}`),
     busy: states.filter(({ status }) => status === 'busy').map(({ slot }) => slot.issue),
     stop: stop !== undefined,
     stopDue: stop !== undefined && notices.stopAt !== stop.at,
@@ -82,7 +84,7 @@ export function watchEvent(baseline, current) {
     ...joined(baseline.gone, current.gone, (name) => `gone ${name}`),
     ...joined(baseline.idleTabs, current.idleTabs, (name) => `idle ${name}`),
     ...joined(baseline.stale, current.stale, (issue) => `stale #${issue}`),
-    ...joined(baseline.waits, current.waits, (issue) => `wait #${issue}`),
+    ...joined(baseline.questions, current.questions, (key) => `question ${key.split(' ')[0]}`),
     ...(current.stop === baseline.stop ? [] : [current.stop ? 'stop written' : 'stop removed']),
     ...(current.pause === baseline.pause ? [] : [pauseEvent(baseline.pause, current.pause)]),
     ...(current.login && !baseline.login ? ['login expires'] : []),

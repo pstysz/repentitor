@@ -102,6 +102,16 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-assignee', '@me']]);
   });
 
+  it('adds and removes a label', () => {
+    const { tracker, writes } = fake({});
+    tracker.label(7, 'asks', true);
+    tracker.label(7, 'asks', false);
+    expect(writes).toEqual([
+      ['gh', 'issue', 'edit', '7', '--add-label', 'asks'],
+      ['gh', 'issue', 'edit', '7', '--remove-label', 'asks'],
+    ]);
+  });
+
   it('closes the issue with a comment', () => {
     const { tracker, writes } = fake({});
     tracker.closeIssue(7, 'x');

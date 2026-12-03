@@ -10,7 +10,6 @@ import { runQuestion } from './question.mjs';
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
 
 const hooksDir = fileURLToPath(new URL('.', import.meta.url));
-const now = () => new Date('2026-12-01T10:00:00.000Z');
 
 function freshRepo() {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'flow-question-')));
@@ -22,45 +21,15 @@ function freshRepo() {
   return { repo, root };
 }
 
-/**
- * @param {string} repo
- * @param {string[]} questions
- */
-function input(repo, questions) {
+/** @param {string} repo */
+function input(repo) {
   return {
     session_id: 's1',
     cwd: repo,
     hook_event_name: 'PreToolUse',
     tool_name: 'AskUserQuestion',
-    tool_input: {
-      questions: questions.map((question) => ({ question, header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false })),
-    },
+    tool_input: { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] },
   };
-}
-
-function recorder() {
-  /** @type {{ args: string[], cwd: string }[]} */
-  const calls = [];
-  return {
-    calls,
-    gh: (/** @type {string[]} */ args, /** @type {string} */ cwd) => {
-      calls.push({ args, cwd });
-      return '';
-    },
-  };
-}
-
-/** @param {string} root */
-function readLog(root) {
-  return readFileSync(join(root, 'log.jsonl'), 'utf8')
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
-}
-
-/** @param {string} root */
-function readSlot(root) {
-  return JSON.parse(readFileSync(join(root, 'slots', '7.json'), 'utf8'));
 }
 
 describe('hooks.json', () => {
@@ -79,59 +48,27 @@ describe('hooks.json', () => {
 });
 
 describe('runQuestion', () => {
-  it('stores the question texts and adds the label', () => {
+  it('denies the question of a session that holds a slot and points it to flow ask', () => {
     const { repo, root } = freshRepo();
-    const { calls, gh } = recorder();
-    runQuestion(input(repo, ['Which one?', 'And when?']), { CLAUDE_PROJECT_DIR: repo }, { gh, now });
-    expect(readSlot(root)).toEqual({
-      issue: 7,
-      branch: 'feat/7-pick',
-      sessionId: 's1',
-      phase: 'planned',
-      question: 'Which one?\n\nAnd when?',
-      questionAt: '2026-12-01T10:00:00.000Z',
+    expect(JSON.parse(runQuestion(input(repo), { CLAUDE_PROJECT_DIR: repo }))).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'A flow worker asks the owner through `flow ask <N> <file>`, then ends its turn.',
+      },
     });
-    expect(calls).toEqual([{ args: ['issue', 'edit', '7', '--add-label', 'owner-wait'], cwd: repo }]);
-    const log = readLog(root);
-    expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ action: 'question', issue: 7 });
-  });
-
-  it('stores a multi-line question with quotes', () => {
-    const { repo, root } = freshRepo();
-    const question = 'Pick "A" or \'B\'?\nLine two `code`.';
-    runQuestion(input(repo, [question]), { CLAUDE_PROJECT_DIR: repo }, { gh: recorder().gh, now });
-    expect(readSlot(root).question).toBe(question);
-  });
-
-  it('adds the label when the slot lock stays held', { timeout: 10000 }, () => {
-    const { repo, root } = freshRepo();
-    writeFileSync(join(root, 'slots', '.lock'), JSON.stringify({ pid: 1, at: '2026-12-01T09:00:00.000Z' }));
-    const { calls, gh } = recorder();
-    runQuestion(input(repo, ['Which one?']), { CLAUDE_PROJECT_DIR: repo }, { gh, now });
-    expect(readSlot(root).question).toBeUndefined();
-    expect(calls).toHaveLength(1);
-    expect(readLog(root)[0]).toMatchObject({ action: 'question', issue: 7, evidence: 'slot locked' });
-  });
-
-  it('logs a failed label call', () => {
-    const { repo, root } = freshRepo();
-    const gh = () => {
-      throw new Error('no network');
-    };
-    runQuestion(input(repo, ['Which one?']), { CLAUDE_PROJECT_DIR: repo }, { gh, now });
-    expect(readSlot(root).question).toBe('Which one?');
-    expect(readLog(root)[0]).toMatchObject({ action: 'question', issue: 7, evidence: 'label failed: no network' });
-  });
-
-  it('does nothing without a matching slot', () => {
-    const { repo, root } = freshRepo();
-    const { calls, gh } = recorder();
-    const other = { ...input(repo, ['Which one?']), session_id: 's2' };
-    execFileSync('git', ['checkout', '-q', '-b', 'feat/8-other'], { cwd: repo });
-    runQuestion(other, { CLAUDE_PROJECT_DIR: repo }, { gh, now });
-    expect(calls).toEqual([]);
+    expect(JSON.parse(readFileSync(join(root, 'slots', '7.json'), 'utf8'))).not.toHaveProperty('question');
     expect(existsSync(join(root, 'log.jsonl'))).toBe(false);
-    expect(readSlot(root).question).toBeUndefined();
+  });
+
+  it('does nothing in a session without a slot', () => {
+    const { repo } = freshRepo();
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/8-other'], { cwd: repo });
+    expect(runQuestion({ ...input(repo), session_id: 's2' }, { CLAUDE_PROJECT_DIR: repo })).toBe('');
+  });
+
+  it('does nothing without a flow config', () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'flow-question-')));
+    expect(runQuestion(input(repo), { CLAUDE_PROJECT_DIR: repo })).toBe('');
   });
 });

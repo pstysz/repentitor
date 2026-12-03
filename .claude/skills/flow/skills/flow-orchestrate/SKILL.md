@@ -10,12 +10,12 @@ The orchestrator holds no slot. Each wake acts on the lines of the tick, never o
 ## Loop
 
 1. Run `npm run --silent flow -- tick` with `dangerouslyDisableSandbox: true`. The sandbox hides the other sessions.
-2. Act on each line as [Lines](#lines) says. Every line but `ask` goes first. Then all `ask` lines go in one question call, because a question blocks the loop. The question skill caps one call at 4 questions. Further `ask` lines go in the next call.
-3. Print each decision as one line in the owner's language. A wake with no decision prints no summary.
-4. Run `npm run --silent flow -- watch` as a background Bash with `run_in_background: true` and `dangerouslyDisableSandbox: true`. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time.
-5. End the turn. Never poll. When `watch` exits 0 with an event or `idle`, start again at step 1.
+2. Act on each line as [Lines](#lines) says. Every line but `ask` and `question` goes first. Then all `ask` lines go in one question call, because a question blocks the loop. The question skill caps one call at 4 questions. Further `ask` lines go in the next call. Then each `question` line goes to [Worker questions](#worker-questions).
+3. Print no decision lines and no summary. Each action logs itself.
+4. Run `npm run --silent flow -- watch` in the foreground with `dangerouslyDisableSandbox: true` and a Bash `timeout` of 600000. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time. Its idle wake of `idleWakeMinutes` comes before the timeout.
+5. Never end the turn while the flow runs, because each turn end sends a phone push. Never poll. When `watch` exits 0 with an event or `idle`, start again at step 1.
 6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick.
-7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. No `watch` runs until the answer. Then start again at step 1.
+7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. No `watch` runs until the answer. Then start again at step 1. Only such a failure that needs the owner ends a turn.
 
 ## Lines
 
@@ -29,6 +29,7 @@ Each action is `npm run --silent flow -- <keyword> <arguments>` with `dangerousl
 | `respawn <N> <reason>` | `respawn <N>` |
 | `nudge <N> <reason>` | `nudge <N>` |
 | `ask <N> <reason>` | [Questions](#questions) |
+| `question <N>` | [Worker questions](#worker-questions) |
 | `push <message>` | one PushNotification with the message |
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
@@ -38,7 +39,7 @@ Each action is `npm run --silent flow -- <keyword> <arguments>` with `dangerousl
 | `candidate <N> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
 | `work #<N> ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
-The tick logs its own `ask` and `push` lines. They get no `note`.
+The tick logs its own `ask` and `push` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
 
 ## Conflicts
 
@@ -57,19 +58,32 @@ Before a start, judge which candidates can start beside the work in progress. Th
 1. The free slots are `slotCap` of the config minus the `work #<N>` lines.
 2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
 3. Name the branch as the project's start skill does.
-4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"` and a decision line. The next candidate gets the slot.
+4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
 
 ## Questions
 
 - `ask` lines follow the project's question skill. Each question names the issue, the reason of the line and what happens when nobody answers.
+- Before the AskUserQuestion of an `ask <N>` line, send one PushNotification `#<N> needs you: <question header>` of under 200 characters. A question asked mid-turn sends no push by itself.
 - `push` lines go to PushNotification, one per line.
 - The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. Then the loop goes on at step 3 of [Loop](#loop).
+
+## Worker questions
+
+A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer.
+
+1. Run `question <N>`. It prints the AskUserQuestion input that the worker wrote.
+2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
+3. Call AskUserQuestion with that input as stored. Change no question, header or option.
+4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
+5. Run `answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
+
+A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
 
 ## Block
 
 A classifier block of any call, or an `ask block` line:
 
-1. On a new block, run `note block - "<reason>"` and send one PushNotification. An `ask block` line skips this step, because the note exists.
+1. On a new block, run `note block - "<reason>"` and send one PushNotification. An `ask block` line skips the note, because it exists, and still sends the PushNotification.
 2. Ask one owner question that follows the project's question skill.
 3. Start nothing new until the answer. No `watch` runs meanwhile.
 4. After the answer, run `note answer - "<answer>"`. Then start again at step 1 of [Loop](#loop).

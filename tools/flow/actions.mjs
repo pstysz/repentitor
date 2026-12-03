@@ -1,4 +1,5 @@
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import {
   appendLog,
   calendarDay,
@@ -168,6 +169,53 @@ function nudge([issueArg], deps) {
 
 /**
  * @param {Deps} deps
+ * @param {number} issue
+ * @param {boolean} add
+ * @returns {string | undefined}
+ */
+function ownerLabel({ config, tracker }, issue, add) {
+  if (!config.labels.needsOwner) return undefined;
+  try {
+    tracker.label(issue, config.labels.needsOwner, add);
+    return undefined;
+  } catch (error) {
+    return `label failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/** @type {Action} */
+function ask([issueArg, file], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  if (!file) throw new Error(deps.usage);
+  const { dir, now, dryRun } = deps;
+  heldSlot(dir, issue);
+  const input = JSON.parse(readFileSync(resolve(file), 'utf8'));
+  if (!Array.isArray(input?.questions) || input.questions.length === 0) throw new Error(`${file} holds no questions`);
+  const question = JSON.stringify(input);
+  const questionAt = new Date(now).toISOString();
+  if (!dryRun) changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => ({ ...slot, question, questionAt }));
+  const texts = input.questions.map((/** @type {{ question: string }} */ item) => item.question).join('\n\n');
+  return finish(deps, 'question', issue, 'owner asked', ownerLabel(deps, issue, true) ?? texts);
+}
+
+/** @type {Action} */
+function answer([issueArg, file], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  if (!file) throw new Error(deps.usage);
+  const text = readFileSync(resolve(file), 'utf8')
+    .replace(/\s*\n\s*/g, ' ')
+    .trim();
+  if (text === '') throw new Error(deps.usage);
+  const { dir, runner, dryRun } = deps;
+  const { terminal } = heldSlot(dir, issue);
+  if (!terminal) throw new Error(`issue ${issue} has no terminal`);
+  runner.send(terminal, text);
+  if (!dryRun) changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...slot }) => slot);
+  return finish(deps, 'answer', issue, 'owner answered', ownerLabel(deps, issue, false) ?? text);
+}
+
+/**
+ * @param {Deps} deps
  * @param {string} terminal
  * @param {number} pid
  * @returns {number | undefined}
@@ -211,7 +259,7 @@ function openMilestone([argument, ...words], deps) {
   const paused = readPause(pausePath(commonDir, config.stateDir));
   if (paused) throw new Error(pauseLine(paused));
   const name = `close-${argument}`;
-  const terminal = runner.start({ name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}` });
+  const terminal = runner.start({ name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}`, remoteControl: true });
   if (!dryRun)
     writeTab(tabsDir(commonDir, config.stateDir), { name, ...(terminal && { terminal }), milestone: title, at: new Date(now).toISOString() });
   return finish(deps, 'open-milestone', null, title, terminal ?? '-');
@@ -254,6 +302,7 @@ function orchestrate(_args, deps) {
     folder: dirname(commonDir),
     prompt: '/flow:flow-orchestrate',
     args: ['--autocompact', String(config.orchestratorWindow)],
+    remoteControl: true,
   });
   return finish(deps, 'orchestrate', null, stop ? `STOP at ${stop.at} removed` : 'no STOP', terminal ?? '-');
 }
@@ -263,6 +312,8 @@ export const actions = {
   start,
   respawn,
   nudge,
+  ask,
+  answer,
   'close-tab': closeTab,
   'close-parent': closeParent,
   'open-milestone': openMilestone,
