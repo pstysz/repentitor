@@ -23,7 +23,7 @@ The main session dispatches agents and decides. It never writes the plan or code
 
 ## Plan
 
-An issue on the [Small-issue lane](#small-issue-lane) skips this section. An issue with a plan file in the worktree stays on this section. That covers a lane issue that fell back to Plan.
+An issue on the [Small-issue lane](#small-issue-lane) skips this section. An issue with a plan file or `<N>-lane.md` in the worktree's `planDir` stays on this section and never returns to the lane.
 
 1. SendMessage gives the planner of Start step 3 the worktree path. It writes the plan with the Write tool to the absolute path `<worktree>/<planDir>/<N>-plan.md`, with the `planDir` of the config, and edits nothing else. The plan has checkable tasks with files and tests, a Done-when map and the fact tags of [Plans](#plans).
 2. The session checks that the plan file exists in the worktree. When it does not, or the planner is gone after a resume, a new planner with `model: opus` starts in the worktree. It gets the first planner's report when one exists and writes the plan. A missing base it reports is the stuck case.
@@ -32,9 +32,9 @@ An issue on the [Small-issue lane](#small-issue-lane) skips this section. An iss
 
 ## Small-issue lane
 
-An issue takes the lane when its Scope names at most 3 files. Count each distinct file path in backticks in the Scope section and in comments that add scope, test files included. A folder or glob counts as more than 3.
+An issue takes the lane when its Scope names 1 to 3 files. Count each distinct file path in backticks in the Scope section and in comments that add scope, test files included. A folder or glob counts as more than 3. A Scope that names no file path takes the planner.
 
-1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops and reports. The session then runs [Plan](#plan) with a new planner in the worktree.
+1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. The session then runs [Plan](#plan) from step 2, and the new planner gets that file.
 2. The session commits. The message follows the `commitSkill` of the config.
 3. A report with a failing check goes back to the implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `flow:land-branch`.

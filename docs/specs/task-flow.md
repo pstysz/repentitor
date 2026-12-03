@@ -119,7 +119,7 @@ Two skills run the steps of a worker in order. The owner chose this on 2026-12-0
 [flow:start-issue](../../.claude/skills/flow/skills/start-issue/SKILL.md) runs:
 
 1. start: conflicts, worktree and branch
-2. plan by a planner subagent on Opus. It reports a missing base before the worktree exists. An issue whose Scope names at most 3 files takes the [small-issue lane](../../.claude/skills/flow/skills/start-issue/SKILL.md#small-issue-lane) instead of steps 2 and 3.
+2. plan by a planner subagent on Opus. It reports a missing base before the worktree exists. An issue whose Scope names 1 to 3 files takes the [small-issue lane](../../.claude/skills/flow/skills/start-issue/SKILL.md#small-issue-lane) instead of steps 2 and 3.
 3. plan judge on Opus
 4. implementation by one implementer subagent per task with TDD
 
