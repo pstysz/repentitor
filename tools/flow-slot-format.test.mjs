@@ -25,7 +25,6 @@ const neutral = {
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
-  checkWorkflow: 'Build',
   gateCommand: 'make gate',
 };
 

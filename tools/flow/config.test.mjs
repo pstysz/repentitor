@@ -12,7 +12,6 @@ const project = {
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
-  checkWorkflow: 'Build',
   gateCommand: 'make gate',
 };
 
@@ -27,7 +26,6 @@ const projectValues = [
   'make order',
   'make milestone',
   'make start',
-  'Build',
   'make gate',
 ];
 
@@ -71,12 +69,6 @@ describe('parseConfig', () => {
   it('rejects a missing startCommand', () => {
     expect(() => parseConfig(JSON.stringify(without(project, 'startCommand')), 'fixture.json')).toThrow(
       'fixture.json: startCommand must be a non-empty string',
-    );
-  });
-
-  it('rejects a missing checkWorkflow', () => {
-    expect(() => parseConfig(JSON.stringify(without(project, 'checkWorkflow')), 'fixture.json')).toThrow(
-      'fixture.json: checkWorkflow must be a non-empty string',
     );
   });
 

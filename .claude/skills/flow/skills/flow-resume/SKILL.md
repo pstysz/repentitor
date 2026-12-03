@@ -18,13 +18,13 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 
 | Step | Continue with |
 |---|---|
-| `start` | the start skill of the project with `<N>` |
-| `plan` | the plan step of the start skill, from the design and the plan it already wrote |
-| `implement` | subagent-driven development from the first unchecked plan item. After the last item, run `npm run --silent flow -- phase <N> implemented` |
-| `review` | the review of the PR skill |
-| `pr` | the PR skill from its first step |
-| `report` | the end report |
-| `cleanup` | the cleanup of the merge skill |
+| `start` | the Start section of `start-issue` with `<N>` |
+| `plan` | the Plan section of `start-issue`, from the plan the planner already wrote |
+| `implement` | the Implement section of `start-issue`, from the first unchecked plan item |
+| `review` | the Review section of `land-branch` |
+| `pr` | the Pull request section of `land-branch` |
+| `checks` | the Checks section of `land-branch` |
+| `cleanup` | the Cleanup section of `land-branch` |
 | `owner` | one owner question. It names the printed branch, the printed PR state and whether the printed worktree exists |
 
 6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.

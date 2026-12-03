@@ -40,8 +40,8 @@ describe('nextStep', () => {
   it('follows the pull request first', () => {
     expect(nextStep(ready, { ...facts, pr: 'MERGED' })).toBe('cleanup');
     expect(nextStep(ready, { ...facts, pr: 'CLOSED' })).toBe('owner');
-    expect(nextStep(ready, { ...facts, pr: 'OPEN' })).toBe('report');
-    expect(nextStep({ ...ready, ready: false }, { worktree: false, pr: 'OPEN' })).toBe('report');
+    expect(nextStep(ready, { ...facts, pr: 'OPEN' })).toBe('checks');
+    expect(nextStep({ ...ready, ready: false }, { worktree: false, pr: 'OPEN' })).toBe('checks');
   });
 
   it('starts a slot that is not ready or is reserved, with or without a worktree', () => {
@@ -66,7 +66,7 @@ describe('nextStep', () => {
 
   it.each([
     ['merged', 'cleanup'],
-    ['pr-open', 'report'],
+    ['pr-open', 'checks'],
     ['reviewed', 'pr'],
     ['implemented', 'review'],
     ['planned', 'implement'],
@@ -454,7 +454,6 @@ describe('cli resume', () => {
     orderCommand: 'make order',
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
-    checkWorkflow: 'Build',
     gateCommand: 'make gate',
   };
 

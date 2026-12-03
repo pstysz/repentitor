@@ -11,7 +11,7 @@ description: Use before writing a commit message, committing, or writing a PR ti
 - The subject is imperative and lower case. commitlint checks the lengths.
 - The subject says what changes. The body says why.
 - The commitlint body cap applies to branch commits. The squash commit on `main` takes the PR description as its body.
-- The main session commits branch work without asking. The owner approves opening the PR and the merge.
+- The main session commits branch work without asking.
 - Check `git diff --cached` before every commit.
 
 ## Pull requests

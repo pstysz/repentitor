@@ -74,7 +74,6 @@ const strings = [
   'node tools/next-issues.mjs',
   '/close-stage',
   '/start-issue',
-  'CI',
   'npm run check && npm run test:emulator && npm run build -w app',
 ];
 
@@ -215,7 +214,7 @@ describe('tracked files', () => {
   const config = loadConfig(join(root, 'flow.config.json'));
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the thirteen project values of the repository config', () => {
+  it('holds the twelve project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 

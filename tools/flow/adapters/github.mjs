@@ -82,8 +82,6 @@ export function createGithubTracker(exec, board) {
           labels: issue.labels.map((label) => label.name),
         }),
       ),
-    baseRuns: (branch, workflow) =>
-      readJson(['gh', 'run', 'list', '--branch', branch, '--workflow', workflow, '--limit', '5', '--json', 'headSha,status,conclusion']),
     setInProgress(number, projectTitle) {
       const { nameWithOwner, owner } = repository();
       const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), projectTitle);

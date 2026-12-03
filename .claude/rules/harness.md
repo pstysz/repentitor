@@ -9,7 +9,7 @@ paths:
 
 ## Controls
 
-A boundary holds without the agent's cooperation. Feedback catches mistakes. CI gates a merge through the owner, who merges only on green checks. Measured behavior is undocumented. It is re-checked after Claude Code upgrades. Every row that names the sandbox holds against a call that leaves it only as far as the auto mode classifier blocks that call.
+A boundary holds without the agent's cooperation. Feedback catches mistakes. CI gates a merge. The flow merges only on green checks. Measured behavior is undocumented. It is re-checked after Claude Code upgrades. Every row that names the sandbox holds against a call that leaves it only as far as the auto mode classifier blocks that call.
 
 | Asset | Threat | Control | Place |
 |---|---|---|---|
@@ -22,7 +22,7 @@ A boundary holds without the agent's cooperation. Feedback catches mistakes. CI 
 | GitHub repository | A `gh api` call deletes data or changes settings | Feedback: the shell guard asks. Deny globs block `gh repo delete` and visibility changes | [guard-bash.mjs](../hooks/guard-bash.mjs), [settings.json](../settings.json) `permissions`, #170 |
 | `main` | A direct or force push | Feedback: pre-push hook, `deny` globs. Boundary after publication: ruleset | [pre-push](../../.githooks/pre-push), [settings.json](../settings.json) `permissions`, #2 |
 | `main` | A commit on `main` | Feedback: pre-commit hook | [pre-commit](../../.githooks/pre-commit) |
-| `main` | A merge without review or green checks | Boundary: owner approval on green checks. Feedback: in auto mode, the classifier blocks a merge the owner did not ask for. Other modes ask. Boundary after publication: required checks | [merge-pr](../skills/merge-pr/SKILL.md), #140, #2 |
+| `main` | A merge without review or green checks | Feedback: `land-branch` merges only with every check green and `--match-head-commit` on the reviewed head. Boundary after publication: required checks | [land-branch](../skills/land-branch/SKILL.md), #380, #2 |
 | `main` | An implementer or reviewer agent writes history | Feedback: the shell guard | [guard-bash.mjs](../hooks/guard-bash.mjs) |
 | Secrets | A secret enters a commit, a push or PR text | Feedback: gitleaks in pre-commit, commit-msg and pre-push. CI: history and PR text scans. Boundary after publication: push protection | [pre-commit](../../.githooks/pre-commit), [commit-msg](../../.githooks/commit-msg), [pre-push](../../.githooks/pre-push), [ci.yml](../../.github/workflows/ci.yml), [pr.yml](../../.github/workflows/pr.yml), #3 |
 | Secrets | The agent reads a `.env*` file | Boundary: `Read` deny rules, which the sandbox applies to shell reads. Feedback: `deny` globs on shell commands whose text holds ` .env` or `/.env`, also outside the sandbox. Commit and PR text that names `.env` goes through a file | [settings.json](../settings.json) `permissions`, #140 |

@@ -19,7 +19,6 @@ const fixture = {
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
-  checkWorkflow: 'Build',
   gateCommand: 'make gate',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
@@ -70,7 +69,6 @@ function state(fields = {}) {
     queue: [],
     closable: [],
     parents: [],
-    runs: [],
     loginExpiresAt: undefined,
     notices: {},
     log: [],
@@ -391,17 +389,6 @@ describe('planTick', () => {
     });
   });
 
-  it('pushes a red newest check run once per head', () => {
-    const red = { headSha: 'abc', status: 'completed', conclusion: 'failure' };
-    const running = { headSha: 'def', status: 'in_progress', conclusion: '' };
-    const first = tick({ runs: [running, red], queue: [issue(9)] });
-    expect(starting(first.lines, 'push')).toEqual(['push Build failed at abc']);
-    expect(first.notices).toEqual({ redHead: 'abc' });
-    expect(starting(tick({ runs: [running, red], queue: [issue(9)], notices: first.notices }).lines, 'push')).toEqual([]);
-    const next = tick({ runs: [{ ...red, headSha: 'def' }, red], queue: [issue(9)], notices: first.notices });
-    expect(starting(next.lines, 'push')).toEqual(['push Build failed at def']);
-  });
-
   it('opens a milestone with every slot held', () => {
     const { lines } = tick({ ...busySlots(5), closable: [{ argument: '10', title: 'Stage 10' }] });
     expect(starting(lines, 'open-milestone')).toEqual(['open-milestone 10 Stage 10']);
@@ -476,7 +463,7 @@ describe('planTick', () => {
       slots: [slot(1), stalled, busy],
       sessions: [own, session(2, 'idle'), session(3, 'busy')],
       tabs: [{ name: '7-x', branch: 'chore/7-x', issue: 7, at: ago(60) }],
-      runs: [{ headSha: 'abc', status: 'completed', conclusion: 'failure' }],
+      loginExpiresAt: ago(-60),
       parents: [{ number: 4, total: 1, completed: 1 }],
       closable: [{ argument: '10', title: 'Stage 10' }],
       queue: [issue(9)],
@@ -627,9 +614,6 @@ describe('cli tick', () => {
       'gh issue view 3 --json state,assignees,labels,url,projectItems': issueJson('urgent'),
       'gh issue view 4 --json state,assignees,labels,url,projectItems': issueJson('paused'),
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
-      'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': JSON.stringify([
-        { headSha: 'abc', status: 'completed', conclusion: 'failure' },
-      ]),
       'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': JSON.stringify([
         { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [] },
         { number: 12, body: 'Twelve body', comments: [{ body: 'scope note' }], assignees: [{ login: 'a' }], labels: [{ name: 'urgent' }] },
@@ -711,10 +695,12 @@ describe('cli tick', () => {
   });
 
   it('prints the lines and writes the marks, the log and the notices', () => {
-    const { repo, stateRoot, dir, flow } = tickRepo();
+    const { repo, stateRoot, dir, table, flow } = tickRepo();
+    const soon = new Date(Date.now() + 60 * minute).toISOString();
+    table['claude auth status --json'] = JSON.stringify({ loginExpiresAt: soon });
     expect(flow().split('\n')).toEqual([
       'ask 3 busy, heartbeat 31m old',
-      'push Build failed at abc',
+      `push login expires at ${soon}`,
       'candidate 9 [] Nine',
       `work #3 [urgent] chore/3-x ${join(repo, '.claude/worktrees/chore+3-x')}`,
       `work #4 [paused] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`,
@@ -732,7 +718,7 @@ describe('cli tick', () => {
       ['push', null],
     ]);
     expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);
-    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8'))).toEqual({ redHead: 'abc' });
+    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8'))).toEqual({ login: soon });
     expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8'))).toEqual({
       slots: [3, 4],
       waiting: [4],
@@ -743,7 +729,7 @@ describe('cli tick', () => {
       busy: [3],
       stop: false,
       stopDue: false,
-      login: false,
+      login: true,
     });
     expect(starting(flow().split('\n'), 'ask')).toEqual([]);
     expect(starting(flow().split('\n'), 'push')).toEqual([]);

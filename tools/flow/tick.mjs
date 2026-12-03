@@ -5,7 +5,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {import('./flow.mjs').TabRecord} TabRecord */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
-/** @typedef {{ emptyQueue?: boolean, stopAt?: string, redHead?: string, login?: string }} Notices */
+/** @typedef {{ emptyQueue?: boolean, stopAt?: string, login?: string }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
 /**
@@ -18,7 +18,6 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   queue: QueueIssue[],
  *   closable: { argument: string, title: string }[],
  *   parents: { number: number, total: number, completed: number }[],
- *   runs: { headSha: string, status: string, conclusion: string }[],
  *   loginExpiresAt: string | undefined,
  *   notices: Notices,
  *   log: LogEntry[],
@@ -237,13 +236,8 @@ function slotRules(slot, status, out) {
  * @param {Out} out
  * @returns {Notices}
  */
-function flowPushes({ notices, stop, pause, runs, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
+function flowPushes({ notices, stop, pause, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
   const next = { ...notices };
-  const run = runs.find((candidate) => candidate.status === 'completed');
-  if (run?.conclusion === 'failure' && notices.redHead !== run.headSha) {
-    push(out, null, `${config.checkWorkflow} failed at ${run.headSha}`, `head ${run.headSha}`);
-    next.redHead = run.headSha;
-  }
   if (stop && !busy && notices.stopAt !== stop.at) {
     push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
     next.stopAt = stop.at;

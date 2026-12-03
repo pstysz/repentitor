@@ -4,12 +4,12 @@ import { changeSlot, clearStop, isRunning, listSlots, readSessions, stateOf } fr
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {{ worktree: boolean, pr: string, commit: string }} Facts */
-/** @typedef {'start' | 'plan' | 'implement' | 'review' | 'pr' | 'report' | 'cleanup' | 'owner'} Step */
+/** @typedef {'start' | 'plan' | 'implement' | 'review' | 'pr' | 'checks' | 'cleanup' | 'owner'} Step */
 
 export const RESUME_GRACE_MS = 5 * 60 * 1000;
 
 /** @type {Record<string, Step>} */
-const PHASE_STEPS = { started: 'plan', planned: 'implement', implemented: 'review', reviewed: 'pr', 'pr-open': 'report', merged: 'cleanup' };
+const PHASE_STEPS = { started: 'plan', planned: 'implement', implemented: 'review', reviewed: 'pr', 'pr-open': 'checks', merged: 'cleanup' };
 
 /**
  * @param {Session[] | undefined} list
@@ -72,7 +72,7 @@ export function slotState(slot, worktree, list, now, startRunning) {
 export function nextStep(slot, facts) {
   if (facts.pr === 'MERGED') return 'cleanup';
   if (facts.pr === 'CLOSED') return 'owner';
-  if (facts.pr === 'OPEN') return 'report';
+  if (facts.pr === 'OPEN') return 'checks';
   const cutOff = !slot.ready && slot.phase !== undefined && facts.worktree && !isRunning(slot.pid);
   if (slot.reserved || (!slot.ready && !cutOff)) return 'start';
   if (!facts.worktree) return 'owner';

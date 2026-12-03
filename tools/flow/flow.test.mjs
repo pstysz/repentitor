@@ -51,7 +51,6 @@ const fixture = {
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
-  checkWorkflow: 'Build',
   gateCommand: 'make gate',
 };
 const { slotCap, stateDir } = parseConfig(JSON.stringify(fixture), 'fixture.json');
