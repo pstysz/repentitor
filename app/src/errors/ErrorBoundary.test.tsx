@@ -100,7 +100,7 @@ test('a view error keeps the navigation', () => {
 test('a route change clears the view notice', async () => {
   openViews();
   act(() => {
-    location.hash = '#/progress';
+    location.hash = '#/export';
   });
   expect(await screen.findByText('Coming later')).toBeDefined();
   expect(screen.queryByText('This view could not be shown.')).toBeNull();

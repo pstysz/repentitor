@@ -22,6 +22,7 @@ export const statsSummarySchema = z.strictObject({
   lastDay: learner(dayKey.nullable()),
   due: learner(count),
   hard: learner(count),
+  forecast: learner(z.tuple([count, count, count, count, count, count, count]).readonly().exactOptional()),
 });
 
 export type StatsSummary = z.infer<typeof statsSummarySchema>;

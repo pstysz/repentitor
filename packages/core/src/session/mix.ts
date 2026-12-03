@@ -22,7 +22,7 @@ const KINDS: readonly Kind[] = ['item', 'grammar', 'translate'];
 const SECONDS: Record<CardType, number> = { vocab: 20, cloze: 25, fix: 40, gap: 30, choice: 20, translate: 60 };
 const HARD_BONUS = 3;
 
-const hardBonus = (state: EntryState | null): number => (state?.hard?.state === 'hard' ? HARD_BONUS : 0);
+export const hardBonus = (state: EntryState | null): number => (state?.hard?.state === 'hard' ? HARD_BONUS : 0);
 
 const dueWeight = (state: EntryState | null, now: number): number => {
   if (state === null) return 1.5;
@@ -32,7 +32,7 @@ const dueWeight = (state: EntryState | null, now: number): number => {
 const itemWeight = (state: EntryState | null, now: number, random: () => number): number =>
   dueWeight(state, now) + (6 - intervalBucket(state)) * 0.3 + hardBonus(state) + random();
 
-const staleness = (state: EntryState | null, now: number, random: () => number): number => {
+export const staleness = (state: EntryState | null, now: number, random: () => number): number => {
   if (state === null) return 3 + random();
   const last = state.recent.at(-1);
   const missed = last !== undefined && classOf(last.o) === 'wrong' ? 2 : 0;

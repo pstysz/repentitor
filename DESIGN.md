@@ -55,6 +55,7 @@ colors:
   chart-1: "#c4d6f0"
   chart-2: "#4a78c0"
   chart-3: "#0b47a1"
+  chart-1-ring: "#4a78c0"
   bg-dark: "#0d1420"
   surface-dark: "#172131"
   surface-2-dark: "#212d40"
@@ -108,6 +109,7 @@ colors:
   chart-1-dark: "#183053"
   chart-2-dark: "#234a7d"
   chart-3-dark: "#3c649b"
+  chart-1-ring-dark: "#3c649b"
 typography:
   prompt:
     fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
@@ -413,6 +415,7 @@ Data marks fill with a three-step ramp from low to high. Light follows the items
 | `chart-1` | #c4d6f0 | #183053 | Lowest step of the chart ramp. |
 | `chart-2` | #4a78c0 | #234a7d | Middle step of the chart ramp. |
 | `chart-3` | #0b47a1 | #3c649b | Highest step and default bar fill. |
+| `chart-1-ring` | #4a78c0 | #3c649b | 1 px ring of the lowest calendar step. |
 
 ## Typography
 
@@ -742,7 +745,7 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 
 Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values sit above bars in Small type, and labels below in `ink-2`. Review shows the interval histogram with a span that marks mastered entries. Progress adds the marks below.
 
-- **Calendar**: day squares on the chart ramp. A day with no answers is an empty square with a 1 px `rule` ring. Today has a 2 px `ink` outline.
+- **Calendar**: day squares on the chart ramp. A day with no answers is an empty square with a 1 px `rule` ring. A day on the lowest step has a 1 px `chart-1-ring` ring. Today has a 2 px `ink` outline.
 - **Line chart**: thin strokes in the line colours with point markers. Grammar is dashed with square markers, so colour is never the only cue. Each line ends in its name.
 - **Stacked bars**: segments on the ramp, `chart-1` at the bottom and `chart-3` on top, with a key below.
 - **Partial bar**: a period that is still running is hatched in `chart-3` with a 2 px outline.

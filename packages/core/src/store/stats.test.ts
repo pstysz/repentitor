@@ -39,6 +39,7 @@ describe('statsSummarySchema', () => {
     ['a summary', summary],
     ['a summary with no last day', { ...summary, streak: 0, lastDay: null }],
     ['a summary with a leap day', { ...summary, lastDay: '2024-02-29' }],
+    ['a summary with a forecast', { ...summary, forecast: [0, 1, 2, 3, 4, 5, 6] }],
   ])('accepts %s', (_name, input) => {
     expect(statsSummarySchema.parse(input)).toEqual(input);
   });
@@ -53,6 +54,10 @@ describe('statsSummarySchema', () => {
     ['February 29 of a common year as last day', { ...summary, lastDay: '2025-02-29' }],
     ['a fractional due count', { ...summary, due: 1.5 }],
     ['a negative hard count', { ...summary, hard: -1 }],
+    ['a forecast of 6 days', { ...summary, forecast: [0, 0, 0, 0, 0, 0] }],
+    ['a forecast of 8 days', { ...summary, forecast: [0, 0, 0, 0, 0, 0, 0, 0] }],
+    ['a negative forecast count', { ...summary, forecast: [0, 0, 0, 0, 0, 0, -1] }],
+    ['a fractional forecast count', { ...summary, forecast: [1.5, 0, 0, 0, 0, 0, 0] }],
   ])('rejects %s', (_name, input) => {
     expect(statsSummarySchema.safeParse(input).success).toBe(false);
   });
