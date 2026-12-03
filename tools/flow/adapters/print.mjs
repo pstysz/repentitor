@@ -14,7 +14,8 @@ function quote(part) {
  */
 export function createPrintRunner(print) {
   return {
-    start({ name, folder, prompt, resume, args, remoteControl }) {
+    start({ name, folder, prompt, resume, args, remoteControl, group }) {
+      if (group) print(`# group ${group.key} ${group.name}`);
       print(`cd ${quote(folder)} && ${workerArgv(name, prompt, resume, args, remoteControl).map(quote).join(' ')}`);
       return undefined;
     },

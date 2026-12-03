@@ -3,6 +3,7 @@ import { createHerdrRunner } from './herdr.mjs';
 import { workerArgv } from './worker.mjs';
 
 const worker = { name: 'w-1', folder: '/tmp/a b', prompt: '/begin 12 "x"' };
+const group = { key: 'issue:540', name: 'Runner groups and slots' };
 
 /**
  * @param {string} terminalId
@@ -52,6 +53,32 @@ describe('createHerdrRunner', () => {
       ],
       ['hc', 'label', 'term-1', 'revive.auto=off'],
     ]);
+  });
+
+  it('prefixes the tab title with the group name cut to 16 chars and labels the terminal with the group key', () => {
+    const { runner, writes } = fake('t-1');
+    runner.start({ ...worker, group });
+    expect(writes[0]?.slice(5, 7)).toEqual(['--name', 'Runner groups an · w-1']);
+    expect(writes.slice(1)).toEqual([
+      ['hc', 'label', 'term-1', 'revive.auto=off'],
+      ['hc', 'label', 'term-1', 'flow.group=issue:540'],
+    ]);
+  });
+
+  it('keeps the session name in the tab argv with and without a group', () => {
+    const plain = fake('t-1');
+    const grouped = fake('t-1');
+    plain.runner.start(worker);
+    grouped.runner.start({ ...worker, group });
+    expect(grouped.writes[0]?.at(-1)).toBe(plain.writes[0]?.at(-1));
+    expect(JSON.parse(String(grouped.writes[0]?.at(-1))).slice(0, 3)).toEqual(['claude', '-n', 'w-1']);
+  });
+
+  it('warns and still returns the terminal when the group label fails', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { runner } = fake('t-1', true);
+    expect(runner.start({ ...worker, group })).toBe('term-1');
+    expect(error).toHaveBeenCalledWith('warning: flow.group not set on term-1');
   });
 
   it('passes start args into the tab argv', () => {

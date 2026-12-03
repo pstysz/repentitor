@@ -97,7 +97,7 @@ function flowRepo(answers = {}) {
 function fallback(key) {
   if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
   if (/^gh issue view \d+ --json title,state,assignees,labels,url,projectItems,parent$/.test(key)) {
-    return JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
+    return JSON.stringify({ title: 'Task', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
   }
   return undefined;
 }
@@ -147,12 +147,32 @@ describe('start', () => {
   it('opens the start tab and leaves a reserved slot, then refuses a second start', () => {
     const { repo, dir, flow, slot, log } = flowRepo();
     flow(['start', '12', 'feat/12-a-b']);
-    expect(lines()).toEqual([`cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`]);
+    expect(lines()).toEqual([
+      '# group issue:12 Task',
+      `cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`,
+    ]);
     expect(slot(12)).toMatchObject({ branch: 'feat/12-a-b', reserved: true, ready: false });
     expect(log().map((entry) => [entry.action, entry.issue])).toEqual([['start', 12]]);
     writeFileSync(join(dir, '12.json'), JSON.stringify({ ...slot(12), pid: deadPid() }));
     expect(() => flow(['start', '12', 'feat/12-a-b'])).toThrow('issue 12');
-    expect(lines()).toHaveLength(1);
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('passes the group of the issue to the runner', () => {
+    const repo = flowRepo({
+      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+        title: 'Task',
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+        parent: { number: 5, title: 'Feature' },
+      }),
+    });
+    const start = vi.fn();
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'Feature' } }));
   });
 
   it('records the group of the issue on the slot and in groups.json', () => {
@@ -428,8 +448,10 @@ describe('respawn', () => {
   it('a respawn keeps the number', () => {
     const repo = flowRepo();
     repo.hold(7, { terminal: 't-old', number: 2, group: 'parent:5' });
-    actions.respawn?.(['7'], deps(repo, { runner: fakeRunner({ start: () => 't-new' }) }));
+    const start = vi.fn(() => 't-new');
+    actions.respawn?.(['7'], deps(repo, { runner: fakeRunner({ start }) }));
     expect(repo.slot(7)).toMatchObject({ terminal: 't-new', number: 2, group: 'parent:5' });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
   });
 });
 
@@ -534,7 +556,9 @@ describe('a tick from no running session', () => {
     expect(lines()).toEqual([
       `cd ${repo} && claude -n 3-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 3'`,
       `cd ${repo} && claude -n 4-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 4'`,
+      '# group issue:9 Task',
       `cd ${repo} && claude -n 9-c --settings '{"remoteControlAtStartup":false}' 'make start 9'`,
+      '# group issue:10 Task',
       `cd ${repo} && claude -n 10-c --settings '{"remoteControlAtStartup":false}' 'make start 10'`,
     ]);
     expect([3, 4, 9, 10].map((issue) => slot(issue)?.issue)).toEqual([3, 4, 9, 10]);

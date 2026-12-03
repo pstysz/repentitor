@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { changeSlot, clearStop, isRunning, listSlots, readSessions, stateOf } from './flow.mjs';
+import { changeSlot, clearStop, isRunning, listSlots, readGroups, readSessions, stateOf } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
@@ -165,7 +165,13 @@ export function openTab({ dir, mainRoot, runner, now }, slot) {
   /** @type {string | undefined} */
   let terminal;
   try {
-    terminal = runner.start({ name, folder: mainRoot, prompt: `/flow:flow-resume ${slot.issue}`, ...(slot.sessionId && { resume: slot.sessionId }) });
+    terminal = runner.start({
+      name,
+      folder: mainRoot,
+      prompt: `/flow:flow-resume ${slot.issue}`,
+      ...(slot.sessionId && { resume: slot.sessionId }),
+      ...(slot.group && { group: { key: slot.group, name: readGroups(dir)[slot.group]?.name ?? slot.group } }),
+    });
   } catch (error) {
     releaseResume(dir, slot.issue, now);
     throw error;

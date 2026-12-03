@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPrintRunner } from './print.mjs';
 
-/** @param {{ name: string, folder: string, prompt: string, resume?: string, remoteControl?: boolean }} worker */
+/** @param {{ name: string, folder: string, prompt: string, resume?: string, remoteControl?: boolean, group?: { key: string, name: string } }} worker */
 function printed(worker) {
   /** @type {string[]} */
   const lines = [];
@@ -13,6 +13,13 @@ describe('createPrintRunner', () => {
   it('prints the folder and the worker command with quoted parts', () => {
     expect(printed({ name: 'w-1', folder: '/tmp/a b', prompt: '/begin 12 "x"' })).toEqual([
       "cd '/tmp/a b' && claude -n w-1 --settings '{\"remoteControlAtStartup\":false}' '/begin 12 \"x\"'",
+    ]);
+  });
+
+  it('prints one group line before an unchanged command line', () => {
+    expect(printed({ name: 'w-1', folder: '/tmp/a', prompt: 'go', group: { key: 'issue:540', name: 'Runner groups' } })).toEqual([
+      '# group issue:540 Runner groups',
+      ...printed({ name: 'w-1', folder: '/tmp/a', prompt: 'go' }),
     ]);
   });
 

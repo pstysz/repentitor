@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from './adapters/herdr.mjs';
 import { cli, listSlots, PHASES, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
@@ -280,6 +280,34 @@ describe('openTab', () => {
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     expect(openTab({ dir, mainRoot, runner, now }, held)).toBe(true);
     expect(listSlots(dir)[0]?.terminal).toBe('t-new');
+  });
+
+  it('passes the group of the slot with the name from groups.json', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Feature' } }));
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now }, { ...held, group: 'parent:5' });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'Feature' } }));
+  });
+
+  it('passes the key as the name when groups.json has no name for it', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now }, { ...held, group: 'parent:5' });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
+  });
+
+  it('passes no group for a slot without one', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now }, held);
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty('group');
   });
 });
 

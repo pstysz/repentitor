@@ -54,6 +54,13 @@ describe('createTmuxRunner', () => {
     ]);
   });
 
+  it('prefixes the window name with the group name cut to 16 chars and keeps the session name', () => {
+    const { runner, writes } = fake();
+    runner.start({ ...worker, group: { key: 'issue:540', name: 'Runner groups and slots' } });
+    expect(writes[0]?.slice(6, 8)).toEqual(['-n', 'Runner groups an · w-1']);
+    expect(writes[0]?.slice(11)).toEqual(workerArgv('w-1', worker.prompt));
+  });
+
   it('opens the window with the resume argv and the start args', () => {
     const { runner, writes } = fake();
     runner.start({ ...worker, resume: 's-1' });

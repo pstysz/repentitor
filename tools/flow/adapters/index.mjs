@@ -22,7 +22,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{
- *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean }) => string | undefined,
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean, group?: Group }) => string | undefined,
  *   send: (terminal: string, text: string) => void,
  *   kill: (terminal: string) => void,
  *   foreground: (terminal: string) => number | undefined,

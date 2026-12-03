@@ -2,6 +2,15 @@ const QUIET = ['--settings', '{"remoteControlAtStartup":false}'];
 
 /**
  * @param {string} name
+ * @param {{ name: string } | undefined} group
+ * @returns {string}
+ */
+export function groupTitle(name, group) {
+  return group ? `${group.name.slice(0, 16)} · ${name}` : name;
+}
+
+/**
+ * @param {string} name
  * @param {string} prompt
  * @param {string} [resume]
  * @param {string[]} [args]
