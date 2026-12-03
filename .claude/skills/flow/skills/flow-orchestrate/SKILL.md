@@ -35,6 +35,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
 | `wait stop`, `wait full <held> of <cap>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
+| `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
 | `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake |
 | `candidate <N> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
 | `work #<N> ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
