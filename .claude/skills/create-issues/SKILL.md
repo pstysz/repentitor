@@ -38,7 +38,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
    - The edge from one step to the next never joins a chain.
    - A chain gets one entry in `parents`. Its `title` is a short feature name. Its `labels` are the area labels of its drafts, never `priority` or `waiting`. Each draft of the chain gets `parent` with that key.
    - An "Exit checks" draft, a cleanup draft and a draft with no in-step edge get no parent.
-   - A chain that continues an open parent gets no entry. Its drafts name that issue number in `parent`. Find the open parents with `gh issue list --state open --json number,title,subIssues`.
+   - A chain that continues an open parent gets no entry. Its drafts name that issue number in `parent`. Find the open parents with `gh issue list --state open --limit 500 --json number,title,subIssues`.
    - A parent has no milestone, so it never holds a stage close open.
 10. Every other dependency is an open point with a proposed edge, never a draft edge. This covers a cross-stage dependency from a link to another stage's spec, a section that needs a later section, a sibling a section needs without the order saying so, a two-way dependency with an open issue of another stage, and a blocker for an existing issue outside the drafts, such as an issue the spec says gets a comment. A dependency on another stage whose issues are all closed needs no edge. A dependency on work that has no issue yet gets no edge. Its draft gets the `waiting` label, and its `context` names that work.
 11. A section that needs a later section to finish is a spec defect. It is an open point that proposes a fix in a separate docs PR. The drafts never reorder the spec.

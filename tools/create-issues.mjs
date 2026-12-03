@@ -218,6 +218,10 @@ export function validateDrafts(file, { labels, milestones, issues: numbers }) {
       ...parentLinkProblems(issue, name, parentKeys, numbers),
     );
   });
+  const named = new Set(issues.map((issue) => issue.parent));
+  for (const key of parentKeys) {
+    if (!named.has(key)) problems.push(`${key}: no draft names this parent`);
+  }
   problems.push(...findCycles(issues).map((cycle) => `cycle: ${cycle.join(' -> ')}`));
   return problems;
 }

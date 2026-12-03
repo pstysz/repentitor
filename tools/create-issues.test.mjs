@@ -165,7 +165,8 @@ describe('validateDrafts parents', () => {
   });
 
   it('rejects an unknown parent key', () => {
-    expect(validateDrafts(file([draft({ parent: 'nope' })], [parent({})]), known)).toEqual(['shell: parent has unknown key nope']);
+    const issues = [draft({ parent: 'nope' }), draft({ key: 'design', title: 'Design', parent: 'shellwork' })];
+    expect(validateDrafts(file(issues, [parent({})]), known)).toEqual(['shell: parent has unknown key nope']);
   });
 
   it('rejects a parent key when the file has no parents', () => {
@@ -173,7 +174,7 @@ describe('validateDrafts parents', () => {
   });
 
   it('rejects the key of a draft as a parent', () => {
-    const issues = [draft({ key: 'design', title: 'Design', parent: 'shell' }), draft({})];
+    const issues = [draft({ key: 'design', title: 'Design', parent: 'shell' }), draft({}), draft({ key: 'nav', title: 'Nav', parent: 'shellwork' })];
     expect(validateDrafts(file(issues, [parent({})]), known)).toEqual(['design: parent has unknown key shell']);
   });
 
@@ -188,10 +189,14 @@ describe('validateDrafts parents', () => {
   });
 
   it('rejects a parent without a title and a context', () => {
-    expect(validateDrafts(file([draft({})], [parent({ title: ' ', context: '' })]), known)).toEqual([
+    expect(validateDrafts(file([draft({ parent: 'shellwork' })], [parent({ title: ' ', context: '' })]), known)).toEqual([
       'shellwork: title must be a non-empty string',
       'shellwork: context must be a non-empty string',
     ]);
+  });
+
+  it('rejects a parent that no draft names', () => {
+    expect(validateDrafts(file([draft({})], [parent({})]), known)).toEqual(['shellwork: no draft names this parent']);
   });
 
   it('rejects a parent without a key', () => {
@@ -199,25 +204,26 @@ describe('validateDrafts parents', () => {
   });
 
   it('rejects a key shared by a draft and a parent', () => {
-    expect(validateDrafts(file([draft({})], [parent({ key: 'shell' })]), known)).toEqual(['shell: key is not unique']);
+    expect(validateDrafts(file([draft({ parent: 'shell' })], [parent({ key: 'shell' })]), known)).toEqual(['shell: key is not unique']);
   });
 
   it('rejects a title shared by a draft and a parent', () => {
-    expect(validateDrafts(file([draft({})], [parent({ title: 'Add the app shell' })]), known)).toEqual([
+    expect(validateDrafts(file([draft({ parent: 'shellwork' })], [parent({ title: 'Add the app shell' })]), known)).toEqual([
       'shell: title Add the app shell is not unique',
     ]);
   });
 
   it('rejects a parent label that does not exist and an empty label list', () => {
     const parents = [parent({ labels: ['ui'] }), parent({ key: 'other', title: 'Other', labels: [] })];
-    expect(validateDrafts(file([draft({})], parents), known)).toEqual([
+    const issues = [draft({ parent: 'shellwork' }), draft({ key: 'nav', title: 'Nav', parent: 'other' })];
+    expect(validateDrafts(file(issues, parents), known)).toEqual([
       'shellwork: label ui does not exist',
       'other: labels must hold at least one label',
     ]);
   });
 
   it.each(['priority', 'waiting'])('rejects the label %s on a parent', (label) => {
-    expect(validateDrafts(file([draft({})], [parent({ labels: ['app', label] })]), known)).toEqual([
+    expect(validateDrafts(file([draft({ parent: 'shellwork' })], [parent({ labels: ['app', label] })]), known)).toEqual([
       `shellwork: label ${label} is not allowed on a parent`,
     ]);
   });
