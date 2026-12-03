@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
 import { expectAccessible, newLearner, nextCard, projectId, wipeEmulators } from './support.ts';
@@ -41,8 +42,9 @@ const watchReaction = (page: Page): Promise<void> =>
     });
   }, en['session.next']);
 
-test('a typed card shows its verdict within 100 ms at 4x CPU throttling', async ({ page }) => {
+test('a typed card shows its verdict within 100 ms at 4x CPU throttling', async ({ page, request }) => {
   await newLearner(page, admin, 'reaction.learner@example.com');
+  await request.post(`http://127.0.0.1:5001/${projectId}/${FUNCTIONS_REGION}/check`, { data: { data: {} } });
   await page.goto('/#/lesson/L01');
   await page.getByRole('button', { name: en['lesson.practise.all'] }).click();
   const cdp = await page.context().newCDPSession(page);
