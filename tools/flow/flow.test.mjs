@@ -1185,6 +1185,22 @@ describe('cli', () => {
     });
   });
 
+  describe('unlock', () => {
+    it('removes a stuck lock of the locks dir and of the slots dir', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const run = () => spawnSync(process.execPath, [flowPath, 'unlock', '--root', repo], { encoding: 'utf8', env });
+      const locksDir = join(realpathSync(repo), '.git', stateDir, 'locks');
+      mkdirSync(locksDir, { recursive: true });
+      writeFileSync(join(locksDir, '.lock'), '{}');
+      expect(run()).toMatchObject({ status: 0, stdout: 'unlocked\n' });
+      expect(existsSync(join(locksDir, '.lock'))).toBe(false);
+      expect(run()).toMatchObject({ status: 0, stdout: 'not locked\n' });
+    });
+  });
+
   describe('pause', () => {
     it('paused exits 1 with the paused line and 0 when not paused', () => {
       const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));

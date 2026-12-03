@@ -1347,7 +1347,11 @@ function issueless(command, context) {
   if (command === 'status') return status(context);
   if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
-  if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
+  if (command === 'unlock') {
+    const slots = unlock(context.dir);
+    const named = unlock(namedLocksDir(join(context.commonDir, context.config.stateDir)));
+    return slots || named ? 'unlocked' : 'not locked';
+  }
   if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
   if (command === 'cost') return costCheck(context);
   return undefined;
