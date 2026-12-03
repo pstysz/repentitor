@@ -48,7 +48,7 @@ describe('createHerdrRunner', () => {
         '--focus',
         'false',
         '--argv',
-        JSON.stringify(['claude', '-n', 'w-1', '--remote-control', 'w-1', '/begin 12 "x"']),
+        JSON.stringify(['claude', '-n', 'w-1', '--settings', '{"remoteControlAtStartup":false}', '/begin 12 "x"']),
       ],
       ['hc', 'label', 'term-1', 'revive.auto=off'],
     ]);
@@ -60,6 +60,12 @@ describe('createHerdrRunner', () => {
     const argv = JSON.parse(String(writes[0]?.at(-1)));
     expect(argv).toContain('--autocompact');
     expect(argv).toContain('150000');
+  });
+
+  it('keeps Remote Control in the tab argv when the start asks for it', () => {
+    const { runner, writes } = fake('t-1');
+    runner.start({ ...worker, remoteControl: true });
+    expect(writes[0]?.at(-1)).toBe(JSON.stringify(workerArgv(worker.name, worker.prompt, undefined, [], true)));
   });
 
   it('opens the tab with the resume argv when a session id is given', () => {

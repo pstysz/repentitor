@@ -720,7 +720,7 @@ describe('inboxLines', () => {
     pid: 1,
     sessionId: 's7',
     heartbeat: ago(1),
-    question: 'Which name?',
+    question: JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] }),
     questionAt: ago(3),
   };
   const other = { issue: 8, branch: 'chore/8-x', claimedAt: ago(90), ready: true, pid: 1, sessionId: 's8' };
@@ -748,7 +748,12 @@ describe('inboxLines', () => {
     expect(inboxLines([asked, other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
   });
 
-  it('prints the first line of a multi-line question', () => {
+  it('prints the first of several stored questions', () => {
+    const slots = [{ ...asked, question: JSON.stringify({ questions: [{ question: 'Which name?' }, { question: 'And when?' }] }) }];
+    expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+  });
+
+  it('prints the first line of a question stored as text', () => {
     const slots = [{ ...asked, question: 'Which name?\n\nThe second question' }];
     expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
   });

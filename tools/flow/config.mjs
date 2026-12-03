@@ -10,7 +10,7 @@ export const DEFAULTS = {
   adapters: { tracker: 'github', runner: 'print', sessions: 'claude-agents' },
   agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'general-purpose' },
   stallMinutes: 30,
-  idleWakeMinutes: 30,
+  idleWakeMinutes: 9,
   orchestratorWindow: 150000,
   maxTurns: 200,
   loginWarnHours: 24,

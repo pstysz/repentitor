@@ -10,10 +10,10 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 
 ## Steps
 
-1. Run `npm run --silent flow -- next <N>`. It prints `step <step>`, `worktree <path>` or `worktree -`, `branch <branch>`, `pr <state>`, and `question <text>` when the slot holds one.
+1. Run `npm run --silent flow -- next <N>`. It prints `step <step>`, `worktree <path>` or `worktree -`, `branch <branch>`, `pr <state>`, and `question <JSON>` when the slot holds one.
 2. When it prints a worktree path and the session works elsewhere, call `EnterWorktree` with that `path`.
 3. Run `npm run --silent flow -- phase <N>`. It records this session in the slot and keeps the phase.
-4. When it printed a question, ask it again first. The question was lost with the old session.
+4. When it printed a question, the slot shows it unanswered: write the printed JSON to a file, run `npm run --silent flow -- ask <N> <file>` and end the turn.
 5. Continue at the printed step:
 
 | Step | Continue with |

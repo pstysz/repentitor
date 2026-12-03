@@ -8,7 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { planTick, waitStamp } from './tick.mjs';
+import { planTick } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -32,13 +32,12 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   heartbeat?: string,
  *   question?: string,
  *   questionAt?: string,
+ *   questionAskedAt?: string | undefined,
  *   turns?: number,
  *   terminal?: string,
- *   waitingSince?: string | undefined,
  *   nudges?: number,
  *   nudgedAt?: string,
  *   resumes?: number,
- *   pushedAt?: string,
  *   askedAt?: string | undefined,
  *   askedFor?: string | undefined,
  * }} Slot
@@ -896,6 +895,18 @@ function paused({ config, commonDir, wait, pollMs }, issue) {
 }
 
 /**
+ * @param {string} question
+ * @returns {string}
+ */
+function firstQuestion(question) {
+  try {
+    return JSON.parse(question).questions[0].question;
+  } catch {
+    return question.split('\n')[0] ?? '';
+  }
+}
+
+/**
  * @param {Slot[]} slots
  * @param {ReturnType<import('./adapters/index.mjs').Sessions['list']>} list
  * @param {string} mainRoot
@@ -911,7 +922,7 @@ export function inboxLines(slots, list, mainRoot, now) {
       const slot = slots.find((candidate) => liveSession(candidate.sessionId, candidate.branch, worktreePath(mainRoot, candidate.branch), [session]));
       if (!slot) return `- - ${name} ${waitingFor}`;
       const since = slot.questionAt ?? slot.heartbeat;
-      const text = slot.question ? slot.question.split('\n')[0] : waitingFor;
+      const text = slot.question ? firstQuestion(slot.question) : waitingFor;
       return `#${slot.issue} ${since ? age(now - Date.parse(since)) : '-'} ${name} ${text}`;
     });
 }
@@ -944,6 +955,18 @@ function next({ commonDir, dir, read, adapters }, issue) {
     `pr ${facts.pr}`,
     ...(slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {string}
+ */
+function storedQuestion(dir, issue) {
+  const slot = findSlot(dir, issue);
+  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
+  if (slot.question === undefined) throw new Error(`issue ${issue} has no stored question`);
+  return slot.question;
 }
 
 /**
@@ -1209,14 +1232,8 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
       const list = readSessions(sessions);
       if (list === undefined || !sessionsKnown(list, ownId)) return undefined;
       const mainRoot = dirname(commonDir);
-      const now = Date.now();
-      const slots = listSlots(dir).map((slot) => {
-        const status = stateOf(slot, mainRoot, list, now);
-        const stamp = waitStamp(slot, status === 'waiting', new Date(now).toISOString());
-        return stamp === undefined ? slot : (changeSlot(dir, slot.issue, (held) => ({ ...held, ...stamp })) ?? slot);
-      });
       const state = {
-        slots,
+        slots: listSlots(dir),
         tabs: listTabs(tabs),
         stop: readStop(stop),
         pause: readPause(pause),
@@ -1224,7 +1241,7 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
         sessions: list,
         loginExpiresAt: readLoginExpiry(sessions),
       };
-      return watchFacts({ ...state, mainRoot }, config, now);
+      return watchFacts({ ...state, mainRoot }, config, Date.now());
     },
     idleMs: config.idleWakeMinutes * 60 * 1000,
     pollMs,
@@ -1331,6 +1348,7 @@ function withIssue(command, issue, arg, context) {
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
   if (command === 'release') return release(dir, issue) ? 'released' : 'not held';
   if (command === 'next') return next(context, issue);
+  if (command === 'question') return storedQuestion(dir, issue);
   if (command === 'allow') return `pause allows #${allowPause(pausePath(commonDir, config.stateDir), issue).allow}`;
   return undefined;
 }
@@ -1368,7 +1386,7 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const { root, configPath, dryRun, wait, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <text> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);

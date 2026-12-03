@@ -174,6 +174,41 @@ describe('planTick', () => {
     });
   });
 
+  describe('question', () => {
+    const asked = { question: '{"questions":[{"question":"Which one?"}]}', questionAt: ago(1) };
+
+    it('prints one question line for a stored question and marks it asked', () => {
+      const first = tick({ slots: [slot(3, asked)], sessions: [own, session(3, 'idle')] });
+      expect(starting(first.lines, 'question')).toEqual(['question 3']);
+      expect(first.marks).toEqual([{ issue: 3, fields: { questionAskedAt: new Date(now).toISOString() } }]);
+      expect(first.log.filter((entry) => entry.issue === 3)).toEqual([]);
+      const again = tick({ slots: [slot(3, { ...asked, ...first.marks[0]?.fields })], sessions: [own, session(3, 'idle')] });
+      expect(starting(again.lines, 'question')).toEqual([]);
+      expect(again.marks).toEqual([]);
+    });
+
+    it('prints a question again when it was asked more than stallMinutes ago and got no answer', () => {
+      const lost = tick({ slots: [slot(3, { ...asked, questionAskedAt: ago(31) })], sessions: [own, session(3, 'idle')] });
+      expect(starting(lost.lines, 'question')).toEqual(['question 3']);
+      expect(lost.marks).toEqual([{ issue: 3, fields: { questionAskedAt: new Date(now).toISOString() } }]);
+      const open = tick({ slots: [slot(3, { ...asked, questionAskedAt: ago(29) })], sessions: [own, session(3, 'idle')] });
+      expect(starting(open.lines, 'question')).toEqual([]);
+    });
+
+    it('prints no question line for a slot without a question', () => {
+      expect(starting(tick({ slots: [slot(3)], sessions: [own, session(3, 'idle')] }).lines, 'question')).toEqual([]);
+    });
+
+    it('neither nudges nor asks for an idle worker whose question waits for the owner', () => {
+      const stalled = { ...asked, phase: 'planned', claimedAt: ago(90), phaseAt: ago(40), heartbeat: ago(31), terminal: 't3' };
+      for (const fields of [{}, { nudges: 1, nudgedAt: ago(31) }, { questionAskedAt: ago(31) }]) {
+        const { lines } = tick({ slots: [slot(3, { ...stalled, ...fields })], sessions: [own, session(3, 'idle')] });
+        expect(starting(lines, 'nudge')).toEqual([]);
+        expect(starting(lines, 'ask')).toEqual([]);
+      }
+    });
+  });
+
   describe('busy stale', () => {
     it('asks once and logs it', () => {
       const first = tick({ slots: [slot(3, { heartbeat: ago(31) })], sessions: [own, session(3, 'busy')], queue: [issue(9)] });
@@ -418,16 +453,11 @@ describe('planTick', () => {
   });
 
   describe('push', () => {
-    it('marks waitingSince on the first sight, pushes once after 10 minutes and clears it after the wait', () => {
+    it('pushes nothing for a waiting slot session', () => {
       const sessions = [own, { ...session(3, 'busy'), status: 'waiting' }];
-      const queue = [issue(9)];
-      expect(tick({ slots: [slot(3)], sessions, queue }).marks).toEqual([{ issue: 3, fields: { waitingSince: new Date(now).toISOString() } }]);
-      const long = tick({ slots: [slot(3, { waitingSince: ago(10) })], sessions, queue });
-      expect(starting(long.lines, 'push')).toEqual(['push #3 waiting 10m']);
-      expect(long.marks).toEqual([{ issue: 3, fields: { pushedAt: new Date(now).toISOString() } }]);
-      expect(starting(tick({ slots: [slot(3, { waitingSince: ago(12), pushedAt: ago(2) })], sessions, queue }).lines, 'push')).toEqual([]);
-      const back = tick({ slots: [slot(3, { waitingSince: ago(12), pushedAt: ago(2) })], sessions: [own, session(3, 'busy')] });
-      expect(back.marks).toEqual([{ issue: 3, fields: { waitingSince: undefined } }]);
+      const waiting = tick({ slots: [slot(3, { claimedAt: ago(60), heartbeat: ago(20) })], sessions, queue: [issue(9)] });
+      expect(starting(waiting.lines, 'push')).toEqual([]);
+      expect(waiting.marks).toEqual([]);
     });
 
     it('pushes an empty queue once while slots are free', () => {
@@ -459,9 +489,10 @@ describe('planTick', () => {
   it('prints the lines in rule order', () => {
     const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40), terminal: 't2' });
     const busy = slot(3, { heartbeat: ago(40) });
+    const asking = slot(5, { question: '{"questions":[]}', questionAt: ago(1) });
     const { lines } = tick({
-      slots: [slot(1), stalled, busy],
-      sessions: [own, session(2, 'idle'), session(3, 'busy')],
+      slots: [slot(1), stalled, busy, asking],
+      sessions: [own, session(2, 'idle'), session(3, 'busy'), session(5, 'idle')],
       tabs: [{ name: '7-x', branch: 'chore/7-x', issue: 7, at: ago(60) }],
       loginExpiresAt: ago(-60),
       parents: [{ number: 4, total: 1, completed: 1 }],
@@ -473,10 +504,12 @@ describe('planTick', () => {
       'respawn',
       'nudge',
       'ask',
+      'question',
       'push',
       'close-parent',
       'open-milestone',
       'candidate',
+      'work',
       'work',
       'work',
       'work',
@@ -698,8 +731,11 @@ describe('cli tick', () => {
     const { repo, stateRoot, dir, table, flow } = tickRepo();
     const soon = new Date(Date.now() + 60 * minute).toISOString();
     table['claude auth status --json'] = JSON.stringify({ loginExpiresAt: soon });
+    const held = JSON.parse(readFileSync(join(dir, '4.json'), 'utf8'));
+    writeFileSync(join(dir, '4.json'), JSON.stringify({ ...held, question: '{"questions":[]}', questionAt: held.heartbeat }));
     expect(flow().split('\n')).toEqual([
       'ask 3 busy, heartbeat 31m old',
+      'question 4',
       `push login expires at ${soon}`,
       'candidate 9 [] Nine',
       `work #3 [urgent] chore/3-x ${join(repo, '.claude/worktrees/chore+3-x')}`,
@@ -708,7 +744,7 @@ describe('cli tick', () => {
     const slots = listSlots(dir);
     expect(slots[0]?.askedAt).toBeDefined();
     expect(slots[0]?.askedFor).toBe('busy');
-    expect(slots[1]?.waitingSince).toBeDefined();
+    expect(slots[1]?.questionAskedAt).toBeDefined();
     const log = readFileSync(join(stateRoot, 'log.jsonl'), 'utf8')
       .trim()
       .split('\n')
@@ -725,7 +761,7 @@ describe('cli tick', () => {
       gone: [],
       idleTabs: [],
       stale: [3, 4],
-      waits: [],
+      questions: [`#4 ${held.heartbeat}`],
       busy: [3],
       stop: false,
       stopDue: false,

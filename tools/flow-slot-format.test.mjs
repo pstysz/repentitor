@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
-import { runQuestion } from '../.claude/skills/flow/hooks/question.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
 import { DEFAULTS, loadConfig } from './flow/config.mjs';
 import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir } from './flow/flow.mjs';
@@ -69,14 +68,6 @@ function flow(repo, answers, env = { CLAUDE_CODE_SESSION_ID: 'own' }) {
   return (/** @type {string[]} */ ...args) => cli([...args, '--root', repo], env, read);
 }
 
-const questionInput = (/** @type {string} */ repo, /** @type {string} */ question) => ({
-  session_id: sessionId,
-  cwd: repo,
-  hook_event_name: 'PreToolUse',
-  tool_name: 'AskUserQuestion',
-  tool_input: { questions: [{ question, header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] },
-});
-
 const beatInput = (/** @type {string} */ repo) => ({ session_id: sessionId, cwd: repo, hook_event_name: 'PostToolUse', tool_name: 'Bash' });
 
 describe('hook and CLI agree on the slot format', () => {
@@ -98,13 +89,6 @@ describe('hook and CLI agree on the slot format', () => {
     expect(readFlowConfig(configs[2] ?? '')).toMatchObject({ stateDir: 'x', maxTurns: 7 });
   });
 
-  it('CLI next prints the question a hook stored', () => {
-    const { repo } = freshRepo();
-    const gh = { 'gh pr list --head feat/7-pick --state all --json state --limit 1': '[]' };
-    runQuestion(questionInput(repo, 'Which name?'), { CLAUDE_PROJECT_DIR: repo }, { gh: () => '', now: () => new Date() });
-    expect(flow(repo, gh)('next', '7').split('\n').at(-1)).toBe('question Which name?');
-  });
-
   it('CLI status prints the heartbeat a hook wrote', () => {
     const { repo } = freshRepo();
     const sessions = JSON.stringify([
@@ -113,16 +97,6 @@ describe('hook and CLI agree on the slot format', () => {
     ]);
     runHeartbeat(beatInput(repo), { CLAUDE_PROJECT_DIR: repo }, { now: () => new Date(Date.now() - 5 * minute) });
     expect(flow(repo, { 'claude agents --json': sessions })('status').split('\n').at(-1)).toBe(`#7 ${branch} - busy - heartbeat 5m`);
-  });
-
-  it('CLI inbox prints the age of a question a hook stored', () => {
-    const { repo } = freshRepo();
-    const sessions = JSON.stringify([
-      { pid: 11, cwd: repo, sessionId, name: '7-pick', status: 'waiting', waitingFor: 'input needed' },
-      { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
-    ]);
-    runQuestion(questionInput(repo, 'Which name?'), { CLAUDE_PROJECT_DIR: repo }, { gh: () => '', now: () => new Date(Date.now() - 4 * minute) });
-    expect(flow(repo, { 'claude agents --json': sessions })('inbox')).toBe('#7 4m 7-pick Which name?');
   });
 
   it('CLI phase resets the turns a hook counted', () => {

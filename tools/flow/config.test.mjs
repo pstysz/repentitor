@@ -54,6 +54,10 @@ function without(source, path) {
 }
 
 describe('parseConfig', () => {
+  it('wakes an idle watch inside the 10-minute Bash timeout of the orchestrator', () => {
+    expect(DEFAULTS.idleWakeMinutes).toBeLessThan(10);
+  });
+
   it('fills the defaults around a valid file', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, ...project });
   });

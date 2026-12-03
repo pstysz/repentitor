@@ -39,6 +39,9 @@ Measured on this machine with Claude Code 2.1.332:
 | 2026-11-30 | `gh api repos/pstysz/repentitor/rulesets` returned 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." Auto-merge is off | #380 |
 | 2026-12-02 | A command run through the Monitor tool ran inside the sandbox and saw 0 sessions in `claude agents --json`. The same command as a background Bash with the sandbox off saw all 9 | #381 |
 | 2026-12-02 | `claude auth status --json` printed `loginExpiresAt` as an ISO time | #381 |
+| 2026-12-02 | The probe tab p512-quiet2 got a phone push at its turn end with `agentPushNotifEnabled`, `inputNeededNotifEnabled` and `preferredNotifChannel` off for the session. Only Remote Control was still on | #512 |
+| 2026-12-02 | The orchestrator transcript ended each wake with a decision text, such as "#423 is merged, #450 started". The owner got these as "started task X" pushes | #512 |
+| 2026-12-03 | Worker transcripts held no PushNotification call. A worker ended a turn each time it waited for a background agent | #512 |
 
 From documentation, checked on 2026-11-30:
 
@@ -71,17 +74,17 @@ Each issue ships in its own PR, in this order.
 
 The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
 
-The orchestrator wakes on events. `flow watch` calls no model. It runs as a background Bash with the sandbox off, as the owner chose on 2026-12-02. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
+The orchestrator wakes on events. `flow watch` calls no model. It runs as a foreground Bash with the sandbox off, as the owner chose on 2026-12-03. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
 
 - a slot is released
 - a worker turns `waiting` while `STOP` exists, its finish is not yet pushed and no slot session is `busy`
-- a worker has waited longer than 10 minutes
+- a worker stores a question that the orchestrator has not asked yet
 - a heartbeat is older than `stallMinutes`
 - a worker session disappears
 - `STOP` is written or removed
 - a pause is written, changed or removed. It prints `pause written`, `pause changed` or `pause removed`
 - the Claude login expires within `loginWarnHours`, default 24 on 2026-12-02
-- `idleWakeMinutes` passed, default 30 on 2026-11-30
+- `idleWakeMinutes` passed, default 9 on 2026-12-03. It stays below the Bash timeout of 10 minutes, because a timeout moves the command to the background
 - the session state is unknown. It then prints `unknown` and exits 1
 
 Each wake runs `flow tick`. It is deterministic. It keeps one pick key between wakes, per step 5:
@@ -137,14 +140,14 @@ A milestone that the order command lists as ready to close opens a tab with the 
 
 Every owner question takes one path:
 
-1. The worker asks with AskUserQuestion in its own tab. In this repository the question follows `ask-owner`.
-2. A PreToolUse hook on `AskUserQuestion` stores the question text in the slot, adds the `needs-owner` label to the issue and writes a line to `log.jsonl`. It posts nothing else to GitHub.
-3. The question reaches the phone as a pick through Remote Control. The owner answers in the worker's dialog.
-4. After the answer, a hook in the worker session removes `needs-owner` and tells the worker to post a short English record on the issue. The owner writes no comment.
+1. The worker writes the AskUserQuestion input to a file and runs `flow ask <N> <file>`. In this repository the question follows `ask-owner`. Then the worker ends its turn.
+2. `flow ask` stores the input JSON in the slot, adds the `needs-owner` label to the issue and writes a line to `log.jsonl`.
+3. The next tick prints `question <N>` once. The orchestrator asks the stored input with AskUserQuestion. It is the only session with Remote Control, so this question is the only phone push.
+4. `flow answer <N> <text>` sends the answer to the worker tab through the runner `send`. It clears the question, removes `needs-owner` and logs `answer`. The worker posts a short English record on the issue. The owner writes no comment.
 
-A declined question, by Esc or "Chat about this", runs no hook. The stored question and the label stay until the next answered question. A resume asks the stored question again.
+A PreToolUse hook on `AskUserQuestion` denies the call in a session that holds a slot. Its reason points to `flow ask`. A resume asks a stored question again with `flow ask`. A declined question, by Esc or "Chat about this", gets no answer. The tick prints it again `stallMinutes` after it was asked.
 
-`flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. The orchestrator sends one PushNotification per wait older than 10 minutes.
+`flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. Workers start without Remote Control, so a permission prompt in a worker tab sends no push.
 
 A worker asks the owner only in the cases of [Owner questions](../../.claude/skills/start-issue/SKILL.md#owner-questions) in `start-issue`. That section is the only list of cases. Otherwise the agent takes its own recommendation and records it on the issue. The owner chose this on 2026-12-03.
 
@@ -160,7 +163,8 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 |---|---|
 | `busy`, heartbeat younger than `stallMinutes` | none |
 | `busy`, no heartbeat for `stallMinutes` | an owner question |
-| `waiting` | the owner queue of [Escalate](#escalate). `flow watch` stamps `waitingSince` on each poll and wakes the orchestrator after 10 minutes |
+| `waiting` | listed by `flow inbox`. No push |
+| `idle` with a stored question | none. `flow watch` wakes the orchestrator for the question of [Escalate](#escalate) |
 | `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
 | missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
 
@@ -168,7 +172,9 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 
 After a classifier block the orchestrator never retries the call in another form. It logs the block, sends one PushNotification, asks one question and starts nothing new until the answer.
 
-Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. The orchestrator tab prints it as one line in the owner's language. `flow log` prints the decisions of a day.
+The orchestrator runs `flow watch` in the foreground with a Bash timeout of 10 minutes. It never ends its turn while the flow runs, because each turn end of a Remote Control session sends a phone push. Only a failure that needs the owner ends a turn.
+
+Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. The orchestrator tab prints no decision lines. `flow log` prints the decisions of a day.
 
 ## Stop and resume
 
@@ -226,18 +232,18 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `locked`, `gate`, `resume`, `phase`, `next`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
 | Skills | `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `start-issue`, `land-branch`, `create-issues`, `close-stage` and the stage rules |
-| Hooks | question recorder, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
+| Hooks | question guard, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
 | Agents | names in one map | `tools/flow/` | none |
 | Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
 
 - A hook writes its slot fields itself. A test checks that the hook and the CLI agree on the slot format.
 - The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
 - The `print` runner prints the start command for the owner. It serves a project without Herdr.
-- A runner starts a worker with `claude -n <name> --remote-control <name> "<start>"`. It does not rely on the `remoteControlAtStartup` user setting.
+- A runner starts a worker with `claude -n <name> --settings '{"remoteControlAtStartup":false}' "<start>"`, so a worker runs without Remote Control. The orchestrator and a milestone tab start with `--remote-control <name>`. Neither relies on the `remoteControlAtStartup` user setting.
 - No project constant appears in the code or skills of either folder. Stages and roadmap releases reach the tool only through the order command, the milestone command and labels in the config.
 - Hook matchers accept `name` and `plugin:name`.
 - #396 measures two facts before code rests on them. First, whether `.claude/skills/flow/` loads its skills and hooks in a main checkout session and in a worktree session. If not, the hook entries go into `.claude/settings.json` and call the hook scripts of that folder by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
@@ -249,8 +255,8 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 Each bullet ships with the issue of its section.
 
 - Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted. It never blocks a `priority` issue. With an unchanged pick key, a candidate with a `skip` log entry prints `kept` and not `candidate`. A change of the key prints `candidate` again.
-- Escalate: the hook writes the slot, the label and the log line. `inbox` lists a waiting session from a fixture. A probe tab question answered from the phone clears `needs-owner`. A test fails when a hook and the CLI disagree on the slot format.
-- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A session `waiting` for more than 10 minutes ends it.
+- Escalate: `flow ask` writes the slot, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot format.
+- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
   - The start script runs `worktreeSetup` with `FLOW_SLOT` and keeps the slot number on a rerun. `worktree-ports` moves every port, finds no clash in `firebase.json` and takes the `emulator` lock without a slot file.

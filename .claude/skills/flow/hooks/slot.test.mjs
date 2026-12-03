@@ -1,10 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { appendLog, branchOf, changeSlot, findSlot, gh, readFlowConfig, readInput, stateRoot } from './slot.mjs';
+import { appendLog, branchOf, changeSlot, findSlot, readFlowConfig, readInput, stateRoot } from './slot.mjs';
 
 // A git hook sets GIT_DIR, which would point the commands at the real repository.
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
@@ -37,14 +37,6 @@ function writeSlot(root, slot) {
  */
 function readSlot(root, issue) {
   return JSON.parse(readFileSync(join(root, 'slots', `${issue}.json`), 'utf8'));
-}
-
-function fakeGh(auth = 'echo "token-of-$4"') {
-  const bin = mkdtempSync(join(tmpdir(), 'flow-hook-bin-'));
-  const script = join(bin, 'gh');
-  writeFileSync(script, `#!/bin/sh\nif [ "$1" = auth ]; then ${auth}; else echo "token=$GH_TOKEN args=$*"; fi\n`);
-  chmodSync(script, 0o755);
-  return `${bin}:${process.env.PATH}`;
 }
 
 describe('readFlowConfig', () => {
@@ -132,28 +124,6 @@ describe('appendLog', () => {
     expect(Object.keys(entry)).toEqual(['time', 'action', 'issue', 'reason', 'evidence']);
     expect(new Date(entry.time).toISOString()).toBe(entry.time);
     expect(JSON.parse(String(lines[1])).action).toBe('answered');
-  });
-});
-
-describe('gh', () => {
-  it('uses GH_TOKEN from the env', () => {
-    const repo = freshRepo();
-    expect(gh(['issue', 'view', '7'], repo, { ...process.env, PATH: fakeGh(), GH_TOKEN: 'dummy' })).toBe('token=dummy args=issue view 7');
-  });
-
-  it('looks up the token of the origin owner without GH_TOKEN', () => {
-    const repo = freshRepo();
-    execFileSync('git', ['remote', 'add', 'origin', 'git@example.com:someone/project.git'], { cwd: repo });
-    expect(gh(['issue', 'view', '7'], repo, { ...process.env, PATH: fakeGh(), GH_TOKEN: undefined })).toBe(
-      'token=token-of-someone args=issue view 7',
-    );
-  });
-
-  it('runs without GH_TOKEN when the token lookup fails', () => {
-    const repo = freshRepo();
-    expect(gh(['issue', 'view', '7'], repo, { ...process.env, PATH: fakeGh(), GH_TOKEN: undefined })).toBe('token= args=issue view 7');
-    execFileSync('git', ['remote', 'add', 'origin', 'git@example.com:someone/project.git'], { cwd: repo });
-    expect(gh(['issue', 'view', '7'], repo, { ...process.env, PATH: fakeGh('exit 1'), GH_TOKEN: undefined })).toBe('token= args=issue view 7');
   });
 });
 
