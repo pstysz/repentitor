@@ -78,7 +78,27 @@ describe('parseConfig', () => {
   });
 
   it('fills the defaults around a valid file', () => {
-    expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, ...project });
+    expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, activeGroups: DEFAULTS.slotCap, ...project });
+  });
+
+  it.each([3, 5])('defaults activeGroups to a slotCap of %s', (slotCap) => {
+    expect(parseConfig(JSON.stringify({ ...project, slotCap }), 'c.json').activeGroups).toBe(slotCap);
+  });
+
+  it('loads an explicit activeGroups', () => {
+    expect(parseConfig(JSON.stringify({ ...project, slotCap: 3, activeGroups: 2 }), 'c.json').activeGroups).toBe(2);
+  });
+
+  it.each([0, 2.5, null, '2'])('rejects an activeGroups of %j', (activeGroups) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, slotCap: 3, activeGroups }), 'c.json')).toThrow(
+      'c.json: activeGroups must be a positive integer',
+    );
+  });
+
+  it('rejects an activeGroups above slotCap', () => {
+    expect(() => parseConfig(JSON.stringify({ ...project, slotCap: 3, activeGroups: 4 }), 'c.json')).toThrow(
+      'c.json: activeGroups must not exceed slotCap',
+    );
   });
 
   it('defaults orchestratorWindow to 150000', () => {
