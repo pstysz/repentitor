@@ -227,6 +227,7 @@ describe('cliOptions', () => {
       configPath: undefined,
       dryRun: false,
       wait: false,
+      first: false,
       ledgers: [],
       positionals: ['status'],
     });
@@ -238,9 +239,14 @@ describe('cliOptions', () => {
       configPath: '/c.json',
       dryRun: false,
       wait: false,
+      first: false,
       ledgers: [],
       positionals: ['status'],
     });
+  });
+
+  it('reads the first flag', () => {
+    expect(cliOptions(['queue', 'add', '5', '--first'])).toMatchObject({ first: true, positionals: ['queue', 'add', '5'] });
   });
 
   it('cliOptions accepts --wait', () => {
