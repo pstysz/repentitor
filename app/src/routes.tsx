@@ -14,6 +14,7 @@ import { Library } from './views/Library.tsx';
 import { MyWords } from './views/MyWords.tsx';
 import { OwnWordForm } from './views/OwnWordForm.tsx';
 import { Profile } from './views/Profile.tsx';
+import { Progress } from './views/Progress.tsx';
 import { RemovedTasks } from './views/RemovedTasks.tsx';
 import { Review } from './views/Review.tsx';
 import { Settings } from './views/Settings.tsx';
@@ -84,7 +85,7 @@ function Views(): JSX.Element {
           <Settings />
         </Route>
         <Route path="/progress">
-          <ComingLater title={t('view.progress.title')} />
+          <Progress />
         </Route>
         <Route path="/export">
           <ComingLater title={t('view.export.title')} back="/profile" />

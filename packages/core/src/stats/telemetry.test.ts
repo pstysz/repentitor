@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { storedDaySchema } from '../store/entry.ts';
 import { addTelemetry, answerTelemetry, HINT_TELEMETRY, sessionTelemetry, telemetryIncrements } from './telemetry.ts';
 
 describe('addTelemetry', () => {
@@ -9,6 +10,12 @@ describe('addTelemetry', () => {
 
   test('sums hints', () => {
     expect([HINT_TELEMETRY, HINT_TELEMETRY, HINT_TELEMETRY].reduce(addTelemetry)).toEqual({ hints: { l1: 3 } });
+  });
+
+  test('counts a weak session that the stored day accepts', () => {
+    const telemetry = sessionTelemetry('weak');
+    expect(telemetry).toEqual({ sessions: { weak: 1 } });
+    expect(storedDaySchema.parse({ telemetry })).toEqual({ telemetry: { sessions: { weak: 1 } } });
   });
 
   test('keeps only the touched keys', () => {

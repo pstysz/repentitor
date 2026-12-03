@@ -33,6 +33,7 @@
     "./stats/day": "./src/stats/day.ts",
     "./stats/flush": "./src/stats/flush.ts",
     "./stats/interval": "./src/stats/interval.ts",
+    "./stats/progress": "./src/stats/progress.ts",
     "./stats/rebuild": "./src/stats/rebuild.ts",
     "./stats/summary": "./src/stats/summary.ts",
     "./stats/telemetry": "./src/stats/telemetry.ts",
