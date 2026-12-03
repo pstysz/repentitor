@@ -472,7 +472,7 @@ describe('fetchOrigin', () => {
    * @param {string} cwd
    */
   function runFetch(cwd) {
-    const script = `import { fetchOrigin } from ${JSON.stringify(new URL('./next-issues.mjs', import.meta.url).href)}; fetchOrigin(process.cwd());`;
+    const script = `import { fetchOrigin } from ${JSON.stringify(new URL('./next-issues.mjs', import.meta.url).href)}; fetchOrigin();`;
     return spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd, encoding: 'utf8' });
   }
 

@@ -264,11 +264,8 @@ function read(command) {
   return execFileSync(file, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
 
-/**
- * @param {string} cwd
- */
-export function fetchOrigin(cwd) {
-  execFileSync('git', ['fetch', '--quiet', '--prune', 'origin'], { cwd, stdio: ['ignore', 2, 'inherit'] });
+export function fetchOrigin() {
+  execFileSync('git', ['fetch', '--quiet', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
 }
 
 function main() {
@@ -280,7 +277,7 @@ function main() {
       freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), config.stateDir), staleLookup(readCommand, tracker.issueState)), config.slotCap),
     );
   }
-  fetchOrigin(process.cwd());
+  fetchOrigin();
   const issues = JSON.parse(
     read([
       'gh',
