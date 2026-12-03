@@ -1023,6 +1023,7 @@ describe('cli tick', () => {
       expect(starting(lines, 'push')).toEqual(['push hold lifted, #5 closed, #6 closed']);
       expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Nine']);
       expect(existsSync(join(stateRoot, 'HOLD'))).toBe(false);
+      expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).hold).toBeUndefined();
       expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([]);
       expect(starting(flow().split('\n'), 'push')).toEqual([]);
     });
