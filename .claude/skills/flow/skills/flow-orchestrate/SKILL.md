@@ -11,7 +11,7 @@ The orchestrator holds no slot. Each wake acts on the lines of the tick, never o
 
 1. Run `npm run --silent flow -- tick` with `dangerouslyDisableSandbox: true`. The sandbox hides the other sessions.
 2. Act on each line as [Lines](#lines) says. Every line but `ask` goes first. Then all `ask` lines go in one question call, because a question blocks the loop. The question skill caps one call at 4 questions. Further `ask` lines go in the next call.
-3. Print each decision as one line in the owner's language.
+3. Print each decision as one line in the owner's language. A wake with no decision prints no summary.
 4. Run `npm run --silent flow -- watch` as a background Bash with `run_in_background: true` and `dangerouslyDisableSandbox: true`. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time.
 5. End the turn. Never poll. When `watch` exits 0 with an event or `idle`, start again at step 1.
 6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick.
@@ -34,6 +34,7 @@ Each action is `npm run --silent flow -- <keyword> <arguments>` with `dangerousl
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
 | `wait stop`, `wait full <held> of <cap>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
+| `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake |
 | `candidate <N> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
 | `work #<N> ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
@@ -46,10 +47,10 @@ Before a start, judge which candidates can start beside the work in progress. Th
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
 - For each candidate, read its body, its comments and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
-- Two pieces of work conflict when both edit the same function or code block, the same document section, or the same config, manifest, lockfile, workflow or data file. Edits in different functions or sections of one file are no conflict.
+- Two pieces of work conflict when both edit the same function or code block, the same document section, or the same config, manifest, lockfile, workflow or data file. Edits in different functions or sections of one file are no conflict. Independent entries added to one list or one locale catalog are no conflict either, such as one export line each in an index file or own keys each in a locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
 - Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
-- Each skip gets `note skip <N> "<reason>" "<evidence>"`.
+- All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
 
 ## Start
 

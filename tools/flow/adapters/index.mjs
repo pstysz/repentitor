@@ -16,10 +16,11 @@ import { createPrintRunner } from './print.mjs';
  *   setInProgress: (number: number, projectTitle: string) => void,
  *   closeIssue: (number: number, comment: string) => void,
  *   openParents: () => { number: number, total: number, completed: number }[],
+ *   scopes: () => { number: number, scope: string, assigned: boolean, labels: string[] }[],
  *   baseRuns: (branch: string, workflow: string) => { headSha: string, status: string, conclusion: string }[],
  * }} Tracker
  * @typedef {{
- *   start: (worker: { name: string, folder: string, prompt: string, resume?: string }) => string | undefined,
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[] }) => string | undefined,
  *   send: (terminal: string, text: string) => void,
  *   kill: (terminal: string) => void,
  *   foreground: (terminal: string) => number | undefined,

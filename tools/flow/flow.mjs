@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { appendFileSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
@@ -8,7 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { planTick } from './tick.mjs';
+import { planTick, waitStamp } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -700,11 +700,17 @@ export function worktreePath(mainRoot, branch) {
 /**
  * @param {string[]} command
  * @param {string} [cwd]
+ * @param {number} [maxBuffer]
  * @returns {string}
  */
-export function readCommand(command, cwd) {
+export function readCommand(command, cwd, maxBuffer) {
   const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return execFileSync(file, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    ...(maxBuffer !== undefined && { maxBuffer }),
+  }).trim();
 }
 
 /**
@@ -787,7 +793,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   wait: boolean,
  *   commonDir: string,
  *   dir: string,
- *   read: (command: string[]) => string,
+ *   read: (command: string[], maxBuffer?: number) => string,
  *   env: Record<string, string | undefined>,
  *   adapters: () => ReturnType<typeof createAdapters>,
  *   estimate: number,
@@ -1105,6 +1111,30 @@ function readLoginExpiry(sessions) {
   }
 }
 
+const TREE_READ_BUFFER = 256 * 1024 * 1024;
+
+/**
+ * @param {(command: string[], maxBuffer?: number) => string} read
+ * @returns {Record<string, string>}
+ */
+function worktreeTrees(read) {
+  const paths = read(['git', 'worktree', 'list', '--porcelain'])
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length));
+  return Object.fromEntries(
+    paths.map((path) => {
+      if (!existsSync(path)) return [path, '-'];
+      const parts = [
+        ['rev-parse', 'HEAD'],
+        ['status', '--porcelain'],
+        ['diff-index', '-p', 'HEAD'],
+      ].map((args) => read(['git', '--no-optional-locks', '-C', path, ...args], TREE_READ_BUFFER));
+      return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
+    }),
+  );
+}
+
 /**
  * @param {Context} context
  * @param {Slot[]} slots
@@ -1112,6 +1142,7 @@ function readLoginExpiry(sessions) {
  */
 function trackerFacts({ config, read }, slots, { tracker, sessions }) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
+  const scopes = tracker.scopes();
   return {
     queue: order.issues,
     closable: order.closable,
@@ -1119,6 +1150,9 @@ function trackerFacts({ config, read }, slots, { tracker, sessions }) {
     runs: tracker.baseRuns(config.baseRef.slice(config.baseRef.indexOf('/') + 1), config.checkWorkflow),
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
+    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { scope: issue.scope, labels: issue.labels }])),
+    assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
+    trees: worktreeTrees(read),
   };
 }
 
@@ -1142,16 +1176,18 @@ function tick(context) {
   const now = Date.now();
   const facts = known
     ? trackerFacts(context, slots, adapters)
-    : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {} };
-  const plan = planTick({ slots, tabs, stop, pause, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot }, config, now);
+    : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
+  const pick = readJson(join(stateRoot, 'pick.json'));
+  const plan = planTick({ slots, tabs, stop, pause, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
+  if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
     writeState(
       stateRoot,
       WATCH_FACTS,
-      watchFacts({ slots, tabs, stop, pause, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now),
+      watchFacts({ slots, tabs, stop, pause, notices: plan.notices, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now),
     );
   }
   return plan.lines.join('\n');
@@ -1167,20 +1203,29 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
   const tabs = tabsDir(commonDir, config.stateDir);
   const stop = stopPath(commonDir, config.stateDir);
   const pause = pausePath(commonDir, config.stateDir);
+  const noticesFile = join(commonDir, config.stateDir, 'notices.json');
   const result = watchLoop({
     saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
     read: () => {
       const list = readSessions(sessions);
       if (list === undefined || !sessionsKnown(list, ownId)) return undefined;
+      const mainRoot = dirname(commonDir);
+      const now = Date.now();
+      const slots = listSlots(dir).map((slot) => {
+        const status = stateOf(slot, mainRoot, list, now);
+        const stamp = waitStamp(slot, status === 'waiting', new Date(now).toISOString());
+        return stamp === undefined ? slot : (changeSlot(dir, slot.issue, (held) => ({ ...held, ...stamp })) ?? slot);
+      });
       const state = {
-        slots: listSlots(dir),
+        slots,
         tabs: listTabs(tabs),
         stop: readStop(stop),
         pause: readPause(pause),
+        notices: readJson(noticesFile) ?? {},
         sessions: list,
         loginExpiresAt: readLoginExpiry(sessions),
       };
-      return watchFacts({ ...state, mainRoot: dirname(commonDir) }, config, Date.now());
+      return watchFacts({ ...state, mainRoot }, config, now);
     },
     idleMs: config.idleWakeMinutes * 60 * 1000,
     pollMs,
@@ -1317,18 +1362,18 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
 /**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
- * @param {(command: string[]) => string} [read]
+ * @param {(command: string[], maxBuffer?: number) => string} [read]
  * @param {number} [pollMs]
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const { root, configPath, dryRun, wait, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
-  const reader = read ?? ((/** @type {string[]} */ words) => readCommand(words, root));
+  const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const commonDir = gitCommonDir(reader);
   /** @type {Context} */
   const context = {

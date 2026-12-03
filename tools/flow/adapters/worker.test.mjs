@@ -6,6 +6,19 @@ describe('workerArgv', () => {
     expect(workerArgv('w-1', 'go')).toEqual(['claude', '-n', 'w-1', '--remote-control', 'w-1', 'go']);
   });
 
+  it('puts extra args after claude', () => {
+    expect(workerArgv('w-1', 'go', undefined, ['--autocompact', '150000'])).toEqual([
+      'claude',
+      '--autocompact',
+      '150000',
+      '-n',
+      'w-1',
+      '--remote-control',
+      'w-1',
+      'go',
+    ]);
+  });
+
   it('resumes the session and falls back to a fresh one only on exit code 1', () => {
     expect(workerArgv('w-1', 'go', 's-1')).toEqual([
       'sh',

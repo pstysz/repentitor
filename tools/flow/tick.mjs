@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { stateOf, worktreePath } from './flow.mjs';
 import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 
@@ -24,8 +25,13 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   ownId: string | undefined,
  *   mainRoot: string,
  *   labels: Record<number, string[]>,
+ *   scopes: Record<number, { scope: string, labels: string[] }>,
+ *   assigned: number[],
+ *   trees: Record<string, string>,
+ *   pick: PickKey | undefined,
  * }} TickState
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[] }} TickPlan
+ * @typedef {{ key: string, at: string }} PickKey
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -185,15 +191,25 @@ function busyRule(slot, asked, out) {
 /**
  * @param {Slot} slot
  * @param {boolean} waiting
+ * @param {string} time
+ * @returns {Partial<Slot> | undefined}
+ */
+export function waitStamp(slot, waiting, time) {
+  if (waiting && slot.waitingSince === undefined) return { waitingSince: time };
+  if (!waiting && slot.waitingSince !== undefined) return { waitingSince: undefined };
+  return undefined;
+}
+
+/**
+ * @param {Slot} slot
+ * @param {boolean} waiting
  * @param {Out} out
  */
 function waitRule(slot, waiting, out) {
-  if (!waiting) {
-    if (slot.waitingSince !== undefined) mark(out, slot.issue, { waitingSince: undefined });
-    return;
-  }
+  const stamp = waitStamp(slot, waiting, out.time);
+  if (stamp !== undefined) mark(out, slot.issue, stamp);
+  if (!waiting) return;
   const waitingSince = slot.waitingSince ?? out.time;
-  if (slot.waitingSince === undefined) mark(out, slot.issue, { waitingSince });
   const waited = out.now - Date.parse(waitingSince);
   const pushed = slot.pushedAt !== undefined && Date.parse(slot.pushedAt) >= Date.parse(waitingSince);
   if (waited < WAIT_PUSH_MS || pushed) return;
@@ -287,18 +303,52 @@ function workLines({ slots, tabs, labels, ownId, mainRoot }, list) {
 
 /**
  * @param {TickState} state
+ * @param {QueueIssue[]} candidates
+ * @param {string} priority
+ * @param {string} time
+ * @returns {{ lines: string[], pick: PickKey }}
+ */
+function keptLines({ slots, labels, scopes, assigned, trees, pause, pick, log }, candidates, priority, time) {
+  const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels) => ({
+    number,
+    scope: scopes[number]?.scope ?? null,
+    priority: issueLabels.includes(priority),
+  });
+  const key = createHash('sha256')
+    .update(
+      JSON.stringify({
+        candidates: candidates.map((issue) => entry(issue.number, issue.labels)),
+        slots: slots.map((slot) => entry(slot.issue, labels[slot.issue] ?? [])),
+        assigned: [...assigned].sort((a, b) => a - b).map((number) => entry(number, scopes[number]?.labels ?? [])),
+        trees: Object.entries(trees).sort(([a], [b]) => a.localeCompare(b)),
+        allow: pause?.allow,
+      }),
+    )
+    .digest('hex');
+  const candidate = (/** @type {QueueIssue} */ issue) => `candidate ${issue.number} ${bracket(issue.labels)} ${issue.title}`;
+  if (pick?.key !== key) return { lines: candidates.map(candidate), pick: { key, at: time } };
+  const since = Date.parse(pick.at);
+  const lines = candidates.map((issue) => {
+    const skip = log.findLast((logged) => logged.action === 'skip' && logged.issue === issue.number && Date.parse(logged.time) >= since);
+    return skip ? `kept ${issue.number} ${skip.reason}` : candidate(issue);
+  });
+  return { lines, pick };
+}
+
+/**
+ * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {TickPlan}
  */
 export function planTick(state, config, now) {
   const { slots, tabs, stop, pause, sessions, notices, ownId, mainRoot } = state;
-  if (sessions === undefined || !sessionsKnown(sessions, ownId)) return { lines: ['unknown'], marks: [], notices, log: [] };
+  if (sessions === undefined || !sessionsKnown(sessions, ownId)) return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick };
   const time = new Date(now).toISOString();
   const block = openBlock(state.log);
   if (block) {
     const entry = { time, action: 'ask', issue: null, reason: `block ${block.reason}`, evidence: `block at ${block.time}` };
-    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry] };
+    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick };
   }
   /** @type {Out} */
   const out = {
@@ -328,6 +378,7 @@ export function planTick(state, config, now) {
   const wait = out.stop
     ? ['wait stop']
     : [...(pause ? [`wait pause ${pause.reason}`] : []), ...(free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : [])];
+  const kept = keptLines(state, candidates, config.labels.priority, time);
   const milestones = out.stop || pause ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
   const lines = [
     ...closeTabLines(state, sessions, now),
@@ -340,8 +391,8 @@ export function planTick(state, config, now) {
       .map((parent) => `close-parent ${parent.number} all ${parent.total} sub-issues closed`),
     ...milestones.map((entry) => `open-milestone ${entry.argument} ${entry.title}`),
     ...wait,
-    ...candidates.map((issue) => `candidate ${issue.number} ${bracket(issue.labels)} ${issue.title}`),
+    ...kept.lines,
     ...workLines(state, sessions),
   ];
-  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log };
+  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log, pick: kept.pick };
 }

@@ -5,7 +5,7 @@ import type { Lesson } from '../lesson/schema.ts';
 import { DAY } from '../srs/time.ts';
 import { NOW, reviewState } from '../test-support.ts';
 import { lessonCards, type SessionCard } from './card.ts';
-import { isDue, isNew, lessonSet, randomSet, reviewSet } from './sets.ts';
+import { isDue, isNew, lessonSet, ownSet, randomSet, reviewSet } from './sets.ts';
 
 const SEQ = [0.1, 0.9, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.0];
 
@@ -146,6 +146,34 @@ describe('randomSet', () => {
 
   test('keeps fewer cards than the limit', () => {
     expect(randomSet(itemCards(3), cycling())).toHaveLength(3);
+  });
+});
+
+describe('ownSet', () => {
+  const own = (count: number): SessionCard[] => Array.from({ length: count }, (_, index) => ({ ...base, key: ownKey(`w${index}`) }));
+
+  test('keeps every own word card and drops the lesson cards', () => {
+    const cards = [...itemCards(3), ...own(30), ...exerciseCards(2)];
+    const set = ownSet(cards, cycling());
+    expect(set).toHaveLength(30);
+    expect(keys(set).every((key) => parseKey(key).kind === 'own')).toBe(true);
+    expect(new Set(keys(set))).toEqual(new Set(keys(own(30))));
+  });
+
+  test('shuffles with Fisher-Yates on the random source', () => {
+    const cards = own(4);
+    expect(keys(ownSet(cards, () => 0))).toEqual([cards[1], cards[2], cards[3], cards[0]].map((card) => (card as SessionCard).key));
+  });
+
+  test('leaves the input unchanged', () => {
+    const cards = [...itemCards(2), ...own(5)];
+    const before = keys(cards);
+    ownSet(cards, cycling());
+    expect(keys(cards)).toEqual(before);
+  });
+
+  test('gives nothing without own word cards', () => {
+    expect(ownSet(itemCards(3), cycling())).toEqual([]);
   });
 });
 

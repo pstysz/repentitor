@@ -17,7 +17,7 @@ export function createHerdrRunner(exec, spaceLabel, terminalId) {
   }
 
   return {
-    start({ name, folder, prompt, resume }) {
+    start({ name, folder, prompt, resume, args }) {
       if (!terminalId) throw new Error('herdr runner: HC_TERMINAL_ID is not set');
       const space = JSON.parse(exec.read(['hc', 'get', terminalId, '--json'])).labels?.[spaceLabel];
       if (typeof space !== 'string' || space === '') throw new Error(`herdr runner: terminal ${terminalId} has no label ${spaceLabel}`);
@@ -34,7 +34,7 @@ export function createHerdrRunner(exec, spaceLabel, terminalId) {
         '--focus',
         'false',
         '--argv',
-        JSON.stringify(workerArgv(name, prompt, resume)),
+        JSON.stringify(workerArgv(name, prompt, resume, args)),
       ]);
       let reply;
       try {

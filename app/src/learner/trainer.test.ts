@@ -1,6 +1,7 @@
 import type { SessionCard } from '@repentitor/core/session/card';
 import { createScheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
+import { wordPagePath } from '@repentitor/core/store/paths';
 import { describe, expect, it } from 'vitest';
 import { removedKeysOf } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
@@ -53,6 +54,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
   let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, removed: {}, stats: {}, ...initial };
   let now = berlin('2026-03-10T12:00:00+01:00');
   let id = 0;
+  let fill = 0;
   const writes: (readonly WriteOp[])[] = [];
   const tracked: Promise<void>[] = [];
   const trainer = createTrainer({
@@ -61,6 +63,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
     scheduler: await createScheduler({ fuzz: false }),
     now: () => now,
     newId: () => `r${++id}`,
+    randomBytes: () => new Uint8Array(12).fill(++fill),
     write: (ops) => {
       writes.push(ops);
       return pending ? new Promise<void>(() => {}) : Promise.resolve();
@@ -78,6 +81,9 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
     writes,
     tracked,
     data: () => data,
+    setData: (next: LearnerData) => {
+      data = next;
+    },
     setNow: (t: number) => {
       now = t;
     },
@@ -479,6 +485,141 @@ describe('hide, end and start', () => {
     trainer.end(null);
     expect(writes[0]?.[0]?.mode).toBe('update');
     expect(statsWrites(writes)[0]?.mode).toBe('update');
+  });
+});
+
+describe('own words', () => {
+  const december = Date.parse('2026-11-30T23:30:00Z');
+  const fields = { native: 'kot', en: 'cat', example: '', note: '', accept: [] };
+  const stored = { ...fields, at: 100 };
+  const novemberPage = (words: Record<string, typeof stored>) => ({ '2026-11': { schemaVersion: 1 as const, updatedAt: null, words } });
+  const updatedAt = { path: ['updatedAt'], value: { kind: 'serverTime' } };
+  const ownCard = card('own:w1');
+
+  it('saveWord with no id adds a word to the page of the Berlin month and merges that page', async () => {
+    const { trainer, writes, tracked, data, setNow } = await setup();
+    setNow(december);
+    const id = trainer.saveWord(null, fields);
+    expect(id).toHaveLength(12);
+    expect(data().words['2026-12']?.words?.[id]).toEqual({ ...fields, at: december });
+    expect(writes).toEqual([
+      [
+        {
+          path: wordPagePath('u1', '2026-12'),
+          mode: 'merge',
+          fields: [
+            { path: ['words', id], value: { kind: 'value', value: { ...fields, at: december } } },
+            updatedAt,
+            { path: ['schemaVersion'], value: { kind: 'value', value: 1 } },
+          ],
+        },
+      ],
+    ]);
+    expect(tracked).toHaveLength(1);
+  });
+
+  it('a second new word on the same new page updates it', async () => {
+    const { trainer, writes, setNow } = await setup();
+    setNow(december);
+    const first = trainer.saveWord(null, fields);
+    const second = trainer.saveWord(null, fields);
+    expect(second).not.toBe(first);
+    expect(writes[1]?.map((op) => [op.path, op.mode])).toEqual([[wordPagePath('u1', '2026-12'), 'update']]);
+  });
+
+  it('saveWord with an id keeps the page and the time of the word', async () => {
+    const { trainer, writes, data, setNow } = await setup({ words: novemberPage({ w1: stored }) });
+    setNow(december);
+    expect(trainer.saveWord('w1', { ...fields, en: 'tomcat' })).toBe('w1');
+    expect(data().words['2026-11']?.words?.w1).toEqual({ ...stored, en: 'tomcat' });
+    expect(data().words['2026-12']).toBeUndefined();
+    expect(writes).toEqual([
+      [
+        {
+          path: wordPagePath('u1', '2026-11'),
+          mode: 'update',
+          fields: [{ path: ['words', 'w1'], value: { kind: 'value', value: { ...stored, en: 'tomcat' } } }, updatedAt],
+        },
+      ],
+    ]);
+  });
+
+  it('deleteWord removes the word locally and writes the delete op', async () => {
+    const { trainer, writes, tracked, data } = await setup({ words: novemberPage({ w1: stored }) });
+    trainer.deleteWord('w1');
+    expect(data().words['2026-11']?.words).toEqual({});
+    expect(writes).toEqual([
+      [
+        {
+          path: wordPagePath('u1', '2026-11'),
+          mode: 'update',
+          fields: [
+            { path: ['words', 'w1'], value: { kind: 'delete' } },
+            { path: ['items', 'w1'], value: { kind: 'delete' } },
+            { path: ['explanations', 'w1'], value: { kind: 'delete' } },
+            updatedAt,
+          ],
+        },
+      ],
+    ]);
+    expect(tracked).toHaveLength(1);
+  });
+
+  it('deleteWord also deletes the orphan states of the cached page', async () => {
+    const words = novemberPage({ w1: stored });
+    const { trainer, writes } = await setup({ words: { '2026-11': { ...words['2026-11'], items: { x: hardState(1) } } } });
+    trainer.deleteWord('w1');
+    expect(writes[0]?.[0]?.fields).toContainEqual({ path: ['items', 'x'], value: { kind: 'delete' } });
+    expect(writes[0]?.[0]?.fields).toContainEqual({ path: ['explanations', 'x'], value: { kind: 'delete' } });
+  });
+
+  it('deleteWord of an unknown id does nothing', async () => {
+    const initial = { words: novemberPage({ w1: stored }) };
+    const { trainer, writes, data } = await setup(initial);
+    trainer.deleteWord('w2');
+    expect(writes).toEqual([]);
+    expect(data().words).toEqual(initial.words);
+  });
+
+  it('hide after saveWord writes a summary', async () => {
+    const { trainer, writes } = await setup();
+    trainer.start();
+    trainer.saveWord(null, fields);
+    trainer.hide();
+    expect(paths(writes[2] ?? [])).toEqual(['learners/u1/stats/summary']);
+  });
+
+  it('hide after deleteWord writes a summary', async () => {
+    const { trainer, writes } = await setup({ words: novemberPage({ w1: stored }) });
+    trainer.start();
+    trainer.deleteWord('w1');
+    trainer.hide();
+    expect(paths(writes[2] ?? [])).toEqual(['learners/u1/stats/summary']);
+  });
+
+  it('an answer on an own card writes its state to the page of the word', async () => {
+    const { trainer, writes, data } = await setup({ words: novemberPage({ w1: stored }) });
+    const states = trainer.answer(ownCard, 'correct', false, 900);
+    expect(data().words['2026-11']?.items?.w1).toEqual(states['own:w1']);
+    expect(writes[0]?.map((op) => [op.path, op.mode])).toEqual([
+      [wordPagePath('u1', '2026-11'), 'update'],
+      ['learners/u1/reviewLog/2026-03-10', 'merge'],
+    ]);
+  });
+
+  it('an answer on an own card adds its page to the known pages', async () => {
+    const { trainer, writes, data, setData } = await setup();
+    setData({ ...data(), words: novemberPage({ w1: stored }) });
+    trainer.answer(ownCard, 'correct', false, 900);
+    trainer.answer(ownCard, 'correct', false, 900);
+    expect([writes[0]?.[0]?.mode, writes[1]?.[0]?.mode]).toEqual(['merge', 'update']);
+  });
+
+  it('end of an own session counts it', async () => {
+    const { trainer, writes } = await setup({ words: novemberPage({ w1: stored }) });
+    trainer.answer(ownCard, 'correct', false, 900);
+    trainer.end('own');
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.sessions.own')).toBe(1);
   });
 });
 

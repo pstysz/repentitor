@@ -17,9 +17,10 @@ import {
   sessionTelemetry,
   type Telemetry,
 } from '@repentitor/core/stats/telemetry';
-import { entryKeysOf, itemKeysOf, type Removals, statesOf, withDay, withRemovals, withStates } from './apply.ts';
+import { newWordId, type Word, wordPageFor } from '@repentitor/core/store/words';
+import { entryKeysOf, itemKeysOf, pageOfWord, type Removals, statesOf, withDay, withRemovals, withStates, withWord } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
-import { answerOps, flushOps, removalOps, summaryOp } from './writes.ts';
+import { answerOps, flushOps, removalOps, summaryOp, wordOps } from './writes.ts';
 
 export const FLUSH_EVERY = 20;
 
@@ -33,6 +34,8 @@ export type Trainer = {
   start(): void;
   remove(key: string): Removals;
   restore(key: string): Removals;
+  saveWord(id: string | null, fields: Omit<Word, 'at'>): string;
+  deleteWord(id: string): void;
 };
 
 type Deps = {
@@ -41,6 +44,7 @@ type Deps = {
   scheduler: Scheduler;
   now: () => number;
   newId: () => string;
+  randomBytes: () => Uint8Array;
   write: (ops: readonly WriteOp[]) => Promise<void>;
   track: (write: Promise<void>) => void;
   data: () => LearnerData;
@@ -55,6 +59,7 @@ export function createTrainer(deps: Deps): Trainer {
     months: new Set(Object.keys(initial.stats)),
     logDays: new Set<string>(),
     removed: new Set(Object.keys(initial.removed)),
+    words: new Set(Object.keys(initial.words)),
   };
   const buffer = new Map<string, { counters: DayCounters; telemetry: Telemetry }>();
   let calls = 0;
@@ -121,16 +126,25 @@ export function createTrainer(deps: Deps): Trainer {
     return removals;
   };
 
+  const put = (pageId: string, id: string, word: Word | null): void => {
+    deps.update((data) => withWord(data, pageId, id, word));
+    send([wordOps(uid, pageId, id, word, deps.data().words[pageId], known)], true);
+    known.words.add(pageId);
+    unsummarised = true;
+  };
+
   return {
     answer(card, outcome, hinted, ms) {
       const now = deps.now();
       const day = dayKey(now, timeZone);
       const { states, records } = reviewAnswer(scheduler, { targets: targetsOf(card), outcome, now, ms });
       deps.update((data) => withStates(data, states));
-      send(answerOps({ uid, day, states, records, known }), true);
+      send(answerOps({ uid, day, states, records, pages: deps.data().words, known }), true);
       for (const key of Object.keys(states)) {
         const place = placeOf(key);
         if (place.collection === 'progress') known.progress.add(place.doc);
+        const pageId = place.collection === 'words' ? pageOfWord(deps.data(), place.id) : undefined;
+        if (pageId !== undefined) known.words.add(pageId);
       }
       known.logDays.add(day);
       buffered(day, answerCounters({ outcome, hinted, ms, category: card.category }), answerTelemetry(card.type, outcome));
@@ -140,7 +154,7 @@ export function createTrainer(deps: Deps): Trainer {
       const now = deps.now();
       const day = dayKey(now, timeZone);
       const { records } = skipAnswer({ targets: targetsOf(card), now, ms });
-      send(answerOps({ uid, day, states: {}, records, known }), true);
+      send(answerOps({ uid, day, states: {}, records, pages: deps.data().words, known }), true);
       known.logDays.add(day);
       buffered(day, { ...emptyCounters(), skip: 1 }, answerTelemetry(card.type, 'skip'));
     },
@@ -166,6 +180,18 @@ export function createTrainer(deps: Deps): Trainer {
     },
     restore(key) {
       return mark({ [key]: null });
+    },
+    saveWord(id, fields) {
+      const data = deps.data();
+      const now = deps.now();
+      const saved = id ?? newWordId(deps.randomBytes());
+      const pageId = (id === null ? undefined : pageOfWord(data, id)) ?? wordPageFor(data.words, dayKey(now, timeZone).slice(0, 7));
+      put(pageId, saved, { ...fields, at: data.words[pageId]?.words?.[saved]?.at ?? now });
+      return saved;
+    },
+    deleteWord(id) {
+      const pageId = pageOfWord(deps.data(), id);
+      if (pageId !== undefined) put(pageId, id, null);
     },
   };
 }

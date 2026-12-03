@@ -50,6 +50,10 @@ function languageName(names: Intl.DisplayNames, code: string): string {
   }
 }
 
+export function nativeLanguageName(display: string, code: string): string {
+  return languageName(new Intl.DisplayNames([display], { type: 'language' }), code);
+}
+
 export function languageOptions(display: string, current?: string): { code: string; name: string }[] {
   const names = new Intl.DisplayNames([display], { type: 'language' });
   const codes = current === undefined || NATIVE_LANGUAGES.includes(current) ? NATIVE_LANGUAGES : [...NATIVE_LANGUAGES, current];

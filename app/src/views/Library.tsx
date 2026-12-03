@@ -42,19 +42,20 @@ function LessonRow({ lesson, current }: { lesson: LessonDoc; current: boolean })
   );
 }
 
-function LibrarySwitch(): JSX.Element {
+export function LibrarySwitch({ current }: { current: 'lessons' | 'words' | 'tricky' }): JSX.Element {
   const t = useT();
+  const views = [
+    { view: 'lessons', href: '/library', label: t('library.lessons') },
+    { view: 'words', href: '/library/words', label: t('view.words.title') },
+    { view: 'tricky', href: '/library/tricky', label: t('view.tricky.title') },
+  ] as const;
   return (
     <nav aria-label={t('library.views')} className={styles.viewSwitch}>
-      <Link href="/library" className={styles.viewSwitchOption} aria-current="page">
-        {t('library.lessons')}
-      </Link>
-      <Link href="/library/words" className={styles.viewSwitchOption}>
-        {t('view.words.title')}
-      </Link>
-      <Link href="/library/tricky" className={styles.viewSwitchOption}>
-        {t('view.tricky.title')}
-      </Link>
+      {views.map(({ view, href, label }) => (
+        <Link key={view} href={href} className={styles.viewSwitchOption} aria-current={view === current ? 'page' : undefined}>
+          {label}
+        </Link>
+      ))}
     </nav>
   );
 }
@@ -69,7 +70,7 @@ export function Library(): JSX.Element {
   const shown = sortedLessons(lessons).filter((lesson) => matchesLesson(lesson, query));
   return (
     <ViewFrame title={t('view.library.title')}>
-      <LibrarySwitch />
+      <LibrarySwitch current="lessons" />
       {loading ? (
         <Loading />
       ) : Object.keys(lessons).length === 0 ? (

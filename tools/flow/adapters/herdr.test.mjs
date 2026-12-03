@@ -54,6 +54,14 @@ describe('createHerdrRunner', () => {
     ]);
   });
 
+  it('passes start args into the tab argv', () => {
+    const { runner, writes } = fake('t-1');
+    runner.start({ ...worker, args: ['--autocompact', '150000'] });
+    const argv = JSON.parse(String(writes[0]?.at(-1)));
+    expect(argv).toContain('--autocompact');
+    expect(argv).toContain('150000');
+  });
+
   it('opens the tab with the resume argv when a session id is given', () => {
     const { runner, writes } = fake('t-1');
     runner.start({ ...worker, resume: 's-1' });

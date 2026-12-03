@@ -60,6 +60,10 @@ describe('parseConfig', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, ...project });
   });
 
+  it('defaults orchestratorWindow to 150000', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').orchestratorWindow).toBe(150000);
+  });
+
   it('defaults loginWarnHours to 24', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json').loginWarnHours).toBe(24);
   });

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +59,7 @@ function session(issue, status) {
  * @returns {Parameters<typeof watchFacts>[0]}
  */
 function state(fields = {}) {
-  return { slots: [], tabs: [], stop: undefined, pause: undefined, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
+  return { slots: [], tabs: [], stop: undefined, pause: undefined, notices: {}, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
 }
 
 /**
@@ -67,13 +67,26 @@ function state(fields = {}) {
  * @returns {Facts}
  */
 function facts(fields = {}) {
-  return { slots: [], waiting: [], gone: [], idleTabs: [], stale: [], waits: [], stop: false, pause: undefined, login: false, ...fields };
+  return {
+    slots: [],
+    waiting: [],
+    gone: [],
+    idleTabs: [],
+    stale: [],
+    waits: [],
+    busy: [],
+    stop: false,
+    stopDue: false,
+    pause: undefined,
+    login: false,
+    ...fields,
+  };
 }
 
 describe('watchFacts', () => {
   it('lists the slots and the waiting sessions', () => {
     const found = watchFacts(state({ slots: [slot(3), slot(4)], sessions: [own, session(3, 'busy'), session(4, waitingStatus)] }), config, now);
-    expect(found).toEqual(facts({ slots: [3, 4], waiting: [4] }));
+    expect(found).toEqual(facts({ slots: [3, 4], waiting: [4], busy: [3] }));
   });
 
   it('lists a slot and a tab record whose session is not listed as gone', () => {
@@ -143,6 +156,11 @@ describe('watchFacts', () => {
     expect(found.waits).toEqual([3]);
   });
 
+  it('leaves an answered slot with an old waitingSince out of waits', () => {
+    const found = watchFacts(state({ slots: [slot(3, { waitingSince: ago(11) })], sessions: [own, session(3, 'busy')] }), config, now);
+    expect(found.waits).toEqual([]);
+  });
+
   it('sets stop when the stop file exists', () => {
     expect(watchFacts(state({ stop: { at: ago(1) } }), config, now).stop).toBe(true);
   });
@@ -151,6 +169,13 @@ describe('watchFacts', () => {
     expect(watchFacts(state(), config, now).pause).toBeUndefined();
     expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red' } }), config, now).pause).toBe(ago(1));
     expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red', allow: 9 } }), config, now).pause).toBe(`${ago(1)} allows #9`);
+  });
+
+  it('sets stopDue while the stop file exists and its finish is not pushed', () => {
+    const stop = { at: ago(1) };
+    expect(watchFacts(state({ stop }), config, now).stopDue).toBe(true);
+    expect(watchFacts(state({ stop, notices: { stopAt: stop.at } }), config, now).stopDue).toBe(false);
+    expect(watchFacts(state({ notices: { stopAt: 'old' } }), config, now).stopDue).toBe(false);
   });
 
   it('sets login when the login expires within the warning hours', () => {
@@ -167,7 +192,6 @@ describe('watchEvent', () => {
   });
 
   it.each([
-    ['a waiting session', { waiting: [3] }, 'waiting #3'],
     ['gone slot', { gone: ['#3'] }, 'gone #3'],
     ['gone tab', { gone: ['close-a'] }, 'gone close-a'],
     ['idle tab', { idleTabs: ['close-a'] }, 'idle close-a'],
@@ -177,6 +201,25 @@ describe('watchEvent', () => {
     ['stop written', { stop: true }, 'stop written'],
   ])('gives %s when it joins its list', (_name, fields, line) => {
     expect(watchEvent(facts({ slots: [3] }), facts({ slots: [3], ...fields }))).toBe(line);
+  });
+
+  it('gives waiting under stop when its finish is not pushed and no slot is busy', () => {
+    const base = { slots: [3], stop: true, stopDue: true };
+    expect(watchEvent(facts(base), facts({ ...base, waiting: [3] }))).toBe('waiting #3');
+  });
+
+  it('gives nothing for a second waiting session under a stop whose finish was pushed', () => {
+    const base = { slots: [3], stop: true, stopDue: false };
+    expect(watchEvent(facts(base), facts({ ...base, waiting: [3] }))).toBeUndefined();
+  });
+
+  it('gives nothing for a waiting session without stop', () => {
+    expect(watchEvent(facts({ slots: [3] }), facts({ slots: [3], waiting: [3] }))).toBeUndefined();
+  });
+
+  it('gives nothing for a waiting session under stop while a slot is busy', () => {
+    const base = { slots: [3, 5], stop: true, stopDue: true };
+    expect(watchEvent(facts(base), facts({ ...base, waiting: [3], busy: [5] }))).toBeUndefined();
   });
 
   it('gives stop removed when the stop file goes', () => {
@@ -233,7 +276,16 @@ describe('watchLoop', () => {
   }
 
   it('returns the first event', () => {
-    expect(loop([facts({ slots: [3] }), facts({ slots: [3] }), facts({ slots: [3], waiting: [3] })], 1000)).toBe('waiting #3');
+    expect(loop([facts({ slots: [3] }), facts({ slots: [3] }), facts({ slots: [3], stale: [3] })], 1000)).toBe('stale #3');
+  });
+
+  it('returns idle when a session turns waiting', () => {
+    expect(loop([facts({ slots: [3] }), facts({ slots: [3], waiting: [3] })], 35)).toBe('idle');
+  });
+
+  it('returns wait when a wait passes 10 minutes', () => {
+    const waiting = { slots: [3], waiting: [3] };
+    expect(loop([facts(waiting), facts({ ...waiting, waits: [3] })], 1000)).toBe('wait #3');
   });
 
   it('returns idle after the idle limit with no event', () => {
@@ -241,8 +293,8 @@ describe('watchLoop', () => {
   });
 
   it('gives an event when a fact that held at the start turns false and true again', () => {
-    const held = facts({ slots: [3], waiting: [3] });
-    expect(loop([held, facts({ slots: [3] }), held], 35)).toBe('waiting #3');
+    const held = facts({ slots: [3], stale: [3] });
+    expect(loop([held, facts({ slots: [3] }), held], 35)).toBe('stale #3');
   });
 
   it('gives released for a slot claimed and released after the start', () => {
@@ -292,7 +344,19 @@ describe('cli watch', () => {
 
   it('prints the first event and returns', () => {
     const { repo, read } = watchRepo(['busy', waitingStatus]);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'STOP'), JSON.stringify({ at: ago(1) }));
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('waiting #4');
+  });
+
+  it('stamps waitingSince on a waiting slot and clears it once the session is busy', () => {
+    const { repo, read } = watchRepo([waitingStatus, 'busy']);
+    const file = join(repo, '.git', fixture.stateDir, 'slots', '4.json');
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    cli(['watch', '--root', repo], env, read, 1);
+    expect(JSON.parse(readFileSync(file, 'utf8')).waitingSince).toEqual(expect.any(String));
+    cli(['watch', '--root', repo], env, read, 1);
+    expect(JSON.parse(readFileSync(file, 'utf8')).waitingSince).toBeUndefined();
   });
 
   it('starts from the facts the tick saved', () => {

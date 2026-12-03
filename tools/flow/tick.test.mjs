@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { cli, listSlots, slotsDir } from './flow.mjs';
+import { cli, listSlots, readCommand, slotsDir } from './flow.mjs';
 import { planTick } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
@@ -77,6 +77,10 @@ function state(fields = {}) {
     ownId: 'own',
     mainRoot,
     labels: {},
+    scopes: {},
+    assigned: [],
+    trees: {},
+    pick: undefined,
     ...fields,
   };
 }
@@ -491,6 +495,105 @@ describe('planTick', () => {
       'work',
     ]);
   });
+
+  describe('pick key', () => {
+    const slotTree = `${mainRoot}/.claude/worktrees/chore+3-x`;
+    const looseTree = `${mainRoot}/.claude/worktrees/feat+8-y`;
+    /** @type {Partial<TickState>} */
+    const base = {
+      slots: [slot(3)],
+      sessions: [own, session(3, 'busy')],
+      queue: [issue(7)],
+      scopes: { 7: { scope: 'a', labels: [] }, 20: { scope: 'b', labels: [] } },
+      assigned: [20],
+      trees: { [mainRoot]: 'm1', [slotTree]: 't1', [looseTree]: 'u1' },
+    };
+    const skip = { time: new Date(now + minute).toISOString(), action: 'skip', issue: 7, reason: 'same config file as #3', evidence: 'chore/3-x' };
+
+    /**
+     * @param {Partial<TickState>} second
+     * @param {import('./tick.mjs').LogEntry[]} [log]
+     */
+    function twice(second, log = [skip]) {
+      const first = planTick(state(base), config, now);
+      return { first, second: planTick(state({ ...base, ...second, pick: first.pick, log }), config, now + 2 * minute) };
+    }
+
+    it('a second tick with an unchanged state asks for no conflict judgment', () => {
+      const { first, second } = twice({});
+      expect(starting(first.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+      expect(first.pick).toEqual({ key: expect.stringMatching(/^[0-9a-f]{64}$/), at: new Date(now).toISOString() });
+      expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(second.lines, 'candidate')).toEqual([]);
+      expect(second.pick).toEqual(first.pick);
+    });
+
+    it('a changed tree asks for judgment again', () => {
+      const { first, second } = twice({ trees: { ...base.trees, [slotTree]: 't2' } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+      expect(second.pick?.key).not.toBe(first.pick?.key);
+      expect(second.pick?.at).toBe(new Date(now + 2 * minute).toISOString());
+    });
+
+    it('a worktree without a slot counts', () => {
+      const { second } = twice({ trees: { ...base.trees, [looseTree]: 'u2' } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+    });
+
+    it('a new priority label asks for judgment again', () => {
+      const { second } = twice({ queue: [issue(7, ['urgent'])] });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [urgent] Issue 7']);
+    });
+
+    it('a pause that allows a skipped candidate prints it as a candidate', () => {
+      const { second } = twice({ pause: { at: ago(5), reason: 'main red', allow: 7 } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+      expect(starting(second.lines, 'kept')).toEqual([]);
+    });
+
+    it('an assigned issue gaining priority asks for judgment again', () => {
+      const { second } = twice({ scopes: { ...base.scopes, 20: { scope: 'b', labels: ['urgent'] } } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+    });
+
+    it('a slot issue gaining priority asks for judgment again', () => {
+      const { second } = twice({ labels: { 3: ['urgent'] } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+    });
+
+    it('a label other than priority keeps the verdicts', () => {
+      const { second } = twice({ labels: { 3: ['asks'] }, scopes: { ...base.scopes, 20: { scope: 'b', labels: ['asks'] } } });
+      expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+    });
+
+    it('a changed scope asks for judgment again', () => {
+      const { second } = twice({ scopes: { ...base.scopes, 7: { scope: 'c', labels: [] } } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+    });
+
+    it('a changed candidate set asks for judgment again', () => {
+      const { second } = twice({ queue: [issue(7), issue(8)] });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7', 'candidate 8 [] Issue 8']);
+    });
+
+    it('a candidate without a skip note is judged again', () => {
+      const queue = [issue(7), issue(8)];
+      const first = planTick(state({ ...base, queue }), config, now);
+      const { lines } = planTick(state({ ...base, queue, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 8 [] Issue 8']);
+    });
+
+    it('a skip note before the pick is judged again', () => {
+      const { second } = twice({}, [{ ...skip, time: ago(1) }]);
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+    });
+
+    it('keeps the stored pick on an unknown tick', () => {
+      const pick = { key: 'k', at: ago(5) };
+      expect(planTick(state({ sessions: [], pick }), config, now).pick).toEqual(pick);
+    });
+  });
 });
 
 describe('cli tick', () => {
@@ -504,6 +607,7 @@ describe('cli tick', () => {
     const claimedAt = new Date(Date.now() - 60 * minute).toISOString();
     writeFileSync(join(dir, '3.json'), JSON.stringify({ issue: 3, branch: 'chore/3-x', claimedAt, ready: true, pid: 1, sessionId: 's3', heartbeat }));
     writeFileSync(join(dir, '4.json'), JSON.stringify({ issue: 4, branch: 'chore/4-x', claimedAt, ready: true, pid: 1, sessionId: 's4', heartbeat }));
+    const loose = join(repo, '.claude/worktrees/gone');
     /** @type {string[]} */
     const reads = [];
     const issueJson = (/** @type {string} */ label) =>
@@ -526,17 +630,85 @@ describe('cli tick', () => {
       'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': JSON.stringify([
         { headSha: 'abc', status: 'completed', conclusion: 'failure' },
       ]),
+      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': JSON.stringify([
+        { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [] },
+        { number: 12, body: 'Twelve body', comments: [{ body: 'scope note' }], assignees: [{ login: 'a' }], labels: [{ name: 'urgent' }] },
+      ]),
+      'git worktree list --porcelain': [
+        `worktree ${repo}`,
+        'HEAD abc',
+        'branch refs/heads/trunk',
+        '',
+        `worktree ${loose}`,
+        'HEAD def',
+        'detached',
+        '',
+      ].join('\n'),
+      [`git --no-optional-locks -C ${repo} rev-parse HEAD`]: 'abc',
+      [`git --no-optional-locks -C ${repo} status --porcelain`]: ' M a.txt',
+      [`git --no-optional-locks -C ${repo} diff-index -p HEAD`]: 'diff a.txt',
     };
-    const read = (/** @type {string[]} */ command) => {
+    /** @type {Record<string, number | undefined>} */
+    const buffers = {};
+    const read = (/** @type {string[]} */ command, /** @type {number | undefined} */ maxBuffer) => {
       const key = command.join(' ');
       reads.push(key);
+      buffers[key] = maxBuffer;
       const answer = table[key];
       if (answer === undefined) throw new Error(`unexpected read: ${key}`);
       return typeof answer === 'function' ? answer() : answer;
     };
     const flow = () => cli(['tick', '--root', repo], { CLAUDE_CODE_SESSION_ID: ownId }, read);
-    return { repo, stateRoot: join(commonDir, fixture.stateDir), dir, reads, flow };
+    return { repo, loose, stateRoot: join(commonDir, fixture.stateDir), dir, table, reads, buffers, read, flow };
   }
+
+  it('keeps a skip verdict on a second run with the same facts', () => {
+    const { repo, loose, stateRoot, reads, read, flow } = tickRepo();
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
+    expect(JSON.parse(readFileSync(join(stateRoot, 'pick.json'), 'utf8')).key).toMatch(/^[0-9a-f]{64}$/);
+    expect(reads).toEqual(
+      expect.arrayContaining([
+        `git --no-optional-locks -C ${repo} rev-parse HEAD`,
+        `git --no-optional-locks -C ${repo} status --porcelain`,
+        `git --no-optional-locks -C ${repo} diff-index -p HEAD`,
+      ]),
+    );
+    expect(reads.filter((key) => key.startsWith(`git -C ${loose}`))).toEqual([]);
+    cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
+    const second = flow().split('\n');
+    expect(starting(second, 'kept')).toEqual(['kept 9 same config file as #3']);
+    expect(starting(second, 'candidate')).toEqual([]);
+  });
+
+  it('asks for judgment again after a changed diff', () => {
+    const { repo, table, read, flow } = tickRepo();
+    flow();
+    cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
+    table[`git --no-optional-locks -C ${repo} diff-index -p HEAD`] = 'diff a.txt b.txt';
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 [] Nine']);
+  });
+
+  it('fails the tick when a tree read of a listed path fails', () => {
+    const { repo, table, stateRoot, flow } = tickRepo();
+    table[`git --no-optional-locks -C ${repo} diff-index -p HEAD`] = () => {
+      throw new Error('diff failed');
+    };
+    expect(flow).toThrow('diff failed');
+    expect(existsSync(join(stateRoot, 'pick.json'))).toBe(false);
+  });
+
+  it('reads a diff larger than the default buffer of a command read', () => {
+    const { repo, buffers, flow } = tickRepo();
+    flow();
+    const maxBuffer = buffers[`git --no-optional-locks -C ${repo} diff-index -p HEAD`];
+    expect([`rev-parse HEAD`, 'status --porcelain'].map((args) => buffers[`git --no-optional-locks -C ${repo} ${args}`])).toEqual([
+      maxBuffer,
+      maxBuffer,
+    ]);
+    const size = 2 * 1024 * 1024;
+    expect(readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`], undefined, maxBuffer)).toHaveLength(size);
+    expect(() => readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`])).toThrow();
+  });
 
   it('prints the lines and writes the marks, the log and the notices', () => {
     const { repo, stateRoot, dir, flow } = tickRepo();
@@ -568,7 +740,9 @@ describe('cli tick', () => {
       idleTabs: [],
       stale: [3, 4],
       waits: [],
+      busy: [3],
       stop: false,
+      stopDue: false,
       login: false,
     });
     expect(starting(flow().split('\n'), 'ask')).toEqual([]);

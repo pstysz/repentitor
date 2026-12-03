@@ -114,6 +114,20 @@ test('counts exercises and own words', () => {
   expect([counts.exercises, counts.ownWords]).toEqual([2, 3]);
 });
 
+test('counts a due trainable own word in due and total and a blank one only in own words', () => {
+  const own: WordPage = {
+    schemaVersion: 1,
+    updatedAt: null,
+    words: {
+      w1: { native: 'n', en: 'e', example: '', note: '', accept: [], at: NOW },
+      w2: { native: 'n', en: ' ', example: '', note: '', accept: [], at: NOW },
+    },
+    items: { w1: reviewState(1, { dueAt: NOW - DAY }) },
+  };
+  const counts = countsOf(data({ words: { W1: own } }), NOW, BERLIN);
+  expect([counts.due, counts.total, counts.ownWords]).toEqual([2, 6, 2]);
+});
+
 test('finds the next due day and its count', () => {
   expect(countsOf(data(), NOW, BERLIN).next).toEqual({ day: '2026-11-17', count: 2 });
 });
