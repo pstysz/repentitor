@@ -314,7 +314,7 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, pick, log },
 
 /** @param {string[]} lines */
 export function quiet(lines) {
-  return lines.every((line) => ['kept', 'work', 'wait'].includes(line.split(' ')[0]));
+  return lines.every((line) => /^(kept|work|wait)( |$)/.test(line));
 }
 
 /**
