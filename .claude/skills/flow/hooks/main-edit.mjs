@@ -17,7 +17,10 @@ export function runMainEdit(input, env) {
   if (config === undefined) return '';
   const slot = findSlot(stateRoot(input.cwd, config.stateDir), input.session_id, branchOf(input.cwd));
   if (slot === undefined) return '';
-  const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: input.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const top = resolve(
+    input.cwd,
+    execFileSync('git', ['rev-parse', '--show-cdup'], { cwd: input.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(),
+  );
   const inside = relative(join(top, '.superpowers'), resolve(input.cwd, target));
   if (inside !== '' && inside.split(sep)[0] !== '..' && !isAbsolute(inside)) return '';
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });

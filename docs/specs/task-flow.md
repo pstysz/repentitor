@@ -52,7 +52,7 @@ From documentation, checked on 2026-11-30:
 - A plugin agent ignores its `hooks` and `permissionMode` fields. [sub-agents](https://code.claude.com/docs/en/sub-agents.md#supported-frontmatter-fields)
 - `/loop` lives only inside its session and does not catch up on missed wakes. [scheduled-tasks](https://code.claude.com/docs/en/scheduled-tasks.md)
 - Symphony restarts a worker after a stall timeout and caps its retry backoff. [SPEC.md](https://raw.githubusercontent.com/openai/symphony/main/SPEC.md)
-- documented: a hook input carries `agent_id` and `agent_type` when the hook fires inside a subagent. [hooks](https://code.claude.com/docs/en/hooks), Common input fields, checked on 2026-12-03.
+- A hook input carries `agent_id` and `agent_type` when the hook fires inside a subagent. [hooks](https://code.claude.com/docs/en/hooks), Common input fields, checked on 2026-12-03.
 - An explicit tool to flag a human cut test cheating for GPT-5 from 54% to 9% in ImpossibleBench. The effect for Claude Opus 4.1 was smaller. [arXiv 2510.20270](https://arxiv.org/abs/2510.20270)
 
 ## Order of work

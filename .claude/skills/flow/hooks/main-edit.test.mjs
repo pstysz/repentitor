@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,6 +115,14 @@ describe('runMainEdit', () => {
   it('prints nothing as a script on bad input', () => {
     const script = fileURLToPath(new URL('main-edit.mjs', import.meta.url));
     expect(execFileSync('node', [script], { input: 'not json', encoding: 'utf8' })).toBe('');
+  });
+
+  it('checks the plan folder through a symlinked cwd', () => {
+    const repo = freshRepo();
+    const link = join(mkdtempSync(join(tmpdir(), 'flow-main-edit-link-')), 'repo');
+    symlinkSync(repo, link);
+    expect(runMainEdit(input(link, 'Write', { file_path: join(link, '.superpowers/p.md') }), { CLAUDE_PROJECT_DIR: link })).toBe('');
+    expect(parse(runMainEdit(input(link, 'Edit', { file_path: join(link, 'app/x.ts') }), { CLAUDE_PROJECT_DIR: link }))).toEqual(denied);
   });
 
   it('allows a call without a path', () => {
