@@ -8,7 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { blockerProblem } from './start-issue.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { planTick, quiet } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -41,6 +41,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   resumes?: number,
  *   askedAt?: string | undefined,
  *   askedFor?: string | undefined,
+ *   queued?: boolean,
  * }} Slot
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
@@ -1283,31 +1284,69 @@ function worktreeTrees(read) {
  * @param {ReturnType<typeof createAdapters>} adapters
  * @param {Hold | undefined} hold
  */
-function trackerFacts({ config, read }, slots, { tracker, sessions }, hold) {
+function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions }, hold) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
   const scopes = tracker.scopes();
-  const queued = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
+  const ordered = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
   const blocked = (hold?.issues ?? []).filter((number) => {
     const issue = scopes.find((candidate) => candidate.number === number);
     return (
       issue !== undefined &&
       !slots.some((slot) => slot.issue === number) &&
-      !queued.includes(number) &&
+      !ordered.includes(number) &&
       ![config.labels.waiting, config.labels.needsOwner].some((label) => issue.labels.includes(label)) &&
       blockerProblem(tracker.blockers(number)) !== null
     );
   });
+  const parents = tracker.openParents();
+  const queued = readQueue(queuePath(commonDir, config.stateDir));
+  const outside = queued.filter(
+    (number) => scopes.some((issue) => issue.number === number) && !slots.some((slot) => slot.issue === number) && !ordered.includes(number),
+  );
+  const refs =
+    outside.length > 0
+      ? {
+          worktrees: read(['git', 'worktree', 'list', '--porcelain']),
+          local: read(['git', 'branch', '--format=%(refname:short)']),
+          remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
+        }
+      : { worktrees: '', local: '', remote: '' };
+  /** @type {Record<number, string>} */
+  const queueProblems = {};
+  for (const number of outside) {
+    const issue = tracker.issue(number);
+    const problem =
+      claimProblem(issue, '') ??
+      blockerProblem(tracker.blockers(number)) ??
+      branchProblem(number, refs) ??
+      boardProblem(issue.projectItems, config.board.inProgress) ??
+      (parents.some((parent) => parent.number === number) ? 'has sub-issues' : null);
+    if (problem !== null) queueProblems[number] = problem;
+  }
   return {
     blocked,
     queue: order.issues,
+    queued,
+    queueProblems,
     closable: order.closable,
-    parents: tracker.openParents(),
+    parents,
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
-    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { scope: issue.scope, labels: issue.labels }])),
+    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { title: issue.title, scope: issue.scope, labels: issue.labels }])),
     assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
     trees: worktreeTrees(read),
   };
+}
+
+/**
+ * @param {Context} context
+ * @param {number[]} queued
+ * @param {number[]} dequeue
+ * @returns {number[]}
+ */
+function dropQueued({ commonDir, config, dir }, queued, dequeue) {
+  if (dequeue.length > 0) changeQueue(dir, queuePath(commonDir, config.stateDir), (current) => current.filter((number) => !dequeue.includes(number)));
+  return queued.filter((number) => !dequeue.includes(number));
 }
 
 /**
@@ -1332,19 +1371,30 @@ function tick(context) {
   const now = Date.now();
   const facts = known
     ? trackerFacts(context, slots, adapters, hold)
-    : { blocked: [], queue: [], closable: [], parents: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
+    : {
+        blocked: [],
+        queue: [],
+        queued: [],
+        queueProblems: {},
+        closable: [],
+        parents: [],
+        loginExpiresAt: undefined,
+        labels: {},
+        scopes: {},
+        assigned: [],
+        trees: {},
+      };
   const pick = readJson(join(stateRoot, 'pick.json'));
   const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
   if (plan.lift && hold !== undefined) clearHold(holdFile, hold.at);
+  const queued = dropQueued(context, facts.queued, plan.dequeue);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
   if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
-    writeState(
-      stateRoot,
-      WATCH_FACTS,
-      watchFacts(
+    writeState(stateRoot, WATCH_FACTS, {
+      ...watchFacts(
         {
           slots,
           tabs,
@@ -1359,7 +1409,8 @@ function tick(context) {
         config,
         now,
       ),
-    );
+      queue: queued.length > 0 ? queued.map((number) => `#${number}`).join(' ') : undefined,
+    });
   }
   return plan.lines.join('\n');
 }

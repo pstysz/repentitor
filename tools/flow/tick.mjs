@@ -31,9 +31,11 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   pick: PickKey | undefined,
  *   hold: Hold | undefined,
  *   blocked: number[],
+ *   queued: number[],
+ *   queueProblems: Record<number, string>,
  * }} TickState
  * @typedef {{ key: string, at: string }} PickKey
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean }} TickPlan
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -245,15 +247,27 @@ function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt }, confi
  * @param {QueueIssue[]} queue
  * @param {Slot[]} slots
  * @param {import('./config.mjs').FlowConfig['labels']} labels
+ * @param {number[]} queued
  * @returns {QueueIssue[]}
  */
-function openQueue(queue, slots, labels) {
+function openQueue(queue, slots, labels, queued) {
   const open = queue.filter(
     (issue) =>
       !slots.some((slot) => slot.issue === issue.number) && !issue.labels.some((label) => label === labels.needsOwner || label === labels.waiting),
   );
+  const entries = queued.flatMap((number) => open.filter((issue) => issue.number === number));
+  const rest = open.filter((issue) => !queued.includes(issue.number));
   const first = (/** @type {QueueIssue} */ issue) => issue.labels.includes(labels.priority);
-  return [...open.filter(first), ...open.filter((issue) => !first(issue))];
+  return [...entries, ...rest.filter(first), ...rest.filter((issue) => !first(issue))];
+}
+
+/**
+ * @param {Slot} slot
+ * @param {number[]} queued
+ * @returns {boolean}
+ */
+function queuedSlot(slot, queued) {
+  return slot.queued === true || queued.includes(slot.issue);
 }
 
 /**
@@ -262,7 +276,7 @@ function openQueue(queue, slots, labels) {
  * @param {Out} out
  * @returns {{ lift: boolean, hold: Hold | undefined, notices: Notices }}
  */
-function holdRules({ hold, scopes, slots, log, queue, blocked, notices }, { labels }, out) {
+function holdRules({ hold, scopes, slots, log, queue, queued, blocked, notices }, { labels }, out) {
   const next = { ...notices };
   delete next.hold;
   if (hold === undefined) return { lift: false, hold, notices: next };
@@ -280,7 +294,7 @@ function holdRules({ hold, scopes, slots, log, queue, blocked, notices }, { labe
     return { lift: true, hold: undefined, notices: next };
   }
   const pushed = notices.hold?.at === hold.at ? notices.hold.pushed : [];
-  const startable = openQueue(queue, slots, labels).map((issue) => issue.number);
+  const startable = openQueue(queue, slots, labels, queued).map((issue) => issue.number);
   const stuck = hold.issues.filter((number) => !closed(number) && !slotted(number) && !startable.includes(number) && !pushed.includes(number));
   for (const number of stuck) {
     const issueLabels = scopes[number]?.labels ?? [];
@@ -306,12 +320,15 @@ function bracket(labels) {
  * @param {Session[]} list
  * @returns {string[]}
  */
-function workLines({ slots, tabs, labels, ownId, mainRoot }, list) {
+function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
   const own = (/** @type {Session} */ session) =>
     slots.some((slot) => liveSession(slot.sessionId, slot.branch, worktreePath(mainRoot, slot.branch), [session])) ||
     tabs.some((record) => recordSession(record, [session], mainRoot));
+  const tag = (/** @type {Slot} */ slot) => (queuedSlot(slot, queued) ? 'queued ' : '');
   return [
-    ...slots.map((slot) => `work #${slot.issue} ${bracket(labels[slot.issue] ?? [])} ${slot.branch} ${worktreePath(mainRoot, slot.branch)}`),
+    ...slots.map(
+      (slot) => `work #${slot.issue} ${tag(slot)}${bracket(labels[slot.issue] ?? [])} ${slot.branch} ${worktreePath(mainRoot, slot.branch)}`,
+    ),
     ...list
       .filter((session) => session.sessionId !== ownId && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)) && !own(session))
       .map((session) => `work - ${session.cwd} ${session.name ?? '-'}`),
@@ -325,25 +342,27 @@ function workLines({ slots, tabs, labels, ownId, mainRoot }, list) {
  * @param {string} time
  * @returns {{ lines: string[], pick: PickKey }}
  */
-function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, pick, log }, candidates, priority, time) {
-  const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels) => ({
+function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, priority, time) {
+  const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels, marked = false) => ({
     number,
     scope: scopes[number]?.scope ?? null,
-    priority: issueLabels.includes(priority),
+    priority: marked || issueLabels.includes(priority),
   });
   const key = createHash('sha256')
     .update(
       JSON.stringify({
         candidates: candidates.map((issue) => entry(issue.number, issue.labels)),
-        slots: slots.map((slot) => entry(slot.issue, labels[slot.issue] ?? [])),
+        slots: slots.map((slot) => entry(slot.issue, labels[slot.issue] ?? [], queuedSlot(slot, queued))),
         assigned: [...assigned].sort((a, b) => a - b).map((number) => entry(number, scopes[number]?.labels ?? [])),
         trees: Object.entries(trees).sort(([a], [b]) => a.localeCompare(b)),
         allow: pause?.allow,
         hold: hold?.issues,
+        queued: queued.length > 0 ? queued : undefined,
       }),
     )
     .digest('hex');
-  const candidate = (/** @type {QueueIssue} */ issue) => `candidate ${issue.number} ${bracket(issue.labels)} ${issue.title}`;
+  const candidate = (/** @type {QueueIssue} */ issue) =>
+    `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${bracket(issue.labels)} ${issue.title}`;
   if (pick?.key !== key) return { lines: candidates.map(candidate), pick: { key, at: time } };
   const since = Date.parse(pick.at);
   const lines = candidates.map((issue) => {
@@ -355,7 +374,37 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, pick, 
 
 /** @param {string[]} lines */
 export function quiet(lines) {
-  return lines.every((line) => /^(kept|work|wait)( |$)/.test(line));
+  return lines.every((line) => /^(kept|work|wait|queued)( |$)/.test(line));
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {Out} out
+ * @returns {{ dequeue: number[], problems: Map<number, string>, startable: number[], queue: QueueIssue[] }}
+ */
+function queueRules({ slots, scopes, queued, queueProblems, queue }, { labels }, out) {
+  const slotOf = (/** @type {number} */ number) => slots.find((held) => held.issue === number);
+  const dequeue = queued.filter((number) => scopes[number] === undefined || slotOf(number) !== undefined);
+  for (const number of dequeue) {
+    const held = slotOf(number);
+    out.log.push({ time: out.time, action: 'queue-rm', issue: number, reason: held ? 'slot' : 'closed', evidence: held ? held.branch : 'not open' });
+    if (held) mark(out, number, { queued: true });
+  }
+  const problems = new Map(
+    queued
+      .filter((number) => !dequeue.includes(number))
+      .flatMap((number) => {
+        const label = [labels.waiting, labels.needsOwner].find((name) => scopes[number]?.labels.includes(name));
+        const reason = label !== undefined ? `label ${label}` : queueProblems[number];
+        return reason === undefined ? [] : [/** @type {[number, string]} */ ([number, reason])];
+      }),
+  );
+  const startable = queued.filter((number) => !dequeue.includes(number) && !problems.has(number));
+  const outside = startable
+    .filter((number) => !queue.some((issue) => issue.number === number))
+    .map((number) => ({ number, title: scopes[number]?.title ?? '', labels: scopes[number]?.labels ?? [] }));
+  return { dequeue, problems, startable, queue: [...outside, ...queue] };
 }
 
 /**
@@ -367,12 +416,12 @@ export function quiet(lines) {
 export function planTick(state, config, now) {
   const { slots, tabs, stop, pause, sessions, notices, ownId, mainRoot } = state;
   if (sessions === undefined || !sessionsKnown(sessions, ownId))
-    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false };
+    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false, dequeue: [] };
   const time = new Date(now).toISOString();
   const block = openBlock(state.log);
   if (block) {
     const entry = { time, action: 'ask', issue: null, reason: `block ${block.reason}`, evidence: `block at ${block.time}` };
-    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick, lift: false };
+    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick, lift: false, dequeue: [] };
   }
   /** @type {Out} */
   const out = {
@@ -391,12 +440,13 @@ export function planTick(state, config, now) {
   };
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   for (const { slot, status } of states) slotRules(slot, status, out);
-  const { lift, hold, notices: holdNotices } = holdRules(state, config, out);
+  const { dequeue, problems, startable, queue } = queueRules(state, config, out);
+  const { lift, hold, notices: holdNotices } = holdRules({ ...state, queue }, config, out);
   const free = config.slotCap - slots.length;
   const candidates =
     out.stop || free <= 0
       ? []
-      : openQueue(state.queue, slots, config.labels)
+      : openQueue(queue, slots, config.labels, startable)
           .filter((issue) => !held(out, issue.number))
           .filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number)
           .slice(0, free + 2);
@@ -424,8 +474,9 @@ export function planTick(state, config, now) {
       .map((parent) => `close-parent ${parent.number} all ${parent.total} sub-issues closed`),
     ...milestones.map((entry) => `open-milestone ${entry.argument} ${entry.title}`),
     ...wait,
+    ...[...problems].map(([number, reason]) => `queued ${number} ${reason}`),
     ...kept.lines,
     ...workLines(state, sessions),
   ];
-  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log, pick: kept.pick, lift };
+  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log, pick: kept.pick, lift, dequeue };
 }

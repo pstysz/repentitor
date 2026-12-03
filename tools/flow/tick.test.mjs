@@ -89,6 +89,8 @@ function state(fields = {}) {
     pick: undefined,
     hold: undefined,
     blocked: [],
+    queued: [],
+    queueProblems: {},
     ...fields,
   };
 }
@@ -119,6 +121,10 @@ describe('quiet', () => {
 
   it('is true for no lines', () => {
     expect(quiet([])).toBe(true);
+  });
+
+  it('is true for a queued line', () => {
+    expect(quiet(['queued 30 blocked by open https://example.test/1', 'work #4 ...'])).toBe(true);
   });
 
   it('is false when a line is a candidate', () => {
@@ -358,6 +364,7 @@ describe('planTick', () => {
       notices: {},
       log: [],
       lift: false,
+      dequeue: [],
     });
     expect(tick({ sessions: undefined }).lines).toEqual(['unknown']);
   });
@@ -688,6 +695,104 @@ describe('planTick', () => {
         )
         .digest('hex');
       expect(planTick(state(base), config, now).pick?.key).toBe(stored);
+    });
+
+    it('a changed queued list asks for judgment again', () => {
+      const one = planTick(state(base), config, now);
+      const two = planTick(state({ ...base, queued: [7] }), config, now);
+      expect(two.pick?.key).not.toBe(one.pick?.key);
+    });
+
+    it('a queued slot counts as priority', () => {
+      const marked = planTick(state({ ...base, slots: [slot(3, { queued: true })] }), config, now);
+      const labelled = planTick(state({ ...base, labels: { 3: ['urgent'] } }), config, now);
+      const plain = planTick(state(base), config, now);
+      expect(marked.pick?.key).toBe(labelled.pick?.key);
+      expect(marked.pick?.key).not.toBe(plain.pick?.key);
+    });
+  });
+
+  describe('queue', () => {
+    /**
+     * @param {number[]} numbers
+     * @param {Record<number, string[]>} [labels]
+     */
+    function open(numbers, labels = {}) {
+      return Object.fromEntries(numbers.map((number) => [number, { title: `Open ${number}`, scope: `s${number}`, labels: labels[number] ?? [] }]));
+    }
+
+    it('lists a queue entry before a priority candidate', () => {
+      const { lines } = tick({ queue: [issue(8, ['urgent']), issue(9)], queued: [9], scopes: open([8, 9]) });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 queued [] Issue 9', 'candidate 8 [urgent] Issue 8']);
+    });
+
+    it('lists queue entries in queue order', () => {
+      const { lines } = tick({ queue: [issue(8), issue(9)], queued: [9, 8], scopes: open([8, 9]) });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 queued [] Issue 9', 'candidate 8 queued [] Issue 8']);
+    });
+
+    it('lists a queued issue outside the order output with its title and labels from the scopes', () => {
+      const { lines } = tick({ queue: [issue(8)], queued: [30], scopes: open([8, 30], { 30: ['docs'] }) });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 30 queued [docs] Open 30', 'candidate 8 [] Issue 8']);
+    });
+
+    it('prints a queued issue with a problem with its reason and no candidate line', () => {
+      const { lines } = tick({
+        queue: [issue(8)],
+        queued: [30],
+        scopes: open([8, 30]),
+        queueProblems: { 30: 'blocked by open https://example.test/1' },
+      });
+      expect(starting(lines, 'queued')).toEqual(['queued 30 blocked by open https://example.test/1']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 8 [] Issue 8']);
+    });
+
+    it('prints a queued issue with a waiting or owner label with the label', () => {
+      const { lines } = tick({ queue: [issue(8, ['asks'])], queued: [30, 8], scopes: open([8, 30], { 8: ['asks'], 30: ['paused'] }) });
+      expect(starting(lines, 'queued')).toEqual(['queued 30 label paused', 'queued 8 label asks']);
+      expect(starting(lines, 'candidate')).toEqual([]);
+    });
+
+    it('prints the queued line while every slot is held', () => {
+      const { lines } = tick({ ...busySlots(5), queued: [30], scopes: open([30]), queueProblems: { 30: 'has sub-issues' } });
+      expect(starting(lines, 'queued')).toEqual(['queued 30 has sub-issues']);
+    });
+
+    it('drops a queued issue that holds a slot and marks the slot queued', () => {
+      const { lines, dequeue, log, marks } = tick({ ...busySlots(1), queued: [1, 30], scopes: open([1, 30]) });
+      expect(dequeue).toEqual([1]);
+      expect(log.filter((entry) => entry.action === 'queue-rm')).toEqual([
+        { time: new Date(now).toISOString(), action: 'queue-rm', issue: 1, reason: 'slot', evidence: 'chore/1-x' },
+      ]);
+      expect(marks).toEqual([{ issue: 1, fields: { queued: true } }]);
+      expect(starting(lines, 'work')).toEqual([`work #1 queued [] chore/1-x ${mainRoot}/.claude/worktrees/chore+1-x`]);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 30 queued [] Open 30']);
+    });
+
+    it('drops a queued issue absent from the open issues', () => {
+      const { dequeue, log, marks } = tick({ queued: [40], scopes: open([8]) });
+      expect(dequeue).toEqual([40]);
+      expect(log.filter((entry) => entry.action === 'queue-rm')).toEqual([
+        { time: new Date(now).toISOString(), action: 'queue-rm', issue: 40, reason: 'closed', evidence: 'not open' },
+      ]);
+      expect(marks).toEqual([]);
+    });
+
+    it('prints a slot marked queued as queued work', () => {
+      const { lines, dequeue } = tick({ slots: [slot(3, { queued: true })], sessions: [own, session(3, 'busy')], labels: { 3: ['urgent'] } });
+      expect(starting(lines, 'work')).toEqual([`work #3 queued [urgent] chore/3-x ${mainRoot}/.claude/worktrees/chore+3-x`]);
+      expect(dequeue).toEqual([]);
+    });
+
+    it('prints a queued candidate under a hold only when it is held', () => {
+      const at = ago(10);
+      const { lines } = tick({ hold: { at, issues: [30] }, queue: [issue(8)], queued: [31, 30], scopes: open([8, 30, 31]) });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 30 queued [] Open 30']);
+      expect(starting(lines, 'push')).toEqual([]);
+    });
+
+    it('drops nothing on an unknown tick', () => {
+      expect(tick({ sessions: [], queued: [40] }).dequeue).toEqual([]);
     });
   });
 
@@ -1071,6 +1176,99 @@ describe('cli tick', () => {
       expect(readHold(path)).toEqual({ at: '2026-12-02T11:00:00.000Z', issues: [6] });
       expect(clearHold(path, '2026-12-02T11:00:00.000Z')).toBe(true);
       expect(existsSync(path)).toBe(false);
+    });
+  });
+
+  describe('queue', () => {
+    const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels';
+    const viewKey = 'gh issue view 15 --json state,assignees,labels,url,projectItems';
+    const repoView = 'gh repo view --json nameWithOwner,owner';
+    const blockersKey = 'gh api repos/o/r/issues/15/dependencies/blocked_by?per_page=100';
+    const localKey = 'git branch --format=%(refname:short)';
+    const remoteKey = 'git branch -r --format=%(refname:short)';
+
+    /**
+     * @param {number[]} issues
+     * @param {string} [blockers]
+     */
+    function queueRepo(issues, blockers = '[]') {
+      const repo = tickRepo();
+      repo.table[scopesKey] = JSON.stringify([
+        { number: 9, title: 'Nine', body: 'Nine body', comments: [], assignees: [], labels: [] },
+        { number: 15, title: 'Fifteen', body: 'Fifteen body', comments: [], assignees: [], labels: [] },
+      ]);
+      repo.table[viewKey] = JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
+      repo.table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
+      repo.table[blockersKey] = blockers;
+      repo.table[localKey] = 'trunk';
+      repo.table[remoteKey] = 'origin/trunk';
+      writeFileSync(join(repo.stateRoot, 'QUEUE'), JSON.stringify({ issues }));
+      return repo;
+    }
+
+    /** @param {string} stateRoot */
+    function queueFile(stateRoot) {
+      const path = join(stateRoot, 'QUEUE');
+      return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).issues : undefined;
+    }
+
+    it('prints a queued backlog issue outside the order output first and reads its facts only', () => {
+      const { reads, flow } = queueRepo([15]);
+      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 15 queued [] Fifteen', 'candidate 9 [] Nine']);
+      expect(reads.filter((key) => key.startsWith('gh issue view')).sort()).toEqual([
+        'gh issue view 15 --json state,assignees,labels,url,projectItems',
+        'gh issue view 3 --json state,assignees,labels,url,projectItems',
+        'gh issue view 4 --json state,assignees,labels,url,projectItems',
+      ]);
+      expect(reads.filter((key) => key.includes('blocked_by'))).toEqual([blockersKey]);
+      expect(reads.filter((key) => key === localKey || key === remoteKey)).toEqual([localKey, remoteKey]);
+    });
+
+    it('prints a blocked queued issue with its blocker and gives it no slot', () => {
+      const { stateRoot, dir, flow } = queueRepo([15], JSON.stringify([{ state: 'open', html_url: 'https://example.test/1' }]));
+      const lines = flow().split('\n');
+      expect(starting(lines, 'queued')).toEqual(['queued 15 blocked by open https://example.test/1']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Nine']);
+      expect(listSlots(dir).map((held) => held.issue)).toEqual([3, 4]);
+      expect(queueFile(stateRoot)).toEqual([15]);
+    });
+
+    it('reads no issue facts for a queued issue in the order output', () => {
+      const { reads, flow } = queueRepo([9]);
+      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 queued [] Nine']);
+      expect(reads.filter((key) => key === viewKey || key.includes('blocked_by') || key === localKey || key === remoteKey)).toEqual([]);
+    });
+
+    it('reads no issue facts and no refs without a queue', () => {
+      const { reads, flow } = tickRepo();
+      flow();
+      expect(reads.filter((key) => key === localKey || key === remoteKey || key === repoView || key.includes('blocked_by'))).toEqual([]);
+      expect(reads.filter((key) => key.startsWith('gh issue view')).sort()).toEqual([
+        'gh issue view 3 --json state,assignees,labels,url,projectItems',
+        'gh issue view 4 --json state,assignees,labels,url,projectItems',
+      ]);
+    });
+
+    it('drops a closed queued issue, logs it and writes the queue after the drop to the watch facts', () => {
+      const { stateRoot, flow } = queueRepo([40, 9]);
+      flow();
+      expect(queueFile(stateRoot)).toEqual([9]);
+      const log = readFileSync(join(stateRoot, 'log.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(log.filter((entry) => entry.action === 'queue-rm').map((entry) => [entry.issue, entry.reason])).toEqual([[40, 'closed']]);
+      expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).queue).toBe('#9');
+    });
+
+    it('drops a queued issue that holds a slot, marks the slot and removes the empty queue', () => {
+      const { repo, stateRoot, dir, table, flow } = queueRepo([3]);
+      table[scopesKey] = JSON.stringify([{ number: 3, title: 'Three', body: 'Three body', comments: [], assignees: [], labels: [] }]);
+      const lines = flow().split('\n');
+      expect(starting(lines, 'work #3')).toEqual([`work #3 queued [urgent] chore/3-x ${join(repo, '.claude/worktrees/chore+3-x')}`]);
+      expect(queueFile(stateRoot)).toBeUndefined();
+      expect(listSlots(dir).find((held) => held.issue === 3)?.queued).toBe(true);
+      expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).queue).toBeUndefined();
     });
   });
 });
