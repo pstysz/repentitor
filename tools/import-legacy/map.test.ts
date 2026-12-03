@@ -106,6 +106,20 @@ describe('mapExport', () => {
     expect(docOf(data, 'lessons/H01')).toMatchObject({ items: [{ source: 'tutor' }] });
   });
 
+  test('gives an item without alt an empty alt list, as legacy reads it', () => {
+    const data = withExport((each) => {
+      delete at(at(each.lessons, 0).items, 1).alt;
+      delete at(at(each.lessons, 0).items, 0).alt;
+    });
+    expect(map(data).report.failures).toEqual({});
+    expect(docOf(data, 'lessons/L01')).toMatchObject({
+      items: [
+        { id: 'L01-v01', alt: [] },
+        { id: 'L01-c01', alt: [] },
+      ],
+    });
+  });
+
   test('reports a lesson outside the lesson schema as a failure kind', () => {
     const data = withExport((each) => {
       at(at(each.lessons, 0).items, 1).extra = SENTINEL;
