@@ -8,7 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { blockerProblem } from './start-issue.mjs';
+import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { planTick, quiet } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -41,10 +41,12 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   resumes?: number,
  *   askedAt?: string | undefined,
  *   askedFor?: string | undefined,
+ *   queued?: boolean,
  * }} Slot
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
+ * @typedef {{ issues: number[] }} Queue
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
@@ -586,6 +588,54 @@ export function holdLine({ at, issues }) {
 }
 
 /**
+ * @param {string} gitCommonDir
+ * @param {string} stateDir
+ * @returns {string}
+ */
+export function queuePath(gitCommonDir, stateDir) {
+  return join(gitCommonDir, stateDir, 'QUEUE');
+}
+
+/**
+ * @param {string} path
+ * @returns {number[]}
+ */
+export function readQueue(path) {
+  /** @type {Queue | undefined} */
+  const queue = readJson(path);
+  return queue?.issues ?? [];
+}
+
+/**
+ * @param {string} dir
+ * @param {string} path
+ * @param {(issues: number[]) => number[]} change
+ * @returns {number[]}
+ */
+function changeQueue(dir, path, change) {
+  return withLock(dir, () => {
+    const issues = change(readQueue(path));
+    if (issues.length === 0) {
+      remove(path);
+      return issues;
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = tempPath(dirname(path), 'QUEUE');
+    writeFileSync(tmp, JSON.stringify({ issues }));
+    renameSync(tmp, path);
+    return issues;
+  });
+}
+
+/**
+ * @param {number[]} issues
+ * @returns {string}
+ */
+function queueLine(issues) {
+  return issues.length === 0 ? 'no queue' : `queue ${issues.map((issue) => `#${issue}`).join(' ')}`;
+}
+
+/**
  * @param {number} pid
  * @returns {boolean}
  */
@@ -845,6 +895,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   root: string,
  *   dryRun: boolean,
  *   wait: boolean,
+ *   first: boolean,
  *   commonDir: string,
  *   dir: string,
  *   read: (command: string[], maxBuffer?: number) => string,
@@ -920,12 +971,14 @@ function status({ config, commonDir, dir, read, env, adapters }) {
   const stop = readStop(stopPath(commonDir, config.stateDir));
   const paused = readPause(pausePath(commonDir, config.stateDir));
   const hold = readHold(holdPath(commonDir, config.stateDir));
+  const queued = readQueue(queuePath(commonDir, config.stateDir));
   const now = Date.now();
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
     ...(paused ? [pauseLine(paused)] : []),
     ...(hold ? [holdLine(hold)] : []),
+    ...(queued.length > 0 ? [queueLine(queued)] : []),
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
     ...slots.map((slot) => {
       const state = stateOf(slot, dirname(commonDir), known ? list : undefined, now);
@@ -1231,31 +1284,69 @@ function worktreeTrees(read) {
  * @param {ReturnType<typeof createAdapters>} adapters
  * @param {Hold | undefined} hold
  */
-function trackerFacts({ config, read }, slots, { tracker, sessions }, hold) {
+function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions }, hold) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
+  const queued = readQueue(queuePath(commonDir, config.stateDir));
   const scopes = tracker.scopes();
-  const queued = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
+  const ordered = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
   const blocked = (hold?.issues ?? []).filter((number) => {
     const issue = scopes.find((candidate) => candidate.number === number);
     return (
       issue !== undefined &&
       !slots.some((slot) => slot.issue === number) &&
-      !queued.includes(number) &&
+      !ordered.includes(number) &&
       ![config.labels.waiting, config.labels.needsOwner].some((label) => issue.labels.includes(label)) &&
       blockerProblem(tracker.blockers(number)) !== null
     );
   });
+  const parents = tracker.openParents();
+  const outside = queued.filter(
+    (number) => scopes.some((issue) => issue.number === number) && !slots.some((slot) => slot.issue === number) && !ordered.includes(number),
+  );
+  const refs =
+    outside.length > 0
+      ? {
+          worktrees: read(['git', 'worktree', 'list', '--porcelain']),
+          local: read(['git', 'branch', '--format=%(refname:short)']),
+          remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
+        }
+      : { worktrees: '', local: '', remote: '' };
+  /** @type {Record<number, string>} */
+  const queueProblems = {};
+  for (const number of outside) {
+    const issue = tracker.issue(number);
+    const problem =
+      claimProblem(issue, '') ??
+      blockerProblem(tracker.blockers(number)) ??
+      branchProblem(number, refs) ??
+      boardProblem(issue.projectItems, config.board.inProgress) ??
+      (parents.some((parent) => parent.number === number) ? 'has sub-issues' : null);
+    if (problem !== null) queueProblems[number] = problem;
+  }
   return {
     blocked,
     queue: order.issues,
+    queued,
+    queueProblems,
     closable: order.closable,
-    parents: tracker.openParents(),
+    parents,
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
-    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { scope: issue.scope, labels: issue.labels }])),
+    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { title: issue.title, scope: issue.scope, labels: issue.labels }])),
     assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
     trees: worktreeTrees(read),
   };
+}
+
+/**
+ * @param {Context} context
+ * @param {number[]} queued
+ * @param {number[]} dequeue
+ * @returns {number[]}
+ */
+function dropQueued({ commonDir, config, dir }, queued, dequeue) {
+  if (dequeue.length > 0) changeQueue(dir, queuePath(commonDir, config.stateDir), (current) => current.filter((number) => !dequeue.includes(number)));
+  return queued.filter((number) => !dequeue.includes(number));
 }
 
 /**
@@ -1280,12 +1371,25 @@ function tick(context) {
   const now = Date.now();
   const facts = known
     ? trackerFacts(context, slots, adapters, hold)
-    : { blocked: [], queue: [], closable: [], parents: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
+    : {
+        blocked: [],
+        queue: [],
+        queued: [],
+        queueProblems: {},
+        closable: [],
+        parents: [],
+        loginExpiresAt: undefined,
+        labels: {},
+        scopes: {},
+        assigned: [],
+        trees: {},
+      };
   const pick = readJson(join(stateRoot, 'pick.json'));
   const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
   if (plan.lift && hold !== undefined) clearHold(holdFile, hold.at);
+  const queued = dropQueued(context, facts.queued, plan.dequeue);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
   if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
@@ -1299,6 +1403,7 @@ function tick(context) {
           stop,
           pause,
           hold: plan.lift ? undefined : hold,
+          queued,
           notices: plan.notices,
           sessions,
           loginExpiresAt: facts.loginExpiresAt,
@@ -1324,6 +1429,7 @@ function watch(context) {
   const stop = stopPath(commonDir, config.stateDir);
   const pause = pausePath(commonDir, config.stateDir);
   const hold = holdPath(commonDir, config.stateDir);
+  const queue = queuePath(commonDir, config.stateDir);
   const noticesFile = join(commonDir, config.stateDir, 'notices.json');
   const result = watchLoop({
     saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
@@ -1337,6 +1443,7 @@ function watch(context) {
         stop: readStop(stop),
         pause: readPause(pause),
         hold: readHold(hold),
+        queued: readQueue(queue),
         notices: readJson(noticesFile) ?? {},
         sessions: list,
         loginExpiresAt: readLoginExpiry(sessions),
@@ -1402,6 +1509,46 @@ function holdCommand(command, { commonDir, config }, args, usage) {
   const hold = writeHold(path, issues);
   entry('hold', hold.issues.map((issue) => `#${issue}`).join(' '));
   return holdLine(hold);
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @param {string[]} args
+ * @param {string} usage
+ * @returns {string | undefined}
+ */
+function queueCommand(command, { commonDir, config, dir, first }, args, usage) {
+  if (command !== 'queue') return undefined;
+  const path = queuePath(commonDir, config.stateDir);
+  const stateRoot = join(commonDir, config.stateDir);
+  const entry = (/** @type {string} */ action, /** @type {number | null} */ issue, /** @type {string} */ reason) =>
+    appendLog(stateRoot, { time: new Date().toISOString(), action, issue, reason, evidence: '' });
+  const [verb, arg] = args;
+  if (args.length === 1 && verb === 'list' && !first) {
+    entry('queue-list', null, 'listed');
+    return queueLine(readQueue(path));
+  }
+  const issue = Number(arg);
+  if (args.length !== 2 || !Number.isInteger(issue) || issue <= 0) throw new Error(usage);
+  if (verb === 'add') {
+    const issues = changeQueue(dir, path, (current) => {
+      if (!first && current.includes(issue)) return current;
+      return first ? [issue, ...current.filter((number) => number !== issue)] : [...current, issue];
+    });
+    entry('queue-add', issue, first ? 'first' : 'last');
+    return queueLine(issues);
+  }
+  if (verb === 'rm' && !first) {
+    let found = false;
+    const issues = changeQueue(dir, path, (current) => {
+      found = current.includes(issue);
+      return current.filter((number) => number !== issue);
+    });
+    entry('queue-rm', issue, found ? 'removed' : 'not queued');
+    return queueLine(issues);
+  }
+  throw new Error(usage);
 }
 
 /**
@@ -1537,9 +1684,9 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, wait, ledgers, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, wait, first, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
@@ -1551,6 +1698,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     root,
     dryRun,
     wait,
+    first,
     commonDir,
     dir: slotsDir(commonDir, config.stateDir),
     read: reader,
@@ -1564,6 +1712,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     issueless(command, context) ??
     pauseCommand(command, context, positionals.slice(1), usage) ??
     holdCommand(command, context, positionals.slice(1), usage) ??
+    queueCommand(command, context, positionals.slice(1), usage) ??
     lockedCommand(command, context, positionals.slice(1), usage) ??
     gate(command, context);
   if (output !== undefined) return output;

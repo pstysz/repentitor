@@ -488,7 +488,7 @@ describe('a tick from no running session', () => {
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
-      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': '[]',
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
     });
     const claimedAt = new Date(Date.now() - 60 * minute).toISOString();

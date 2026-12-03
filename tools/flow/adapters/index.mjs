@@ -18,7 +18,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   label: (number: number, name: string, add: boolean) => void,
  *   closeIssue: (number: number, comment: string) => void,
  *   openParents: () => { number: number, total: number, completed: number }[],
- *   scopes: () => { number: number, scope: string, assigned: boolean, labels: string[] }[],
+ *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[] }[],
  * }} Tracker
  * @typedef {{
  *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean }) => string | undefined,

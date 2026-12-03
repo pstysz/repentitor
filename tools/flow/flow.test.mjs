@@ -25,10 +25,12 @@ import {
   PHASES,
   PrintedError,
   pausePath,
+  queuePath,
   readHold,
   readLog,
   readOnlyExec,
   readPause,
+  readQueue,
   readStop,
   release,
   removeTab,
@@ -1109,6 +1111,97 @@ describe('cli', () => {
       const paused = flow(['pause', 'main red']);
       const held = flow(['hold', '5', '6']);
       expect(flow(['status']).split('\n').slice(0, 3)).toEqual([`2 of ${slotCap} slots`, paused, held]);
+    });
+
+    it('queue add appends and logs', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['queue', 'add', '5'])).toBe('queue #5');
+      expect(flow(['queue', 'add', '6'])).toBe('queue #5 #6');
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5, 6]);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.issue, entry.reason])).toEqual([
+        ['queue-add', 5, 'last'],
+        ['queue-add', 6, 'last'],
+      ]);
+    });
+
+    it('queue add --first moves an entry to the front', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'add', '6', '--first'])).toBe('queue #6 #5');
+      expect(flow(['queue', 'add', '7', '--first'])).toBe('queue #7 #6 #5');
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([7, 6, 5]);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.reason)).toEqual(['last', 'last', 'first', 'first']);
+    });
+
+    it('a second queue add without --first keeps the position', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'add', '5'])).toBe('queue #5 #6');
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5, 6]);
+    });
+
+    it('queue rm removes the entry and the file after the last one', () => {
+      const { commonDir, flow } = statusRepo();
+      const path = queuePath(commonDir, stateDir);
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'rm', '5'])).toBe('queue #6');
+      expect(readQueue(path)).toEqual([6]);
+      expect(flow(['queue', 'rm', '6'])).toBe('no queue');
+      expect(existsSync(path)).toBe(false);
+      expect(readQueue(path)).toEqual([]);
+      expect(
+        readLog(join(commonDir, stateDir))
+          .map((entry) => [entry.action, entry.issue, entry.reason])
+          .slice(2),
+      ).toEqual([
+        ['queue-rm', 5, 'removed'],
+        ['queue-rm', 6, 'removed'],
+      ]);
+    });
+
+    it('queue rm of an absent issue leaves the queue and logs not queued', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['queue', 'rm', '5'])).toBe('no queue');
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'rm', '5'])).toBe('queue #6');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['queue-rm', 'not queued'],
+        ['queue-add', 'last'],
+        ['queue-rm', 'not queued'],
+      ]);
+    });
+
+    it('queue list prints the line or no queue and logs', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['queue', 'list'])).toBe('no queue');
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'list'])).toBe('queue #5 #6');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['queue-list', 'queue-add', 'queue-add', 'queue-list']);
+    });
+
+    it('rejects a malformed queue command', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['queue'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add', 'x'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add', '0'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add', '5', '6'])).toThrow('usage:');
+      expect(() => flow(['queue', 'rm', '5', '--first'])).toThrow('usage:');
+      expect(() => flow(['queue', 'list', '--first'])).toThrow('usage:');
+      expect(() => flow(['queue', 'drop', '5'])).toThrow('usage:');
+    });
+
+    it('status prints the queue line after the hold line', () => {
+      const { flow } = statusRepo();
+      const paused = flow(['pause', 'main red']);
+      const held = flow(['hold', '5']);
+      expect(flow(['status']).split('\n').slice(1, 3)).toEqual([paused, held]);
+      const queued = flow(['queue', 'add', '9']);
+      expect(flow(['status']).split('\n').slice(0, 4)).toEqual([`2 of ${slotCap} slots`, paused, held, queued]);
     });
 
     it('clearHold with at removes the file only while at matches', () => {

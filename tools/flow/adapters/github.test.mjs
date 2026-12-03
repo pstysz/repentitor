@@ -129,16 +129,23 @@ describe('createGithubTracker', () => {
   });
 
   it('hashes the body and comments of open issues', () => {
-    const command = 'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels';
+    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
     const list = (/** @type {string} */ comment) => [
-      { number: 1, body: 'a', comments: [{ body: comment }], assignees: [{ login: 'me' }], labels: [{ name: 'tools' }, { name: 'urgent' }] },
-      { number: 2, body: 'b', comments: [], assignees: [], labels: [] },
+      {
+        number: 1,
+        title: 'First',
+        body: 'a',
+        comments: [{ body: comment }],
+        assignees: [{ login: 'me' }],
+        labels: [{ name: 'tools' }, { name: 'urgent' }],
+      },
+      { number: 2, title: 'Second', body: 'b', comments: [], assignees: [], labels: [] },
     ];
     const before = fake({ [command]: JSON.stringify(list('x')) }).tracker.scopes();
     expect(before).toEqual([
-      { number: 1, scope: sha256('a\nx'), assigned: true, labels: ['tools', 'urgent'] },
-      { number: 2, scope: sha256('b'), assigned: false, labels: [] },
+      { number: 1, title: 'First', scope: sha256('a\nx'), assigned: true, labels: ['tools', 'urgent'] },
+      { number: 2, title: 'Second', scope: sha256('b'), assigned: false, labels: [] },
     ]);
     const after = fake({ [command]: JSON.stringify(list('y')) }).tracker.scopes();
     expect(after[0]?.scope).not.toBe(before[0]?.scope);

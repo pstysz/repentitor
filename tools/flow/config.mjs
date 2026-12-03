@@ -140,7 +140,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -151,6 +151,7 @@ export function cliOptions(argv) {
       config: { type: 'string' },
       'dry-run': { type: 'boolean' },
       wait: { type: 'boolean' },
+      first: { type: 'boolean' },
       ledger: { type: 'string', multiple: true },
     },
   });
@@ -160,6 +161,7 @@ export function cliOptions(argv) {
     configPath: values.config,
     dryRun: values['dry-run'] ?? false,
     wait: values.wait ?? false,
+    first: values.first ?? false,
     ledgers: values.ledger ?? [],
     positionals,
   };
