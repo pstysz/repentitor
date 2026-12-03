@@ -758,7 +758,6 @@ describe('cli tick', () => {
     writeFileSync(join(dir, '4.json'), JSON.stringify({ ...held, question: '{"questions":[]}', questionAt: held.heartbeat }));
     expect(flow().split('\n')).toEqual([
       'ask 3 busy, heartbeat 31m old',
-      'ask 4 waiting, heartbeat 31m old',
       'question 4',
       `push login expires at ${soon}`,
       'candidate 9 [] Nine',
@@ -775,7 +774,6 @@ describe('cli tick', () => {
       .map((line) => JSON.parse(line));
     expect(log.map((entry) => [entry.action, entry.issue])).toEqual([
       ['ask', 3],
-      ['ask', 4],
       ['push', null],
     ]);
     expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);

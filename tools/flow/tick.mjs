@@ -208,7 +208,7 @@ function slotRules(slot, status, out) {
   const asked = stillAsked(slot, out);
   if (status === 'orphan') orphanRule(slot, asked === 'orphan', out);
   if (status === 'idle') stallRule(slot, asked === 'stall', out);
-  if (status === 'busy' || status === 'waiting') heartbeatRule(slot, status, asked === status, out);
+  if ((status === 'busy' || status === 'waiting') && slot.question === undefined) heartbeatRule(slot, status, asked === status, out);
   questionRule(slot, out);
 }
 

@@ -83,7 +83,7 @@ A declined question gets no `answer`. The tick prints its `question` line again 
 
 A classifier block of any call, or an `ask block` line:
 
-1. On a new block, run `note block - "<reason>"` and send one PushNotification. An `ask block` line skips this step, because the note exists.
+1. On a new block, run `note block - "<reason>"` and send one PushNotification. An `ask block` line skips the note, because it exists, and still sends the PushNotification.
 2. Ask one owner question that follows the project's question skill.
 3. Start nothing new until the answer. No `watch` runs meanwhile.
 4. After the answer, run `note answer - "<answer>"`. Then start again at step 1 of [Loop](#loop).
