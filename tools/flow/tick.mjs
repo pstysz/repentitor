@@ -5,7 +5,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {import('./flow.mjs').TabRecord} TabRecord */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
-/** @typedef {{ emptyQueue?: boolean, stopAt?: string, login?: string }} Notices */
+/** @typedef {import('./flow.mjs').Hold} Hold */
+/** @typedef {{ emptyQueue?: boolean, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] } }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
 /**
@@ -28,9 +29,11 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   assigned: number[],
  *   trees: Record<string, string>,
  *   pick: PickKey | undefined,
+ *   hold: Hold | undefined,
+ *   blocked: number[],
  * }} TickState
  * @typedef {{ key: string, at: string }} PickKey
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined }} TickPlan
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -219,14 +222,14 @@ function slotRules(slot, status, out) {
  * @param {Out} out
  * @returns {Notices}
  */
-function flowPushes({ notices, stop, pause, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
+function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt }, config, { busy, free, candidates }, out) {
   const next = { ...notices };
   if (stop && !busy && notices.stopAt !== stop.at) {
     push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
     next.stopAt = stop.at;
   }
   if (candidates > 0) delete next.emptyQueue;
-  else if (!stop && !pause && free > 0 && !notices.emptyQueue) {
+  else if (!stop && !pause && !hold && free > 0 && !notices.emptyQueue) {
     push(out, null, `queue empty, ${free} free slots`, `queue ${queue.length} issues`);
     next.emptyQueue = true;
   }
@@ -251,6 +254,43 @@ function openQueue(queue, slots, labels) {
   );
   const first = (/** @type {QueueIssue} */ issue) => issue.labels.includes(labels.priority);
   return [...open.filter(first), ...open.filter((issue) => !first(issue))];
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {Out} out
+ * @returns {{ lift: boolean, hold: Hold | undefined, notices: Notices }}
+ */
+function holdRules({ hold, scopes, slots, log, queue, blocked, notices }, { labels }, out) {
+  const next = { ...notices };
+  delete next.hold;
+  if (hold === undefined) return { lift: false, hold, notices: next };
+  const since = Date.parse(hold.at);
+  const slotted = (/** @type {number} */ number) => slots.some((slot) => slot.issue === number);
+  const closed = (/** @type {number} */ number) => scopes[number] === undefined;
+  const released = (/** @type {number} */ number) =>
+    !slotted(number) &&
+    log.some(
+      (entry) => entry.action === 'release' && entry.issue === number && entry.reason === 'without a merge' && Date.parse(entry.time) >= since,
+    );
+  if (hold.issues.every((number) => closed(number) || released(number))) {
+    const parts = hold.issues.map((number) => `#${number} ${closed(number) ? 'closed' : 'released without a merge'}`);
+    push(out, hold.issues.find((number) => !closed(number)) ?? null, `hold lifted, ${parts.join(', ')}`, `hold at ${hold.at}`);
+    return { lift: true, hold: undefined, notices: next };
+  }
+  const pushed = notices.hold?.at === hold.at ? notices.hold.pushed : [];
+  const startable = openQueue(queue, slots, labels).map((issue) => issue.number);
+  const stuck = hold.issues.filter((number) => !closed(number) && !slotted(number) && !startable.includes(number) && !pushed.includes(number));
+  for (const number of stuck) {
+    const issueLabels = scopes[number]?.labels ?? [];
+    const label = [labels.waiting, labels.needsOwner].find((name) => issueLabels.includes(name));
+    const cause = label !== undefined ? `label ${label}` : blocked.includes(number) ? 'blocked' : 'not in the queue';
+    push(out, number, `held #${number} cannot start: ${cause}`, `hold at ${hold.at}`);
+  }
+  const all = [...pushed, ...stuck];
+  if (all.length > 0) next.hold = { at: hold.at, pushed: all };
+  return { lift: false, hold, notices: next };
 }
 
 /**
@@ -285,7 +325,7 @@ function workLines({ slots, tabs, labels, ownId, mainRoot }, list) {
  * @param {string} time
  * @returns {{ lines: string[], pick: PickKey }}
  */
-function keptLines({ slots, labels, scopes, assigned, trees, pause, pick, log }, candidates, priority, time) {
+function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, pick, log }, candidates, priority, time) {
   const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels) => ({
     number,
     scope: scopes[number]?.scope ?? null,
@@ -299,6 +339,7 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, pick, log },
         assigned: [...assigned].sort((a, b) => a - b).map((number) => entry(number, scopes[number]?.labels ?? [])),
         trees: Object.entries(trees).sort(([a], [b]) => a.localeCompare(b)),
         allow: pause?.allow,
+        hold: hold?.issues,
       }),
     )
     .digest('hex');
@@ -325,12 +366,13 @@ export function quiet(lines) {
  */
 export function planTick(state, config, now) {
   const { slots, tabs, stop, pause, sessions, notices, ownId, mainRoot } = state;
-  if (sessions === undefined || !sessionsKnown(sessions, ownId)) return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick };
+  if (sessions === undefined || !sessionsKnown(sessions, ownId))
+    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false };
   const time = new Date(now).toISOString();
   const block = openBlock(state.log);
   if (block) {
     const entry = { time, action: 'ask', issue: null, reason: `block ${block.reason}`, evidence: `block at ${block.time}` };
-    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick };
+    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick, lift: false };
   }
   /** @type {Out} */
   const out = {
@@ -349,20 +391,27 @@ export function planTick(state, config, now) {
   };
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   for (const { slot, status } of states) slotRules(slot, status, out);
+  const { lift, hold, notices: holdNotices } = holdRules(state, config, out);
   const free = config.slotCap - slots.length;
   const candidates =
     out.stop || free <= 0
       ? []
       : openQueue(state.queue, slots, config.labels)
           .filter((issue) => !held(out, issue.number))
+          .filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number)
           .slice(0, free + 2);
   const busy = states.some(({ status }) => status === 'busy');
-  const next = flowPushes(state, config, { busy, free, candidates: candidates.length }, out);
+  const next = flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, candidates: candidates.length }, out);
   const wait = out.stop
     ? ['wait stop']
-    : [...(pause ? [`wait pause ${pause.reason}`] : []), ...(free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : [])];
-  const kept = keptLines(state, candidates, config.labels.priority, time);
-  const milestones = out.stop || pause ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
+    : [
+        ...(pause ? [`wait pause ${pause.reason}`] : []),
+        ...(hold ? [`wait hold ${hold.issues.join(' ')}`] : []),
+        ...(free <= 0 ? [`wait full ${slots.length} of ${config.slotCap}`] : []),
+      ];
+  const kept = keptLines({ ...state, hold }, candidates, config.labels.priority, time);
+  const milestones =
+    out.stop || pause || hold ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
   const lines = [
     ...closeTabLines(state, sessions, now),
     ...out.respawns,
@@ -378,5 +427,5 @@ export function planTick(state, config, now) {
     ...kept.lines,
     ...workLines(state, sessions),
   ];
-  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log, pick: kept.pick };
+  return { lines, marks: [...out.marks].map(([issue, fields]) => ({ issue, fields })), notices: next, log: out.log, pick: kept.pick, lift };
 }

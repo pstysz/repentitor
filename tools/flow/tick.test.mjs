@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -86,6 +87,8 @@ function state(fields = {}) {
     assigned: [],
     trees: {},
     pick: undefined,
+    hold: undefined,
+    blocked: [],
     ...fields,
   };
 }
@@ -354,6 +357,7 @@ describe('planTick', () => {
       marks: [],
       notices: {},
       log: [],
+      lift: false,
     });
     expect(tick({ sessions: undefined }).lines).toEqual(['unknown']);
   });
@@ -660,6 +664,173 @@ describe('planTick', () => {
     it('keeps the stored pick on an unknown tick', () => {
       const pick = { key: 'k', at: ago(5) };
       expect(planTick(state({ sessions: [], pick }), config, now).pick).toEqual(pick);
+    });
+
+    it('a changed hold set asks for judgment again', () => {
+      const scopes = { ...base.scopes, 3: { scope: 'c', labels: [] } };
+      const one = planTick(state({ ...base, scopes, hold: { at: ago(5), issues: [7] } }), config, now);
+      const two = planTick(state({ ...base, scopes, hold: { at: ago(5), issues: [3, 7] } }), config, now);
+      expect(starting(two.lines, 'candidate')).toEqual(starting(one.lines, 'candidate'));
+      expect(two.pick?.key).not.toBe(one.pick?.key);
+    });
+
+    it('no hold keeps a key stored before the hold', () => {
+      const entry = (/** @type {number} */ number, /** @type {string | null} */ scope) => ({ number, scope, priority: false });
+      const stored = createHash('sha256')
+        .update(
+          JSON.stringify({
+            candidates: [entry(7, 'a')],
+            slots: [entry(3, null)],
+            assigned: [entry(20, 'b')],
+            trees: Object.entries(base.trees ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+            allow: undefined,
+          }),
+        )
+        .digest('hex');
+      expect(planTick(state(base), config, now).pick?.key).toBe(stored);
+    });
+  });
+
+  describe('hold', () => {
+    const at = ago(10);
+    /** @param {number[]} numbers */
+    function open(numbers, labels = /** @type {Record<number, string[]>} */ ({})) {
+      return Object.fromEntries(numbers.map((number) => [number, { scope: `s${number}`, labels: labels[number] ?? [] }]));
+    }
+    /**
+     * @param {number} number
+     * @param {string} reason
+     * @param {string} time
+     */
+    function released(number, reason, time) {
+      return { time, action: 'release', issue: number, reason, evidence: 'phase -' };
+    }
+
+    it('prints wait hold and a candidate only for a held issue', () => {
+      const { lines, lift } = tick({ hold: { at, issues: [9] }, queue: [issue(8), issue(9), issue(10)], scopes: open([8, 9, 10]) });
+      expect(lines).toContain('wait hold 9');
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(lift).toBe(false);
+    });
+
+    it('prints the candidate of a held issue at queue position 7 with 1 free slot', () => {
+      const queue = [20, 21, 22, 23, 24, 25, 26].map((number) => issue(number));
+      const { lines } = tick({ ...busySlots(4), hold: { at, issues: [26] }, queue, scopes: open([26]) });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 26 [] Issue 26']);
+    });
+
+    it('opens no milestone and sends no empty-queue push while its issue runs in a slot', () => {
+      const { lines, notices } = tick({
+        ...busySlots(1),
+        hold: { at, issues: [1] },
+        scopes: open([1]),
+        closable: [{ argument: '10', title: 'Stage 10' }],
+      });
+      expect(starting(lines, 'open-milestone')).toEqual([]);
+      expect(starting(lines, 'push')).toEqual([]);
+      expect(lines).toContain('wait hold 1');
+      expect(notices).toEqual({});
+    });
+
+    it('keeps the candidate of the issue a pause allows', () => {
+      const { lines } = tick({
+        hold: { at, issues: [9] },
+        pause: { at: ago(5), reason: 'main red', allow: 10 },
+        queue: [issue(8), issue(9), issue(10)],
+        scopes: open([8, 9, 10]),
+      });
+      expect(starting(lines, 'wait')).toEqual(['wait pause main red', 'wait hold 9']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 10 [] Issue 10']);
+    });
+
+    it('respawns an orphan and nudges a stalled slot of an issue outside the hold', () => {
+      const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40), terminal: 't2' });
+      const { lines } = tick({
+        slots: [slot(1), stalled],
+        sessions: [own, session(2, 'idle')],
+        hold: { at, issues: [9] },
+        queue: [issue(9)],
+        scopes: open([9]),
+      });
+      expect(starting(lines, 'respawn')).toEqual(['respawn 1 orphan']);
+      expect(starting(lines, 'nudge')).toEqual(['nudge 2 idle 40m']);
+    });
+
+    it('lifts when every held issue is closed and plans as if no hold exists', () => {
+      const { lines, lift, log, notices } = tick({
+        hold: { at, issues: [5, 6] },
+        queue: [issue(8), issue(9)],
+        scopes: open([8, 9]),
+        closable: [{ argument: '10', title: 'Stage 10' }],
+        notices: { hold: { at, pushed: [6] } },
+      });
+      expect(lift).toBe(true);
+      expect(starting(lines, 'push')).toEqual(['push hold lifted, #5 closed, #6 closed']);
+      expect(log.filter((entry) => entry.action === 'push').map((entry) => entry.issue)).toEqual([null]);
+      expect(starting(lines, 'wait')).toEqual([]);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 8 [] Issue 8', 'candidate 9 [] Issue 9']);
+      expect(starting(lines, 'open-milestone')).toEqual(['open-milestone 10 Stage 10']);
+      expect(notices).toEqual({});
+    });
+
+    it('lifts when a held issue released its slot without a merge after the hold', () => {
+      const { lines, lift, log } = tick({
+        hold: { at, issues: [5] },
+        scopes: open([5]),
+        queue: [issue(8)],
+        log: [released(5, 'without a merge', ago(1))],
+      });
+      expect(lift).toBe(true);
+      expect(starting(lines, 'push')).toEqual(['push hold lifted, #5 released without a merge']);
+      expect(log.filter((entry) => entry.action === 'push').map((entry) => entry.issue)).toEqual([5]);
+    });
+
+    it('keeps the hold for a release before the hold, a merged release or a slot held again', () => {
+      const base = { hold: { at, issues: [5] }, scopes: open([5]), queue: [issue(5)] };
+      expect(tick({ ...base, log: [released(5, 'without a merge', ago(20))] }).lift).toBe(false);
+      expect(tick({ ...base, log: [released(5, 'merged', ago(1))] }).lift).toBe(false);
+      const again = tick({ ...base, slots: [slot(5)], sessions: [own, session(5, 'busy')], log: [released(5, 'without a merge', ago(1))] });
+      expect(again.lift).toBe(false);
+      expect(again.lines).toContain('wait hold 5');
+    });
+
+    it('names a closed issue closed even with a release without a merge', () => {
+      const { lines } = tick({ hold: { at, issues: [5] }, queue: [issue(8)], log: [released(5, 'without a merge', ago(1))] });
+      expect(starting(lines, 'push')).toEqual(['push hold lifted, #5 closed']);
+    });
+
+    it('pushes once for each held issue that cannot start', () => {
+      const held = {
+        hold: { at, issues: [5, 6, 7, 11] },
+        scopes: open([5, 6, 7, 8, 11], { 5: ['paused'], 6: ['asks'] }),
+        blocked: [7],
+        queue: [issue(8)],
+      };
+      const first = tick(held);
+      expect(starting(first.lines, 'push')).toEqual([
+        'push held #5 cannot start: label paused',
+        'push held #6 cannot start: label asks',
+        'push held #7 cannot start: blocked',
+        'push held #11 cannot start: not in the queue',
+      ]);
+      expect(first.notices.hold).toEqual({ at, pushed: [5, 6, 7, 11] });
+      expect(starting(tick({ ...held, notices: first.notices }).lines, 'push')).toEqual([]);
+      expect(starting(tick({ ...held, hold: { ...held.hold, at: ago(2) }, notices: first.notices }).lines, 'push')).toHaveLength(4);
+    });
+
+    it('sends no cannot-start push for a held issue in the queue that a full cap stops', () => {
+      const { lines } = tick({ ...busySlots(5), hold: { at, issues: [9] }, queue: [issue(9)], scopes: open([9]) });
+      expect(starting(lines, 'push')).toEqual([]);
+      expect(starting(lines, 'wait')).toEqual(['wait hold 9', 'wait full 5 of 5']);
+    });
+
+    it('does not lift on an unknown tick or a block with every held issue closed', () => {
+      const hold = { at, issues: [5] };
+      expect(tick({ sessions: [], hold }).lift).toBe(false);
+      const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
+      const blocked = tick({ hold, log: [block] });
+      expect(blocked.lift).toBe(false);
+      expect(blocked.lines).toEqual(['ask block classifier refused a push']);
     });
   });
 });
