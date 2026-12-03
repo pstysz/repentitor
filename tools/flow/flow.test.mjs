@@ -1401,11 +1401,57 @@ describe('cli', () => {
     });
   });
 
-  it('exits 1 and prints the config path when the root has no config', () => {
-    const root = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8' });
-    expect(status).toBe(1);
-    expect(stderr).toContain(join(root, 'flow.config.json'));
+  describe('config of the main checkout', () => {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+
+    function mainAndWorktree() {
+      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-cli-')));
+      const git = (/** @type {string[]} */ ...words) =>
+        spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
+          cwd: main,
+          env,
+          encoding: 'utf8',
+        });
+      git('init', '--quiet', '-b', 'trunk');
+      git('commit', '--quiet', '--allow-empty', '-m', 'first');
+      const worktree = join(main, 'wt');
+      git('worktree', 'add', '--quiet', '-b', 'chore/9-x', worktree);
+      writeFileSync(join(worktree, 'flow.config.json'), '{}');
+      const flow = (/** @type {string[]} */ ...args) =>
+        spawnSync(process.execPath, [flowPath, '--root', worktree, ...args], { encoding: 'utf8', env });
+      return { main, flow };
+    }
+
+    it('reads the config of the main checkout from a linked worktree', () => {
+      const { main, flow } = mainAndWorktree();
+      writeFileSync(join(main, 'flow.config.json'), JSON.stringify(fixture));
+      const { status, stderr } = flow('status');
+      expect(stderr).toBe('');
+      expect(status).toBe(0);
+    });
+
+    it('lets --config win over the config of the main checkout', () => {
+      const { main, flow } = mainAndWorktree();
+      writeFileSync(join(main, 'flow.config.json'), JSON.stringify(fixture));
+      const own = join(main, 'wt', 'flow.config.json');
+      const { status, stderr } = flow('status', '--config', own);
+      expect(status).toBe(1);
+      expect(stderr).toContain(own);
+    });
+
+    it('exits 1 and prints the config path of the main checkout when it has none', () => {
+      const { main, flow } = mainAndWorktree();
+      const { status, stderr } = flow('status');
+      expect(status).toBe(1);
+      expect(stderr).toContain(join(main, 'flow.config.json'));
+    });
+
+    it('exits 1 outside a git repository', () => {
+      const root = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8', env });
+      expect(status).toBe(1);
+      expect(stderr).not.toBe('');
+    });
   });
 });
 

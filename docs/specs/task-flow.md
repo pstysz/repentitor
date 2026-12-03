@@ -251,7 +251,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 | Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
 
 - A hook writes its slot fields itself. A test checks that the hook and the CLI agree on the slot format.
-- The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
+- The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments. Without `--config` it reads `flow.config.json` of the main checkout, the parent of the git common dir, so a linked worktree with an older config keeps working.
 - The `print` runner prints the start, send and kill commands for a human. It prints no Herdr command. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --settings '{"remoteControlAtStartup":false}' "<start>"`, so a worker runs without Remote Control. The orchestrator and a milestone tab start with `--remote-control <name>`. Neither relies on the `remoteControlAtStartup` user setting.
 - No project constant appears in the code or skills of either folder. Stages and roadmap releases reach the tool only through the order command, the milestone command and labels in the config.

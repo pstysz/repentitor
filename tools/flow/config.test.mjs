@@ -217,10 +217,10 @@ describe('projectStrings', () => {
 });
 
 describe('cliOptions', () => {
-  it('defaults the root to the cwd and the config to its file', () => {
+  it('defaults the root to the cwd and leaves the config path unset', () => {
     expect(cliOptions(['status'])).toEqual({
       root: process.cwd(),
-      configPath: join(process.cwd(), 'flow.config.json'),
+      configPath: undefined,
       dryRun: false,
       wait: false,
       ledgers: [],

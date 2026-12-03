@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 /** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
@@ -111,6 +111,15 @@ export function loadConfig(path) {
 }
 
 /**
+ * @param {string | undefined} configPath
+ * @param {string} commonDir
+ * @returns {string}
+ */
+export function resolveConfigPath(configPath, commonDir) {
+  return configPath ?? join(dirname(commonDir), 'flow.config.json');
+}
+
+/**
  * @param {unknown} value
  * @returns {string[]}
  */
@@ -131,7 +140,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -148,7 +157,7 @@ export function cliOptions(argv) {
   const root = values.root ?? process.cwd();
   return {
     root,
-    configPath: values.config ?? join(root, 'flow.config.json'),
+    configPath: values.config,
     dryRun: values['dry-run'] ?? false,
     wait: values.wait ?? false,
     ledgers: values.ledger ?? [],
