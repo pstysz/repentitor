@@ -1,7 +1,10 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
+const maxWorkers = 3;
+
 export default defineConfig({
   test: {
+    maxWorkers,
     coverage: {
       provider: 'v8',
       include: ['packages/core/src/**', 'packages/pipeline/src/**'],
@@ -33,6 +36,7 @@ export default defineConfig({
         extends: './app/vite.config.ts',
         test: {
           name: 'app',
+          maxWorkers,
           include: ['app/**/*.test.{ts,tsx}'],
           exclude: [...configDefaults.exclude, '**/*.emulator.test.*'],
         },
