@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,6 +18,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
 /**
  * @typedef {{
  *   issue: number,
+ *   number?: number,
  *   branch: string,
  *   claimedAt: string,
  *   ready: boolean,
@@ -42,6 +43,8 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   askedFor?: string | undefined,
  * }} Slot
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
+ * @typedef {{ at: string, reason: string, allow?: number }} Pause
+ * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
 
@@ -94,7 +97,7 @@ function hasCode(error, code) {
  * @param {string} path
  * @returns {any}
  */
-function readJson(path) {
+export function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
@@ -169,13 +172,15 @@ function lockPath(dir) {
 
 /**
  * @param {string} dir
+ * @param {string} [path]
+ * @param {object} [owner]
  * @returns {boolean}
  */
-function tryLock(dir) {
+function tryLock(dir, path = lockPath(dir), owner = {}) {
   const tmp = tempPath(dir, 'lock');
-  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+  writeFileSync(tmp, JSON.stringify({ ...owner, pid: process.pid, at: new Date().toISOString() }));
   try {
-    linkSync(tmp, lockPath(dir));
+    linkSync(tmp, path);
     return true;
   } catch (error) {
     if (hasCode(error, 'EEXIST')) return false;
@@ -243,11 +248,79 @@ export function unlock(dir) {
 }
 
 /**
+ * @param {string} stateRoot
+ * @returns {string}
+ */
+function namedLocksDir(stateRoot) {
+  return join(stateRoot, 'locks');
+}
+
+/**
+ * @param {string} stateRoot
+ * @returns {NamedLock[]}
+ */
+export function listNamedLocks(stateRoot) {
+  const dir = namedLocksDir(stateRoot);
+  /** @type {string[]} */
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  }
+  return names
+    .filter((file) => file.endsWith('.json'))
+    .sort()
+    .flatMap((file) => {
+      const lock = readJson(join(dir, file));
+      return lock === undefined ? [] : [{ name: file.slice(0, -'.json'.length), ...lock }];
+    });
+}
+
+/**
+ * @param {NamedLock} lock
+ * @returns {string}
+ */
+function namedLockText({ issue, branch, pid, at }) {
+  return `#${issue ?? '-'} ${branch} pid ${pid} since ${at}`;
+}
+
+/**
+ * @template T
+ * @param {string} stateRoot
+ * @param {string} name
+ * @param {{ issue: number | null, branch: string }} owner
+ * @param {() => T} fn
+ * @param {{ waitMs?: number, pollMs?: number }} [options]
+ * @returns {T}
+ */
+export function withNamedLock(stateRoot, name, owner, fn, { waitMs = 420000, pollMs = 1000 } = {}) {
+  const dir = namedLocksDir(stateRoot);
+  const path = join(dir, `${name}.json`);
+  mkdirSync(dir, { recursive: true });
+  const deadline = Date.now() + waitMs;
+  while (!tryLock(dir, path, owner)) {
+    const holder = readJson(path);
+    if (holder && !isRunning(holder.pid)) remove(path);
+    else if (holder) {
+      if (Date.now() >= deadline) throw new Error(`lock ${name} held by ${namedLockText(holder)}`);
+      sleep(pollMs);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    remove(path);
+  }
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @returns {Slot | undefined}
  */
-function findSlot(dir, issue) {
+export function findSlot(dir, issue) {
   return readJson(slotPath(dir, issue));
 }
 
@@ -393,6 +466,72 @@ export function clearStop(path) {
 }
 
 /**
+ * @param {string} gitCommonDir
+ * @param {string} stateDir
+ * @returns {string}
+ */
+export function pausePath(gitCommonDir, stateDir) {
+  return join(gitCommonDir, stateDir, 'PAUSE');
+}
+
+/**
+ * @param {string} path
+ * @returns {Pause | undefined}
+ */
+export function readPause(path) {
+  return readJson(path);
+}
+
+/**
+ * @param {string} path
+ * @param {string} reason
+ * @returns {Pause}
+ */
+export function writePause(path, reason) {
+  mkdirSync(dirname(path), { recursive: true });
+  const record = { at: new Date().toISOString(), reason };
+  try {
+    writeFileSync(path, JSON.stringify(record), { flag: 'wx' });
+    return record;
+  } catch (error) {
+    const held = hasCode(error, 'EEXIST') ? readPause(path) : undefined;
+    if (!held) throw error;
+    return held;
+  }
+}
+
+/**
+ * @param {string} path
+ * @returns {boolean}
+ */
+export function clearPause(path) {
+  return remove(path);
+}
+
+/**
+ * @param {string} path
+ * @param {number} issue
+ * @returns {Pause}
+ */
+function allowPause(path, issue) {
+  const record = readPause(path);
+  if (!record) throw new Error('not paused');
+  const allowed = { ...record, allow: issue };
+  const tmp = tempPath(dirname(path), 'PAUSE');
+  writeFileSync(tmp, JSON.stringify(allowed));
+  renameSync(tmp, path);
+  return allowed;
+}
+
+/**
+ * @param {Pause} record
+ * @returns {string}
+ */
+export function pauseLine({ at, reason, allow }) {
+  return `paused since ${at}: ${reason}${allow === undefined ? '' : `, allows #${allow}`}`;
+}
+
+/**
  * @param {number} pid
  * @returns {boolean}
  */
@@ -486,6 +625,30 @@ function claimedSlot(held, status, issue, branch, reserved) {
 }
 
 /**
+ * @param {Slot[]} slots
+ * @param {number} issue
+ * @returns {number}
+ */
+export function slotNumber(slots, issue) {
+  const held = slots.find((slot) => slot.issue === issue);
+  if (held?.number !== undefined) return held.number;
+  const taken = new Set(slots.map((slot) => slot.number));
+  let number = 1;
+  while (taken.has(number)) number++;
+  return number;
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {Decision | undefined}
+ */
+export function pauseRefusal(dir, issue) {
+  const paused = readPause(join(dirname(dir), 'PAUSE'));
+  return paused && paused.allow !== issue ? { status: 'refused', reason: pauseLine(paused) } : undefined;
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
@@ -497,6 +660,8 @@ function claimedSlot(held, status, issue, branch, reserved) {
  * @returns {Decision}
  */
 export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false) {
+  const refused = pauseRefusal(dir, issue);
+  if (refused) return refused;
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
     reap(dir, stale);
@@ -504,7 +669,12 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
     const result = decide(slots, issue, branch, slotCap, reserved, worktree);
     if (result.status !== 'refused') {
       const held = slots.find((slot) => slot.issue === issue);
-      writeSlot(dir, { ...claimedSlot(held, result.status, issue, branch, reserved), pid: process.pid, ...(sessionId && { sessionId }) });
+      writeSlot(dir, {
+        ...claimedSlot(held, result.status, issue, branch, reserved),
+        number: slotNumber(slots, issue),
+        pid: process.pid,
+        ...(sessionId && { sessionId }),
+      });
     }
     return result;
   });
@@ -620,6 +790,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   config: import('./config.mjs').FlowConfig,
  *   root: string,
  *   dryRun: boolean,
+ *   wait: boolean,
  *   commonDir: string,
  *   dir: string,
  *   read: (command: string[], maxBuffer?: number) => string,
@@ -693,16 +864,35 @@ function status({ config, commonDir, dir, read, env, adapters }) {
   const list = readSessions(adapters().sessions);
   const known = sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID);
   const stop = readStop(stopPath(commonDir, config.stateDir));
+  const paused = readPause(pausePath(commonDir, config.stateDir));
   const now = Date.now();
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
+    ...(paused ? [pauseLine(paused)] : []),
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
     ...slots.map((slot) => {
       const state = stateOf(slot, dirname(commonDir), known ? list : undefined, now);
       return formatRow(slot, state, collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now);
     }),
+    ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
   ].join('\n');
+}
+
+/**
+ * @param {Context} context
+ * @param {number | undefined} issue
+ * @returns {string}
+ */
+function paused({ config, commonDir, wait, pollMs }, issue) {
+  const path = pausePath(commonDir, config.stateDir);
+  for (;;) {
+    const record = readPause(path);
+    if (!record) return 'not paused';
+    if (issue !== undefined && record.allow === issue) return `allowed #${issue}`;
+    if (!wait) throw new PrintedError(pauseLine(record));
+    sleep(pollMs);
+  }
 }
 
 /**
@@ -981,13 +1171,14 @@ function tick(context) {
   const notices = readJson(join(stateRoot, 'notices.json')) ?? {};
   const tabs = listTabs(tabsDir(commonDir, config.stateDir));
   const stop = readStop(stopPath(commonDir, config.stateDir));
+  const pause = readPause(pausePath(commonDir, config.stateDir));
   const mainRoot = dirname(commonDir);
   const now = Date.now();
   const facts = known
     ? trackerFacts(context, slots, adapters)
     : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
   const pick = readJson(join(stateRoot, 'pick.json'));
-  const plan = planTick({ slots, tabs, stop, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
+  const plan = planTick({ slots, tabs, stop, pause, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
@@ -996,7 +1187,7 @@ function tick(context) {
     writeState(
       stateRoot,
       WATCH_FACTS,
-      watchFacts({ slots, tabs, stop, notices: plan.notices, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now),
+      watchFacts({ slots, tabs, stop, pause, notices: plan.notices, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now),
     );
   }
   return plan.lines.join('\n');
@@ -1011,6 +1202,7 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const tabs = tabsDir(commonDir, config.stateDir);
   const stop = stopPath(commonDir, config.stateDir);
+  const pause = pausePath(commonDir, config.stateDir);
   const noticesFile = join(commonDir, config.stateDir, 'notices.json');
   const result = watchLoop({
     saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
@@ -1028,6 +1220,7 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
         slots,
         tabs: listTabs(tabs),
         stop: readStop(stop),
+        pause: readPause(pause),
         notices: readJson(noticesFile) ?? {},
         sessions: list,
         loginExpiresAt: readLoginExpiry(sessions),
@@ -1041,6 +1234,67 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
   });
   if (result === 'unknown') throw new PrintedError(result);
   return result;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @param {string[]} args
+ * @param {string} usage
+ * @returns {string | undefined}
+ */
+function pauseCommand(command, context, args, usage) {
+  const path = pausePath(context.commonDir, context.config.stateDir);
+  if (command === 'pause') {
+    const reason = args.join(' ');
+    if (reason.trim() === '') throw new Error(usage);
+    return pauseLine(writePause(path, reason));
+  }
+  if (command === 'unpause') return clearPause(path) ? 'unpaused' : 'not paused';
+  if (command === 'paused') {
+    const [issueArg = ''] = args;
+    const issue = Number(issueArg);
+    if (issueArg !== '-' && !(Number.isInteger(issue) && issue > 0)) throw new Error(usage);
+    return paused(context, issueArg === '-' ? undefined : issue);
+  }
+  return undefined;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @param {string[]} args
+ * @param {string} usage
+ * @returns {string | undefined}
+ */
+function lockedCommand(command, { config, root, commonDir, read }, args, usage) {
+  if (command !== 'locked') return undefined;
+  const [name, issueArg = '', shell] = args;
+  const issue = Number(issueArg);
+  if (!name || !shell || (issueArg !== '-' && !(Number.isInteger(issue) && issue > 0))) throw new Error(usage);
+  const owner = { issue: issueArg === '-' ? null : issue, branch: read(['git', 'branch', '--show-current']) };
+  withNamedLock(join(commonDir, config.stateDir), name, owner, () => {
+    const { status } = spawnSync('sh', ['-c', shell], { cwd: root, stdio: 'inherit' });
+    if (status !== 0) throw new Error(`locked ${name} failed: exit ${status}`);
+  });
+  return `locked ${name} done`;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @returns {string | undefined}
+ */
+function gate(command, { config, root, commonDir, read }) {
+  if (command !== 'gate') return undefined;
+  if (read(['git', 'status', '--porcelain']) !== '') throw new Error('gate needs a clean tree: commit first');
+  const sha = read(['git', 'rev-parse', 'HEAD']);
+  const stateRoot = join(commonDir, config.stateDir, 'gate');
+  if (readJson(join(stateRoot, `${sha}.json`))?.result === 'pass') return `gate pass ${sha} reused`;
+  const { status } = spawnSync('sh', ['-c', config.gateCommand], { cwd: root, stdio: 'inherit' });
+  if (status !== 0) throw new Error(`gate fail ${sha}`);
+  writeState(stateRoot, sha, { result: 'pass', at: new Date().toISOString(), branch: read(['git', 'branch', '--show-current']) });
+  return `gate pass ${sha}`;
 }
 
 /**
@@ -1078,6 +1332,7 @@ function withIssue(command, issue, arg, context) {
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
   if (command === 'release') return release(dir, issue) ? 'released' : 'not held';
   if (command === 'next') return next(context, issue);
+  if (command === 'allow') return `pause allows #${allowPause(pausePath(commonDir, config.stateDir), issue).allow}`;
   return undefined;
 }
 
@@ -1112,9 +1367,9 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, ledgers, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, wait, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
@@ -1125,6 +1380,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     config,
     root,
     dryRun,
+    wait,
     commonDir,
     dir: slotsDir(commonDir, config.stateDir),
     read: reader,
@@ -1134,7 +1390,11 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     ledgers,
     pollMs,
   };
-  const output = issueless(command, context);
+  const output =
+    issueless(command, context) ??
+    pauseCommand(command, context, positionals.slice(1), usage) ??
+    lockedCommand(command, context, positionals.slice(1), usage) ??
+    gate(command, context);
   if (output !== undefined) return output;
   const action = command !== undefined && Object.hasOwn(actions, command) ? actions[command] : undefined;
   if (action) {

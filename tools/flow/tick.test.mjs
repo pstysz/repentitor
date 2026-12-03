@@ -20,6 +20,7 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   checkWorkflow: 'Build',
+  gateCommand: 'make gate',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -64,6 +65,7 @@ function state(fields = {}) {
     slots: [],
     tabs: [],
     stop: undefined,
+    pause: undefined,
     sessions: [own],
     queue: [],
     closable: [],
@@ -324,6 +326,42 @@ describe('planTick', () => {
     });
   });
 
+  describe('pause', () => {
+    const pause = { at: ago(5), reason: 'main red' };
+    const stalled = slot(2, { phase: 'planned', claimedAt: ago(90), heartbeat: ago(40), terminal: 't2' });
+    const held = { slots: [slot(1), stalled], sessions: [own, session(2, 'idle')] };
+
+    it('a pause stops the next start', () => {
+      const { lines, notices } = tick({ pause, queue: [issue(9)], closable: [{ argument: '10', title: 'Stage 10' }] });
+      expect(lines).toContain('wait pause main red');
+      for (const prefix of ['candidate', 'open-milestone', 'push']) expect(starting(lines, prefix)).toEqual([]);
+      expect(notices).toEqual({});
+    });
+
+    it('a pause holds respawns and nudges', () => {
+      const { lines } = tick({ ...held, pause });
+      expect(starting(lines, 'respawn')).toEqual([]);
+      expect(starting(lines, 'nudge')).toEqual([]);
+    });
+
+    it('the allowed issue still gets respawns and nudges', () => {
+      expect(starting(tick({ ...held, pause: { ...pause, allow: 1 } }).lines, 'respawn')).toEqual(['respawn 1 orphan']);
+      expect(starting(tick({ ...held, pause: { ...pause, allow: 2 } }).lines, 'nudge')).toEqual(['nudge 2 idle 40m']);
+    });
+
+    it('allow lets one issue start and merge', () => {
+      const { lines } = tick({ pause: { ...pause, allow: 9 }, queue: [issue(8), issue(9)] });
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(lines).toContain('wait pause main red');
+    });
+
+    it('prints wait full beside wait pause when every slot is held', () => {
+      const { lines } = tick({ ...busySlots(5), pause: { ...pause, allow: 9 }, queue: [issue(9)] });
+      expect(starting(lines, 'wait')).toEqual(['wait pause main red', 'wait full 5 of 5']);
+      expect(starting(lines, 'candidate')).toEqual([]);
+    });
+  });
+
   describe('block', () => {
     const block = {
       time: new Date(now - 24 * 60 * minute).toISOString(),
@@ -505,6 +543,12 @@ describe('planTick', () => {
     it('a new priority label asks for judgment again', () => {
       const { second } = twice({ queue: [issue(7, ['urgent'])] });
       expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [urgent] Issue 7']);
+    });
+
+    it('a pause that allows a skipped candidate prints it as a candidate', () => {
+      const { second } = twice({ pause: { at: ago(5), reason: 'main red', allow: 7 } });
+      expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);
+      expect(starting(second.lines, 'kept')).toEqual([]);
     });
 
     it('an assigned issue gaining priority asks for judgment again', () => {

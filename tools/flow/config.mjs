@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, checkWorkflow: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, checkWorkflow: string, gateCommand: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
 
 export const DEFAULTS = {
   slotCap: 5,
@@ -26,6 +26,7 @@ const PROJECT = {
   milestoneCommand: '',
   startCommand: '',
   checkWorkflow: '',
+  gateCommand: '',
 };
 
 const HERDR = { spaceLabel: '' };
@@ -122,19 +123,26 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string, dryRun: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { root: { type: 'string' }, config: { type: 'string' }, 'dry-run': { type: 'boolean' }, ledger: { type: 'string', multiple: true } },
+    options: {
+      root: { type: 'string' },
+      config: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      wait: { type: 'boolean' },
+      ledger: { type: 'string', multiple: true },
+    },
   });
   const root = values.root ?? process.cwd();
   return {
     root,
     configPath: values.config ?? join(root, 'flow.config.json'),
     dryRun: values['dry-run'] ?? false,
+    wait: values.wait ?? false,
     ledgers: values.ledger ?? [],
     positionals,
   };

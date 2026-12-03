@@ -81,6 +81,7 @@ The orchestrator wakes on events. `flow watch` calls no model. It runs as a back
 - a heartbeat is older than `stallMinutes`
 - a worker session disappears
 - `STOP` is written or removed
+- a pause is written, changed or removed. It prints `pause written`, `pause changed` or `pause removed`
 - the Claude login expires within `loginWarnHours`, default 24 on 2026-12-02
 - `idleWakeMinutes` passed, default 30 on 2026-11-30
 - the session state is unknown. It then prints `unknown` and exits 1
@@ -90,10 +91,10 @@ Each wake runs `flow tick`. It is deterministic. It keeps one pick key between w
 1. Read open issues through the tracker adapter.
 2. Order them by the `priority` label, then by the order command of the config. In this repository that is `tools/next-issues.mjs`.
 3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start the Exit checks issue of a stage only when the milestones of its dependencies are closed, per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
-4. Stop when the cap is full or `STOP` exists.
-5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label. The tick stores the pick key in `pick.json`. The key covers the candidates in order, the scope hash and the `priority` flag of each candidate, the slot issues, the assigned issues, and the HEAD, status and diff of every path of `git worktree list`. While the key holds, a candidate with a `skip` log entry at or after the stored pick time prints `kept <N> <reason>` instead of `candidate`. The skip verdict stands and the orchestrator judges nothing.
+4. Stop when the cap is full or `STOP` exists. While a pause of [Merge gate](#merge-gate) exists, only the issue it allows starts.
+5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label. The tick stores the pick key in `pick.json`. The key covers the candidates in order, the scope hash and the `priority` flag of each candidate, the slot issues, the assigned issues, and the HEAD, status and diff of every path of `git worktree list`. It also covers the issue a pause allows, so that issue prints `candidate` once the pause allows it. While the key holds, a candidate with a `skip` log entry at or after the stored pick time prints `kept <N> <reason>` instead of `candidate`. The skip verdict stands and the orchestrator judges nothing.
 6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
-7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
+7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` or a pause exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
 8. Send one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
@@ -168,7 +169,7 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 
 - `flow stop` writes `STOP` under the flow state. While it exists, `.claude/hooks/guard-bash.mjs` denies the start script, `gh pr create`, `gh pr merge` and `tab.new` by flat text match. The deny reason tells the worker to commit, write its `phase` and end its turn.
 - A worker in the middle of implementation is not interrupted.
-- `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age.
+- `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age. Before the slot lines it prints the paused line `paused since <at>: <reason>` while a pause exists, with `, allows #<issue>` when it allows an issue. After them it prints one `lock <name> #<issue> <branch> pid <pid> since <at>` line per named lock.
 - The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
 - An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot resumed less than 5 minutes ago is `resuming`, not an orphan. A reserved slot claimed less than 5 minutes ago with no live session is `starting`, not an orphan.
 - The session state is unknown when the list lacks the caller's own session, as inside the sandbox. `status` then prints `?` and `resume` refuses before it touches `STOP`.
@@ -183,12 +184,18 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 
 Until #380 the owner pick on each merge stays, as one pick that the phone can answer.
 
-- Each worktree gets its own emulator ports from `flow.config.json` and its slot number. The `worktreeSetup` command writes the worktree's emulator config. When that fails, a lock on the emulator run only serializes it, and the lock names its issue.
-- The local gate runs at the end of review: `npm run check`, `test:emulator` and the app build. It runs once per SHA and the result is reused.
-- After #323, green CI on the PR head SHA is required before the merge.
-- A conflict reported by `gh pr view --json mergeable` is merged from `origin/main`, followed by one verify round and the local gate on the new head. A branch without a conflict is not updated.
+- Each slot has a number from 1 to `slotCap`. The start script runs the `worktreeSetup` command with `FLOW_SLOT` set to that number.
+- In this repository the setup runs `tools/worktree-ports.mjs setup`, which writes the slot file `.emulator-slot.json`. `npm run test:emulator` runs through `tools/worktree-ports.mjs exec`. With a slot file it composes `firebase.worktree.json` from `firebase.json` and moves every emulator port by the slot number times `emulatorPortStep` of `flow.config.json`. Without a slot file the run takes the named lock `emulator`.
+- A named lock records its issue, branch, pid and time. A lock whose process ended is taken over. `flow locked <name> <issue or -> <command>` runs a command under a named lock. It prints `locked <name> done`, fails with `locked <name> failed: exit <code>`, or fails with `lock <name> held by #<issue> <branch> pid <pid> since <at>` after a 7 minute wait.
+- `flow gate` runs the `gateCommand` of the config on a clean tree. In this repository that is `npm run check`, `test:emulator` and the app build. It runs once per SHA and a pass is reused. It prints `gate pass <sha>` or `gate pass <sha> reused`, or fails with `gate fail <sha>`. A dirty tree fails with `gate needs a clean tree: commit first`.
+- The gate runs at the end of review in one call with the sandbox off, as the owner chose on 2026-12-02. A push needs a gate pass on its head.
+- After #323, green CI on the PR head SHA is required before the merge. The worker watches the checks with `gh pr checks --watch --fail-fast` as a background Bash.
+- A conflict reported by `gh pr view --json mergeable` is merged from `origin/main`. One verify round reads `git show --remerge-diff`. The gate then runs on the new head. A branch without a conflict is not updated.
 - A failed check gets two fix attempts, then an owner question.
-- After a merge, `npm run check` runs on `main`. A red `main` writes a pause that stops every start and merge. The pause does not use `STOP`.
+- After a merge, the worker runs the pull, `npm ci` when the lockfile changed and `npm run check` on `main` under the lock `main`.
+- A red `main` writes a pause with `flow pause <reason>`. It stops every start and merge. The pause does not use `STOP`. `flow allow <issue>` lets one fix issue start and merge, as the owner chose on 2026-12-02. A green check of `main` after that merge removes the pause with `flow unpause`.
+- `flow paused <issue or ->` exits 0 when no pause exists or the pause allows the issue. Directly before a merge the worker runs the CLI of the main checkout with `--root` set to it, so a branch cut before the command exists can use it. A paused merge waits on `flow paused <issue or -> --wait`, which checks every 20 s. The owner's merge approval stands.
+- While paused, the tick prints `wait pause <reason>`. It prints a `candidate` line only for the allowed issue. It holds `respawn` and `nudge` lines, except for the slot of the allowed issue.
 
 Who enforces the merge condition is open. #380 starts with one priced owner question: GitHub Pro, the repository made public early, or agent-side checks only with a weekly audit of merged PRs against their required checks.
 
@@ -216,7 +223,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `resume`, `phase`, `next`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `locked`, `gate`, `resume`, `phase`, `next`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
 | Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
@@ -243,6 +250,10 @@ Each bullet ships with the issue of its section.
 - Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A session `waiting` for more than 10 minutes ends it.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
+  - The start script runs `worktreeSetup` with `FLOW_SLOT` and keeps the slot number on a rerun. `worktree-ports` moves every port, finds no clash in `firebase.json` and takes the `emulator` lock without a slot file.
+  - A named lock waits for its holder and takes over the lock of a dead pid. `locked` passes the command's exit code. `status` lists the pause and each lock.
+  - `pause` refuses a claim, a start and a milestone tab. The tick prints `wait pause` and no candidate, and holds respawns and nudges. `allow` lets one issue claim its slot, pass `paused`, get its `candidate` line and keep its respawns and nudges. `paused --wait` returns once the pause is removed or allows the issue. `watch` reports a pause written, changed and removed.
+  - `gate` runs once per SHA, records no failure and refuses a dirty tree.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
 - Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path.
 

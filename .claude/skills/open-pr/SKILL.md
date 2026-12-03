@@ -11,7 +11,7 @@ description: Use when a branch is ready for a pull request. Runs the review, the
 2. `HEAD` is the reviewed head of the [record](#record) and no finding is open. Otherwise follow [Review](#review).
 3. Write the description to the file `pr-body.md` in the worktree's gitignored `.superpowers` folder. It follows the `commit-changes` skill.
 4. `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < <file>` passes. `<cfg>` is the config the git hooks pick: `private/gitleaks.toml` of the main checkout when it exists, else `.gitleaks.toml`.
-5. `git push origin <branch>`. Every later push of the branch takes the same form. The sandbox cannot write the upstream to the git config, so `-u` fails.
+5. The gate of [Rounds](#rounds) step 6 passed on `HEAD`. The same holds before every later push. Then `git push origin <branch>`. Every later push of the branch takes the same form. The sandbox cannot write the upstream to the git config, so `-u` fails.
 6. `gh pr create --head <branch> --title "<title>" --body-file <file>`. Then `node tools/flow/flow.mjs phase <N> pr-open`, with N the issue number of the branch. A branch without an issue number skips it.
 7. Post verification evidence and the record as one PR comment.
 8. Give the link `<PR URL>/files`. Then ask the owner with `task-end-report`, unless the owner already chose `Merge when ready`.
@@ -50,16 +50,22 @@ A round reads the diff between two commits. `git status --porcelain` prints noth
 
 - A branch with no round in the [record](#record) runs the [rounds](#rounds).
 - A commit after the rounds ended gets one verify round, from the reviewed head to `HEAD`. Its head becomes the reviewed head. A `fix` verdict of that round is an [owner question](#owner-questions) and is not applied.
+- The verify round of the [Conflict](../merge-pr/SKILL.md#conflict) section of `merge-pr` is the exception. Its `fix` verdict is applied once, as that section says.
 - A verify round is the `reviewer` agent alone, then the judge.
 
 ## Rounds
 
-1. `git fetch origin`, the [rebase](#rebase), then `npm run check`.
+1. `git fetch origin`, then the [rebase](#rebase).
 2. Round 1 is the full round. The [review set](#review-set) reads the diff from `git merge-base origin/main HEAD` to `HEAD`.
 3. The main session applies every `fix` verdict and nothing else. `npm run check` passes. The fixes become one commit.
 4. Rounds 2 and 3 are verify rounds. Each reads the diff from the previous round's head to `HEAD`.
 5. The rounds end with the first round without a `fix` verdict, or with round 3. A `fix` verdict of round 3 is an [owner question](#owner-questions) and is not applied.
-6. The last round's head is the reviewed head. Then `node tools/flow/flow.mjs phase <N> reviewed`, with N the issue number of the branch. A branch without an issue number skips it.
+6. The last round's head is the reviewed head. The gate runs on it:
+   - Run `node tools/flow/flow.mjs gate` in one Bash call with a timeout of 600000 ms and `dangerouslyDisableSandbox: true`. The call carries the environment that `test:emulator` needs on this machine.
+   - It prints `gate pass <sha>`, or `gate pass <sha> reused` for a head that passed before. It refuses a dirty tree with `gate needs a clean tree: commit first`.
+   - `gate fail <sha>` gets a fix commit, its verify round as in [Review](#review) and the gate again. The second failed fix of one check is an [owner question](#owner-questions).
+   - A branch cut before #378 has no `gate` command. Its worktree lacks `tools/worktree-ports.mjs`. It runs `npm run check`, `npm run test:emulator` and `npm run build -w app` instead, once per head, in the same call form. This fallback is a one-time artifact.
+7. After the gate passes, run `node tools/flow/flow.mjs phase <N> reviewed`, with N the issue number of the branch. A branch without an issue number skips it.
 
 ## Judge
 

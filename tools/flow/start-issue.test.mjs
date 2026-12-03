@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.mjs';
-import { claim, listSlots, listTabs, slotsDir, updateSlot } from './flow.mjs';
+import { claim, listSlots, listTabs, pausePath, slotsDir, updateSlot, writePause } from './flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -21,6 +21,7 @@ writeFileSync(
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     checkWorkflow: 'Build',
+    gateCommand: 'make gate',
   }),
 );
 const { slotCap, stateDir } = loadConfig(configPath);
@@ -244,10 +245,10 @@ describe('start', () => {
         throw new Error(`unexpected read: ${key}`);
       },
       write: (/** @type {string[]} */ command, /** @type {string | undefined} */ cwd) => {
-        if (env.failSetup && command[0] === 'pnpm') throw new Error('pnpm install failed');
+        if (env.failSetup && command[0] === 'env') throw new Error('pnpm install failed');
         if (env.failHc && command[0] === 'hc') throw new Error('hc failed');
         writes.push(command);
-        if (command[0] === 'pnpm' && cwd !== undefined) setupCwds.push(cwd);
+        if (command[0] === 'env' && cwd !== undefined) setupCwds.push(cwd);
         return '';
       },
       exists: () => env.exists,
@@ -475,26 +476,78 @@ describe('start', () => {
     expect(listSlots(dir)).toEqual([]);
   });
 
+  it('refuses while paused', () => {
+    const { io, writes, dir } = fake();
+    const pause = writePause(pausePath(dirname(dirname(dir)), stateDir), 'main red');
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(
+      `https://github.com/o/r/issues/12: paused since ${pause.at}: main red`,
+    );
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a dry run while paused and writes nothing', () => {
+    const { io, writes, dir } = fake();
+    const pause = writePause(pausePath(dirname(dirname(dir)), stateDir), 'main red');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(() => start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toThrow(
+        `https://github.com/o/r/issues/12: paused since ${pause.at}: main red`,
+      );
+      expect(error.mock.calls.map((call) => String(call[0]))).not.toContainEqual(expect.stringContaining('would claim'));
+    } finally {
+      error.mockRestore();
+    }
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('plans a dry run for the issue the pause allows', () => {
+    const { io, path, dir } = fake();
+    const file = pausePath(dirname(dirname(dir)), stateDir);
+    writeFileSync(file, JSON.stringify({ ...writePause(file, 'main red'), allow: 12 }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {})).toBe(path);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('creates the worktree from the base ref and runs the setup in it', () => {
     const { io, writes, path } = fake();
     start(['--config', configPath, 'chore/12-x'], io, {});
     expect(writes).toContainEqual(['git', 'worktree', 'add', '-b', 'chore/12-x', path, 'origin/trunk']);
-    expect(writes).toContainEqual(['pnpm', 'install']);
-    expect(writes.findIndex((command) => command[0] === 'pnpm')).toBeGreaterThan(writes.findIndex((command) => command[1] === 'worktree'));
+    expect(writes).toContainEqual(['env', 'FLOW_SLOT=1', 'sh', '-c', 'pnpm install']);
+    expect(writes.findIndex((command) => command[0] === 'env')).toBeGreaterThan(writes.findIndex((command) => command[1] === 'worktree'));
   });
 
-  it('runs the setup with the worktree as the working folder', () => {
-    const { io, setupCwds, path } = fake();
+  it('runs worktreeSetup through sh with FLOW_SLOT', () => {
+    const { io, writes, setupCwds, path } = fake();
     start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(writes).toContainEqual(['env', 'FLOW_SLOT=1', 'sh', '-c', 'pnpm install']);
     expect(setupCwds).toEqual([path]);
   });
 
-  it('splits a setup command with repeated spaces into clean arguments', () => {
+  it('passes worktreeSetup to sh as written', () => {
     const { io, writes } = fake();
     const spacedPath = join(mkdtempSync(join(tmpdir(), 'start-issue-spaced-')), 'flow.config.json');
-    writeFileSync(spacedPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), worktreeSetup: 'pnpm  install' }));
+    writeFileSync(spacedPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), worktreeSetup: 'pnpm  install && make ports' }));
     start(['--config', spacedPath, 'chore/12-x'], io, {});
-    expect(writes).toContainEqual(['pnpm', 'install']);
+    expect(writes).toContainEqual(['env', 'FLOW_SLOT=1', 'sh', '-c', 'pnpm  install && make ports']);
+  });
+
+  it('prints the slot number in the dry run', () => {
+    const { io } = fake();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {});
+      expect(error.mock.calls.map((call) => String(call[0]))).toContainEqual(
+        expect.stringContaining('would run: env FLOW_SLOT=1 sh -c pnpm install'),
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
   describe('continue', () => {
     /**
@@ -566,7 +619,7 @@ describe('start', () => {
       expect(path).toBe(found.path);
       expect(stderr.split('\n')).toContain('continued');
       expect(found.writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
-      expect(found.writes).toContainEqual(['pnpm', 'install']);
+      expect(found.writes).toContainEqual(['env', 'FLOW_SLOT=1', 'sh', '-c', 'pnpm install']);
       expect(found.writes).toContainEqual(['gh', 'issue', 'edit', '12', '--add-assignee', '@me']);
       expect(listSlots(found.dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: true, pid: process.pid, phase: 'started' }]);
     });

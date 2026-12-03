@@ -17,6 +17,7 @@ function config(adapters) {
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     checkWorkflow: 'Build',
+    gateCommand: 'make gate',
     herdr: { spaceLabel: 'room.label' },
   });
 }

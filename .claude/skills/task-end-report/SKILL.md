@@ -8,7 +8,7 @@ description: Use when the work of an issue or a branch is done and the owner dec
 ## Before the report
 
 1. All work is committed, as in the [Commits](../open-pr/SKILL.md#commits) of `open-pr`. `git status --porcelain` prints nothing.
-2. `HEAD` is the reviewed head of the [record](../open-pr/SKILL.md#record). Otherwise follow the [Review](../open-pr/SKILL.md#review) of `open-pr`. Its rounds start with the rebase and `npm run check`.
+2. `HEAD` is the reviewed head of the [record](../open-pr/SKILL.md#record). Otherwise follow the [Review](../open-pr/SKILL.md#review) of `open-pr`. Its rounds start with the rebase.
 
 ## Report
 

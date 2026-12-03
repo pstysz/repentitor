@@ -13,9 +13,23 @@ const project = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   checkWorkflow: 'Build',
+  gateCommand: 'make gate',
 };
 
-const projectValues = ['paused', 'asks', 'urgent', 'Phase', 'Doing', 'trunk', 'make setup', 'make order', 'make milestone', 'make start', 'Build'];
+const projectValues = [
+  'paused',
+  'asks',
+  'urgent',
+  'Phase',
+  'Doing',
+  'trunk',
+  'make setup',
+  'make order',
+  'make milestone',
+  'make start',
+  'Build',
+  'make gate',
+];
 
 /**
  * @param {unknown} value
@@ -63,6 +77,12 @@ describe('parseConfig', () => {
   it('rejects a missing checkWorkflow', () => {
     expect(() => parseConfig(JSON.stringify(without(project, 'checkWorkflow')), 'fixture.json')).toThrow(
       'fixture.json: checkWorkflow must be a non-empty string',
+    );
+  });
+
+  it('rejects a missing gateCommand', () => {
+    expect(() => parseConfig(JSON.stringify(without(project, 'gateCommand')), 'fixture.json')).toThrow(
+      'fixture.json: gateCommand must be a non-empty string',
     );
   });
 
@@ -170,6 +190,7 @@ describe('cliOptions', () => {
       root: process.cwd(),
       configPath: join(process.cwd(), 'flow.config.json'),
       dryRun: false,
+      wait: false,
       ledgers: [],
       positionals: ['status'],
     });
@@ -180,9 +201,14 @@ describe('cliOptions', () => {
       root: '/r',
       configPath: '/c.json',
       dryRun: false,
+      wait: false,
       ledgers: [],
       positionals: ['status'],
     });
+  });
+
+  it('cliOptions accepts --wait', () => {
+    expect(cliOptions(['paused', '-', '--wait'])).toMatchObject({ wait: true, positionals: ['paused', '-'] });
   });
 
   it('collects every ledger option', () => {

@@ -11,10 +11,12 @@ import {
   gitCommonDir,
   listSlots,
   markReady,
+  pauseRefusal,
   readCommand,
   readSessions,
   refusalText,
   release,
+  slotNumber,
   slotsDir,
   staleLookup,
   worktreePath,
@@ -189,7 +191,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
 
 /**
  * @param {ClaimOptions} options
- * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined }}
+ * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined, number: number }}
  */
 function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId }) {
   const isStale = staleLookup(io.read, tracker.issueState);
@@ -202,13 +204,13 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
     if (problem) throw new Error(`${url}: ${problem}`);
   }
   const result = dryRun
-    ? decide(live(), issue, branch, slotCap, false, worktree)
+    ? (pauseRefusal(dir, issue) ?? decide(live(), issue, branch, slotCap, false, worktree))
     : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree);
   if (result.status === 'refused') {
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
   }
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
-  return { status: result.status, held };
+  return { status: result.status, held, number: slotNumber(dryRun ? live() : listSlots(dir), issue) };
 }
 
 /**
@@ -276,7 +278,7 @@ export function start(argv, io, env = process.env) {
   const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
-  const { status, held } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
+  const { status, held, number } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
   const terminal = runner.self(env);
   if (terminal && !dryRun) runner.disableRevive(terminal);
   const own = status !== 'claimed';
@@ -287,7 +289,7 @@ export function start(argv, io, env = process.env) {
     throw new Error(`${state.url}: ${taken.join('; ')}`);
   }
   if (!(own && io.exists(path))) write(io, dryRun, ['git', 'worktree', 'add', '-b', branch, path, baseRef]);
-  write(io, dryRun, worktreeSetup.trim().split(/\s+/), path);
+  write(io, dryRun, ['env', `FLOW_SLOT=${number}`, 'sh', '-c', worktreeSetup], path);
   markStarted(tracker, state.projectItems, dryRun, dir, issue, terminal);
   if (status === 'continued') console.error(dryRun ? 'would continue' : 'continued');
   return path;

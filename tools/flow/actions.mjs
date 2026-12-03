@@ -8,7 +8,11 @@ import {
   decide,
   listSlots,
   listTabs,
+  pauseLine,
+  pausePath,
+  pauseRefusal,
   readLog,
+  readPause,
   readSessions,
   readStop,
   refusalText,
@@ -121,7 +125,7 @@ function start([issueArg, branch], deps) {
   const { config, commonDir, dir, read, env, runner, tracker, sessions, dryRun } = deps;
   refuseStopped(deps);
   const result = dryRun
-    ? decide(listSlots(dir), issue, branch, config.slotCap, true)
+    ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
@@ -204,6 +208,8 @@ function openMilestone([argument, ...words], deps) {
   if (!argument || title === '') throw new Error(deps.usage);
   const { config, commonDir, runner, now, dryRun } = deps;
   refuseStopped(deps);
+  const paused = readPause(pausePath(commonDir, config.stateDir));
+  if (paused) throw new Error(pauseLine(paused));
   const name = `close-${argument}`;
   const terminal = runner.start({ name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}` });
   if (!dryRun)

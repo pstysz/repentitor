@@ -455,6 +455,7 @@ describe('cli resume', () => {
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     checkWorkflow: 'Build',
+    gateCommand: 'make gate',
   };
 
   function cliRepo() {

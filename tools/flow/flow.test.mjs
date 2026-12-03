@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -7,18 +7,24 @@ import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
   claim,
+  clearPause,
   clearStop,
   cli,
   costVerdict,
   daySpend,
+  findSlot,
   inboxLines,
   isRunning,
+  listNamedLocks,
   listSlots,
   listTabs,
   markReady,
   orphanLines,
   PHASES,
+  PrintedError,
+  pausePath,
   readOnlyExec,
+  readPause,
   readStop,
   release,
   removeTab,
@@ -28,6 +34,8 @@ import {
   tabsDir,
   unlock,
   updateSlot,
+  withNamedLock,
+  writePause,
   writeStop,
   writeTab,
 } from './flow.mjs';
@@ -44,6 +52,7 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   checkWorkflow: 'Build',
+  gateCommand: 'make gate',
 };
 const { slotCap, stateDir } = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const issues = Array.from({ length: slotCap }, (_, index) => index + 1);
@@ -186,6 +195,46 @@ describe('claim', () => {
     const slots = listSlots(dir);
     expect(slots).toHaveLength(1);
     expect(slots[0]).toMatchObject({ issue: 12, branch: 'chore/12-x', ready: false });
+  });
+
+  it('gives the lowest free slot number', () => {
+    const dir = freshDir();
+    for (const issue of [1, 2, 3]) claim(dir, issue, `chore/${issue}-x`, () => false, slotCap);
+    expect(listSlots(dir).map((slot) => slot.number)).toEqual([1, 2, 3]);
+    release(dir, 2);
+    claim(dir, 4, 'chore/4-x', () => false, slotCap);
+    expect(findSlot(dir, 4)?.number).toBe(2);
+  });
+
+  it('keeps the slot number on a rerun and a continued start', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    endStart(dir, 2);
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap)).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, 2)?.number).toBe(2);
+    markReady(dir, 2);
+    endStart(dir, 2);
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true)).toEqual({ status: 'continued' });
+    expect(findSlot(dir, 2)?.number).toBe(2);
+  });
+
+  it('gives a number to a held slot without one', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    const path = join(dir, '1.json');
+    const { number: _number, ...bare } = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify(bare));
+    endStart(dir, 1);
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('claim refuses while paused', () => {
+    const dir = freshDir();
+    const pause = writePause(pausePath(dirname(dirname(dir)), stateDir), 'main red');
+    expect(claim(dir, 12, 'chore/12-x', () => false, slotCap)).toEqual({ status: 'refused', reason: `paused since ${pause.at}: main red` });
+    expect(existsSync(dir)).toBe(false);
   });
 
   it('refuses the issue over the cap', () => {
@@ -435,6 +484,87 @@ describe('lock', () => {
   });
 });
 
+describe('named lock', () => {
+  const owner = { issue: 7, branch: 'chore/7-x' };
+  const fast = { waitMs: 50, pollMs: 10 };
+
+  function freshRoot() {
+    const root = mkdtempSync(join(tmpdir(), 'flow-lock-'));
+    mkdirSync(join(root, 'locks'));
+    return { root, path: join(root, 'locks', 'main.json') };
+  }
+
+  it('writes the owner and removes the file after fn', () => {
+    const { root, path } = freshRoot();
+    let held;
+    expect(
+      withNamedLock(root, 'main', owner, () => {
+        held = JSON.parse(readFileSync(path, 'utf8'));
+        return 'result';
+      }),
+    ).toBe('result');
+    expect(held).toEqual({ ...owner, pid: process.pid, at: expect.any(String) });
+    expect(listNamedLocks(root)).toEqual([]);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('removes the file when fn throws', () => {
+    const { root, path } = freshRoot();
+    expect(() =>
+      withNamedLock(root, 'main', owner, () => {
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('takes over a lock of a dead pid', () => {
+    const { root, path } = freshRoot();
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(path, JSON.stringify({ issue: 3, branch: 'chore/3-x', pid, at: '2026-11-27T10:00:00.000Z' }));
+    expect(withNamedLock(root, 'main', owner, () => listNamedLocks(root), fast)).toEqual([
+      { name: 'main', ...owner, pid: process.pid, at: expect.any(String) },
+    ]);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('throws with the holder after waitMs', () => {
+    const { root, path } = freshRoot();
+    const held = { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' };
+    writeFileSync(path, JSON.stringify(held));
+    let ran = false;
+    expect(() =>
+      withNamedLock(
+        root,
+        'main',
+        owner,
+        () => {
+          ran = true;
+        },
+        fast,
+      ),
+    ).toThrow(`lock main held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
+    expect(ran).toBe(false);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(held);
+  });
+
+  it('waits for a live holder to release', () => {
+    const { root, path } = freshRoot();
+    const holder = `
+      const fs = require('node:fs');
+      const path = process.argv[1];
+      fs.writeFileSync(path, JSON.stringify({ issue: 3, branch: 'chore/3-x', pid: process.pid, at: new Date().toISOString() }));
+      setTimeout(() => fs.unlinkSync(path), 300);
+    `;
+    spawn(process.execPath, ['-e', holder, path], { stdio: 'ignore' });
+    const deadline = Date.now() + 5000;
+    while (!existsSync(path) && Date.now() < deadline) {}
+    const startedAt = Date.now();
+    expect(withNamedLock(root, 'main', owner, () => 'ran', { waitMs: 5000, pollMs: 10 })).toBe('ran');
+    expect(Date.now() - startedAt).toBeGreaterThan(100);
+  });
+});
+
 describe('markReady', () => {
   it('marks its own slot ready', () => {
     const dir = freshDir();
@@ -535,6 +665,23 @@ describe('stop file', () => {
     expect(clearStop(path)).toBe(true);
     expect(clearStop(path)).toBe(false);
     expect(readStop(path)).toBeUndefined();
+  });
+});
+
+describe('pause file', () => {
+  it('names the PAUSE file in the state dir of the git common dir', () => {
+    expect(pausePath('/repo/.git', stateDir)).toBe(join('/repo/.git', stateDir, 'PAUSE'));
+  });
+
+  it('keeps the first record when written twice and clears once', () => {
+    const path = pausePath(mkdtempSync(join(tmpdir(), 'flow-pause-')), stateDir);
+    const first = writePause(path, 'main red');
+    expect(first).toEqual({ at: expect.any(String), reason: 'main red' });
+    expect(writePause(path, 'main red again')).toEqual(first);
+    expect(readPause(path)).toEqual(first);
+    expect(clearPause(path)).toBe(true);
+    expect(clearPause(path)).toBe(false);
+    expect(readPause(path)).toBeUndefined();
   });
 });
 
@@ -825,6 +972,78 @@ describe('cli', () => {
       expect(flow(['status']).split('\n').slice(0, 2)).toEqual([`2 of ${slotCap} slots`, `stopped since ${stop.at}`]);
     });
 
+    it('pause writes PAUSE and status shows it', () => {
+      const { commonDir, flow } = statusRepo();
+      const line = flow(['pause', 'main', 'red']);
+      const pause = readPause(pausePath(commonDir, stateDir));
+      expect(line).toBe(`paused since ${pause?.at}: main red`);
+      expect(flow(['status']).split('\n').slice(0, 2)).toEqual([`2 of ${slotCap} slots`, line]);
+      expect(() => flow(['paused', '-'])).toThrow(PrintedError);
+      expect(() => flow(['paused', '7'])).toThrow(line);
+      expect(existsSync(stopPath(commonDir, stateDir))).toBe(false);
+      expect(flow(['unpause'])).toBe('unpaused');
+      expect(flow(['paused', '-'])).toBe('not paused');
+      expect(flow(['unpause'])).toBe('not paused');
+    });
+
+    it('status lists each lock', () => {
+      const { commonDir, flow } = statusRepo();
+      const locks = join(commonDir, stateDir, 'locks');
+      mkdirSync(locks, { recursive: true });
+      writeFileSync(join(locks, 'main.json'), JSON.stringify({ issue: 7, branch: 'chore/7-x', pid: 41, at: '2026-11-27T10:00:00.000Z' }));
+      writeFileSync(join(locks, 'emulator.json'), JSON.stringify({ issue: null, branch: 'main', pid: 42, at: '2026-11-27T11:00:00.000Z' }));
+      expect(flow(['status']).split('\n').slice(3)).toEqual([
+        'lock emulator #- main pid 42 since 2026-11-27T11:00:00.000Z',
+        'lock main #7 chore/7-x pid 41 since 2026-11-27T10:00:00.000Z',
+      ]);
+    });
+
+    it('locked runs the command in the root and passes its failure', () => {
+      const { repo, commonDir, flow } = statusRepo({ 'git branch --show-current': 'chore/7-x' });
+      const path = join(commonDir, stateDir, 'locks', 'main.json');
+      expect(flow(['locked', 'main', '7', 'touch ran'])).toBe('locked main done');
+      expect(existsSync(join(repo, 'ran'))).toBe(true);
+      expect(existsSync(path)).toBe(false);
+      expect(flow(['locked', 'main', '-', 'true'])).toBe('locked main done');
+      expect(() => flow(['locked', 'main', '-', 'false'])).toThrow('locked main failed: exit 1');
+      expect(existsSync(path)).toBe(false);
+    });
+
+    it('locked records the issue and branch while the command runs', () => {
+      const { commonDir, flow } = statusRepo({ 'git branch --show-current': 'chore/7-x' });
+      const path = join(commonDir, stateDir, 'locks', 'main.json');
+      const held = join(commonDir, 'held.json');
+      flow(['locked', 'main', '7', `cp ${path} ${held}`]);
+      expect(JSON.parse(readFileSync(held, 'utf8'))).toMatchObject({ issue: 7, branch: 'chore/7-x', pid: process.pid });
+      flow(['locked', 'main', '-', `cp ${path} ${held}`]);
+      expect(JSON.parse(readFileSync(held, 'utf8'))).toMatchObject({ issue: null });
+    });
+
+    it('allow lets one issue start and merge', () => {
+      const { dir, flow } = statusRepo({
+        'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
+        'gh issue view 7 --json state --jq .state': 'OPEN',
+        'gh issue view 8 --json state --jq .state': 'OPEN',
+      });
+      expect(() => flow(['allow', '9'])).toThrow('not paused');
+      const line = flow(['pause', 'main red']);
+      expect(flow(['allow', '9'])).toBe('pause allows #9');
+      expect(flow(['status']).split('\n')[1]).toBe(`${line}, allows #9`);
+      expect(() => flow(['paused', '-'])).toThrow(`${line}, allows #9`);
+      expect(() => flow(['paused', '10'])).toThrow(`${line}, allows #9`);
+      expect(flow(['paused', '9'])).toBe('allowed #9');
+      expect(() => flow(['claim', '10', 'chore/10-x'])).toThrow(`${line}, allows #9`);
+      expect(flow(['claim', '9', 'chore/9-x'])).toBe('claimed');
+      expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8, 9]);
+    });
+
+    it('rejects pause without a reason and paused without an issue', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['pause'])).toThrow('usage:');
+      expect(() => flow(['paused'])).toThrow('usage:');
+      expect(() => flow(['paused', 'x'])).toThrow('usage:');
+    });
+
     it('shows ? on every row when the own session is not listed', () => {
       const { flow } = statusRepo();
       expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 'other' }).split('\n')).toEqual([
@@ -943,6 +1162,60 @@ describe('cli', () => {
       const written = readStop(path);
       expect(first.stdout.trim()).toBe(`stopped since ${written?.at}`);
       expect(stop().stdout).toBe(first.stdout);
+    });
+  });
+
+  describe('pause', () => {
+    it('paused exits 1 with the paused line and 0 when not paused', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [flowPath, ...args, '--root', repo], { encoding: 'utf8', env });
+      const paused = run('pause', 'main red');
+      expect(paused.status).toBe(0);
+      expect(paused.stdout).toMatch(/^paused since \S+: main red\n$/);
+      expect(run('paused', '-')).toMatchObject({ status: 1, stdout: paused.stdout, stderr: '' });
+      expect(run('unpause')).toMatchObject({ status: 0, stdout: 'unpaused\n' });
+      expect(run('paused', '-')).toMatchObject({ status: 0, stdout: 'not paused\n' });
+    });
+
+    function pausedRepo() {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const commonDir = join(repo, '.git');
+      const read = (/** @type {string[]} */ command) => {
+        if (command.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
+        throw new Error(`unexpected read: ${command.join(' ')}`);
+      };
+      const path = pausePath(commonDir, stateDir);
+      writePause(path, 'main red');
+      const wait = (/** @type {string} */ issue) => cli(['paused', issue, '--wait', '--root', repo], {}, read, 10);
+      return { path, wait };
+    }
+
+    it('paused --wait returns once the pause is removed', () => {
+      const { path, wait } = pausedRepo();
+      spawn(process.execPath, ['-e', "setTimeout(() => require('node:fs').unlinkSync(process.argv[1]), 300)", path], { stdio: 'ignore' });
+      const startedAt = Date.now();
+      expect(wait('-')).toBe('not paused');
+      expect(Date.now() - startedAt).toBeGreaterThan(100);
+    });
+
+    it('paused --wait returns once the pause allows the issue', () => {
+      const { path, wait } = pausedRepo();
+      const allow = `
+        const fs = require('node:fs');
+        const path = process.argv[1];
+        setTimeout(() => {
+          fs.writeFileSync(path + '.tmp', JSON.stringify({ ...JSON.parse(fs.readFileSync(path, 'utf8')), allow: 9 }));
+          fs.renameSync(path + '.tmp', path);
+        }, 300);
+      `;
+      spawn(process.execPath, ['-e', allow, path], { stdio: 'ignore' });
+      const startedAt = Date.now();
+      expect(wait('9')).toBe('allowed #9');
+      expect(Date.now() - startedAt).toBeGreaterThan(100);
     });
   });
 
@@ -1113,6 +1386,62 @@ describe('cli', () => {
     const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8' });
     expect(status).toBe(1);
     expect(stderr).toContain(join(root, 'flow.config.json'));
+  });
+});
+
+describe('gate', () => {
+  /**
+   * @param {string} gateCommand
+   */
+  function gateRepo(gateCommand) {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-gate-'));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    const git = (/** @type {string[]} */ words) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
+        cwd: repo,
+        env,
+        encoding: 'utf8',
+      }).trim();
+    git(['init', '--quiet', '-b', 'gate-branch']);
+    writeFileSync(join(repo, '.gitignore'), 'ran.log\n');
+    git(['add', '.']);
+    git(['commit', '--quiet', '-m', 'first']);
+    const configPath = join(mkdtempSync(join(tmpdir(), 'flow-gate-config-')), 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand }));
+    const flow = () => cli(['gate', '--root', repo, '--config', configPath], {}, (words) => git(words.slice(1)));
+    return { repo, git, flow, record: (/** @type {string} */ sha) => join(repo, '.git', stateDir, 'gate', `${sha}.json`) };
+  }
+
+  it('runs once per SHA', () => {
+    const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
+    const sha = git(['rev-parse', 'HEAD']);
+    expect(flow()).toBe(`gate pass ${sha}`);
+    expect(flow()).toBe(`gate pass ${sha} reused`);
+    expect(readFileSync(join(repo, 'ran.log'), 'utf8')).toBe('x\n');
+    expect(JSON.parse(readFileSync(record(sha), 'utf8'))).toMatchObject({ result: 'pass', branch: 'gate-branch' });
+  });
+
+  it('runs again on a new commit', () => {
+    const { repo, git, flow } = gateRepo('echo x >> ran.log');
+    flow();
+    git(['commit', '--quiet', '--allow-empty', '-m', 'second']);
+    expect(flow()).toBe(`gate pass ${git(['rev-parse', 'HEAD'])}`);
+    expect(readFileSync(join(repo, 'ran.log'), 'utf8')).toBe('x\nx\n');
+  });
+
+  it('fails and records nothing', () => {
+    const { git, flow, record } = gateRepo('false');
+    const sha = git(['rev-parse', 'HEAD']);
+    expect(flow).toThrow(`gate fail ${sha}`);
+    expect(existsSync(record(sha))).toBe(false);
+    expect(flow).toThrow(`gate fail ${sha}`);
+  });
+
+  it('refuses a dirty tree', () => {
+    const { repo, flow } = gateRepo('echo x >> ran.log');
+    writeFileSync(join(repo, 'new.txt'), 'dirty');
+    expect(flow).toThrow('gate needs a clean tree: commit first');
+    expect(existsSync(join(repo, 'ran.log'))).toBe(false);
   });
 });
 
