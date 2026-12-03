@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { cli, listSlots, readCommand, slotsDir } from './flow.mjs';
+import { clearHold, cli, listSlots, readCommand, readHold, slotsDir } from './flow.mjs';
 import { planTick, quiet } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
@@ -995,5 +995,81 @@ describe('cli tick', () => {
     expect(flow()).toBe('unknown');
     expect(reads).toEqual(['git rev-parse --path-format=absolute --git-common-dir', 'claude agents --json']);
     expect(existsSync(join(stateRoot, 'watch-facts.json'))).toBe(false);
+  });
+
+  describe('hold', () => {
+    const blockersKey = 'gh api repos/o/r/issues/12/dependencies/blocked_by?per_page=100';
+    const repoView = 'gh repo view --json nameWithOwner,owner';
+
+    /**
+     * @param {string} stateRoot
+     * @param {number[]} issues
+     * @param {string} at
+     */
+    function writeHoldFile(stateRoot, issues, at = new Date(Date.now() - minute).toISOString()) {
+      writeFileSync(join(stateRoot, 'HOLD'), JSON.stringify({ at, issues }));
+    }
+
+    it('reads no blockers and no repository without a hold', () => {
+      const { reads, flow } = tickRepo();
+      flow();
+      expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([]);
+    });
+
+    it('removes the hold after its issues closed, one of them as not planned, with one push', () => {
+      const { stateRoot, reads, flow } = tickRepo();
+      writeHoldFile(stateRoot, [5, 6]);
+      const lines = flow().split('\n');
+      expect(starting(lines, 'push')).toEqual(['push hold lifted, #5 closed, #6 closed']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 [] Nine']);
+      expect(existsSync(join(stateRoot, 'HOLD'))).toBe(false);
+      expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([]);
+      expect(starting(flow().split('\n'), 'push')).toEqual([]);
+    });
+
+    it('reads the blockers of an open held issue missing from the queue once and pushes it as blocked', () => {
+      const { stateRoot, table, reads, flow } = tickRepo();
+      table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
+      table[blockersKey] = JSON.stringify([{ state: 'open', html_url: 'https://example.test/1' }]);
+      writeHoldFile(stateRoot, [12]);
+      const lines = flow().split('\n');
+      expect(starting(lines, 'push')).toEqual(['push held #12 cannot start: blocked']);
+      expect(starting(lines, 'wait hold')).toEqual(['wait hold 12']);
+      expect(starting(lines, 'candidate')).toEqual([]);
+      expect(reads.filter((key) => key === repoView)).toHaveLength(1);
+      expect(reads.filter((key) => key === blockersKey)).toHaveLength(1);
+      expect(existsSync(join(stateRoot, 'HOLD'))).toBe(true);
+    });
+
+    it('removes the hold after a held issue released its slot without a merge, with one push naming it', () => {
+      const { repo, stateRoot, dir, table, read, flow } = tickRepo();
+      const claimedAt = new Date(Date.now() - 10 * minute).toISOString();
+      writeFileSync(
+        join(dir, '7.json'),
+        JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt, ready: true, pid: 1, sessionId: 's7', phase: 'started' }),
+      );
+      table['gh issue list --state open --limit 500 --json number,body,comments,assignees,labels'] = JSON.stringify([
+        { number: 7, body: 'Seven body', comments: [], assignees: [{ login: 'a' }], labels: [] },
+        { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [] },
+      ]);
+      table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
+      table['gh api repos/o/r/issues/7/dependencies/blocked_by?per_page=100'] = '[]';
+      writeHoldFile(stateRoot, [7]);
+      cli(['release', '7', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
+      const lines = flow().split('\n');
+      expect(starting(lines, 'push')).toEqual(['push hold lifted, #7 released without a merge']);
+      expect(existsSync(join(stateRoot, 'HOLD'))).toBe(false);
+    });
+
+    it('keeps a hold rewritten with a new time between its read and its removal', () => {
+      const { stateRoot } = tickRepo();
+      const path = join(stateRoot, 'HOLD');
+      writeHoldFile(stateRoot, [5], '2026-12-02T10:00:00.000Z');
+      writeHoldFile(stateRoot, [6], '2026-12-02T11:00:00.000Z');
+      expect(clearHold(path, '2026-12-02T10:00:00.000Z')).toBe(false);
+      expect(readHold(path)).toEqual({ at: '2026-12-02T11:00:00.000Z', issues: [6] });
+      expect(clearHold(path, '2026-12-02T11:00:00.000Z')).toBe(true);
+      expect(existsSync(path)).toBe(false);
+    });
   });
 });

@@ -8,6 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
+import { blockerProblem } from './start-issue.mjs';
 import { planTick, quiet } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -1228,11 +1229,24 @@ function worktreeTrees(read) {
  * @param {Context} context
  * @param {Slot[]} slots
  * @param {ReturnType<typeof createAdapters>} adapters
+ * @param {Hold | undefined} hold
  */
-function trackerFacts({ config, read }, slots, { tracker, sessions }) {
+function trackerFacts({ config, read }, slots, { tracker, sessions }, hold) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
   const scopes = tracker.scopes();
+  const queued = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
+  const blocked = (hold?.issues ?? []).filter((number) => {
+    const issue = scopes.find((candidate) => candidate.number === number);
+    return (
+      issue !== undefined &&
+      !slots.some((slot) => slot.issue === number) &&
+      !queued.includes(number) &&
+      ![config.labels.waiting, config.labels.needsOwner].some((label) => issue.labels.includes(label)) &&
+      blockerProblem(tracker.blockers(number)) !== null
+    );
+  });
   return {
+    blocked,
     queue: order.issues,
     closable: order.closable,
     parents: tracker.openParents(),
@@ -1260,22 +1274,39 @@ function tick(context) {
   const tabs = listTabs(tabsDir(commonDir, config.stateDir));
   const stop = readStop(stopPath(commonDir, config.stateDir));
   const pause = readPause(pausePath(commonDir, config.stateDir));
+  const holdFile = holdPath(commonDir, config.stateDir);
+  const hold = readHold(holdFile);
   const mainRoot = dirname(commonDir);
   const now = Date.now();
   const facts = known
-    ? trackerFacts(context, slots, adapters)
-    : { queue: [], closable: [], parents: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
+    ? trackerFacts(context, slots, adapters, hold)
+    : { blocked: [], queue: [], closable: [], parents: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
   const pick = readJson(join(stateRoot, 'pick.json'));
-  const plan = planTick({ slots, tabs, stop, pause, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
+  const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   for (const entry of plan.log) appendLog(stateRoot, entry);
+  if (plan.lift && hold !== undefined) clearHold(holdFile, hold.at);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
   if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
     writeState(
       stateRoot,
       WATCH_FACTS,
-      watchFacts({ slots, tabs, stop, pause, notices: plan.notices, sessions, loginExpiresAt: facts.loginExpiresAt, mainRoot }, config, now),
+      watchFacts(
+        {
+          slots,
+          tabs,
+          stop,
+          pause,
+          hold: plan.lift ? undefined : hold,
+          notices: plan.notices,
+          sessions,
+          loginExpiresAt: facts.loginExpiresAt,
+          mainRoot,
+        },
+        config,
+        now,
+      ),
     );
   }
   return plan.lines.join('\n');
@@ -1292,6 +1323,7 @@ function watch(context) {
   const tabs = tabsDir(commonDir, config.stateDir);
   const stop = stopPath(commonDir, config.stateDir);
   const pause = pausePath(commonDir, config.stateDir);
+  const hold = holdPath(commonDir, config.stateDir);
   const noticesFile = join(commonDir, config.stateDir, 'notices.json');
   const result = watchLoop({
     saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
@@ -1304,6 +1336,7 @@ function watch(context) {
         tabs: listTabs(tabs),
         stop: readStop(stop),
         pause: readPause(pause),
+        hold: readHold(hold),
         notices: readJson(noticesFile) ?? {},
         sessions: list,
         loginExpiresAt: readLoginExpiry(sessions),

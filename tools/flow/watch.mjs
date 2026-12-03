@@ -15,6 +15,7 @@ import { recordSession } from './tick.mjs';
  *   stop: boolean,
  *   stopDue: boolean,
  *   pause: string | undefined,
+ *   hold: string | undefined,
  *   login: boolean,
  * }} Facts
  */
@@ -23,12 +24,12 @@ const MINUTE = 60 * 1000;
 export const WATCH_POLL_MS = 20 * 1000;
 
 /**
- * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'pause' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
+ * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'pause' | 'hold' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {Facts}
  */
-export function watchFacts({ slots, tabs, stop, pause, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
+export function watchFacts({ slots, tabs, stop, pause, hold, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   const records = tabs.map((record) => ({ record, session: recordSession(record, sessions, mainRoot) }));
   const older = (/** @type {string | undefined} */ since, /** @type {number} */ ms) => since !== undefined && now - Date.parse(since) > ms;
@@ -50,18 +51,20 @@ export function watchFacts({ slots, tabs, stop, pause, notices, sessions, loginE
     stop: stop !== undefined,
     stopDue: stop !== undefined && notices.stopAt !== stop.at,
     pause: pause && `${pause.at}${pause.allow === undefined ? '' : ` allows #${pause.allow}`}`,
+    hold: hold && `${hold.at} ${hold.issues.map((issue) => `#${issue}`).join(' ')}`,
     login: loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - now <= config.loginWarnHours * 60 * MINUTE,
   };
 }
 
 /**
+ * @param {string} name
  * @param {string | undefined} before
  * @param {string | undefined} after
  * @returns {string}
  */
-function pauseEvent(before, after) {
-  if (before === undefined) return 'pause written';
-  return after === undefined ? 'pause removed' : 'pause changed';
+function fileEvent(name, before, after) {
+  if (before === undefined) return `${name} written`;
+  return after === undefined ? `${name} removed` : `${name} changed`;
 }
 
 /**
@@ -86,7 +89,8 @@ export function watchEvent(baseline, current) {
     ...joined(baseline.stale, current.stale, (issue) => `stale #${issue}`),
     ...joined(baseline.questions, current.questions, (key) => `question ${key.split(' ')[0]}`),
     ...(current.stop === baseline.stop ? [] : [current.stop ? 'stop written' : 'stop removed']),
-    ...(current.pause === baseline.pause ? [] : [pauseEvent(baseline.pause, current.pause)]),
+    ...(current.pause === baseline.pause ? [] : [fileEvent('pause', baseline.pause, current.pause)]),
+    ...(current.hold === baseline.hold ? [] : [fileEvent('hold', baseline.hold, current.hold)]),
     ...(current.login && !baseline.login ? ['login expires'] : []),
   ][0];
 }
