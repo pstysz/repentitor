@@ -55,7 +55,7 @@ Read a file when the task touches its subject.
 
 ## Main session
 - Skills hold the workflow steps: `create-issues` and `close-stage` in `.claude/skills/`, [flow:start-issue](.claude/skills/flow/skills/start-issue/SKILL.md) and [flow:land-branch](.claude/skills/flow/skills/land-branch/SKILL.md) in the flow plugin `.claude/skills/flow/`. Commit and PR text follows `commit-changes`.
-- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases. Every question to the owner follows `ask-owner`.
+- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases of a worker. The stage-planning approvals of [Flow steps](#flow-steps) are separate. Every question to the owner follows `ask-owner`.
 - Merge gate: a PR merges without an owner approval once the conditions of `flow:land-branch` hold. The owner chose this on 2026-12-02 and 2026-12-03.
 - The main session commits branch work in a worktree without asking.
 - The judge of `flow:land-branch` gives the verdict on each review finding. The main session never rejects one.

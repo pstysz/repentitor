@@ -26,7 +26,7 @@ export function createTmuxRunner(exec) {
       return output === '' ? undefined : output;
     },
     send: (terminal, text) => {
-      exec.write(['tmux', 'send-keys', '-t', terminal, '-l', '--', text]);
+      exec.write(['tmux', 'send-keys', '-t', terminal, '-l', '--', text.replace(/;$/, '\\;')]);
       exec.write(['tmux', 'send-keys', '-t', terminal, 'Enter']);
     },
     kill: (terminal) => {

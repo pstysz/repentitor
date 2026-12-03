@@ -80,6 +80,14 @@ describe('createTmuxRunner', () => {
     ]);
   });
 
+  it('escapes a trailing semicolon so tmux keeps it', () => {
+    const { runner, writes } = fake();
+    runner.send('%7', 'a;');
+    runner.send('%7', ';');
+    runner.send('%7', 'a;b');
+    expect(writes.filter((call) => call[call.length - 1] !== 'Enter').map((call) => call.at(-1))).toEqual(['a\\;', '\\;', 'a;b']);
+  });
+
   it('kills the window of a pane', () => {
     const { runner, writes } = fake();
     runner.kill('%7');
