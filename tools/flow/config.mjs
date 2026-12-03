@@ -8,7 +8,7 @@ export const DEFAULTS = {
   slotCap: 5,
   stateDir: 'flow',
   adapters: { tracker: 'github', runner: 'print', sessions: 'claude-agents' },
-  agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'general-purpose' },
+  agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'judge' },
   stallMinutes: 30,
   idleWakeMinutes: 8,
   orchestratorWindow: 150000,
