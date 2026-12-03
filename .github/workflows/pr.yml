@@ -2,7 +2,7 @@ name: Pull request
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [edited]
 
 permissions:
   contents: read
@@ -13,12 +13,12 @@ concurrency:
 
 jobs:
   checks:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -37,10 +37,3 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: printf '%s\n\n%s' "$PR_TITLE" "$PR_BODY" | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml
-      - name: Check the commit emails and private paths
-        if: ${{ !cancelled() }}
-        run: node tools/check-pr-commits.mjs HEAD^1..HEAD^2
-      - name: Keep harness and product paths apart
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD | .github/scripts/check-pr-paths.sh

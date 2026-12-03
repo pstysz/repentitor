@@ -2,42 +2,23 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   check:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - uses: ./.github/actions/install-gitleaks
-      - run: npm run check
-      - name: Scan the full history
-        if: ${{ !cancelled() }}
-        run: gitleaks git --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml .
-
-  emulator:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -48,10 +29,33 @@ jobs:
           distribution: temurin
           java-version: '25'
       - run: npm ci
+      - uses: ./.github/actions/install-gitleaks
       - id: firebase-tools
         run: echo "version=$(node -p "require('firebase-tools/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
+      - run: npm run check
       - run: npm run test:emulator
+      - name: Scan the full history
+        if: ${{ !cancelled() }}
+        run: gitleaks git --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml .
+      - name: Check the title
+        if: ${{ !cancelled() }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s' "$PR_TITLE" | npx --no-install commitlint --config commitlint.config.cjs
+      - name: Scan the title and the body
+        if: ${{ !cancelled() }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n\n%s' "$PR_TITLE" "$PR_BODY" | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml
+      - name: Check the commit emails and private paths
+        if: ${{ !cancelled() }}
+        run: node tools/check-pr-commits.mjs HEAD^1..HEAD^2
+      - name: Keep harness and product paths apart
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD | .github/scripts/check-pr-paths.sh

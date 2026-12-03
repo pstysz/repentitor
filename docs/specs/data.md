@@ -405,7 +405,7 @@ Verify mode:
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
 - A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema and another format id.
-- The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator job does not run it.
+- The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator tests do not run it.
 - That test checks that the callable keeps an existing consent key.
 - The [lesson schema](core-logic.md#lesson-schema) holds the schema changes the "Pipeline spike" stage recorded.
 - Those changes are in the [structured output schema](core-logic.md#structured-output-schema).

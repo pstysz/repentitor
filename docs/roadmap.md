@@ -61,7 +61,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 - Done: `packages/core/src/store/` holds the path builders for every document of [ADR 0007](adr/0007-data-model.md).
   It holds the schemas of the documents a learner writes and of lessons.
   `firestore.rules` holds the rules for many learners, the onboarding batch and the `admin` claim.
-  The CI job `emulator` runs their rule tests on the Firestore emulator.
+  The CI job `check` runs their rule tests on the Firestore emulator.
   `tools/import-legacy/` imports the legacy export.
   Two trial runs on the real legacy export gave the same documents apart from `updatedAt`.
   The lesson schema holds the schema changes of the "Pipeline spike" stage.
@@ -106,7 +106,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 5: Delivery
 
-- Done: CI deploys through Workload Identity Federation. Each PR gets a preview channel. PR builds also reach the review site, where sign-in works.
+- Done: CI deploys through Workload Identity Federation. A PR with the `preview` label gets a preview channel. Merged app changes reach the review site, where sign-in works.
   release-please in manifest mode opens the release PR with a GitHub App token.
   Merging it tagged `v0.1.0`, wrote the changelog and deployed production.
   Production serves the app at `<APP_DOMAIN>` over HTTPS.

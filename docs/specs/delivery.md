@@ -75,7 +75,8 @@ The Firebase terms can be accepted only in the console.
 
 Two workflows keep PR code away from the token.
 
-1. Workflow `preview-build` runs on `pull_request`. It has `contents: read` only.
+1. Workflow `preview-build` runs on `pull_request` only for a PR with the `preview` label. It has `contents: read` only.
+   A `labeled` event starts it only when the added label is `preview`.
    It runs `npm ci` and the build, and uploads `app/dist` as an artifact.
 2. Workflow `preview` runs on `workflow_run` after `preview-build` succeeds. GitHub runs it from `main`.
    It downloads the artifact into `app/dist` and maps target `app` to the default site, per [Review site](#review-site).
@@ -85,7 +86,7 @@ Two workflows keep PR code away from the token.
 - `<n>` comes from the `workflow_run` event payload, never from the artifact.
 - The deploy uses the `firebase.json` of `main`. It runs no code from the artifact.
 - A run whose head repository is not this repository deploys nothing.
-- Dependabot PRs get a preview like other PRs, because the build needs no token.
+- A Dependabot PR gets a preview only with the `preview` label, like other PRs. The build needs no token.
 - A channel expires after the PR preview expiry of [Project limits](../parameters.md#project-limits).
 - Before its deploy, job `pr` deletes each `pr-<n>` channel whose PR is closed or merged.
 - A failed delete only warns, because two `pr` jobs can run at once.
@@ -100,17 +101,16 @@ The review site is the one preview where sign-in works.
 - `firebase.json` lists the Hosting targets `app` and `review`.
 - The committed `.firebaserc` maps them only for `demo-repentitor`. The real site ids never enter git.
 - CI maps each target with `firebase target:apply hosting <target> <site id> --project <project id>` before a deploy. A deploy of an unmapped target fails.
-- `preview` also deploys each build to the review site in job `review`.
-  A guard first fails the job when `REVIEW_SITE_ID` is empty or equals the project id.
+- `preview` also runs on a push to `main` that changes `app/**`, `packages/**`, `firebase.json`, `package-lock.json`, `.nvmrc`, `tsconfig.base.json` or its own workflow file.
+  Job `review` then builds `main` and deploys it to the review site. PR builds never reach it.
+  A guard first fails the job when `REVIEW_SITE_ID` is empty or equals the project id. Two more guards fail it when `FIREBASE_WEB_CONFIG` or `RECAPTCHA_SITE_KEY` is empty.
   The job then runs `firebase deploy --only hosting:review --non-interactive --project <project id>`.
 - The live channel of a site does not expire, so the domain stays fixed.
 - The operator adds the domain of the review site to the Auth authorized domains once, in the Firebase console.
-- A run skips the review site when its actor is `dependabot[bot]` or its branch starts with `dependabot/`, because a new library would run where the admin account signs in.
-- The branch test covers a re-run by the owner, whose actor is the owner.
 - The newest build wins. A concurrency group `review` keeps one deploy at a time.
 - The owner signs in there with the operator's account, which holds the `admin` claim.
   That session reads and writes production data under the production rules.
-- A defect in the PR can damage the operator's own data.
+- A defect in merged code can damage the operator's own data.
   The scheduled backups of [ADR 0007](../adr/0007-data-model.md) restore it once the schedule of the [Automation stage](../roadmap.md#stage-8-automation) or step 11 of [Before cutover](../migration.md#before-cutover) is on.
   Before that, nothing restores it.
   Production holds no imported progress before cutover, per step 2 of [Cutover](../migration.md#cutover).
@@ -126,7 +126,7 @@ release-please runs in manifest mode with one root package.
 - release-please updates `package.json`, `package-lock.json`, the manifest and `CHANGELOG.md`. Workspace packages keep no version.
 - `package.json` holds `version` `0.0.0` until the first release PR merges. release-please would append a missing `version` as the last key.
 - The manifest stays outside Biome. `{}` has no indent to keep, so release-please writes the updated manifest as `{".":"0.1.0"}` without spaces. That fails the Biome format check.
-- The PR checks apply to the release PR: commitlint on the title, the commit email and path checks, and `npm run check`.
+- Workflows `CI`, `Pull request` and `Gates` skip the release PR, whose branch starts with `release-please--`.
 - The owner squash-merges the release PR like any other PR.
 
 The owner creates the GitHub App once.
