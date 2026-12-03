@@ -26,6 +26,7 @@ import {
   PrintedError,
   pausePath,
   queuePath,
+  readGroups,
   readHold,
   readLog,
   readOnlyExec,
@@ -89,17 +90,39 @@ function endStart(dir, issue) {
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
+ * @param {{ key: string, name: string }} [group]
  */
-function claimReservedInChild(dir, issue, branch) {
+function claimReservedInChild(dir, issue, branch, group = undefined) {
   const script = `
     import { claim } from ${JSON.stringify(flowPath)};
-    const [dir, issue, branch, cap] = process.argv.slice(1);
-    console.log(claim(dir, Number(issue), branch, () => false, Number(cap), true).status);
+    const [dir, issue, branch, cap, group] = process.argv.slice(1);
+    console.log(claim(dir, Number(issue), branch, () => false, Number(cap), true, undefined, false, group ? JSON.parse(group) : undefined).status);
   `;
-  const { stdout } = spawnSync(process.execPath, ['--input-type=module', '-e', script, dir, String(issue), branch, String(slotCap)], {
-    encoding: 'utf8',
-  });
+  const { stdout } = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', script, dir, String(issue), branch, String(slotCap), group ? JSON.stringify(group) : ''],
+    { encoding: 'utf8' },
+  );
   expect(stdout.trim()).toBe('claimed');
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} key
+ * @returns {import('./flow.mjs').Decision}
+ */
+function claimGrouped(dir, issue, key) {
+  return claim(dir, issue, `chore/${issue}-x`, () => false, slotCap, false, undefined, false, { key, name: `Name of ${key}` });
+}
+
+/**
+ * @param {string} dir
+ * @param {Record<string, { name?: string, home?: number }>} groups
+ */
+function writeGroups(dir, groups) {
+  mkdirSync(dirname(dir), { recursive: true });
+  writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify(groups));
 }
 
 /**
@@ -221,15 +244,18 @@ describe('claim', () => {
 
   it('keeps the slot number on a rerun and a continued start', () => {
     const dir = freshDir();
-    claim(dir, 1, 'chore/1-x', () => false, slotCap);
-    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'b');
     endStart(dir, 2);
-    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap)).toEqual({ status: 'rerun' });
-    expect(findSlot(dir, 2)?.number).toBe(2);
+    writeGroups(dir, { a: { home: 1 }, b: { home: 4 } });
+    expect(claimGrouped(dir, 2, 'b')).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, 2)).toMatchObject({ number: 2, group: 'b' });
     markReady(dir, 2);
     endStart(dir, 2);
-    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true)).toEqual({ status: 'continued' });
-    expect(findSlot(dir, 2)?.number).toBe(2);
+    const group = { key: 'b', name: 'B' };
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true, group)).toEqual({ status: 'continued' });
+    expect(findSlot(dir, 2)).toMatchObject({ number: 2, group: 'b' });
+    expect(readGroups(dir).b?.home).toBe(4);
   });
 
   it('gives a number to a held slot without one', () => {
@@ -241,6 +267,128 @@ describe('claim', () => {
     endStart(dir, 1);
     claim(dir, 1, 'chore/1-x', () => false, slotCap);
     expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('claims without groups.json and writes none when no group is given', () => {
+    const dir = freshDir();
+    expect(claim(dir, 1, 'chore/1-x', () => false, slotCap)).toEqual({ status: 'claimed' });
+    expect(readGroups(dir)).toEqual({});
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
+    expect(findSlot(dir, 1)).not.toHaveProperty('group');
+  });
+
+  it('records the group on the slot and its home number in groups.json', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 7, 'parent:5');
+    expect(findSlot(dir, 7)).toMatchObject({ number: 1, group: 'parent:5' });
+    expect(readGroups(dir)).toEqual({ 'parent:5': { name: 'Name of parent:5', home: 1 } });
+  });
+
+  it('after a release the next issue of the group gets the same number', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'b');
+    release(dir, 1);
+    claimGrouped(dir, 3, 'c');
+    expect(findSlot(dir, 3)?.number).toBe(3);
+    claimGrouped(dir, 4, 'a');
+    expect(findSlot(dir, 4)?.number).toBe(1);
+  });
+
+  it('a second slot does not move the home', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'a');
+    expect(findSlot(dir, 2)?.number).toBe(2);
+    expect(readGroups(dir).a?.home).toBe(1);
+    release(dir, 1);
+    claimGrouped(dir, 3, 'a');
+    expect(findSlot(dir, 3)?.number).toBe(1);
+    expect(readGroups(dir).a?.home).toBe(1);
+  });
+
+  it('skips a home held by another group record and the homes of other groups', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'b');
+    writeGroups(dir, { a: { name: 'A', home: 1 }, c: { name: 'C', home: 2 } });
+    claimGrouped(dir, 2, 'a');
+    expect(findSlot(dir, 2)?.number).toBe(3);
+    expect(readGroups(dir).a?.home).toBe(3);
+  });
+
+  it('takes the lowest free number when every free number is the home of another group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    writeGroups(dir, { x: { home: 3 }, y: { home: 4 }, z: { home: 5 } });
+    claimGrouped(dir, 10, 'a');
+    expect(findSlot(dir, 10)?.number).toBe(3);
+  });
+
+  it('skips no free number for the stale homes of groups of one', () => {
+    const dir = freshDir();
+    writeGroups(dir, Object.fromEntries(issues.map((issue) => [`issue:${issue}`, { name: `I${issue}`, home: issue }])));
+    claimGrouped(dir, 10, 'parent:A');
+    claimGrouped(dir, 11, 'issue:11');
+    release(dir, 10);
+    claimGrouped(dir, 12, 'issue:12');
+    expect(findSlot(dir, 12)?.number).toBe(3);
+    claimGrouped(dir, 13, 'parent:A');
+    expect(findSlot(dir, 13)?.number).toBe(1);
+    expect(readGroups(dir)['parent:A']?.home).toBe(1);
+  });
+
+  it('a group of one claimed again leaves its old home to a group with a parent', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'issue:1');
+    release(dir, 1);
+    claimGrouped(dir, 10, 'parent:A');
+    const number = findSlot(dir, 10)?.number;
+    release(dir, 10);
+    claimGrouped(dir, 1, 'issue:1');
+    claimGrouped(dir, 13, 'parent:A');
+    expect(findSlot(dir, 13)?.number).toBe(number);
+    expect(readGroups(dir)['parent:A']?.home).toBe(number);
+    expect(findSlot(dir, 1)?.number).not.toBe(number);
+  });
+
+  it('ignores a home above the slot cap', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { home: slotCap + 4 } });
+    claimGrouped(dir, 1, 'a');
+    expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('keeps the number and the group on a reserved takeover without a group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claimReservedInChild(dir, 12, 'chore/12-x', { key: 'parent:5', name: 'Feature' });
+    release(dir, 1);
+    expect(findSlot(dir, 12)).toMatchObject({ number: 2, group: 'parent:5', reserved: true });
+    expect(claim(dir, 12, 'chore/12-x', lookup(''), slotCap)).toEqual({ status: 'claimed' });
+    expect(findSlot(dir, 12)).toMatchObject({ number: 2, group: 'parent:5' });
+  });
+
+  it('a slot record without group counts toward the cap', () => {
+    const dir = freshDir();
+    for (const issue of issues.slice(1)) claimGrouped(dir, issue, `g${issue}`);
+    const bare = 99;
+    writeFileSync(
+      join(dir, `${bare}.json`),
+      JSON.stringify({
+        issue: bare,
+        branch: `chore/${bare}-x`,
+        claimedAt: new Date().toISOString(),
+        ready: false,
+        pid: spawnSync(process.execPath, ['-e', '']).pid,
+      }),
+    );
+    const result = claimGrouped(dir, extra, 'late');
+    expect(result).toMatchObject({ status: 'refused', reason: `${slotCap} of ${slotCap} slots are held` });
+    expect(claim(dir, bare, `chore/${bare}-x`, () => false, slotCap)).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, bare)).toMatchObject({ number: slotCap });
+    expect(findSlot(dir, bare)).not.toHaveProperty('group');
+    expect(Object.keys(readGroups(dir))).toHaveLength(slotCap - 1);
   });
 
   it('claim refuses while paused', () => {
@@ -977,17 +1125,74 @@ describe('cli', () => {
         join(dir, '10.json'),
         JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt: reservedAt, ready: false, pid: process.pid, reserved: true }),
       );
-      expect(flow(['status']).split('\n').slice(3)).toEqual(['#9 chore/9-x - starting - heartbeat -', '#10 chore/10-x - orphan - heartbeat -']);
+      expect(flow(['status']).split('\n').slice(3)).toEqual([
+        '#9 slot - - chore/9-x - starting - heartbeat -',
+        '#10 slot - - chore/10-x - orphan - heartbeat -',
+      ]);
     });
 
     it('prints a row per slot from the sessions and the worktree commit', () => {
       const { reads, flow } = statusRepo();
       expect(flow(['status']).split('\n')).toEqual([
         `2 of ${slotCap} slots`,
-        '#7 chore/7-x implemented busy abc1234 12m heartbeat 3m',
-        '#8 chore/8-x - orphan - heartbeat -',
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m',
+        '#8 slot - - chore/8-x - orphan - heartbeat -',
       ]);
       expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints a group line per group key before the slot rows', () => {
+      const { commonDir, dir, reads, flow } = statusRepo();
+      updateSlot(dir, 7, { number: 1, group: 'parent:5' });
+      updateSlot(dir, 8, { number: 2, group: 'parent:5' });
+      writeFileSync(
+        join(dir, '9.json'),
+        JSON.stringify({
+          issue: 9,
+          branch: 'chore/9-x',
+          claimedAt: new Date().toISOString(),
+          ready: false,
+          pid: process.pid,
+          number: 3,
+          group: 'issue:9',
+        }),
+      );
+      writeFileSync(
+        join(commonDir, stateDir, 'groups.json'),
+        JSON.stringify({ 'parent:5': { name: 'Feature', home: 1 }, 'issue:9': { name: 'Fix', home: 3 } }),
+      );
+      const lines = flow(['status']).split('\n');
+      expect(lines.slice(0, 3)).toEqual([`3 of ${slotCap} slots`, 'group #9 Fix slots 1', 'group #5 Feature slots 2']);
+      expect(lines[3]).toMatch(/^#7 slot 1 parent:5 chore\/7-x /);
+      expect(lines[5]).toMatch(/^#9 slot 3 issue:9 chore\/9-x /);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints a dash for a group name that groups.json lacks', () => {
+      const { dir, flow } = statusRepo();
+      updateSlot(dir, 7, { group: 'parent:5' });
+      expect(flow(['status']).split('\n')[1]).toBe('group #5 - slots 1');
+    });
+
+    it('prints the slot records and the groups as json', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { number: 1, group: 'parent:5' });
+      updateSlot(dir, 8, { number: 2, group: 'parent:5' });
+      writeFileSync(join(commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Feature', home: 1 } }));
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.slotCap).toBe(slotCap);
+      expect(
+        parsed.slots.map((/** @type {{ issue: number, number: number, group: string, state: string }} */ slot) => [
+          slot.issue,
+          slot.number,
+          slot.group,
+          slot.state,
+        ]),
+      ).toEqual([
+        [7, 1, 'parent:5', 'busy'],
+        [8, 2, 'parent:5', 'orphan'],
+      ]);
+      expect(parsed.groups).toEqual([{ key: 'parent:5', name: 'Feature', home: 1, slots: 2 }]);
     });
 
     it('prints the stop time when the flow is stopped', () => {
@@ -1243,8 +1448,8 @@ describe('cli', () => {
       expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 'other' }).split('\n')).toEqual([
         `2 of ${slotCap} slots`,
         'session state unknown: run outside the sandbox',
-        '#7 chore/7-x implemented ? abc1234 12m heartbeat 3m',
-        '#8 chore/8-x - ? - heartbeat -',
+        '#7 slot - - chore/7-x implemented ? abc1234 12m heartbeat 3m',
+        '#8 slot - - chore/8-x - ? - heartbeat -',
       ]);
     });
 
@@ -1256,7 +1461,7 @@ describe('cli', () => {
       });
       const lines = flow(['status'], {}).split('\n');
       expect(lines[1]).toBe('session state unknown: run outside the sandbox');
-      expect(lines.slice(2).map((line) => line.split(' ')[3])).toEqual(['?', '?']);
+      expect(lines.slice(2).map((line) => line.split(' ')[6])).toEqual(['?', '?']);
     });
 
     describe('full cap', () => {
@@ -1817,7 +2022,7 @@ describe('parallel claims', () => {
   });
 });
 
-/** @typedef {{ op: string, issue: number, branch: string, delay?: number }} ProbeOp */
+/** @typedef {{ op: string, issue: number, branch: string, delay?: number, group?: { key: string, name: string } }} ProbeOp */
 /** @typedef {ProbeOp & { pid: number, result?: { status?: string, reason?: string, released?: boolean }, error?: { code?: string, message: string } }} ProbeResult */
 /** @typedef {{ wt: string[], ops: ProbeOp[], expectClaimed?: number }} ProbeSetup */
 /** @typedef {(dir: string, cleanup: (() => void)[]) => ProbeSetup} ProbeScenario */
@@ -1834,7 +2039,7 @@ while (Date.now() < cfg.t0 + (cfg.delay ?? 0)) {}
 const out = { op: cfg.op, issue: cfg.issue, branch: cfg.branch, pid: process.pid };
 try {
   if (cfg.op === 'release') out.result = { released: m.release(cfg.dir, cfg.issue) };
-  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale, cfg.slotCap);
+  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale, cfg.slotCap, false, undefined, false, cfg.group);
 } catch (e) {
   out.error = { code: e && e.code, message: String(e && e.message) };
 }
@@ -1919,6 +2124,18 @@ const probeScenarios = [
     () => ({ wt: [], ops: [...[1, 2, 3, 4, 5].map(claimOp), { ...claimOp(6), delay: 1500 }], expectClaimed: Math.min(slotCap, 5) }),
   ],
   [
+    'grouped claims',
+    (dir) => {
+      writeGroups(dir, { k1: { name: 'K1', home: 3 }, k2: { name: 'K2', home: 1 } });
+      const keys = ['k1', 'k1', 'k2', 'k2', 'k3', 'k3'];
+      return {
+        wt: [],
+        ops: keys.map((key, index) => ({ ...claimOp(index + 1), group: { key, name: key.toUpperCase() } })),
+        expectClaimed: Math.min(slotCap, 6),
+      };
+    },
+  ],
+  [
     'late rerun',
     (dir) => {
       probeSlot(dir, 31, deadPid());
@@ -1926,6 +2143,18 @@ const probeScenarios = [
     },
   ],
 ];
+
+/**
+ * @param {import('./flow.mjs').Slot[]} slots
+ * @returns {string[]}
+ */
+function sharedNumbers(slots) {
+  const numbers = slots.flatMap((slot) => (slot.number === undefined ? [] : [slot.number]));
+  return [...new Set(numbers)]
+    .map((number) => ({ number, count: numbers.filter((candidate) => candidate === number).length }))
+    .filter(({ count }) => count > 1)
+    .map(({ number, count }) => `I7 slot number ${number} held by ${count} records`);
+}
 
 /**
  * @param {string} name
@@ -1956,6 +2185,7 @@ function probeBreaks(name, dir, results, expectClaimed) {
   if (expectClaimed !== undefined && claimed !== expectClaimed) breaks.push(`I5 claimed ${claimed}, expected ${expectClaimed}`);
   const first = results[0];
   if (name === 'abandoned ready' && (first?.result?.status === 'refused' || first?.error)) breaks.push('I6 abandoned issue refused');
+  breaks.push(...sharedNumbers(slots));
   return breaks;
 }
 
@@ -1986,7 +2216,7 @@ async function probeOnce(name, setup) {
 }
 
 describe('parallel invariants', () => {
-  it.each(probeScenarios)('%s holds I1 to I6 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', { timeout: 20000 }, async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
   });

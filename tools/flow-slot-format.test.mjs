@@ -46,8 +46,9 @@ function configDir(config) {
 
 /**
  * @param {Record<string, unknown>} [extra]
+ * @param {{ key: string, name: string }} [group]
  */
-function freshRepo(extra = { stateDir: 'agreed' }) {
+function freshRepo(extra = { stateDir: 'agreed' }, group = undefined) {
   const repo = configDir({ ...neutral, ...extra });
   const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', branch);
@@ -55,7 +56,7 @@ function freshRepo(extra = { stateDir: 'agreed' }) {
   const config = loadConfig(join(repo, 'flow.config.json'));
   const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
   const dir = slotsDir(commonDir, config.stateDir);
-  claim(dir, 7, branch, () => false, config.slotCap, true, sessionId);
+  claim(dir, 7, branch, () => false, config.slotCap, true, sessionId, false, group);
   return { repo, config, commonDir, dir, root: stateRoot(repo, config.stateDir) };
 }
 
@@ -108,7 +109,23 @@ describe('hook and CLI agree on the slot format', () => {
       { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
     ]);
     runHeartbeat(beatInput(repo), { CLAUDE_PROJECT_DIR: repo }, { now: () => new Date(Date.now() - 5 * minute) });
-    expect(flow(repo, { 'claude agents --json': sessions })('status').split('\n').at(-1)).toBe(`#7 ${branch} - busy - heartbeat 5m`);
+    expect(flow(repo, { 'claude agents --json': sessions })('status').split('\n').at(-1)).toBe(`#7 slot 1 - ${branch} - busy - heartbeat 5m`);
+  });
+
+  it('the group survives the hook heartbeats and the CLI phase', () => {
+    const { repo, dir } = freshRepo(undefined, { key: 'parent:5', name: 'Feature' });
+    const env = { CLAUDE_PROJECT_DIR: repo };
+    runHeartbeat(beatInput(repo), env, { now: () => new Date() });
+    runHeartbeat(beatInput(repo), env, { now: () => new Date() });
+    flow(repo, {})('phase', '7', 'planned');
+    expect(listSlots(dir)[0]).toMatchObject({ group: 'parent:5', number: 1 });
+    const sessions = JSON.stringify([
+      { pid: 11, cwd: repo, sessionId, status: 'busy' },
+      { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+    ]);
+    const lines = flow(repo, { 'claude agents --json': sessions })('status').split('\n');
+    expect(lines[1]).toBe('group #5 Feature slots 1');
+    expect(lines[2]).toMatch(/^#7 slot 1 parent:5 /);
   });
 
   it('CLI phase resets the turns a hook counted', () => {

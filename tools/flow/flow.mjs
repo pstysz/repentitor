@@ -20,6 +20,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{
  *   issue: number,
  *   number?: number,
+ *   group?: string,
  *   branch: string,
  *   claimedAt: string,
  *   ready: boolean,
@@ -47,6 +48,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
  * @typedef {{ issues: number[] }} Queue
+ * @typedef {Record<string, { name?: string, home?: number }>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
@@ -729,14 +731,33 @@ function claimedSlot(held, status, issue, branch, reserved) {
 }
 
 /**
+ * @param {string} dir
+ * @returns {Groups}
+ */
+export function readGroups(dir) {
+  return readJson(join(dirname(dir), 'groups.json')) ?? {};
+}
+
+/**
  * @param {Slot[]} slots
  * @param {number} issue
+ * @param {number} slotCap
+ * @param {string | undefined} key
+ * @param {Groups} groups
  * @returns {number}
  */
-export function slotNumber(slots, issue) {
+export function slotNumber(slots, issue, slotCap, key, groups) {
   const held = slots.find((slot) => slot.issue === issue);
   if (held?.number !== undefined) return held.number;
   const taken = new Set(slots.map((slot) => slot.number));
+  const counts = (/** @type {string} */ other) => other !== key && (!other.startsWith('issue:') || slots.some((slot) => slot.group === other));
+  const otherHomes = new Set(Object.entries(groups).flatMap(([other, { home: otherHome }]) => (counts(other) ? [otherHome] : [])));
+  const home = key === undefined ? undefined : groups[key]?.home;
+  const yields = key?.startsWith('issue:') && otherHomes.has(home);
+  if (home !== undefined && home <= slotCap && !taken.has(home) && !yields) return home;
+  for (let number = 1; number <= slotCap; number++) {
+    if (!taken.has(number) && !otherHomes.has(number)) return number;
+  }
   let number = 1;
   while (taken.has(number)) number++;
   return number;
@@ -761,9 +782,10 @@ export function pauseRefusal(dir, issue) {
  * @param {boolean} [reserved]
  * @param {string} [sessionId]
  * @param {boolean} [worktree]
+ * @param {{ key: string, name: string }} [group]
  * @returns {Decision}
  */
-export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false) {
+export function claim(dir, issue, branch, isStale, slotCap, reserved = false, sessionId = undefined, worktree = false, group = undefined) {
   const refused = pauseRefusal(dir, issue);
   if (refused) return refused;
   const stale = listSlots(dir).filter((slot) => isStale(slot));
@@ -773,12 +795,21 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
     const result = decide(slots, issue, branch, slotCap, reserved, worktree);
     if (result.status !== 'refused') {
       const held = slots.find((slot) => slot.issue === issue);
+      const groups = readGroups(dir);
+      const key = group?.key ?? held?.group;
+      const number = slotNumber(slots, issue, slotCap, key, groups);
       writeSlot(dir, {
         ...claimedSlot(held, result.status, issue, branch, reserved),
-        number: slotNumber(slots, issue),
+        number,
+        ...(key && { group: key }),
         pid: process.pid,
         ...(sessionId && { sessionId }),
       });
+      if (group) {
+        const firstOfGroup = held?.number === undefined && !slots.some((slot) => slot.issue !== issue && slot.group === group.key);
+        const home = firstOfGroup ? number : groups[group.key]?.home;
+        writeState(dirname(dir), 'groups', { ...groups, [group.key]: { name: group.name, ...(home !== undefined && { home }) } });
+      }
     }
     return result;
   });
@@ -896,6 +927,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   dryRun: boolean,
  *   wait: boolean,
  *   first: boolean,
+ *   json: boolean,
  *   commonDir: string,
  *   dir: string,
  *   read: (command: string[], maxBuffer?: number) => string,
@@ -964,7 +996,7 @@ export function refusalText(result, slots, commonDir, sessions, ownId) {
  * @param {Context} context
  * @returns {string}
  */
-function status({ config, commonDir, dir, read, env, adapters }) {
+function status({ config, commonDir, dir, read, env, adapters, json }) {
   const slots = listSlots(dir);
   const list = readSessions(adapters().sessions);
   const known = sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID);
@@ -973,6 +1005,15 @@ function status({ config, commonDir, dir, read, env, adapters }) {
   const hold = readHold(holdPath(commonDir, config.stateDir));
   const queued = readQueue(queuePath(commonDir, config.stateDir));
   const now = Date.now();
+  const stored = readGroups(dir);
+  const groups = [...new Set(slots.flatMap((slot) => (slot.group ? [slot.group] : [])))].sort().map((key) => ({
+    key,
+    name: stored[key]?.name,
+    home: stored[key]?.home,
+    slots: slots.filter((slot) => slot.group === key).length,
+  }));
+  const states = slots.map((slot) => stateOf(slot, dirname(commonDir), known ? list : undefined, now));
+  if (json) return JSON.stringify({ slotCap: config.slotCap, slots: slots.map((slot, index) => ({ ...slot, state: states[index] })), groups });
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
@@ -980,10 +1021,10 @@ function status({ config, commonDir, dir, read, env, adapters }) {
     ...(hold ? [holdLine(hold)] : []),
     ...(queued.length > 0 ? [queueLine(queued)] : []),
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
-    ...slots.map((slot) => {
-      const state = stateOf(slot, dirname(commonDir), known ? list : undefined, now);
-      return formatRow(slot, state, collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now);
-    }),
+    ...groups.map((group) => `group #${group.key.slice(group.key.indexOf(':') + 1)} ${group.name ?? '-'} slots ${group.slots}`),
+    ...slots.map((slot, index) =>
+      formatRow(slot, states[index] ?? '-', collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now),
+    ),
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
   ].join('\n');
 }
@@ -1684,7 +1725,7 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, wait, first, ledgers, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, wait, first, json, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
   const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
@@ -1699,6 +1740,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     dryRun,
     wait,
     first,
+    json,
     commonDir,
     dir: slotsDir(commonDir, config.stateDir),
     read: reader,

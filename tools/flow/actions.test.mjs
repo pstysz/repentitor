@@ -155,6 +155,29 @@ describe('start', () => {
     expect(lines()).toHaveLength(1);
   });
 
+  it('records the group of the issue on the slot and in groups.json', () => {
+    const { flow, slot, stateRoot } = flowRepo({
+      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+        title: 'Task',
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+        parent: { number: 5, title: 'Feature' },
+      }),
+    });
+    flow(['start', '12', 'feat/12-a-b']);
+    expect(slot(12)).toMatchObject({ number: 1, group: 'parent:5' });
+    expect(JSON.parse(readFileSync(join(stateRoot, 'groups.json'), 'utf8'))).toEqual({ 'parent:5': { name: 'Feature', home: 1 } });
+  });
+
+  it('reads no issue on a dry run', () => {
+    const { flow, reads } = flowRepo();
+    flow(['start', '12', 'feat/12-a-b', '--dry-run']);
+    expect(reads.filter((key) => key.startsWith('gh issue view 12 --json title'))).toEqual([]);
+  });
+
   it('refuses a start while the slots are full', () => {
     const { flow, hold, slot } = flowRepo();
     for (const issue of [1, 2, 3, 4]) hold(issue, { ready: false, reserved: true });
@@ -400,6 +423,13 @@ describe('respawn', () => {
     expect(start).toHaveBeenCalledTimes(1);
     expect(repo.slot(7)?.resumes).toBe(1);
     expect(repo.log().map((entry) => entry.action)).toEqual(['respawn', 'respawn-skipped']);
+  });
+
+  it('a respawn keeps the number', () => {
+    const repo = flowRepo();
+    repo.hold(7, { terminal: 't-old', number: 2, group: 'parent:5' });
+    actions.respawn?.(['7'], deps(repo, { runner: fakeRunner({ start: () => 't-new' }) }));
+    expect(repo.slot(7)).toMatchObject({ terminal: 't-new', number: 2, group: 'parent:5' });
   });
 });
 

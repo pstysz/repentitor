@@ -127,7 +127,7 @@ function start([issueArg, branch], deps) {
   refuseStopped(deps);
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
-    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true);
+    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true, undefined, false, tracker.issue(issue).group);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   /** @type {string | undefined} */
