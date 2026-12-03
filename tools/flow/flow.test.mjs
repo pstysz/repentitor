@@ -338,6 +338,20 @@ describe('claim', () => {
     expect(readGroups(dir)['parent:A']?.home).toBe(1);
   });
 
+  it('a group of one claimed again leaves its old home to a group with a parent', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'issue:1');
+    release(dir, 1);
+    claimGrouped(dir, 10, 'parent:A');
+    const number = findSlot(dir, 10)?.number;
+    release(dir, 10);
+    claimGrouped(dir, 1, 'issue:1');
+    claimGrouped(dir, 13, 'parent:A');
+    expect(findSlot(dir, 13)?.number).toBe(number);
+    expect(readGroups(dir)['parent:A']?.home).toBe(number);
+    expect(findSlot(dir, 1)?.number).not.toBe(number);
+  });
+
   it('ignores a home above the slot cap', () => {
     const dir = freshDir();
     writeGroups(dir, { a: { home: slotCap + 4 } });
