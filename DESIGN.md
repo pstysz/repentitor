@@ -668,7 +668,7 @@ A subview. The band holds Back to My words and the title "Add word" or "Edit wor
 - **Suggest done**: after a fill, the line reads "Claude filled the empty fields. Check them before you save." It goes on the next change of any field.
 - **Suggest busy**: the button keeps full opacity with the spinner. The line reads "Writing a suggestion…".
 - **Suggest disabled**: the button disables with a line. Native text blank: "Type the word first." Nothing left to fill, meaning English, example and note filled and at least one variant: "Nothing left to fill. Claude adds variants only when all three are empty." A burst wait: "Word suggestion is back at 18:42."
-- **Suggest failed**: a failed call keeps the button enabled with "No suggestion this time. Try again later."
+- **Suggest failed**: a failed call keeps the button enabled with "No suggestion this time. Try again later." It goes on the next change of any field.
 - **Suggest off states**: offline and model features off hide the button. Offline adds the struck-out cloud with "Word suggestion needs a connection." Off shows "Word suggestion is off until you reopen the app."
 - **Delete**: the edit state adds the destructive "Delete" under Save, 40 px below it and not full width.
 - **Confirm**: a tap on Delete replaces it in place with the destructive "Confirm" and the meta line "Deleting removes the word and its progress. Back keeps it." Back leaves this step without deleting.

@@ -1,5 +1,5 @@
 import type { Word } from '@repentitor/core/store/words';
-import { type ChangeEvent, type FormEvent, type JSX, useId, useState } from 'react';
+import { type ChangeEvent, type FormEvent, type JSX, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
@@ -24,7 +24,7 @@ const WORDS = '/library/words';
 const SLOTS = [0, 1, 2] as const;
 const blank: Fields = { native: '', en: '', example: '', note: '', accept: [] };
 
-const fill = (current: string, suggested: string): string => (current.trim() === '' ? suggested : current);
+const fill = (sent: string, current: string, suggested: string): string => (sent === '' && current.trim() === '' ? suggested : current);
 
 function statusKey(availability: ModelAvailability, run: Run, noNative: boolean, full: boolean): MessageKey | null {
   if (availability.status === 'offline') return 'word.suggest.offline';
@@ -48,6 +48,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
   const [, navigate] = useLocation();
   const field = useId();
   const [native, setNative] = useState(initial.native);
+  const liveNative = useRef(initial.native);
   const [en, setEn] = useState(initial.en);
   const [example, setExample] = useState(initial.example);
   const [note, setNote] = useState(initial.note);
@@ -71,7 +72,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
   function change(set: (value: string) => void): (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void {
     return (event) => {
       set(event.target.value);
-      setRun((current) => (current === 'done' ? 'idle' : current));
+      setRun((current) => (current === 'done' || current === 'failed' ? 'idle' : current));
     };
   }
 
@@ -82,11 +83,17 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
       setRun(result.reason === 'failed' ? 'failed' : 'idle');
       return;
     }
+    if (liveNative.current.trim() !== word.native) {
+      setRun('idle');
+      return;
+    }
     const { data } = result;
-    setEn((current) => fill(current, data.en));
-    setExample((current) => fill(current, data.example));
-    setNote((current) => fill(current, data.note));
-    setVariants((current) => (current.every((variant) => variant.trim() === '') ? SLOTS.map((slot) => data.accept[slot] ?? '') : current));
+    setEn((current) => fill(word.en, current, data.en));
+    setExample((current) => fill(word.example, current, data.example));
+    setNote((current) => fill(word.note, current, data.note));
+    setVariants((current) =>
+      word.accept.length === 0 && current.every((variant) => variant.trim() === '') ? SLOTS.map((slot) => data.accept[slot] ?? '') : current,
+    );
     setRun('done');
   }
 
@@ -105,7 +112,17 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
             <label className={form.label} htmlFor={`${field}-native`}>
               {name.charAt(0).toLocaleUpperCase(language) + name.slice(1)} <span className={styles.required}>{t('word.required')}</span>
             </label>
-            <input id={`${field}-native`} className={form.input} type="text" required value={native} onChange={change(setNative)} />
+            <input
+              id={`${field}-native`}
+              className={form.input}
+              type="text"
+              required
+              value={native}
+              onChange={change((value) => {
+                liveNative.current = value;
+                setNative(value);
+              })}
+            />
           </div>
           {!hidden && (
             <div className={styles.suggest}>

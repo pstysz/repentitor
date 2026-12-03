@@ -359,6 +359,51 @@ describe('Own word form: Suggest with Claude', () => {
     describes(screen.getByText('Nothing left to fill. Claude adds variants only when all three are empty.'));
   });
 
+  test('a field cleared during the call stays empty when the answer echoes it', async () => {
+    const pending = deferred<{ data: unknown }>();
+    openNew(fakeModel(() => pending.promise).port);
+    type(native(), 'pies');
+    type(english(), 'dog');
+    await press();
+    type(english(), '');
+    await act(async () => pending.resolve({ data: suggested }));
+    expect(values()).toEqual(['', 'A dog barks.', 'animal', 'hound', 'pup', 'doggy']);
+  });
+
+  test('a variant cleared during the call stays empty when the answer echoes it', async () => {
+    const pending = deferred<{ data: unknown }>();
+    openNew(fakeModel(() => pending.promise).port);
+    type(native(), 'pies');
+    type(variants()[0] as HTMLInputElement, 'hound');
+    await press();
+    type(variants()[0] as HTMLInputElement, '');
+    await act(async () => pending.resolve({ data: { ...suggested, accept: ['hound'] } }));
+    expect(variants().map((input) => input.value)).toEqual(['', '', '']);
+  });
+
+  test('a native word changed during the call drops the answer', async () => {
+    const pending = deferred<{ data: unknown }>();
+    openNew(fakeModel(() => pending.promise).port);
+    type(native(), 'pies');
+    await press();
+    type(native(), 'kot');
+    await act(async () => pending.resolve({ data: suggested }));
+    expect(values()).toEqual(['', '', '', '', '', '']);
+    expect(screen.queryByText('Claude filled the empty fields. Check them before you save.')).toBeNull();
+    expect(screen.queryByText('Writing a suggestion…')).toBeNull();
+    expect(suggest().disabled).toBe(false);
+  });
+
+  test('the failed line goes on the next change', async () => {
+    openNew(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'x'))).port);
+    type(native(), 'pies');
+    await press();
+    expect(screen.getByText('No suggestion this time. Try again later.')).toBeDefined();
+    type(english(), 'dog');
+    expect(screen.queryByText('No suggestion this time. Try again later.')).toBeNull();
+    expect(suggest().disabled).toBe(false);
+  });
+
   test('a fill without variants keeps the button enabled with the done line', async () => {
     openNew(answering({ ...suggested, accept: [] }).port);
     type(native(), 'pies');
