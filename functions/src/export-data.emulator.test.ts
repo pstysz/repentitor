@@ -21,14 +21,17 @@ const seedOf = (uid: string): Record<string, Record<string, unknown>> =>
   Object.fromEntries(
     ACCOUNT_LOCATIONS.map((location) => {
       const at = Timestamp.fromMillis(SAVED);
-      if (location.find === 'path') return [location.path(uid), { owner: uid, at }];
-      if (location.find === 'collection') return [`${location.path(uid)}/seed`, { owner: uid, at }];
-      return [`${location.collection}/${uid}-seed`, { owner: uid, at, [location.field]: uid }];
+      const fields = { owner: uid, at, nested: { at }, list: [at] };
+      if (location.find === 'path') return [location.path(uid), fields];
+      if (location.find === 'collection') return [`${location.path(uid)}/seed`, fields];
+      return [`${location.collection}/${uid}-seed`, { ...fields, [location.field]: uid }];
     }),
   );
 
-const plainSeedOf = (uid: string): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(seedOf(uid)).map(([path, data]) => [path, { ...data, at: new Date(SAVED).toISOString() }]));
+const plainSeedOf = (uid: string): Record<string, unknown> => {
+  const at = new Date(SAVED).toISOString();
+  return Object.fromEntries(Object.entries(seedOf(uid)).map(([path, data]) => [path, { ...data, at, nested: { at }, list: [at] }]));
+};
 
 const createUser = (uid: string): Promise<UserRecord> =>
   auth.createUser({ uid, email: `${uid}@example.com`, displayName: `Name ${uid}`, password: 'secret-password' });

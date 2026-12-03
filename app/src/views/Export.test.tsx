@@ -74,6 +74,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -88,6 +89,7 @@ describe('JSON backup export', () => {
   });
 
   test('Download calls exportData once and saves the JSON under the account day', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const model = answering();
     open(model.port);
     await press(download());
@@ -97,6 +99,10 @@ describe('JSON backup export', () => {
     expect(saved[0]?.name).toBe(fileName);
     expect(saved[0]?.href).toBe('blob:export');
     expect(await saved[0]?.blob.text()).toBe(json);
+    expect(revoked).toEqual([]);
+    vi.advanceTimersByTime(59_999);
+    expect(revoked).toEqual([]);
+    vi.advanceTimersByTime(1);
     expect(revoked).toEqual(['blob:export']);
   });
 
@@ -122,6 +128,10 @@ describe('JSON backup export', () => {
     expect(screen.getByText('Export needs a connection.').querySelector('svg')).not.toBeNull();
     expect(download().disabled).toBe(true);
     expect(show().disabled).toBe(true);
+    const reason = download().getAttribute('aria-describedby');
+    expect(document.getElementById(reason ?? '')?.textContent).toBe('Export needs a connection.');
+    expect(show().getAttribute('aria-describedby')).toBe(reason);
+    expect(document.getElementById(reason ?? '')?.closest('[role="status"]')).not.toBeNull();
   });
 
   test('going offline disables both buttons until the connection is back', () => {
@@ -152,6 +162,17 @@ describe('JSON backup export', () => {
     expect(download().disabled).toBe(false);
     expect(saved).toHaveLength(1);
   });
+
+  test('a busy Show as text shows a spinner', async () => {
+    let finish: (value: { data: unknown }) => void = () => undefined;
+    open(fakeModel(() => new Promise((resolve) => (finish = resolve))).port);
+    expect(show().querySelector('[aria-hidden="true"]')).toBeNull();
+    await press(show());
+    expect(show().getAttribute('aria-busy')).toBe('true');
+    expect(show().querySelector('[aria-hidden="true"]')).not.toBeNull();
+    await act(async () => finish({ data: exported }));
+    expect(show().querySelector('[aria-hidden="true"]')).toBeNull();
+  });
 });
 
 describe('Download fallback: a textarea with Copy', () => {
@@ -179,6 +200,18 @@ describe('Download fallback: a textarea with Copy', () => {
     await press(show());
     await press(screen.getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledExactlyOnceWith(json);
+  });
+
+  test('a refused clipboard write selects the whole text', async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error('denied')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    open(answering().port);
+    await press(show());
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: fileName });
+    expect(text.selectionEnd - text.selectionStart).toBe(0);
+    await press(screen.getByRole('button', { name: 'Copy' }));
+    expect(text.selectionStart).toBe(0);
+    expect(text.selectionEnd).toBe(json.length);
   });
 
   test('a second action reuses the file with no second call', async () => {

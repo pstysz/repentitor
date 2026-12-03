@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, focusOffset, focusRing } from '../theme/constants.ts';
+import { controlBorder, disabledOpacity, focusOffset, focusRing, googleGap } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const textMinHeight = '240px';
@@ -16,15 +16,22 @@ export const lead = style({
   margin: 0,
   maxWidth: '60ch',
   color: vars.color['ink-2'],
-  fontSize: vars.type.body.fontSize,
-  fontWeight: vars.type.body.fontWeight,
-  lineHeight: vars.type.body.lineHeight,
+  fontFamily: vars.type['body-large'].fontFamily,
+  fontSize: vars.type['body-large'].fontSize,
+  fontWeight: vars.type['body-large'].fontWeight,
+  lineHeight: vars.type['body-large'].lineHeight,
 });
+
+export const status = style({ marginTop: `calc(-1 * ${vars.space['space-4']})` });
 
 export const toggle = style({
   alignSelf: 'flex-start',
-  paddingInline: vars.space['space-3'],
-  selectors: { '&[aria-expanded="true"]': { boxShadow: `inset 0 0 0 ${controlBorder} ${vars.color.ink}` } },
+  columnGap: googleGap,
+  ':disabled': { opacity: disabledOpacity, cursor: 'default' },
+  selectors: {
+    '&[aria-expanded="true"]': { boxShadow: `inset 0 0 0 ${controlBorder} ${vars.color.ink}` },
+    '&[aria-busy="true"]:disabled': { opacity: 1 },
+  },
 });
 
 export const file = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-2'] });
@@ -45,6 +52,7 @@ export const text = style({
   fontFamily: vars.type.body.fontFamily,
   fontSize: vars.type.body.fontSize,
   lineHeight: vars.type.body.lineHeight,
+  ':hover': { borderColor: vars.color['ink-2'] },
   ':focus-visible': { borderColor: vars.color.ink, outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
 });
 
