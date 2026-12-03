@@ -221,7 +221,7 @@ describe('start', () => {
     };
     /** @type {Record<string, () => string>} */
     const live = {
-      'gh issue view 12 --json state,assignees,labels,url,projectItems': () =>
+      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': () =>
         JSON.stringify({
           state: 'OPEN',
           assignees: [],

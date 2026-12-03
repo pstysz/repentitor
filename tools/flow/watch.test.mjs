@@ -377,9 +377,9 @@ describe('cli watch', () => {
     const table = {
       'git rev-parse --path-format=absolute --git-common-dir': commonDir,
       'make order --json': JSON.stringify({ issues: [], closable: [] }),
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels': '[]',
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
-      'gh issue view 4 --json state,assignees,labels,url,projectItems': JSON.stringify({
+      'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
         state: 'OPEN',
         assignees: [],
         labels: [],
@@ -499,8 +499,8 @@ describe('cli watch', () => {
     const env = { CLAUDE_CODE_SESSION_ID: 'own' };
     const { repo, read } = watchRepo(['busy']);
     const open = (/** @type {string[]} */ command) =>
-      command.join(' ') === 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels'
-        ? JSON.stringify([{ number: 4, body: 'Four body', comments: [], assignees: [], labels: [] }])
+      command.join(' ') === 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'
+        ? JSON.stringify([{ number: 4, body: 'Four body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }])
         : read(command);
     const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(open, change), 1);
     expect(watching(() => cli(['hold', '4', '--root', repo], env, open))).toBe('hold written');

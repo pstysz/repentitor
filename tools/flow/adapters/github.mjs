@@ -37,6 +37,14 @@ export function findStatusOption(list, board) {
 }
 
 /**
+ * @param {{ number: number, title: string, parent: { number: number, title: string } | null }} issue
+ * @returns {import('./index.mjs').Group}
+ */
+function groupOf({ number, title, parent }) {
+  return parent ? { key: `parent:${parent.number}`, name: parent.title } : { key: `issue:${number}`, name: title };
+}
+
+/**
  * @param {import('./index.mjs').Exec} exec
  * @param {import('../config.mjs').FlowConfig['board']} board
  * @returns {import('./index.mjs').Tracker}
@@ -55,7 +63,17 @@ export function createGithubTracker(exec, board) {
   };
   return {
     repository,
-    issue: (number) => readJson(['gh', 'issue', 'view', String(number), '--json', 'state,assignees,labels,url,projectItems']),
+    issue: (number) => {
+      const { title, parent, ...issue } = readJson([
+        'gh',
+        'issue',
+        'view',
+        String(number),
+        '--json',
+        'title,state,assignees,labels,url,projectItems,parent',
+      ]);
+      return { ...issue, group: groupOf({ number, title, parent }) };
+    },
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
@@ -73,9 +91,19 @@ export function createGithubTracker(exec, board) {
           completed: issue.subIssuesSummary.completed,
         })),
     scopes: () =>
-      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,body,comments,assignees,labels']).map(
+      readJson([
+        'gh',
+        'issue',
+        'list',
+        '--state',
+        'open',
+        '--limit',
+        '500',
+        '--json',
+        'number,title,body,comments,assignees,labels,parent,blockedBy',
+      ]).map(
         (
-          /** @type {{ number: number, title: string, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[] }} */ issue,
+          /** @type {{ number: number, title: string, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
         ) => ({
           number: issue.number,
           title: issue.title,
@@ -84,6 +112,8 @@ export function createGithubTracker(exec, board) {
             .digest('hex'),
           assigned: issue.assignees.length > 0,
           labels: issue.labels.map((label) => label.name),
+          group: groupOf(issue),
+          blockedBy: issue.blockedBy.nodes.filter((blocker) => blocker.state === 'OPEN').map((blocker) => blocker.number),
         }),
       ),
     setInProgress(number, projectTitle) {

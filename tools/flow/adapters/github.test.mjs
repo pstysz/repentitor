@@ -72,10 +72,15 @@ describe('createGithubTracker', () => {
     expect(fake(repository).tracker.repository()).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
   });
 
-  it('reads the issue with its assignees, labels, url and board items', () => {
+  it('reads the issue with its assignees, labels, url, board items and group', () => {
+    const command = 'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent';
     const issue = { state: 'OPEN', assignees: [], labels: [{ name: 'tools' }], url: 'https://example.test/12', projectItems: [] };
-    const { tracker } = fake({ 'gh issue view 12 --json state,assignees,labels,url,projectItems': JSON.stringify(issue) });
-    expect(tracker.issue(12)).toEqual(issue);
+    const parent = { number: 9, title: 'Parent', state: 'OPEN', url: 'https://example.test/9' };
+    const sub = fake({ [command]: JSON.stringify({ ...issue, title: 'Twelve', parent }) });
+    expect(sub.tracker.issue(12)).toEqual({ ...issue, group: { key: 'parent:9', name: 'Parent' } });
+    expect(sub.reads).toHaveLength(1);
+    const single = fake({ [command]: JSON.stringify({ ...issue, title: 'Twelve', parent: null }) });
+    expect(single.tracker.issue(12)).toEqual({ ...issue, group: { key: 'issue:12', name: 'Twelve' } });
   });
 
   it('reads the state and the login', () => {
@@ -129,7 +134,7 @@ describe('createGithubTracker', () => {
   });
 
   it('hashes the body and comments of open issues', () => {
-    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels';
+    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
     const list = (/** @type {string} */ comment) => [
       {
@@ -139,13 +144,31 @@ describe('createGithubTracker', () => {
         comments: [{ body: comment }],
         assignees: [{ login: 'me' }],
         labels: [{ name: 'tools' }, { name: 'urgent' }],
+        parent: { number: 9, title: 'Parent', state: 'OPEN', url: 'https://example.test/9' },
+        blockedBy: {
+          nodes: [
+            { number: 5, title: 'Open blocker', state: 'OPEN', url: 'https://example.test/5' },
+            { number: 6, title: 'Closed blocker', state: 'CLOSED', url: 'https://example.test/6' },
+          ],
+          totalCount: 2,
+        },
       },
-      { number: 2, title: 'Second', body: 'b', comments: [], assignees: [], labels: [] },
+      { number: 2, title: 'Second', body: 'b', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [], totalCount: 0 } },
     ];
-    const before = fake({ [command]: JSON.stringify(list('x')) }).tracker.scopes();
+    const read = fake({ [command]: JSON.stringify(list('x')) });
+    const before = read.tracker.scopes();
+    expect(read.reads).toHaveLength(1);
     expect(before).toEqual([
-      { number: 1, title: 'First', scope: sha256('a\nx'), assigned: true, labels: ['tools', 'urgent'] },
-      { number: 2, title: 'Second', scope: sha256('b'), assigned: false, labels: [] },
+      {
+        number: 1,
+        title: 'First',
+        scope: sha256('a\nx'),
+        assigned: true,
+        labels: ['tools', 'urgent'],
+        group: { key: 'parent:9', name: 'Parent' },
+        blockedBy: [5],
+      },
+      { number: 2, title: 'Second', scope: sha256('b'), assigned: false, labels: [], group: { key: 'issue:2', name: 'Second' }, blockedBy: [] },
     ]);
     const after = fake({ [command]: JSON.stringify(list('y')) }).tracker.scopes();
     expect(after[0]?.scope).not.toBe(before[0]?.scope);
