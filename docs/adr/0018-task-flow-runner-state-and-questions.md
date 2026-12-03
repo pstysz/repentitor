@@ -111,3 +111,7 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - Positive: every open question shows as `needs-owner` on its issue.
 - Negative: the flow keeps its own resume and watchdog code.
 - Negative: R1 needs a terminal app. The `print` runner covers a project without one.
+
+## Amendments
+
+- 2026-12-03: The owner decided on 2026-12-02 and 2026-12-03 that the flow merges without the owner. Agent-side checks enforce the merge condition, per [Merge gate](../specs/task-flow.md#merge-gate). This settles both Bounds that wait for #380.

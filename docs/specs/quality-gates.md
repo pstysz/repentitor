@@ -23,7 +23,7 @@ Each section below that has repository files ships in one PR, in this order.
 ## Gate
 
 - A gate is a CI job whose failure turns the PR checks red.
-- The owner merges only on green checks, per [merge-pr](../../.claude/skills/merge-pr/SKILL.md).
+- The flow merges only on green checks, per [land-branch](../../.claude/skills/land-branch/SKILL.md#merge).
 - Required checks on `main` come with #2 in the "Publish the repository" stage.
 - A gate never retries a failed test. A flaky test is a defect and gets an issue.
 

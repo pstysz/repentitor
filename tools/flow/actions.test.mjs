@@ -23,7 +23,6 @@ const fixture = {
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
-  checkWorkflow: 'Build',
   gateCommand: 'make gate',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
@@ -373,7 +372,6 @@ describe('a tick from no running session', () => {
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
-      'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': '[]',
       'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
     });

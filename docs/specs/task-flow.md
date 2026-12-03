@@ -67,8 +67,6 @@ Each issue ships in its own PR, in this order.
 7. [#380](https://github.com/pstysz/repentitor/issues/380): Work and the merge part of Merge gate.
 8. [#383](https://github.com/pstysz/repentitor/issues/383): extraction to a plugin repository.
 
-Until #380 merges, each worker asks the owner for the PR and the merge in its own tab.
-
 ## Pick
 
 The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
@@ -95,27 +93,34 @@ Each wake runs `flow tick`. It is deterministic. It keeps one pick key between w
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label. The tick stores the pick key in `pick.json`. The key covers the candidates in order, the scope hash and the `priority` flag of each candidate, the slot issues, the assigned issues, and the HEAD, status and diff of every path of `git worktree list`. It also covers the issue a pause allows, so that issue prints `candidate` once the pause allows it. While the key holds, a candidate with a `skip` log entry at or after the stored pick time prints `kept <N> <reason>` instead of `candidate`. The skip verdict stands and the orchestrator judges nothing.
 6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
 7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` or a pause exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
-8. Send one push when the newest finished run of the `checkWorkflow` workflow of the config on the base branch fails, once per head. `checkWorkflow` is a project value since 2026-12-02. In this repository it is `CI`. The owner chose this on 2026-12-02.
+
+The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The check of `main` in the [Cleanup](../../.claude/skills/land-branch/SKILL.md#cleanup) of `land-branch` finds a red `main`.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
 
 ## Work
 
-One worker skill `flow-work <N>` runs the steps in order:
+Two skills run the steps of a worker in order. The owner chose this on 2026-12-03.
 
-1. plan
-2. plan judge
-3. implementation by subagents with TDD
-4. review
-5. local gate
-6. push and PR
-7. owner check when the issue needs one
-8. merge
-9. cleanup and release
+[start-issue](../../.claude/skills/start-issue/SKILL.md) runs:
+
+1. start: conflicts, worktree and branch
+2. plan by a planner subagent
+3. plan judge
+4. implementation by one implementer subagent per task with TDD
+
+[land-branch](../../.claude/skills/land-branch/SKILL.md) runs:
+
+5. review: one round on the branch diff, the judge and one verify round
+6. local gate
+7. push and PR
+8. CI wait and conflict merge
+9. merge
+10. cleanup, the check of `main` and release
+
+The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `land-branch` alone.
 
 After each step the worker writes `phase`, `sessionId` and the head SHA to its slot. A generic hook on PostToolUse and PostToolUseFailure writes a heartbeat time to the slot and counts turns.
-
-Until #380, the steps stay split across `start-issue`, `open-pr`, `task-end-report` and `merge-pr`.
 
 ## Close
 
@@ -141,9 +146,9 @@ A declined question, by Esc or "Chat about this", runs no hook. The stored quest
 
 `flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. The orchestrator sends one PushNotification per wait older than 10 minutes.
 
-The owner gets a question only for: mockups, `owner-check` issues, the merge of a harness PR, judge `owner` verdicts, scope and stage work, destructive or IAM actions, classifier blocks, paid runs above the limits of [Cost guard](#cost-guard), a red `main`, a stalled worker and a stuck worker.
+A worker asks the owner only in the cases of [Owner questions](../../.claude/skills/start-issue/SKILL.md#owner-questions) in `start-issue`. That section is the only list of cases. Otherwise the agent takes its own recommendation and records it on the issue. The owner chose this on 2026-12-03.
 
-A judge settles a choice itself when a source settles it and the choice is not of the owner kind. It names the source. The sources and the owner kind are in the [plan judge](../../.claude/skills/start-issue/SKILL.md#plan-judge) of `start-issue`. The owner chose this on 2026-12-02.
+A judge settles every choice itself and names its source. Without a source it takes the planner's recommendation. The sources are in the [plan judge](../../.claude/skills/start-issue/SKILL.md#plan-judge) of `start-issue`. The owner chose this on 2026-12-02 and 2026-12-03.
 
 The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure. A turn is one tool call of the worker's main session, without subagents, counted per phase. Past `maxTurns` the heartbeat hook reminds the worker once per phase and logs `stuck-reminder`.
 
@@ -182,7 +187,7 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 
 ## Merge gate
 
-Until #380 the owner pick on each merge stays, as one pick that the phone can answer.
+Agent-side checks enforce the merge condition. The worker merges with no owner pick once every check is green, with `--match-head-commit` on the reviewed head, per [land-branch](../../.claude/skills/land-branch/SKILL.md#merge). It needs no GitHub Pro and no early publication of the repository. The owner chose this on 2026-12-03.
 
 - Each slot has a number from 1 to `slotCap`. The start script runs the `worktreeSetup` command with `FLOW_SLOT` set to that number.
 - In this repository the setup runs `tools/worktree-ports.mjs setup`, which writes the slot file `.emulator-slot.json`. `npm run test:emulator` runs through `tools/worktree-ports.mjs exec`. With a slot file it composes `firebase.worktree.json` from `firebase.json` and moves every emulator port by the slot number times `emulatorPortStep` of `flow.config.json`. Without a slot file the run takes the named lock `emulator`.
@@ -194,10 +199,8 @@ Until #380 the owner pick on each merge stays, as one pick that the phone can an
 - A failed check gets two fix attempts, then an owner question.
 - After a merge, the worker runs the pull, `npm ci` when the lockfile changed and `npm run check` on `main` under the lock `main`.
 - A red `main` writes a pause with `flow pause <reason>`. It stops every start and merge. The pause does not use `STOP`. `flow allow <issue>` lets one fix issue start and merge, as the owner chose on 2026-12-02. A green check of `main` after that merge removes the pause with `flow unpause`.
-- `flow paused <issue or ->` exits 0 when no pause exists or the pause allows the issue. Directly before a merge the worker runs the CLI of the main checkout with `--root` set to it, so a branch cut before the command exists can use it. A paused merge waits on `flow paused <issue or -> --wait`, which checks every 20 s. The owner's merge approval stands.
+- `flow paused <issue or ->` exits 0 when no pause exists or the pause allows the issue. Directly before a merge the worker runs the CLI of the main checkout with `--root` set to it, so a branch cut before the command exists can use it. A paused merge waits on `flow paused <issue or -> --wait`, which checks every 20 s.
 - While paused, the tick prints `wait pause <reason>`. It prints a `candidate` line only for the allowed issue. It holds `respawn` and `nudge` lines, except for the slot of the allowed issue.
-
-Who enforces the merge condition is open. #380 starts with one priced owner question: GitHub Pro, the repository made public early, or agent-side checks only with a weekly audit of merged PRs against their required checks.
 
 ## Cost guard
 
@@ -226,7 +229,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 | CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `locked`, `gate`, `resume`, `phase`, `next`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
-| Skills | `flow-work`, `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
+| Skills | `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `start-issue`, `land-branch`, `create-issues`, `close-stage` and the stage rules |
 | Hooks | question recorder, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
 | Agents | names in one map | `tools/flow/` | none |
 | Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
@@ -235,7 +238,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 - The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
 - The `print` runner prints the start command for the owner. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --remote-control <name> "<start>"`. It does not rely on the `remoteControlAtStartup` user setting.
-- No project constant appears in the code or skills of either folder. Stages, roadmap releases and the `owner-check` rule reach the tool only through the order command, the milestone command and labels in the config.
+- No project constant appears in the code or skills of either folder. Stages and roadmap releases reach the tool only through the order command, the milestone command and labels in the config.
 - Hook matchers accept `name` and `plugin:name`.
 - #396 measures two facts before code rests on them. First, whether `.claude/skills/flow/` loads its skills and hooks in a main checkout session and in a worktree session. If not, the hook entries go into `.claude/settings.json` and call the hook scripts of that folder by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
 

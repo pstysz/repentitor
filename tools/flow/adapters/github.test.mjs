@@ -135,12 +135,6 @@ describe('createGithubTracker', () => {
     expect(after[1]?.scope).toBe(before[1]?.scope);
   });
 
-  it('reads the latest runs of a workflow on a branch', () => {
-    const runs = [{ headSha: 'abc', status: 'completed', conclusion: 'success' }];
-    const { tracker } = fake({ 'gh run list --branch trunk --workflow Build --limit 5 --json headSha,status,conclusion': JSON.stringify(runs) });
-    expect(tracker.baseRuns('trunk', 'Build')).toEqual(runs);
-  });
-
   it('sets the issue in progress on the named board', () => {
     const { tracker, writes } = fake({
       ...repository,

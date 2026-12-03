@@ -1147,7 +1147,6 @@ function trackerFacts({ config, read }, slots, { tracker, sessions }) {
     queue: order.issues,
     closable: order.closable,
     parents: tracker.openParents(),
-    runs: tracker.baseRuns(config.baseRef.slice(config.baseRef.indexOf('/') + 1), config.checkWorkflow),
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
     scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { scope: issue.scope, labels: issue.labels }])),
@@ -1176,7 +1175,7 @@ function tick(context) {
   const now = Date.now();
   const facts = known
     ? trackerFacts(context, slots, adapters)
-    : { queue: [], closable: [], parents: [], runs: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
+    : { queue: [], closable: [], parents: [], loginExpiresAt: undefined, labels: {}, scopes: {}, assigned: [], trees: {} };
   const pick = readJson(join(stateRoot, 'pick.json'));
   const plan = planTick({ slots, tabs, stop, pause, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
