@@ -25,9 +25,10 @@ A merge needs no owner approval. Owner questions follow [Owner questions](../sta
 
 ## Gate
 
-1. Run `flow gate` in one Bash call with a timeout of 600000 ms and `dangerouslyDisableSandbox: true`. It prints `gate pass <sha>`, `gate pass <sha> reused` or `gate fail <sha>`.
+1. Run `flow gate` as a background Bash with `run_in_background: true` and `dangerouslyDisableSandbox: true`. End the turn with no text. On its exit it has printed `gate pass <sha>`, `gate pass <sha> reused`, `gate fail <sha>` or `lock gate held by ...`.
 2. `gate fail` goes to an implementer with the failing output, then a verify round as in [Review](#review) step 5, then the gate again. The second failed fix of one check is the stuck case.
-3. `flow phase <issue> reviewed`.
+3. `lock gate held by` runs the gate again with no implementer. A second one in a row is the stuck case.
+4. `flow phase <issue> reviewed`.
 
 ## Pull request
 
