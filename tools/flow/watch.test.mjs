@@ -334,12 +334,29 @@ describe('cli watch', () => {
         { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
       ]),
     );
+    writeFileSync(join(commonDir, fixture.stateDir, 'notices.json'), JSON.stringify({ emptyQueue: true }));
+    /** @type {Record<string, string>} */
+    const table = {
+      'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+      'make order --json': JSON.stringify({ issues: [], closable: [] }),
+      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': '[]',
+      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue view 4 --json state,assignees,labels,url,projectItems': JSON.stringify({
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+      }),
+      'git worktree list --porcelain': '',
+    };
     let call = 0;
     const read = (/** @type {string[]} */ command) => {
       const key = command.join(' ');
-      if (key === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
       if (key === 'claude agents --json') return agents[Math.min(call++, agents.length - 1)] ?? '[]';
-      throw new Error(`unexpected read: ${key}`);
+      const answer = table[key];
+      if (answer === undefined) throw new Error(`unexpected read: ${key}`);
+      return answer;
     };
     return { repo, read };
   }
