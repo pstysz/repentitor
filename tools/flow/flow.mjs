@@ -1393,14 +1393,17 @@ function tick(context) {
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
   if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
   if (known && sessions !== undefined) {
-    writeState(stateRoot, WATCH_FACTS, {
-      ...watchFacts(
+    writeState(
+      stateRoot,
+      WATCH_FACTS,
+      watchFacts(
         {
           slots,
           tabs,
           stop,
           pause,
           hold: plan.lift ? undefined : hold,
+          queued,
           notices: plan.notices,
           sessions,
           loginExpiresAt: facts.loginExpiresAt,
@@ -1409,8 +1412,7 @@ function tick(context) {
         config,
         now,
       ),
-      queue: queued.length > 0 ? queued.map((number) => `#${number}`).join(' ') : undefined,
-    });
+    );
   }
   return plan.lines.join('\n');
 }
@@ -1427,6 +1429,7 @@ function watch(context) {
   const stop = stopPath(commonDir, config.stateDir);
   const pause = pausePath(commonDir, config.stateDir);
   const hold = holdPath(commonDir, config.stateDir);
+  const queue = queuePath(commonDir, config.stateDir);
   const noticesFile = join(commonDir, config.stateDir, 'notices.json');
   const result = watchLoop({
     saved: readJson(join(commonDir, config.stateDir, `${WATCH_FACTS}.json`)),
@@ -1440,6 +1443,7 @@ function watch(context) {
         stop: readStop(stop),
         pause: readPause(pause),
         hold: readHold(hold),
+        queued: readQueue(queue),
         notices: readJson(noticesFile) ?? {},
         sessions: list,
         loginExpiresAt: readLoginExpiry(sessions),

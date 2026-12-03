@@ -71,6 +71,7 @@ function state(fields = {}) {
     stop: undefined,
     pause: undefined,
     hold: undefined,
+    queued: [],
     notices: {},
     sessions: [own],
     loginExpiresAt: undefined,
@@ -96,6 +97,7 @@ function facts(fields = {}) {
     stopDue: false,
     pause: undefined,
     hold: undefined,
+    queue: undefined,
     login: false,
     ...fields,
   };
@@ -190,6 +192,11 @@ describe('watchFacts', () => {
     expect(watchFacts(state({ hold: { at: ago(1), issues: [5, 6] } }), config, now).hold).toBe(`${ago(1)} #5 #6`);
   });
 
+  it('sets queue to the queued issues in order', () => {
+    expect(watchFacts(state(), config, now).queue).toBeUndefined();
+    expect(watchFacts(state({ queued: [7, 5] }), config, now).queue).toBe('#7 #5');
+  });
+
   it('sets stopDue while the stop file exists and its finish is not pushed', () => {
     const stop = { at: ago(1) };
     expect(watchFacts(state({ stop }), config, now).stopDue).toBe(true);
@@ -257,6 +264,13 @@ describe('watchEvent', () => {
     expect(watchEvent(facts({ hold: 'a #5' }), facts({ hold: 'b #5 #6' }))).toBe('hold changed');
     expect(watchEvent(facts({ hold: 'a #5' }), facts())).toBe('hold removed');
     expect(watchEvent(facts({ hold: 'a #5' }), facts({ hold: 'a #5' }))).toBeUndefined();
+  });
+
+  it('gives queue written, changed and removed', () => {
+    expect(watchEvent(facts(), facts({ queue: '#5' }))).toBe('queue written');
+    expect(watchEvent(facts({ queue: '#5' }), facts({ queue: '#5 #6' }))).toBe('queue changed');
+    expect(watchEvent(facts({ queue: '#5' }), facts())).toBe('queue removed');
+    expect(watchEvent(facts({ queue: '#5' }), facts({ queue: '#5' }))).toBeUndefined();
   });
 
   it('gives nothing for equal facts', () => {
@@ -491,6 +505,28 @@ describe('cli watch', () => {
     const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(open, change), 1);
     expect(watching(() => cli(['hold', '4', '--root', repo], env, open))).toBe('hold written');
     expect(watching(() => cli(['hold', 'clear', '--root', repo], env, open))).toBe('hold removed');
+  });
+
+  it('a queue change wakes the orchestrator', () => {
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    const { repo, read } = watchRepo(['busy']);
+    const stateRoot = join(repo, '.git', fixture.stateDir);
+    const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(read, change), 1);
+    expect(watching(() => cli(['queue', 'add', '4', '--root', repo], env, read))).toBe('queue written');
+    expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8'))).not.toHaveProperty('queue');
+    writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [4] }));
+    writeFileSync(join(stateRoot, 'watch-facts.json'), JSON.stringify(facts({ slots: [4], queue: '#4' })));
+    expect(watching(() => cli(['queue', 'add', '5', '--root', repo], env, read))).toBe('queue changed');
+    writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [4] }));
+    writeFileSync(join(stateRoot, 'watch-facts.json'), JSON.stringify(facts({ slots: [4], queue: '#4' })));
+    expect(watching(() => cli(['queue', 'rm', '4', '--root', repo], env, read))).toBe('queue removed');
+  });
+
+  it('keeps a saved watch-facts file without queue valid', () => {
+    const { repo, read } = watchRepo(['busy']);
+    const { queue: _queue, ...old } = facts({ slots: [4, 5] });
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(old));
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
   });
 
   it('allow wakes the orchestrator', () => {

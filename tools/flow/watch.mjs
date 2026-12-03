@@ -16,6 +16,7 @@ import { recordSession } from './tick.mjs';
  *   stopDue: boolean,
  *   pause: string | undefined,
  *   hold: string | undefined,
+ *   queue: string | undefined,
  *   login: boolean,
  * }} Facts
  */
@@ -24,12 +25,12 @@ const MINUTE = 60 * 1000;
 export const WATCH_POLL_MS = 20 * 1000;
 
 /**
- * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'pause' | 'hold' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
+ * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'pause' | 'hold' | 'queued' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {Facts}
  */
-export function watchFacts({ slots, tabs, stop, pause, hold, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
+export function watchFacts({ slots, tabs, stop, pause, hold, queued, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   const records = tabs.map((record) => ({ record, session: recordSession(record, sessions, mainRoot) }));
   const older = (/** @type {string | undefined} */ since, /** @type {number} */ ms) => since !== undefined && now - Date.parse(since) > ms;
@@ -52,6 +53,7 @@ export function watchFacts({ slots, tabs, stop, pause, hold, notices, sessions, 
     stopDue: stop !== undefined && notices.stopAt !== stop.at,
     pause: pause && `${pause.at}${pause.allow === undefined ? '' : ` allows #${pause.allow}`}`,
     hold: hold && `${hold.at} ${hold.issues.map((issue) => `#${issue}`).join(' ')}`,
+    queue: queued.length > 0 ? queued.map((issue) => `#${issue}`).join(' ') : undefined,
     login: loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - now <= config.loginWarnHours * 60 * MINUTE,
   };
 }
@@ -91,6 +93,7 @@ export function watchEvent(baseline, current) {
     ...(current.stop === baseline.stop ? [] : [current.stop ? 'stop written' : 'stop removed']),
     ...(current.pause === baseline.pause ? [] : [fileEvent('pause', baseline.pause, current.pause)]),
     ...(current.hold === baseline.hold ? [] : [fileEvent('hold', baseline.hold, current.hold)]),
+    ...(current.queue === baseline.queue ? [] : [fileEvent('queue', baseline.queue, current.queue)]),
     ...(current.login && !baseline.login ? ['login expires'] : []),
   ][0];
 }
