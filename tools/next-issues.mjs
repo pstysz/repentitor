@@ -264,6 +264,13 @@ function read(command) {
   return execFileSync(file, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
 
+/**
+ * @param {string} cwd
+ */
+export function fetchOrigin(cwd) {
+  execFileSync('git', ['fetch', '--quiet', '--prune', 'origin'], { cwd, stdio: ['ignore', 2, 'inherit'] });
+}
+
 function main() {
   const config = loadConfig(fileURLToPath(new URL('../flow.config.json', import.meta.url)));
   const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
@@ -273,7 +280,7 @@ function main() {
       freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), config.stateDir), staleLookup(readCommand, tracker.issueState)), config.slotCap),
     );
   }
-  execFileSync('git', ['fetch', '--prune', 'origin'], { stdio: ['ignore', 2, 'inherit'] });
+  fetchOrigin(process.cwd());
   const issues = JSON.parse(
     read([
       'gh',

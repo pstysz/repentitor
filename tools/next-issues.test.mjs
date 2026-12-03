@@ -1,7 +1,8 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { claim } from './flow/flow.mjs';
 import {
   byPlan,
@@ -436,5 +437,60 @@ describe('freeSlotsLine', () => {
         5,
       ),
     ).toBe('free slots: 4 of 5');
+  });
+});
+
+describe('fetchOrigin', () => {
+  beforeAll(() => {
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith('GIT_')) delete process.env[key];
+    }
+    process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+  });
+
+  /**
+   * @param {string} cwd
+   * @param {string[]} args
+   */
+  function git(cwd, args) {
+    execFileSync('git', args, { cwd, stdio: 'pipe' });
+  }
+
+  /**
+   * @param {string} origin
+   * @returns {string}
+   */
+  function cloneOf(origin) {
+    const work = mkdtempSync(join(tmpdir(), 'next-issues-work-'));
+    git(work, ['init', '-q']);
+    git(work, ['remote', 'add', 'origin', origin]);
+    return work;
+  }
+
+  /**
+   * @param {string} cwd
+   */
+  function runFetch(cwd) {
+    const script = `import { fetchOrigin } from ${JSON.stringify(new URL('./next-issues.mjs', import.meta.url).href)}; fetchOrigin(process.cwd());`;
+    return spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd, encoding: 'utf8' });
+  }
+
+  it('prints nothing when the fetch gets new branches', () => {
+    const origin = mkdtempSync(join(tmpdir(), 'next-issues-origin-'));
+    git(origin, ['init', '-q']);
+    git(origin, ['-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-q', '--allow-empty', '-m', 'x']);
+    const result = runFetch(cloneOf(origin));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('');
+  });
+
+  it('prints the git error on stderr when the fetch fails', () => {
+    const missing = join(mkdtempSync(join(tmpdir(), 'next-issues-missing-')), 'gone');
+    const result = runFetch(cloneOf(missing));
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain(missing);
   });
 });
