@@ -113,7 +113,8 @@ export const verifySource = (planned: SourceState, stored: SourceState | undefin
   Object.entries(planned.sections).flatMap(([id, state]): string[] => {
     const where = `source ${id}`;
     const storedState = stored?.sections[id];
-    if (storedState === undefined) return [missing(where, 'state')];
+    if (storedState === undefined)
+      return [state.hash === undefined ? missing(where, 'state') : `${where} state: export hash ${shown(state.hash)}, stored missing`];
     return state.hash !== undefined && storedState.hash !== state.hash ? [line(where, 'hash', state.hash, storedState.hash)] : [];
   });
 

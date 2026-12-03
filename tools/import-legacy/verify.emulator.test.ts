@@ -152,7 +152,7 @@ describe('legacy import verify of the Doc source on the emulator', () => {
     const uid = 'verify-source-state';
     const source = await seeded(uid);
     await db.doc(sourcePath(uid, source.key)).update(new FieldPath('sections', 'H01'), FieldValue.delete());
-    expect(await verifyDoc(uid, source)).toEqual(['source H01 state: export present, stored missing']);
+    expect(await verifyDoc(uid, source)).toEqual(['source H01 state: export hash "3fb1af3d232d3224", stored missing']);
   });
 
   test('a rerun keeps a stored empty state whose lesson is now in the export, and verify reports the missing hash', async () => {
@@ -174,8 +174,8 @@ describe('legacy import verify of the Doc source on the emulator', () => {
   test('an account with no source reports every section state missing', async () => {
     const source = seedInput({ ...structuredClone(doc), documentId: 'doc-verify-source-none' }, { ...meta, id: 'doc-verify-source-none' });
     expect(await verifyDoc('verify-source-none', source)).toEqual([
-      'source L01 state: export present, stored missing',
-      'source H01 state: export present, stored missing',
+      'source L01 state: export hash "ea7cfd12c8f941e5", stored missing',
+      'source H01 state: export hash "3fb1af3d232d3224", stored missing',
     ]);
   });
 });
