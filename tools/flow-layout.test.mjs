@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -70,7 +71,7 @@ const strings = [
   'Status',
   'In Progress',
   'origin/main',
-  'npm ci && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi',
+  '([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi',
   'node tools/next-issues.mjs',
   '/close-stage',
   'npm run check && npm run test:emulator && npm run build -w app',
@@ -239,5 +240,54 @@ describe('tracked files', () => {
     const files = read(paths).filter((file) => paths.includes(file.path));
     expect(files.map((file) => file.path)).toContain('.claude/settings.json');
     expect(files.map((file) => hookCommandFindings(JSON.parse(file.text)))).toEqual(files.map(() => []));
+  });
+});
+
+describe('worktreeSetup', () => {
+  const { worktreeSetup } = JSON.parse(readFileSync(join(root, 'flow.config.json'), 'utf8'));
+
+  /** @param {'newer' | 'older' | 'none'} marker */
+  function setup(marker) {
+    const dir = mkdtempSync(join(tmpdir(), 'setup-'));
+    const bin = join(dir, 'bin');
+    const log = join(dir, 'npm.log');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho "$@" >> "$NPM_LOG"\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'package-lock.json'), '{}');
+    utimesSync(join(dir, 'package-lock.json'), 1000, 1000);
+    if (marker !== 'none') {
+      mkdirSync(join(dir, 'node_modules'));
+      writeFileSync(join(dir, 'node_modules', '.package-lock.json'), '{}');
+      const time = marker === 'newer' ? 2000 : 500;
+      utimesSync(join(dir, 'node_modules', '.package-lock.json'), time, time);
+    }
+    const run = () =>
+      execFileSync('sh', ['-c', worktreeSetup], { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, NPM_LOG: log } });
+    const installs = () =>
+      existsSync(log)
+        ? readFileSync(log, 'utf8')
+            .split('\n')
+            .filter((line) => line.startsWith('ci'))
+        : [];
+    return { run, installs };
+  }
+
+  it('skips npm ci when the install marker is newer than the lockfile', () => {
+    const { run, installs } = setup('newer');
+    run();
+    run();
+    expect(installs()).toEqual([]);
+  });
+
+  it('runs npm ci once when the lockfile is newer than the install marker', () => {
+    const { run, installs } = setup('older');
+    run();
+    expect(installs()).toHaveLength(1);
+  });
+
+  it('runs npm ci once without node_modules', () => {
+    const { run, installs } = setup('none');
+    run();
+    expect(installs()).toHaveLength(1);
   });
 });

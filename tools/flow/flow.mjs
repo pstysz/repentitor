@@ -301,8 +301,12 @@ export function withNamedLock(stateRoot, name, owner, fn, { waitMs = 420000, pol
   const deadline = Date.now() + waitMs;
   while (!tryLock(dir, path, owner)) {
     const holder = readJson(path);
-    if (holder && !isRunning(holder.pid)) remove(path);
-    else if (holder) {
+    if (holder && !isRunning(holder.pid)) {
+      withLock(dir, () => {
+        const current = readJson(path);
+        if (current && !isRunning(current.pid)) remove(path);
+      });
+    } else if (holder) {
       if (Date.now() >= deadline) throw new Error(`lock ${name} held by ${namedLockText(holder)}`);
       sleep(pollMs);
     }
@@ -1317,9 +1321,18 @@ function gate(command, { config, root, commonDir, read }) {
   const sha = read(['git', 'rev-parse', 'HEAD']);
   const stateRoot = join(commonDir, config.stateDir, 'gate');
   if (readJson(join(stateRoot, `${sha}.json`))?.result === 'pass') return `gate pass ${sha} reused`;
-  const { status } = spawnSync('sh', ['-c', config.gateCommand], { cwd: root, stdio: 'inherit' });
-  if (status !== 0) throw new Error(`gate fail ${sha}`);
-  writeState(stateRoot, sha, { result: 'pass', at: new Date().toISOString(), branch: read(['git', 'branch', '--show-current']) });
+  const branch = read(['git', 'branch', '--show-current']);
+  withNamedLock(
+    join(commonDir, config.stateDir),
+    'gate',
+    { issue: null, branch },
+    () => {
+      const { status } = spawnSync('sh', ['-c', config.gateCommand], { cwd: root, stdio: 'inherit' });
+      if (status !== 0) throw new Error(`gate fail ${sha}`);
+    },
+    { waitMs: (config.stallMinutes * 60000) / 2 },
+  );
+  writeState(stateRoot, sha, { result: 'pass', at: new Date().toISOString(), branch });
   return `gate pass ${sha}`;
 }
 
@@ -1334,7 +1347,11 @@ function issueless(command, context) {
   if (command === 'status') return status(context);
   if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
-  if (command === 'unlock') return unlock(context.dir) ? 'unlocked' : 'not locked';
+  if (command === 'unlock') {
+    const slots = unlock(context.dir);
+    const named = unlock(namedLocksDir(join(context.commonDir, context.config.stateDir)));
+    return slots || named ? 'unlocked' : 'not locked';
+  }
   if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
   if (command === 'cost') return costCheck(context);
   return undefined;

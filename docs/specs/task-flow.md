@@ -78,7 +78,7 @@ Each issue ships in its own PR, in this order.
 
 ## Pick
 
-The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
+The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. This repository sets 3, as the owner chose on 2026-12-03. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
 
 The orchestrator wakes on events. `flow watch` calls no model. It runs as a foreground Bash with the sandbox off, as the owner chose on 2026-12-03. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
 
@@ -207,9 +207,10 @@ Agent-side checks enforce the merge condition. The worker merges with no owner p
 
 - Each slot has a number from 1 to `slotCap`. The start script runs the `worktreeSetup` command with `FLOW_SLOT` set to that number.
 - In this repository the setup runs `tools/worktree-ports.mjs setup`, which writes the slot file `.emulator-slot.json`. `npm run test:emulator` runs through `tools/worktree-ports.mjs exec`. With a slot file it composes `firebase.worktree.json` from `firebase.json` and moves every emulator port by the slot number times `emulatorPortStep` of `flow.config.json`. Without a slot file the run takes the named lock `emulator`.
-- A named lock records its issue, branch, pid and time. A lock whose process ended is taken over. `flow locked <name> <issue or -> <command>` runs a command under a named lock. It prints `locked <name> done`, fails with `locked <name> failed: exit <code>`, or fails with `lock <name> held by #<issue> <branch> pid <pid> since <at>` after a 7 minute wait.
+- A named lock records its issue, branch, pid and time. A lock whose process ended is taken over under a short file lock, so two waiters never both take it. `flow locked <name> <issue or -> <command>` runs a command under a named lock. It prints `locked <name> done`, fails with `locked <name> failed: exit <code>`, or fails with `lock <name> held by #<issue> <branch> pid <pid> since <at>` after a 7 minute wait.
 - `flow gate` runs the `gateCommand` of the config on a clean tree. In this repository that is `npm run check`, `test:emulator` and the app build. It runs once per SHA and a pass is reused. It prints `gate pass <sha>` or `gate pass <sha> reused`, or fails with `gate fail <sha>`. A dirty tree fails with `gate needs a clean tree: commit first`.
-- The gate runs at the end of review in one call with the sandbox off, as the owner chose on 2026-12-02. A push needs a gate pass on its head.
+- `flow gate` runs `gateCommand` under the named lock `gate`, so one gate runs at a time. A reused pass takes no lock. The lock waits half of `stallMinutes`, then fails with `lock gate held by ...`. Vitest runs at most 3 workers per run, set by `maxWorkers` in `vitest.config.ts`. The owner chose one gate, 3 workers and 3 slots on 2026-12-03.
+- The gate runs at the end of review as a background Bash call with the sandbox off, as the owner chose on 2026-12-02. A push needs a gate pass on its head.
 - After #323, green CI on the PR head SHA is required before the merge. The worker watches the checks with `gh pr checks --watch --fail-fast` as a background Bash.
 - A conflict reported by `gh pr view --json mergeable` is merged from `origin/main`. One verify round reads `git show --remerge-diff`. The gate then runs on the new head. A branch without a conflict is not updated.
 - A failed check gets two fix attempts, then an owner question.

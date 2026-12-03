@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
   claim,
@@ -1185,6 +1185,22 @@ describe('cli', () => {
     });
   });
 
+  describe('unlock', () => {
+    it('removes a stuck lock of the locks dir and of the slots dir', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const run = () => spawnSync(process.execPath, [flowPath, 'unlock', '--root', repo], { encoding: 'utf8', env });
+      const locksDir = join(realpathSync(repo), '.git', stateDir, 'locks');
+      mkdirSync(locksDir, { recursive: true });
+      writeFileSync(join(locksDir, '.lock'), '{}');
+      expect(run()).toMatchObject({ status: 0, stdout: 'unlocked\n' });
+      expect(existsSync(join(locksDir, '.lock'))).toBe(false);
+      expect(run()).toMatchObject({ status: 0, stdout: 'not locked\n' });
+    });
+  });
+
   describe('pause', () => {
     it('paused exits 1 with the paused line and 0 when not paused', () => {
       const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
@@ -1508,6 +1524,70 @@ describe('gate', () => {
     writeFileSync(join(repo, 'new.txt'), 'dirty');
     expect(flow).toThrow('gate needs a clean tree: commit first');
     expect(existsSync(join(repo, 'ran.log'))).toBe(false);
+  });
+
+  describe('lock', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /**
+     * @param {string} repo
+     * @param {object} holder
+     */
+    function holdLock(repo, holder) {
+      const dir = join(repo, '.git', stateDir, 'locks');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'gate.json'), JSON.stringify(holder));
+    }
+
+    function expireWait() {
+      vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(Number.MAX_SAFE_INTEGER);
+    }
+
+    it('runs two gates at once one after the other', async () => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-gate-')));
+      const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...words) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
+          cwd,
+          env,
+        });
+      git(main, 'init', '--quiet', '-b', 'trunk');
+      git(main, 'commit', '--quiet', '--allow-empty', '-m', 'first');
+      const outside = mkdtempSync(join(tmpdir(), 'flow-gate-config-'));
+      const log = join(outside, 'gate.log');
+      const configPath = join(outside, 'flow.config.json');
+      writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand: `echo start >> ${log} && sleep 2 && echo end >> ${log}` }));
+      const runs = ['one', 'two'].map((name) => {
+        const worktree = join(main, name);
+        git(main, 'worktree', 'add', '--quiet', '-b', `chore/${name}`, worktree);
+        git(worktree, 'commit', '--quiet', '--allow-empty', '-m', name);
+        const child = spawn(process.execPath, [flowPath, 'gate', '--root', worktree, '--config', configPath], { env, stdio: 'ignore' });
+        return new Promise((done) => child.on('exit', done));
+      });
+      expect(await Promise.all(runs)).toEqual([0, 0]);
+      expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toEqual(['start', 'end', 'start', 'end']);
+    });
+
+    it('reuses a pass without the lock', () => {
+      const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
+      const sha = git(['rev-parse', 'HEAD']);
+      mkdirSync(dirname(record(sha)), { recursive: true });
+      writeFileSync(record(sha), JSON.stringify({ result: 'pass', at: '2026-11-27T10:00:00.000Z', branch: 'gate-branch' }));
+      holdLock(repo, { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' });
+      expireWait();
+      expect(flow()).toBe(`gate pass ${sha} reused`);
+      expect(existsSync(join(repo, 'ran.log'))).toBe(false);
+    });
+
+    it('prints the lock holder on a lock timeout', () => {
+      const { repo, flow } = gateRepo('echo x >> ran.log');
+      holdLock(repo, { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' });
+      expireWait();
+      expect(flow).toThrow(`lock gate held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
+      expect(existsSync(join(repo, 'ran.log'))).toBe(false);
+    });
   });
 });
 
