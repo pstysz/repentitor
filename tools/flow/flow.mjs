@@ -8,7 +8,7 @@ import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { planTick } from './tick.mjs';
+import { planTick, quiet } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -1233,7 +1233,8 @@ function tick(context) {
  * @param {Context} context
  * @returns {string}
  */
-function watch({ config, commonDir, dir, env, adapters, pollMs }) {
+function watch(context) {
+  const { config, commonDir, dir, env, adapters, pollMs } = context;
   const { sessions } = adapters();
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const tabs = tabsDir(commonDir, config.stateDir);
@@ -1263,7 +1264,10 @@ function watch({ config, commonDir, dir, env, adapters, pollMs }) {
     now: Date.now,
   });
   if (result === 'unknown') throw new PrintedError(result);
-  return result;
+  const text = tick(context);
+  const lines = text === '' ? [] : text.split('\n');
+  if (lines.length === 1 && lines[0] === 'unknown') throw new PrintedError('unknown');
+  return quiet(lines) ? result : [result, ...lines].join('\n');
 }
 
 /**

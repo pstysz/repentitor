@@ -73,6 +73,10 @@ describe('parseConfig', () => {
     expect(() => parseConfig(JSON.stringify({ ...project, idleWakeMinutes: 10 }), 'c.json')).toThrow('c.json: idleWakeMinutes must be below 10');
   });
 
+  it('defaults idleWakeMinutes to 8', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').idleWakeMinutes).toBe(8);
+  });
+
   it('fills the defaults around a valid file', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, ...project });
   });

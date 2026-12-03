@@ -78,9 +78,14 @@ Each issue ships in its own PR, in this order.
 
 ## Pick
 
-The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. This repository sets 3, as the owner chose on 2026-12-03. Every live worker counts, a `waiting` one too. With a full cap nothing starts. The orchestrator and the owner's own sessions are outside the cap. Subagents do not count. The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
+- The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. This repository sets 3, as the owner chose on 2026-12-03.
+- Every live worker counts, a `waiting` one too.
+- With a full cap nothing starts.
+- The orchestrator and the owner's own sessions are outside the cap.
+- Subagents do not count.
+- The orchestrator starts with an auto-compact window of `orchestratorWindow` tokens, default 150000, chosen by the owner on 2026-12-02.
 
-The orchestrator wakes on events. `flow watch` calls no model. It runs as a foreground Bash with the sandbox off, as the owner chose on 2026-12-03. The Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). `flow watch` prints one event and exits when:
+The orchestrator wakes on events. `flow watch` calls no model and runs as a foreground Bash with the sandbox off, as the owner chose on 2026-12-03, because the Monitor tool runs inside the sandbox and sees no other session, per [Evidence](#evidence). On these facts it prints one event line, then runs the tick, per [Watch](#watch):
 
 - a slot is released
 - a worker turns `waiting` while `STOP` exists, its finish is not yet pushed and no slot session is `busy`
@@ -90,10 +95,10 @@ The orchestrator wakes on events. `flow watch` calls no model. It runs as a fore
 - `STOP` is written or removed
 - a pause is written, changed or removed. It prints `pause written`, `pause changed` or `pause removed`
 - the Claude login expires within `loginWarnHours`, default 24 on 2026-12-02
-- `idleWakeMinutes` passed, default 9 on 2026-12-03. It stays below the Bash timeout of 10 minutes, because a timeout moves the command to the background
+- `idleWakeMinutes` passed, default 8 on 2026-12-03. One `watch` returned after 561 s and one tick took 14 s. The idle wake plus one tick stays below the Bash timeout of 10 minutes, because a timeout moves the command to the background
 - the session state is unknown. It then prints `unknown` and exits 1
 
-Each wake runs `flow tick`. It is deterministic. It keeps one pick key between wakes, per step 5:
+`flow tick` runs at orchestrator start and after the last owner answer of a wake, `flow watch` on every other wake. The tick is deterministic and keeps one pick key between wakes, per step 5:
 
 1. Read open issues through the tracker adapter.
 2. Order them by the `priority` label, then by the order command of the config. In this repository that is `tools/next-issues.mjs`.
@@ -103,7 +108,7 @@ Each wake runs `flow tick`. It is deterministic. It keeps one pick key between w
 6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config. Its default is `/flow:start-issue`.
 7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` or a pause exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
 
-The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The check of `main` in the [Cleanup](../../.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) of `flow:land-branch` finds a red `main`.
+The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The `flow:land-branch` [Cleanup](../../.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) check of `main` finds a red `main`.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
 
@@ -166,7 +171,7 @@ The stuck rule: a worker stops and asks when a check cannot pass without weakeni
 
 ## Watch
 
-Each wake matches the sessions of `claude agents --json` to slots by `sessionId`, then by `cwd` against the worktree, then by the tab name of a resumed session.
+Each wake matches `claude agents --json` sessions to slots by `sessionId`, then `cwd` against the worktree, then the tab name of a resumed session.
 
 | Session | Action |
 |---|---|
@@ -180,11 +185,20 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 
 `stallMinutes` starts at 30 on 2026-11-30. `maxTurns` drops from 200 to 80 on 2026-12-03. Both are tuned from `log.jsonl`.
 
-After a classifier block the orchestrator never retries the call in another form. It logs the block, sends one PushNotification, asks one question and starts nothing new until the answer.
+After a classifier block the orchestrator never retries in another form. It logs the block, sends one PushNotification, asks one question and starts nothing new until the answer.
 
-The orchestrator runs `flow watch` in the foreground with a Bash timeout of 10 minutes. It never ends its turn while the flow runs, because each turn end of a Remote Control session sends a phone push. Only a failure that needs the owner ends a turn.
+The orchestrator runs `flow watch` in the foreground with a Bash timeout of 10 minutes. It runs the tick in process after an event or `idle`.
 
-Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. The orchestrator tab prints no decision lines. `flow log` prints the decisions of a day.
+| Case | Output |
+|---|---|
+| an event or `idle` | the event line, then the tick lines |
+| every tick line starts with `kept`, `work` or `wait` | the event line alone |
+| the session state is unknown before any tick | `unknown`, exit 1 |
+| the tick finds no own session | `unknown`, exit 1 |
+
+The orchestrator ends its turn only for a failure that needs the owner, because each turn end of a Remote Control session sends a phone push.
+
+Every decision goes to `log.jsonl` with time, action, issue, reason and evidence. The orchestrator tab prints no decision lines. `flow log` prints a day.
 
 ## Stop and resume
 
@@ -267,7 +281,7 @@ Each bullet ships with the issue of its section.
 
 - Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted. It never blocks a `priority` issue. With an unchanged pick key, a candidate with a `skip` log entry prints `kept` and not `candidate`. A change of the key prints `candidate` again.
 - Escalate: `flow ask` writes the slot, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text of its file on one line and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session and a stored question of an idle session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot format.
-- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge.
+- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge. `watch` prints the tick lines after an event and the event alone after a quiet tick.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
   - The start script runs `worktreeSetup` with `FLOW_SLOT` and keeps the slot number on a rerun. `worktree-ports` moves every port, finds no clash in `firebase.json` and takes the `emulator` lock without a slot file.

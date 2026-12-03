@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.mjs';
 import { cli, listSlots, readCommand, slotsDir } from './flow.mjs';
-import { planTick } from './tick.mjs';
+import { planTick, quiet } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -108,6 +108,24 @@ function busySlots(count) {
   const issues = Array.from({ length: count }, (_, index) => index + 1);
   return { slots: issues.map((number) => slot(number)), sessions: [own, ...issues.map((number) => session(number, 'busy'))] };
 }
+
+describe('quiet', () => {
+  it('is true when every line is kept, work or wait', () => {
+    expect(quiet(['kept 9 x', 'work #4 ...', 'wait full 5 of 5'])).toBe(true);
+  });
+
+  it('is true for no lines', () => {
+    expect(quiet([])).toBe(true);
+  });
+
+  it('is false when a line is a candidate', () => {
+    expect(quiet(['work #4 ...', 'candidate 9 [] Nine'])).toBe(false);
+  });
+
+  it('is false for unknown', () => {
+    expect(quiet(['unknown'])).toBe(false);
+  });
+});
 
 describe('planTick', () => {
   it('prints wait full and no candidate when every slot is held', () => {

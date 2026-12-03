@@ -9,13 +9,13 @@ The orchestrator holds no slot. Each wake acts on the lines of the tick, never o
 
 ## Loop
 
-1. Run `flow tick` with `dangerouslyDisableSandbox: true`. The sandbox hides the other sessions.
+1. Run `flow tick` with `dangerouslyDisableSandbox: true` at session start and after the last owner answer of a wake. The sandbox hides the other sessions. A tick after the first of several answers would drop the other `question` lines.
 2. Act on each line as [Lines](#lines) says. Every line but `ask` and `question` goes first. Then all `ask` lines go in one question call, because a question blocks the loop. The question skill caps one call at 4 questions. Further `ask` lines go in the next call. Then each `question` line goes to [Worker questions](#worker-questions).
 3. Print no decision lines and no summary. Each action logs itself.
 4. Run `flow watch` in the foreground with `dangerouslyDisableSandbox: true` and a Bash `timeout` of 600000. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time. Its idle wake of `idleWakeMinutes` comes before the timeout.
-5. Never end the turn while the flow runs, because each turn end sends a phone push. Never poll. When `watch` exits 0 with an event or `idle`, start again at step 1.
-6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick.
-7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. No `watch` runs until the answer. Then start again at step 1. Only such a failure that needs the owner ends a turn.
+5. `watch` runs the tick in process after an event or `idle`. Its first line is the event and gets no action. The tick lines follow it. All of them print unless every tick line is `kept`, `work` or `wait`. Then the event prints alone. Never end the turn while the flow runs, because each turn end sends a phone push. Never poll. When `watch` exits 0, act on its tick lines as step 2 says. Then run `watch` again at step 4.
+6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick. This also covers an in-process tick that finds no own session.
+7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. A failing in-process tick makes `watch` exit other than 0. It takes this path. No `watch` runs until the answer. Then start again at step 1. Only such a failure that needs the owner ends a turn.
 
 ## Lines
 
@@ -23,8 +23,8 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 
 | Line | Action |
 |---|---|
-| `unknown` | `note ask-unknown - "session state unknown"`, then one owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It prints alone |
-| `ask block <reason>` | [Block](#block). It prints alone |
+| `unknown` | `note ask-unknown - "session state unknown"`, then one owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It is the only tick line |
+| `ask block <reason>` | [Block](#block). It is the only tick line |
 | `close-tab <name> <reason>` | `close-tab <name>` |
 | `respawn <N> <reason>` | `respawn <N>` |
 | `nudge <N> <reason>` | `nudge <N>` |
@@ -65,7 +65,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 - `ask` lines follow the `questionSkill` of the config. Each question names the issue, the reason of the line and what happens when nobody answers.
 - Before the AskUserQuestion of an `ask <N>` line, send one PushNotification `#<N> needs you: <question header>` of under 200 characters. A question asked mid-turn sends no push by itself.
 - `push` lines go to PushNotification, one per line.
-- The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. Then the loop goes on at step 3 of [Loop](#loop).
+- The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
 ## Worker questions
 
@@ -76,6 +76,7 @@ A `question <N>` line is an owner question that the worker of issue `<N>` stored
 3. Call AskUserQuestion with that input as stored. Change no question, header or option.
 4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
 5. Run `answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
+6. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
 A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
 

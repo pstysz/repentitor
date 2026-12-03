@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -334,12 +334,29 @@ describe('cli watch', () => {
         { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
       ]),
     );
+    writeFileSync(join(commonDir, fixture.stateDir, 'notices.json'), JSON.stringify({ emptyQueue: true }));
+    /** @type {Record<string, string>} */
+    const table = {
+      'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+      'make order --json': JSON.stringify({ issues: [], closable: [] }),
+      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': '[]',
+      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue view 4 --json state,assignees,labels,url,projectItems': JSON.stringify({
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+      }),
+      'git worktree list --porcelain': '',
+    };
     let call = 0;
     const read = (/** @type {string[]} */ command) => {
       const key = command.join(' ');
-      if (key === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
       if (key === 'claude agents --json') return agents[Math.min(call++, agents.length - 1)] ?? '[]';
-      throw new Error(`unexpected read: ${key}`);
+      const answer = table[key];
+      if (answer === undefined) throw new Error(`unexpected read: ${key}`);
+      return answer;
     };
     return { repo, read };
   }
@@ -347,7 +364,14 @@ describe('cli watch', () => {
   it('prints the first event and returns', () => {
     const { repo, read } = watchRepo(['busy', waitingStatus]);
     writeFileSync(join(repo, '.git', fixture.stateDir, 'STOP'), JSON.stringify({ at: ago(1) }));
-    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('waiting #4');
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe(
+      [
+        'waiting #4',
+        'push stop finished, no slot session busy',
+        'wait stop',
+        `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`,
+      ].join('\n'),
+    );
   });
 
   it('wakes on a question that a worker stored', () => {
@@ -355,13 +379,61 @@ describe('cli watch', () => {
     const file = join(repo, '.git', fixture.stateDir, 'slots', '4.json');
     writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4] })));
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), question: '{"questions":[]}', questionAt: ago(1) }));
-    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('question #4');
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe(
+      ['question #4', 'question 4', `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`].join('\n'),
+    );
   });
 
   it('starts from the facts the tick saved', () => {
     const { repo, read } = watchRepo(['busy']);
     writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
+  });
+
+  it('prints the tick lines after an event', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    const ordered = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'make order --json'
+        ? JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] })
+        : read(command);
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, ordered, 1)).toBe(
+      ['released #5', 'candidate 9 [] Nine', `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`].join('\n'),
+    );
+  });
+
+  it('prints the event line alone when every tick line is kept, work or wait', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
+  });
+
+  it('prints the event line alone after an empty tick', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4] })));
+    rmSync(join(repo, '.git', fixture.stateDir, 'slots', '4.json'));
+    const alone = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'claude agents --json' ? JSON.stringify([{ pid: 12, cwd: repo, sessionId: 'own', status: 'busy' }]) : read(command);
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, alone, 1)).toBe('released #4');
+  });
+
+  it('throws a printed unknown when the in-process tick finds no own session', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    let sessionReads = 0;
+    const lost = (/** @type {string[]} */ command) => {
+      if (command.join(' ') === 'claude agents --json' && ++sessionReads === 2) return '[]';
+      return read(command);
+    };
+    /** @type {unknown} */
+    let error;
+    try {
+      cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, lost, 1);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(PrintedError);
+    expect(error).toHaveProperty('message', 'unknown');
   });
 
   /**
