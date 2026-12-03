@@ -1,10 +1,24 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
-import { clearHold, cli, listSlots, readCommand, readHold, slotsDir } from './flow.mjs';
+import {
+  changeSlot,
+  claim,
+  claimGroup,
+  clearHold,
+  cli,
+  listSlots,
+  readCommand,
+  readGroups,
+  readHold,
+  release,
+  slotsDir,
+  updateSlot,
+  writeTurns,
+} from './flow.mjs';
 import { planTick, quiet } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
@@ -1521,3 +1535,382 @@ describe('cli tick', () => {
     });
   });
 });
+
+/** @param {import('./tick.mjs').TickPlan} plan */
+function candidates(plan) {
+  return plan.lines.flatMap((line) => {
+    const match = /^candidate (\d+) (?!next )/.exec(line);
+    return match ? [Number(match[1])] : [];
+  });
+}
+
+/** @param {import('./tick.mjs').LogEntry[]} log */
+function turnLog(log) {
+  return log.filter((entry) => entry.action === 'turn');
+}
+
+/**
+ * @param {number} slotCap
+ * @param {number} [activeGroups]
+ */
+function simulation(slotCap, activeGroups = slotCap) {
+  const flowConfig = parseConfig(JSON.stringify({ ...fixture, slotCap, activeGroups }), 'fixture.json');
+  const root = mkdtempSync(join(tmpdir(), 'flow-turns-'));
+  const dir = slotsDir(root, 'state');
+  mkdirSync(dir, { recursive: true });
+  /** @type {import('./tick.mjs').QueueIssue[]} */
+  const queue = [];
+  /** @type {TickState['scopes']} */
+  const scopes = {};
+  /** @type {Record<number, string[]>} */
+  const labels = {};
+  /** @type {number[]} */
+  const blocked = [];
+  /** @type {import('./tick.mjs').LogEntry[]} */
+  const log = [];
+  /** @type {import('./tick.mjs').PickKey | undefined} */
+  let pick;
+  let clock = now;
+  const step = () => {
+    clock += minute;
+    vi.setSystemTime(clock);
+    return clock;
+  };
+  const slots = () => listSlots(dir);
+  return {
+    dir,
+    root,
+    blocked,
+    log,
+    slots,
+    groups: () => readGroups(dir),
+    numberOf: (/** @type {number} */ number) => slots().find((held) => held.issue === number)?.number,
+    /**
+     * @param {number} number
+     * @param {string} [key]
+     * @param {string[]} [issueLabels]
+     */
+    add(number, key, issueLabels = []) {
+      queue.push(issue(number, issueLabels));
+      scopes[number] = {
+        title: `Issue ${number}`,
+        scope: `s${number}`,
+        labels: issueLabels,
+        ...(key !== undefined && { group: { key, name: `Group ${key}` } }),
+      };
+      labels[number] = issueLabels;
+    },
+    /** @param {Partial<TickState>} [fields] */
+    tick(fields = {}) {
+      const time = step();
+      const groups = readGroups(dir);
+      const held = slots();
+      const sessions = [own, ...held.map((record) => session(record.issue, 'busy'))];
+      const open = queue.filter((entry) => !blocked.includes(entry.number));
+      const plan = planTick(state({ slots: held, sessions, queue: open, scopes, labels, blocked, groups, log, pick, ...fields }), flowConfig, time);
+      for (const { issue: number, fields: changed } of plan.marks) changeSlot(dir, number, (record) => ({ ...record, ...changed }));
+      if (plan.groups !== undefined) writeTurns(dir, groups, plan.groups);
+      log.push(...plan.log);
+      pick = plan.pick;
+      return plan;
+    },
+    /** @param {number} number */
+    claim(number) {
+      step();
+      const scope = scopes[number];
+      const group = scope?.group ?? { key: `issue:${number}`, name: `Issue ${number}` };
+      const chosen = claimGroup(
+        dir,
+        number,
+        (scope?.labels ?? []).map((name) => ({ name })),
+        group,
+        flowConfig.labels.priority,
+      );
+      return claim(dir, number, `chore/${number}-x`, () => false, slotCap, false, `s${number}`, false, chosen).status;
+    },
+    /**
+     * @param {import('./tick.mjs').TickPlan} plan
+     * @param {number} [limit]
+     */
+    start(plan, limit = slotCap) {
+      const numbers = candidates(plan).slice(0, Math.min(slotCap - slots().length, limit));
+      for (const number of numbers) expect(this.claim(number)).toBe('claimed');
+      return numbers;
+    },
+    /** @param {number} number */
+    skip(number) {
+      log.push({ time: new Date(step()).toISOString(), action: 'skip', issue: number, reason: 'same file as a slot', evidence: 'test' });
+    },
+    /** @param {number} number */
+    close(number) {
+      step();
+      release(dir, number);
+      queue.splice(
+        queue.findIndex((entry) => entry.number === number),
+        1,
+      );
+      delete scopes[number];
+      delete labels[number];
+    },
+  };
+}
+
+/** @typedef {ReturnType<typeof simulation>} Simulation */
+
+/**
+ * @param {number} count
+ * @returns {number[]}
+ */
+function groupNumbers(count) {
+  return Array.from({ length: count }, (_, index) => (index + 1) * 10);
+}
+
+/**
+ * @param {number} slotCap
+ * @param {Partial<TickState>} fields
+ */
+function turnEndRun(slotCap, fields) {
+  const sim = simulation(slotCap);
+  for (const group of groupNumbers(slotCap + 1)) sim.add(group + 1, `parent:${group}`);
+  sim.start(sim.tick());
+  sim.close(11);
+  return { sim, plan: sim.tick(fields) };
+}
+
+/**
+ * @param {number} slotCap
+ * @param {boolean} asked
+ */
+function questionRun(slotCap, asked) {
+  const sim = simulation(slotCap);
+  for (const number of [11, 12, 13]) sim.add(number, 'parent:10');
+  for (const number of [21, 22]) sim.add(number, 'parent:20');
+  expect(sim.start(sim.tick(), 2)).toEqual([11, 21]);
+  if (asked) updateSlot(sim.dir, 11, { question: '{"questions":[]}', questionAt: new Date().toISOString() });
+  return candidates(sim.tick());
+}
+
+describe('group turns', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe.each([3, 5])('at slotCap %s', (slotCap) => {
+    it('starts A, C and D of one group with A in the home number, and B takes that number after A', () => {
+      const sim = simulation(slotCap);
+      for (const number of [11, 12, 13, 14]) sim.add(number, 'parent:10');
+      sim.blocked.push(12);
+      expect(sim.start(sim.tick())).toEqual([11, 13, 14]);
+      const home = sim.groups()['parent:10']?.home;
+      expect(home).toBeDefined();
+      expect(sim.numberOf(11)).toBe(home);
+      const runners = [sim.numberOf(13), sim.numberOf(14)];
+      expect(new Set([home, ...runners]).size).toBe(3);
+      sim.close(11);
+      sim.blocked.splice(0);
+      expect(sim.start(sim.tick())).toEqual([12]);
+      expect(sim.numberOf(12)).toBe(home);
+      expect([sim.numberOf(13), sim.numberOf(14)]).toEqual(runners);
+      expect(sim.slots().map((held) => held.group)).toEqual(['parent:10', 'parent:10', 'parent:10']);
+    });
+
+    it('gives each of slotCap groups with 2 ready issues one slot', () => {
+      const sim = simulation(slotCap);
+      const groups = groupNumbers(slotCap);
+      for (const group of groups) {
+        sim.add(group + 1, `parent:${group}`);
+        sim.add(group + 2, `parent:${group}`);
+      }
+      expect(sim.start(sim.tick())).toEqual(groups.map((group) => group + 1));
+      const slots = sim.slots();
+      expect(slots.map((held) => held.group).sort()).toEqual(groups.map((group) => `parent:${group}`).sort());
+      expect(new Set(slots.map((held) => held.number)).size).toBe(slotCap);
+      expect(candidates(sim.tick())).toEqual([]);
+    });
+
+    it('lets group slotCap + 1 wait until a turn group has no ready issue and no slot record', () => {
+      const sim = simulation(slotCap);
+      const groups = groupNumbers(slotCap + 1);
+      for (const group of groups) sim.add(group + 1, `parent:${group}`);
+      const last = /** @type {number} */ (groups.at(-1));
+      const waitLine = `wait group #${last} Group parent:${last}`;
+      const first = sim.tick();
+      expect(first.lines).toContain(waitLine);
+      expect(sim.start(first)).toEqual(groups.slice(0, -1).map((group) => group + 1));
+      const full = sim.tick();
+      expect(full.lines).toContain(waitLine);
+      expect(turnLog(full.log)).toEqual([]);
+      expect(sim.groups()[`parent:${last}`]?.turnAt).toBeUndefined();
+      sim.close(11);
+      const freed = sim.tick();
+      expect(turnLog(freed.log).map((entry) => [entry.issue, entry.reason])).toEqual([
+        [10, 'end'],
+        [last, 'start'],
+      ]);
+      expect(freed.lines).not.toContain(waitLine);
+      expect(sim.start(freed)).toEqual([last + 1]);
+    });
+
+    it('gives a blocked group no turn while slotCap ready groups get one', () => {
+      const sim = simulation(slotCap);
+      sim.add(91, 'parent:90');
+      sim.blocked.push(91);
+      const groups = groupNumbers(slotCap);
+      for (const group of groups) sim.add(group + 1, `parent:${group}`);
+      const plan = sim.tick();
+      expect(sim.groups()['parent:90']).toBeUndefined();
+      expect(starting(plan.lines, 'wait group')).toEqual([]);
+      expect(turnLog(plan.log).map((entry) => entry.issue)).toEqual(groups);
+      expect(sim.start(plan)).toEqual(groups.map((group) => group + 1));
+    });
+
+    it('lends no slot to a group with a stored question', () => {
+      expect(questionRun(slotCap, false)[0]).toBe(12);
+      expect(questionRun(slotCap, true)).toEqual([22]);
+    });
+
+    it('prints a priority issue of a group first and records no group for its claim', () => {
+      const sim = simulation(slotCap);
+      sim.add(11, 'parent:10');
+      sim.add(12, 'parent:10');
+      sim.add(13, 'parent:10', ['urgent']);
+      const plan = sim.tick();
+      expect(candidates(plan)[0]).toBe(13);
+      expect(sim.start(plan)).toEqual([13, 11, 12]);
+      const slotOf = (/** @type {number} */ number) => sim.slots().find((held) => held.issue === number);
+      expect(slotOf(13)?.group).toBeUndefined();
+      expect(slotOf(11)?.group).toBe('parent:10');
+      expect(sim.groups()['parent:10']?.home).toBe(slotOf(11)?.number);
+      expect(slotOf(13)?.number).not.toBe(slotOf(11)?.number);
+    });
+
+    it.each([
+      ['STOP', { stop: { at: new Date(now).toISOString() } }],
+      ['a pause', { pause: { at: new Date(now).toISOString(), reason: 'main red' } }],
+    ])('changes no turn under %s', (_name, fields) => {
+      const plain = turnEndRun(slotCap, {});
+      expect(turnLog(plain.plan.log).map((entry) => [entry.issue, entry.reason])).toEqual([
+        [10, 'end'],
+        [(slotCap + 1) * 10, 'start'],
+      ]);
+      const held = turnEndRun(slotCap, fields);
+      expect(candidates(held.plan)).toEqual([]);
+      expect(held.sim.groups()).toEqual(plain.sim.groups());
+      expect(turnLog(held.sim.log)).toEqual(turnLog(plain.sim.log));
+      expect(turnLog(held.sim.tick().log)).toEqual([]);
+      expect(held.sim.groups()).toEqual(plain.sim.groups());
+    });
+  });
+
+  describe.each([3, 5])('property at slotCap %s', (slotCap) => {
+    it('starts no issue twice and holds at most slotCap slots in 200 seeded runs', { timeout: 120000 }, () => {
+      const random = mulberry32(5490 + slotCap);
+      let keptTicks = 0;
+      for (let run = 0; run < 200; run += 1) keptTicks += randomRun(random, slotCap);
+      expect(keptTicks).toBeGreaterThan(0);
+    });
+  });
+});
+
+/** @param {number} seed */
+function mulberry32(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * @param {() => number} random
+ * @param {number} n
+ */
+function below(random, n) {
+  return Math.floor(random() * n);
+}
+
+/**
+ * @param {() => number} random
+ * @param {number} slotCap
+ */
+function randomRun(random, slotCap) {
+  const activeGroups = 1 + below(random, slotCap);
+  const sim = simulation(slotCap, activeGroups);
+  const count = 1 + below(random, 10);
+  for (let number = 1; number <= count; number += 1) {
+    sim.add(number, random() < 0.8 ? `parent:${100 + below(random, 4)}` : undefined, random() < 0.1 ? ['urgent'] : []);
+    if (random() < 0.2) sim.blocked.push(number);
+  }
+  /** @type {Set<number>} */
+  const started = new Set();
+  let keptTicks = 0;
+  for (let step = 0; step < 2; step += 1) if (randomStep(sim, random, { slotCap, activeGroups, started })) keptTicks += 1;
+  rmSync(sim.root, { recursive: true, force: true });
+  return keptTicks;
+}
+
+/**
+ * @param {Simulation} sim
+ * @param {() => number} random
+ * @param {{ slotCap: number, activeGroups: number, started: Set<number> }} run
+ */
+function randomStep(sim, random, run) {
+  const roll = random();
+  const slots = sim.slots();
+  const chosen = slots[below(random, slots.length)];
+  if (roll < 0.25 && chosen) return void sim.close(chosen.issue);
+  if (roll < 0.35 && chosen) return void updateSlot(sim.dir, chosen.issue, { question: '{"questions":[]}' });
+  if (roll < 0.45 && sim.blocked.length > 0) return void sim.blocked.splice(below(random, sim.blocked.length), 1);
+  const stopped = roll >= 0.45 && roll < 0.5;
+  const plan = sim.tick(stopped ? { stop: { at: new Date().toISOString() } } : {});
+  const numbers = candidates(plan);
+  const slotted = slots.map((held) => held.issue);
+  const free = run.slotCap - slots.length;
+  expect(numbers.length).toBeLessThanOrEqual(stopped || free <= 0 ? 0 : free + 2);
+  expect(new Set(numbers).size).toBe(numbers.length);
+  expect(numbers.filter((number) => slotted.includes(number) || run.started.has(number))).toEqual([]);
+  startSome(sim, random, numbers, run);
+  checkSlots(sim, run);
+  return plan.lines.some((line) => line.startsWith('kept '));
+}
+
+/**
+ * @param {Simulation} sim
+ * @param {() => number} random
+ * @param {number[]} numbers
+ * @param {{ slotCap: number, started: Set<number> }} run
+ */
+function startSome(sim, random, numbers, run) {
+  let free = run.slotCap - sim.slots().length;
+  for (const number of numbers) {
+    if (free <= 0) return;
+    if (random() < 0.2) {
+      sim.skip(number);
+      continue;
+    }
+    expect(run.started.has(number)).toBe(false);
+    expect(sim.claim(number)).toBe('claimed');
+    run.started.add(number);
+    free -= 1;
+  }
+}
+
+/**
+ * @param {Simulation} sim
+ * @param {{ slotCap: number, activeGroups: number }} run
+ */
+function checkSlots(sim, { slotCap, activeGroups }) {
+  const slots = sim.slots();
+  expect(slots.length).toBeLessThanOrEqual(slotCap);
+  const numbers = slots.map((held) => held.number ?? 0);
+  expect(new Set(numbers).size).toBe(slots.length);
+  expect(numbers.filter((number) => number < 1 || number > slotCap)).toEqual([]);
+  const turns = Object.values(sim.groups()).filter((entry) => entry.turnAt !== undefined);
+  expect(turns.length).toBeLessThanOrEqual(activeGroups);
+}
