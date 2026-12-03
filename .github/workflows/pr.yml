@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   checks:
-    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'repentitor-release[bot]') }}
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'repentitor-release[bot]' && github.triggering_actor == 'repentitor-release[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

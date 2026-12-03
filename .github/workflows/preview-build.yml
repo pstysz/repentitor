@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ contains(github.event.pull_request.labels.*.name, 'preview') && (github.event.action != 'labeled' || github.event.label.name == 'preview') && !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'repentitor-release[bot]') }}
+    if: ${{ contains(github.event.pull_request.labels.*.name, 'preview') && (github.event.action != 'labeled' || github.event.label.name == 'preview') && !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'repentitor-release[bot]' && github.triggering_actor == 'repentitor-release[bot]') }}
     concurrency:
       group: preview-build-${{ github.ref }}
       cancel-in-progress: true
