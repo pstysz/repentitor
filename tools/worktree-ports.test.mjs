@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from './flow/config.mjs';
-import { cli, portClash, slotConfig } from './worktree-ports.mjs';
+import { cli, javaEnv, portClash, slotConfig } from './worktree-ports.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const firebase = JSON.parse(readFileSync(join(repo, 'firebase.json'), 'utf8'));
@@ -49,6 +49,33 @@ describe('portClash', () => {
 
   it('finds a shared port', () => {
     expect(portClash(firebase, config.slotCap, 100)).toBe(4500);
+  });
+});
+
+describe('javaEnv', () => {
+  /** @type {string} */
+  let root;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'worktree-ports-java-'));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('sets JENV_VERSION from the version file', () => {
+    writeFileSync(join(root, '.java-version'), '25.0\n');
+    expect(javaEnv({ PATH: '/bin' }, root)).toEqual({ PATH: '/bin', JENV_VERSION: '25.0' });
+  });
+
+  it('keeps a JENV_VERSION that is set', () => {
+    writeFileSync(join(root, '.java-version'), '25.0\n');
+    expect(javaEnv({ JENV_VERSION: '21.0' }, root)).toEqual({ JENV_VERSION: '21.0' });
+  });
+
+  it('leaves the env unchanged without the version file', () => {
+    expect(javaEnv({ PATH: '/bin' }, root)).toEqual({ PATH: '/bin' });
   });
 });
 
