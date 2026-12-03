@@ -1,5 +1,5 @@
 # RepENtitor
-[![CI](https://github.com/pstysz/repentitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pstysz/repentitor/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://github.com/pstysz/repentitor/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/pstysz/repentitor/actions/workflows/ci.yml?query=event%3Apull_request)
 
 RepENtitor is a public English practice service. Learners sign up, fill a profile and link their lesson notes.
 It turns the notes into vocabulary, corrections, grammar and exercises with spaced repetition.

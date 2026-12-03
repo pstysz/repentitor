@@ -34,6 +34,8 @@ done
 
 if [ -n "$pushed" ]; then
   echo "pre-push: running npm run check"
+  # Git sets GIT_DIR for a hook. A test that runs git init would then reinit the real repository as bare.
+  unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')
   npm run --if-present check || fail "npm run check failed"
 fi
 exit 0

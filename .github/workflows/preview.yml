@@ -4,12 +4,22 @@ on:
   workflow_run:
     workflows: [preview-build]
     types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'packages/**'
+      - 'firebase.json'
+      - 'package-lock.json'
+      - '.nvmrc'
+      - 'tsconfig.base.json'
+      - '.github/workflows/preview.yml'
 
 permissions: {}
 
 jobs:
   pr:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -105,12 +115,11 @@ jobs:
           fi
 
   review:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.actor.login != 'dependabot[bot]' && !startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read
       id-token: write
     concurrency:
       group: review
@@ -133,16 +142,30 @@ jobs:
             echo "::error::Repository variable REVIEW_SITE_ID is empty or names the default site."
             exit 1
           fi
+      - name: Check the Firebase config variable
+        env:
+          FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+        run: |
+          if [ -z "$FIREBASE_WEB_CONFIG" ]; then
+            echo "::error::Repository variable FIREBASE_WEB_CONFIG is empty."
+            exit 1
+          fi
+      - name: Check the reCAPTCHA site key variable
+        env:
+          RECAPTCHA_SITE_KEY: ${{ vars.RECAPTCHA_SITE_KEY }}
+        run: |
+          if [ -z "$RECAPTCHA_SITE_KEY" ]; then
+            echo "::error::Repository variable RECAPTCHA_SITE_KEY is empty."
+            exit 1
+          fi
+      - run: npm run build -w app
+        env:
+          VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ vars.RECAPTCHA_SITE_KEY }}
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_PREVIEW_SA }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: app-dist
-          path: app/dist
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
       - name: Map the review target
         env:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}

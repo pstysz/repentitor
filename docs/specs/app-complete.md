@@ -300,7 +300,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 
 | Fact | Check | Fallback |
 |---|---|---|
-| After `deleteInstallations()`, FCM rejects the previous installation id as not registered | The Push registration PR, on the review site with two accounts | Call `unregister()` before `register()` at the first registration after a sign-in |
+| After `deleteInstallations()`, FCM rejects the previous installation id as not registered | After the Push registration PR merges and its build reaches the review site, with two accounts | Call `unregister()` before `register()` at the first registration after a sign-in |
 | The push event data is JSON that holds the `notification` of the send | The Reminder function PR, with one push to the operator's device | The worker reads the payload as the FCM worker SDK does in `getMessagePayloadInternal` |
 | The deploy creates the Cloud Scheduler job with `roles/cloudscheduler.admin` | The first production deploy of `reminders` | Add the role that the error names |
 | The callable response holds an export of the operator's size, about 11 MiB | The first export of the operator's account after the legacy import of [Cutover](../migration.md#cutover) | The app calls `exportData` once per location and joins the results |

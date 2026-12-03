@@ -87,7 +87,7 @@ One branch ruleset protects `main`. It is created the same day as the [Switch](#
   #2 decides whether workflow `Gates` of the Quality gates stage keeps its path filter, per the owner's comment on #2.
 - No bypass actor means the owner's token is bound too. The owner keeps the right to edit the ruleset.
 - No required review. The owner's approval in [merge-pr](../../.claude/skills/merge-pr/SKILL.md) stays the review gate.
-- Branches need not be up to date before a merge. The [task flow Merge gate](task-flow.md) merges a branch without a conflict without updating it. CI runs again on the push to `main`.
+- Branches need not be up to date before a merge. The [task flow Merge gate](task-flow.md) merges a branch without a conflict without updating it.
 - No merge method rule. The repository settings allow squash merges only.
 
 The owner creates it with `gh api -X POST repos/{owner}/{repo}/rulesets --input <file>`. The file is built from the table and stays outside git.

@@ -59,7 +59,7 @@ They load without the app bundle. The router is hash-based, so an in-app route w
 
 - The policy shows `<controller name>`, the operator's full name, and `<contact email>`, a data contact email.
 - The fragments hold placeholders for both. The build fills them from the repository variables `LEGAL_CONTROLLER_NAME` and `LEGAL_CONTACT_EMAIL`.
-- Workflows `deploy` and `preview-build` pass both to the build.
+- Workflows `deploy`, `preview-build` and `preview` pass both to the build.
 - The page generator fails on an empty value with a message that names both variables, unless `VITE_EMULATORS=1`. So a local `npm run build -w app` without the values fails.
 - Emulator builds fill fixed test values, so the gates need no variable.
 - The builds of `app/build.test.ts` set both variables, because `npm run check` runs that test in CI.
@@ -190,15 +190,15 @@ So the first Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and e
 1. Open https://console.cloud.google.com/auth/branding?project=<project>. Click "Clients" in the left menu.
 2. Click the web client that Firebase created. Under "Authorized redirect URIs", click "Add URI" and enter `https://<APP_DOMAIN>/__/auth/handler`. Click "Save".
 3. Open https://console.firebase.google.com and select the project. Click "Authentication", then the "Settings" tab, then "Authorized domains". `<APP_DOMAIN>` is listed. If not, click "Add domain" and add it.
-4. The owner runs `gh variable get FIREBASE_WEB_CONFIG` into a file outside the repository, sets `authDomain` to `<APP_DOMAIN>` in it and runs `gh variable set FIREBASE_WEB_CONFIG < <file>`. The owner deletes the file. Workflows `deploy` and `preview-build` both read this variable.
-5. The next production deploy reads the new value. The [review site](delivery.md#review-site) gets it at the next PR build.
+4. The owner runs `gh variable get FIREBASE_WEB_CONFIG` into a file outside the repository, sets `authDomain` to `<APP_DOMAIN>` in it and runs `gh variable set FIREBASE_WEB_CONFIG < <file>`. The owner deletes the file. Workflows `deploy`, `preview-build` and `preview` read this variable.
+5. The next production deploy reads the new value. The [review site](delivery.md#review-site) gets it at its next build from `main`.
 6. Check that `gh variable get FIREBASE_WEB_CONFIG | jq -r .authDomain` prints `<APP_DOMAIN>`. After both builds, sign in on `https://<APP_DOMAIN>/` and on the review site with the service worker installed, per [Open checks](#open-checks).
 7. Open https://console.cloud.google.com/auth/branding?project=<project> and click "Clients" in the left menu. List every redirect URI and JavaScript origin of the Firebase web client and of the Picker client, and note each domain.
 8. In both clients, remove every redirect URI and JavaScript origin on `<project>.firebaseapp.com`. Click "Save".
 9. For each domain of step 7 other than `<authorized domain>` and `<project>.firebaseapp.com`, either verify it in Search Console or remove it from its client.
    The review site host takes a URL-prefix property with the HTML file method. The operator downloads the Google verification file in Search Console. The file is not a secret.
-   A second Auth domain PR commits it to `app/public/`, so every PR build and every production deploy carries it. A build test checks that it is in `app/dist`.
-   After the next PR build reaches the review site, the operator clicks "Verify" in Search Console.
+   A second Auth domain PR commits it to `app/public/`, so every build carries it. A build test checks that it is in `app/dist`.
+   After that PR merges and its build reaches the review site, the operator clicks "Verify" in Search Console.
    Any other domain takes a Domain property with a DNS TXT record. [Open checks](#open-checks) holds the review site host.
 10. Click "Branding" in the left menu. Under "Authorized domains", remove `<project>.firebaseapp.com` and each domain that step 9 removed. Click "Save".
 11. Sign in again on `https://<APP_DOMAIN>/` and on the review site. Both still work.
@@ -369,7 +369,7 @@ Each fact below is unconfirmed. The Check column names who runs it.
 | Fact | Check | Fallback |
 |---|---|---|
 | Popup sign-in works with `authDomain` on `<APP_DOMAIN>` in production, with the service worker installed | The Auth domain issue, step 6, after the production deploy | An owner question |
-| Popup sign-in works on the review site with that `authDomain`, with the service worker installed | The Auth domain issue, step 6, after the first PR build of the review site | An owner question |
+| Popup sign-in works on the review site with that `authDomain`, with the service worker installed | The Auth domain issue, step 6, after the first review site build from `main` | An owner question |
 | Search Console verifies the review site host with the Google verification file that the second Auth domain PR adds to `app/public/` | The Auth domain issue, step 9 | An owner question |
 | Brand verification accepts the authorized domains after steps 8 to 10 of [Auth domain](#auth-domain) | The Consent screen issue, step 10 | An owner question |
 | A Google account that granted access before sees the consent screen again after its account is deleted | The Exit checks issue, at the sign-up of the fresh test account | The operator removes the app's access in the Google account settings before the sign-up |
@@ -381,8 +381,8 @@ Each fact below is unconfirmed. The Check column names who runs it.
 | Which day boundary and precision the console Cost page uses | The operator reads the Cost page. The Platform stage spec takes the result before its Statistics tab and admin panel issues are created | An owner question |
 | Which day the console books a batch | The Cost monitoring issue | An owner question |
 | Whether the e-services act applies to a free service | The Legal pages issue, in the [Operator review](#operator-review) | The address question returns to the owner |
-| With the service worker installed, a navigation to `/privacy/` shows the deployed version of the policy | The Legal pages PR, on the review site | An owner question |
-| Hosting answers `/privacy` with the page or a redirect to `/privacy/` | The Legal pages PR, on the review site | None needed. Every link and the Branding form use `/privacy/` |
+| With the service worker installed, a navigation to `/privacy/` shows the deployed version of the policy | After the Legal pages PR merges and its build reaches the review site | An owner question |
+| Hosting answers `/privacy` with the page or a redirect to `/privacy/` | After the Legal pages PR merges and its build reaches the review site | None needed. Every link and the Branding form use `/privacy/` |
 
 ## Sources
 

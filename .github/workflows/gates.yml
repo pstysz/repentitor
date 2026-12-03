@@ -2,14 +2,14 @@ name: Gates
 
 on:
   pull_request:
-    paths: &gate-paths
+    paths:
       - 'app/**'
       - 'functions/**'
       - 'packages/**'
       - 'e2e/**'
-      - 'lighthouse/**'
       - 'seed/**'
       - 'tools/**'
+      - '!tools/flow/**'
       - 'firebase.json'
       - 'firestore.rules'
       - 'firestore.indexes.json'
@@ -20,9 +20,6 @@ on:
       - '.nvmrc'
       - 'playwright.config.ts'
       - '.github/workflows/gates.yml'
-  push:
-    branches: [main]
-    paths: *gate-paths
   workflow_dispatch:
 
 permissions:
@@ -34,6 +31,7 @@ concurrency:
 
 jobs:
   e2e:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'repentitor-release[bot]' && github.triggering_actor == 'repentitor-release[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

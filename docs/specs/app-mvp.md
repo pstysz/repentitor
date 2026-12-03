@@ -347,7 +347,7 @@ The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI 
 
 - Screenshots come from the [Playwright paths](#playwright-paths) on the emulator with seeded content, at phone width.
 - They live in `docs/screenshots/` and show synthetic data only, per [Other rules](../adr/0011-privacy-and-data-rights.md#other-rules).
-- The badge shows the `CI` workflow on `main`.
+- The badge shows the latest `pull_request` run of the `CI` workflow.
 
 ## Exit checks
 
