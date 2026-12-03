@@ -277,6 +277,29 @@ describe('planTick', () => {
       expect(starting(lines, 'ask')).toEqual([]);
       expect(marks).toEqual([{ issue: 3, fields: { askedAt: undefined, askedFor: undefined } }]);
     });
+
+    it('asks nothing while a pr-open worker waits for CI up to 2 stallMinutes', () => {
+      for (const minutes of [31, 60]) {
+        const { lines, log } = tick({
+          slots: [slot(3, { phase: 'pr-open', heartbeat: ago(minutes) })],
+          sessions: [own, session(3, 'busy')],
+          queue: [issue(9)],
+        });
+        expect(starting(lines, 'ask')).toEqual([]);
+        expect(log).toEqual([]);
+      }
+    });
+
+    it('asks once the CI wait of a pr-open worker passes 2 stallMinutes', () => {
+      const { lines } = tick({ slots: [slot(3, { phase: 'pr-open', heartbeat: ago(61) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual(['ask 3 busy, heartbeat 1h old']);
+    });
+
+    it('keeps stallMinutes for a waiting pr-open worker', () => {
+      const waiting = { ...session(3, 'busy'), status: 'waiting' };
+      const { lines } = tick({ slots: [slot(3, { phase: 'pr-open', heartbeat: ago(31) })], sessions: [own, waiting] });
+      expect(starting(lines, 'ask')).toEqual(['ask 3 waiting, heartbeat 31m old']);
+    });
   });
 
   describe('waiting stale', () => {

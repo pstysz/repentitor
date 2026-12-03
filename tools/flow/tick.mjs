@@ -53,6 +53,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  */
 
 const MINUTE = 60 * 1000;
+const CI_WAIT_STALLS = 2;
 
 /**
  * @param {LogEntry[]} log
@@ -190,7 +191,8 @@ function stallRule(slot, asked, out) {
 function heartbeatRule(slot, status, asked, out) {
   if (asked || slot.heartbeat === undefined) return;
   const quiet = out.now - Date.parse(slot.heartbeat);
-  if (quiet > out.stallMs) ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  const limit = status === 'busy' && slot.phase === 'pr-open' ? CI_WAIT_STALLS * out.stallMs : out.stallMs;
+  if (quiet > limit) ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 
 /**
