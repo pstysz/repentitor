@@ -25,6 +25,13 @@ const neutral = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 
 /**
@@ -79,11 +86,16 @@ describe('hook and CLI agree on the slot format', () => {
     expect(existsSync(join(repo, '.git', config.stateDir, 'slots', '7.json'))).toBe(true);
   });
 
-  it('hook reads the stateDir, label and maxTurns that loadConfig reads', () => {
+  it('hook reads the stateDir, label, maxTurns and planDir that loadConfig reads', () => {
     const configs = [repoRoot, configDir(neutral), configDir({ ...neutral, stateDir: 'x', maxTurns: 7 })];
     for (const dir of configs) {
       const loaded = loadConfig(join(dir, 'flow.config.json'));
-      expect(readFlowConfig(dir)).toEqual({ stateDir: loaded.stateDir, needsOwner: loaded.labels.needsOwner, maxTurns: loaded.maxTurns });
+      expect(readFlowConfig(dir)).toEqual({
+        stateDir: loaded.stateDir,
+        needsOwner: loaded.labels.needsOwner,
+        maxTurns: loaded.maxTurns,
+        planDir: loaded.planDir,
+      });
     }
     expect(readFlowConfig(configs[1] ?? '')).toMatchObject({ stateDir: DEFAULTS.stateDir, maxTurns: DEFAULTS.maxTurns });
     expect(readFlowConfig(configs[2] ?? '')).toMatchObject({ stateDir: 'x', maxTurns: 7 });

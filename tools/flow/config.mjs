@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
 
 export const DEFAULTS = {
   slotCap: 5,
@@ -14,6 +14,7 @@ export const DEFAULTS = {
   orchestratorWindow: 150000,
   maxTurns: 200,
   loginWarnHours: 24,
+  startCommand: '/flow:start-issue',
   cost: { runLimit: 1, dayLimit: 10, timeZone: 'UTC', ledgers: 'ledgers' },
 };
 
@@ -24,8 +25,14 @@ const PROJECT = {
   worktreeSetup: '',
   orderCommand: '',
   milestoneCommand: '',
-  startCommand: '',
   gateCommand: '',
+  installCommand: '',
+  mainCheckCommand: '',
+  lockfile: '',
+  planDir: '',
+  questionSkill: '',
+  commitSkill: '',
+  flowDir: '',
 };
 
 const HERDR = { spaceLabel: '' };
@@ -83,6 +90,7 @@ export function parseConfig(text, path) {
   if (merged.idleWakeMinutes >= 10) throw new Error(`${path}: idleWakeMinutes must be below 10, the Bash timeout of the orchestrator watch`);
   const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
   validate(project, PROJECT, '', path);
+  if (isAbsolute(project.planDir)) throw new Error(`${path}: planDir must be a relative path`);
   if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);
   return /** @type {FlowConfig} */ ({ ...merged, ...project, ...(merged.adapters.runner === 'herdr' && { herdr: raw.herdr }) });
 }
@@ -100,6 +108,15 @@ export function loadConfig(path) {
     throw error;
   }
   return parseConfig(text, path);
+}
+
+/**
+ * @param {string | undefined} configPath
+ * @param {string} commonDir
+ * @returns {string}
+ */
+export function resolveConfigPath(configPath, commonDir) {
+  return configPath ?? join(dirname(commonDir), 'flow.config.json');
 }
 
 /**
@@ -123,7 +140,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -140,7 +157,7 @@ export function cliOptions(argv) {
   const root = values.root ?? process.cwd();
   return {
     root,
-    configPath: values.config ?? join(root, 'flow.config.json'),
+    configPath: values.config,
     dryRun: values['dry-run'] ?? false,
     wait: values.wait ?? false,
     ledgers: values.ledger ?? [],

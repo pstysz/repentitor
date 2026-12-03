@@ -59,12 +59,17 @@ function run(cwd, command, args) {
 
 /**
  * @param {string} projectDir
- * @returns {{ stateDir: string, needsOwner: string, maxTurns: number } | undefined}
+ * @returns {{ stateDir: string, needsOwner: string, maxTurns: number, planDir: string | undefined } | undefined}
  */
 export function readFlowConfig(projectDir) {
   const raw = readJson(join(projectDir, 'flow.config.json'));
   if (raw === undefined) return undefined;
-  return { stateDir: raw.stateDir ?? 'flow', needsOwner: raw.labels?.needsOwner, maxTurns: raw.maxTurns ?? 200 };
+  return {
+    stateDir: raw.stateDir ?? 'flow',
+    needsOwner: raw.labels?.needsOwner,
+    maxTurns: raw.maxTurns ?? 200,
+    planDir: typeof raw.planDir === 'string' && raw.planDir !== '' ? raw.planDir : undefined,
+  };
 }
 
 /**

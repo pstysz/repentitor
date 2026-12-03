@@ -18,8 +18,8 @@ export function createPrintRunner(print) {
       print(`cd ${quote(folder)} && ${workerArgv(name, prompt, resume, args, remoteControl).map(quote).join(' ')}`);
       return undefined;
     },
-    send: (terminal, text) => print(['hc', 'send', terminal, text].map(quote).join(' ')),
-    kill: (terminal) => print(['herdr-app', 'do', 'terminal.kill', '--terminal', terminal].map(quote).join(' ')),
+    send: (terminal, text) => print(['send', terminal, text].map(quote).join(' ')),
+    kill: (terminal) => print(['kill', terminal].map(quote).join(' ')),
     foreground: () => undefined,
     self: () => undefined,
     disableRevive() {},

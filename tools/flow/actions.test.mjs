@@ -24,6 +24,13 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -229,7 +236,7 @@ describe('nudge', () => {
     const { flow, hold, slot, log } = flowRepo();
     hold(7, { terminal: 't-7' });
     flow(['nudge', '7']);
-    expect(lines()).toEqual(["hc send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
+    expect(lines()).toEqual(["send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
     expect(slot(7)).toMatchObject({ nudges: 1, nudgedAt: expect.any(String) });
     expect(log().map((entry) => entry.action)).toEqual(['nudge']);
   });

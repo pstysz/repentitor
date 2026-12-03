@@ -46,6 +46,7 @@ Measured on this machine with Claude Code 2.1.332:
 | 2026-12-03 | A SendMessage reaches a worker as a peer message without owner authority. It cannot carry an owner answer to a question about a production delete or weaker security. Typed terminal input through the runner `send` arrives as the user's own input | #512 |
 | 2026-12-03 | An AskUserQuestion asked mid-turn by a session with Remote Control sent no phone push. A push came only at a turn end | #512 |
 | 2026-12-03 | PushNotification pushed to the phone through Remote Control. It sent nothing with the reason "this terminal is active" while the session's terminal was active | #512 |
+| 2026-12-03 | On a private socket of tmux 3.8, `tmux new-window -d -P -F '#{pane_id}'` printed the pane id `%1`. `send-keys -t %1 -l` and then `send-keys -t %1 Enter` delivered a quoted line. `kill-window -t %1` exited 0 and removed the window. `display-message -p -t %99 '#{pane_pid}'` for a missing pane printed an empty line and exited 0 | this file |
 
 From documentation, checked on 2026-11-30:
 
@@ -99,10 +100,10 @@ Each wake runs `flow tick`. It is deterministic. It keeps one pick key between w
 3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start the Exit checks issue of a stage only when the milestones of its dependencies are closed, per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
 4. Stop when the cap is full or `STOP` exists. While a pause of [Merge gate](#merge-gate) exists, only the issue it allows starts.
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label. The tick stores the pick key in `pick.json`. The key covers the candidates in order, the scope hash and the `priority` flag of each candidate, the slot issues, the assigned issues, and the HEAD, status and diff of every path of `git worktree list`. It also covers the issue a pause allows, so that issue prints `candidate` once the pause allows it. While the key holds, a candidate with a `skip` log entry at or after the stored pick time prints `kept <N> <reason>` instead of `candidate`. The skip verdict stands and the orchestrator judges nothing.
-6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config, a project value since 2026-12-02. In this repository that is `/start-issue`.
+6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config. Its default is `/flow:start-issue`.
 7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` or a pause exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
 
-The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The check of `main` in the [Cleanup](../../.claude/skills/land-branch/SKILL.md#cleanup) of `land-branch` finds a red `main`.
+The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The check of `main` in the [Cleanup](../../.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) of `flow:land-branch` finds a red `main`.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
 
@@ -110,14 +111,14 @@ A Claude session in the repository without a slot belongs to the owner. The orch
 
 Two skills run the steps of a worker in order. The owner chose this on 2026-12-03.
 
-[start-issue](../../.claude/skills/start-issue/SKILL.md) runs:
+[flow:start-issue](../../.claude/skills/flow/skills/start-issue/SKILL.md) runs:
 
 1. start: conflicts, worktree and branch
 2. plan by a planner subagent
 3. plan judge
 4. implementation by one implementer subagent per task with TDD
 
-[land-branch](../../.claude/skills/land-branch/SKILL.md) runs:
+[flow:land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md) runs:
 
 5. review: one round on the branch diff, the judge and one verify round
 6. local gate
@@ -126,9 +127,9 @@ Two skills run the steps of a worker in order. The owner chose this on 2026-12-0
 9. merge
 10. cleanup, the check of `main` and release
 
-The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `land-branch` alone.
+The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `flow:land-branch` alone.
 
-A PreToolUse hook denies `Edit`, `Write` and `NotebookEdit` calls of the main session of a worker outside the worktree's `.superpowers/` folder. Worker main sessions made 38 to 86 edits each on 2026-12-02, though the skill text said subagent-driven.
+A PreToolUse hook denies `Edit`, `Write` and `NotebookEdit` calls of the main session of a worker outside the worktree folder that the `planDir` of the config names. Worker main sessions made 38 to 86 edits each on 2026-12-02, though the skill text said subagent-driven.
 
 After each step the worker writes `phase`, `sessionId` and the head SHA to its slot. A generic hook on PostToolUse and PostToolUseFailure writes a heartbeat time to the slot and counts turns.
 
@@ -139,6 +140,7 @@ The release turns the slot into a tab record that keeps its terminal.
 On the next wake the orchestrator closes the worker tab through the runner `kill` once the session is `idle` and the slot is released.
 The kill runs only when the terminal still runs the recorded session. Otherwise the tab stays and the record goes.
 With the `herdr` runner that is `herdr-app do terminal.kill`.
+The `tmux` runner closes the window with `tmux kill-window`.
 A worker never closes its own tab.
 A parent issue whose sub-issues are all closed is closed with a comment.
 A milestone that the order command lists as ready to close opens a tab with the milestone command of the config. In this repository that is `/close-stage`.
@@ -156,9 +158,9 @@ A PreToolUse hook on `AskUserQuestion` denies the call in a session that holds a
 
 `flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It also lists each stored question whose session is not `waiting`. It shows the issue, the age, the tab and the stored question text when one exists.
 
-A worker asks the owner only in the cases of [Owner questions](../../.claude/skills/start-issue/SKILL.md#owner-questions) in `start-issue`. That section is the only list of cases. Otherwise the agent takes its own recommendation and records it on the issue. The owner chose this on 2026-12-03.
+A worker asks the owner only in the cases of [Owner questions](../../.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) in `flow:start-issue`. That section is the only list of cases. Otherwise the agent takes its own recommendation and records it on the issue. The owner chose this on 2026-12-03.
 
-A judge settles every choice itself and names its source. Without a source it takes the planner's recommendation. The sources are in the [plan judge](../../.claude/skills/start-issue/SKILL.md#plan-judge) of `start-issue`. The owner chose this on 2026-12-02 and 2026-12-03.
+A judge settles every choice itself and names its source. Without a source it takes the planner's recommendation. The sources are in the [plan judge](../../.claude/skills/flow/skills/start-issue/SKILL.md#plan-judge) of `flow:start-issue`. The owner chose this on 2026-12-02 and 2026-12-03.
 
 The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure. A turn is one tool call of the worker's main session, without subagents, counted per phase. Past `maxTurns` the heartbeat hook reminds the worker once per phase and logs `stuck-reminder`.
 
@@ -201,7 +203,7 @@ Every decision goes to `log.jsonl`: time, action, issue, reason and evidence. Th
 
 ## Merge gate
 
-Agent-side checks enforce the merge condition. The worker merges with no owner pick once every check is green, with `--match-head-commit` on the reviewed head, per [land-branch](../../.claude/skills/land-branch/SKILL.md#merge). It needs no GitHub Pro and no early publication of the repository. The owner chose this on 2026-12-03.
+Agent-side checks enforce the merge condition. The worker merges with no owner pick once every check is green, with `--match-head-commit` on the reviewed head, per [flow:land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md#merge). It needs no GitHub Pro and no early publication of the repository. The owner chose this on 2026-12-03.
 
 - Each slot has a number from 1 to `slotCap`. The start script runs the `worktreeSetup` command with `FLOW_SLOT` set to that number.
 - In this repository the setup runs `tools/worktree-ports.mjs setup`, which writes the slot file `.emulator-slot.json`. `npm run test:emulator` runs through `tools/worktree-ports.mjs exec`. With a slot file it composes `firebase.worktree.json` from `firebase.json` and moves every emulator port by the slot number times `emulatorPortStep` of `flow.config.json`. Without a slot file the run takes the named lock `emulator`.
@@ -241,16 +243,16 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
 | CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
-| Adapters | tracker `github`, runner `herdr` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
+| Adapters | tracker `github`, runner `herdr`, `tmux` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
-| Skills | `flow-resume`, `flow-orchestrate` | `.claude/skills/flow/` | `start-issue`, `land-branch`, `create-issues`, `close-stage` and the stage rules |
+| Skills | `flow-resume`, `flow-orchestrate`, `flow:start-issue`, `flow:land-branch` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
 | Hooks | question guard, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
 | Agents | names in one map | `tools/flow/` | none |
 | Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
 
 - A hook writes its slot fields itself. A test checks that the hook and the CLI agree on the slot format.
-- The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments.
-- The `print` runner prints the start command for the owner. It serves a project without Herdr.
+- The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments. Without `--config` it reads `flow.config.json` of the main checkout, the parent of the git common dir, so a linked worktree with an older config keeps working.
+- The `print` runner prints the start, send and kill commands for a human. It prints no Herdr command. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --settings '{"remoteControlAtStartup":false}' "<start>"`, so a worker runs without Remote Control. The orchestrator and a milestone tab start with `--remote-control <name>`. Neither relies on the `remoteControlAtStartup` user setting.
 - No project constant appears in the code or skills of either folder. Stages and roadmap releases reach the tool only through the order command, the milestone command and labels in the config.
 - Hook matchers accept `name` and `plugin:name`.

@@ -21,6 +21,13 @@ writeFileSync(
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     gateCommand: 'make gate',
+    installCommand: 'make install',
+    mainCheckCommand: 'make check',
+    lockfile: 'deps.lock',
+    planDir: '.plans',
+    questionSkill: 'ask',
+    commitSkill: 'commit',
+    flowDir: 'lib/flow',
   }),
 );
 const { slotCap, stateDir } = loadConfig(configPath);
@@ -361,6 +368,18 @@ describe('start', () => {
     env.board = 'Doing';
     expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/already Doing/);
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('loads the config of the main checkout without --config', () => {
+    const { io, writes } = fake();
+    const main = realpathSync(mkdtempSync(join(tmpdir(), 'start-issue-main-')));
+    mkdirSync(join(main, '.git'));
+    writeFileSync(join(main, 'flow.config.json'), readFileSync(configPath, 'utf8'));
+    const read = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir' ? join(main, '.git') : io.read(command);
+    const path = start(['chore/12-x'], { ...io, read }, {});
+    expect(path).toBe(join(main, '.claude/worktrees/chore+12-x'));
+    expect(writes).toContainEqual(['git', 'worktree', 'add', '-b', 'chore/12-x', path, 'origin/trunk']);
   });
 
   it('writes no slot on dry run', () => {

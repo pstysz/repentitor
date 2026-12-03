@@ -38,7 +38,7 @@ describe('createPrintRunner', () => {
     const runner = createPrintRunner((line) => lines.push(line));
     runner.send('t1', 'go on');
     runner.kill('t1');
-    expect(lines).toEqual(["hc send t1 'go on'", 'herdr-app do terminal.kill --terminal t1']);
+    expect(lines).toEqual(["send t1 'go on'", 'kill t1']);
   });
 
   it('returns undefined from start, foreground and self', () => {
