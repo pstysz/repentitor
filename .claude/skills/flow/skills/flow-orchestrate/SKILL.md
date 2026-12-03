@@ -11,9 +11,9 @@ The orchestrator holds no slot. Each wake acts on the lines of the tick, never o
 
 1. Run `flow tick` with `dangerouslyDisableSandbox: true` at session start and after the last owner answer of a wake. The sandbox hides the other sessions. A tick after the first of several answers would drop the other `question` lines.
 2. Act on each line as [Lines](#lines) says. Every line but `ask` and `question` goes first. Then all `ask` lines go in one question call, because a question blocks the loop. The question skill caps one call at 4 questions. Further `ask` lines go in the next call. Then each `question` line goes to [Worker questions](#worker-questions).
-3. Print no decision lines and no summary. Each action logs itself.
+3. Print no decision lines and no summary. Each action logs itself. Only an [owner request](#owner-requests) gets a one-line reply.
 4. Run `flow watch` in the foreground with `dangerouslyDisableSandbox: true` and a Bash `timeout` of 600000. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time. Its idle wake of `idleWakeMinutes` comes before the timeout.
-5. `watch` runs the tick in process after an event or `idle`. Its first line is the event and gets no action. The tick lines follow it. All of them print unless every tick line is `kept`, `work` or `wait`. Then the event prints alone. Never end the turn while the flow runs, because each turn end sends a phone push. Never poll. When `watch` exits 0, act on its tick lines as step 2 says. Then run `watch` again at step 4.
+5. `watch` runs the tick in process after an event or `idle`. Its first line is the event and gets no action. The tick lines follow it. All of them print unless every tick line is `kept`, `work`, `wait` or `queued`. Then the event prints alone. Never end the turn while the flow runs, because each turn end sends a phone push. Never poll. When `watch` exits 0, act on its tick lines as step 2 says. Then run `watch` again at step 4.
 6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick. This also covers an in-process tick that finds no own session.
 7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. A failing in-process tick makes `watch` exit other than 0. It takes this path. No `watch` runs until the answer. Then start again at step 1. Only such a failure that needs the owner ends a turn.
 
@@ -36,9 +36,10 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `wait stop`, `wait full <held> of <cap>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
-| `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake |
-| `candidate <N> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
-| `work #<N> ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
+| `kept <N> <reason>`, `kept <N> behind #<M>` | no judgment, no note, no start. The verdict stands from an earlier wake. `behind #<M>` follows the kept queued or priority candidate `<M>`. It prints for every later candidate, also one with its own skip note |
+| `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
+| `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
+| `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
 The tick logs its own `ask` and `push` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
 
@@ -52,6 +53,8 @@ Before a start, judge which candidates can start beside the work in progress. Th
 - Two pieces of work conflict when both edit the same function or code block, the same document section, or the same config, manifest, lockfile, workflow or data file. Edits in different functions or sections of one file are no conflict. Independent entries added to one list or one locale catalog are no conflict either, such as one export line each in an index file or own keys each in a locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
 - Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
+- The `queued` mark of a `candidate` or `work` line counts as the priority label.
+- A queued or priority candidate held back by queued or priority work keeps its turn. Skip it and start no candidate after it in that wake. The candidates after it get no judgment and no note.
 - All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
 
 ## Start
@@ -80,6 +83,28 @@ A `question <N>` line is an owner question that the worker of issue `<N>` stored
 6. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
 A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
+
+## Owner requests
+
+An owner sentence about the order of work maps to one command, run as [Lines](#lines) says:
+
+| Request | Action |
+|---|---|
+| queue an issue | `queue add <N>` |
+| queue an issue before all others | `queue add <N> --first` |
+| take an issue out of the queue | `queue rm <N>` |
+| show the queue | `queue list` |
+
+Each command logs itself. The reply is one line, the command output.
+
+A request for work with no issue gets a new issue with no question:
+
+1. Write a body file in the scratchpad with Write. It holds the sections Context, Scope, Out of scope and Done when, from the owner's words.
+2. Run `gh issue create --title "<title>" --body-file <file>` with no milestone.
+3. Run `queue add <N>` for the new issue.
+4. Reply with one line: the issue link and the command output.
+
+After a reply of either kind, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`.
 
 ## Block
 
