@@ -207,6 +207,7 @@ describe('start', () => {
     expect(() => actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner }))).toThrow('no tab');
     expect(repo.slot(12)).toBeUndefined();
     expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
+    expect(repo.log().filter((entry) => entry.action === 'release')).toEqual([]);
   });
 
   it('stores the terminal of the start tab in the slot', () => {
