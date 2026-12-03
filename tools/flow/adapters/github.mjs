@@ -73,9 +73,12 @@ export function createGithubTracker(exec, board) {
           completed: issue.subIssuesSummary.completed,
         })),
     scopes: () =>
-      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,body,comments,assignees,labels']).map(
-        (/** @type {{ number: number, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[] }} */ issue) => ({
+      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,body,comments,assignees,labels']).map(
+        (
+          /** @type {{ number: number, title: string, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[] }} */ issue,
+        ) => ({
           number: issue.number,
+          title: issue.title,
           scope: createHash('sha256')
             .update([issue.body, ...issue.comments.map((comment) => comment.body)].join('\n'))
             .digest('hex'),

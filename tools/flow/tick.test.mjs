@@ -866,7 +866,7 @@ describe('cli tick', () => {
       'gh issue view 3 --json state,assignees,labels,url,projectItems': issueJson('urgent'),
       'gh issue view 4 --json state,assignees,labels,url,projectItems': issueJson('paused'),
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
-      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': JSON.stringify([
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels': JSON.stringify([
         { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [] },
         { number: 12, body: 'Twelve body', comments: [{ body: 'scope note' }], assignees: [{ login: 'a' }], labels: [{ name: 'urgent' }] },
       ]),
@@ -1049,7 +1049,7 @@ describe('cli tick', () => {
         join(dir, '7.json'),
         JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt, ready: true, pid: 1, sessionId: 's7', phase: 'started' }),
       );
-      table['gh issue list --state open --limit 500 --json number,body,comments,assignees,labels'] = JSON.stringify([
+      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels'] = JSON.stringify([
         { number: 7, body: 'Seven body', comments: [], assignees: [{ login: 'a' }], labels: [] },
         { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [] },
       ]);
