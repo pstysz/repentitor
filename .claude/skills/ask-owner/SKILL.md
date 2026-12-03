@@ -37,7 +37,7 @@ An option block starts with a line holding its letter and name. The recommended 
 
 A request to approve a stage spec, issue drafts, or the next step of a skill is an `AskUserQuestion` call, never a chat question. This holds when a plugin skill asks for the approval in chat.
 
-The [plan judge](../start-issue/SKILL.md#plan-judge) replaces the design and plan approval of an issue. Work on an issue asks the owner only in the cases of [Owner questions](../start-issue/SKILL.md#owner-questions).
+The [plan judge](../flow/skills/start-issue/SKILL.md#plan-judge) replaces the design and plan approval of an issue. Work on an issue asks the owner only in the cases of [Owner questions](../flow/skills/start-issue/SKILL.md#owner-questions).
 
 - `question`: what is approved, its absolute path when it is a file, and what it decides in plain words. Then what happens after each answer.
 - `options`: accept, reject and discuss, with labels in the owner's language. Accept is first and has no `(Recommended)` mark. There are no option blocks.

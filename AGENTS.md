@@ -54,12 +54,12 @@ Read a file when the task touches its subject.
 - Every change passes lint, typecheck and tests. Show the evidence before calling work done.
 
 ## Main session
-- The skills in `.claude/skills/` hold the workflow steps: `create-issues`, `start-issue`, `land-branch` and `close-stage`. Commit and PR text follows `commit-changes`.
-- The owner gets a question only in the cases of [Owner questions](.claude/skills/start-issue/SKILL.md#owner-questions). That section is the only list of cases. Every question to the owner follows `ask-owner`.
-- Merge gate: a PR merges without an owner approval once the conditions of `land-branch` hold. The owner chose this on 2026-12-02 and 2026-12-03.
+- Skills hold the workflow steps: `create-issues` and `close-stage` in `.claude/skills/`, [flow:start-issue](.claude/skills/flow/skills/start-issue/SKILL.md) and [flow:land-branch](.claude/skills/flow/skills/land-branch/SKILL.md) in the flow plugin `.claude/skills/flow/`. Commit and PR text follows `commit-changes`.
+- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases. Every question to the owner follows `ask-owner`.
+- Merge gate: a PR merges without an owner approval once the conditions of `flow:land-branch` hold. The owner chose this on 2026-12-02 and 2026-12-03.
 - The main session commits branch work in a worktree without asking.
-- The judge of `land-branch` gives the verdict on each review finding. The main session never rejects one.
-- The [plan judge](.claude/skills/start-issue/SKILL.md#plan-judge) replaces the design and plan approval of an issue. It overrides a global plan check-in rule and the design and plan approval steps of plugin skills.
+- The judge of `flow:land-branch` gives the verdict on each review finding. The main session never rejects one.
+- The [plan judge](.claude/skills/flow/skills/start-issue/SKILL.md#plan-judge) of `flow:start-issue` replaces the design and plan approval of an issue. It overrides a global plan check-in rule and the design and plan approval steps of plugin skills.
 - Never give implementation work to a fork subagent.
 - Only the main session reads or writes the gitignored `private/` folder.
 - Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.
@@ -71,7 +71,13 @@ Read a file when the task touches its subject.
 - A finding outside the stage's spec, such as a review or audit finding, becomes an issue only when it is actionable and no document covers it. That issue gets the stage milestone only when it blocks an exit criterion of that stage in `docs/roadmap.md`. Otherwise it has no milestone and waits in the backlog.
 - A finding with a fix of up to about 20 lines in a file the branch already changes is fixed in that branch. It gets no issue.
 - A whole-repository audit runs at a stage close, in `close-stage`, not during a stage.
-- A review finding reaches the owner only in a case of [Owner questions](.claude/skills/start-issue/SKILL.md#owner-questions). Otherwise the judge decides.
+- A review finding reaches the owner only in a case of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. Otherwise the judge of [flow:land-branch](.claude/skills/flow/skills/land-branch/SKILL.md#judge) decides.
 - Name work by its GitHub issue and PR numbers, never by a step, task or table row number.
 - A required skill the session did not load still runs. Read its `SKILL.md` from the plugin cache and follow it.
 - An owner correction goes to a rule, a skill or private memory. The repository has no lessons file.
+
+## Flow steps
+- Extra reviewers of the Review of `flow:land-branch`: `/security-review` in a `general-purpose` agent when `firestore.rules`, `functions/` or sign-in change. `/impeccable critique` in a `general-purpose` agent when files under `app/src/` that render UI change.
+- The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
+- After a resolved conflict, temporary until #510 closes: when `gh issue view 510 --json state` shows `OPEN`, run `gh issue comment 510 --body "<PR URL>"` and `gh issue edit 510 --remove-label waiting`.
+- A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. They belong to stage planning, not to a worker.

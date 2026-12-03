@@ -86,7 +86,7 @@ One branch ruleset protects `main`. It is created the same day as the [Switch](#
 - A required check whose workflow a path filter skips stays pending and blocks the merge.
   #2 decides whether workflow `Gates` of the Quality gates stage keeps its path filter, per the owner's comment on #2.
 - No bypass actor means the owner's token is bound too. The owner keeps the right to edit the ruleset.
-- No required review. The review and the judge of [land-branch](../../.claude/skills/land-branch/SKILL.md#review) stay the review gate.
+- No required review. The review and the judge of [land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md#review) stay the review gate.
 - Branches need not be up to date before a merge. The [task flow Merge gate](task-flow.md) merges a branch without a conflict without updating it.
 - No merge method rule. The repository settings allow squash merges only.
 
