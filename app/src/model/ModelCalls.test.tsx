@@ -2,7 +2,15 @@ import { act, render } from '@testing-library/react';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
-import { MODEL_CALL_TIMEOUT_MS, type ModelAvailability, ModelCallsProvider, type ModelPort, type ModelResult, useModel } from './ModelCalls.tsx';
+import {
+  MODEL_CALL_TIMEOUT_MS,
+  type ModelAvailability,
+  ModelCallsProvider,
+  type ModelPort,
+  type ModelResult,
+  useCallable,
+  useModel,
+} from './ModelCalls.tsx';
 
 type Model = ReturnType<typeof useModel>;
 
@@ -10,10 +18,12 @@ const T = Date.UTC(2026, 11, 2, 12, 0, 0);
 
 let hint: Model | undefined;
 let other: Model | undefined;
+let exporter: ReturnType<typeof useCallable> | undefined;
 
 function Probe(): null {
   hint = useModel('hint');
   other = useModel('other');
+  exporter = useCallable('exportData', 70_000);
   return null;
 }
 
@@ -129,4 +139,42 @@ test('without a port availability is off and every call fails', async () => {
   );
   expect(availability(hint)).toEqual({ status: 'off' });
   expect(await call(hint)).toEqual({ ok: false, reason: 'failed' });
+});
+
+test('an ungated callable still calls the port after a refusal turns the model off', async () => {
+  const request = vi.fn((data: unknown) => (data === 'export' ? Promise.resolve({ data: { done: 1 } }) : Promise.reject(refusal({ limit: 'day' }))));
+  const { callable } = setup(request);
+  await call(hint);
+  expect(availability(hint)).toEqual({ status: 'off' });
+  let result: unknown;
+  await act(async () => {
+    result = await exporter?.call?.('export');
+  });
+  expect(result).toEqual({ done: 1 });
+  expect(callable).toHaveBeenCalledWith('exportData', 70_000);
+  expect(request).toHaveBeenLastCalledWith('export');
+});
+
+test('an ungated callable follows the offline and online events', () => {
+  setup(() => Promise.resolve({ data: 1 }));
+  expect(exporter?.online).toBe(true);
+  act(() => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+  });
+  expect(exporter?.online).toBe(false);
+  act(() => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+  });
+  expect(exporter?.online).toBe(true);
+});
+
+test('without a port the ungated callable has no call', () => {
+  render(
+    <ModelCallsProvider>
+      <Probe />
+    </ModelCallsProvider>,
+  );
+  expect(exporter?.call).toBeNull();
 });

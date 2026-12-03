@@ -13,11 +13,15 @@ export type ModelResult<T> = { ok: true; data: T } | { ok: false; reason: 'offli
 type Model = {
   availability: ModelAvailability;
   call<T>(name: string, data: unknown): Promise<ModelResult<T>>;
+  online: boolean;
+  port: ModelPort | undefined;
 };
 
 const ModelContext = createContext<Model>({
   availability: { status: 'off' },
   call: () => Promise.resolve({ ok: false, reason: 'failed' }),
+  online: false,
+  port: undefined,
 });
 
 function retryAtOf(error: unknown): number | undefined {
@@ -76,11 +80,19 @@ export function ModelCallsProvider({ port, children }: { port?: ModelPort | unde
     [port, availability],
   );
 
-  const value = useMemo<Model>(() => ({ availability, call }), [availability, call]);
+  const value = useMemo<Model>(() => ({ availability, call, online, port }), [availability, call, online, port]);
   return <ModelContext value={value}>{children}</ModelContext>;
 }
 
 export function useModel(name: string): { availability: ModelAvailability; call<T>(data: unknown): Promise<ModelResult<T>> } {
   const { availability, call } = useContext(ModelContext);
   return useMemo(() => ({ availability, call: <T,>(data: unknown) => call<T>(name, data) }), [availability, call, name]);
+}
+
+export function useCallable(name: string, timeoutMs: number): { online: boolean; call: ((data: unknown) => Promise<unknown>) | null } {
+  const { online, port } = useContext(ModelContext);
+  return useMemo(
+    () => ({ online, call: port ? async (data: unknown) => (await port.callable(name, timeoutMs)(data)).data : null }),
+    [online, port, name, timeoutMs],
+  );
 }
