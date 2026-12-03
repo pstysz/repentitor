@@ -101,7 +101,7 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 #### Option P3: Groups with turns, a home slot each and borrowed slots
 - Cost: a parent read per issue, group and turn state in the tick, and the `activeGroups` setting.
 - Gain: up to `activeGroups` parents progress at once. No slot stays free while a turn group may take it. A turn group gets a slot within a bounded count of releases.
-- Loss: a turn has no length cap, so a waiting group waits for whole groups to end. The order command no longer decides every start.
+- Loss: a turn has no length cap, so a waiting group waits for whole groups to end. Groups with an earlier first ready issue move ahead of it, so its wait has no fixed limit while such groups keep arriving. The order command no longer decides every start.
 
 ## Decision
 Use R1, S1, Q3, L1 and P3.
@@ -122,7 +122,7 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - A hook lives under `.claude/`. It imports nothing from `tools/` and runs nothing from `tools/`.
 - The flow never retries a call that the classifier blocked.
 - At most `activeGroups` groups hold a turn. `activeGroups` never exceeds `slotCap`.
-- No group borrows a slot while a turn group with a ready issue holds no slot record.
+- No group borrows a slot while a turn group with a ready issue that Pick step 5 neither skips nor prints as `kept` holds no slot record.
 - A group with a stored owner question borrows no slot.
 - A queued or `priority` start comes before any group and counts for no group.
 - A blocker in another group gives no group a turn or a slot.
@@ -132,7 +132,7 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - A reboot ends every worker. The flow resumes them from slots, git and the PR.
 - Who enforces the merge condition stays open until the priced question of #380.
 - Slot bound: a turn group with a ready issue and no slot record starts an issue at the latest at the `activeGroups`-th release after that state begins. Turn groups without a slot record take slots longest wait first. At most `activeGroups` minus 1 of them wait longer than it, and a group that joins later ranks behind it. The count leaves out a release whose slot a queued or `priority` start takes.
-- Turn bound: a waiting group gets a turn at the latest at the p-th turn end, where p is its place in the waiting order. A group whose first ready issue ranks earlier can join ahead of it and adds 1 to p.
+- Turn bound: a waiting group gets a turn at the latest at the p-th turn end, where p is its place in the waiting order of the moment. A new group or a re-rank by the order command with an earlier first ready issue moves ahead of it and adds 1 to p. So the wait has no fixed limit while such groups keep arriving.
 - Neither bound is a time. A turn has no length cap, and a waiting worker never times out. Neither bound covers `STOP`, a pause, a hold or a conflict skip of [Pick](../specs/task-flow.md#pick) step 5.
 
 ## Consequences
