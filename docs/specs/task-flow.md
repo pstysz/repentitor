@@ -21,7 +21,11 @@ Terms used in this file:
 |---|---|
 | Orchestrator | the one Claude session that picks work, starts workers and watches them |
 | Worker | a Claude session that works one issue in its own worktree |
-| Slot | the record of one claimed issue under the flow state: issue, branch, `sessionId`, `phase`, heartbeat, `turns`, stored question |
+| Slot | one of `slotCap` places for a live worker, numbered from 1 to `slotCap` |
+| Slot record | the record of one claimed issue under the flow state: issue, branch, slot number, group, `sessionId`, `phase`, heartbeat, `turns`, stored question |
+| Group | the direct parent issue of an issue, named by its title. An issue without a parent is a group of one |
+| Turn | the right of a group to start its issues, per [Groups](#groups). It is neither the turn end of a session, nor the `turns` count, nor the place a held-back candidate keeps in step 5 |
+| Home slot | the first slot of a group with a turn. Each further slot of the group is borrowed |
 | `phase` | the last finished step of a worker, a slot field. It is never a synonym of a stage |
 | Wake | one run of the orchestrator after an event |
 
@@ -117,12 +121,30 @@ The orchestrator wakes on events. `flow watch` calls no model and runs as a fore
    - A held issue that is open, holds no slot and is no candidate after steps 2 and 3 gets one `push held #<N> cannot start: <cause>` per hold. The cause is `label <name>` for `waiting` or `needs-owner`, `blocked`, the reason of its `queued <N> <reason>` line for an issue in `QUEUE`, or `not in the queue`.
    - `flow hold clear` removes the hold. A second `flow hold` replaces the set.
 5. For the top candidates only, the orchestrator model judges conflicts against the diff and the Scope of managed and unmanaged work. A conflict never holds back a `priority` issue when the other work lacks the label. A queued candidate and a slot marked `queued` count as `priority`. A queued or `priority` candidate held back by queued or `priority` work keeps its turn. No later candidate starts in that wake. The tick stores the pick key in `pick.json`. The key covers the candidates in order, the scope hash and the `priority` flag of each candidate, the slot issues, the assigned issues, and the HEAD, status and diff of every path of `git worktree list`. It also covers the issue a pause allows, so that issue prints `candidate` once the pause allows it. It also covers the issues of a hold and the entries that stay in `QUEUE` after the tick's drop. While the key holds, a candidate with a `skip` log entry at or after the stored pick time prints `kept <N> <reason>` instead of `candidate`. The skip verdict stands and the orchestrator judges nothing. When that candidate is queued or `priority`, every later candidate prints `kept <N> behind #<M>`, also one with its own `skip` entry.
-6. Claim the issue, then start a worker through the runner adapter with the `startCommand` of the config. Its default is `/flow:start-issue`.
+6. Claim each free slot for the issue that [Groups](#groups) picks, then start a worker through the runner adapter with the `startCommand` of the config. Its default is `/flow:start-issue`.
 7. Open the milestone tab of [Close](#close), at most one per ready stage and none while `STOP` or a pause exists. It holds no slot and is outside the cap. It closes once its stage is no longer ready to close and its session is `idle`. The owner chose this on 2026-12-02.
 
 The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The `flow:land-branch` [Cleanup](../../.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) check of `main` finds a red `main`.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
+
+### Groups
+
+The owner decided on groups on 2026-12-03. Step 6 fills the free slots by these rules.
+
+- A group is the direct parent issue of an issue, named by its title. An issue without a parent is a group of one. The tracker adapter reads the parent.
+- A ready issue is an open issue that passes the filters of step 3 and the hold and pause of step 4, and is neither queued nor `priority`. A full cap and `STOP` do not change it.
+- Only the ready issues of turn groups print `candidate` lines. Each waiting group prints `wait group #<P> <title>` after the other tick lines instead. `<P>` is the parent issue, or the issue itself for a group of one.
+- A blocker in another group is a plain wait. Step 3 skips the blocked issue. Neither group gains a turn or a slot by it.
+- At most `activeGroups` groups hold a turn. `activeGroups` lives in `flow.config.json`. Its default and its maximum are `slotCap`. The config load refuses a larger value.
+- A group keeps its turn while it has a ready issue or a slot record. The tick ends the turn of a group that has neither.
+- A waiting group holds no turn and has a ready issue. Waiting groups get the free turns in the order of their first ready issue in the order command.
+- Queued and `priority` candidates take free slots before any group, in the order of step 2. Their slot records count for no group. They need no turn and keep none.
+- Each turn group gets one slot, its home slot, before any group gets a further one. Turn groups without a slot record take free slots in the order of how long they have held none, longest first. That wait starts at the turn start or at the group's last release.
+- A further slot is borrowed by the turn group with a ready issue and the fewest slot records. A tie goes to the earlier first ready issue in the order command. A borrowed slot returns to the free slots at its release.
+- A group borrows nothing while one of its slot records holds a stored owner question.
+- Within a group the ready issues keep the order of step 2. Step 5 still judges conflicts.
+- The tick logs `turn` with the group and the reason `start` or `end`.
 
 ## Work
 
@@ -152,8 +174,8 @@ After each step the worker writes `phase`, `sessionId` and the head SHA to its s
 
 ## Close
 
-The worker merges, cleans up and releases its slot.
-The release turns the slot into a tab record that keeps its terminal.
+The worker merges, cleans up and releases its slot record.
+The release frees its slot and turns the slot record into a tab record that keeps its terminal.
 On the next wake the orchestrator closes the worker tab through the runner `kill` once the session is `idle` and the slot is released.
 The kill runs only when the terminal still runs the recorded session. Otherwise the tab stays and the record goes.
 With the `herdr` runner that is `herdr-app do terminal.kill`.
@@ -183,7 +205,7 @@ The stuck rule: a worker stops and asks when a check cannot pass without weakeni
 
 ## Watch
 
-Each wake matches `claude agents --json` sessions to slots by `sessionId`, then `cwd` against the worktree, then the tab name of a resumed session.
+Each wake matches `claude agents --json` sessions to slot records by `sessionId`, then `cwd` against the worktree, then the tab name of a resumed session.
 
 | Session | Action |
 |---|---|
@@ -193,7 +215,7 @@ Each wake matches `claude agents --json` sessions to slots by `sessionId`, then 
 | `waiting`, no heartbeat for `stallMinutes` | one owner question per wait, no nudge |
 | `idle` with a stored question | none. `flow watch` wakes the orchestrator for the question of [Escalate](#escalate) |
 | `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
-| missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
+| missing on a slot record | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
 
 `stallMinutes` starts at 30 on 2026-11-30. `maxTurns` drops from 200 to 80 on 2026-12-03. Both are tuned from `log.jsonl`.
 
@@ -216,13 +238,15 @@ Every decision goes to `log.jsonl` with time, action, issue, reason and evidence
 
 - `flow stop` writes `STOP` under the flow state. While it exists, `.claude/hooks/guard-bash.mjs` denies the start script, `gh pr create`, `gh pr merge` and `tab.new` by flat text match. The deny reason tells the worker to commit, write its `phase` and end its turn.
 - A worker in the middle of implementation is not interrupted.
-- `flow status` prints one line per slot: issue, `phase`, session status, last commit and heartbeat age. Before the slot lines it prints the paused line `paused since <at>: <reason>` while a pause exists, with `, allows #<issue>` when it allows an issue. After the paused line it prints `hold since <at>: #<a> #<b>` while a hold exists. After that it prints `queue #<a> #<b>` while `QUEUE` holds entries. After the slot lines it prints one `lock <name> #<issue> <branch> pid <pid> since <at>` line per named lock.
-- The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
-- An orphan is a claimed slot with no live session in `claude agents --json`. A session is live when its `sessionId` is the slot's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot resumed less than 5 minutes ago is `resuming`, not an orphan. A reserved slot claimed less than 5 minutes ago with no live session is `starting`, not an orphan.
+- `flow status` prints one line per slot record: issue, `phase`, session status, last commit and heartbeat age. Before the slot lines it prints the paused line `paused since <at>: <reason>` while a pause exists, with `, allows #<issue>` when it allows an issue. After the paused line it prints `hold since <at>: #<a> #<b>` while a hold exists. After that it prints `queue #<a> #<b>` while `QUEUE` holds entries. After the slot lines it prints one `lock <name> #<issue> <branch> pid <pid> since <at>` line per named lock.
+- After the queue line and before the slot record lines, `flow status` prints one `group #<P> <title> slots <n>` line per turn group.
+- The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot record has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
+- An orphan is a slot record with no live session in `claude agents --json`. A session is live when its `sessionId` is the record's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot record resumed less than 5 minutes ago is `resuming`, not an orphan. A reserved slot record claimed less than 5 minutes ago with no live session is `starting`, not an orphan.
+- An orphan keeps its slot number and its group. Its group keeps its turn through a stop and a resume.
 - The session state is unknown when the list lacks the caller's own session, as inside the sandbox. `status` then prints `?` and `resume` refuses before it touches `STOP`.
 - `npm run orchestrate` removes `STOP`, as `flow resume` does. The owner chose this on 2026-12-02. It refuses before it touches `STOP` when the session state is unknown or a session named `flow-orchestrator` runs. Then it opens the orchestrator tab with `/flow:flow-orchestrate`.
 - `flow resume` removes `STOP`. For each orphan it opens a tab in the main checkout with `claude --resume <sessionId>`. When that exits 1, as it does for an unknown session, the tab starts a new session with `/flow:flow-resume <N>`. A quit or a signal starts nothing.
-- A full-cap refusal lists each orphan slot with its release command.
+- A full-cap refusal lists each orphan slot record with its release command.
 - `flow next <N>` prints the step that `flow-resume` continues at. It derives the step from the slot, git and the PR. A merged or open PR beats the phase. `flow-resume` never relies on conversation memory.
 - The start script continues in an existing worktree of the issue's own branch when no other live session works in it.
 - The `herdr` runner and the start script turn the Revive auto-resume off for the worker terminals, so one issue never gets two sessions.
@@ -278,7 +302,8 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 | Agents | names in one map | `tools/flow/` | none |
 | Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
 
-- A hook writes its slot fields itself. A test checks that the hook and the CLI agree on the slot format.
+- The tracker adapter reads the direct parent of each open issue for [Groups](#groups). The config schema holds `activeGroups`. A group comes from the tracker, never from a project constant.
+- A hook writes its slot record fields itself. A test checks that the hook and the CLI agree on the slot record format.
 - The CLI finds itself through `import.meta.url` and takes the project root and the config path as arguments. Without `--config` it reads `flow.config.json` of the main checkout, the parent of the git common dir, so a linked worktree with an older config keeps working.
 - The `print` runner prints the start, send and kill commands for a human. It prints no Herdr command. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --settings '{"remoteControlAtStartup":false}' "<start>"`, so a worker runs without Remote Control. The orchestrator and a milestone tab start with `--remote-control <name>`. Neither relies on the `remoteControlAtStartup` user setting.
@@ -298,7 +323,8 @@ Each bullet ships with the issue of its section.
   - `hold` and `hold clear` write and remove `HOLD`. `status` prints the hold line. `release` logs `merged` or `without a merge`. `watch` reports a hold written, changed and removed.
   - A queue entry prints its `candidate` line before a `priority` issue. A queued backlog issue without `priority` outside the order output prints a `candidate` line. A blocked queued issue prints a `queued` line and holds no slot. A slotted or closed entry leaves `QUEUE` and logs `queue-rm`. A queued or `priority` candidate held back by `priority` work makes every later candidate print `kept <N> behind #<M>`.
   - `queue add`, `queue add --first`, `queue rm` and `queue list` write, reorder, remove and print `QUEUE`, and each logs a line. `status` prints the queue line. `watch` reports a queue written, changed and removed.
-- Escalate: `flow ask` writes the slot, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text of its file on one line and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session and a stored question of an idle session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot format.
+  - Groups: the sub-issues of one parent form one group, and an issue without a parent forms a group of one. With `activeGroups` 2 and three groups with a ready issue, two hold a turn and the third prints `wait group`. It gets a turn once a turn group has no ready issue and no slot record. Of two waiting groups, the one with the earlier first ready issue gets the turn. Each turn group starts one issue before any group starts a second. A freed borrowed slot goes to a turn group without a slot record. A group that released its only slot and has a ready issue starts after a turn group that held no slot longer. A second slot goes to the group with the fewest slot records. A group with a stored question borrows nothing. A queued or `priority` issue starts before any group and keeps no turn. A blocker in another group gives no turn. A resumed orphan keeps its group and turn. `status` prints the group lines. A config with `activeGroups` above `slotCap` fails to load.
+- Escalate: `flow ask` writes the slot, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text of its file on one line and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session and a stored question of an idle session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot record format.
 - Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge. `watch` prints the tick lines after an event and the event alone after a quiet tick.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
