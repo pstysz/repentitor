@@ -178,13 +178,14 @@ function stallRule(slot, asked, out) {
 
 /**
  * @param {Slot} slot
+ * @param {string} status
  * @param {boolean} asked
  * @param {Out} out
  */
-function busyRule(slot, asked, out) {
+function heartbeatRule(slot, status, asked, out) {
   if (asked || slot.heartbeat === undefined) return;
   const quiet = out.now - Date.parse(slot.heartbeat);
-  if (quiet > out.stallMs) ask(out, slot.issue, 'busy', `busy, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  if (quiet > out.stallMs) ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 
 /**
@@ -207,7 +208,7 @@ function slotRules(slot, status, out) {
   const asked = stillAsked(slot, out);
   if (status === 'orphan') orphanRule(slot, asked === 'orphan', out);
   if (status === 'idle') stallRule(slot, asked === 'stall', out);
-  if (status === 'busy') busyRule(slot, asked === 'busy', out);
+  if (status === 'busy' || status === 'waiting') heartbeatRule(slot, status, asked === status, out);
   questionRule(slot, out);
 }
 

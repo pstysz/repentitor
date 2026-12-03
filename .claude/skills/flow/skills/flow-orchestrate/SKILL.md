@@ -63,6 +63,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 ## Questions
 
 - `ask` lines follow the project's question skill. Each question names the issue, the reason of the line and what happens when nobody answers.
+- Before the AskUserQuestion of an `ask <N>` line, send one PushNotification `#<N> needs you: <question header>` of under 200 characters. A question asked mid-turn sends no push by itself.
 - `push` lines go to PushNotification, one per line.
 - The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. Then the loop goes on at step 3 of [Loop](#loop).
 
@@ -71,8 +72,10 @@ Before a start, judge which candidates can start beside the work in progress. Th
 A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer.
 
 1. Run `question <N>`. It prints the AskUserQuestion input that the worker wrote.
-2. Call AskUserQuestion with that input as stored. Change no question, header or option.
-3. Run `answer <N> "<answer>"`. The answer names each question and the picked option or the owner's text. It reaches the worker as its next message, clears the stored question and logs itself.
+2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
+3. Call AskUserQuestion with that input as stored. Change no question, header or option.
+4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
+5. Run `answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
 
 A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
 

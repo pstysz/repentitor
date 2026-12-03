@@ -245,6 +245,13 @@ describe('ask', () => {
     return file;
   }
 
+  /** @param {string} text */
+  function answerFile(text) {
+    const file = join(mkdtempSync(join(tmpdir(), 'flow-answer-')), 'answer.txt');
+    writeFileSync(file, text);
+    return file;
+  }
+
   /** @param {ReturnType<typeof flowRepo>} repo */
   function recordingTracker({ read }) {
     /** @type {string[][]} */
@@ -317,7 +324,7 @@ describe('ask', () => {
     /** @type {string[][]} */
     const sent = [];
     const runner = fakeRunner({ send: (terminal, text) => sent.push([terminal, text]) });
-    actions.answer?.(['7', 'Which one? A'], deps(repo, { tracker, runner }));
+    actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner }));
     expect(sent).toEqual([['t-7', 'Which one? A']]);
     expect(repo.slot(7)).not.toHaveProperty('question');
     expect(repo.slot(7)).not.toHaveProperty('questionAt');
@@ -329,8 +336,9 @@ describe('ask', () => {
   it('answer fails without a terminal or without a text', () => {
     const repo = flowRepo();
     repo.hold(7, { question: JSON.stringify(input) });
-    expect(() => actions.answer?.(['7', 'A'], deps(repo, {}))).toThrow('issue 7 has no terminal');
+    expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, {}))).toThrow('issue 7 has no terminal');
     expect(() => actions.answer?.(['7'], deps(repo, {}))).toThrow('usage');
+    expect(() => actions.answer?.(['7', answerFile(' \n')], deps(repo, {}))).toThrow('usage');
     expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
   });
 });

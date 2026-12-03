@@ -54,8 +54,9 @@ function without(source, path) {
 }
 
 describe('parseConfig', () => {
-  it('wakes an idle watch inside the 10-minute Bash timeout of the orchestrator', () => {
-    expect(DEFAULTS.idleWakeMinutes).toBeLessThan(10);
+  it('rejects an idleWakeMinutes outside the 10-minute Bash timeout of the orchestrator', () => {
+    expect(parseConfig(JSON.stringify({ ...project, idleWakeMinutes: 9 }), 'c.json').idleWakeMinutes).toBe(9);
+    expect(() => parseConfig(JSON.stringify({ ...project, idleWakeMinutes: 10 }), 'c.json')).toThrow('c.json: idleWakeMinutes must be below 10');
   });
 
   it('fills the defaults around a valid file', () => {

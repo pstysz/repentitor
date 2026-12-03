@@ -245,6 +245,29 @@ describe('planTick', () => {
     });
   });
 
+  describe('waiting stale', () => {
+    const waiting = { ...session(3, 'busy'), status: 'waiting' };
+
+    it('asks once per wait without a nudge', () => {
+      const first = tick({ slots: [slot(3, { heartbeat: ago(31), terminal: 't-3' })], sessions: [own, waiting], queue: [issue(9)] });
+      expect(starting(first.lines, 'ask')).toEqual(['ask 3 waiting, heartbeat 31m old']);
+      expect(starting(first.lines, 'nudge')).toEqual([]);
+      expect(first.marks).toEqual([{ issue: 3, fields: { askedAt: new Date(now).toISOString(), askedFor: waiting.status } }]);
+      const second = tick({
+        slots: [slot(3, { heartbeat: ago(31), terminal: 't-3', ...first.marks[0]?.fields })],
+        sessions: [own, waiting],
+        queue: [issue(9)],
+      });
+      expect(starting(second.lines, 'ask')).toEqual([]);
+      expect(second.marks).toEqual([]);
+    });
+
+    it('asks nothing while the heartbeat is fresh', () => {
+      const { lines } = tick({ slots: [slot(3, { heartbeat: ago(20) })], sessions: [own, waiting] });
+      expect(starting(lines, 'ask')).toEqual([]);
+    });
+  });
+
   it('respawns orphans when no worker session runs and lists candidates for the free slots', () => {
     const queue = [10, 11, 12, 13, 14, 15].map((number) => issue(number));
     const { lines } = tick({ slots: [slot(1), slot(2), slot(3)], queue });
@@ -735,6 +758,7 @@ describe('cli tick', () => {
     writeFileSync(join(dir, '4.json'), JSON.stringify({ ...held, question: '{"questions":[]}', questionAt: held.heartbeat }));
     expect(flow().split('\n')).toEqual([
       'ask 3 busy, heartbeat 31m old',
+      'ask 4 waiting, heartbeat 31m old',
       'question 4',
       `push login expires at ${soon}`,
       'candidate 9 [] Nine',
@@ -751,6 +775,7 @@ describe('cli tick', () => {
       .map((line) => JSON.parse(line));
     expect(log.map((entry) => [entry.action, entry.issue])).toEqual([
       ['ask', 3],
+      ['ask', 4],
       ['push', null],
     ]);
     expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);

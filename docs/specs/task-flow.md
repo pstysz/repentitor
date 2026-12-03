@@ -42,6 +42,10 @@ Measured on this machine with Claude Code 2.1.332:
 | 2026-12-02 | The probe tab p512-quiet2 got a phone push at its turn end with `agentPushNotifEnabled`, `inputNeededNotifEnabled` and `preferredNotifChannel` off for the session. Only Remote Control was still on | #512 |
 | 2026-12-02 | The orchestrator transcript ended each wake with a decision text, such as "#423 is merged, #450 started". The owner got these as "started task X" pushes | #512 |
 | 2026-12-03 | Worker transcripts held no PushNotification call. A worker ended a turn each time it waited for a background agent | #512 |
+| 2026-12-03 | A session started by the herdr runner with `--settings '{"remoteControlAtStartup":false}'` was not connected via Remote Control, with `remoteControlAtStartup: true` in the user settings. A SendMessage result to it lacked "also connected via Remote Control". The result for a worker started with `--remote-control` held it. The probe session woke from idle on a SendMessage and replied | #512 |
+| 2026-12-03 | A SendMessage reaches a worker as a peer message without owner authority. It cannot carry an owner answer to a question about a production delete or weaker security. Typed terminal input through the runner `send` arrives as the user's own input | #512 |
+| 2026-12-03 | An AskUserQuestion asked mid-turn by a session with Remote Control sent no phone push. A push came only at a turn end | #512 |
+| 2026-12-03 | PushNotification pushed to the phone through Remote Control. It sent nothing with the reason "this terminal is active" while the session's terminal was active | #512 |
 
 From documentation, checked on 2026-11-30:
 
@@ -142,12 +146,12 @@ Every owner question takes one path:
 
 1. The worker writes the AskUserQuestion input to a file and runs `flow ask <N> <file>`. In this repository the question follows `ask-owner`. Then the worker ends its turn.
 2. `flow ask` stores the input JSON in the slot, adds the `needs-owner` label to the issue and writes a line to `log.jsonl`.
-3. The next tick prints `question <N>` once. The orchestrator asks the stored input with AskUserQuestion. It is the only session with Remote Control, so this question is the only phone push.
-4. `flow answer <N> <text>` sends the answer to the worker tab through the runner `send`. It clears the question, removes `needs-owner` and logs `answer`. The worker posts a short English record on the issue. The owner writes no comment.
+3. The next tick prints `question <N>` once. The orchestrator sends one PushNotification, then asks the stored input with AskUserQuestion.
+4. `flow answer <N> <file>` reads the answer from a file, joins its lines with spaces and sends it to the worker tab through the runner `send`. It clears the question, removes `needs-owner` and logs `answer`. The worker posts a short English record on the issue. The owner writes no comment.
 
 A PreToolUse hook on `AskUserQuestion` denies the call in a session that holds a slot. Its reason points to `flow ask`. A resume asks a stored question again with `flow ask`. A declined question, by Esc or "Chat about this", gets no answer. The tick prints it again `stallMinutes` after it was asked.
 
-`flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It shows the issue, the age, the tab and the stored question text when one exists. Workers start without Remote Control, so a permission prompt in a worker tab sends no push.
+`flow inbox` lists every `waiting` session of this repository from `claude agents --json`, permission prompts and sandbox requests included. It also lists each stored question whose session is not `waiting`. It shows the issue, the age, the tab and the stored question text when one exists.
 
 A worker asks the owner only in the cases of [Owner questions](../../.claude/skills/start-issue/SKILL.md#owner-questions) in `start-issue`. That section is the only list of cases. Otherwise the agent takes its own recommendation and records it on the issue. The owner chose this on 2026-12-03.
 
@@ -163,7 +167,8 @@ Each wake matches the sessions of `claude agents --json` to slots by `sessionId`
 |---|---|
 | `busy`, heartbeat younger than `stallMinutes` | none |
 | `busy`, no heartbeat for `stallMinutes` | an owner question |
-| `waiting` | listed by `flow inbox`. No push |
+| `waiting`, heartbeat younger than `stallMinutes` | listed by `flow inbox`. No push |
+| `waiting`, no heartbeat for `stallMinutes` | one owner question per wait, no nudge |
 | `idle` with a stored question | none. `flow watch` wakes the orchestrator for the question of [Escalate](#escalate) |
 | `idle` before its last `phase`, for `stallMinutes` | one nudge through the runner `send`: continue from the slot `phase`. A second stall is an owner question |
 | missing on a claimed slot | a resume per [Stop and resume](#stop-and-resume). Backoff capped at 5 minutes. After 2 resumes, an owner question. The count resets when a resumed session worked for `stallMinutes`. The owner chose this on 2026-12-02. |
@@ -255,8 +260,8 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 Each bullet ships with the issue of its section.
 
 - Pick: with `slotCap` slots held, `tick` starts nothing. After a release it starts the next issue by priority. An owner session without a slot blocks a conflicting start and is not counted. It never blocks a `priority` issue. With an unchanged pick key, a candidate with a `skip` log entry prints `kept` and not `candidate`. A change of the key prints `candidate` again.
-- Escalate: `flow ask` writes the slot, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot format.
-- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge.
+- Escalate: `flow ask` writes the slot, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text of its file on one line and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session and a stored question of an idle session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot format.
+- Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
   - The start script runs `worktreeSetup` with `FLOW_SLOT` and keeps the slot number on a rerun. `worktree-ports` moves every port, finds no clash in `firebase.json` and takes the `emulator` lock without a slot file.

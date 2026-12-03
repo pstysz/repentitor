@@ -199,10 +199,13 @@ function ask([issueArg, file], deps) {
 }
 
 /** @type {Action} */
-function answer([issueArg, ...words], deps) {
+function answer([issueArg, file], deps) {
   const issue = issueNumber(issueArg, deps.usage);
-  const text = words.join(' ');
-  if (text.trim() === '') throw new Error(deps.usage);
+  if (!file) throw new Error(deps.usage);
+  const text = readFileSync(resolve(file), 'utf8')
+    .replace(/\s*\n\s*/g, ' ')
+    .trim();
+  if (text === '') throw new Error(deps.usage);
   const { dir, runner, dryRun } = deps;
   const { terminal } = heldSlot(dir, issue);
   if (!terminal) throw new Error(`issue ${issue} has no terminal`);

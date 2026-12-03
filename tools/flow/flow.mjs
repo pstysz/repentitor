@@ -914,17 +914,27 @@ function firstQuestion(question) {
  * @returns {string[]}
  */
 export function inboxLines(slots, list, mainRoot, now) {
-  return list
-    .filter((session) => session.status === 'waiting' && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)))
-    .map((session) => {
-      const name = session.name ?? session.cwd;
-      const waitingFor = session.waitingFor ?? '-';
-      const slot = slots.find((candidate) => liveSession(candidate.sessionId, candidate.branch, worktreePath(mainRoot, candidate.branch), [session]));
-      if (!slot) return `- - ${name} ${waitingFor}`;
-      const since = slot.questionAt ?? slot.heartbeat;
-      const text = slot.question ? firstQuestion(slot.question) : waitingFor;
-      return `#${slot.issue} ${since ? age(now - Date.parse(since)) : '-'} ${name} ${text}`;
+  const slotOf = (/** @type {(typeof list)[number]} */ session) =>
+    slots.find((candidate) => liveSession(candidate.sessionId, candidate.branch, worktreePath(mainRoot, candidate.branch), [session]));
+  const line = (/** @type {Slot} */ slot, /** @type {string} */ name, /** @type {string} */ fallback) => {
+    const since = slot.questionAt ?? slot.heartbeat;
+    const text = slot.question ? firstQuestion(slot.question) : fallback;
+    return `#${slot.issue} ${since ? age(now - Date.parse(since)) : '-'} ${name} ${text}`;
+  };
+  const waiting = list.filter((session) => session.status === 'waiting' && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)));
+  const waitingLines = waiting.map((session) => {
+    const name = session.name ?? session.cwd;
+    const waitingFor = session.waitingFor ?? '-';
+    const slot = slotOf(session);
+    return slot ? line(slot, name, waitingFor) : `- - ${name} ${waitingFor}`;
+  });
+  const askedLines = slots
+    .filter((slot) => slot.question && !waiting.some((session) => slotOf(session) === slot))
+    .map((slot) => {
+      const session = list.find((candidate) => slotOf(candidate) === slot);
+      return line(slot, session?.name ?? session?.cwd ?? '-', '-');
     });
+  return [...waitingLines, ...askedLines];
 }
 
 /**
@@ -1386,7 +1396,7 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const { root, configPath, dryRun, wait, ledgers, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <text> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const config = loadConfig(configPath);
