@@ -663,6 +663,22 @@ describe('planTick', () => {
       expect(starting(lines, 'candidate')).toEqual(['candidate 8 [] Issue 8']);
     });
 
+    it('a queued candidate held back by priority work keeps its turn', () => {
+      const held = { ...base, labels: { 3: ['urgent'] }, queue: [issue(7), issue(8), issue(9)], queued: [7] };
+      const first = planTick(state(held), config, now);
+      const { lines } = planTick(state({ ...held, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 behind #7', 'kept 9 behind #7']);
+      expect(starting(lines, 'candidate')).toEqual([]);
+    });
+
+    it('a priority candidate held back keeps its turn', () => {
+      const held = { ...base, labels: { 3: ['urgent'] }, queue: [issue(7, ['urgent']), issue(8)] };
+      const first = planTick(state(held), config, now);
+      const { lines } = planTick(state({ ...held, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 behind #7']);
+      expect(starting(lines, 'candidate')).toEqual([]);
+    });
+
     it('a skip note before the pick is judged again', () => {
       const { second } = twice({}, [{ ...skip, time: ago(1) }]);
       expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 [] Issue 7']);

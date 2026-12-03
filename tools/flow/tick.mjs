@@ -365,9 +365,14 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${bracket(issue.labels)} ${issue.title}`;
   if (pick?.key !== key) return { lines: candidates.map(candidate), pick: { key, at: time } };
   const since = Date.parse(pick.at);
+  /** @type {number | undefined} */
+  let turn;
   const lines = candidates.map((issue) => {
+    if (turn !== undefined) return `kept ${issue.number} behind #${turn}`;
     const skip = log.findLast((logged) => logged.action === 'skip' && logged.issue === issue.number && Date.parse(logged.time) >= since);
-    return skip ? `kept ${issue.number} ${skip.reason}` : candidate(issue);
+    if (!skip) return candidate(issue);
+    if (queued.includes(issue.number) || issue.labels.includes(priority)) turn = issue.number;
+    return `kept ${issue.number} ${skip.reason}`;
   });
   return { lines, pick };
 }
