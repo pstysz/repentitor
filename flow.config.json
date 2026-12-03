@@ -12,6 +12,12 @@
   "emulatorPortStep": 10,
   "orderCommand": "node tools/next-issues.mjs",
   "milestoneCommand": "/close-stage",
-  "startCommand": "/start-issue",
-  "gateCommand": "npm run check && npm run test:emulator && npm run build -w app"
+  "gateCommand": "npm run check && npm run test:emulator && npm run build -w app",
+  "installCommand": "npm ci",
+  "mainCheckCommand": "npm run check",
+  "lockfile": "package-lock.json",
+  "planDir": ".superpowers",
+  "questionSkill": "ask-owner",
+  "commitSkill": "commit-changes",
+  "flowDir": "tools/flow"
 }

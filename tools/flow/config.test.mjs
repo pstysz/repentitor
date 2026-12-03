@@ -11,9 +11,17 @@ const project = {
   worktreeSetup: 'make setup',
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
-  startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
+
+const newKeys = ['installCommand', 'mainCheckCommand', 'lockfile', 'planDir', 'questionSkill', 'commitSkill', 'flowDir'];
 
 const projectValues = [
   'paused',
@@ -25,8 +33,14 @@ const projectValues = [
   'make setup',
   'make order',
   'make milestone',
-  'make start',
   'make gate',
+  'make install',
+  'make check',
+  'deps.lock',
+  '.plans',
+  'ask',
+  'commit',
+  'lib/flow',
 ];
 
 /**
@@ -71,10 +85,25 @@ describe('parseConfig', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json').loginWarnHours).toBe(24);
   });
 
-  it('rejects a missing startCommand', () => {
-    expect(() => parseConfig(JSON.stringify(without(project, 'startCommand')), 'fixture.json')).toThrow(
-      'fixture.json: startCommand must be a non-empty string',
-    );
+  it('defaults startCommand to the plugin start skill', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').startCommand).toBe('/flow:start-issue');
+    expect(DEFAULTS.startCommand).toBe('/flow:start-issue');
+  });
+
+  it('lets a project override startCommand', () => {
+    expect(parseConfig(JSON.stringify({ ...project, startCommand: 'make start' }), 'c.json').startCommand).toBe('make start');
+  });
+
+  it.each(newKeys)('rejects a missing %s', (key) => {
+    expect(() => parseConfig(JSON.stringify(without(project, key)), 'fixture.json')).toThrow(`fixture.json: ${key} must be a non-empty string`);
+  });
+
+  it.each(newKeys)('rejects a non-string %s', (key) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, [key]: 3 }), 'fixture.json')).toThrow(`fixture.json: ${key} must be a non-empty string`);
+  });
+
+  it('rejects an absolute planDir', () => {
+    expect(() => parseConfig(JSON.stringify({ ...project, planDir: '/abs' }), 'c.json')).toThrow('c.json: planDir must be a relative path');
   });
 
   it('rejects a missing gateCommand', () => {
@@ -169,6 +198,12 @@ describe('loadConfig', () => {
 });
 
 describe('projectStrings', () => {
+  it('returns the project values and not the default startCommand', () => {
+    const config = parseConfig(JSON.stringify(project), 'c.json');
+    expect(projectStrings(config)).not.toContain('/flow:start-issue');
+    expect(projectStrings(config).sort()).toEqual([...projectValues].sort());
+  });
+
   it('returns the project values and no default', () => {
     const config = parseConfig(JSON.stringify({ ...project, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space-fixture' } }), 'c.json');
     expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());

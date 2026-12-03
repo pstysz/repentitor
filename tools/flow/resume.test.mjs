@@ -455,6 +455,13 @@ describe('cli resume', () => {
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     gateCommand: 'make gate',
+    installCommand: 'make install',
+    mainCheckCommand: 'make check',
+    lockfile: 'deps.lock',
+    planDir: '.plans',
+    questionSkill: 'ask',
+    commitSkill: 'commit',
+    flowDir: 'lib/flow',
   };
 
   function cliRepo() {

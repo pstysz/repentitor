@@ -52,6 +52,13 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 const { slotCap, stateDir } = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const issues = Array.from({ length: slotCap }, (_, index) => index + 1);
