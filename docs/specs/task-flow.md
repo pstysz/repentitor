@@ -119,20 +119,20 @@ Two skills run the steps of a worker in order. The owner chose this on 2026-12-0
 [flow:start-issue](../../.claude/skills/flow/skills/start-issue/SKILL.md) runs:
 
 1. start: conflicts, worktree and branch
-2. plan by a planner subagent
-3. plan judge
+2. plan by a planner subagent on Opus. It reports a missing base before the worktree exists. An issue whose Scope names at most 3 files takes the [small-issue lane](../../.claude/skills/flow/skills/start-issue/SKILL.md#small-issue-lane) instead of steps 2 and 3.
+3. plan judge on Opus
 4. implementation by one implementer subagent per task with TDD
 
 [flow:land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md) runs:
 
-5. review: one round on the branch diff, the judge and one verify round
+5. review: one round on the branch diff, the judge on Fable and one verify round
 6. local gate
 7. push and PR
 8. CI wait and conflict merge
 9. merge
 10. cleanup, the check of `main` and release
 
-The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `flow:land-branch` alone.
+The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `flow:land-branch` alone. The owner chose the lane and the models on 2026-12-03.
 
 A PreToolUse hook denies `Edit`, `Write` and `NotebookEdit` calls of the main session of a worker outside the worktree folder that the `planDir` of the config names. Worker main sessions made 38 to 86 edits each on 2026-12-02, though the skill text said subagent-driven.
 
