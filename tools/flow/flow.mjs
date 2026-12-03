@@ -1286,6 +1286,7 @@ function worktreeTrees(read) {
  */
 function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions }, hold) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
+  const queued = readQueue(queuePath(commonDir, config.stateDir));
   const scopes = tracker.scopes();
   const ordered = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
   const blocked = (hold?.issues ?? []).filter((number) => {
@@ -1299,7 +1300,6 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     );
   });
   const parents = tracker.openParents();
-  const queued = readQueue(queuePath(commonDir, config.stateDir));
   const outside = queued.filter(
     (number) => scopes.some((issue) => issue.number === number) && !slots.some((slot) => slot.issue === number) && !ordered.includes(number),
   );

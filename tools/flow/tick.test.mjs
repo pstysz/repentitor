@@ -719,6 +719,27 @@ describe('planTick', () => {
       expect(two.pick?.key).not.toBe(one.pick?.key);
     });
 
+    it('a queue entry dropped for its slot keeps the verdict', () => {
+      const scopes = { ...base.scopes, 3: { scope: 'c', labels: [] } };
+      const first = planTick(state({ ...base, queued: [3, 7], scopes }), config, now);
+      const second = planTick(
+        state({ ...base, slots: [slot(3, { queued: true })], queued: [7], scopes, pick: first.pick, log: [skip] }),
+        config,
+        now + 2 * minute,
+      );
+      expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(second.lines, 'candidate')).toEqual([]);
+      expect(second.pick).toEqual(first.pick);
+    });
+
+    it('a queue entry dropped as closed keeps the verdict', () => {
+      const first = planTick(state({ ...base, queued: [40, 7] }), config, now);
+      const second = planTick(state({ ...base, queued: [7], pick: first.pick, log: [skip] }), config, now + 2 * minute);
+      expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(second.lines, 'candidate')).toEqual([]);
+      expect(second.pick).toEqual(first.pick);
+    });
+
     it('a queued slot counts as priority', () => {
       const marked = planTick(state({ ...base, slots: [slot(3, { queued: true })] }), config, now);
       const labelled = planTick(state({ ...base, labels: { 3: ['urgent'] } }), config, now);
@@ -937,6 +958,18 @@ describe('planTick', () => {
       expect(first.notices.hold).toEqual({ at, pushed: [5, 6, 7, 11] });
       expect(starting(tick({ ...held, notices: first.notices }).lines, 'push')).toEqual([]);
       expect(starting(tick({ ...held, hold: { ...held.hold, at: ago(2) }, notices: first.notices }).lines, 'push')).toHaveLength(4);
+    });
+
+    it('pushes the queue problem of a held queued issue as its cause', () => {
+      const { lines } = tick({
+        hold: { at, issues: [30] },
+        queue: [issue(8)],
+        queued: [30],
+        scopes: open([8, 30]),
+        queueProblems: { 30: 'has sub-issues' },
+      });
+      expect(starting(lines, 'push')).toEqual(['push held #30 cannot start: has sub-issues']);
+      expect(starting(lines, 'queued')).toEqual(['queued 30 has sub-issues']);
     });
 
     it('sends no cannot-start push for a held issue in the queue that a full cap stops', () => {
@@ -1275,6 +1308,19 @@ describe('cli tick', () => {
         .map((line) => JSON.parse(line));
       expect(log.filter((entry) => entry.action === 'queue-rm').map((entry) => [entry.issue, entry.reason])).toEqual([[40, 'closed']]);
       expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).queue).toBe('#9');
+    });
+
+    it('keeps an entry added after the open issues read', () => {
+      const { stateRoot, table, flow } = queueRepo([15]);
+      const scopes = table[scopesKey];
+      table[scopesKey] = () => {
+        writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [15, 40] }));
+        return String(scopes);
+      };
+      flow();
+      expect(queueFile(stateRoot)).toEqual([15, 40]);
+      const log = readFileSync(join(stateRoot, 'log.jsonl'), 'utf8');
+      expect(log).not.toContain('"queue-rm"');
     });
 
     it('drops a queued issue that holds a slot, marks the slot and removes the empty queue', () => {
