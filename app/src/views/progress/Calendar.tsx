@@ -11,7 +11,7 @@ type CalendarLabels = {
   readonly more: string;
 };
 
-const LEVELS = [styles.empty, styles.fill1, styles.fill2, styles.fill3] as const;
+const LEVELS = [styles.empty, `${styles.fill1} ${styles.ring}`, styles.fill2, styles.fill3] as const;
 const MAX_STEP = 24;
 const SQUARE_GAP = 3;
 const LEFT = 36;

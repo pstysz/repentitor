@@ -7,6 +7,8 @@ type Week = { readonly items: LinePoint | null; readonly grammar: LinePoint | nu
 
 const LEFT = 44;
 const RIGHT = 76;
+const NAME_FONT = '800 0.875rem Archivo, Helvetica Neue, Arial, sans-serif';
+const NAME_CHAR = 7.5;
 const TOP = 8;
 const DOT = 3.5;
 const HIT = 10;
@@ -28,6 +30,15 @@ const apart = (first: number | null, second: number | null): readonly [number | 
   return first <= second ? [first, first + NAME_GAP] : [second + NAME_GAP, second];
 };
 
+const nameWidth = (text: string): number => {
+  const context = typeof CanvasRenderingContext2D === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (context === null) {
+    return text.length * NAME_CHAR;
+  }
+  context.font = NAME_FONT;
+  return context.measureText(text).width;
+};
+
 export function LineChart({
   points,
   labels,
@@ -46,10 +57,11 @@ export function LineChart({
   };
   const [itemsEnd, grammarEnd] = apart(endOf('items'), endOf('grammar'));
   const nameY = { items: itemsEnd, grammar: grammarEnd };
+  const right = Math.max(RIGHT, NAME_OFFSET + Math.ceil(Math.max(nameWidth(labels.items), nameWidth(labels.grammar))));
   return (
     <ChartFrame tips={points.map((week) => week.tip)}>
       {(mark, canvasWidth) => {
-        const width = canvasWidth - LEFT - RIGHT;
+        const width = canvasWidth - LEFT - right;
         const xOf = (i: number): number => LEFT + (width * i) / Math.max(points.length - 1, 1);
         return (
           <svg aria-hidden="true" {...canvas(canvasWidth, plot.height)}>

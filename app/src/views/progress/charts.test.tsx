@@ -115,6 +115,16 @@ describe('Charts as own SVG with the legacy palette', () => {
     expect(squares.filter((square) => square.classList.contains(styles.today))).toHaveLength(1);
   });
 
+  test('a lowest step calendar square carries the ring and a middle step square does not', () => {
+    const { container } = render(
+      <Calendar weeks={[week('a', [false, false, false, false, false, false, false])]} today="a1" labels={calendarLabels} />,
+    );
+    const squares = [...container.querySelectorAll('rect[data-tip-date]')];
+    expect(squares[1]?.classList.contains(styles.fill1)).toBe(true);
+    expect(squares[1]?.classList.contains(styles.ring)).toBe(true);
+    expect(squares[2]?.classList.contains(styles.ring)).toBe(false);
+  });
+
   test('a future calendar day draws nothing', () => {
     const { container } = render(<Calendar weeks={[week('a', [false, false, true, true, true, true, true])]} today="a1" labels={calendarLabels} />);
     expect(marks(container)).toHaveLength(2);
@@ -140,6 +150,19 @@ describe('Charts as own SVG with the legacy palette', () => {
     expect(container.querySelectorAll(`circle.${styles.grammarMarker}`)).toHaveLength(0);
     expect(screen.getByText('Items').classList.contains(styles.itemsName)).toBe(true);
     expect(screen.getByText('Grammar').classList.contains(styles.grammarName)).toBe(true);
+  });
+
+  test('a long line name widens the right margin and stays inside the svg', () => {
+    const long = 'Słówka i poprawki';
+    const { container: short } = render(<LineChart points={linePoints([60, 70], [65, 75])} labels={lineLabels} format={percent} />);
+    const { container: wide } = render(
+      <LineChart points={linePoints([60, 70], [65, 75])} labels={{ ...lineLabels, items: long }} format={percent} />,
+    );
+    const endOf = (container: HTMLElement): number => Math.max(...[...container.querySelectorAll('circle')].map((c) => Number(c.getAttribute('cx'))));
+    expect(endOf(wide)).toBeLessThan(endOf(short));
+    const svgWidth = Number(wide.querySelector('svg')?.getAttribute('width'));
+    const name = [...wide.querySelectorAll('text')].find((text) => text.textContent === long);
+    expect(Number(name?.getAttribute('x')) + long.length * 7).toBeLessThanOrEqual(svgWidth);
   });
 
   test('a line chart omits the name of a line with no point', () => {

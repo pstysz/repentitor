@@ -31,6 +31,8 @@ export const fill3 = style({ fill: vars.color['chart-3'] });
 
 export const empty = style({ fill: 'transparent', stroke: vars.color.rule, strokeWidth: hairline });
 
+export const ring = style({ stroke: vars.color['chart-1-ring'], strokeWidth: hairline });
+
 export const today = style({ stroke: vars.color.ink, strokeWidth: chartBaseline });
 
 export const partial = style({ stroke: vars.color['chart-3'], strokeWidth: chartBaseline });
