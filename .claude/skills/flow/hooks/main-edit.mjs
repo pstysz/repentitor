@@ -21,8 +21,10 @@ export function runMainEdit(input, env) {
     input.cwd,
     execFileSync('git', ['rev-parse', '--show-cdup'], { cwd: input.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(),
   );
-  const inside = relative(join(top, '.superpowers'), resolve(input.cwd, target));
-  if (inside !== '' && inside.split(sep)[0] !== '..' && !isAbsolute(inside)) return '';
+  if (config.planDir !== undefined) {
+    const inside = relative(join(top, config.planDir), resolve(input.cwd, target));
+    if (inside !== '' && inside.split(sep)[0] !== '..' && !isAbsolute(inside)) return '';
+  }
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 }
 

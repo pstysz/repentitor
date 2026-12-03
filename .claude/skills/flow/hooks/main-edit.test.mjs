@@ -20,7 +20,7 @@ const denied = {
 function freshRepo() {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'flow-main-edit-')));
   execFileSync('git', ['init', '-q', '-b', 'feat/7-pick'], { cwd: repo });
-  writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state' }));
+  writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state', planDir: '.plans' }));
   const root = join(repo, '.git', 'state');
   mkdirSync(join(root, 'slots'), { recursive: true });
   writeFileSync(join(root, 'slots', '7.json'), JSON.stringify({ issue: 7, branch: 'feat/7-pick', sessionId: 's1', phase: 'planned' }));
@@ -51,19 +51,19 @@ describe('runMainEdit', () => {
 
   it('denies a relative path outside the plan folder', () => {
     const repo = freshRepo();
-    const output = runMainEdit(input(repo, 'Edit', { file_path: '.superpowers/../app/src/x.ts' }), { CLAUDE_PROJECT_DIR: repo });
+    const output = runMainEdit(input(repo, 'Edit', { file_path: '.plans/../app/src/x.ts' }), { CLAUDE_PROJECT_DIR: repo });
     expect(parse(output)).toEqual(denied);
   });
 
   it('allows a slot session an Edit in the plan folder', () => {
     const repo = freshRepo();
-    const output = runMainEdit(input(repo, 'Edit', { file_path: join(repo, '.superpowers/12-plan.md') }), { CLAUDE_PROJECT_DIR: repo });
+    const output = runMainEdit(input(repo, 'Edit', { file_path: join(repo, '.plans/12-plan.md') }), { CLAUDE_PROJECT_DIR: repo });
     expect(output).toBe('');
   });
 
   it('allows a relative path in the plan folder', () => {
     const repo = freshRepo();
-    const output = runMainEdit(input(repo, 'Write', { file_path: '.superpowers/12-plan.md' }), { CLAUDE_PROJECT_DIR: repo });
+    const output = runMainEdit(input(repo, 'Write', { file_path: '.plans/12-plan.md' }), { CLAUDE_PROJECT_DIR: repo });
     expect(output).toBe('');
   });
 
@@ -81,8 +81,15 @@ describe('runMainEdit', () => {
 
   it('allows a NotebookEdit in the plan folder', () => {
     const repo = freshRepo();
-    const output = runMainEdit(input(repo, 'NotebookEdit', { notebook_path: join(repo, '.superpowers/x.ipynb') }), { CLAUDE_PROJECT_DIR: repo });
+    const output = runMainEdit(input(repo, 'NotebookEdit', { notebook_path: join(repo, '.plans/x.ipynb') }), { CLAUDE_PROJECT_DIR: repo });
     expect(output).toBe('');
+  });
+
+  it('denies an edit in the plan folder when the config sets no planDir', () => {
+    const repo = freshRepo();
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state' }));
+    const output = runMainEdit(input(repo, 'Edit', { file_path: join(repo, '.plans/12-plan.md') }), { CLAUDE_PROJECT_DIR: repo });
+    expect(parse(output)).toEqual(denied);
   });
 
   it('allows a subagent call', () => {
@@ -121,7 +128,7 @@ describe('runMainEdit', () => {
     const repo = freshRepo();
     const link = join(mkdtempSync(join(tmpdir(), 'flow-main-edit-link-')), 'repo');
     symlinkSync(repo, link);
-    expect(runMainEdit(input(link, 'Write', { file_path: join(link, '.superpowers/p.md') }), { CLAUDE_PROJECT_DIR: link })).toBe('');
+    expect(runMainEdit(input(link, 'Write', { file_path: join(link, '.plans/p.md') }), { CLAUDE_PROJECT_DIR: link })).toBe('');
     expect(parse(runMainEdit(input(link, 'Edit', { file_path: join(link, 'app/x.ts') }), { CLAUDE_PROJECT_DIR: link }))).toEqual(denied);
   });
 
