@@ -6,9 +6,10 @@ import { createTmuxRunner } from './tmux.mjs';
 
 /**
  * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string }} Exec
+ * @typedef {{ key: string, name: string }} Group
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
- *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[] },
+ *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[], group: Group },
  *   issueState: (number: number) => string,
  *   login: () => string,
  *   pullRequestState: (branch: string) => 'none' | 'OPEN' | 'MERGED' | 'CLOSED',
@@ -18,7 +19,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   label: (number: number, name: string, add: boolean) => void,
  *   closeIssue: (number: number, comment: string) => void,
  *   openParents: () => { number: number, total: number, completed: number }[],
- *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[] }[],
+ *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{
  *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean }) => string | undefined,
