@@ -229,7 +229,7 @@ describe('nudge', () => {
     const { flow, hold, slot, log } = flowRepo();
     hold(7, { terminal: 't-7' });
     flow(['nudge', '7']);
-    expect(lines()).toEqual(["hc send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
+    expect(lines()).toEqual(["send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
     expect(slot(7)).toMatchObject({ nudges: 1, nudgedAt: expect.any(String) });
     expect(log().map((entry) => entry.action)).toEqual(['nudge']);
   });

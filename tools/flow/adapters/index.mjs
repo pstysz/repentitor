@@ -2,6 +2,7 @@ import { createClaudeAgentsSessions } from './claude-agents.mjs';
 import { createGithubTracker } from './github.mjs';
 import { createHerdrRunner } from './herdr.mjs';
 import { createPrintRunner } from './print.mjs';
+import { createTmuxRunner } from './tmux.mjs';
 
 /**
  * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string }} Exec
@@ -55,9 +56,11 @@ export function createAdapters(config, exec, env) {
     runner:
       runner === 'herdr'
         ? createHerdrRunner(exec, config.herdr?.spaceLabel ?? '', env.HC_TERMINAL_ID)
-        : runner === 'print'
-          ? createPrintRunner((line) => console.log(line))
-          : unknown('runner', runner),
+        : runner === 'tmux'
+          ? createTmuxRunner(exec)
+          : runner === 'print'
+            ? createPrintRunner((line) => console.log(line))
+            : unknown('runner', runner),
     sessions: sessions === 'claude-agents' ? createClaudeAgentsSessions(exec) : unknown('sessions', sessions),
   };
 }
