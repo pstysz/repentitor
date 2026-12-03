@@ -325,6 +325,19 @@ describe('claim', () => {
     expect(findSlot(dir, 10)?.number).toBe(3);
   });
 
+  it('skips no free number for the stale homes of groups of one', () => {
+    const dir = freshDir();
+    writeGroups(dir, Object.fromEntries(issues.map((issue) => [`issue:${issue}`, { name: `I${issue}`, home: issue }])));
+    claimGrouped(dir, 10, 'parent:A');
+    claimGrouped(dir, 11, 'issue:11');
+    release(dir, 10);
+    claimGrouped(dir, 12, 'issue:12');
+    expect(findSlot(dir, 12)?.number).toBe(3);
+    claimGrouped(dir, 13, 'parent:A');
+    expect(findSlot(dir, 13)?.number).toBe(1);
+    expect(readGroups(dir)['parent:A']?.home).toBe(1);
+  });
+
   it('ignores a home above the slot cap', () => {
     const dir = freshDir();
     writeGroups(dir, { a: { home: slotCap + 4 } });

@@ -752,7 +752,8 @@ export function slotNumber(slots, issue, slotCap, key, groups) {
   const taken = new Set(slots.map((slot) => slot.number));
   const home = key === undefined ? undefined : groups[key]?.home;
   if (home !== undefined && home <= slotCap && !taken.has(home)) return home;
-  const otherHomes = new Set(Object.entries(groups).flatMap(([other, { home: otherHome }]) => (other === key ? [] : [otherHome])));
+  const counts = (/** @type {string} */ other) => other !== key && (!other.startsWith('issue:') || slots.some((slot) => slot.group === other));
+  const otherHomes = new Set(Object.entries(groups).flatMap(([other, { home: otherHome }]) => (counts(other) ? [otherHome] : [])));
   for (let number = 1; number <= slotCap; number++) {
     if (!taken.has(number) && !otherHomes.has(number)) return number;
   }
