@@ -28,7 +28,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   mainRoot: string,
  *   labels: Record<number, string[]>,
  *   scopes: Record<number, { title?: string, scope: string, labels: string[], group?: { key: string, name: string } }>,
- *   groups?: Record<string, GroupEntry>,
+ *   groups: Record<string, GroupEntry>,
  *   assigned: number[],
  *   trees: Record<string, string>,
  *   pick: PickKey | undefined,
@@ -462,7 +462,7 @@ function groupSlots({ slots, labels, queued, pause }, config, out) {
  * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, candidates: QueueIssue[], grouped: Parameters<typeof keptLines>[5] }}
  */
 function groupRules(state, config, { queue, hold, free }, out) {
-  const { pause, scopes, queued, groups = {} } = state;
+  const { pause, scopes, queued, groups } = state;
   const isFront = (/** @type {QueueIssue} */ issue) => queued.includes(issue.number) || issue.labels.includes(config.labels.priority);
   const front = queue.filter(isFront).filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number);
   const readyIssues = queue.filter((issue) => !isFront(issue) && (hold === undefined || hold.issues.includes(issue.number)));

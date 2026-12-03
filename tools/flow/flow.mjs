@@ -48,7 +48,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
  * @typedef {{ issues: number[] }} Queue
- * @typedef {Record<string, { name?: string, home?: number }>} Groups
+ * @typedef {Record<string, import('./groups.mjs').GroupEntry>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
  */
@@ -388,8 +388,21 @@ export function release(dir, issue, record = true) {
   return withLock(dir, () => {
     const slot = findSlot(dir, issue);
     if (slot && record) recordTab(dir, slot);
-    return remove(slotPath(dir, issue));
+    const removed = remove(slotPath(dir, issue));
+    if (slot?.group !== undefined) startWait(dir, slot.group);
+    return removed;
   });
+}
+
+/**
+ * @param {string} dir
+ * @param {string} key
+ */
+function startWait(dir, key) {
+  const groups = readGroups(dir);
+  const entry = groups[key];
+  if (entry?.turnAt === undefined || listSlots(dir).some((slot) => slot.group === key)) return;
+  writeState(dirname(dir), 'groups', { ...groups, [key]: { ...entry, waitAt: new Date().toISOString() } });
 }
 
 /**
@@ -750,7 +763,8 @@ export function slotNumber(slots, issue, slotCap, key, groups) {
   const held = slots.find((slot) => slot.issue === issue);
   if (held?.number !== undefined) return held.number;
   const taken = new Set(slots.map((slot) => slot.number));
-  const counts = (/** @type {string} */ other) => other !== key && (!other.startsWith('issue:') || slots.some((slot) => slot.group === other));
+  const counts = (/** @type {string} */ other) =>
+    other !== key && groups[other]?.turnAt !== undefined && (!other.startsWith('issue:') || slots.some((slot) => slot.group === other));
   const otherHomes = new Set(Object.entries(groups).flatMap(([other, { home: otherHome }]) => (counts(other) ? [otherHome] : [])));
   const home = key === undefined ? undefined : groups[key]?.home;
   const yields = key?.startsWith('issue:') && otherHomes.has(home);
@@ -796,7 +810,7 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
     if (result.status !== 'refused') {
       const held = slots.find((slot) => slot.issue === issue);
       const groups = readGroups(dir);
-      const key = group?.key ?? held?.group;
+      const key = held ? held.group : group?.key;
       const number = slotNumber(slots, issue, slotCap, key, groups);
       writeSlot(dir, {
         ...claimedSlot(held, result.status, issue, branch, reserved),
@@ -805,14 +819,72 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
         pid: process.pid,
         ...(sessionId && { sessionId }),
       });
-      if (group) {
-        const firstOfGroup = held?.number === undefined && !slots.some((slot) => slot.issue !== issue && slot.group === group.key);
-        const home = firstOfGroup ? number : groups[group.key]?.home;
-        writeState(dirname(dir), 'groups', { ...groups, [group.key]: { name: group.name, ...(home !== undefined && { home }) } });
-      }
+      if (group && group.key === key) writeHome(dir, { groups, group, slots, held, issue, number });
     }
     return result;
   });
+}
+
+/**
+ * @param {string} dir
+ * @param {{ groups: Groups, group: { key: string, name: string }, slots: Slot[], held: Slot | undefined, issue: number, number: number }} claimed
+ */
+function writeHome(dir, { groups, group, slots, held, issue, number }) {
+  const firstOfGroup = held?.number === undefined && !slots.some((slot) => slot.issue !== issue && slot.group === group.key);
+  const home = firstOfGroup ? number : groups[group.key]?.home;
+  writeState(dirname(dir), 'groups', { ...groups, [group.key]: { ...groups[group.key], name: group.name, ...(home !== undefined && { home }) } });
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {{ name: string }[]} labels
+ * @param {{ key: string, name: string }} group
+ * @param {string} priority
+ * @returns {{ key: string, name: string } | undefined}
+ */
+export function claimGroup(dir, issue, labels, group, priority) {
+  const state = dirname(dir);
+  if (labels.some((label) => label.name === priority)) return undefined;
+  if (readQueue(join(state, 'QUEUE')).includes(issue)) return undefined;
+  if (readPause(join(state, 'PAUSE'))?.allow === issue) return undefined;
+  return group;
+}
+
+const TURN_FIELDS = /** @type {const} */ (['turnAt', 'waitAt']);
+
+/**
+ * @param {string} dir
+ * @param {Groups} before
+ * @param {Groups} after
+ */
+export function writeTurns(dir, before, after) {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  const changed = keys.filter((key) => TURN_FIELDS.some((field) => before[key]?.[field] !== after[key]?.[field]));
+  if (changed.length === 0) return;
+  withLock(dir, () => {
+    const groups = readGroups(dir);
+    for (const key of changed) groups[key] = mergeTurn(groups[key], before[key], after[key]);
+    writeState(dirname(dir), 'groups', groups);
+  });
+}
+
+/**
+ * @param {import('./groups.mjs').GroupEntry | undefined} file
+ * @param {import('./groups.mjs').GroupEntry | undefined} before
+ * @param {import('./groups.mjs').GroupEntry | undefined} after
+ * @returns {import('./groups.mjs').GroupEntry}
+ */
+function mergeTurn(file, before, after) {
+  const name = file?.name ?? after?.name;
+  const entry = { ...file, ...(name !== undefined && { name }) };
+  for (const field of TURN_FIELDS) {
+    const value = after?.[field];
+    if (value === before?.[field] || entry[field] !== before?.[field]) continue;
+    if (value === undefined) delete entry[field];
+    else entry[field] = value;
+  }
+  return entry;
 }
 
 /**
@@ -1006,12 +1078,15 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
   const queued = readQueue(queuePath(commonDir, config.stateDir));
   const now = Date.now();
   const stored = readGroups(dir);
-  const groups = [...new Set(slots.flatMap((slot) => (slot.group ? [slot.group] : [])))].sort().map((key) => ({
-    key,
-    name: stored[key]?.name,
-    home: stored[key]?.home,
-    slots: slots.filter((slot) => slot.group === key).length,
-  }));
+  const groups = Object.keys(stored)
+    .filter((key) => stored[key]?.turnAt !== undefined)
+    .sort()
+    .map((key) => ({
+      key,
+      name: stored[key]?.name,
+      home: stored[key]?.home,
+      slots: slots.filter((slot) => slot.group === key).length,
+    }));
   const states = slots.map((slot) => stateOf(slot, dirname(commonDir), known ? list : undefined, now));
   if (json) return JSON.stringify({ slotCap: config.slotCap, slots: slots.map((slot, index) => ({ ...slot, state: states[index] })), groups });
   return [
@@ -1373,7 +1448,9 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     parents,
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
-    scopes: Object.fromEntries(scopes.map((issue) => [issue.number, { title: issue.title, scope: issue.scope, labels: issue.labels }])),
+    scopes: Object.fromEntries(
+      scopes.map((issue) => [issue.number, { title: issue.title, scope: issue.scope, labels: issue.labels, group: issue.group }]),
+    ),
     assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
     trees: worktreeTrees(read),
   };
@@ -1400,6 +1477,7 @@ function tick(context) {
   const stateRoot = join(commonDir, config.stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const sessions = readSessions(adapters.sessions);
+  const groups = readGroups(dir);
   const slots = listSlots(dir);
   const known = sessionsKnown(sessions, ownId);
   const notices = readJson(join(stateRoot, 'notices.json')) ?? {};
@@ -1426,8 +1504,13 @@ function tick(context) {
         trees: {},
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
-  const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, notices, log: readLog(stateRoot), ownId, mainRoot, pick }, config, now);
+  const plan = planTick(
+    { slots, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log: readLog(stateRoot), ownId, mainRoot, pick },
+    config,
+    now,
+  );
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
+  if (plan.groups !== undefined) writeTurns(dir, groups, plan.groups);
   for (const entry of plan.log) appendLog(stateRoot, entry);
   if (plan.lift && hold !== undefined) clearHold(holdFile, hold.at);
   const queued = dropQueued(context, facts.queued, plan.dequeue);

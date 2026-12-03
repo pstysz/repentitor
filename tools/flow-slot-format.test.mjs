@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
 import { DEFAULTS, loadConfig } from './flow/config.mjs';
-import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir } from './flow/flow.mjs';
+import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir, writeTurns } from './flow/flow.mjs';
 
 // A git hook sets GIT_DIR, which would point the commands at the real repository.
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
@@ -123,6 +123,7 @@ describe('hook and CLI agree on the slot format', () => {
       { pid: 11, cwd: repo, sessionId, status: 'busy' },
       { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
     ]);
+    writeTurns(dir, {}, { 'parent:5': { turnAt: '2026-12-02T12:00:00+01:00' } });
     const lines = flow(repo, { 'claude agents --json': sessions })('status').split('\n');
     expect(lines[1]).toBe('group #5 Feature slots 1');
     expect(lines[2]).toMatch(/^#7 slot 1 parent:5 /);
