@@ -8,7 +8,7 @@ const RFC_3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}
 interface Export {
   lessons: { id: string; items?: { id: string }[] }[];
   words: { id: string; en?: string }[];
-  srs: Record<string, { box: number; seen?: number; due: number }>;
+  srs: Record<string, { box: number; seen?: number; due: number } | null>;
 }
 
 interface Deps {
@@ -22,7 +22,7 @@ export function dueCount(data: Export, at: number): { legacyDue: number; dueOwnW
   let newAhead = 0;
   const count = (key: string, own: boolean) => {
     const record = data.srs[key];
-    const due = record === undefined ? Number.NEGATIVE_INFINITY : record.due;
+    const due = record ? record.due : Number.NEGATIVE_INFINITY;
     if (due <= at) {
       legacyDue += 1;
       if (own) dueOwnWords += 1;
@@ -55,13 +55,32 @@ function parse(argv: string[]) {
 function isExport(value: unknown): value is Export {
   if (typeof value !== 'object' || value === null) return false;
   const { lessons, words, srs } = value as Record<string, unknown>;
-  return Array.isArray(lessons) && Array.isArray(words) && typeof srs === 'object' && srs !== null && !Array.isArray(srs);
+  return (
+    Array.isArray(lessons) &&
+    lessons.every((lesson) => isObject(lesson) && (lesson.items === undefined || (Array.isArray(lesson.items) && lesson.items.every(isObject)))) &&
+    Array.isArray(words) &&
+    words.every(isObject) &&
+    typeof srs === 'object' &&
+    srs !== null &&
+    !Array.isArray(srs)
+  );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function parseAt(at: string | undefined): number {
+  if (typeof at !== 'string' || !RFC_3339.test(at)) return Number.NaN;
+  const local = `${at.slice(0, 19)}Z`;
+  if (Number.isNaN(Date.parse(local)) || new Date(local).toISOString().slice(0, 19) !== at.slice(0, 19)) return Number.NaN;
+  return Date.parse(at);
 }
 
 export function main(argv: string[], deps: Deps): number {
   const parsed = parse(argv);
   const { file, at } = parsed?.values ?? {};
-  const time = typeof at === 'string' && RFC_3339.test(at) ? Date.parse(at) : Number.NaN;
+  const time = parseAt(at);
   if (parsed === undefined || typeof file !== 'string' || file === '' || parsed.positionals.length > 0 || Number.isNaN(time)) {
     deps.log(USAGE);
     return 2;

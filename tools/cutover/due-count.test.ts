@@ -85,6 +85,11 @@ describe('dueCount', () => {
     expect(dueCount(data, AT)).toEqual({ legacyDue: 0, dueOwnWords: 0, newAhead: 0, expected: 0 });
   });
 
+  it('counts a null record in legacy due', () => {
+    const data = { ...legacyExport({ items: [{ id: 'a', en: 'one' }] }), srs: { 'L01:a': null } };
+    expect(dueCount(data, AT)).toEqual({ legacyDue: 1, dueOwnWords: 0, newAhead: 0, expected: 1 });
+  });
+
   it('counts a lesson with no items list as empty', () => {
     const data = { lessons: [{ id: 'L01' }], words: [], srs: {} };
     expect(dueCount(data, AT)).toEqual({ legacyDue: 0, dueOwnWords: 0, newAhead: 0, expected: 0 });
@@ -118,6 +123,8 @@ describe('main', () => {
     ['an --at with no offset', ['--file', 'x.json', '--at', '2026-11-20T10:00:00']],
     ['an --at with month 13', ['--file', 'x.json', '--at', '2026-13-20T10:00:00Z']],
     ['an --at that is no time', ['--file', 'x.json', '--at', 'yesterday']],
+    ['an --at on a day that does not exist', ['--file', 'x.json', '--at', '2026-02-30T10:00:00Z']],
+    ['an --at with hour 24', ['--file', 'x.json', '--at', '2026-11-20T24:00:00Z']],
   ])('returns 2 with the usage for %s', (_name, argv) => {
     const d = deps('{}');
     expect(main(argv, d)).toBe(2);
@@ -141,6 +148,26 @@ describe('main', () => {
     const d = deps('{"lessons": []}');
     expect(main(['--file', 'x.json', '--at', '2026-11-20T10:00:00Z'], d)).toBe(1);
     expect(d.log).toHaveBeenCalledWith('not a legacy export');
+  });
+
+  test.each([
+    ['a null lesson', '{"lessons":[null],"words":[],"srs":{}}'],
+    ['a lesson with a null item', '{"lessons":[{"id":"L01","items":[null]}],"words":[],"srs":{}}'],
+    ['a lesson with items that are no array', '{"lessons":[{"id":"L01","items":{}}],"words":[],"srs":{}}'],
+    ['a null word', '{"lessons":[],"words":[null],"srs":{}}'],
+  ])('returns 1 when the export has %s', (_name, content) => {
+    const d = deps(content);
+    expect(main(['--file', 'x.json', '--at', '2026-11-20T10:00:00Z'], d)).toBe(1);
+    expect(d.log).toHaveBeenCalledWith('not a legacy export');
+  });
+
+  test.each([
+    ['an offset', '2026-11-20T10:00:00+01:00'],
+    ['fractional seconds', '2026-11-20T10:00:00.123Z'],
+    ['a leap day', '2028-02-29T10:00:00Z'],
+  ])('accepts an --at with %s', (_name, at) => {
+    const d = deps('{"lessons":[],"words":[],"srs":{}}');
+    expect(main(['--file', 'x.json', '--at', at], d)).toBe(0);
   });
 
   it('prints the four numbers of the combined export', () => {
