@@ -381,8 +381,8 @@ Each fact below is unconfirmed. The Check column names who runs it.
 | Which day boundary and precision the console Cost page uses | The operator reads the Cost page. The Platform stage spec takes the result before its Statistics tab and admin panel issues are created | An owner question |
 | Which day the console books a batch | The Cost monitoring issue | An owner question |
 | Whether the e-services act applies to a free service | The Legal pages issue, in the [Operator review](#operator-review) | The address question returns to the owner |
-| With the service worker installed, a navigation to `/privacy/` shows the deployed version of the policy | The Legal pages PR, on the review site | An owner question |
-| Hosting answers `/privacy` with the page or a redirect to `/privacy/` | The Legal pages PR, on the review site | None needed. Every link and the Branding form use `/privacy/` |
+| With the service worker installed, a navigation to `/privacy/` shows the deployed version of the policy | After the Legal pages PR merges and its build reaches the review site | An owner question |
+| Hosting answers `/privacy` with the page or a redirect to `/privacy/` | After the Legal pages PR merges and its build reaches the review site | None needed. Every link and the Branding form use `/privacy/` |
 
 ## Sources
 

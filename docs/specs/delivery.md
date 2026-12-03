@@ -126,7 +126,7 @@ release-please runs in manifest mode with one root package.
 - release-please updates `package.json`, `package-lock.json`, the manifest and `CHANGELOG.md`. Workspace packages keep no version.
 - `package.json` holds `version` `0.0.0` until the first release PR merges. release-please would append a missing `version` as the last key.
 - The manifest stays outside Biome. `{}` has no indent to keep, so release-please writes the updated manifest as `{".":"0.1.0"}` without spaces. That fails the Biome format check.
-- Workflows `CI`, `Pull request` and `Gates` skip the release PR. Its branch starts with `release-please--` and its author is the release App bot.
+- Workflows `CI`, `Pull request`, `Gates` and `preview-build` skip the release PR. Its branch starts with `release-please--` and its author is the release App bot.
 - The owner squash-merges the release PR like any other PR.
 
 The owner creates the GitHub App once.

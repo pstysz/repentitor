@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -38,20 +39,25 @@ jobs:
           key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
       - run: npm run check
       - run: npm run test:emulator
+        if: ${{ !cancelled() }}
       - name: Scan the full history
         if: ${{ !cancelled() }}
         run: gitleaks git --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml .
+      - name: Read the live title and body
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr view "$PR_NUMBER" --json title --jq .title > "$RUNNER_TEMP/pr-title"
+          gh pr view "$PR_NUMBER" --json title,body --jq '.title + "\n\n" + .body' > "$RUNNER_TEMP/pr-title-body"
       - name: Check the title
         if: ${{ !cancelled() }}
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: printf '%s' "$PR_TITLE" | npx --no-install commitlint --config commitlint.config.cjs
+        run: npx --no-install commitlint --config commitlint.config.cjs < "$RUNNER_TEMP/pr-title"
       - name: Scan the title and the body
         if: ${{ !cancelled() }}
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: printf '%s\n\n%s' "$PR_TITLE" "$PR_BODY" | gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml
+        run: gitleaks stdin --redact --no-banner --ignore-gitleaks-allow --config .gitleaks.toml < "$RUNNER_TEMP/pr-title-body"
       - name: Check the commit emails and private paths
         if: ${{ !cancelled() }}
         run: node tools/check-pr-commits.mjs HEAD^1..HEAD^2
