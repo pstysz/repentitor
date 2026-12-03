@@ -1,6 +1,7 @@
 import { itemKey, parseKey } from '@repentitor/core/entry/key';
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import type { SessionCard } from '@repentitor/core/session/card';
+import { withoutModelCards } from '@repentitor/core/session/mix';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import {
@@ -24,8 +25,10 @@ import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData
 import type { LearnerData } from '../learner/port.ts';
 import { formatLessonDate } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
+import { useModel } from '../model/ModelCalls.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
 import { secondary } from '../theme/button.css.ts';
+import { canAsk } from '../training/availability-note.ts';
 import { cardsOf } from '../training/cards.ts';
 import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -83,6 +86,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
   const language = useLanguage();
   const trainer = useTraining();
   const timeZone = useTimeZone();
+  const available = canAsk(useModel('check').availability);
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const now = Date.now();
   const today = dayKey(now, timeZone);
@@ -91,7 +95,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
   const itemKeys = itemKeysOf(data);
   const entryKeys = entryKeysOf(data);
   const entries = entriesOf(data);
-  const cards = new Map(cardsOf(data).map((card) => [card.key, card]));
+  const cards = new Map(withoutModelCards(cardsOf(data), available).map((card) => [card.key, card]));
 
   const number = new Intl.NumberFormat(language);
   const percent = (value: number): string => new Intl.NumberFormat(language, { style: 'percent' }).format(value / 100);
@@ -120,7 +124,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
 
   const practise = (kind: 'lesson' | 'tag', name: string): void =>
     onStart(
-      weakSet({ entries, states, kind, name, now: Date.now() }, mulberry32(seed)).flatMap((key) => {
+      weakSet({ entries: entries.filter(({ key }) => cards.has(key)), states, kind, name, now: Date.now() }, mulberry32(seed)).flatMap((key) => {
         const card = cards.get(key);
         return card === undefined ? [] : [card];
       }),

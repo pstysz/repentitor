@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort } from '../learner/port.ts';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -128,10 +129,10 @@ const dataOf = (input: {
   stats: input.stats ?? {},
 });
 
-function openProgress(data: LearnerData): LearnerPort {
+function openProgress(data: LearnerData, model?: ModelPort): LearnerPort {
   history.replaceState(null, '', '#/progress');
   const learner = fakeLearner({ status: 'fresh', data });
-  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={model} />);
   return learner;
 }
 
@@ -374,6 +375,15 @@ describe('Weakest lessons and tags with practise', () => {
     await user.type(screen.getByRole('textbox', { name: 'Your answer' }), `${shown}{Enter}`);
     await user.click(screen.getByRole('button', { name: 'End' }));
     expect(sessionModes(learner)).toEqual(['weak']);
+  });
+
+  test('Practise starts a weak session with the translate exercise while model features are on', async () => {
+    openProgress(dataOf({ count: 4, states: weakStates }), { callable: vi.fn() });
+    const practise = within(rows()[0] as HTMLElement).getByRole<HTMLButtonElement>('button', { name: 'Practise Future plans' });
+    await waitFor(() => expect(practise.disabled).toBe(false));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(practise);
+    expect(screen.getByText('1 of 5')).toBeDefined();
   });
 
   test('Practise of a tag starts a session of its cards', async () => {
