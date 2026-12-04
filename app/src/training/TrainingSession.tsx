@@ -31,6 +31,7 @@ import { ToastSlot, useToast } from '../notices/toast.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
+import { isGenerated, shownCue } from './cards.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
 import { Prompt } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
@@ -296,7 +297,8 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           <div className={styles.promptFrame}>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
             <div className={styles.promptBlock} tabIndex={0}>
-              {card.cue && parseKey(card.key).kind !== 'exercise' && <p className={styles.cue}>{card.cue}</p>}
+              {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
+              {shownCue(card) && <p className={styles.cue}>{shownCue(card)}</p>}
               <Prompt text={card.prompt} />
             </div>
           </div>
