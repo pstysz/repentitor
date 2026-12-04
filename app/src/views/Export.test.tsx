@@ -1,7 +1,11 @@
+import { ankiText } from '@repentitor/core/export/anki';
+import type { LessonDoc } from '@repentitor/core/store/lesson';
+import type { Word, WordPage } from '@repentitor/core/store/words';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
+import type { LearnerData } from '../learner/port.ts';
 import type { ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
@@ -45,9 +49,11 @@ function open(model: ModelPort): void {
   );
 }
 
-const download = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Download all my data' });
+const allData = () => within(screen.getByRole('region', { name: 'All my data' }));
 
-const show = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Show as text' });
+const download = (): HTMLButtonElement => allData().getByRole<HTMLButtonElement>('button', { name: 'Download all my data' });
+
+const show = (): HTMLButtonElement => allData().getByRole<HTMLButtonElement>('button', { name: 'Show as text' });
 
 const press = async (button: HTMLButtonElement): Promise<void> => {
   await act(async () => fireEvent.click(button));
@@ -180,7 +186,7 @@ describe('Download fallback: a textarea with Copy', () => {
     const model = answering();
     open(model.port);
     expect(show().getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(allData().queryByRole('textbox')).toBeNull();
     await press(show());
     expect(show().getAttribute('aria-expanded')).toBe('true');
     const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: fileName });
@@ -190,7 +196,7 @@ describe('Download fallback: a textarea with Copy', () => {
     expect(saved).toHaveLength(0);
     await press(show());
     expect(show().getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(allData().queryByRole('textbox')).toBeNull();
   });
 
   test('Copy writes the file to the clipboard', async () => {
@@ -223,5 +229,199 @@ describe('Download fallback: a textarea with Copy', () => {
     expect(model.request).toHaveBeenCalledTimes(1);
     expect(saved).toHaveLength(2);
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: fileName }).value).toBe(json);
+  });
+});
+
+type Item = LessonDoc['items'][number];
+
+const vocab = (id: string, native: string, en: string, tags: string[] = []): Item => ({
+  id,
+  kind: 'vocab',
+  native,
+  en,
+  accept: [en],
+  alt: [],
+  context: `Use ${en}.`,
+  note: '',
+  tags,
+  source: 'tutor',
+});
+
+const correction: Item = {
+  id: 'c1',
+  kind: 'correction',
+  native: 'Ich habe Hunger',
+  full: 'I am hungry.',
+  answer: 'am',
+  cloze: 'I ___ hungry.',
+  accept: ['am'],
+  alt: [],
+  note: 'Use be.',
+  tags: [],
+  source: 'homework',
+};
+
+const lessonOf = (number: number, topic: string, items: Item[]): LessonDoc => ({
+  schemaVersion: 1,
+  id: `L0${number}`,
+  kind: 'lesson',
+  number,
+  title: `Lesson ${number}`,
+  topic,
+  date: '2026-01-12',
+  dateApprox: false,
+  order: number,
+  items,
+  grammar: [],
+  exercises: [],
+  updatedAt: 1,
+});
+
+const first = lessonOf(1, 'Present Simple', [vocab('v1', 'Haus', 'house', ['home']), vocab('v2', 'Hund', 'dog')]);
+
+const second = lessonOf(2, 'Past Simple', [correction]);
+
+const wordOf = (native: string, en: string, at: string): Word => ({ native, en, example: 'Example', note: '', accept: [], at: Date.parse(at) });
+
+const cat = wordOf('Katze', 'cat', '2026-02-04T10:00:00Z');
+
+const bread = wordOf('Brot', 'bread', '2026-02-06T10:00:00Z');
+
+const mine: LearnerData = {
+  lessons: { L01: first, L02: second },
+  progress: {},
+  words: {
+    '2026-02': {
+      schemaVersion: 1,
+      updatedAt: null,
+      words: { w1: cat, w2: bread, w3: wordOf('Wasser', '', '2026-02-07T10:00:00Z') },
+    } as unknown as WordPage,
+  },
+  removed: { L01: { schemaVersion: 1, updatedAt: null, items: { v2: 1 } } as unknown as LearnerData['removed'][string] },
+  stats: {},
+};
+
+const removedKeys = new Set(['L01:v2']);
+
+function openAnki(state: Parameters<typeof fakeLearner>[0] = { status: 'fresh', data: mine }, model = answering()): ReturnType<typeof fakeModel> {
+  history.replaceState(null, '', '#/export');
+  render(<App learner={fakeLearner(state)} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={model.port} />);
+  return model;
+}
+
+const anki = () => within(screen.getByRole('region', { name: 'Anki file' }));
+
+const ankiDownload = (): HTMLButtonElement => anki().getByRole<HTMLButtonElement>('button', { name: 'Download Anki file' });
+
+const ankiShow = (): HTMLButtonElement => anki().getByRole<HTMLButtonElement>('button', { name: 'Show as text' });
+
+const box = (name: string): HTMLInputElement => anki().getByRole<HTMLInputElement>('checkbox', { name });
+
+const lesson2 = 'Lesson 2 · Past Simple';
+
+const lesson1 = 'Lesson 1 · Present Simple';
+
+const words = 'My words (2)';
+
+describe('Anki export: lesson and own word selection, a tab-separated .txt file, the deck and tag scheme', () => {
+  test('the group lists the lessons newest first, then My words with its count, all checked', () => {
+    openAnki();
+    const group = anki().getByRole('group', { name: 'In the Anki file' });
+    const boxes = within(group).getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.map((each) => each.closest('label')?.textContent)).toEqual([lesson2, lesson1, words]);
+    expect(boxes.every((each) => each.checked)).toBe(true);
+  });
+
+  test('Download saves repentitor-anki.txt as text with no function call', async () => {
+    const model = openAnki();
+    await press(ankiDownload());
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.name).toBe('repentitor-anki.txt');
+    expect(saved[0]?.blob.type).toBe('text/plain');
+    expect(await saved[0]?.blob.text()).toBe(ankiText([second, first], [bread, cat], removedKeys));
+    expect(model.port.callable).not.toHaveBeenCalled();
+    expect(model.request).not.toHaveBeenCalled();
+  });
+
+  test('a removed item and a word without English are not in the file', async () => {
+    openAnki();
+    await press(ankiDownload());
+    const text = (await saved[0]?.blob.text()) ?? '';
+    expect(text).toContain('Haus');
+    expect(text).not.toContain('Hund');
+    expect(text).not.toContain('Wasser');
+  });
+
+  test('unchecking a lesson drops its lines and unchecking My words drops the own words', async () => {
+    openAnki();
+    fireEvent.click(box(lesson2));
+    await press(ankiDownload());
+    expect(await saved[0]?.blob.text()).toBe(ankiText([first], [bread, cat], removedKeys));
+    fireEvent.click(box(words));
+    await press(ankiDownload());
+    expect(await saved[1]?.blob.text()).toBe(ankiText([first], [], removedKeys));
+    fireEvent.click(box(lesson2));
+    await press(ankiDownload());
+    expect(await saved[2]?.blob.text()).toBe(ankiText([second, first], [], removedKeys));
+  });
+
+  test('with nothing checked both buttons are disabled and an open textarea closes', async () => {
+    openAnki();
+    await press(ankiShow());
+    expect(anki().getByRole('textbox', { name: 'repentitor-anki.txt' })).toBeDefined();
+    for (const name of [lesson2, lesson1, words]) fireEvent.click(box(name));
+    expect(ankiDownload().disabled).toBe(true);
+    expect(ankiShow().disabled).toBe(true);
+    expect(anki().queryByRole('textbox')).toBeNull();
+    expect(ankiShow().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(box(words));
+    expect(ankiDownload().disabled).toBe(false);
+    expect(ankiShow().disabled).toBe(false);
+    expect(anki().queryByRole('textbox')).toBeNull();
+  });
+
+  test('Show as text opens a read-only textarea that follows the selection', async () => {
+    const model = openAnki();
+    expect(ankiShow().getAttribute('aria-expanded')).toBe('false');
+    expect(anki().queryByRole('textbox')).toBeNull();
+    await press(ankiShow());
+    expect(ankiShow().getAttribute('aria-expanded')).toBe('true');
+    const text = anki().getByRole<HTMLTextAreaElement>('textbox', { name: 'repentitor-anki.txt' });
+    expect(text.readOnly).toBe(true);
+    expect(text.value).toBe(ankiText([second, first], [bread, cat], removedKeys));
+    fireEvent.click(box(words));
+    expect(text.value).toBe(ankiText([second, first], [], removedKeys));
+    expect(model.request).not.toHaveBeenCalled();
+    expect(saved).toHaveLength(0);
+    await press(ankiShow());
+    expect(anki().queryByRole('textbox')).toBeNull();
+  });
+
+  test('Copy writes the file to the clipboard', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    openAnki();
+    await press(ankiShow());
+    await press(anki().getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(ankiText([second, first], [bread, cat], removedKeys));
+  });
+
+  test('offline both buttons stay enabled', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    openAnki();
+    expect(ankiDownload().disabled).toBe(false);
+    expect(ankiShow().disabled).toBe(false);
+  });
+
+  test('a cached state lists the cached lessons', () => {
+    openAnki({ status: 'cached', data: mine });
+    expect(box(lesson2).checked).toBe(true);
+  });
+
+  test('while loading the section shows Loading with no checkbox or button', () => {
+    openAnki({ status: 'loading' });
+    expect(anki().getByText('Loading…')).toBeDefined();
+    expect(anki().queryByRole('checkbox')).toBeNull();
+    expect(anki().queryByRole('button')).toBeNull();
   });
 });
