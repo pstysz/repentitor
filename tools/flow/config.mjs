@@ -367,7 +367,7 @@ export function layerPaths({ configPath, commonDir, env }) {
 }
 
 /**
- * @param {{ project: string, user?: string, local?: string }} paths
+ * @param {{ project: string, user?: string | undefined, local?: string | undefined }} paths
  * @returns {Layer[]}
  */
 export function readLayers({ project, user, local }) {
@@ -381,7 +381,7 @@ export function readLayers({ project, user, local }) {
 }
 
 /**
- * @param {{ project: string, user?: string, local?: string }} paths
+ * @param {{ project: string, user?: string | undefined, local?: string | undefined }} paths
  * @returns {FlowConfig}
  */
 export function loadLayers(paths) {
@@ -426,7 +426,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -440,6 +440,9 @@ export function cliOptions(argv) {
       first: { type: 'boolean' },
       json: { type: 'boolean' },
       ledger: { type: 'string', multiple: true },
+      user: { type: 'boolean' },
+      local: { type: 'boolean' },
+      project: { type: 'boolean' },
     },
   });
   const root = values.root ?? process.cwd();
@@ -451,6 +454,9 @@ export function cliOptions(argv) {
     first: values.first ?? false,
     json: values.json ?? false,
     ledgers: values.ledger ?? [],
+    user: values.user ?? false,
+    local: values.local ?? false,
+    project: values.project ?? false,
     positionals,
   };
 }

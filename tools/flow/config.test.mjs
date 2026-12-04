@@ -596,6 +596,9 @@ describe('cliOptions', () => {
       first: false,
       json: false,
       ledgers: [],
+      user: false,
+      local: false,
+      project: false,
       positionals: ['status'],
     });
   });
@@ -609,6 +612,9 @@ describe('cliOptions', () => {
       first: false,
       json: false,
       ledgers: [],
+      user: false,
+      local: false,
+      project: false,
       positionals: ['status'],
     });
   });
@@ -631,5 +637,14 @@ describe('cliOptions', () => {
 
   it('reads the dry run flag', () => {
     expect(cliOptions(['chore/1-x', '--dry-run'])).toMatchObject({ dryRun: true, positionals: ['chore/1-x'] });
+  });
+
+  it('reads the layer flags', () => {
+    expect(cliOptions(['config', 'set', 'slotCap', '3', '--user', '--local', '--project'])).toMatchObject({
+      user: true,
+      local: true,
+      project: true,
+      positionals: ['config', 'set', 'slotCap', '3'],
+    });
   });
 });
