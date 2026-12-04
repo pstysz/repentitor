@@ -8,10 +8,10 @@ import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { AuthPort, AuthUser } from '../auth/auth.tsx';
-import type { LearnerData } from '../learner/port.ts';
+import type { LearnerData, LearnerPort } from '../learner/port.ts';
 import { MODEL_CALL_TIMEOUT_MS, type ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
-import { fakeLearner } from '../test-learner.ts';
+import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 
 const NOW = Date.parse('2026-12-04T12:00:00+01:00');
@@ -162,15 +162,12 @@ const fresh = { memo: 'Wstawać to get up.', compare: 'Get up to nie wake up.', 
 const answering = (data: unknown = fresh): ReturnType<typeof fakeModel> => fakeModel(() => Promise.resolve({ data }));
 
 function open(data: LearnerData, model?: ModelPort): void {
+  openWith(fakeLearner({ status: 'fresh', data }), model);
+}
+
+function openWith(learner: LearnerPort, model?: ModelPort): void {
   history.replaceState(null, '', '#/library/tricky');
-  render(
-    <App
-      learner={fakeLearner({ status: 'fresh', data })}
-      auth={signedIn}
-      profile={fakeProfile({ status: 'present', data: presentData })}
-      model={model}
-    />,
-  );
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={model} />);
 }
 
 const explain = (title: string): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: `Explain differently ${title}` });
@@ -477,6 +474,59 @@ describe('Explain differently on a marked row', () => {
     expect(within(rowOf('get up')).queryByText(fresh.memo)).toBeNull();
     expect(within(rowOf('get up')).queryByText('The new explanation is above.')).toBeNull();
     expect(explain('get up')).toBeDefined();
+  });
+
+  test('a reload with a different stored explanation replaces a fresh one and goes as previous', async () => {
+    const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
+    const newer = { memo: 'Nowsze memo.', compare: 'Nowsze porównanie.', examples: ['New one.', 'New two.', 'New three.'] };
+    const model = answering();
+    const learner = liveLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: stored } } }) });
+    openWith(learner.port, model.port);
+    await press(again('get up'));
+    shows(rowOf('get up'), fresh);
+    act(() => learner.emit({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: newer } } }) }));
+    shows(rowOf('get up'), newer);
+    await press(again('get up'));
+    expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: newer }));
+  });
+
+  test('a reload with the same stored explanation keeps a fresh one', async () => {
+    const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
+    const model = answering();
+    const learner = liveLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: stored } } }) });
+    openWith(learner.port, model.port);
+    await press(again('get up'));
+    act(() => learner.emit({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: { ...stored } } } }) }));
+    shows(rowOf('get up'), fresh);
+    await press(again('get up'));
+    expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: fresh }));
+  });
+
+  test('a refusal on one row moves focus from another row busy button to the lead', async () => {
+    const first = deferred<void>();
+    const second = deferred<{ data: unknown }>();
+    const replies = [
+      async (): Promise<{ data: unknown }> => {
+        await first.promise;
+        throw new FunctionsError('resource-exhausted', 'x');
+      },
+      (): Promise<{ data: unknown }> => second.promise,
+    ];
+    open(dataOf({ items: { v1: marked(1), c1: marked(2) } }), fakeModel(() => (replies.shift() as () => Promise<{ data: unknown }>)()).port);
+    await press(explain('get up'));
+    const other = explain('She WORKS here.');
+    other.focus();
+    await press(other);
+    expect(document.activeElement).toBe(other);
+    await act(async () => {
+      first.resolve();
+      await new Promise((settled) => setTimeout(settled, 0));
+    });
+    expect(screen.queryByRole('button', { name: /^Explain/ })).toBeNull();
+    const lead = screen.getByText(/^Tricky tasks come back at least every 7 days/);
+    expect(document.activeElement).toBe(lead);
+    await act(async () => second.resolve({ data: fresh }));
+    expect(document.activeElement).toBe(lead);
   });
 
   test('a fresh explanation stays after Practise tricky and the return to the list', async () => {

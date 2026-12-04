@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useRef, useState } from 'react';
+import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useState } from 'react';
 import { z } from 'zod';
 import type { MessageKey } from '../i18n/catalogs.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
@@ -25,12 +25,14 @@ type Found = Request & { stored: unknown };
 
 type Run = 'idle' | 'busy' | 'done' | 'failed';
 
-const ExplanationCache = createContext<Map<string, Explanation> | null>(null);
+type Fresh = { explanation: Explanation; base: Explanation | null };
+
+const ExplanationCache = createContext<Map<string, Fresh> | null>(null);
 
 export function ExplanationsProvider({ children }: { children?: ReactNode }): JSX.Element {
   const { uid } = useProfile();
   const [owner, setOwner] = useState(uid);
-  const [cache, setCache] = useState(() => new Map<string, Explanation>());
+  const [cache, setCache] = useState(() => new Map<string, Fresh>());
   if (owner !== uid) {
     setOwner(uid);
     setCache(new Map());
@@ -69,6 +71,12 @@ const storedOf = (value: unknown): Explanation | null => {
   return result.success ? result.data : null;
 };
 
+const textOf = (explanation: Explanation | null): string =>
+  JSON.stringify(explanation === null ? null : [explanation.memo, explanation.compare, explanation.examples]);
+
+const freshOf = (fresh: Fresh | undefined, stored: Explanation | null): Explanation | null =>
+  fresh !== undefined && textOf(fresh.base) === textOf(stored) ? fresh.explanation : null;
+
 function viewKey(availability: ModelAvailability): MessageKey | null {
   if (availability.status === 'offline') return 'tricky.explain.offline';
   if (availability.status === 'off') return 'tricky.explain.off';
@@ -88,9 +96,10 @@ function describedByOf(availability: ModelAvailability, statusId: string, line: 
   return ids.filter((id) => id !== null).join(' ') || undefined;
 }
 
-function keepFocus(result: ModelResult<Explanation>, button: HTMLButtonElement | null, lead: HTMLElement | null): void {
+function keepFocus(result: ModelResult<Explanation>, lead: HTMLElement | null): void {
   const hides = (!result.ok && result.reason === 'off') || !navigator.onLine;
-  const lost = document.activeElement === button || document.activeElement === document.body;
+  const active = document.activeElement;
+  const lost = active === document.body || active?.classList.contains(styles.explain) === true;
   if (hides && lost) lead?.focus();
 }
 
@@ -137,24 +146,25 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
   const cache = useContext(ExplanationCache);
   const [run, setRun] = useState<Run>('idle');
   const lineId = useId();
-  const buttonRef = useRef<HTMLButtonElement>(null);
   if (cache === null) throw new Error('Explain needs an ExplanationsProvider');
   const found = learner.status === 'loading' ? null : entryOf(learner.data, entryKey);
   if (found === null) return null;
-  const shown = cache.get(entryKey) ?? storedOf(found.stored);
+  const stored = storedOf(found.stored);
+  const fresh = freshOf(cache.get(entryKey), stored);
+  const shown = fresh ?? stored;
   const hide = availability.status === 'offline' || availability.status === 'off';
   if (hide && shown === null) return null;
   const busy = run === 'busy';
-  const line = lineOf(run, cache.has(entryKey));
+  const line = lineOf(run, fresh !== null);
   const describedBy = describedByOf(availability, statusId, line, lineId);
   const { target, entry } = found;
   const explain = async (): Promise<void> => {
     setRun('busy');
     const previous = shown === null ? null : { memo: shown.memo, compare: shown.compare, examples: shown.examples.slice(0, 3) };
     const result = await call<Explanation>({ target, entry, profile: { nativeLanguage: profile.nativeLanguage, level: profile.level }, previous });
-    keepFocus(result, buttonRef.current, leadRef.current);
+    keepFocus(result, leadRef.current);
     if (result.ok) {
-      cache.set(entryKey, result.data);
+      cache.set(entryKey, { explanation: result.data, base: stored });
       setRun('done');
       return;
     }
@@ -167,7 +177,6 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
       {!hide && (
         <div>
           <button
-            ref={buttonRef}
             type="button"
             className={`${textButton} ${styles.explain}`}
             disabled={busy || availability.status === 'wait'}
