@@ -36,7 +36,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `wait stop`, `wait full <held> of <cap>`, `wait group #<P> <title>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
-| `kept <N> <reason>`, `kept <N> behind #<M>` | no judgment, no note, no start. The verdict stands from an earlier wake. `behind #<M>` follows the kept queued or priority candidate `<M>`. It prints for every later candidate, also one with its own skip note |
+| `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
@@ -50,12 +50,18 @@ Before a start, judge which candidates can start beside the work in progress. Th
 
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
+- Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
 - For each candidate, read its body, its comments and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
-- Two pieces of work conflict when both edit the same function or code block, the same document section, or the same config, manifest, lockfile, workflow or data file. Edits in different functions or sections of one file are no conflict. Independent entries added to one list or one locale catalog are no conflict either, such as one export line each in an index file or own keys each in a locale catalog.
+- Two pieces of work conflict when the change itself overlaps. A shared file alone is no conflict. Git merges independent edits of one file. [Conflict](../land-branch/SKILL.md#conflict) of `flow:land-branch` resolves the rest. One example of each kind:
+  - Same function: both change the body of one function.
+  - Same section of a spec: both rewrite one numbered step of one spec.
+  - Same test: both change the expectations of one `it` block.
+  - Same behaviour named by both Scopes: both change the order in which the tick prints `QUEUE` entries, in any files.
+  - No conflict: each adds one command to the command list of one CLI file, or own keys to one locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
 - Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
 - The `queued` mark of a `candidate` or `work` line counts as the priority label.
-- A queued or priority candidate held back by queued or priority work keeps its turn. Skip it and start no candidate after it in that wake. The candidates after it get no judgment and no note.
+- A queued or priority candidate held back by queued or priority work keeps its place in the order of the tick. Skip it as any other skip. Judge each later candidate as usual. A later candidate that conflicts with it is skipped.
 - All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
 
 ## Start
