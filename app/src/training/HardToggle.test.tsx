@@ -2,7 +2,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath } from '@repentitor/core/store/paths';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -115,15 +115,51 @@ describe('Hard entry toggle on session cards, lesson corrections, vocabulary det
     expect(await screen.findByRole('menuitem', { name: 'Mark as tricky' })).toBeDefined();
   });
 
-  test('More is absent for an entry with no review', () => {
+  test('More on an entry with no review holds only Report an error', async () => {
     const fresh = { ...reviewed(null), lastReviewAt: null };
     render(
       <LanguageProvider>
-        <MoreMenu state={fresh} onHard={vi.fn()} />
-        <MoreMenu state={undefined} onHard={vi.fn()} />
+        <MoreMenu state={fresh} reportable onHard={vi.fn()} onReport={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await screen.findByRole('menuitem', { name: 'Report an error' });
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Report an error']);
+  });
+
+  test('More is absent for an entry with no review when the card cannot be reported', () => {
+    const fresh = { ...reviewed(null), lastReviewAt: null };
+    render(
+      <LanguageProvider>
+        <MoreMenu state={fresh} reportable={false} onHard={vi.fn()} onReport={vi.fn()} />
+        <MoreMenu state={undefined} reportable={false} onHard={vi.fn()} onReport={vi.fn()} />
       </LanguageProvider>,
     );
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  });
+
+  test('More on a reviewed entry holds Report an error first and Mark as tricky', async () => {
+    const onReport = vi.fn();
+    render(
+      <LanguageProvider>
+        <MoreMenu state={reviewed(null)} reportable onHard={vi.fn()} onReport={onReport} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await screen.findByRole('menuitem', { name: 'Report an error' });
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Report an error', 'Mark as tricky']);
+    await user.click(screen.getByRole('menuitem', { name: 'Report an error' }));
+    expect(onReport).toHaveBeenCalledOnce();
+  });
+
+  test('Report an error in More opens the report form with the snapshot note', async () => {
+    const { user } = await answerDueCard(reviewed(null));
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Report an error' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Report an error' });
+    expect(within(dialog).getByText('A snapshot of this card and your answer is attached.')).toBeDefined();
   });
 
   describe('expanded task rows of a lesson', () => {

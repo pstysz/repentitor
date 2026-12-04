@@ -8,7 +8,7 @@ import { Fragment, type JSX, type RefObject, useId, useLayoutEffect, useRef } fr
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { capsOk } from '../lessons/task-row.css.ts';
-import { BadIcon, MoreIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
+import { BadIcon, FlagIcon, MoreIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { revealOf } from './reveal.ts';
 import * as styles from './session.css.ts';
@@ -105,10 +105,13 @@ export function VerdictBand({ card, outcome, state, suggestion }: VerdictBandPro
   );
 }
 
-export function MoreMenu({ state, onHard }: { state: EntryState | undefined; onHard: (on: boolean) => void }): JSX.Element | null {
+type MoreMenuProps = { state: EntryState | undefined; reportable: boolean; onHard: (on: boolean) => void; onReport: () => void };
+
+export function MoreMenu({ state, reportable, onHard, onReport }: MoreMenuProps): JSX.Element | null {
   const t = useT();
-  if (state === undefined || isNew(state)) return null;
-  const hard = state.hard?.state === 'hard';
+  const markable = state !== undefined && !isNew(state);
+  if (!reportable && !markable) return null;
+  const hard = state?.hard?.state === 'hard';
   return (
     <Menu.Root>
       <Menu.Trigger className={styles.more}>
@@ -118,10 +121,18 @@ export function MoreMenu({ state, onHard }: { state: EntryState | undefined; onH
       <Menu.Portal>
         <Menu.Positioner side="top" align="start" sideOffset={MENU_OFFSET}>
           <Menu.Popup className={styles.menu}>
-            <Menu.Item className={styles.menuItem} onClick={() => onHard(!hard)}>
-              {hard ? <StarOffIcon /> : <StarIcon />}
-              {t(hard ? 'tricky.unmark' : 'tricky.mark')}
-            </Menu.Item>
+            {reportable && (
+              <Menu.Item className={styles.menuItem} onClick={onReport}>
+                <FlagIcon />
+                {t('report.open')}
+              </Menu.Item>
+            )}
+            {markable && (
+              <Menu.Item className={styles.menuItem} onClick={() => onHard(!hard)}>
+                {hard ? <StarOffIcon /> : <StarIcon />}
+                {t(hard ? 'tricky.unmark' : 'tricky.mark')}
+              </Menu.Item>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
