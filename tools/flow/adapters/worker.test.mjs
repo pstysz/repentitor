@@ -12,6 +12,10 @@ describe('groupTitle', () => {
     expect(groupTitle('w-1', { name: 'Runner groups and slots' })).toBe('Runner groups an · w-1');
   });
 
+  it('drops a trailing space of the cut group name', () => {
+    expect(groupTitle('w-1', { name: 'Run flow issues in groups' })).toBe('Run flow issues · w-1');
+  });
+
   it('gives the name when there is no group', () => {
     expect(groupTitle('w-1', undefined)).toBe('w-1');
   });

@@ -6,7 +6,7 @@ const QUIET = ['--settings', '{"remoteControlAtStartup":false}'];
  * @returns {string}
  */
 export function groupTitle(name, group) {
-  return group ? `${group.name.slice(0, 16)} · ${name}` : name;
+  return group ? `${group.name.slice(0, 16).trimEnd()} · ${name}` : name;
 }
 
 /**
