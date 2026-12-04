@@ -295,12 +295,12 @@ The owner controls the flow with one sentence in any Claude Code session of the 
 - The `flow` skill of the flow plugin takes `/flow <sentence>` in any language. Plugin skills run as `/flow:<name>`, so #598 measures whether `/flow` resolves. Otherwise the owner types `/flow:flow`.
 - `/flow` with no sentence runs `flow status` and prints its output as is, then the Request column of [Requests](#requests). The status lines are already one line per fact, so a second format would be a second renderer.
 - The skill maps the sentence to one row of [Requests](#requests), runs its command and replies with one line: what it did, in the language of the sentence, and the command output verbatim.
-- A sentence that matches no row or more than one row gets one owner question that follows the `questionSkill` of the config. The skill never guesses. In a session that holds a slot the question hook denies the question, so the skill replies with the matching rows instead.
+- A sentence that matches no row or more than one row gets one owner question that follows the `questionSkill` of the config. The skill never guesses. In a session that holds a slot the question hook denies the question, so the skill replies with the matching rows instead, or with the Request column when no row matches.
 - A row that deletes data, closes an issue or kills a session is destructive. The skill echoes it and runs it only after a yes. No row of [Requests](#requests) is destructive.
 - `flow` is `node <main>/<flowDir>/flow.mjs`, with `<main>` the parent of the git common dir. The skill reads `flowDir` from `flow.config.json` of `<main>`, as `flow-orchestrate` does, because it needs the key to find the CLI. `flowDir` is a project-scope key without a default, so the project file holds its effective value.
-- The skill reads `questionSkill` from the same file until #590 merges. After that it reads it through `flow config show --json`, per [Readers](#readers).
+- The skill reads `questionSkill` from the same file. #599 moves that read to `flow config show --json`, per [Readers](#readers).
 - A skill never edits a flow state file by hand. Every flow state change goes through a flow command, which logs itself. `stop`, `pause`, `unpause`, `allow` and `resume` log `stop`, `pause`, `unpause`, `allow` and `resume`.
-- The `flow-orchestrate` Owner requests section maps an owner sentence to the same table. It holds no table of its own. In the orchestrator tab the resume row runs `flow resume`, and after any reply the loop goes on at its `watch` step.
+- The `flow-orchestrate` Owner requests section maps an owner sentence to the table of the `flow` skill. It holds no table of its own. In the orchestrator tab the resume row runs `flow resume`, and after any reply the loop goes on at its `watch` step.
 
 ### Requests
 
@@ -328,7 +328,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | show the config, after #599 | `flow config show` | on |
 | set a user config key, after #599 | `flow config set <key> <value> --user` | off, per [Config command](#config-command) |
 
-- The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown, per [Stop and resume](#stop-and-resume). The first tick of the new orchestrator prints `respawn <N> orphan` for each orphan, which resumes it.
+- The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown, per [Stop and resume](#stop-and-resume). The first tick of the new orchestrator prints `respawn <N> orphan` for each orphan, which resumes it, except while a pause holds respawns and after 2 resumes, per [Merge gate](#merge-gate) and [Watch](#watch).
 - Work with no issue: write a body file with Context, Scope, Out of scope and Done when from the owner's words. Run `gh issue create --title "<title>" --body-file <file>` with no milestone, then `flow queue add <N>`. The reply holds the issue link and the queue output.
 - The config rows wrap the commands that `/flow:config` also runs. `/flow:config` holds `unset`, `--local` and `--project`.
 
@@ -336,8 +336,8 @@ The Sandbox column names `off` for a command that reads the session state, opens
 
 - `flow hold add <N>...` adds issues to `HOLD`. Without a hold it writes one with `at` set to now. It logs `hold-add` with the added issues.
 - `flow hold rm <N>...` removes issues from `HOLD`. It logs `hold-rm` with the removed issues. A hold left empty goes, as `flow hold clear` does. Without a hold it prints `no hold`.
-- Both keep `at`, because the done rule of step 4 of [Pick](#pick) counts releases from `at` and the push of a cannot-start issue is once per `at`. An added issue released without a merge after `at` counts as done.
-- Both change `HOLD` under the slots lock, as `queue` does, and print the hold line. `watch` reports `hold written` for a new hold, `hold removed` for a hold left empty and `hold changed` otherwise.
+- Both keep `at`, because the done rule of step 4 of [Pick](#pick) counts releases from `at` and the push of a cannot-start issue is once per `at`. An added issue released without a merge at or after `at` counts as done.
+- Both change `HOLD` under the slots lock, as `queue` does, and print the hold line. A `hold rm` that empties the hold prints `hold cleared` and logs `hold-rm` alone. A `hold rm` with no named issue held prints the unchanged hold line and logs `hold-rm` with the reason `not held`, as `queue rm` does. The tick lifts the hold under the same lock, and only while `HOLD` still holds the `at` and the issues that the tick read. `watch` reports `hold written` for a new hold, `hold removed` for a hold left empty and `hold changed` otherwise.
 
 ### Safe shutdown
 
@@ -349,7 +349,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | live session not `busy`, with a stored question | settled |
 | live session not `busy`, no worktree | settled. A removed worktree keeps every commit |
 | live session not `busy`, worktree with uncommitted changes to tracked files | working: `uncommitted`. A worker ends its turn while a background agent works, per [Evidence](#evidence) |
-| live session not `busy`, worktree HEAD differs from the slot record `head` | working: `commit after phase` |
+| live session not `busy`, worktree HEAD differs from the slot record `head`, or no `head` and a commit beyond `baseRef` | working: `commit after phase` |
 | live session not `busy`, HEAD equals `head`, or no `head` and no commit beyond `baseRef` | settled |
 | orphan | settled |
 | `starting` or `resuming` | working: `starting` or `resuming` |
@@ -524,7 +524,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 
 - Every CLI command reads the effective config through the one loader of `tools/flow/config.mjs`.
 - `flow status --json` reports the effective `slotCap`.
-- Two readers are exempt. A hook reads the project file, per [Layers](#layers). `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file.
+- Three readers are exempt. A hook reads the project file, per [Layers](#layers). `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file. A skill reads `flowDir` from the project file to find the CLI.
 - Every other process outside the CLI, such as the orchestrator or a status view, reads the config only through `flow config show --json`. It never reads a layer file.
 
 ### Setup
@@ -588,8 +588,8 @@ Each bullet ships with the issue of its section.
 - Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A busy `pr-open` worker gets none up to 2 × `stallMinutes` and one after. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge. `watch` prints the tick lines after an event and the event alone after a quiet tick.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
   - `status --json` shows `next` equal to the first `candidate` line of a tick with a hold, a queue entry and a pause, and an empty `next` with its reason. It lists a group without a turn with its chain. It shows the group key of a slot after the worker's own claim, the titles, the question text, `phases` and the passed phases. It reads no tracker.
-- Owner control: `hold add` adds issues and keeps `at`, and without a hold it writes one. `hold rm` removes issues, and the last removal removes `HOLD`. Each logs `hold-add` or `hold-rm`, and `watch` reports `hold written`, `hold changed` or `hold removed`. `stop`, `pause`, `unpause`, `allow` and `resume` each log one line.
-  - `stop --wait` on fixture sessions: a `busy` slot, an idle slot with uncommitted tracked changes, a slot whose HEAD differs from `head`, and a `starting` slot each keep it waiting. An orphan, a slot without a worktree and a waiting slot with a stored question are settled. All settled prints `safe to shut down` and the slot lines and exits 0. A timeout prints the `working` lines and exits 2. An unknown session state exits 1 and writes no `STOP`.
+- Owner control: `hold add` adds issues and keeps `at`, and without a hold it writes one. `hold rm` removes issues, and the last removal removes `HOLD`. A tick lifts no hold whose `at` or issues changed after its read. Each logs `hold-add` or `hold-rm`, and `watch` reports `hold written`, `hold changed` or `hold removed`. `stop`, `pause`, `unpause`, `allow` and `resume` each log one line.
+  - `stop --wait` on fixture sessions: a `busy` slot, an idle slot with uncommitted tracked changes, a slot whose HEAD differs from `head`, a slot with no `head` and a commit beyond `baseRef`, and a `starting` slot each keep it waiting. An orphan, a slot without a worktree and a waiting slot with a stored question are settled. All settled prints `safe to shut down` and the slot lines and exits 0. A timeout prints the `working` lines and exits 2. An unknown session state exits 1 and writes no `STOP`.
   - Every `flow` command of the request table of the `flow` skill is in the CLI usage. The `flow-orchestrate` skill holds no request table of its own.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
   - The start script runs `worktreeSetup` with `FLOW_SLOT` and keeps the slot number on a rerun. `worktree-ports` moves every port, finds no clash in `firebase.json` and takes the `emulator` lock without a slot file.
