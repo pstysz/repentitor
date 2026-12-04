@@ -378,7 +378,7 @@ describe('cli watch', () => {
       'git rev-parse --path-format=absolute --git-common-dir': commonDir,
       'make order --json': JSON.stringify({ issues: [], closable: [] }),
       'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
-      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
       'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
         state: 'OPEN',
         assignees: [],

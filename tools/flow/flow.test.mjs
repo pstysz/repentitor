@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
+  chainOrder,
   claim,
   claimGroup,
   clearHold,
@@ -1105,6 +1106,37 @@ describe('claimGroup', () => {
   });
 });
 
+describe('chainOrder', () => {
+  /**
+   * @param {number} number
+   * @param {string} state
+   */
+  const sub = (number, state) => ({ number, title: `Issue ${number}`, state });
+  /** @param {{ number: number }[]} chain */
+  const numbers = (chain) => chain.map((issue) => issue.number);
+
+  it('puts the closed sub-issues first in tracker order and each open one after its open blockers', () => {
+    const chain = [sub(1, 'OPEN'), sub(2, 'CLOSED'), sub(3, 'OPEN'), sub(4, 'CLOSED')];
+    expect(numbers(chainOrder(chain, { 1: { blockedBy: [3] }, 3: { blockedBy: [] } }))).toEqual([2, 4, 3, 1]);
+  });
+
+  it('keeps tracker order for a tie', () => {
+    const chain = [sub(1, 'OPEN'), sub(2, 'OPEN'), sub(3, 'OPEN')];
+    expect(numbers(chainOrder(chain, {}))).toEqual([1, 2, 3]);
+    expect(numbers(chainOrder(chain, { 1: { blockedBy: [2] } }))).toEqual([2, 1, 3]);
+  });
+
+  it('ignores a blocker outside the chain', () => {
+    expect(numbers(chainOrder([sub(1, 'OPEN'), sub(2, 'OPEN')], { 1: { blockedBy: [9] } }))).toEqual([1, 2]);
+  });
+
+  it('keeps tracker order for the rest of a cycle', () => {
+    const chain = [sub(1, 'OPEN'), sub(2, 'OPEN'), sub(3, 'OPEN'), sub(4, 'OPEN')];
+    const scopes = { 1: { blockedBy: [2] }, 2: { blockedBy: [1] }, 4: { blockedBy: [1] } };
+    expect(numbers(chainOrder(chain, scopes))).toEqual([3, 1, 2, 4]);
+  });
+});
+
 describe('tab records', () => {
   /** @param {string} dir */
   const tabs = (dir) => join(dirname(dir), 'tabs');
@@ -1332,7 +1364,42 @@ describe('cli', () => {
         [7, 1, 'parent:5', 'busy'],
         [8, 2, 'parent:5', 'orphan'],
       ]);
-      expect(parsed.groups).toEqual([{ key: 'parent:5', name: 'Feature', home: 1, slots: 2 }]);
+      expect(parsed.groups).toEqual([{ key: 'parent:5', number: 5, name: 'Feature', home: 1, turnAt, slots: 2, chain: [] }]);
+    });
+
+    it('status --json prints the pause, the hold, the queue and the locks as stored and leaves out an absent record', () => {
+      const { commonDir, reads, flow } = statusRepo();
+      const stateRoot = join(commonDir, stateDir);
+      const empty = JSON.parse(flow(['status', '--json']));
+      for (const field of ['pause', 'hold', 'queue', 'locks', 'factsAt']) expect(empty).not.toHaveProperty(field);
+      flow(['pause', 'main red']);
+      flow(['hold', '5']);
+      flow(['queue', 'add', '9']);
+      mkdirSync(join(stateRoot, 'locks'), { recursive: true });
+      writeFileSync(
+        join(stateRoot, 'locks', 'main.json'),
+        JSON.stringify({ issue: 7, branch: 'chore/7-x', pid: 41, at: '2026-11-27T10:00:00.000Z' }),
+      );
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.pause).toEqual(readPause(pausePath(commonDir, stateDir)));
+      expect(parsed.hold).toEqual(readHold(holdPath(commonDir, stateDir)));
+      expect(parsed.queue).toEqual({ issues: [9], at: expect.any(String) });
+      expect(parsed.queue).toEqual(JSON.parse(readFileSync(queuePath(commonDir, stateDir), 'utf8')));
+      expect(parsed.locks).toEqual(listNamedLocks(stateRoot));
+      expect(parsed.locks).toHaveLength(1);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('status --json prints the phase list and the passed phases of a small-issue slot without planned', () => {
+      const { dir, flow } = statusRepo({ 'git rev-parse HEAD': 'abc1234' });
+      updateSlot(dir, 8, { phase: 'started' });
+      flow(['phase', '8', 'implemented']);
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.phases).toEqual(PHASES);
+      expect(parsed.slots.map((/** @type {{ issue: number, passed: string[] }} */ slot) => [slot.issue, slot.passed])).toEqual([
+        [7, ['implemented']],
+        [8, ['started', 'implemented']],
+      ]);
     });
 
     /**
@@ -1351,7 +1418,7 @@ describe('cli', () => {
         },
         'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
         'gh issue view 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
-        'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
         'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
           {
             number: 9,
@@ -1387,6 +1454,292 @@ describe('cli', () => {
       writeFileSync(join(repo.commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:60': { name: 'Feature', turnAt } }));
       repo.flow(['tick']);
       expect(readGroups(slots)['parent:60']?.waitAt).toBeDefined();
+    });
+
+    /**
+     * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string }, blockedBy?: number[] }} ScopeFixture
+     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[] }} facts
+     * @returns {Record<string, string | (() => string)>}
+     */
+    function factsAnswers({ order = [], scopes = [], parents = [] }) {
+      const scopeOf = (/** @type {number} */ number) => scopes.find((issue) => issue.number === number);
+      const view = (/** @type {number} */ number) => [
+        `gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`,
+        JSON.stringify({
+          title: scopeOf(number)?.title ?? `Issue ${number}`,
+          state: 'OPEN',
+          assignees: [],
+          labels: (scopeOf(number)?.labels ?? []).map((name) => ({ name })),
+          url: '',
+          projectItems: [],
+          parent: null,
+        }),
+      ];
+      return {
+        'claude auth status --json': () => {
+          throw new Error('auth read failed');
+        },
+        'make order --json': JSON.stringify({
+          issues: order.map((number) => ({ number, title: scopeOf(number)?.title ?? '', labels: scopeOf(number)?.labels ?? [] })),
+          closable: [],
+        }),
+        ...Object.fromEntries([7, 8, 11, 12].map(view)),
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(parents),
+        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify(
+          scopes.map((issue) => ({
+            number: issue.number,
+            title: issue.title,
+            body: '',
+            comments: [],
+            assignees: [],
+            labels: (issue.labels ?? []).map((name) => ({ name })),
+            parent: issue.parent ?? null,
+            blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: 'OPEN' })) },
+          })),
+        ),
+        'git worktree list --porcelain': '',
+      };
+    }
+
+    const feature = { number: 60, title: 'Feature' };
+
+    /**
+     * @param {number} total
+     * @param {{ number: number, title: string, state: string }[]} subIssues
+     */
+    const featureParent = (total, subIssues) => ({
+      ...feature,
+      subIssuesSummary: { total, completed: subIssues.filter((issue) => issue.state === 'CLOSED').length },
+      subIssues: { nodes: subIssues, totalCount: subIssues.length },
+    });
+
+    it('the cli tick writes the status facts with the next pick, the open issues and the ordered chains', () => {
+      const { commonDir, flow } = statusRepo(
+        factsAnswers({
+          order: [11],
+          scopes: [
+            { number: 9, title: 'Nine', parent: feature, blockedBy: [10] },
+            { number: 10, title: 'Ten', parent: feature },
+            { number: 11, title: 'Eleven' },
+          ],
+          parents: [
+            featureParent(3, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 9, title: 'Nine', state: 'OPEN' },
+              { number: 10, title: 'Ten', state: 'OPEN' },
+            ]),
+          ],
+        }),
+      );
+      flow(['tick']);
+      expect(JSON.parse(readFileSync(join(commonDir, stateDir, 'status-facts.json'), 'utf8'))).toEqual({
+        at: expect.any(String),
+        next: { issue: 11, title: 'Eleven', reason: null, rules: ['home #11'] },
+        issues: {
+          9: { title: 'Nine', group: 'parent:60' },
+          10: { title: 'Ten', group: 'parent:60' },
+          11: { title: 'Eleven', group: 'issue:11' },
+        },
+        parents: [
+          {
+            key: 'parent:60',
+            number: 60,
+            title: 'Feature',
+            chain: [
+              { issue: 5, title: 'Five', state: 'CLOSED' },
+              { issue: 10, title: 'Ten', state: 'OPEN' },
+              { issue: 9, title: 'Nine', state: 'OPEN' },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('the cli tick writes no status facts while the session state is unknown', () => {
+      const { commonDir, flow } = statusRepo(factsAnswers({ order: [11], scopes: [{ number: 11, title: 'Eleven' }] }));
+      expect(flow(['tick'], { CLAUDE_CODE_SESSION_ID: 'other' })).toBe('unknown');
+      expect(existsSync(join(commonDir, stateDir, 'status-facts.json'))).toBe(false);
+    });
+
+    it('status --json shows the first candidate of the tick as next with a hold, a queue entry and a pause', () => {
+      const { reads, flow } = statusRepo(
+        factsAnswers({
+          order: [9, 10],
+          scopes: [
+            { number: 9, title: 'Nine' },
+            { number: 10, title: 'Ten' },
+          ],
+        }),
+      );
+      flow(['pause', 'main red']);
+      flow(['allow', '10']);
+      flow(['hold', '10']);
+      flow(['queue', 'add', '10']);
+      const candidate = flow(['tick'])
+        .split('\n')
+        .find((line) => line.startsWith('candidate '));
+      const before = reads.length;
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(candidate).toBeDefined();
+      expect(parsed.next.issue).toBe(Number(candidate?.split(' ')[1]));
+      expect(parsed.next).toEqual({ issue: 10, title: 'Ten', reason: null, rules: ['queue', 'pause', 'hold'] });
+      expect(parsed.factsAt).toEqual(expect.any(String));
+      expect(reads.slice(before).some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('status --json shows an empty next with the reason of a full cap', () => {
+      const repo = statusRepo(factsAnswers({ order: [9], scopes: [{ number: 9, title: 'Nine' }] }));
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: 2 }));
+      repo.flow(['tick']);
+      expect(JSON.parse(repo.flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'full 2 of 2' });
+    });
+
+    it('status --json shows an empty next with no tick yet without the status facts', () => {
+      const { flow } = statusRepo();
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no tick yet' });
+    });
+
+    it('status --json lists a parent without a turn with its chain of a done, a slot and a not-started item', () => {
+      const { commonDir, dir, flow } = statusRepo(
+        factsAnswers({
+          scopes: [
+            { number: 7, title: 'Seven', parent: feature },
+            { number: 9, title: 'Nine', parent: feature },
+          ],
+          parents: [
+            featureParent(3, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 7, title: 'Seven', state: 'OPEN' },
+              { number: 9, title: 'Nine', state: 'OPEN' },
+            ]),
+          ],
+        }),
+      );
+      updateSlot(dir, 7, { number: 1 });
+      flow(['tick']);
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(existsSync(join(commonDir, stateDir, 'groups.json'))).toBe(false);
+      expect(parsed.groups).toEqual([
+        {
+          key: 'parent:60',
+          number: 60,
+          name: 'Feature',
+          slots: 0,
+          chain: [
+            { issue: 5, title: 'Five', state: 'done' },
+            { issue: 7, title: 'Seven', state: 'slot', slot: 1 },
+            { issue: 9, title: 'Nine' },
+          ],
+        },
+      ]);
+    });
+
+    it('status --json shows a closed sub-issue that still holds a slot as a slot item', () => {
+      const { dir, flow } = statusRepo(
+        factsAnswers({
+          parents: [
+            featureParent(2, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 8, title: 'Eight', state: 'CLOSED' },
+            ]),
+          ],
+        }),
+      );
+      updateSlot(dir, 8, { number: 2 });
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).groups[0].chain).toEqual([
+        { issue: 5, title: 'Five', state: 'done' },
+        { issue: 8, title: 'Eight', state: 'slot', slot: 2 },
+      ]);
+    });
+
+    it('status --json keeps the group key of a slot through the orchestrator claim, the own claim of the worker and a tick', () => {
+      const priority = fixture.labels.priority;
+      const { dir, flow } = statusRepo(
+        factsAnswers({
+          scopes: [
+            { number: 11, title: 'Eleven', labels: [priority], parent: feature },
+            { number: 12, title: 'Twelve', parent: feature },
+          ],
+        }),
+      );
+      flow(['tick']);
+      const group = { key: 'parent:60', name: 'Feature' };
+      for (const [issue, labels] of /** @type {[number, { name: string }[]][]} */ ([
+        [11, [{ name: priority }]],
+        [12, []],
+      ])) {
+        const branch = `chore/${issue}-x`;
+        expect(claim(dir, issue, branch, () => false, slotCap, true, undefined, false, claimGroup(dir, issue, labels, group, priority))).toEqual({
+          status: 'claimed',
+        });
+        endStart(dir, issue);
+        expect(claim(dir, issue, branch, () => false, slotCap, false, `s${issue}`, true, claimGroup(dir, issue, labels, group, priority))).toEqual({
+          status: 'continued',
+        });
+      }
+      flow(['tick']);
+      expect(findSlot(dir, 11)?.group).toBeUndefined();
+      expect(findSlot(dir, 12)?.group).toBe('parent:60');
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(
+        parsed.slots
+          .filter((/** @type {{ issue: number }} */ slot) => slot.issue > 10)
+          .map((/** @type {{ issue: number, group: string }} */ slot) => [slot.issue, slot.group]),
+      ).toEqual([
+        [11, 'parent:60'],
+        [12, 'parent:60'],
+      ]);
+      expect(parsed.groups.find((/** @type {{ key: string }} */ entry) => entry.key === 'parent:60')?.slots).toBe(1);
+    });
+
+    it('status --json carries the title of a slot and the first question text of a waiting slot', () => {
+      const { dir, flow } = statusRepo(
+        factsAnswers({
+          scopes: [
+            { number: 7, title: 'Seven' },
+            { number: 8, title: 'Eight' },
+          ],
+        }),
+      );
+      const question = { questions: [{ question: 'Which name?', header: 'Name', options: [] }, { question: 'Which colour?' }] };
+      updateSlot(dir, 7, { question: JSON.stringify(question) });
+      flow(['tick']);
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(
+        parsed.slots.map((/** @type {{ issue: number, title: string, question?: string }} */ slot) => [slot.issue, slot.title, slot.question]),
+      ).toEqual([
+        [7, 'Seven', 'Which name?'],
+        [8, 'Eight', undefined],
+      ]);
+    });
+
+    it('status --json shows stalled on an idle slot past stallMinutes and leaves it out a minute before', () => {
+      /** @param {number} minutes */
+      function shown(minutes) {
+        const heartbeat = new Date(Date.now() - minutes * minute).toISOString();
+        const { dir, worktree, repo, flow } = statusRepo({
+          'claude agents --json': () =>
+            JSON.stringify([
+              { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
+              { pid: 13, cwd: join(repo, '.claude/worktrees/chore+9-x'), sessionId: 's9', status: 'idle' },
+              { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+            ]),
+        });
+        const claimedAt = new Date(Date.now() - 90 * minute).toISOString();
+        writeFileSync(
+          join(dir, '9.json'),
+          JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt, ready: true, pid: 1, phase: 'planned', sessionId: 's9', heartbeat }),
+        );
+        const slot = JSON.parse(flow(['status', '--json'])).slots.find((/** @type {{ issue: number }} */ entry) => entry.issue === 9);
+        return { heartbeat, slot };
+      }
+      const past = shown(31);
+      expect(past.slot.state).toBe('idle');
+      expect(past.slot.stalled).toBe(new Date(Date.parse(past.heartbeat) + 30 * minute).toISOString());
+      const before = shown(29);
+      expect(before.slot.state).toBe('idle');
+      expect(before.slot).not.toHaveProperty('stalled');
     });
 
     it('prints the stop time when the flow is stopped', () => {
@@ -1521,6 +1874,15 @@ describe('cli', () => {
         ['queue-add', 5, 'last'],
         ['queue-add', 6, 'last'],
       ]);
+    });
+
+    it('queue add writes the time of the change next to the issues', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      const record = JSON.parse(readFileSync(queuePath(commonDir, stateDir), 'utf8'));
+      expect(record.issues).toEqual([5]);
+      expect(Number.isNaN(Date.parse(record.at))).toBe(false);
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5]);
     });
 
     it('queue add --first moves an entry to the front', () => {
@@ -1913,6 +2275,29 @@ describe('cli', () => {
       const { status } = flow(['phase', '7']);
       expect(status).toBe(0);
       expect(listSlots(dir)[0]).toMatchObject({ nudges: 2, resumes: 3, askedAt: '2026-12-01T12:00:00.000Z' });
+    });
+
+    it('records the passed phases once each, seeded from the phase of the slot', () => {
+      const { dir, flow } = phaseRepo();
+      markReady(dir, 7, { phase: 'started' });
+      flow(['phase', '7', 'implemented']);
+      flow(['phase', '7', 'implemented']);
+      expect(listSlots(dir)[0]).toMatchObject({ phase: 'implemented', passed: ['started', 'implemented'] });
+    });
+
+    it('keeps a phase that was run between started and implemented in the passed list', () => {
+      const { dir, flow } = phaseRepo();
+      markReady(dir, 7, { phase: 'started' });
+      flow(['phase', '7', 'planned']);
+      flow(['phase', '7', 'implemented']);
+      expect(listSlots(dir)[0]).toMatchObject({ passed: ['started', 'planned', 'implemented'] });
+    });
+
+    it('leaves passed unchanged when no phase is given', () => {
+      const { dir, flow } = phaseRepo();
+      flow(['phase', '7', 'planned']);
+      flow(['phase', '7']);
+      expect(listSlots(dir)[0]).toMatchObject({ passed: ['planned'] });
     });
 
     it('rejects a phase outside PHASES', () => {

@@ -21,14 +21,14 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   sessions: Session[] | undefined,
  *   queue: QueueIssue[],
  *   closable: { argument: string, title: string }[],
- *   parents: { number: number, total: number, completed: number }[],
+ *   parents: { number: number, title?: string, total: number, completed: number, subIssues?: { number: number, title: string, state: string }[] }[],
  *   loginExpiresAt: string | undefined,
  *   notices: Notices,
  *   log: LogEntry[],
  *   ownId: string | undefined,
  *   mainRoot: string,
  *   labels: Record<number, string[]>,
- *   scopes: Record<number, { title?: string, scope: string, labels: string[], group?: { key: string, name: string } }>,
+ *   scopes: Record<number, { title?: string, scope: string, labels: string[], group?: { key: string, name: string }, blockedBy?: number[] }>,
  *   groups: Record<string, GroupEntry>,
  *   assigned: number[],
  *   trees: Record<string, string>,
@@ -39,7 +39,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   queueProblems: Record<number, string>,
  * }} TickState
  * @typedef {{ key: string, at: string, parts?: Record<string, string | Record<string, string>> }} PickKey
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined }} TickPlan
+ * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string }} NextPick
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -155,6 +156,35 @@ function held(out, issue) {
 
 /**
  * @param {Slot} slot
+ * @returns {number}
+ */
+function lastActivity(slot) {
+  return Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
+}
+
+/**
+ * @param {Slot} slot
+ * @param {string} status
+ * @param {number} stallMs
+ * @param {number} now
+ * @returns {string | undefined}
+ */
+export function stalledSince(slot, status, stallMs, now) {
+  if (slot.question !== undefined) return undefined;
+  if (status === 'idle') {
+    if (slot.phase === 'merged') return undefined;
+    const activity = lastActivity(slot);
+    if (now - activity <= stallMs) return undefined;
+    return new Date(Number.isFinite(activity) ? activity + stallMs : now).toISOString();
+  }
+  if (!(status === 'busy' || status === 'waiting') || slot.heartbeat === undefined) return undefined;
+  const beat = Date.parse(slot.heartbeat);
+  const limit = status === 'busy' && slot.phase === 'pr-open' ? CI_WAIT_STALLS * stallMs : stallMs;
+  return now - beat > limit ? new Date(beat + limit).toISOString() : undefined;
+}
+
+/**
+ * @param {Slot} slot
  * @param {boolean} asked
  * @param {Out} out
  */
@@ -174,9 +204,8 @@ function orphanRule(slot, asked, out) {
  * @param {Out} out
  */
 function stallRule(slot, asked, out) {
-  const activity = Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
-  const idleFor = out.now - activity;
-  if (slot.phase === 'merged' || slot.question !== undefined || idleFor <= out.stallMs) return;
+  if (stalledSince(slot, 'idle', out.stallMs, out.now) === undefined) return;
+  const idleFor = out.now - lastActivity(slot);
   if (slot.terminal === undefined) {
     if (!asked) ask(out, slot.issue, 'stall', 'idle, no terminal to nudge', `idle ${age(idleFor)}`);
   } else if ((slot.nudges ?? 0) === 0) {
@@ -193,10 +222,9 @@ function stallRule(slot, asked, out) {
  * @param {Out} out
  */
 function heartbeatRule(slot, status, asked, out) {
-  if (asked || slot.heartbeat === undefined) return;
+  if (asked || slot.heartbeat === undefined || stalledSince(slot, status, out.stallMs, out.now) === undefined) return;
   const quiet = out.now - Date.parse(slot.heartbeat);
-  const limit = status === 'busy' && slot.phase === 'pr-open' ? CI_WAIT_STALLS * out.stallMs : out.stallMs;
-  if (quiet > limit) ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 
 /**
@@ -349,7 +377,7 @@ function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
  * @param {string} priority
  * @param {string} time
  * @param {{ front: number, ready: QueueIssue[], next: Candidate[], regroup: (kept: number[]) => { order: Candidate[], next: Candidate[] } } | undefined} grouped
- * @returns {{ lines: string[], pick: PickKey, log: LogEntry[] }}
+ * @returns {{ lines: string[], pick: PickKey, log: LogEntry[], first: Candidate | undefined }}
  */
 function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, remaining, priority, time, grouped) {
   const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels, marked = false) => ({
@@ -375,14 +403,21 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
       value === undefined ? [] : [[name, name === 'trees' ? Object.fromEntries(/** @type {[string, string][]} */ (value)) : digest(value)]],
     ),
   );
-  const candidate = (/** @type {Candidate} */ issue) =>
-    `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${issue.tag ? `${issue.tag} ` : ''}${bracket(issue.labels)} ${issue.title}`;
-  if (pick?.key !== key)
+  /** @type {Candidate | undefined} */
+  let first;
+  const candidate = (/** @type {Candidate} */ issue) => {
+    first ??= issue;
+    return `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${issue.tag ? `${issue.tag} ` : ''}${bracket(issue.labels)} ${issue.title}`;
+  };
+  if (pick?.key !== key) {
+    const lines = [...candidates, ...(grouped?.next ?? [])].map(candidate);
     return {
-      lines: [...candidates, ...(grouped?.next ?? [])].map(candidate),
+      lines,
       pick: { key, at: time, parts },
       log: pick === undefined ? [] : [resetEntry(pick, Object.keys(sections), parts, log, time)],
+      first,
     };
+  }
   const since = Date.parse(pick.at);
   const skipOf = (/** @type {number} */ number) =>
     log.findLast((logged) => logged.action === 'skip' && logged.issue === number && Date.parse(logged.time) >= since);
@@ -396,9 +431,14 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     if (queued.includes(issue.number) || issue.labels.includes(priority)) turn = issue.number;
     return `kept ${issue.number} ${skip.reason}`;
   });
-  if (grouped === undefined) return { lines, pick, log: [] };
+  if (grouped === undefined) return { lines, pick, log: [], first };
   if (turn !== undefined)
-    return { lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)], pick, log: [] };
+    return {
+      lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)],
+      pick,
+      log: [],
+      first,
+    };
   const skipped = grouped.ready.flatMap((issue) => {
     const skip = skipOf(issue.number);
     return skip ? [{ number: issue.number, reason: skip.reason }] : [];
@@ -408,6 +448,7 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     lines: [...lines, ...skipped.map((issue) => `kept ${issue.number} ${issue.reason}`), ...[...rest.order, ...rest.next].map(candidate)],
     pick,
     log: [],
+    first,
   };
 }
 
@@ -434,6 +475,30 @@ function resetEntry(pick, order, parts, log, time) {
     .filter((path) => oldTrees[path] !== newTrees[path])
     .sort((a, b) => a.localeCompare(b));
   return { time, action: 'pick-reset', issue: null, reason: names.join(' '), evidence: evidence(paths) };
+}
+
+/**
+ * @param {Candidate | undefined} first
+ * @param {TickState} state
+ * @param {string} priority
+ * @param {string[]} wait
+ * @param {string[]} lines
+ * @returns {NextPick}
+ */
+function nextPick(first, { queued, pause, hold }, priority, wait, lines) {
+  if (first === undefined) {
+    const kept = lines.find((line) => line.startsWith('kept '));
+    const reason = wait.length > 0 ? wait.map((line) => line.slice('wait '.length)).join(', ') : (kept ?? 'no ready issue');
+    return { issue: null, title: null, reason };
+  }
+  const rules = [
+    ...(queued.includes(first.number) ? ['queue'] : []),
+    ...(first.labels.includes(priority) ? [priority] : []),
+    ...(pause?.allow === first.number ? ['pause'] : []),
+    ...(hold?.issues.includes(first.number) ? ['hold'] : []),
+    ...(first.tag ? [first.tag] : []),
+  ];
+  return { issue: first.number, title: first.title || null, reason: null, rules };
 }
 
 /** @param {string[]} lines */
@@ -567,7 +632,18 @@ export function planTick(state, config, now) {
   const block = openBlock(state.log);
   if (block) {
     const entry = { time, action: 'ask', issue: null, reason: `block ${block.reason}`, evidence: `block at ${block.time}` };
-    return { lines: [`ask block ${block.reason}`], marks: [], notices, log: [entry], pick: state.pick, lift: false, dequeue: [], groups: undefined };
+    const next = { issue: null, title: null, reason: entry.reason };
+    return {
+      lines: [`ask block ${block.reason}`],
+      marks: [],
+      notices,
+      log: [entry],
+      pick: state.pick,
+      lift: false,
+      dequeue: [],
+      groups: undefined,
+      next,
+    };
   }
   /** @type {Out} */
   const out = {
@@ -626,5 +702,6 @@ export function planTick(state, config, now) {
     ...waiting,
   ];
   const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
-  return { lines, marks, notices: next, log: [...out.log, ...kept.log], pick: kept.pick, lift, dequeue, groups: turns.groups };
+  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines);
+  return { lines, marks, notices: next, log: [...out.log, ...kept.log], pick: kept.pick, lift, dequeue, groups: turns.groups, next: upNext };
 }

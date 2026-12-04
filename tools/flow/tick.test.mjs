@@ -19,7 +19,7 @@ import {
   updateSlot,
   writeTurns,
 } from './flow.mjs';
-import { planTick, quiet } from './tick.mjs';
+import { planTick, quiet, stalledSince } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -60,6 +60,17 @@ function ago(minutes) {
  */
 function slot(issue, fields = {}) {
   return { issue, branch: `chore/${issue}-x`, claimedAt: ago(5), ready: true, pid: 1, sessionId: `s${issue}`, heartbeat: ago(1), ...fields };
+}
+
+/**
+ * A slot record without `claimedAt` and `heartbeat`, as a hand-edited file holds it.
+ * @param {number} issue
+ * @param {Partial<Slot>} [fields]
+ * @returns {Slot}
+ */
+function untimedSlot(issue, fields = {}) {
+  const { claimedAt: _claimedAt, heartbeat: _heartbeat, ...rest } = slot(issue);
+  return /** @type {Slot} */ ({ ...rest, ...fields });
 }
 
 /**
@@ -151,6 +162,61 @@ describe('quiet', () => {
   });
 });
 
+describe('stalledSince', () => {
+  const stallMs = 30 * minute;
+  const { status: waiting } = { ...session(3, 'busy'), status: 'waiting' };
+
+  /**
+   * @param {Partial<Slot>} fields
+   * @param {string} status
+   */
+  function since(fields, status) {
+    return stalledSince(slot(3, { claimedAt: ago(90), ...fields }), status, stallMs, now);
+  }
+
+  it('gives the last activity plus stallMinutes for an idle slot past it and nothing a minute before', () => {
+    expect(since({ heartbeat: ago(31) }, 'idle')).toBe(ago(1));
+    expect(since({ heartbeat: ago(29) }, 'idle')).toBeUndefined();
+  });
+
+  it('counts an idle slot from its latest phase time', () => {
+    expect(since({ heartbeat: ago(50), phaseAt: ago(32) }, 'idle')).toBe(ago(2));
+    expect(since({ heartbeat: ago(50), phaseAt: ago(29) }, 'idle')).toBeUndefined();
+  });
+
+  it('waits 2 stallMinutes for a busy pr-open slot', () => {
+    expect(since({ phase: 'pr-open', heartbeat: ago(45) }, 'busy')).toBeUndefined();
+    expect(since({ phase: 'pr-open', heartbeat: ago(61) }, 'busy')).toBe(ago(1));
+  });
+
+  it('keeps stallMinutes for a waiting pr-open slot', () => {
+    expect(since({ phase: 'pr-open', heartbeat: ago(31) }, waiting)).toBe(ago(1));
+  });
+
+  it('gives a time for a busy merged slot past stallMinutes and nothing for an idle merged slot', () => {
+    expect(since({ phase: 'merged', heartbeat: ago(31) }, 'busy')).toBe(ago(1));
+    expect(since({ phase: 'merged', heartbeat: ago(31) }, 'idle')).toBeUndefined();
+  });
+
+  it('gives nothing for a busy slot without a heartbeat', () => {
+    const { heartbeat: _heartbeat, ...bare } = slot(3, { claimedAt: ago(90) });
+    expect(stalledSince(bare, 'busy', stallMs, now)).toBeUndefined();
+  });
+
+  it('gives the time of the reading for an idle slot without a readable activity time', () => {
+    expect(stalledSince(untimedSlot(3), 'idle', stallMs, now)).toBe(new Date(now).toISOString());
+    expect(stalledSince(untimedSlot(3, { heartbeat: 'garbage' }), 'idle', stallMs, now)).toBe(new Date(now).toISOString());
+  });
+
+  it('gives nothing for a stored question in every state', () => {
+    for (const status of ['idle', 'busy', waiting]) expect(since({ heartbeat: ago(61), question: '{}' }, status)).toBeUndefined();
+  });
+
+  it('gives nothing for an orphan, starting, resuming or unknown state', () => {
+    for (const status of ['orphan', 'starting', 'resuming', '?']) expect(since({ heartbeat: ago(61) }, status)).toBeUndefined();
+  });
+});
+
 describe('planTick', () => {
   it('prints wait full and no candidate when every slot is held', () => {
     const { lines } = tick({ ...busySlots(5), queue: [issue(9)] });
@@ -206,6 +272,12 @@ describe('planTick', () => {
       const { lines } = idle({ nudges: 1, nudgedAt: ago(31), askedAt: ago(10), askedFor: 'stall' });
       expect(starting(lines, 'nudge')).toEqual([]);
       expect(starting(lines, 'ask')).toEqual([]);
+    });
+
+    it('nudges an idle slot without a readable activity time', () => {
+      const nudge = (/** @type {Slot} */ record) => starting(tick({ slots: [record], sessions: [own, session(3, 'idle')] }).lines, 'nudge');
+      expect(nudge(untimedSlot(3, { terminal: 't3' }))).toEqual(['nudge 3 idle Infinityh']);
+      expect(nudge(untimedSlot(3, { terminal: 't3', heartbeat: 'garbage' }))).toEqual(['nudge 3 idle NaNm']);
     });
 
     it('does not nudge a merged slot', () => {
@@ -316,6 +388,11 @@ describe('planTick', () => {
       const waiting = { ...session(3, 'busy'), status: 'waiting' };
       const { lines } = tick({ slots: [slot(3, { phase: 'pr-open', heartbeat: ago(31) })], sessions: [own, waiting] });
       expect(starting(lines, 'ask')).toEqual(['ask 3 waiting, heartbeat 31m old']);
+    });
+
+    it('asks for a busy merged worker whose heartbeat is past stallMinutes', () => {
+      const { lines } = tick({ slots: [slot(3, { phase: 'merged', heartbeat: ago(31) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual(['ask 3 busy, heartbeat 31m old']);
     });
   });
 
@@ -520,6 +597,107 @@ describe('planTick', () => {
     it('keeps the block after a later answer line of a worker', () => {
       const answer = { time: ago(1), action: 'answer', issue: 3, reason: 'answered', evidence: '' };
       expect(tick({ ...busySlots(2), log: [block, answer], queue: [issue(9)] }).lines).toEqual(['ask block classifier refused a push']);
+    });
+  });
+
+  describe('next', () => {
+    const pause = { at: ago(5), reason: 'main red' };
+    const scopes = { 7: { scope: 's7', labels: [] }, 8: { scope: 's8', labels: [] }, 9: { scope: 's9', labels: [] } };
+    const skip = { time: new Date(now + minute).toISOString(), action: 'skip', issue: 7, reason: 'same config file as #3', evidence: 'chore/3-x' };
+
+    /** @param {string[]} lines */
+    function firstCandidate(lines) {
+      return Number(starting(lines, 'candidate ')[0]?.split(' ')[1]);
+    }
+
+    /** @param {Partial<TickState>} fields */
+    function skipped(fields) {
+      const first = tick(fields);
+      return planTick(state({ ...fields, groups: first.groups ?? {}, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+    }
+
+    it('names the held candidate with the hold rule and its group tag', () => {
+      const plan = tick({ hold: { at: ago(10), issues: [9] }, queue: [issue(8), issue(9)], scopes });
+      expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['hold', 'home #9'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names a queue entry with the queue rule', () => {
+      const plan = tick({ queue: [issue(9), issue(7)], queued: [7], scopes });
+      expect(plan.next).toEqual({ issue: 7, title: 'Issue 7', reason: null, rules: ['queue'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names the issue a pause allows with the pause rule', () => {
+      const plan = tick({ pause: { ...pause, allow: 9 }, queue: [issue(8), issue(9)] });
+      expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['pause'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names a priority candidate with the priority rule', () => {
+      const plan = tick({ queue: [issue(9), issue(8, ['urgent'])] });
+      expect(plan.next).toEqual({ issue: 8, title: 'Issue 8', reason: null, rules: ['urgent'] });
+    });
+
+    it('lists every rule of a queued, held and pause-allowed issue in order', () => {
+      const plan = tick({ hold: { at: ago(10), issues: [7] }, pause: { ...pause, allow: 7 }, queued: [7], queue: [issue(7, ['urgent'])], scopes });
+      expect(plan.next).toEqual({ issue: 7, title: 'Issue 7', reason: null, rules: ['queue', 'urgent', 'pause', 'hold'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('gives a null title to a queue entry the state holds no title for', () => {
+      const plan = tick({ queued: [7], scopes });
+      expect(plan.next).toEqual({ issue: 7, title: null, reason: null, rules: ['queue'] });
+    });
+
+    it('names the first candidate after a kept line on a second tick', () => {
+      const plan = skipped({ slots: [slot(3)], sessions: [own, session(3, 'busy')], queue: [issue(7), issue(8)], scopes });
+      expect(starting(plan.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(plan.next).toEqual({ issue: 8, title: 'Issue 8', reason: null, rules: ['home #8'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names the first candidate of a regrouped turn', () => {
+      const group = { key: 'parent:60', name: 'Group parent:60' };
+      const grouped = Object.fromEntries([7, 8, 9, 10].map((number) => [number, { scope: `s${number}`, labels: [], group }]));
+      const plan = skipped({ ...busySlots(4), queue: [7, 8, 9, 10].map((number) => issue(number)), scopes: grouped });
+      expect(plan.next).toEqual({ issue: 8, title: 'Issue 8', reason: null, rules: ['home #60'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('is empty with the full reason when every slot is held', () => {
+      expect(tick({ ...busySlots(5), queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'full 5 of 5' });
+    });
+
+    it('is empty with the stop reason under STOP', () => {
+      expect(tick({ stop: { at: ago(5) }, queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'stop' });
+    });
+
+    it('is empty with the pause reason when a pause allows nothing', () => {
+      expect(tick({ pause, queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'pause main red' });
+    });
+
+    it('joins the reasons of a pause and a full cap', () => {
+      const plan = tick({ ...busySlots(5), pause: { ...pause, allow: 9 }, queue: [issue(9)] });
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'pause main red, full 5 of 5' });
+    });
+
+    it('is empty with the first kept line when every candidate is kept', () => {
+      const plan = skipped({ slots: [slot(3)], sessions: [own, session(3, 'busy')], queue: [issue(7)], scopes });
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'kept 7 same config file as #3' });
+    });
+
+    it('is empty with no ready issue for an empty queue', () => {
+      expect(tick({}).next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
+    });
+
+    it('is empty with the block reason under an open block', () => {
+      const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
+      expect(tick({ log: [block], queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'block classifier refused a push' });
+    });
+
+    it('stays undefined while the session state is unknown', () => {
+      expect(tick({ sessions: [] }).next).toBeUndefined();
     });
   });
 
@@ -1325,6 +1503,21 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'wait')).toEqual(['wait group #90 Group parent:90']);
     });
 
+    it('names the group turn as the reason of an empty next while a ready issue waits for it', () => {
+      const plan = planTick(
+        state({
+          slots: [slot(3, { group: 'parent:60' })],
+          sessions: [own, session(3, 'busy')],
+          queue: [issue(9)],
+          scopes: grouped({ 3: 'parent:60', 9: 'parent:61' }),
+        }),
+        one,
+        now,
+      );
+      expect(plan.lines).toContain('wait group #61 Group parent:61');
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'group #61 Group parent:61' });
+    });
+
     it('gives a blocked group no turn and no wait group line', () => {
       const scopes = grouped({ 7: 'parent:60', 8: 'parent:70' });
       const plan = planTick(state({ queue: [issue(7)], scopes, blocked: [8] }), one, now);
@@ -1537,7 +1730,7 @@ describe('cli tick', () => {
       'make order --json': JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] }),
       'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent': issueJson('urgent'),
       'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': issueJson('paused'),
-      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
       'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
         { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
         {
@@ -1827,8 +2020,8 @@ describe('cli tick', () => {
         'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent',
       ]);
       expect(reads.filter((key) => key.startsWith('gh issue list')).sort()).toEqual([
-        'gh issue list --state open --limit 500 --json number,subIssuesSummary',
         scopesKey,
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues',
       ]);
     });
 

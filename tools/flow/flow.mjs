@@ -9,7 +9,7 @@ import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
-import { planTick, quiet } from './tick.mjs';
+import { planTick, quiet, stalledSince } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -27,6 +27,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   pid: number,
  *   reserved?: boolean,
  *   phase?: string,
+ *   passed?: string[],
  *   sessionId?: string,
  *   head?: string,
  *   phaseAt?: string,
@@ -47,7 +48,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
- * @typedef {{ issues: number[] }} Queue
+ * @typedef {{ issues: number[], at?: string }} Queue
  * @typedef {Record<string, import('./groups.mjs').GroupEntry>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
@@ -636,7 +637,7 @@ function changeQueue(dir, path, change) {
     }
     mkdirSync(dirname(path), { recursive: true });
     const tmp = tempPath(dirname(path), 'QUEUE');
-    writeFileSync(tmp, JSON.stringify({ issues }));
+    writeFileSync(tmp, JSON.stringify({ issues, at: new Date().toISOString() }));
     renameSync(tmp, path);
     return issues;
   });
@@ -983,13 +984,26 @@ export function writingExec(read, root) {
 function recordPhase(dir, issue, phase, read, env, terminal) {
   if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
   const sessionId = env.CLAUDE_CODE_SESSION_ID;
-  const slot = updateSlot(dir, issue, {
-    ...(phase && { phase, turns: 0, nudges: 0, resumes: 0, askedAt: undefined, askedFor: undefined }),
-    ...(sessionId && { sessionId }),
-    ...(terminal && { terminal }),
-    head: read(['git', 'rev-parse', 'HEAD']),
-    phaseAt: new Date().toISOString(),
+  const slot = changeSlot(dir, issue, (current) => {
+    const passed = current.passed ?? (current.phase ? [current.phase] : []);
+    return {
+      ...current,
+      ...(phase && {
+        phase,
+        passed: passed.includes(phase) ? passed : [...passed, phase],
+        turns: 0,
+        nudges: 0,
+        resumes: 0,
+        askedAt: undefined,
+        askedFor: undefined,
+      }),
+      ...(sessionId && { sessionId }),
+      ...(terminal && { terminal }),
+      head: read(['git', 'rev-parse', 'HEAD']),
+      phaseAt: new Date().toISOString(),
+    };
   });
+  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   return slot.phase ?? 'no phase';
 }
 
@@ -1089,7 +1103,7 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
       slots: slots.filter((slot) => slot.group === key).length,
     }));
   const states = slots.map((slot) => stateOf(slot, dirname(commonDir), known ? list : undefined, now));
-  if (json) return JSON.stringify({ slotCap: config.slotCap, slots: slots.map((slot, index) => ({ ...slot, state: states[index] })), groups });
+  if (json) return JSON.stringify(statusJson({ config, commonDir, slots, states, stored, paused, hold, now }));
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
@@ -1103,6 +1117,67 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     ),
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
   ].join('\n');
+}
+
+/**
+ * @param {{ config: import('./config.mjs').FlowConfig, commonDir: string, slots: Slot[], states: string[], stored: Groups, paused: Pause | undefined, hold: Hold | undefined, now: number }} facts
+ */
+function statusJson({ config, commonDir, slots, states, stored, paused, hold, now }) {
+  const stateRoot = join(commonDir, config.stateDir);
+  /** @type {StatusFacts | undefined} */
+  const facts = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+  /** @type {Queue | undefined} */
+  const queue = readJson(queuePath(commonDir, config.stateDir));
+  const locks = listNamedLocks(stateRoot);
+  const shown = slots.map((slot, index) => {
+    const issue = facts?.issues[slot.issue];
+    return {
+      ...slot,
+      state: states[index],
+      title: issue?.title,
+      group: slot.group ?? issue?.group,
+      passed: slot.passed ?? (slot.phase ? [slot.phase] : []),
+      question: slot.question === undefined ? undefined : firstQuestion(slot.question),
+      stalled: stalledSince(slot, states[index] ?? '?', config.stallMinutes * 60000, now),
+    };
+  });
+  const parents = facts?.parents ?? [];
+  const keys = new Set([
+    ...parents.map((parent) => parent.key),
+    ...Object.keys(stored).filter((key) => stored[key]?.turnAt !== undefined),
+    ...shown.flatMap((slot) => (slot.group === undefined ? [] : [slot.group])),
+  ]);
+  const groups = [...keys].sort().map((key) => {
+    const number = Number(key.slice(key.indexOf(':') + 1));
+    const parent = parents.find((entry) => entry.key === key);
+    const chain = (parent?.chain ?? []).map(({ issue, title, state }) => {
+      const slot = slots.find((record) => record.issue === issue);
+      if (slot) return { issue, title, state: 'slot', slot: slot.number };
+      return state === 'CLOSED' ? { issue, title, state: 'done' } : { issue, title };
+    });
+    return {
+      key,
+      number,
+      name: stored[key]?.name ?? parent?.title ?? facts?.issues[number]?.title,
+      home: stored[key]?.home,
+      turnAt: stored[key]?.turnAt,
+      waitAt: stored[key]?.waitAt,
+      slots: slots.filter((slot) => slot.group === key).length,
+      chain,
+    };
+  });
+  return {
+    slotCap: config.slotCap,
+    factsAt: facts?.at,
+    phases: PHASES,
+    pause: paused,
+    hold,
+    queue,
+    ...(locks.length > 0 && { locks }),
+    next: facts?.next ?? { issue: null, title: null, reason: 'no tick yet' },
+    slots: shown,
+    groups,
+  };
 }
 
 /**
@@ -1358,6 +1433,56 @@ function writeState(stateRoot, name, value) {
 }
 
 const WATCH_FACTS = 'watch-facts';
+const STATUS_FACTS = 'status-facts';
+
+/**
+ * @typedef {{ number: number, title: string, state: string }} SubIssue
+ * @typedef {{
+ *   at: string,
+ *   next: import('./tick.mjs').NextPick | undefined,
+ *   issues: Record<string, { title: string | undefined, group: string }>,
+ *   parents: { key: string, number: number, title: string | undefined, chain: { issue: number, title: string, state: string }[] }[],
+ * }} StatusFacts
+ */
+
+/**
+ * @param {SubIssue[]} subIssues
+ * @param {Record<number, { blockedBy?: number[] }>} scopes
+ * @returns {SubIssue[]}
+ */
+export function chainOrder(subIssues, scopes) {
+  const open = subIssues.filter((issue) => issue.state !== 'CLOSED');
+  const placed = subIssues.filter((issue) => issue.state === 'CLOSED');
+  while (open.length > 0) {
+    const pending = open.map((issue) => issue.number);
+    const index = open.findIndex((issue) => !(scopes[issue.number]?.blockedBy ?? []).some((blocker) => pending.includes(blocker)));
+    if (index === -1) return [...placed, ...open];
+    placed.push(...open.splice(index, 1));
+  }
+  return placed;
+}
+
+/**
+ * @param {Pick<import('./tick.mjs').TickState, 'scopes' | 'parents'>} facts
+ * @param {import('./tick.mjs').NextPick | undefined} next
+ * @param {number} now
+ * @returns {StatusFacts}
+ */
+function statusFacts({ scopes, parents }, next, now) {
+  return {
+    at: new Date(now).toISOString(),
+    next,
+    issues: Object.fromEntries(
+      Object.entries(scopes).map(([number, issue]) => [number, { title: issue.title, group: issue.group?.key ?? `issue:${number}` }]),
+    ),
+    parents: parents.map((parent) => ({
+      key: `parent:${parent.number}`,
+      number: parent.number,
+      title: parent.title,
+      chain: chainOrder(parent.subIssues ?? [], scopes).map(({ number, title, state }) => ({ issue: number, title, state })),
+    })),
+  };
+}
 
 /**
  * @param {import('./adapters/index.mjs').Sessions} sessions
@@ -1450,7 +1575,10 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
     scopes: Object.fromEntries(
-      scopes.map((issue) => [issue.number, { title: issue.title, scope: issue.scope, labels: issue.labels, group: issue.group }]),
+      scopes.map((issue) => [
+        issue.number,
+        { title: issue.title, scope: issue.scope, labels: issue.labels, group: issue.group, blockedBy: issue.blockedBy },
+      ]),
     ),
     assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
     trees: worktreeTrees(read),
@@ -1538,6 +1666,7 @@ function tick(context) {
         now,
       ),
     );
+    writeState(stateRoot, STATUS_FACTS, statusFacts(facts, plan.next, now));
   }
   return plan.lines.join('\n');
 }
