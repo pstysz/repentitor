@@ -641,7 +641,7 @@ describe('planTick', () => {
     it('a second tick with an unchanged state asks for no conflict judgment', () => {
       const { first, second } = twice({});
       expect(starting(first.lines, 'candidate')).toEqual(['candidate 7 home #7 [] Issue 7']);
-      expect(first.pick).toEqual({ key: expect.stringMatching(/^[0-9a-f]{64}$/), at: new Date(now).toISOString() });
+      expect(first.pick).toEqual({ key: expect.stringMatching(/^[0-9a-f]{64}$/), at: new Date(now).toISOString(), parts: expect.any(Object) });
       expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
       expect(starting(second.lines, 'candidate')).toEqual([]);
       expect(second.pick).toEqual(first.pick);
@@ -778,6 +778,58 @@ describe('planTick', () => {
       expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
       expect(starting(second.lines, 'candidate')).toEqual([]);
       expect(second.pick).toEqual(first.pick);
+    });
+
+    /** @param {{ log: import('./tick.mjs').LogEntry[] }} plan */
+    const resets = (plan) => plan.log.filter((entry) => entry.action === 'pick-reset');
+
+    it('a first tick without a stored pick logs no reset', () => {
+      expect(resets(planTick(state(base), config, now))).toEqual([]);
+    });
+
+    it('an unchanged key logs no reset', () => {
+      const { second } = twice({});
+      expect(resets(second)).toEqual([]);
+    });
+
+    it('a changed scope of a candidate logs the part and the skipped issue', () => {
+      const { second } = twice({ scopes: { ...base.scopes, 7: { scope: 'c', labels: [] } } });
+      expect(resets(second)).toEqual([
+        { time: new Date(now + 2 * minute).toISOString(), action: 'pick-reset', issue: null, reason: 'candidates', evidence: '#7' },
+      ]);
+    });
+
+    it('a reset logs each changed part in key order and the changed tree paths', () => {
+      const { second } = twice({
+        scopes: { ...base.scopes, 7: { scope: 'c', labels: [] } },
+        trees: { ...base.trees, [slotTree]: 't2', [mainRoot]: 'm2' },
+      });
+      expect(resets(second).map(({ reason, evidence }) => ({ reason, evidence }))).toEqual([
+        { reason: 'candidates trees', evidence: `#7 ${mainRoot} ${slotTree}` },
+      ]);
+    });
+
+    it('a reset with no skip entry and no changed tree logs a dash', () => {
+      const { second } = twice({ queue: [issue(7), issue(8)] }, []);
+      expect(resets(second).map(({ reason, evidence }) => ({ reason, evidence }))).toEqual([{ reason: 'candidates', evidence: '-' }]);
+    });
+
+    it('an added or removed tree path counts as changed', () => {
+      const { [looseTree]: removed, ...rest } = base.trees ?? {};
+      const { second } = twice({ trees: { ...rest, [`${mainRoot}/new`]: 'n1' } }, []);
+      expect(removed).toBe('u1');
+      expect(resets(second).map(({ reason, evidence }) => ({ reason, evidence }))).toEqual([
+        { reason: 'trees', evidence: `${looseTree} ${mainRoot}/new` },
+      ]);
+    });
+
+    it('a stored pick without parts logs no parts', () => {
+      const first = planTick(state(base), config, now);
+      const pick = { key: 'old', at: first.pick?.at ?? '' };
+      const second = planTick(state({ ...base, pick, log: [skip] }), config, now + 2 * minute);
+      expect(resets(second)).toEqual([
+        { time: new Date(now + 2 * minute).toISOString(), action: 'pick-reset', issue: null, reason: 'no parts', evidence: '#7' },
+      ]);
     });
 
     it('a queued slot counts as priority', () => {
@@ -1529,7 +1581,10 @@ describe('cli tick', () => {
   it('keeps a skip verdict on a second run with the same facts', () => {
     const { repo, loose, stateRoot, reads, read, flow } = tickRepo();
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
-    expect(JSON.parse(readFileSync(join(stateRoot, 'pick.json'), 'utf8')).key).toMatch(/^[0-9a-f]{64}$/);
+    const stored = JSON.parse(readFileSync(join(stateRoot, 'pick.json'), 'utf8'));
+    expect(stored.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored.parts.candidates).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored.parts.trees[repo]).toMatch(/^[0-9a-f]{64}$/);
     expect(reads).toEqual(
       expect.arrayContaining([
         `git --no-optional-locks -C ${repo} rev-parse HEAD`,
