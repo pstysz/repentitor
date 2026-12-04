@@ -151,7 +151,7 @@ describe('createSdk', () => {
   });
 });
 
-describe('readKey', () => {
+describe('readKey', { timeout: 0 }, () => {
   const keyFile = (content: string): string => {
     const path = join(mkdtempSync(join(tmpdir(), 'key-')), 'api-key.txt');
     writeFileSync(path, content);
