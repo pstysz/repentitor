@@ -523,6 +523,107 @@ describe('planTick', () => {
     });
   });
 
+  describe('next', () => {
+    const pause = { at: ago(5), reason: 'main red' };
+    const scopes = { 7: { scope: 's7', labels: [] }, 8: { scope: 's8', labels: [] }, 9: { scope: 's9', labels: [] } };
+    const skip = { time: new Date(now + minute).toISOString(), action: 'skip', issue: 7, reason: 'same config file as #3', evidence: 'chore/3-x' };
+
+    /** @param {string[]} lines */
+    function firstCandidate(lines) {
+      return Number(starting(lines, 'candidate ')[0]?.split(' ')[1]);
+    }
+
+    /** @param {Partial<TickState>} fields */
+    function skipped(fields) {
+      const first = tick(fields);
+      return planTick(state({ ...fields, groups: first.groups ?? {}, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+    }
+
+    it('names the held candidate with the hold rule and its group tag', () => {
+      const plan = tick({ hold: { at: ago(10), issues: [9] }, queue: [issue(8), issue(9)], scopes });
+      expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['hold', 'home #9'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names a queue entry with the queue rule', () => {
+      const plan = tick({ queue: [issue(9), issue(7)], queued: [7], scopes });
+      expect(plan.next).toEqual({ issue: 7, title: 'Issue 7', reason: null, rules: ['queue'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names the issue a pause allows with the pause rule', () => {
+      const plan = tick({ pause: { ...pause, allow: 9 }, queue: [issue(8), issue(9)] });
+      expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['pause'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names a priority candidate with the priority rule', () => {
+      const plan = tick({ queue: [issue(9), issue(8, ['urgent'])] });
+      expect(plan.next).toEqual({ issue: 8, title: 'Issue 8', reason: null, rules: ['urgent'] });
+    });
+
+    it('lists every rule of a queued, held and pause-allowed issue in order', () => {
+      const plan = tick({ hold: { at: ago(10), issues: [7] }, pause: { ...pause, allow: 7 }, queued: [7], queue: [issue(7, ['urgent'])], scopes });
+      expect(plan.next).toEqual({ issue: 7, title: 'Issue 7', reason: null, rules: ['queue', 'urgent', 'pause', 'hold'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('gives a null title to a queue entry the state holds no title for', () => {
+      const plan = tick({ queued: [7], scopes });
+      expect(plan.next).toEqual({ issue: 7, title: null, reason: null, rules: ['queue'] });
+    });
+
+    it('names the first candidate after a kept line on a second tick', () => {
+      const plan = skipped({ slots: [slot(3)], sessions: [own, session(3, 'busy')], queue: [issue(7), issue(8)], scopes });
+      expect(starting(plan.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(plan.next).toEqual({ issue: 8, title: 'Issue 8', reason: null, rules: ['home #8'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('names the first candidate of a regrouped turn', () => {
+      const group = { key: 'parent:60', name: 'Group parent:60' };
+      const grouped = Object.fromEntries([7, 8, 9, 10].map((number) => [number, { scope: `s${number}`, labels: [], group }]));
+      const plan = skipped({ ...busySlots(4), queue: [7, 8, 9, 10].map((number) => issue(number)), scopes: grouped });
+      expect(plan.next).toEqual({ issue: 8, title: 'Issue 8', reason: null, rules: ['home #60'] });
+      expect(plan.next?.issue).toBe(firstCandidate(plan.lines));
+    });
+
+    it('is empty with the full reason when every slot is held', () => {
+      expect(tick({ ...busySlots(5), queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'full 5 of 5' });
+    });
+
+    it('is empty with the stop reason under STOP', () => {
+      expect(tick({ stop: { at: ago(5) }, queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'stop' });
+    });
+
+    it('is empty with the pause reason when a pause allows nothing', () => {
+      expect(tick({ pause, queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'pause main red' });
+    });
+
+    it('joins the reasons of a pause and a full cap', () => {
+      const plan = tick({ ...busySlots(5), pause: { ...pause, allow: 9 }, queue: [issue(9)] });
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'pause main red, full 5 of 5' });
+    });
+
+    it('is empty with the first kept line when every candidate is kept', () => {
+      const plan = skipped({ slots: [slot(3)], sessions: [own, session(3, 'busy')], queue: [issue(7)], scopes });
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'kept 7 same config file as #3' });
+    });
+
+    it('is empty with no ready issue for an empty queue', () => {
+      expect(tick({}).next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
+    });
+
+    it('is empty with the block reason under an open block', () => {
+      const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
+      expect(tick({ log: [block], queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'block classifier refused a push' });
+    });
+
+    it('stays undefined while the session state is unknown', () => {
+      expect(tick({ sessions: [] }).next).toBeUndefined();
+    });
+  });
+
   it('opens a milestone with every slot held', () => {
     const { lines } = tick({ ...busySlots(5), closable: [{ argument: '10', title: 'Stage 10' }] });
     expect(starting(lines, 'open-milestone')).toEqual(['open-milestone 10 Stage 10']);
