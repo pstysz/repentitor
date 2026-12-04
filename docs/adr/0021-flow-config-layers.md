@@ -41,9 +41,9 @@ A is the only option where every reader gets the same values, inside and outside
 - One schema in code is the only list of keys with their type, default, range, description and config scope.
 - The layers apply lowest first: defaults, the project file, the user file, the local file. A higher layer wins per key.
 - A user or local file never sets a project-scope key. The load refuses it. A command, a skill, a path, a tracker label or a ref changes only by a reviewed PR, because these values run code or decide an unattended merge.
-- A spend limit is never read from the local file. It changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write.
-- Every key a hook reads has project scope. A hook reads the project file alone and still gets the effective value.
-- A reader outside the CLI reads the effective config only through `flow config show --json`.
+- No `cost` key is read from the local file. It changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write.
+- Every key a hook reads has project scope. A hook reads the project file of the main checkout alone and still gets the effective value.
+- A hook reads the project file. `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file. Every other reader outside the CLI reads the effective config only through `flow config show --json`.
 - A rule that spans keys runs on the effective config, after the merge.
 - The generated JSON Schema file matches the schema in code. A check fails when it is stale.
 

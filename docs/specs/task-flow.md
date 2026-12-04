@@ -82,7 +82,7 @@ Each issue ships in its own PR, in this order.
 
 ## Pick
 
-- The cap is `slotCap` in `flow.config.json`, default 5 on 2026-11-30. This repository sets 3, as the owner chose on 2026-12-03.
+- The cap is `slotCap` of the effective config, per [Config](#config). Its default is 5 on 2026-11-30. The project file of this repository sets 3, as the owner chose on 2026-12-03.
 - Every live worker counts, a `waiting` one too.
 - With a full cap nothing starts.
 - The orchestrator and the owner's own sessions are outside the cap.
@@ -139,7 +139,7 @@ The owner decided on groups on 2026-12-03. Step 6 fills the free slots by these 
 - A ready issue that step 5 skips, or that prints `kept`, does not count as ready for the home slot and borrow rules. Its group keeps its turn and its wait start.
 - In the wake of a skip, a skipped `home #<P>` or `borrow #<P>` line gets a stand-in. The stand-in is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. It starts in the place of the skipped line, before the later lines of other groups. A `next` line starts only as such a stand-in. When the stand-in of a skipped `home #<P>` line is skipped or absent, no `borrow` line of another group starts in that wake. The `home` lines of other groups still start.
 - A blocker in another group is a plain wait. Step 3 skips the blocked issue. Neither group gains a turn or a slot by it.
-- At most `activeGroups` groups hold a turn. `activeGroups` lives in `flow.config.json`. Its default and its maximum are `slotCap`. The config load refuses a larger value.
+- At most `activeGroups` groups hold a turn. `activeGroups` comes from the effective config, per [Config](#config). Its default and its maximum are `slotCap`. The config load refuses a larger value.
 - A group keeps its turn while it has a ready issue or a slot record. The tick ends the turn of a group that has neither.
 - A waiting group holds no turn and has a ready issue. Waiting groups get the free turns in the order of their first ready issue in the order command.
 - Queued and `priority` candidates take free slots before any group, in the order of step 2. Their slot records count for no group. They need no turn and keep none.
@@ -310,10 +310,10 @@ Agent-side checks enforce the merge condition. The worker merges with no owner p
 
 - A paid model run with an estimate up to 1 USD runs alone. Above 1 USD the worker asks the owner with the estimate.
 - The paid runs of a day are summed from their ledgers. At 10 USD a day every paid run waits for the next day in Europe/Berlin or an owner answer.
-- Both limits live in `flow.config.json`. The values are from 2026-11-27.
+- Both limits come from the effective config, per [Config](#config). The values are from 2026-11-27.
 - `flow cost <estimate>` prints one verdict and exits 0. The verdicts are `run`, `ask` and `wait`.
 - `ask` means the estimate is above the run limit. `wait` means the day spend plus the estimate passes the day limit. `ask` wins when both hold, because waiting does not lower the estimate.
-- The day spend sums `actual ?? reserved` of the ledger entries of the current day in the `cost.timeZone` of `flow.config.json`.
+- The day spend sums `actual ?? reserved` of the ledger entries of the current day in the `cost.timeZone` of the effective config, per [Config](#config).
 - The day of an entry is the UTC run timestamp at the start of its id.
 - The ledgers are every `*/ledger.json` one level under `cost.ledgers` of the main checkout, plus each `--ledger` path.
 - `run` and `record` of the pipeline CLI take `--ceiling` minus the spend of their own ledger, at least 0, as the estimate.
@@ -374,8 +374,8 @@ One schema in `tools/flow/config.mjs` is the only list of keys. It replaces `DEF
 - The schema drives the load validation, the defaults, `flow config show`, the command help and a JSON Schema file.
 - `npm run flow:schema:generate` writes `tools/flow/config.schema.json` from the schema with no dependency. `npm run flow:schema:check` fails when the file is stale. `npm run check` runs the check.
 - `flow.config.json` names the file with `$schema` for editor completion.
-- The file uses JSON Schema 2020-12. A nested object allows no other keys. The top level allows other keys, such as `$schema` and `emulatorPortStep`, which `tools/worktree-ports.mjs` reads.
-- The flow ignores a top-level key outside the schema. `flow config show` omits it. `flow doctor` prints a note for it, so a typo shows.
+- The file uses JSON Schema 2020-12. It allows other keys at any depth, such as `$schema` and `emulatorPortStep`, which `tools/worktree-ports.mjs` reads.
+- The loader ignores a key outside the schema at any depth, such as `cost.foo`. So an older worktree loader still loads a newer main file. `flow config show` omits such a key. `flow doctor` prints a note for it, so a typo shows.
 - A `relativePath` is a non-empty relative path. A `timeZone` is a zone that `Intl.DateTimeFormat` accepts.
 - Two rules span keys and run on the effective config. `activeGroups` is at most `slotCap`. The `herdr` runner needs `herdr.spaceLabel`.
 - `activeGroups` defaults to `slotCap`. The JSON Schema states this in the description, because a JSON Schema default cannot name another key.
@@ -408,7 +408,7 @@ One schema in `tools/flow/config.mjs` is the only list of keys. It replaces `DEF
 | `worktreeSetup`, `orderCommand`, `milestoneCommand`, `gateCommand`, `installCommand`, `mainCheckCommand` | required | a string | project |
 | `planDir` | required | a relative path | project |
 
-A key that names a command, a skill, an agent, a tracker label, a board field, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, a spend limit or the runner has user scope.
+A key that names a command, a skill, an agent, a tracker label, a board field, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, a spend limit, the time zone of the spend day or a runner setting has user scope.
 
 ### Layers
 
@@ -426,8 +426,8 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 - An error names the file and the key. An error of a rule that spans keys names each key with its value and layer.
 - The local file lies under `stateDir`, so the load reads `stateDir` from the defaults and the project file first.
 - The loader takes the three file paths as arguments. The CLI derives the user path from `XDG_CONFIG_HOME`. A test sets that variable to a temp folder and never reads the real user file.
-- Every key a hook reads has project scope: `stateDir`, `labels.needsOwner`, `maxTurns` and `planDir`. A hook reads `flow.config.json` alone and still gets the effective value. A test fails when a hook reads a user-scope key, or when a hook default differs from the schema default.
-- A command that can write the git common dir can write the local file, also inside the sandbox. So a `cost` key in the local file fails the load. A spend limit changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write. [ADR 0021](../adr/0021-flow-config-layers.md) records this bound.
+- Every key a hook reads has project scope: `stateDir`, `labels.needsOwner`, `maxTurns` and `planDir`. A hook reads only `flow.config.json` of the main checkout, the parent of the git common dir. It still gets the effective value. A `--config` path never reaches a hook. A test fails when a hook reads a user-scope key, or when a hook default differs from the schema default.
+- A command that can write the git common dir can write the local file, also inside the sandbox. So a `cost` key in the local file fails the load. A `cost` key changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write. [ADR 0021](../adr/0021-flow-config-layers.md) records this bound.
 - `tools/worktree-ports.mjs` reads `slotCap` and `stateDir` through the loader.
 
 ### Config command
@@ -448,7 +448,8 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 
 - Every CLI command reads the effective config through the one loader of `tools/flow/config.mjs`.
 - `flow status --json` reports the effective `slotCap`.
-- A process outside the CLI, such as the orchestrator or a status view, reads the config only through `flow config show --json`. It never reads a layer file.
+- Two readers are exempt. A hook reads the project file, per [Layers](#layers). `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file.
+- Every other process outside the CLI, such as the orchestrator or a status view, reads the config only through `flow config show --json`. It never reads a layer file.
 
 ### Setup
 
@@ -480,7 +481,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 | Check | Pass | Fix |
 |---|---|---|
 | `config` | every layer file parses and every key is valid | none. The line names the file and the key |
-| `groups` | `activeGroups` is at most `slotCap` | `flow config unset activeGroups` with the flag of the layer that sets it |
+| `groups` | `activeGroups` is at most `slotCap` | none. The line names both keys with value and layer |
 | `labels` | each `labels.*` value exists in the tracker | the tracker adapter creates the label |
 | `board` | `board.statusField` exists with the option `board.inProgress` | none |
 | `baseRef` | `git rev-parse --verify <baseRef>` exits 0 | `git fetch` of the remote that `baseRef` names |
@@ -492,7 +493,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 | `sessions` | `claude agents --json` lists the caller's own session | none. It runs outside the sandbox |
 
 - Each check prints `ok <check>` or `fail <check> <cause>`. A failed check with a fix adds `fix <command>`.
-- A top-level key outside the schema prints `note unknown key <key>`.
+- A key outside the schema at any depth prints `note unknown key <dotted key>`, such as `note unknown key cost.foo`.
 - `flow doctor` exits 1 when a check fails.
 - `flow doctor --fix <check>` runs the fix of one failed check. The caller confirms first. `/flow:setup` asks the owner. A person types the command.
 
@@ -518,7 +519,7 @@ Each bullet ships with the issue of its section.
   - `gate` runs once per SHA, records no failure and refuses a dirty tree.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
 - Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path.
-- Config: a user-scope key in the user file beats the project file, and the local file beats both. A project-scope key in a user or local file fails the load with the file and the key. A `cost` key in the local file fails the load. `activeGroups` above `slotCap` set in two layers fails the load and names both layers. `config show --json` gives the layer of each key. `config set` refuses an invalid value and leaves the file unchanged. `set --user` of a project-scope key refuses. `set --project` refuses on the branch of `baseRef`. `unset` removes a file left empty. `flow:schema:check` fails on a stale `config.schema.json`. A test fails when a hook reads a user-scope key or holds a default other than the schema default. No test reads the real user file.
+- Config: a user-scope key in the user file beats the project file, and the local file beats both. A project-scope key in a user or local file fails the load with the file and the key. A `cost` key in the local file fails the load. `activeGroups` above `slotCap` set in two layers fails the load and names both layers. `config show --json` gives the layer of each key. `config set` refuses an invalid value and leaves the file unchanged. `set --user` of a project-scope key refuses. `set --project` refuses on the branch of `baseRef`. `unset` removes a file left empty. `flow:schema:check` fails on a stale `config.schema.json`. A test fails when a hook reads a user-scope key or holds a default other than the schema default. In a worktree whose `flow.config.json` differs from the main checkout's, a hook reads the value of the main checkout. No test reads the real user file.
   - Setup: in a temp repository with `origin/HEAD`, a GitHub `origin` and `package-lock.json`, `init --dry-run` detects the keys of the [Setup](#setup) table and prints a `missing` line for each other required key. `init` writes only `$schema`, the required keys and the keys that differ from their default. It keeps the keys of an existing file and fails on a `missing` key. A GitLab `origin` fails with `no tracker adapter for <host>`.
   - Doctor: a fixture with a missing label, an unknown `baseRef`, a missing runner and a `gateCommand` that names a missing script prints one `fail` line each, with its fix where one exists. A compound `worktreeSetup` with `(`, `||` and `if` passes `commands`. `doctor` alone changes nothing. `doctor --fix labels` creates the label through a fake tracker adapter.
 
