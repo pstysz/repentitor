@@ -79,5 +79,4 @@ Read a file when the task touches its subject.
 ## Flow steps
 - Extra reviewers of the Review of `flow:land-branch`: `/security-review` in a `general-purpose` agent when `firestore.rules`, `functions/` or sign-in change. `/impeccable critique` in a `general-purpose` agent when files under `app/src/` that render UI change.
 - The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
-- After a resolved conflict, temporary until #510 closes: when `gh issue view 510 --json state` shows `OPEN`, run `gh issue comment 510 --body "<PR URL>"` and `gh issue edit 510 --remove-label waiting`.
 - A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. They belong to stage planning, not to a worker.
