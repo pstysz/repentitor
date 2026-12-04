@@ -684,6 +684,9 @@ The Library band holds the title. The view switch follows with Tricky selected. 
 - **Action**: "Practise tricky" as the full-width Primary with a trailing arrow.
 - **List**: hard entries, newest mark first. A row holds the task title in Title type, the native text as the sub line for vocabulary and own words, and two meta lines. The first names the source, such as "Lesson 1 · Vocabulary" or "My words". The second holds the mark date and the mistakes, such as "Marked Feb 4 · **5** of 8 wrong".
 - **Unmark**: the Text button "Not tricky" at the row end, centred on the row, with a screen-reader suffix of the task title. A long title wraps beside it.
+- **Explain**: a marked row gets the Text button "Explain differently" on a full-width line under its meta lines, with a screen-reader suffix of the task title. With an explanation it reads "Explain once more". Often confused rows have none.
+- **Explanation**: above the button. The memo and the comparison come as Body paragraphs in the native language. The 3 English examples come as a list.
+- **Explain lines**: offline, off and a burst wait show one Label line in `ink-2` under the lead, and the buttons hide or disable. Busy and failed show a line under the row's button. The busy button also shows a spinner.
 - **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes since your last choice on this task." and rows of the same shape. Their second meta line holds only the mistakes, and their Text button reads "Mark as tricky".
 - **Empty list**: the lead stays. The line "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson." replaces the list, and "Practise tricky" hides.
 - **Empty Often confused**: the line "No task has 3 new mistakes." replaces its meta line and rows.
