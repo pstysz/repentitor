@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useState } from 'react';
+import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { MessageKey } from '../i18n/catalogs.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
@@ -27,16 +27,24 @@ type Run = 'idle' | 'busy' | 'done' | 'failed';
 
 type Fresh = { explanation: Explanation; base: Explanation | null };
 
-const ExplanationCache = createContext<Map<string, Fresh> | null>(null);
+type Cache = { fresh: Map<string, Fresh>; latest: RefObject<LearnerData | null> };
+
+const ExplanationCache = createContext<Cache | null>(null);
 
 export function ExplanationsProvider({ children }: { children?: ReactNode }): JSX.Element {
   const { uid } = useProfile();
+  const learner = useLearnerData();
+  const latest = useRef<LearnerData | null>(null);
   const [owner, setOwner] = useState(uid);
-  const [cache, setCache] = useState(() => new Map<string, Fresh>());
+  const [fresh, setFresh] = useState(() => new Map<string, Fresh>());
+  useLayoutEffect(() => {
+    latest.current = learner.status === 'loading' ? null : learner.data;
+  });
   if (owner !== uid) {
     setOwner(uid);
-    setCache(new Map());
+    setFresh(new Map());
   }
+  const cache = useMemo(() => ({ fresh, latest }), [fresh]);
   return <ExplanationCache value={cache}>{children}</ExplanationCache>;
 }
 
@@ -73,6 +81,8 @@ const storedOf = (value: unknown): Explanation | null => {
 
 const textOf = (explanation: Explanation | null): string =>
   JSON.stringify(explanation === null ? null : [explanation.memo, explanation.compare, explanation.examples]);
+
+const currentOf = (data: LearnerData | null, key: string): Explanation | null => (data === null ? null : storedOf(entryOf(data, key)?.stored));
 
 const freshOf = (fresh: Fresh | undefined, stored: Explanation | null): Explanation | null =>
   fresh !== undefined && textOf(fresh.base) === textOf(stored) ? fresh.explanation : null;
@@ -150,7 +160,7 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
   const found = learner.status === 'loading' ? null : entryOf(learner.data, entryKey);
   if (found === null) return null;
   const stored = storedOf(found.stored);
-  const fresh = freshOf(cache.get(entryKey), stored);
+  const fresh = freshOf(cache.fresh.get(entryKey), stored);
   const shown = fresh ?? stored;
   const hide = availability.status === 'offline' || availability.status === 'off';
   if (hide && shown === null) return null;
@@ -164,7 +174,7 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
     const result = await call<Explanation>({ target, entry, profile: { nativeLanguage: profile.nativeLanguage, level: profile.level }, previous });
     keepFocus(result, leadRef.current);
     if (result.ok) {
-      cache.set(entryKey, { explanation: result.data, base: stored });
+      cache.fresh.set(entryKey, { explanation: result.data, base: currentOf(cache.latest.current, entryKey) });
       setRun('done');
       return;
     }

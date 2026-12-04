@@ -490,6 +490,45 @@ describe('Explain differently on a marked row', () => {
     expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: newer }));
   });
 
+  test('a result that arrives after a reload during the call shows with its done line and goes as previous', async () => {
+    const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
+    const newer = { memo: 'Nowsze memo.', compare: 'Nowsze porównanie.', examples: ['New one.', 'New two.', 'New three.'] };
+    const pending = deferred<{ data: unknown }>();
+    const model = fakeModel(() => pending.promise);
+    const learner = liveLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: stored } } }) });
+    openWith(learner.port, model.port);
+    await press(again('get up'));
+    act(() => learner.emit({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: newer } } }) }));
+    await act(async () => pending.resolve({ data: fresh }));
+    shows(rowOf('get up'), fresh);
+    expect(within(rowOf('get up')).getByText('The new explanation is above.')).toBeDefined();
+    model.request.mockResolvedValue({ data: fresh });
+    await press(again('get up'));
+    expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: fresh }));
+  });
+
+  test('a result that arrives after a reload while the view is closed shows on return and goes as previous', async () => {
+    const user = userEvent.setup();
+    const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
+    const newer = { memo: 'Nowsze memo.', compare: 'Nowsze porównanie.', examples: ['New one.', 'New two.', 'New three.'] };
+    const pending = deferred<{ data: unknown }>();
+    const model = fakeModel(() => pending.promise);
+    const learner = liveLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: stored } } }) });
+    openWith(learner.port, model.port);
+    await press(again('get up'));
+    const views = (): HTMLElement => screen.getByRole('navigation', { name: 'Library views' });
+    await user.click(within(views()).getByRole('link', { name: 'My words' }));
+    expect(await screen.findByRole('link', { name: 'Add word' })).toBeDefined();
+    act(() => learner.emit({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: newer } } }) }));
+    await act(async () => pending.resolve({ data: fresh }));
+    await user.click(within(views()).getByRole('link', { name: 'Tricky' }));
+    expect(await screen.findByRole('list', { name: 'Tricky' })).toBeDefined();
+    shows(rowOf('get up'), fresh);
+    model.request.mockResolvedValue({ data: fresh });
+    await press(again('get up'));
+    expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: fresh }));
+  });
+
   test('a reload with the same stored explanation keeps a fresh one', async () => {
     const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
     const model = answering();
