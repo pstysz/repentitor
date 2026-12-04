@@ -358,7 +358,8 @@
   "report.snapshot": "Do zgłoszenia dołączamy kopię tej karty i Twojej odpowiedzi.",
   "report.send": "Wyślij zgłoszenie",
   "report.cancel": "Anuluj",
-  "report.cap.title": "Masz {cap} otwartych zgłoszeń",
+  "report.cap.title": "{cap, plural, one {Masz # otwarte zgłoszenie} few {Masz # otwarte zgłoszenia} many {Masz # otwartych zgłoszeń} other {Masz # otwartego zgłoszenia}}",
   "report.cap.text": "To najwięcej naraz. Nowe zgłoszenie wyślesz, gdy któreś z nich zostanie zamknięte.",
-  "report.failed": "Nie udało się wysłać zgłoszenia."
+  "report.failed": "Nie udało się wysłać zgłoszenia.",
+  "report.missing": "To własne słówko już nie istnieje, więc nie można go zgłosić."
 }

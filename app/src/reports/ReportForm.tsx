@@ -17,17 +17,18 @@ type Props = {
   open: boolean;
   entryKey: string;
   answer: ReportAnswer | null;
+  line: 'items' | 'grammar';
   onClose: () => void;
 };
 
-export function ReportForm({ open, entryKey, answer, onClose }: Props): JSX.Element {
+export function ReportForm({ open, entryKey, answer, line, onClose }: Props): JSX.Element {
   const t = useT();
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.backdrop} />
         <Dialog.Viewport className={styles.viewport}>
-          <Dialog.Popup className={styles.popup}>
+          <Dialog.Popup className={styles.popup} data-line={line}>
             <Dialog.Title className={styles.title}>{t('report.title')}</Dialog.Title>
             <ReportBody entryKey={entryKey} answer={answer} onClose={onClose} />
           </Dialog.Popup>
@@ -37,7 +38,7 @@ export function ReportForm({ open, entryKey, answer, onClose }: Props): JSX.Elem
   );
 }
 
-function ReportBody({ entryKey, answer, onClose }: Omit<Props, 'open'>): JSX.Element {
+function ReportBody({ entryKey, answer, onClose }: Omit<Props, 'open' | 'line'>): JSX.Element {
   const t = useT();
   const toast = useToast();
   const trainer = useTraining();
@@ -48,6 +49,7 @@ function ReportBody({ entryKey, answer, onClose }: Omit<Props, 'open'>): JSX.Ele
   const [comment, setComment] = useState('');
   const capped = openReports >= OPEN_REPORT_CAP;
   const target = learner.status === 'loading' ? null : targetOf(entryKey, learner.data);
+  const missing = learner.status !== 'loading' && target === null;
   const submit = (): void => {
     if (trainer === null || target === null) return;
     const fields: ReportFields = {
@@ -103,11 +105,16 @@ function ReportBody({ entryKey, answer, onClose }: Omit<Props, 'open'>): JSX.Ele
           )}
         </>
       )}
+      {!capped && missing && (
+        <div id={`${id}-missing`}>
+          <Notice tone="info" title={t('report.missing')} />
+        </div>
+      )}
       <button
         type="button"
         className={styles.send}
         disabled={capped || trainer === null || target === null}
-        aria-describedby={capped ? `${id}-cap` : undefined}
+        aria-describedby={capped ? `${id}-cap` : missing ? `${id}-missing` : undefined}
         onClick={submit}
       >
         {t('report.send')}

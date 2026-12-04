@@ -189,9 +189,10 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   ];
   const shown = panels.filter((panel) => panel.count > 0);
   const selected = shown.find((panel) => panel.tab === chosen)?.tab ?? shown[0]?.tab;
+  const line = selected === 'grammar' ? 'grammar' : 'items';
 
   return (
-    <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={selected === 'grammar' ? 'grammar' : 'items'}>
+    <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={line}>
       <div className={styles.head}>
         <p className={styles.topic}>{lesson.topic}</p>
         <p className={styles.meta}>
@@ -216,7 +217,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           ))}
         </Tabs.Root>
       )}
-      {reported !== null && <ReportForm open={reporting} entryKey={reported} answer={null} onClose={() => setReporting(false)} />}
+      {reported !== null && <ReportForm open={reporting} entryKey={reported} answer={null} line={line} onClose={() => setReporting(false)} />}
     </ViewFrame>
   );
 }

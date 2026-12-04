@@ -51,7 +51,7 @@ const hardState = (dueAt: number): EntryState => ({
   hard: { state: 'hard', at: berlin('2026-03-05T12:00:00+01:00'), auto: true },
 });
 
-const setup = async (initial: Partial<LearnerData> = {}, pending = false, rejecting = false) => {
+const setup = async (initial: Partial<LearnerData> = {}, pending = false, reportWrite?: () => Promise<void>) => {
   let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, removed: {}, stats: {}, ...initial };
   let now = berlin('2026-03-10T12:00:00+01:00');
   let id = 0;
@@ -67,7 +67,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false, reject
     randomBytes: () => new Uint8Array(12).fill(++fill),
     write: (ops) => {
       writes.push(ops);
-      if (rejecting) return Promise.reject(new Error('rules'));
+      if (reportWrite !== undefined && ops.some((op) => op.path.includes('/reports/'))) return reportWrite();
       return pending ? new Promise<void>(() => {}) : Promise.resolve();
     },
     track: (write) => {
@@ -769,8 +769,38 @@ describe('report', () => {
   });
 
   it('rejects when the write rejects', async () => {
-    const { trainer } = await setup({}, false, true);
+    const { trainer } = await setup({}, false, () => Promise.reject(new Error('rules')));
     await expect(trainer.report(fields, counters)).rejects.toThrow('rules');
+  });
+
+  it('counts no report for a rejected write before the next flush', async () => {
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } }, false, () =>
+      Promise.reject(new Error('rules')),
+    );
+    trainer.hint(vocab);
+    await expect(trainer.report(fields, counters)).rejects.toThrow('rules');
+    trainer.end(null);
+    expect(statsWrites(writes)[0]?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.hints.l1']);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { hints: { l1: 1 } } });
+  });
+
+  it('takes back a flushed report when its write rejects later', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const write = new Promise<void>((_, reject) => {
+      fail = reject;
+    });
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } }, false, () => write);
+    const sent = trainer.report(fields, counters);
+    trainer.end(null);
+    fail(new Error('rules'));
+    await expect(sent).rejects.toThrow('rules');
+    trainer.end(null);
+    const flushes = statsWrites(writes);
+    expect(flushes).toHaveLength(2);
+    expect(incrementOf(flushes[0], 'days.10.telemetry.reports')).toBe(1);
+    expect(flushes[1]?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.reports']);
+    expect(incrementOf(flushes[1], 'days.10.telemetry.reports')).toBe(-1);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { reports: 0 } });
   });
 
   it('adds one report to the day of the next flush into a day that exists', async () => {

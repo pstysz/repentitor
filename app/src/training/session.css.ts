@@ -38,7 +38,7 @@ const scrimDark = '62%';
 const wipeTime = '420ms';
 const menuWidth = '232px';
 
-const lineColor = createVar();
+export const lineColor = createVar();
 const buttonFill = createVar();
 const buttonHover = createVar();
 const toneColor = createVar();

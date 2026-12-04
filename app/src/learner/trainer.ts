@@ -87,6 +87,14 @@ export function createTrainer(deps: Deps): Trainer {
     buffer.set(day, { counters: addCounters(before.counters, counters), telemetry: addTelemetry(before.telemetry, telemetry) });
   };
 
+  const unreport = (day: string): void => {
+    const { counters, telemetry } = buffer.get(day) ?? { counters: emptyCounters(), telemetry: {} };
+    const { reports = 0, ...rest } = telemetry;
+    const left = reports === 1 ? rest : { ...rest, reports: reports - 1 };
+    if (!hasCounts(counters) && Object.keys(left).length === 0) buffer.delete(day);
+    else buffer.set(day, { counters, telemetry: left });
+  };
+
   const buffered = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
     addToDay(day, counters, telemetry);
     lastAnswerDay = day;
@@ -213,8 +221,10 @@ export function createTrainer(deps: Deps): Trainer {
       return states;
     },
     report(input, counters) {
-      addToDay(dayKey(deps.now(), timeZone), emptyCounters(), REPORT_TELEMETRY);
+      const day = dayKey(deps.now(), timeZone);
+      addToDay(day, emptyCounters(), REPORT_TELEMETRY);
       const write = deps.write(reportOps(uid, input, counters));
+      write.then(undefined, () => unreport(day));
       deps.track(write);
       return write;
     },

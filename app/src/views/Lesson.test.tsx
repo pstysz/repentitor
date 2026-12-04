@@ -498,6 +498,15 @@ test('Report an error opens the report form without the snapshot note and sends 
   expect(fields).toMatchObject({ key: 'L01:c02', lessonId: 'L01', targetId: 'c02', userAnswer: null, verdict: null });
 });
 
+test('the report dialog of a lesson row takes the line of the band', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/I GO home/));
+  expect(band().getAttribute('data-line')).toBe('items');
+  await user.click(screen.getByRole('button', { name: 'Report an error' }));
+  expect((await screen.findByRole('dialog', { name: 'Report an error' })).getAttribute('data-line')).toBe('items');
+});
+
 test('a new practice session shuffles again after End', async () => {
   const random = vi.spyOn(Math, 'random').mockReturnValue(0);
   openAt('#/lesson/L01', fresh());

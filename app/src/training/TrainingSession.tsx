@@ -125,13 +125,21 @@ function VerdictStatus({ outcome, state }: { outcome: RatedOutcome | undefined; 
 
 type Answered = { card: SessionCard; outcome: RatedOutcome; verdict: ReportAnswer['verdict']; given: string };
 
-function CardReport({ answered, open, onClose }: { answered: Answered | null; open: boolean; onClose: () => void }): JSX.Element | null {
+const clip = (text: string, max: number): string => {
+  const cut = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+};
+
+type CardReportProps = { answered: Answered | null; line: 'items' | 'grammar'; open: boolean; onClose: () => void };
+
+function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Element | null {
   if (answered === null) return null;
   return (
     <ReportForm
       open={open}
       entryKey={answered.card.key}
-      answer={{ userAnswer: answered.given.slice(0, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
+      line={line}
+      answer={{ userAnswer: clip(answered.given, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
       onClose={onClose}
     />
   );
@@ -380,7 +388,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           onRemove={trainer === null || parseKey(card.key).kind === 'own' ? undefined : remove}
           onCancel={() => setSkipping(false)}
         />
-        <CardReport answered={answered} open={reporting} onClose={() => setReporting(false)} />
+        <CardReport answered={answered} line={line} open={reporting} onClose={() => setReporting(false)} />
       </div>
     </ViewFrame>
   );

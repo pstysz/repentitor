@@ -76,7 +76,7 @@ function mount({
           <ProfileGate profile={fakeProfile({ status: 'present', data: { ...presentData, openReports, reportSeq } })}>
             <LearnerDataProvider port={port}>
               <Probe />
-              <ReportForm open entryKey={entryKey} answer={answer} onClose={onClose} />
+              <ReportForm open entryKey={entryKey} answer={answer} line="items" onClose={onClose} />
             </LearnerDataProvider>
           </ProfileGate>
         </AuthGate>
@@ -211,6 +211,16 @@ describe('Report form: 6 reasons, default by verdict, comment, snapshot', () => 
     await waitFor(() => expect(trainerReady).toBe(true));
     expect(screen.getAllByRole('radio')).toHaveLength(6);
     expect(send().disabled).toBe(true);
+    const notice = screen.getByText('This own word no longer exists, so it cannot be reported.');
+    const described = document.getElementById(send().getAttribute('aria-describedby') ?? '');
+    expect(described?.contains(notice)).toBe(true);
+  });
+
+  test('shows no missing word notice while the learner loads', () => {
+    mount({ answer: wrong, entryKey: 'own:w9', port: fakeLearner({ status: 'loading' }) });
+    expect(send().disabled).toBe(true);
+    expect(screen.queryByText('This own word no longer exists, so it cannot be reported.')).toBeNull();
+    expect(send().getAttribute('aria-describedby')).toBeNull();
   });
 
   test('Cancel closes without a write', async () => {

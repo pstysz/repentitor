@@ -1,8 +1,7 @@
 import { style } from '@vanilla-extract/css';
-import { primary } from '../theme/button.css.ts';
 import { focusOffset, focusRing } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
-import { dialog, dialogTitle, dialogViewport, plain, scrim } from '../training/session.css.ts';
+import { dialog, dialogPrimary, dialogTitle, dialogViewport, lineColor, plain, scrim } from '../training/session.css.ts';
 import { input, label } from '../views/form.css.ts';
 
 const radioSize = '22px';
@@ -59,6 +58,7 @@ export const comment = style([
     minHeight: commentMinHeight,
     paddingBlock: vars.space['space-3'],
     resize: 'vertical',
+    caretColor: lineColor,
     '::placeholder': { color: vars.color['ink-3'], opacity: 1 },
   },
 ]);
@@ -69,14 +69,14 @@ export const snapshot = style({
   gap: vars.space['space-2'],
   margin: 0,
   color: vars.color['ink-3'],
-  fontFamily: vars.type.label.fontFamily,
-  fontSize: vars.type.label.fontSize,
-  fontWeight: vars.type.label.fontWeight,
-  lineHeight: vars.type.label.lineHeight,
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
 });
 
 export const snapshotIcon = style({ display: 'flex', flexShrink: 0 });
 
-export const send = style([primary, { width: '100%' }]);
+export const send = style([dialogPrimary]);
 
 export const cancel = style([plain]);

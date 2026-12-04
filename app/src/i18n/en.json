@@ -358,7 +358,8 @@
   "report.snapshot": "A snapshot of this card and your answer is attached.",
   "report.send": "Send report",
   "report.cancel": "Cancel",
-  "report.cap.title": "You have {cap} open reports",
+  "report.cap.title": "{cap, plural, one {You have # open report} other {You have # open reports}}",
   "report.cap.text": "That is the most at one time. You can send a new report when one of them is closed.",
-  "report.failed": "Your report could not be sent."
+  "report.failed": "Your report could not be sent.",
+  "report.missing": "This own word no longer exists, so it cannot be reported."
 }
