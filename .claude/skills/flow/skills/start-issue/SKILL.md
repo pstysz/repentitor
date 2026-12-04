@@ -34,14 +34,14 @@ An issue on the [Small-issue lane](#small-issue-lane) skips this section. An iss
 
 An issue takes the lane when its Scope names 1 to 3 files. Count each distinct file path in backticks in the Scope section and in comments that add scope, test files included. A folder or glob counts as more than 3. A Scope that names no file path takes the planner.
 
-1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. The brief carries [Commit](#commit) steps 1 to 5. It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. The session then runs [Plan](#plan) from step 2, and the new planner gets that file.
+1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. The brief carries [Commit](#commit) steps 1 to 5 and [Machine load](#machine-load). It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. The session then runs [Plan](#plan) from step 2, and the new planner gets that file.
 2. The commit follows [Commit](#commit).
 3. A report with a failing check goes back to the implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `flow:land-branch`.
 
 ## Implement
 
-1. Run `superpowers:subagent-driven-development` on the plan with these limits. One `implementer` agent per task, or per group of small tasks on the same files. It works with TDD and runs the tests it touches. No per-task spec or quality review runs, because [flow:land-branch](../land-branch/SKILL.md#review) reviews the whole branch once. The brief carries [Commit](#commit) steps 1 to 5 and replaces the commit step of the implementer prompt.
+1. Run `superpowers:subagent-driven-development` on the plan with these limits. One `implementer` agent per task, or per group of small tasks on the same files. It works with TDD and runs the tests it touches. No per-task spec or quality review runs, because [flow:land-branch](../land-branch/SKILL.md#review) reviews the whole branch once. The brief carries [Commit](#commit) steps 1 to 5 and [Machine load](#machine-load). The Commit steps replace the commit step of the implementer prompt.
 2. The commit follows [Commit](#commit). The session ticks the task in the plan.
 3. A task report with a failing check goes back to its implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `flow:land-branch`.
@@ -57,6 +57,10 @@ The implementer of a task prepares its commit. The session runs it.
 5. Its report names the message file.
 6. The session runs one `git commit -F <message file>`.
 7. A hook failure goes back to the same implementer with the hook output. The second failed fix of one check is the stuck case.
+
+## Machine load
+
+A worker and its agents never generate synthetic CPU, memory or disk load on the owner's machine. A timing or load fix is proven by a deterministic test, fake timers or a measured timeout. A bounded slow step inside one test body is a deterministic test. The CPU throttling setting of a Playwright test is not generated load. An issue that a worker writes has no Done when item that needs a run under generated load.
 
 ## Plans
 
