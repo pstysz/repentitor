@@ -5,7 +5,7 @@ import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath } from '@repentitor/core/store/paths';
 import type { WordPage } from '@repentitor/core/store/words';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -344,6 +344,14 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
 
   const answering = (items: unknown[]): ReturnType<typeof fakeModel> => fakeModel(() => Promise.resolve({ data: { items } }));
 
+  const deferred = (): { promise: Promise<{ data: unknown }>; resolve: (items: unknown[]) => void } => {
+    let done: (value: { data: unknown }) => void = () => undefined;
+    const promise = new Promise<{ data: unknown }>((resolve) => {
+      done = resolve;
+    });
+    return { promise, resolve: (items) => done({ data: { items } }) };
+  };
+
   const gapExercise: LessonDoc['exercises'][number] = {
     id: 'e2',
     type: 'gap',
@@ -442,6 +450,34 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     await press();
     expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
     expect(sentences().disabled).toBe(false);
+    expect(screen.getByRole('list', { name: 'Tricky' })).toBeDefined();
+  });
+
+  test('busy disables the button with the spinner and the busy line until the result', async () => {
+    const pending = deferred();
+    open(exerciseData(), fakeModel(() => pending.promise).port);
+    await press();
+    expect(sentences().disabled).toBe(true);
+    expect(sentences().getAttribute('aria-busy')).toBe('true');
+    expect(sentences().querySelector('[aria-hidden="true"]')).not.toBeNull();
+    const line = screen.getByText('Writing new sentences…');
+    expect(sentences().getAttribute('aria-describedby')).toBe(line.id);
+    await act(async () => pending.resolve([]));
+    expect(screen.queryByText('Writing new sentences…')).toBeNull();
+    expect(sentences().getAttribute('aria-busy')).toBeNull();
+  });
+
+  test('a result that arrives after Practise tricky started a session starts no generated session', async () => {
+    const pending = deferred();
+    open(exerciseData(), fakeModel(() => pending.promise).port);
+    await press();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Practise tricky' }));
+    expect(screen.getByText('1 of 1')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'End' }));
+    expect(await screen.findByRole('list', { name: 'Tricky' })).toBeDefined();
+    await act(async () => pending.resolve([generated]));
+    expect(screen.queryByText('New sentence by Claude')).toBeNull();
     expect(screen.getByRole('list', { name: 'Tricky' })).toBeDefined();
   });
 

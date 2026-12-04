@@ -5,7 +5,7 @@ import { suggestHard } from '@repentitor/core/srs/hard';
 import { classOf } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { type JSX, type RefObject, useId, useRef, useState } from 'react';
+import { type JSX, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import type { MessageKey } from '../i18n/catalogs.ts';
@@ -129,6 +129,14 @@ function NewSentences({
   const unavailable = availability.status === 'offline' || availability.status === 'off';
   const key = statusKey(availability, run);
   const busy = run === 'busy';
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function generate(): Promise<void> {
     setRun('busy');
@@ -136,6 +144,7 @@ function NewSentences({
       entries,
       profile: { nativeLanguage: profile.nativeLanguage, level: profile.level },
     });
+    if (!mounted.current) return;
     if (!result.ok) {
       setRun(result.reason === 'failed' ? 'failed' : 'idle');
       return;
