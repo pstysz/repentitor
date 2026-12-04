@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
+import type { AuthPort, AuthUser } from '../auth/auth.tsx';
 import type { LearnerData } from '../learner/port.ts';
 import { MODEL_CALL_TIMEOUT_MS, type ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
@@ -367,7 +368,115 @@ describe('Explain differently on a marked row', () => {
     expect(explain('get up').disabled).toBe(true);
     expect(explain('She WORKS here.').disabled).toBe(true);
     expect(screen.getAllByText('Explanations are back at 14:00.')).toHaveLength(1);
+    const line = screen.getByText('Explanations are back at 14:00.');
+    describes(explain('get up'), line);
+    describes(explain('She WORKS here.'), line);
     expect(screen.queryByText('No explanation this time. Try again later.')).toBeNull();
+  });
+
+  test('a successful call announces the done line in the row status region', async () => {
+    open(dataOf({ items: { v1: marked(1), c1: marked(2) } }), answering().port);
+    await press(explain('get up'));
+    const line = within(rowOf('get up')).getByText('The new explanation is above.');
+    describes(again('get up'), line);
+    expect(within(rowOf('She WORKS here.')).queryByText('The new explanation is above.')).toBeNull();
+  });
+
+  test('a refusal without a retry time moves focus from the pressed button to the lead', async () => {
+    open(dataOf({ items: { v1: marked(1), c1: marked(2) } }), fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x'))).port);
+    const button = explain('get up');
+    button.focus();
+    await press(button);
+    expect(screen.queryByRole('button', { name: /^Explain/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText(/^Tricky tasks come back at least every 7 days/));
+  });
+
+  test('going offline during the call moves focus to the lead when the call ends', async () => {
+    const pending = deferred<void>();
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const unavailable = async (): Promise<{ data: unknown }> => {
+      await pending.promise;
+      throw new FunctionsError('unavailable', 'x');
+    };
+    open(dataOf({ items: { v1: marked(1) } }), fakeModel(unavailable).port);
+    const button = explain('get up');
+    button.focus();
+    await press(button);
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.queryByRole('button', { name: /^Explain/ })).toBeNull();
+    await act(async () => pending.resolve());
+    expect(document.activeElement).toBe(screen.getByText(/^Tricky tasks come back at least every 7 days/));
+  });
+
+  test('a legacy explanation with empty parts renders no empty element', () => {
+    const legacy = { memo: '', compare: 'Tylko porównanie.', examples: [], at: NOW - 30 * DAY };
+    open(dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: legacy } } }), answering().port);
+    const row = rowOf('get up');
+    expect(within(row).getByText('Tylko porównanie.')).toBeDefined();
+    expect(row.querySelectorAll('p[lang]')).toHaveLength(1);
+    expect(within(row).queryByRole('list')).toBeNull();
+    expect(again('get up')).toBeDefined();
+  });
+
+  test('a legacy explanation with no comparison and repeated examples renders each example without a key warning', () => {
+    const error = vi.spyOn(console, 'error');
+    const legacy = { memo: 'Memo.', compare: '', examples: ['Same.', 'Same.'] };
+    open(dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: legacy } } }), answering().port);
+    const row = rowOf('get up');
+    expect(row.querySelectorAll('p[lang]')).toHaveLength(1);
+    expect(
+      within(within(row).getByRole('list'))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Same.', 'Same.']);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  test('a fresh explanation stays after a visit to My words and goes as previous', async () => {
+    const user = userEvent.setup();
+    const model = answering();
+    open(dataOf({ items: { v1: marked(1) } }), model.port);
+    await press(explain('get up'));
+    const views = (): HTMLElement => screen.getByRole('navigation', { name: 'Library views' });
+    await user.click(within(views()).getByRole('link', { name: 'My words' }));
+    expect(await screen.findByRole('link', { name: 'Add word' })).toBeDefined();
+    expect(screen.queryByText(fresh.memo)).toBeNull();
+    await user.click(within(views()).getByRole('link', { name: 'Tricky' }));
+    expect(await screen.findByRole('list', { name: 'Tricky' })).toBeDefined();
+    shows(rowOf('get up'), fresh);
+    await press(again('get up'));
+    expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: fresh }));
+  });
+
+  test('a fresh explanation goes on an account change', async () => {
+    let emit: (user: AuthUser | null) => void = () => undefined;
+    const auth: AuthPort = {
+      onChange: (listener) => {
+        emit = listener;
+        listener({ uid: 'learner-1', name: 'Ada Lovelace' });
+        return () => undefined;
+      },
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+    };
+    history.replaceState(null, '', '#/library/tricky');
+    render(
+      <App
+        learner={fakeLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) } }) })}
+        auth={auth}
+        profile={fakeProfile({ status: 'present', data: presentData })}
+        model={answering().port}
+      />,
+    );
+    await press(explain('get up'));
+    shows(rowOf('get up'), fresh);
+    act(() => emit({ uid: 'learner-2', name: 'Grace Hopper' }));
+    expect(within(rowOf('get up')).queryByText(fresh.memo)).toBeNull();
+    expect(within(rowOf('get up')).queryByText('The new explanation is above.')).toBeNull();
+    expect(explain('get up')).toBeDefined();
   });
 
   test('a fresh explanation stays after Practise tricky and the return to the list', async () => {

@@ -288,6 +288,7 @@
   "tricky.explain": "Explain differently",
   "tricky.explain.again": "Explain once more",
   "tricky.explain.busy": "Writing an explanation…",
+  "tricky.explain.done": "The new explanation is above.",
   "tricky.explain.failed": "No explanation this time. Try again later.",
   "tricky.explain.offline": "Explanations need a connection.",
   "tricky.explain.off": "Explanations are off until you reopen the app.",

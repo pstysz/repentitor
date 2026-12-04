@@ -1,12 +1,12 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { createContext, type JSX, type ReactNode, useContext, useId, useState } from 'react';
+import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { MessageKey } from '../i18n/catalogs.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { pageOfWord } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
-import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
+import { type ModelAvailability, type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { localTime } from '../profile/reminders-text.ts';
@@ -23,12 +23,18 @@ type Request = { target: { key: string; page: string | null }; entry: { prompt: 
 
 type Found = Request & { stored: unknown };
 
-type Run = 'idle' | 'busy' | 'failed';
+type Run = 'idle' | 'busy' | 'done' | 'failed';
 
 const ExplanationCache = createContext<Map<string, Explanation> | null>(null);
 
 export function ExplanationsProvider({ children }: { children?: ReactNode }): JSX.Element {
-  const [cache] = useState(() => new Map<string, Explanation>());
+  const { uid } = useProfile();
+  const [owner, setOwner] = useState(uid);
+  const [cache, setCache] = useState(() => new Map<string, Explanation>());
+  if (owner !== uid) {
+    setOwner(uid);
+    setCache(new Map());
+  }
   return <ExplanationCache value={cache}>{children}</ExplanationCache>;
 }
 
@@ -70,31 +76,60 @@ function viewKey(availability: ModelAvailability): MessageKey | null {
   return null;
 }
 
-function lineOf(run: Run): MessageKey | null {
+function lineOf(run: Run, fresh: boolean): MessageKey | null {
   if (run === 'busy') return 'tricky.explain.busy';
+  if (run === 'done' && fresh) return 'tricky.explain.done';
   if (run === 'failed') return 'tricky.explain.failed';
   return null;
 }
 
+function describedByOf(availability: ModelAvailability, statusId: string, line: MessageKey | null, lineId: string): string | undefined {
+  const ids = [availability.status === 'wait' ? statusId : null, line === null ? null : lineId];
+  return ids.filter((id) => id !== null).join(' ') || undefined;
+}
+
+function keepFocus(result: ModelResult<Explanation>, button: HTMLButtonElement | null, lead: HTMLElement | null): void {
+  const hides = (!result.ok && result.reason === 'off') || !navigator.onLine;
+  const lost = document.activeElement === button || document.activeElement === document.body;
+  if (hides && lost) lead?.focus();
+}
+
+const keyedOf = (examples: readonly string[]): { example: string; key: string }[] => {
+  const seen = new Map<string, number>();
+  return examples.map((example) => {
+    const count = (seen.get(example) ?? 0) + 1;
+    seen.set(example, count);
+    return { example, key: `${count}:${example}` };
+  });
+};
+
 function ExplanationText({ explanation, language }: { explanation: Explanation; language: string }): JSX.Element {
   return (
     <>
-      <p className={styles.paragraph} lang={language}>
-        {explanation.memo}
-      </p>
-      <p className={styles.paragraph} lang={language}>
-        {explanation.compare}
-      </p>
-      <ul className={styles.examples} lang="en">
-        {explanation.examples.map((example) => (
-          <li key={example}>{example}</li>
-        ))}
-      </ul>
+      {explanation.memo !== '' && (
+        <p className={styles.paragraph} lang={language}>
+          {explanation.memo}
+        </p>
+      )}
+      {explanation.compare !== '' && (
+        <p className={styles.paragraph} lang={language}>
+          {explanation.compare}
+        </p>
+      )}
+      {explanation.examples.length > 0 && (
+        <ul className={styles.examples} lang="en">
+          {keyedOf(explanation.examples).map(({ example, key }) => (
+            <li key={key}>{example}</li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
 
-export function Explain({ entryKey, title }: { entryKey: string; title: string }): JSX.Element | null {
+type ExplainProps = { entryKey: string; title: string; statusId: string; leadRef: RefObject<HTMLElement | null> };
+
+export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): JSX.Element | null {
   const t = useT();
   const learner = useLearnerData();
   const { data: profile } = useProfile();
@@ -102,6 +137,7 @@ export function Explain({ entryKey, title }: { entryKey: string; title: string }
   const cache = useContext(ExplanationCache);
   const [run, setRun] = useState<Run>('idle');
   const lineId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   if (cache === null) throw new Error('Explain needs an ExplanationsProvider');
   const found = learner.status === 'loading' ? null : entryOf(learner.data, entryKey);
   if (found === null) return null;
@@ -109,15 +145,17 @@ export function Explain({ entryKey, title }: { entryKey: string; title: string }
   const hide = availability.status === 'offline' || availability.status === 'off';
   if (hide && shown === null) return null;
   const busy = run === 'busy';
-  const line = lineOf(run);
+  const line = lineOf(run, cache.has(entryKey));
+  const describedBy = describedByOf(availability, statusId, line, lineId);
   const { target, entry } = found;
   const explain = async (): Promise<void> => {
     setRun('busy');
     const previous = shown === null ? null : { memo: shown.memo, compare: shown.compare, examples: shown.examples.slice(0, 3) };
     const result = await call<Explanation>({ target, entry, profile: { nativeLanguage: profile.nativeLanguage, level: profile.level }, previous });
+    keepFocus(result, buttonRef.current, leadRef.current);
     if (result.ok) {
       cache.set(entryKey, result.data);
-      setRun('idle');
+      setRun('done');
       return;
     }
     setRun(result.reason === 'failed' ? 'failed' : 'idle');
@@ -129,11 +167,12 @@ export function Explain({ entryKey, title }: { entryKey: string; title: string }
       {!hide && (
         <div>
           <button
+            ref={buttonRef}
             type="button"
             className={`${textButton} ${styles.explain}`}
             disabled={busy || availability.status === 'wait'}
             aria-busy={busy ? true : undefined}
-            aria-describedby={line === null ? undefined : lineId}
+            aria-describedby={describedBy}
             onClick={explain}
           >
             {busy && <span className={spinner} aria-hidden="true" />}
@@ -152,7 +191,7 @@ export function Explain({ entryKey, title }: { entryKey: string; title: string }
   );
 }
 
-export function ExplainStatus(): JSX.Element {
+export function ExplainStatus({ id }: { id: string }): JSX.Element {
   const t = useT();
   const timeZone = useTimeZone();
   const { availability } = useModel('explain');
@@ -160,7 +199,7 @@ export function ExplainStatus(): JSX.Element {
   return (
     <div role="status">
       {key !== null && (
-        <p className={form.status}>
+        <p id={id} className={form.status}>
           {availability.status === 'offline' && (
             <span className={form.statusIcon}>
               <OfflineIcon />

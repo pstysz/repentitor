@@ -20,7 +20,7 @@ import { primary, textButton } from '../theme/button.css.ts';
 import { cardsOf } from '../training/cards.ts';
 import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
-import { Explain, ExplainStatus, ExplanationsProvider } from './Explain.tsx';
+import { Explain, ExplainStatus } from './Explain.tsx';
 import { LibrarySwitch } from './Library.tsx';
 import * as library from './library.css.ts';
 import * as removed from './removed.css.ts';
@@ -58,9 +58,9 @@ const confusedOf = (rows: readonly Row[]): Row[] =>
 
 const wrongOf = (state: EntryState): number => state.recent.filter((answer) => classOf(answer.o) === 'wrong').length;
 
-type RowProps = { row: Row; at: number | null; leadRef: RefObject<HTMLParagraphElement | null> };
+type RowProps = { row: Row; at: number | null; leadRef: RefObject<HTMLParagraphElement | null>; statusId: string };
 
-function TrickyRow({ row, at, leadRef }: RowProps): JSX.Element {
+function TrickyRow({ row, at, leadRef, statusId }: RowProps): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
@@ -90,7 +90,7 @@ function TrickyRow({ row, at, leadRef }: RowProps): JSX.Element {
       >
         {t(at === null ? 'tricky.mark' : 'tricky.unmark')} <span className={hidden}>{task.title}</span>
       </button>
-      {at !== null && <Explain entryKey={task.key} title={task.title} />}
+      {at !== null && <Explain entryKey={task.key} title={task.title} statusId={statusId} leadRef={leadRef} />}
     </li>
   );
 }
@@ -100,6 +100,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
   const trainer = useTraining();
   const leadRef = useRef<HTMLParagraphElement>(null);
   const headingId = useId();
+  const statusId = useId();
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const rows = rowsOf(data);
   const marked = markedOf(rows);
@@ -110,7 +111,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
       <p ref={leadRef} tabIndex={-1} className={removed.lead}>
         {t('tricky.lead')}
       </p>
-      {marked.length > 0 && <ExplainStatus />}
+      {marked.length > 0 && <ExplainStatus id={statusId} />}
       {marked.length === 0 ? (
         <p role="status" className={library.empty}>
           {t('tricky.empty')}
@@ -128,7 +129,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
           </button>
           <ul aria-label={t('view.tricky.title')} className={library.list}>
             {marked.map((row) => (
-              <TrickyRow key={row.task.key} row={row} at={row.at} leadRef={leadRef} />
+              <TrickyRow key={row.task.key} row={row} at={row.at} leadRef={leadRef} statusId={statusId} />
             ))}
           </ul>
         </>
@@ -144,7 +145,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
             <p className={styles.confusedMeta}>{t('tricky.confused.meta')}</p>
             <ul className={library.list}>
               {confused.map((row) => (
-                <TrickyRow key={row.task.key} row={row} at={null} leadRef={leadRef} />
+                <TrickyRow key={row.task.key} row={row} at={null} leadRef={leadRef} statusId={statusId} />
               ))}
             </ul>
           </>
@@ -160,24 +161,18 @@ export function HardEntries(): JSX.Element {
   const [started, setStarted] = useState<SessionCard[] | null>(null);
 
   if (started !== null) {
-    return (
-      <ExplanationsProvider>
-        <TrainingSession cards={started} mode="hard" onExit={() => setStarted(null)} />
-      </ExplanationsProvider>
-    );
+    return <TrainingSession cards={started} mode="hard" onExit={() => setStarted(null)} />;
   }
 
   const data = learner.status === 'loading' ? undefined : learner.data;
   return (
-    <ExplanationsProvider>
-      <ViewFrame title={t('view.library.title')}>
-        <LibrarySwitch current="tricky" />
-        {data === undefined || (learner.status === 'cached' && Object.keys(data.lessons).length === 0) ? (
-          <Loading />
-        ) : (
-          <Lists data={data} onPractise={setStarted} />
-        )}
-      </ViewFrame>
-    </ExplanationsProvider>
+    <ViewFrame title={t('view.library.title')}>
+      <LibrarySwitch current="tricky" />
+      {data === undefined || (learner.status === 'cached' && Object.keys(data.lessons).length === 0) ? (
+        <Loading />
+      ) : (
+        <Lists data={data} onPractise={setStarted} />
+      )}
+    </ViewFrame>
   );
 }
