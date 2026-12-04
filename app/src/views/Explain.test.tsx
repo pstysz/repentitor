@@ -529,6 +529,57 @@ describe('Explain differently on a marked row', () => {
     expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: fresh }));
   });
 
+  test('a result that arrives after a reload reached the learner data but before its render shows with its done line', async () => {
+    const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
+    const newer = { memo: 'Nowsze memo.', compare: 'Nowsze porównanie.', examples: ['New one.', 'New two.', 'New three.'] };
+    const pending = deferred<{ data: unknown }>();
+    const model = fakeModel(() => pending.promise);
+    const learner = liveLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: stored } } }) });
+    openWith(learner.port, model.port);
+    await press(again('get up'));
+    await act(async () => {
+      learner.emit({ status: 'fresh', data: dataOf({ items: { v1: marked(1) }, explanations: { items: { v1: newer } } }) });
+      pending.resolve({ data: fresh });
+      await new Promise((settled) => setTimeout(settled, 0));
+      expect(screen.queryByText(newer.memo)).toBeNull();
+      expect(screen.getByText(stored.memo)).toBeDefined();
+    });
+    shows(rowOf('get up'), fresh);
+    expect(within(rowOf('get up')).getByText('The new explanation is above.')).toBeDefined();
+    model.request.mockResolvedValue({ data: fresh });
+    await press(again('get up'));
+    expect(model.request).toHaveBeenLastCalledWith(expect.objectContaining({ previous: fresh }));
+  });
+
+  test('a result that arrives after an account change does not show for the next account', async () => {
+    let emit: (user: AuthUser | null) => void = () => undefined;
+    const auth: AuthPort = {
+      onChange: (listener) => {
+        emit = listener;
+        listener({ uid: 'learner-1', name: 'Ada Lovelace' });
+        return () => undefined;
+      },
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+    };
+    const pending = deferred<{ data: unknown }>();
+    history.replaceState(null, '', '#/library/tricky');
+    render(
+      <App
+        learner={fakeLearner({ status: 'fresh', data: dataOf({ items: { v1: marked(1) } }) })}
+        auth={auth}
+        profile={fakeProfile({ status: 'present', data: presentData })}
+        model={fakeModel(() => pending.promise).port}
+      />,
+    );
+    await press(explain('get up'));
+    act(() => emit({ uid: 'learner-2', name: 'Grace Hopper' }));
+    await act(async () => pending.resolve({ data: fresh }));
+    expect(within(rowOf('get up')).queryByText(fresh.memo)).toBeNull();
+    expect(within(rowOf('get up')).queryByText('The new explanation is above.')).toBeNull();
+    expect(explain('get up')).toBeDefined();
+  });
+
   test('a reload with the same stored explanation keeps a fresh one', async () => {
     const stored = { memo: 'Stare memo.', compare: 'Stare porównanie.', examples: ['Old one.', 'Old two.', 'Old three.'] };
     const model = answering();

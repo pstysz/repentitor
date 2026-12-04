@@ -1,10 +1,10 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, type JSX, type ReactNode, type RefObject, useContext, useId, useState } from 'react';
 import { z } from 'zod';
 import type { MessageKey } from '../i18n/catalogs.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { pageOfWord } from '../learner/apply.ts';
-import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
+import { useLatestLearnerData, useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
 import { type ModelAvailability, type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
@@ -27,25 +27,17 @@ type Run = 'idle' | 'busy' | 'done' | 'failed';
 
 type Fresh = { explanation: Explanation; base: Explanation | null };
 
-type Cache = { fresh: Map<string, Fresh>; latest: RefObject<LearnerData | null> };
-
-const ExplanationCache = createContext<Cache | null>(null);
+const ExplanationCache = createContext<Map<string, Fresh> | null>(null);
 
 export function ExplanationsProvider({ children }: { children?: ReactNode }): JSX.Element {
   const { uid } = useProfile();
-  const learner = useLearnerData();
-  const latest = useRef<LearnerData | null>(null);
   const [owner, setOwner] = useState(uid);
   const [fresh, setFresh] = useState(() => new Map<string, Fresh>());
-  useLayoutEffect(() => {
-    latest.current = learner.status === 'loading' ? null : learner.data;
-  });
   if (owner !== uid) {
     setOwner(uid);
     setFresh(new Map());
   }
-  const cache = useMemo(() => ({ fresh, latest }), [fresh]);
-  return <ExplanationCache value={cache}>{children}</ExplanationCache>;
+  return <ExplanationCache value={fresh}>{children}</ExplanationCache>;
 }
 
 function lessonEntryOf(data: LearnerData, key: string, lessonId: string, kind: 'item' | 'exercise', id: string): Found | null {
@@ -153,6 +145,7 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
   const learner = useLearnerData();
   const { data: profile } = useProfile();
   const { availability, call } = useModel('explain');
+  const readLatest = useLatestLearnerData();
   const cache = useContext(ExplanationCache);
   const [run, setRun] = useState<Run>('idle');
   const lineId = useId();
@@ -160,7 +153,7 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
   const found = learner.status === 'loading' ? null : entryOf(learner.data, entryKey);
   if (found === null) return null;
   const stored = storedOf(found.stored);
-  const fresh = freshOf(cache.fresh.get(entryKey), stored);
+  const fresh = freshOf(cache.get(entryKey), stored);
   const shown = fresh ?? stored;
   const hide = availability.status === 'offline' || availability.status === 'off';
   if (hide && shown === null) return null;
@@ -174,7 +167,7 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
     const result = await call<Explanation>({ target, entry, profile: { nativeLanguage: profile.nativeLanguage, level: profile.level }, previous });
     keepFocus(result, leadRef.current);
     if (result.ok) {
-      cache.fresh.set(entryKey, { explanation: result.data, base: currentOf(cache.latest.current, entryKey) });
+      cache.set(entryKey, { explanation: result.data, base: currentOf(readLatest(), entryKey) });
       setRun('done');
       return;
     }
