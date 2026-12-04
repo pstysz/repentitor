@@ -1100,6 +1100,36 @@ describe('planTick', () => {
       ]);
     });
 
+    it('puts every ready issue of a turn group that pass 2 can print in the pick key', () => {
+      const queue = [7, 8, 9, 10, 11].map((number) => issue(number));
+      const scopes = grouped({ 7: 'parent:60', 8: 'parent:60', 9: 'parent:60', 10: 'parent:60', 11: 'parent:60' });
+      const base = { ...busySlots(4), queue, scopes };
+      const first = tick(base);
+      expect(starting(first.lines, 'candidate')).toEqual([
+        'candidate 7 home #60 [] Issue 7',
+        'candidate 8 borrow #60 [] Issue 8',
+        'candidate 9 borrow #60 [] Issue 9',
+        'candidate 10 next #60 [] Issue 10',
+      ]);
+      const skipAt = (/** @type {number} */ number, /** @type {number} */ minutes) => ({
+        time: new Date(now + minutes * minute).toISOString(),
+        action: 'skip',
+        issue: number,
+        reason: `same file as #${number - 6}`,
+        evidence: 'chore/3-x',
+      });
+      const skips = [skipAt(7, 1), skipAt(8, 1)];
+      const later = { ...base, groups: first.groups ?? {}, pick: first.pick };
+      const second = planTick(state({ ...later, log: skips }), config, now + 2 * minute);
+      expect(second.pick).toEqual(first.pick);
+      expect(starting(second.lines, 'candidate')).toContain('candidate 11 borrow #60 [] Issue 11');
+      const changed = { ...scopes, 11: { scope: 's11 changed', labels: [], group: { key: 'parent:60', name: 'Group parent:60' } } };
+      const third = planTick(state({ ...later, scopes: changed, log: [...skips, skipAt(11, 3)] }), config, now + 4 * minute);
+      expect(third.pick?.key).not.toBe(first.pick?.key);
+      expect(starting(third.lines, 'kept')).toEqual([]);
+      expect(starting(third.lines, 'candidate')).toEqual(starting(first.lines, 'candidate'));
+    });
+
     it('changes no turn under STOP or a pause', () => {
       const base = {
         slots: [slot(3, { group: 'parent:61' })],
@@ -1136,12 +1166,42 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 8 home #80 [] Issue 8']);
     });
 
-    it('prints the candidate of the issue a pause allows while its group waits', () => {
+    it('prints the candidate of the issue a pause allows with no turn and no wait group line for its group', () => {
       const base = { queue: [issue(7), issue(9)], scopes: grouped({ 7: 'parent:60' }) };
       const plan = planTick(state({ ...base, pause: { at: ago(5), reason: 'main red', allow: 9 } }), one, now);
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
       expect(Object.keys(plan.groups ?? {})).toEqual(['parent:60']);
-      expect(plan.lines.at(-1)).toBe('wait group #9 Issue 9');
+      expect(starting(plan.lines, 'wait')).toEqual(['wait pause main red']);
+    });
+
+    it('starts no turn for the group of the issue a pause allows ahead of other ready issues', () => {
+      const scopes = grouped({ 9: 'parent:90', 7: 'parent:60' });
+      const plan = planTick(state({ queue: [issue(9), issue(7)], scopes, pause: { at: ago(5), reason: 'main red', allow: 9 } }), one, now);
+      expect(Object.keys(plan.groups ?? {})).toEqual(['parent:60']);
+      expect(turns(plan).map((entry) => [entry.issue, entry.reason])).toEqual([[60, 'start']]);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(starting(plan.lines, 'wait')).toEqual(['wait pause main red']);
+    });
+
+    it('starts no turn and keeps the empty-queue push away when only the issue a pause allows is ready', () => {
+      const plan = tick({
+        queue: [issue(9)],
+        scopes: grouped({ 9: 'parent:90' }),
+        pause: { at: ago(5), reason: 'main red', allow: 9 },
+        notices: { emptyQueue: true },
+      });
+      expect(plan.groups).toEqual({});
+      expect(turns(plan)).toEqual([]);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(plan.notices).toEqual({});
+    });
+
+    it('ends no turn that the group of the issue a pause allows holds', () => {
+      const groups = { 'parent:90': { name: 'Group parent:90', turnAt: ago(30), waitAt: ago(30) } };
+      const plan = tick({ queue: [issue(9)], scopes: grouped({ 9: 'parent:90' }), groups, pause: { at: ago(5), reason: 'main red', allow: 9 } });
+      expect(plan.groups).toEqual(groups);
+      expect(turns(plan)).toEqual([]);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
     });
 
     it('prints a wait group line last for a group without a turn', () => {
@@ -1974,11 +2034,13 @@ describe('group turns', () => {
   });
 
   describe.each([3, 5])('property at slotCap %s', (slotCap) => {
-    it('starts no issue twice and holds at most slotCap slots in 200 seeded runs', { timeout: 120000 }, () => {
+    it('starts no issue twice and holds at most slotCap slots in 50 seeded runs of 8 steps', { timeout: 120000 }, () => {
       const random = mulberry32(5490 + slotCap);
-      let keptTicks = 0;
-      for (let run = 0; run < 200; run += 1) keptTicks += randomRun(random, slotCap);
-      expect(keptTicks).toBeGreaterThan(0);
+      const seen = { keptTicks: 0, ticksAfterClose: 0, ticksWithQuestion: 0 };
+      for (let run = 0; run < 50; run += 1) randomRun(random, slotCap, seen);
+      expect(seen.keptTicks).toBeGreaterThan(0);
+      expect(seen.ticksAfterClose).toBeGreaterThan(0);
+      expect(seen.ticksWithQuestion).toBeGreaterThan(0);
     });
   });
 });
@@ -2002,11 +2064,14 @@ function below(random, n) {
   return Math.floor(random() * n);
 }
 
+/** @typedef {{ keptTicks: number, ticksAfterClose: number, ticksWithQuestion: number }} Seen */
+
 /**
  * @param {() => number} random
  * @param {number} slotCap
+ * @param {Seen} seen
  */
-function randomRun(random, slotCap) {
+function randomRun(random, slotCap, seen) {
   const activeGroups = 1 + below(random, slotCap);
   const sim = simulation(slotCap, activeGroups);
   const count = 1 + below(random, 10);
@@ -2014,27 +2079,31 @@ function randomRun(random, slotCap) {
     sim.add(number, random() < 0.8 ? `parent:${100 + below(random, 4)}` : undefined, random() < 0.1 ? ['urgent'] : []);
     if (random() < 0.2) sim.blocked.push(number);
   }
-  /** @type {Set<number>} */
-  const started = new Set();
-  let keptTicks = 0;
-  for (let step = 0; step < 2; step += 1) if (randomStep(sim, random, { slotCap, activeGroups, started })) keptTicks += 1;
+  const run = { slotCap, activeGroups, started: /** @type {Set<number>} */ (new Set()), closed: false };
+  for (let step = 0; step < 8; step += 1) randomStep(sim, random, run, seen);
   rmSync(sim.root, { recursive: true, force: true });
-  return keptTicks;
 }
 
 /**
  * @param {Simulation} sim
  * @param {() => number} random
- * @param {{ slotCap: number, activeGroups: number, started: Set<number> }} run
+ * @param {{ slotCap: number, activeGroups: number, started: Set<number>, closed: boolean }} run
+ * @param {Seen} seen
  */
-function randomStep(sim, random, run) {
+function randomStep(sim, random, run, seen) {
   const roll = random();
   const slots = sim.slots();
   const chosen = slots[below(random, slots.length)];
-  if (roll < 0.25 && chosen) return void sim.close(chosen.issue);
+  if (roll < 0.25 && chosen) {
+    sim.close(chosen.issue);
+    run.closed = true;
+    return;
+  }
   if (roll < 0.35 && chosen) return void updateSlot(sim.dir, chosen.issue, { question: '{"questions":[]}' });
   if (roll < 0.45 && sim.blocked.length > 0) return void sim.blocked.splice(below(random, sim.blocked.length), 1);
   const stopped = roll >= 0.45 && roll < 0.5;
+  if (run.closed) seen.ticksAfterClose += 1;
+  if (slots.some((held) => held.question !== undefined)) seen.ticksWithQuestion += 1;
   const plan = sim.tick(stopped ? { stop: { at: new Date().toISOString() } } : {});
   const numbers = candidates(plan);
   const slotted = slots.map((held) => held.issue);
@@ -2044,7 +2113,7 @@ function randomStep(sim, random, run) {
   expect(numbers.filter((number) => slotted.includes(number) || run.started.has(number))).toEqual([]);
   startSome(sim, random, numbers, run);
   checkSlots(sim, run);
-  return plan.lines.some((line) => line.startsWith('kept '));
+  if (plan.lines.some((line) => line.startsWith('kept '))) seen.keptTicks += 1;
 }
 
 /**

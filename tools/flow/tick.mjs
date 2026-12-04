@@ -357,6 +357,7 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     scope: scopes[number]?.scope ?? null,
     priority: marked || issueLabels.includes(priority),
   });
+  const later = grouped?.ready.filter((issue) => !candidates.some((shown) => shown.number === issue.number)) ?? [];
   const key = createHash('sha256')
     .update(
       JSON.stringify({
@@ -367,7 +368,7 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
         allow: pause?.allow,
         hold: hold?.issues,
         queued: remaining.length > 0 ? remaining : undefined,
-        next: grouped?.next.length ? grouped.next.map((issue) => entry(issue.number, issue.labels)) : undefined,
+        later: later.length > 0 ? later.map((issue) => entry(issue.number, issue.labels)) : undefined,
       }),
     )
     .digest('hex');
@@ -471,10 +472,10 @@ function groupRules(state, config, { queue, hold, free }, out) {
   const isFront = (/** @type {QueueIssue} */ issue) => queued.includes(issue.number) || issue.labels.includes(config.labels.priority);
   const front = queue.filter(isFront).filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number);
   const readyIssues = queue.filter((issue) => !isFront(issue) && (hold === undefined || hold.issues.includes(issue.number)));
-  const ready = readyIssues.map((issue) => ({
-    issue: issue.number,
-    group: scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title },
-  }));
+  const groupOf = (/** @type {QueueIssue} */ issue) => scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title };
+  const ready = readyIssues
+    .filter((issue) => issue.number !== pause?.allow || groups[groupOf(issue).key]?.turnAt !== undefined)
+    .map((issue) => ({ issue: issue.number, group: groupOf(issue) }));
   const slots = groupSlots(state, config, out);
   const limit = Math.max(0, free + 2 - front.length);
   const turns = pickGroups({ slots, groups, ready, kept: [], time: out.time, limit }, config);
@@ -496,12 +497,13 @@ function groupRules(state, config, { queue, hold, free }, out) {
   const regroup = (/** @type {number[]} */ kept) => lines(pickGroups({ slots, groups, ready, kept, time: out.time, limit }, config));
   const first = lines(turns);
   const candidates = [...front.slice(0, free + 2), ...first.order];
+  const turnReady = readyIssues.filter((issue) => turns.groups[groupOf(issue).key]?.turnAt !== undefined);
   return {
     turns,
     waiting,
     ready: open,
     candidates,
-    grouped: { front: Math.min(front.length, free + 2), ready: readyIssues, next: first.next, regroup },
+    grouped: { front: Math.min(front.length, free + 2), ready: turnReady, next: first.next, regroup },
   };
 }
 
