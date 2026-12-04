@@ -9,6 +9,7 @@ import { useT } from './i18n/LanguageProvider.tsx';
 import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
+import { ExplanationsProvider } from './views/Explain.tsx';
 import { Export } from './views/Export.tsx';
 import { HardEntries } from './views/HardEntries.tsx';
 import { Lesson } from './views/Lesson.tsx';
@@ -110,7 +111,9 @@ export function AppRoutes(): JSX.Element {
         <div className={frame.shell}>
           <Nav />
           <main className={frame.main}>
-            <Views />
+            <ExplanationsProvider>
+              <Views />
+            </ExplanationsProvider>
           </main>
         </div>
       </LastLessonProvider>

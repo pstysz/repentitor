@@ -10,7 +10,7 @@ import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import { LearnerDataProvider, useLearnerData, useLearnerPort, useTraining, useUnsyncedCount } from './LearnerData.tsx';
+import { LearnerDataProvider, useLatestLearnerData, useLearnerData, useLearnerPort, useTraining, useUnsyncedCount } from './LearnerData.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
@@ -63,6 +63,48 @@ test('unmount stops the watch', () => {
   });
   view.unmount();
   expect(stop).toHaveBeenCalled();
+});
+
+const reads: { latest: () => LearnerData | null; rendered: LearnerState | null } = { latest: () => null, rendered: null };
+
+function Reader(): null {
+  reads.latest = useLatestLearnerData();
+  reads.rendered = useLearnerData();
+  return null;
+}
+
+function Latest(): null {
+  useLatestLearnerData();
+  return null;
+}
+
+test('the latest learner data reads an emitted state before its render commits', () => {
+  const first = { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} };
+  const next = { ...first, stats: { summary: {} } } as unknown as LearnerData;
+  const learner = liveLearner({ status: 'fresh', data: first });
+  render(
+    <AuthGate auth={signedIn}>
+      <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+        <LearnerDataProvider port={learner.port}>
+          <Reader />
+        </LearnerDataProvider>
+      </ProfileGate>
+    </AuthGate>,
+  );
+  const read = reads.latest;
+  expect(read()).toEqual(first);
+  act(() => {
+    learner.emit({ status: 'fresh', data: next });
+    expect(read()).toEqual(next);
+    expect(reads.rendered).toEqual({ status: 'fresh', data: first });
+  });
+  expect(reads.latest).toBe(read);
+  expect(reads.rendered).toEqual({ status: 'fresh', data: next });
+});
+
+test('useLatestLearnerData outside the provider throws', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(() => render(<Latest />)).toThrow('useLatestLearnerData outside LearnerDataProvider');
 });
 
 test('useLearnerData outside the provider throws', () => {
