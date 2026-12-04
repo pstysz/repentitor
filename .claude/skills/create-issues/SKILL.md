@@ -21,7 +21,7 @@ The input is a stage number. The session runs in the main checkout or any worktr
    - `scope`: bullets that point to the spec lines.
    - `outOfScope`: what the neighbouring sections own.
    - `owns`: the files and resources the section changes. A folder the section names is listed as the files the section creates or extends in it. A file the section does not name gets the path the draft proposes, and that path is a judgment call of step 16. A folder stands alone only when the section creates it.
-   - `doneWhen`: checks. It holds "`npm run check` passes." when code changes, and the operator steps of the section when it has them. An item never needs a run under generated CPU, memory or disk load. A timing or load fix is proven by a deterministic test, fake timers or a measured timeout.
+   - `doneWhen`: checks. It holds "`npm run check` passes." when code changes, and the operator steps of the section when it has them. An item never needs a run under generated CPU, memory or disk load. Each item follows [Machine load](../flow/skills/start-issue/SKILL.md#machine-load) of `flow:start-issue`.
    - `labels`: one repo label per area the issue changes. An issue that changes no repository area gets `chore`. A draft that waits on work with no issue yet also gets `waiting`, per step 10.
    - Work that a section assigns to another section, such as "The X PR also adds Y", goes into the X draft.
    - A row of the spec's "Open checks" table goes to the issue of the section its Check column names. A row that names no section goes to the first section that uses the fact. That placement is a judgment call.

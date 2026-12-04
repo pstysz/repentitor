@@ -14,7 +14,7 @@ The main session dispatches agents and decides. It never writes the plan or code
 
 1. `gh issue view <N> --json title,body,labels,comments`. Comments can add scope.
 2. `flow next <N>`. When it prints `step start`, the orchestrator judged the conflicts and the branch is the printed one. Otherwise judge conflicts as [Conflicts](../flow-orchestrate/SKILL.md#conflicts) of `flow-orchestrate` does. A conflict ends the start with `flow note skip <N> "<reason>" "<evidence>"` and no question. An issue with the priority label of the config starts past work without it. An issue that `flow queue list` prints counts as having that label.
-3. An issue that fits [Small-issue lane](#small-issue-lane) skips this step and the next. Any other issue gets the planner: a new `planner` agent with `model: opus`. It gets the issue number and `<main>`. It reads the issue, the docs the issue links and the code its Scope touches in `<main>`. It runs only read-only commands and writes no file. It reports a missing base or none, with the facts it read, then waits. A missing base is a view, write path or function the Scope needs that `main` lacks.
+3. An issue that fits [Small-issue lane](#small-issue-lane) skips this step and the next. Any other issue gets the planner: a new `planner` agent with `model: opus`. It gets the issue number and `<main>`. It reads the issue, the docs the issue links and the code its Scope touches in `<main>`. It runs only read-only commands and writes no file. Its brief carries [Machine load](#machine-load). It reports a missing base or none, with the facts it read, then waits. A missing base is a view, write path or function the Scope needs that `main` lacks.
 4. A missing base that an open issue `<M>` builds gets `gh issue edit <N> --add-blocked-by <M>` and `flow release <N>`. The start ends. A missing base with no issue gets a new backlog issue first, then the same link.
 5. Name the branch `<type>/<N>-<slug>`: `feat` for a new capability, `fix` for a defect, `docs` for documents only, `chore` for harness and tools, `ci` for workflows. The slug is 2 to 4 lower-case words from the title.
 6. `node <main>/<flowDir>/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`. A refusal ends the start and is printed as it is. Never work around it.
@@ -26,7 +26,7 @@ The main session dispatches agents and decides. It never writes the plan or code
 An issue on the [Small-issue lane](#small-issue-lane) skips this section. An issue with a plan file or `<N>-lane.md` in the worktree's `planDir` stays on this section and never returns to the lane.
 
 1. SendMessage gives the planner of Start step 3 the worktree path. It writes the plan with the Write tool to the absolute path `<worktree>/<planDir>/<N>-plan.md`, with the `planDir` of the config, and edits nothing else. The plan has checkable tasks with files and tests, a Done-when map and the fact tags of [Plans](#plans).
-2. The session checks that the plan file exists in the worktree. When it does not, or the planner is gone after a resume, a new `planner` agent with `model: opus` starts in the worktree. It gets the first planner's report when one exists and writes the plan. A missing base it reports is the stuck case.
+2. The session checks that the plan file exists in the worktree. When it does not, or the planner is gone after a resume, a new `planner` agent with `model: opus` starts in the worktree. It gets the first planner's report when one exists and writes the plan. Its brief carries [Machine load](#machine-load). A missing base it reports is the stuck case.
 3. The [plan judge](#plan-judge) checks the plan. A fail goes back to the same planner with the judge's lines, then the judge runs once more. A second fail is the stuck case of [Owner questions](#owner-questions).
 4. `flow phase <N> planned`.
 
@@ -60,7 +60,7 @@ The implementer of a task prepares its commit. The session runs it.
 
 ## Machine load
 
-A worker and its agents never generate synthetic CPU, memory or disk load on the owner's machine. A timing or load fix is proven by a deterministic test, fake timers or a measured timeout. A bounded slow step inside one test body is a deterministic test. The CPU throttling setting of a Playwright test is not generated load. An issue that a worker writes has no Done when item that needs a run under generated load.
+A worker and its agents never generate synthetic CPU, memory or disk load on the owner's machine. A timing or load fix is proven by a deterministic test, fake timers or a measured timeout. A bounded slow step inside one test body is a deterministic test. The CPU throttling setting of a Playwright test is not generated load. No issue gets a Done when item that needs a run under generated load.
 
 ## Plans
 
