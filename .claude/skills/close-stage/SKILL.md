@@ -9,7 +9,7 @@ description: Use when a stage has a spec with an Order of work, each section of 
 
 1. Read the stage's exit criteria in `docs/roadmap.md`.
 2. A `reviewer` agent gives one verdict per criterion.
-3. A `not met` criterion becomes an issue before the stage closes.
+3. A `not met` criterion becomes an issue before the stage closes. Each issue this skill creates has a Done when that follows [Machine load](../flow/skills/start-issue/SKILL.md#machine-load) of `flow:start-issue`.
 4. Shrink the stage section in `docs/roadmap.md` to its outcome and links, per the stage rules there. This goes in a docs PR.
 5. Check the milestone's cleanup issues whose trigger is the stage close.
 6. Run `ponytail-audit` in a new `general-purpose` agent that makes no edits.

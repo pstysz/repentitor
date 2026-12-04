@@ -7,7 +7,7 @@ description: Use as `flow:land-branch` when the work of a branch is committed an
 
 `<issue>` is the issue number of the branch, or `-` for a branch without one. `<PR>` is the PR number. `<main>` is the folder of the main checkout. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config. So a branch cut before a CLI change still runs the current CLI. `<base ref>` is the `baseRef` of the config. A branch without an issue skips each `phase` call and the `release`.
 
-The main session dispatches and decides. It never edits a file. Each code change goes to one `implementer` agent with the finding lines, the worktree path and the check to pass. Its brief and its commit follow [Commit](../start-issue/SKILL.md#commit) of `flow:start-issue`, with `<issue>` as `<N>`. Without an issue the message file is `<worktree>/<planDir>/commit.txt`. The session makes the merge commit and the empty commit itself.
+The main session dispatches and decides. It never edits a file. Each code change goes to one `implementer` agent with the finding lines, the worktree path and the check to pass. Its brief and its commit follow [Commit](../start-issue/SKILL.md#commit) of `flow:start-issue`, with `<issue>` as `<N>`. Its brief also carries [Machine load](../start-issue/SKILL.md#machine-load). Without an issue the message file is `<worktree>/<planDir>/commit.txt`. The session makes the merge commit and the empty commit itself.
 
 A merge needs no owner approval. Owner questions follow [Owner questions](../start-issue/SKILL.md#owner-questions).
 
@@ -75,7 +75,7 @@ Steps 2 to 4 run with `dangerouslyDisableSandbox: true`.
 4. The result:
    - `locked main done`: when `flow paused -` prints `allows #<n>`, run `flow unpause`.
    - exit 10 or 11, or `lock main held by ...`: the stuck case.
-   - any other `locked main failed`: `main` is red. When `flow paused -` exits 0, run `flow pause "main red at <sha> after #<PR>"` and open the fix issue with the priority label of the config. It reverts the PR unless the failure names a fix of up to about 20 lines. Then `flow allow <fix issue>`. When a pause exists already, `flow note red-main-again <issue> "main red at <sha> after #<PR>"`. When the paused line holds `allows #<issue>` for the merged issue itself, the fix did not help. The pause stays and this is the stuck case.
+   - any other `locked main failed`: `main` is red. When `flow paused -` exits 0, run `flow pause "main red at <sha> after #<PR>"` and open the fix issue with the priority label of the config. Its Done when follows [Machine load](../start-issue/SKILL.md#machine-load). It reverts the PR unless the failure names a fix of up to about 20 lines. Then `flow allow <fix issue>`. When a pause exists already, `flow note red-main-again <issue> "main red at <sha> after #<PR>"`. When the paused line holds `allows #<issue>` for the merged issue itself, the fix did not help. The pause stays and this is the stuck case.
 5. `flow release <issue>`. End the turn with one line: the PR URL and `merged`.
 
 ## Judge

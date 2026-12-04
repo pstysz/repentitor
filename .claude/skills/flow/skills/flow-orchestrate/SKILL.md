@@ -104,7 +104,7 @@ Each `flow` command logs itself. The reply is one line, the command output.
 
 A request for work with no issue gets a new issue with no question:
 
-1. Write a body file in the scratchpad with Write. It holds the sections Context, Scope, Out of scope and Done when, from the owner's words.
+1. Write a body file in the scratchpad with Write. It holds the sections Context, Scope, Out of scope and Done when, from the owner's words. The Done when follows [Machine load](../start-issue/SKILL.md#machine-load) of `flow:start-issue`.
 2. Run `gh issue create --title "<title>" --body-file <file>` with no milestone.
 3. Run `queue add <N>` for the new issue.
 4. Reply with one line: the issue link and the command output.
