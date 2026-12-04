@@ -421,24 +421,12 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
   const since = Date.parse(pick.at);
   const skipOf = (/** @type {number} */ number) =>
     log.findLast((logged) => logged.action === 'skip' && logged.issue === number && Date.parse(logged.time) >= since);
-  /** @type {number | undefined} */
-  let turn;
   const front = grouped === undefined ? candidates : candidates.slice(0, grouped.front);
   const lines = front.map((issue) => {
-    if (turn !== undefined) return `kept ${issue.number} behind #${turn}`;
     const skip = skipOf(issue.number);
-    if (!skip) return candidate(issue);
-    if (queued.includes(issue.number) || issue.labels.includes(priority)) turn = issue.number;
-    return `kept ${issue.number} ${skip.reason}`;
+    return skip ? `kept ${issue.number} ${skip.reason}` : candidate(issue);
   });
   if (grouped === undefined) return { lines, pick, log: [], first };
-  if (turn !== undefined)
-    return {
-      lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)],
-      pick,
-      log: [],
-      first,
-    };
   const skipped = grouped.ready.flatMap((issue) => {
     const skip = skipOf(issue.number);
     return skip ? [{ number: issue.number, reason: skip.reason }] : [];

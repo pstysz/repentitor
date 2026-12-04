@@ -881,20 +881,30 @@ describe('planTick', () => {
       expect(starting(lines, 'candidate')).toEqual(['candidate 8 home #8 [] Issue 8']);
     });
 
-    it('a queued candidate held back by priority work keeps its turn', () => {
+    it('a held-back queued candidate lets a later candidate of another group take the one free slot', () => {
+      const two = parseConfig(JSON.stringify({ ...fixture, slotCap: 2 }), 'fixture.json');
+      const held = { ...base, labels: { 3: ['urgent'] }, queue: [issue(7), issue(8)], queued: [7] };
+      const first = planTick(state(held), two, now);
+      const { lines, dequeue } = planTick(state({ ...held, pick: first.pick, log: [skip] }), two, now + 2 * minute);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 8 home #8 [] Issue 8']);
+      expect(dequeue).toEqual([]);
+    });
+
+    it('a queued candidate held back by priority work lets later candidates through', () => {
       const held = { ...base, labels: { 3: ['urgent'] }, queue: [issue(7), issue(8), issue(9)], queued: [7] };
       const first = planTick(state(held), config, now);
       const { lines } = planTick(state({ ...held, pick: first.pick, log: [skip] }), config, now + 2 * minute);
-      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 behind #7', 'kept 9 behind #7']);
-      expect(starting(lines, 'candidate')).toEqual([]);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 8 home #8 [] Issue 8', 'candidate 9 home #9 [] Issue 9']);
     });
 
-    it('a priority candidate held back keeps its turn', () => {
+    it('a held-back priority candidate lets later candidates through', () => {
       const held = { ...base, labels: { 3: ['urgent'] }, queue: [issue(7, ['urgent']), issue(8)] };
       const first = planTick(state(held), config, now);
       const { lines } = planTick(state({ ...held, pick: first.pick, log: [skip] }), config, now + 2 * minute);
-      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 behind #7']);
-      expect(starting(lines, 'candidate')).toEqual([]);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 8 home #8 [] Issue 8']);
     });
 
     it('a skip note before the pick is judged again', () => {
