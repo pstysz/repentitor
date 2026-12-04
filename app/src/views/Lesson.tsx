@@ -20,6 +20,7 @@ import { formatLessonDate, lastResult } from '../lessons/lessons.ts';
 import type { RowProps } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
 import { Notice } from '../notices/Notice.tsx';
+import { ReportForm } from '../reports/ReportForm.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import * as styles from './lesson.css.ts';
@@ -36,6 +37,8 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const trainer = useTraining();
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [started, setStarted] = useState<SessionCard[] | null>(null);
+  const [reported, setReported] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => setLastLesson(id), [id, setLastLesson]);
 
@@ -105,6 +108,10 @@ export function Lesson({ id }: { id: string }): JSX.Element {
       state: states[entryKey]?.hard?.state ?? null,
       reviewed: !isNew(states[entryKey] ?? null),
       onToggle: () => trainer?.setHard(entryKey, states[entryKey]?.hard?.state !== 'hard'),
+    },
+    onReport: () => {
+      setReported(entryKey);
+      setReporting(true);
     },
   });
 
@@ -209,6 +216,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           ))}
         </Tabs.Root>
       )}
+      {reported !== null && <ReportForm open={reporting} entryKey={reported} answer={null} onClose={() => setReporting(false)} />}
     </ViewFrame>
   );
 }
