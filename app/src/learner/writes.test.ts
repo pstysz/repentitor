@@ -3,10 +3,12 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { wordPagePath } from '@repentitor/core/store/paths';
+import { type Report, reportSchema } from '@repentitor/core/store/report';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import type { Word, WordPage } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
-import { answerOps, flushOps, hardOps, type Known, removalOps, summaryOp, wordOps } from './writes.ts';
+import type { WriteOp } from './port.ts';
+import { answerOps, flushOps, hardOps, type Known, type ReportFields, removalOps, reportOps, summaryOp, wordOps } from './writes.ts';
 
 const state = (reps: number): EntryState => ({
   state: 2,
@@ -415,5 +417,81 @@ describe('summaryOp', () => {
         { path: ['hard'], value: { kind: 'value', value: 2 } },
       ],
     });
+  });
+});
+
+describe('reportOps', () => {
+  const counters = { openReports: 2, reportSeq: 4 };
+  const base = { reason: 'accept', comment: 'Mine is right too.', userAnswer: 'went', verdict: 'wrong' } as const;
+  const item: ReportFields = { ...base, key: 'L01:L01-v1', lessonId: 'L01', kind: 'item', targetId: 'L01-v1', snapshot: { en: 'go' } };
+  const exercise: ReportFields = {
+    ...base,
+    key: 'L01:ex:L01-e01',
+    lessonId: 'L01',
+    kind: 'exercise',
+    targetId: 'L01-e01',
+    snapshot: { answer: 'went' },
+  };
+  const own: ReportFields = { ...base, key: 'own:w1', pageId: '2026-11-2', kind: 'own', targetId: 'w1', snapshot: { en: 'go' } };
+  const unanswered: ReportFields = { ...item, userAnswer: null, verdict: null, snapshot: null };
+  const at = 1_790_000_000;
+
+  const stored = (op: WriteOp | undefined): Report => {
+    const fields = Object.fromEntries(
+      (op?.fields ?? []).map(({ path, value }) => [path.join('.'), value.kind === 'serverTime' ? at : (value as { value: unknown }).value]),
+    );
+    return reportSchema.parse(fields);
+  };
+
+  it.each([
+    ['an item', item],
+    ['an exercise', exercise],
+    ['an own word', own],
+    ['a report without an answer', unanswered],
+  ])('returns the counter update and the report for %s', (_, fields) => {
+    const [update, set, ...rest] = reportOps('u1', fields, counters);
+    expect(rest).toEqual([]);
+    expect(update).toEqual({
+      path: 'learners/u1',
+      mode: 'update',
+      fields: [
+        { path: ['openReports'], value: { kind: 'value', value: 3 } },
+        { path: ['reportSeq'], value: { kind: 'value', value: 5 } },
+      ],
+    });
+    expect(set?.path).toBe('learners/u1/reports/r5');
+    expect(set?.mode).toBe('set');
+  });
+
+  it.each([
+    ['an item', item],
+    ['an exercise', exercise],
+    ['an own word', own],
+    ['a report without an answer', unanswered],
+  ])('writes fields of %s that parse under the report schema', (_, fields) => {
+    const set = reportOps('u1', fields, counters)[1];
+    expect(stored(set)).toEqual({ ...fields, status: 'open', createdAt: at });
+  });
+
+  it('writes null for the answer, the verdict and the snapshot of a report without an answer', () => {
+    const set = reportOps('u1', unanswered, counters)[1];
+    for (const name of ['userAnswer', 'verdict', 'snapshot']) {
+      expect(set?.fields).toContainEqual({ path: [name], value: { kind: 'value', value: null } });
+    }
+  });
+
+  it('stamps the creation time with the server time and opens the report', () => {
+    const set = reportOps('u1', item, counters)[1];
+    expect(set?.fields).toContainEqual({ path: ['createdAt'], value: { kind: 'serverTime' } });
+    expect(set?.fields).toContainEqual({ path: ['status'], value: { kind: 'value', value: 'open' } });
+  });
+
+  it('numbers the report after the first one from zero', () => {
+    const [update, set] = reportOps('u1', item, { openReports: 0, reportSeq: 0 });
+    expect(set?.path).toBe('learners/u1/reports/r1');
+    expect(update?.fields.map((field) => field.value)).toEqual([
+      { kind: 'value', value: 1 },
+      { kind: 'value', value: 1 },
+    ]);
   });
 });

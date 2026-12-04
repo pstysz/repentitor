@@ -5,7 +5,17 @@ import type { DayCounters } from '@repentitor/core/stats/day';
 import { dayWrites } from '@repentitor/core/stats/flush';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { type Telemetry, telemetryIncrements } from '@repentitor/core/stats/telemetry';
-import { progressPath, removedPath, reviewLogPath, statsMonthPath, statsSummaryPath, wordPagePath } from '@repentitor/core/store/paths';
+import {
+  learnerPath,
+  progressPath,
+  removedPath,
+  reportPath,
+  reviewLogPath,
+  statsMonthPath,
+  statsSummaryPath,
+  wordPagePath,
+} from '@repentitor/core/store/paths';
+import type { Report } from '@repentitor/core/store/report';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
 import type { Word, WordPage } from '@repentitor/core/store/words';
@@ -138,3 +148,20 @@ export const summaryOp = (uid: string, summary: StatsSummary): WriteOp => ({
   mode: 'set',
   fields: Object.entries(summary).map(([key, each]) => value([key], each)),
 });
+
+export type ReportFields = Omit<Report, 'createdAt' | 'status' | 'claudeVerdict' | 'resolution'>;
+
+export type ReportCounters = { openReports: number; reportSeq: number };
+
+export const reportOps = (uid: string, report: ReportFields, { openReports, reportSeq }: ReportCounters): WriteOp[] => [
+  { path: learnerPath(uid), mode: 'update', fields: [value(['openReports'], openReports + 1), value(['reportSeq'], reportSeq + 1)] },
+  {
+    path: reportPath(uid, reportSeq + 1),
+    mode: 'set',
+    fields: [
+      ...Object.entries(report).map(([name, each]) => value([name], each)),
+      value(['status'], 'open'),
+      { path: ['createdAt'], value: { kind: 'serverTime' } },
+    ],
+  },
+];

@@ -13,6 +13,7 @@ import {
   answerTelemetry,
   DESCRIBE_TELEMETRY,
   HINT_TELEMETRY,
+  REPORT_TELEMETRY,
   type SessionMode,
   sessionTelemetry,
   type Telemetry,
@@ -20,7 +21,7 @@ import {
 import { newWordId, type Word, wordPageFor } from '@repentitor/core/store/words';
 import { entryKeysOf, itemKeysOf, pageOfWord, type Removals, statesOf, withDay, withRemovals, withStates, withWord } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
-import { answerOps, flushOps, hardOps, removalOps, summaryOp, wordOps } from './writes.ts';
+import { answerOps, flushOps, hardOps, type ReportCounters, type ReportFields, removalOps, reportOps, summaryOp, wordOps } from './writes.ts';
 
 export const FLUSH_EVERY = 20;
 
@@ -37,6 +38,7 @@ export type Trainer = {
   saveWord(id: string | null, fields: Omit<Word, 'at'>): string;
   deleteWord(id: string): void;
   setHard(key: string, on: boolean): Readonly<Record<string, EntryState>>;
+  report(input: ReportFields, counters: ReportCounters): Promise<void>;
 };
 
 type Deps = {
@@ -209,6 +211,12 @@ export function createTrainer(deps: Deps): Trainer {
       learn([key]);
       unsummarised = true;
       return states;
+    },
+    report(input, counters) {
+      addToDay(dayKey(deps.now(), timeZone), emptyCounters(), REPORT_TELEMETRY);
+      const write = deps.write(reportOps(uid, input, counters));
+      deps.track(write);
+      return write;
     },
   };
 }
