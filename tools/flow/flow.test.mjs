@@ -1267,6 +1267,16 @@ describe('cli', () => {
       expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
     });
 
+    it('marks the row of a queued slot and no other row', () => {
+      const { dir, flow } = statusRepo();
+      updateSlot(dir, 7, { queued: true });
+      expect(flow(['status']).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m queued',
+        '#8 slot - - chore/8-x - orphan - heartbeat -',
+      ]);
+    });
+
     it('prints a group line per group key before the slot rows', () => {
       const { commonDir, dir, reads, flow } = statusRepo();
       updateSlot(dir, 7, { number: 1, group: 'parent:5' });

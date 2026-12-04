@@ -183,6 +183,12 @@ describe('formatRow', () => {
   it('formats a row without a worktree, a number or a group', () => {
     expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe('#7 slot - - chore/7-x - orphan - heartbeat -');
   });
+
+  it('adds the queued mark to a queued slot row', () => {
+    expect(formatRow({ ...slot, queued: true }, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe(
+      '#7 slot - - chore/7-x - orphan - heartbeat - queued',
+    );
+  });
 });
 
 describe('resumePlan', () => {
