@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -305,6 +305,28 @@ describe('start', () => {
     start(['--config', configPath, 'chore/12-x'], io, {});
     expect(writes).toContainEqual(expect.arrayContaining(['env', 'FLOW_SLOT=2']));
     expect(listSlots(dir)).toMatchObject([{ issue: 12, number: 2, group: 'issue:12' }]);
+  });
+
+  it('keeps a priority issue out of its group', () => {
+    const { io, env, writes, dir } = fake();
+    env.labels = [{ name: 'urgent' }];
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'issue:12': { name: 'x', home: 2, turnAt: '2026-12-02T12:00:00+01:00' } }));
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)[0]).not.toHaveProperty('group');
+    expect(JSON.parse(readFileSync(join(dirname(dir), 'groups.json'), 'utf8'))).toEqual({
+      'issue:12': { name: 'x', home: 2, turnAt: '2026-12-02T12:00:00+01:00' },
+    });
+    expect(writes).toContainEqual(expect.arrayContaining(['env', 'FLOW_SLOT=1']));
+  });
+
+  it('keeps a queued issue out of its group', () => {
+    const { io, dir } = fake();
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'QUEUE'), JSON.stringify({ issues: [12] }));
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)[0]).not.toHaveProperty('group');
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
   });
 
   it('gives a dry run the same home number', () => {

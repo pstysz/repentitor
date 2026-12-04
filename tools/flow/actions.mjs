@@ -5,6 +5,7 @@ import {
   calendarDay,
   changeSlot,
   claim,
+  claimGroup,
   clearStop,
   decide,
   listSlots,
@@ -119,13 +120,23 @@ function knownSessions({ sessions, env }) {
   return list;
 }
 
+/**
+ * @param {Deps} deps
+ * @param {number} issue
+ * @returns {{ key: string, name: string } | undefined}
+ */
+function startGroup({ dir, tracker, config }, issue) {
+  const { labels, group } = tracker.issue(issue);
+  return claimGroup(dir, issue, labels, group, config.labels.priority);
+}
+
 /** @type {Action} */
 function start([issueArg, branch], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   if (!branch) throw new Error(deps.usage);
   const { config, commonDir, dir, read, env, runner, tracker, sessions, dryRun } = deps;
   refuseStopped(deps);
-  const group = dryRun ? undefined : tracker.issue(issue).group;
+  const group = dryRun ? undefined : startGroup(deps, issue);
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true, undefined, false, group);

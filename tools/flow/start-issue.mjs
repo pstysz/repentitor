@@ -7,6 +7,7 @@ import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import {
   changeSlot,
   claim,
+  claimGroup,
   decide,
   gitCommonDir,
   listSlots,
@@ -187,7 +188,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  *   url: string,
  *   slotCap: number,
  *   ownId: string | undefined,
- *   group: import('./adapters/index.mjs').Group,
+ *   group: import('./adapters/index.mjs').Group | undefined,
  * }} ClaimOptions
  */
 
@@ -212,7 +213,7 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
   }
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
-  return { status: result.status, held, number: slotNumber(dryRun ? live() : listSlots(dir), issue, slotCap, group.key, readGroups(dir)) };
+  return { status: result.status, held, number: slotNumber(dryRun ? live() : listSlots(dir), issue, slotCap, group?.key, readGroups(dir)) };
 }
 
 /**
@@ -293,7 +294,7 @@ export function start(argv, io, env = process.env) {
     url: state.url,
     slotCap,
     ownId,
-    group: state.group,
+    group: claimGroup(dir, issue, state.labels, state.group, config.labels.priority),
   });
   const terminal = runner.self(env);
   if (terminal && !dryRun) runner.disableRevive(terminal);

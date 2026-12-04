@@ -7,7 +7,7 @@ import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
 import { parseConfig } from './config.mjs';
-import { cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
+import { claim, cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>} SessionList */
@@ -190,6 +190,48 @@ describe('start', () => {
     flow(['start', '12', 'feat/12-a-b']);
     expect(slot(12)).toMatchObject({ number: 1, group: 'parent:5' });
     expect(JSON.parse(readFileSync(join(stateRoot, 'groups.json'), 'utf8'))).toEqual({ 'parent:5': { name: 'Feature', home: 1 } });
+  });
+
+  describe.each([
+    ['a priority issue', (/** @type {string} */ _stateRoot) => [{ name: 'urgent' }]],
+    [
+      'a queued issue',
+      (/** @type {string} */ stateRoot) => {
+        mkdirSync(stateRoot, { recursive: true });
+        writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [12] }));
+        return [];
+      },
+    ],
+  ])('a start of %s', (_name, prepare) => {
+    function reservedStart() {
+      const repo = flowRepo();
+      const labels = prepare(repo.stateRoot);
+      repo.table['gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent'] = JSON.stringify({
+        title: 'Task',
+        state: 'OPEN',
+        assignees: [],
+        labels,
+        url: '',
+        projectItems: [],
+        parent: { number: 5, title: 'Feature' },
+      });
+      repo.flow(['start', '12', 'feat/12-a-b']);
+      return repo;
+    }
+
+    it('writes no group and no groups.json entry', () => {
+      const { slot, stateRoot } = reservedStart();
+      expect(slot(12)).toMatchObject({ reserved: true });
+      expect(slot(12)).not.toHaveProperty('group');
+      expect(existsSync(join(stateRoot, 'groups.json'))).toBe(false);
+    });
+
+    it('adds no group at the worker claim on the reserved record', () => {
+      const { dir, slot, stateRoot } = reservedStart();
+      claim(dir, 12, 'feat/12-a-b', () => false, fixture.slotCap, false, undefined, false, { key: 'parent:5', name: 'Feature' });
+      expect(slot(12)).not.toHaveProperty('group');
+      expect(existsSync(join(stateRoot, 'groups.json'))).toBe(false);
+    });
   });
 
   it('reads no issue on a dry run', () => {
