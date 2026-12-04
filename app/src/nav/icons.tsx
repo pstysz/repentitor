@@ -133,3 +133,30 @@ export function OfflineIcon(): JSX.Element {
     </Icon>
   );
 }
+
+export function StarIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
+    </Icon>
+  );
+}
+
+export function StarOffIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
+      <path d="M3 3l18 18" />
+    </Icon>
+  );
+}
+
+export function MoreIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </Icon>
+  );
+}

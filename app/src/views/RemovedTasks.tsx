@@ -1,4 +1,3 @@
-import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { type JSX, useRef } from 'react';
 import { Loading } from '../auth/auth.tsx';
@@ -9,33 +8,13 @@ import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData
 import { CapsText } from '../lessons/CapsText.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
+import { type LessonTask, tasksOf } from '../lessons/tasks.ts';
 import { textButton } from '../theme/button.css.ts';
 import { hidden } from '../training/session.css.ts';
 import * as library from './library.css.ts';
 import * as styles from './removed.css.ts';
 
-type Entry = {
-  key: string;
-  at: number;
-  lesson: LessonDoc;
-  type: 'correction' | 'vocab' | 'exercise';
-  title: string;
-  native?: string;
-};
-
-const tasksOf = (lesson: LessonDoc): Omit<Entry, 'at'>[] => [
-  ...lesson.items.map((item) =>
-    item.kind === 'vocab'
-      ? { key: itemKey(lesson.id, item.id), lesson, type: 'vocab' as const, title: item.en, native: item.native }
-      : { key: itemKey(lesson.id, item.id), lesson, type: 'correction' as const, title: item.full },
-  ),
-  ...lesson.exercises.map((exercise) => ({
-    key: exerciseKey(lesson.id, exercise.id),
-    lesson,
-    type: 'exercise' as const,
-    title: exercise.type === 'translate' ? exercise.native : exercise.sentence,
-  })),
-];
+type Entry = LessonTask & { at: number };
 
 const entriesOf = (lessons: Record<string, LessonDoc>, removals: Record<string, number>): Entry[] =>
   Object.values(lessons)
