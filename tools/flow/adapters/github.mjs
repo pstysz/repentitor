@@ -83,13 +83,19 @@ export function createGithubTracker(exec, board) {
     label: (number, name, add) => exec.write(['gh', 'issue', 'edit', String(number), add ? '--add-label' : '--remove-label', name]),
     closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
     openParents: () =>
-      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,subIssuesSummary'])
+      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,subIssuesSummary,subIssues'])
         .filter((/** @type {{ subIssuesSummary?: { total: number } }} */ issue) => (issue.subIssuesSummary?.total ?? 0) > 0)
-        .map((/** @type {{ number: number, subIssuesSummary: { total: number, completed: number } }} */ issue) => ({
-          number: issue.number,
-          total: issue.subIssuesSummary.total,
-          completed: issue.subIssuesSummary.completed,
-        })),
+        .map(
+          (
+            /** @type {{ number: number, title: string, subIssuesSummary: { total: number, completed: number }, subIssues?: { number: number, title: string, state: string }[] }} */ issue,
+          ) => ({
+            number: issue.number,
+            title: issue.title,
+            total: issue.subIssuesSummary.total,
+            completed: issue.subIssuesSummary.completed,
+            subIssues: (issue.subIssues ?? []).map(({ number, title, state }) => ({ number, title, state })),
+          }),
+        ),
     scopes: () =>
       readJson([
         'gh',

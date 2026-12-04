@@ -27,6 +27,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   pid: number,
  *   reserved?: boolean,
  *   phase?: string,
+ *   passed?: string[],
  *   sessionId?: string,
  *   head?: string,
  *   phaseAt?: string,
@@ -47,7 +48,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
- * @typedef {{ issues: number[] }} Queue
+ * @typedef {{ issues: number[], at?: string }} Queue
  * @typedef {Record<string, import('./groups.mjs').GroupEntry>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
  * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
@@ -636,7 +637,7 @@ function changeQueue(dir, path, change) {
     }
     mkdirSync(dirname(path), { recursive: true });
     const tmp = tempPath(dirname(path), 'QUEUE');
-    writeFileSync(tmp, JSON.stringify({ issues }));
+    writeFileSync(tmp, JSON.stringify({ issues, at: new Date().toISOString() }));
     renameSync(tmp, path);
     return issues;
   });
@@ -983,13 +984,26 @@ export function writingExec(read, root) {
 function recordPhase(dir, issue, phase, read, env, terminal) {
   if (phase !== undefined && !PHASES.includes(phase)) throw new Error(`phase ${phase} is not in PHASES: ${PHASES.join(', ')}`);
   const sessionId = env.CLAUDE_CODE_SESSION_ID;
-  const slot = updateSlot(dir, issue, {
-    ...(phase && { phase, turns: 0, nudges: 0, resumes: 0, askedAt: undefined, askedFor: undefined }),
-    ...(sessionId && { sessionId }),
-    ...(terminal && { terminal }),
-    head: read(['git', 'rev-parse', 'HEAD']),
-    phaseAt: new Date().toISOString(),
+  const slot = changeSlot(dir, issue, (current) => {
+    const passed = current.passed ?? (current.phase ? [current.phase] : []);
+    return {
+      ...current,
+      ...(phase && {
+        phase,
+        passed: passed.includes(phase) ? passed : [...passed, phase],
+        turns: 0,
+        nudges: 0,
+        resumes: 0,
+        askedAt: undefined,
+        askedFor: undefined,
+      }),
+      ...(sessionId && { sessionId }),
+      ...(terminal && { terminal }),
+      head: read(['git', 'rev-parse', 'HEAD']),
+      phaseAt: new Date().toISOString(),
+    };
   });
+  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   return slot.phase ?? 'no phase';
 }
 

@@ -21,7 +21,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   sessions: Session[] | undefined,
  *   queue: QueueIssue[],
  *   closable: { argument: string, title: string }[],
- *   parents: { number: number, total: number, completed: number }[],
+ *   parents: { number: number, title?: string, total: number, completed: number, subIssues?: { number: number, title: string, state: string }[] }[],
  *   loginExpiresAt: string | undefined,
  *   notices: Notices,
  *   log: LogEntry[],

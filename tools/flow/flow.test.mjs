@@ -1351,7 +1351,7 @@ describe('cli', () => {
         },
         'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
         'gh issue view 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
-        'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
         'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
           {
             number: 9,
@@ -1521,6 +1521,15 @@ describe('cli', () => {
         ['queue-add', 5, 'last'],
         ['queue-add', 6, 'last'],
       ]);
+    });
+
+    it('queue add writes the time of the change next to the issues', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      const record = JSON.parse(readFileSync(queuePath(commonDir, stateDir), 'utf8'));
+      expect(record.issues).toEqual([5]);
+      expect(Number.isNaN(Date.parse(record.at))).toBe(false);
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5]);
     });
 
     it('queue add --first moves an entry to the front', () => {
@@ -1913,6 +1922,29 @@ describe('cli', () => {
       const { status } = flow(['phase', '7']);
       expect(status).toBe(0);
       expect(listSlots(dir)[0]).toMatchObject({ nudges: 2, resumes: 3, askedAt: '2026-12-01T12:00:00.000Z' });
+    });
+
+    it('records the passed phases once each, seeded from the phase of the slot', () => {
+      const { dir, flow } = phaseRepo();
+      markReady(dir, 7, { phase: 'started' });
+      flow(['phase', '7', 'implemented']);
+      flow(['phase', '7', 'implemented']);
+      expect(listSlots(dir)[0]).toMatchObject({ phase: 'implemented', passed: ['started', 'implemented'] });
+    });
+
+    it('keeps a phase that was run between started and implemented in the passed list', () => {
+      const { dir, flow } = phaseRepo();
+      markReady(dir, 7, { phase: 'started' });
+      flow(['phase', '7', 'planned']);
+      flow(['phase', '7', 'implemented']);
+      expect(listSlots(dir)[0]).toMatchObject({ passed: ['started', 'planned', 'implemented'] });
+    });
+
+    it('leaves passed unchanged when no phase is given', () => {
+      const { dir, flow } = phaseRepo();
+      flow(['phase', '7', 'planned']);
+      flow(['phase', '7']);
+      expect(listSlots(dir)[0]).toMatchObject({ passed: ['planned'] });
     });
 
     it('rejects a phase outside PHASES', () => {

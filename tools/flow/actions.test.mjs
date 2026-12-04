@@ -581,7 +581,7 @@ describe('a tick from no running session', () => {
     const { repo, flow, hold, slot } = flowRepo({
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
-      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
       'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
     });

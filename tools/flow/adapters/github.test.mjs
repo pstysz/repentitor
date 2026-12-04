@@ -123,14 +123,29 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([['gh', 'issue', 'close', '7', '--comment', 'x']]);
   });
 
-  it('lists the open issues that have sub-issues', () => {
-    const list = [
-      { number: 1, subIssuesSummary: { total: 3, completed: 2, percentCompleted: 66 } },
-      { number: 2, subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 } },
-      { number: 3 },
+  it('lists the open issues that have sub-issues with their titles and sub-issues', () => {
+    const subIssues = [
+      { number: 4, title: 'first', state: 'CLOSED', url: 'u' },
+      { number: 5, title: 'second', state: 'OPEN', url: 'u' },
     ];
-    const { tracker } = fake({ 'gh issue list --state open --limit 500 --json number,subIssuesSummary': JSON.stringify(list) });
-    expect(tracker.openParents()).toEqual([{ number: 1, total: 3, completed: 2 }]);
+    const list = [
+      { number: 1, title: 'parent', subIssuesSummary: { total: 3, completed: 2, percentCompleted: 66 }, subIssues },
+      { number: 2, title: 'none', subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 }, subIssues: [] },
+      { number: 3, title: 'bare' },
+    ];
+    const { tracker } = fake({ 'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(list) });
+    expect(tracker.openParents()).toEqual([
+      {
+        number: 1,
+        title: 'parent',
+        total: 3,
+        completed: 2,
+        subIssues: [
+          { number: 4, title: 'first', state: 'CLOSED' },
+          { number: 5, title: 'second', state: 'OPEN' },
+        ],
+      },
+    ]);
   });
 
   it('hashes the body and comments of open issues', () => {

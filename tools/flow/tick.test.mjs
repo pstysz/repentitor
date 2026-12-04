@@ -1537,7 +1537,7 @@ describe('cli tick', () => {
       'make order --json': JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] }),
       'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent': issueJson('urgent'),
       'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': issueJson('paused'),
-      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
       'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
         { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
         {
@@ -1827,8 +1827,8 @@ describe('cli tick', () => {
         'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent',
       ]);
       expect(reads.filter((key) => key.startsWith('gh issue list')).sort()).toEqual([
-        'gh issue list --state open --limit 500 --json number,subIssuesSummary',
         scopesKey,
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues',
       ]);
     });
 

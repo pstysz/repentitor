@@ -18,7 +18,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   setInProgress: (number: number, projectTitle: string) => void,
  *   label: (number: number, name: string, add: boolean) => void,
  *   closeIssue: (number: number, comment: string) => void,
- *   openParents: () => { number: number, total: number, completed: number }[],
+ *   openParents: () => { number: number, title: string, total: number, completed: number, subIssues: { number: number, title: string, state: string }[] }[],
  *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{
