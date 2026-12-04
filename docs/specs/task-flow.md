@@ -275,7 +275,7 @@ A chain lists the closed sub-issues first, in tracker order. Each open sub-issue
 | `locks` | one `{ name, issue, branch, pid, at }` per named lock. Absent without a lock |
 | `next` | the issue of the first `candidate` line of the last tick: `{ issue, title, reason: null, rules }`. An empty title is `null` |
 | `next.rules` | each rule that orders the issue, in this order: `queue`, the configured priority label, `pause`, `hold`, then the group tag of its line, such as `home #<P>`, `borrow #<P>` or `next #<P>` |
-| empty `next` | `{ issue: null, title: null, reason }` when no issue can start. `reason` joins the `wait` reasons with `, `, such as `pause <reason>, full <n> of <cap>`. Without one it is the whole first `kept` line, else `no ready issue`. An open block gives `block <reason>`. Without `status-facts.json` it is `no tick yet` |
+| empty `next` | `{ issue: null, title: null, reason }` when no issue can start. `reason` joins the `wait` reasons with `, `, such as `pause <reason>, full <n> of <cap>`. A waiting group adds `group #<P> <title>`, alone or after another reason. Without one it is the whole first `kept` line, else `no ready issue`. An open block gives `block <reason>`. Without `status-facts.json` it is `no tick yet` |
 | `slots[]` | each slot record with `state`, `title`, `group`, `passed` and `question` |
 | `slots[].title` | the issue title from the status facts. Absent for an issue the facts lack, such as a closed one |
 | `slots[].group` | the stored group key, else the group key of the issue in the status facts. A queued, `priority` or pause-allowed slot record stores none, per [Groups](#groups). `groups[].slots` does not count such a derived key |
