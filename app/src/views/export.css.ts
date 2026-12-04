@@ -57,3 +57,9 @@ export const text = style({
 });
 
 export const copy = style({ alignSelf: 'flex-start' });
+
+export const group = style({ display: 'flex', flexDirection: 'column', minInlineSize: 0, margin: 0, padding: 0, border: 0 });
+
+export const legend = style({ padding: 0, marginBottom: vars.space['space-2'] });
+
+export const actions = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: vars.space['space-4'] });
