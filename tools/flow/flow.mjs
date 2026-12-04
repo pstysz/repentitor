@@ -698,6 +698,7 @@ function reap(dir, stale) {
     if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) {
       recordTab(dir, current);
       remove(slotPath(dir, old.issue));
+      if (current.group !== undefined) startWait(dir, current.group);
     }
   }
 }

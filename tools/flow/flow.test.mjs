@@ -1027,6 +1027,27 @@ describe('release', () => {
     release(dir, 1);
     expect(readGroups(dir)).toEqual({ a: { name: 'Name of a', home: 1 } });
   });
+
+  it('the reap of the last record of a turn group sets waitAt', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    const before = Date.now();
+    claim(dir, 2, 'chore/2-x', (slot) => slot.issue === 1, slotCap);
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2]);
+    expect(Date.parse(readGroups(dir).a?.waitAt ?? '')).toBeGreaterThanOrEqual(before);
+    expect(readGroups(dir).a).toMatchObject({ name: 'Name of a', home: 1, turnAt });
+  });
+
+  it('the reap of a record with another record of the group left sets no waitAt', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'a');
+    claim(dir, 3, 'chore/3-x', (slot) => slot.issue === 1, slotCap);
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2, 3]);
+    expect(readGroups(dir).a).not.toHaveProperty('waitAt');
+  });
 });
 
 describe('writeTurns', () => {

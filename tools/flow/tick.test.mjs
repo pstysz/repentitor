@@ -1231,6 +1231,33 @@ describe('planTick', () => {
         expect(startRule(lines, 2, [7])).toEqual([8, 9]);
       });
 
+      it('starts a later borrow #P line of the same group after a skipped home #P line whose stand-in is skipped', () => {
+        const { lines } = tick({
+          queue: [7, 8, 9].map((number) => issue(number)),
+          scopes: grouped({ 7: 'parent:60', 8: 'parent:60', 9: 'parent:60' }),
+        });
+        expect(starting(lines, 'candidate')).toEqual([
+          'candidate 7 home #60 [] Issue 7',
+          'candidate 8 borrow #60 [] Issue 8',
+          'candidate 9 borrow #60 [] Issue 9',
+        ]);
+        expect(startRule(lines, 3, [7, 8])).toEqual([9]);
+      });
+
+      it('starts no borrow line of another group after a skipped home #P line without a stand-in', () => {
+        const { lines } = tick({
+          queue: [7, 8, 9].map((number) => issue(number)),
+          scopes: grouped({ 7: 'parent:60', 8: 'parent:60', 9: 'parent:90' }),
+        });
+        expect(starting(lines, 'candidate')).toEqual([
+          'candidate 7 home #60 [] Issue 7',
+          'candidate 9 home #90 [] Issue 9',
+          'candidate 8 borrow #60 [] Issue 8',
+        ]);
+        expect(startRule(lines, 3, [])).toEqual([7, 9, 8]);
+        expect(startRule(lines, 3, [9])).toEqual([7]);
+      });
+
       it('makes the next #P line part of the pick key', () => {
         const base = {
           ...busySlots(4),
@@ -1276,14 +1303,15 @@ function startRule(lines, free, skipped) {
   /** @type {number[]} */
   const started = [];
   const used = new Set();
-  let noBorrow = false;
+  const blocking = new Set();
+  const blocked = (/** @type {typeof parsed[number]} */ line) => line.kind === 'borrow' && [...blocking].some((group) => group !== line.group);
   for (const [index, line] of parsed.entries()) {
     if (started.length >= free) break;
-    if (used.has(index) || line.kind === 'next' || (noBorrow && line.kind === 'borrow')) continue;
+    if (used.has(index) || line.kind === 'next' || blocked(line)) continue;
     used.add(index);
     const number = skipped.includes(line.number) ? standInOf(parsed, index, used, skipped) : line.number;
     if (number !== undefined) started.push(number);
-    else if (line.kind === 'home') noBorrow = true;
+    else if (line.kind === 'home') blocking.add(line.group);
   }
   return started;
 }
