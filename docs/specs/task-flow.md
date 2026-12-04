@@ -22,7 +22,7 @@ Terms used in this file:
 | Orchestrator | the one Claude session that picks work, starts workers and watches them |
 | Worker | a Claude session that works one issue in its own worktree |
 | Slot | one of `slotCap` places for a live worker, numbered from 1 to `slotCap` |
-| Slot record | the record of one claimed issue under the flow state: issue, branch, slot number, group, `sessionId`, `phase`, heartbeat, `turns`, stored question |
+| Slot record | the record of one claimed issue under the flow state: issue, branch, slot number, group, `sessionId`, `phase`, `passed`, heartbeat, `turns`, stored question |
 | Group | the direct parent issue of an issue, named by its title. An issue without a parent is a group of one |
 | Turn | the right of a group to start its issues, per [Groups](#groups). It is neither the turn end of a session, nor the `turns` count, nor the place a held-back candidate keeps in step 5 |
 | Home slot | the first slot of a group with a turn. Each further slot of the group is borrowed |
@@ -108,7 +108,7 @@ The orchestrator wakes on events. `flow watch` calls no model and runs as a fore
 
 1. Read open issues through the tracker adapter.
 2. Order them: the entries of `QUEUE` in file order, then the `priority` label, then the order command of the config. In this repository that is `tools/next-issues.mjs`.
-   - `QUEUE` lives under the flow state next to `STOP`. It holds an ordered list of issue numbers. `flow queue add <issue> [--first]` appends an issue or moves it to the front. `flow queue rm <issue>` removes it. `flow queue list` prints `queue #<a> #<b>` or `no queue`. Each call logs `queue-add`, `queue-rm` or `queue-list`. The file goes with its last entry.
+   - `QUEUE` lives under the flow state next to `STOP`. It holds an ordered list of issue numbers and the time `at` of its last change. `flow queue add <issue> [--first]` appends an issue or moves it to the front. `flow queue rm <issue>` removes it. `flow queue list` prints `queue #<a> #<b>` or `no queue`. Each call logs `queue-add`, `queue-rm` or `queue-list`. The file goes with its last entry.
    - A queued issue prints `candidate <N> queued [<labels>] <title>`.
 3. Skip blocked, `waiting`, `needs-owner` and claimed issues. Start the Exit checks issue of a stage only when the milestones of its dependencies are closed, per [Releases](../roadmap.md#releases). Start harness and backlog issues only with `priority`.
    - The tick reads a queued issue outside the output of the order command through the tracker adapter. It skips the project filters of the order command: the `priority` rule for harness and backlog issues and the Exit checks rule. It keeps the other filters: blocked, `waiting`, `needs-owner`, claimed, a carried branch, the board status `In Progress` and sub-issues.
@@ -243,7 +243,7 @@ Every decision goes to `log.jsonl` with time, action, issue, reason and evidence
 
 - `flow stop` writes `STOP` under the flow state. While it exists, `.claude/hooks/guard-bash.mjs` denies the start script, `gh pr create`, `gh pr merge` and `tab.new` by flat text match. The deny reason tells the worker to commit, write its `phase` and end its turn.
 - A worker in the middle of implementation is not interrupted.
-- `flow status` prints one line per slot record: issue, slot number, group key, `phase`, session status, last commit and heartbeat age. `flow status --json` prints the slot records and the group lines as one JSON object for other views. Before the slot record lines it prints the paused line `paused since <at>: <reason>` while a pause exists, with `, allows #<issue>` when it allows an issue. After the paused line it prints `hold since <at>: #<a> #<b>` while a hold exists. After that it prints `queue #<a> #<b>` while `QUEUE` holds entries. After the slot record lines it prints one `lock <name> #<issue> <branch> pid <pid> since <at>` line per named lock.
+- `flow status` prints one line per slot record: issue, slot number, group key, `phase`, session status, last commit and heartbeat age. `flow status --json` prints the fields of [Status JSON](#status-json) as one JSON object for other views. Before the slot record lines it prints the paused line `paused since <at>: <reason>` while a pause exists, with `, allows #<issue>` when it allows an issue. After the paused line it prints `hold since <at>: #<a> #<b>` while a hold exists. After that it prints `queue #<a> #<b>` while `QUEUE` holds entries. After the slot record lines it prints one `lock <name> #<issue> <branch> pid <pid> since <at>` line per named lock.
 - After the queue line and before the slot record lines, `flow status` prints one `group #<P> <title> slots <n>` line per turn group.
 - The phases are `started`, `planned`, `implemented`, `reviewed`, `pr-open` and `merged`. The start script writes `started` when the slot record has no phase. `flow phase <N> <phase>` writes the others from the skill steps.
 - An orphan is a slot record with no live session in `claude agents --json`. A session is live when its `sessionId` is the record's, its `cwd` lies in the worktree, or its name is the tab name that `flow resume` gave it. A slot record resumed less than 5 minutes ago is `resuming`, not an orphan. A reserved slot record claimed less than 5 minutes ago with no live session is `starting`, not an orphan.
@@ -255,6 +255,35 @@ Every decision goes to `log.jsonl` with time, action, issue, reason and evidence
 - `flow next <N>` prints the step that `flow-resume` continues at. It derives the step from the slot record, git and the PR. A merged or open PR beats the phase. `flow-resume` never relies on conversation memory.
 - The start script continues in an existing worktree of the issue's own branch when no other live session works in it.
 - The `herdr` runner and the start script turn the Revive auto-resume off for the worker terminals, so one issue never gets two sessions.
+
+### Status JSON
+
+The tick writes `status-facts.json` under the flow state, next to `watch-facts.json`, only while the session state is known. It holds the tick time `at`, the `next` pick, the title and group key of each open issue, and each open parent with sub-issues and its chain. `flow status --json` reads that file and the other state files. It reads no tracker. So `factsAt`, `next`, the titles, the derived group keys and the chains are as of the last tick.
+
+A chain lists the closed sub-issues first, in tracker order. Each open sub-issue then follows its open blockers in the chain. A tie keeps tracker order. A cycle keeps tracker order for the rest. The tracker gives no blockers of a closed issue.
+
+`flow phase <N> <phase>` appends each new phase to `passed` once. A phase the small-issue lane skips, such as `planned`, stays absent.
+
+| Field | Value |
+|---|---|
+| `slotCap` | the configured cap |
+| `factsAt` | the `at` of `status-facts.json`. Absent without the file |
+| `phases` | the list `PHASES` |
+| `pause` | the `PAUSE` record `{ at, reason, allow }`. Absent without a pause |
+| `hold` | the `HOLD` record `{ at, issues }`. Absent without a hold |
+| `queue` | the `QUEUE` record `{ issues, at }`. Absent without an entry |
+| `locks` | one `{ name, issue, branch, pid, at }` per named lock. Absent without a lock |
+| `next` | the issue of the first `candidate` line of the last tick: `{ issue, title, reason: null, rules }`. An empty title is `null` |
+| `next.rules` | each rule that orders the issue, in this order: `queue`, the configured priority label, `pause`, `hold`, then the group tag of its line, such as `home #<P>`, `borrow #<P>` or `next #<P>` |
+| empty `next` | `{ issue: null, title: null, reason }` when no issue can start. `reason` joins the `wait` reasons with `, `, such as `pause <reason>, full <n> of <cap>`. Without one it is the whole first `kept` line, else `no ready issue`. An open block gives `block <reason>`. Without `status-facts.json` it is `no tick yet` |
+| `slots[]` | each slot record with `state`, `title`, `group`, `passed` and `question` |
+| `slots[].title` | the issue title from the status facts. Absent for an issue the facts lack, such as a closed one |
+| `slots[].group` | the stored group key, else the group key of the issue in the status facts. A queued, `priority` or pause-allowed slot record stores none, per [Groups](#groups). `groups[].slots` does not count such a derived key |
+| `slots[].passed` | the phases the slot passed, in order. Without the list it is the `phase` alone, or empty |
+| `slots[].question` | the first question text of the stored question. Absent without one |
+| `groups[]` | every parent of the status facts, every `groups.json` key with a turn and every slot group key, sorted by key |
+| `groups[]` fields | `key`, `number`, `name`, `home`, `turnAt`, `waitAt`, `slots` and `chain`. `number` is the parent, or the issue of a group of one. `slots` counts the stored slot group keys. A field without a value is absent |
+| `groups[].chain[]` | `{ issue, title, state, slot }` per sub-issue in chain order. `state` is `slot` with the slot number while a slot record holds the issue, also a closed one. Else it is `done` for a closed issue. It is absent for an issue not started. A group of one has an empty chain |
 
 ## Merge gate
 
@@ -333,6 +362,7 @@ Each bullet ships with the issue of its section.
 - Escalate: `flow ask` writes the slot record, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text of its file on one line and clears the question and the label. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session and a stored question of an idle session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot record format.
 - Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A busy `pr-open` worker gets none up to 2 × `stallMinutes` and one after. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge. `watch` prints the tick lines after an event and the event alone after a quiet tick.
 - Stop and resume: a simulated kill in each `phase` and two resumes in a row lose no issue and start none twice. A real kill test runs on probe tabs with a temp repository.
+  - `status --json` shows `next` equal to the first `candidate` line of a tick with a hold, a queue entry and a pause, and an empty `next` with its reason. It lists a group without a turn with its chain. It shows the group key of a slot after the worker's own claim, the titles, the question text, `phases` and the passed phases. It reads no tracker.
 - Merge gate: two worktrees run `test:emulator` at once with no port collision. A red `main` stops the next start.
   - The start script runs `worktreeSetup` with `FLOW_SLOT` and keeps the slot number on a rerun. `worktree-ports` moves every port, finds no clash in `firebase.json` and takes the `emulator` lock without a slot file.
   - A named lock waits for its holder and takes over the lock of a dead pid. `locked` passes the command's exit code. `status` lists the pause and each lock.

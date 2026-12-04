@@ -28,7 +28,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   ownId: string | undefined,
  *   mainRoot: string,
  *   labels: Record<number, string[]>,
- *   scopes: Record<number, { title?: string, scope: string, labels: string[], group?: { key: string, name: string } }>,
+ *   scopes: Record<number, { title?: string, scope: string, labels: string[], group?: { key: string, name: string }, blockedBy?: number[] }>,
  *   groups: Record<string, GroupEntry>,
  *   assigned: number[],
  *   trees: Record<string, string>,
