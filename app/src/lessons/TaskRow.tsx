@@ -47,7 +47,7 @@ export function TaskRow({
           )}
           {removal.at === null && hard.reviewed && (
             <div className={styles.actions}>
-              <button type="button" className={`${textButton} ${styles.action}`} onClick={hard.onToggle}>
+              <button type="button" className={`${textButton} ${styles.action}`} disabled={!removal.ready} onClick={hard.onToggle}>
                 {hard.state === 'hard' ? <StarOffIcon /> : <StarIcon />}
                 {t(hard.state === 'hard' ? 'tricky.unmark' : 'tricky.mark')}
               </button>

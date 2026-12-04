@@ -693,6 +693,10 @@ describe('setHard', () => {
       [wordPagePath('u1', '2026-11'), 'merge'],
       [wordPagePath('u1', '2026-11'), 'update'],
     ]);
+    expect(writes[1]?.[0]?.fields).toEqual([
+      { path: ['items', 'w1'], value: { kind: 'value', value: { ...reviewed, hard: { state: 'off', at: now, auto: false } } } },
+      { path: ['updatedAt'], value: { kind: 'serverTime' } },
+    ]);
     expect(data().words['2026-11']?.items?.w1?.hard).toEqual({ state: 'off', at: now, auto: false });
   });
 

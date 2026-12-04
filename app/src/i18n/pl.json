@@ -284,7 +284,7 @@
   "tricky.lead": "Trudne zadania wracają co najmniej co 7 dni. Oznaczenie znika po 3 dobrych odpowiedziach z rzędu, każda co 3 dni.",
   "tricky.practise": "Ćwicz trudne",
   "tricky.marked": "Oznaczone {date}",
-  "tricky.wrong": "z {total} błędnych",
+  "tricky.wrong": "z {total} błędnie",
   "tricky.empty": "Nie masz jeszcze trudnych zadań. Oznacz zadanie jako trudne w menu Więcej po odpowiedzi albo w lekcji.",
   "tricky.confused.title": "Często mylone",
   "tricky.confused.meta": "Co najmniej 3 błędy od Twojego ostatniego wyboru przy tym zadaniu.",

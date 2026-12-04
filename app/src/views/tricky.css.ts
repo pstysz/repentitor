@@ -8,8 +8,8 @@ export const practise = style({ boxSizing: 'border-box', width: '100%', columnGa
 
 export const row = style([libraryRow, { gridTemplateColumns: 'minmax(0, 1fr) auto', ':hover': { background: 'transparent' } }]);
 
-export const confused = style({ marginTop: vars.space['space-8'] });
+export const confused = style({ marginTop: vars.space['space-4'] });
 
 export const heading = style([subhead, { marginBottom: vars.space['space-1'] }]);
 
-export const confusedMeta = style([meta]);
+export const confusedMeta = style([meta, { margin: 0 }]);

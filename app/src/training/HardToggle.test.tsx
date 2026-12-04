@@ -2,7 +2,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath } from '@repentitor/core/store/paths';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -195,6 +195,21 @@ describe('Hard entry toggle on session cards, lesson corrections, vocabulary det
       await user.click(mark);
       expect(writesAt(port, 'items.c1.hard')).toEqual([{ state: 'hard', at: NOW, auto: false }]);
       expect(screen.getByRole('button', { name: 'Not tricky' })).toBeDefined();
+    });
+
+    test('the toggle of a cached row is disabled while the trainer is not ready', async () => {
+      history.replaceState(null, '', '#/lesson/L03');
+      render(
+        <App
+          learner={fakeLearner({ status: 'fresh', data: rowsData() })}
+          auth={signedIn}
+          profile={fakeProfile({ status: 'present', data: presentData })}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /She WORKS here/ }));
+      const mark = screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as tricky' });
+      expect(mark.disabled).toBe(true);
+      await waitFor(() => expect(mark.disabled).toBe(false));
     });
 
     test('a vocabulary row of a hard entry reads Not tricky and writes off', async () => {

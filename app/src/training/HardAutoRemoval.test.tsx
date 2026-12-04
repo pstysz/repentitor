@@ -148,6 +148,19 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     expect(await screen.findByText('"gather" is no longer tricky.')).toBeDefined();
   });
 
+  test('an answer after its lesson left the data removes the flag without a toast and the card advances', async () => {
+    const lastRight = NOW - AUTO_REMOVE_GAP;
+    const data = lessonData(hardState(lastRight, markedAt(lastRight)));
+    const { user, emit } = await startSession({ status: 'fresh', data });
+    act(() => emit({ status: 'fresh', data: { ...data, lessons: {} } }));
+    await answerRight(user, 'get up');
+    expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
+    expect(screen.queryByText(TOAST)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  });
+
   test('an answer while the learner data is loading shows no toast', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP;
     const { user, emit } = await startSession({ status: 'fresh', data: lessonData(hardState(lastRight, markedAt(lastRight))) });

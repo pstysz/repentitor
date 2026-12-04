@@ -3,6 +3,7 @@ import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
+import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
@@ -24,7 +25,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
-import { ownTasksOf, type Task, tasksOf } from '../lessons/tasks.ts';
+import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { ToastSlot, useToast } from '../notices/toast.tsx';
 import { useSession } from '../session.tsx';
@@ -91,8 +92,8 @@ const remember = (
   if (result.ok || result.reason !== 'failed') setAsked((asked) => without(asked, key));
 };
 
-const titleOf = (data: LearnerData, key: string): string =>
-  ([...Object.values(data.lessons).flatMap(tasksOf), ...ownTasksOf(data.words)].find((task) => task.key === key) as Task).title;
+const titleOf = (data: LearnerData, key: string): string | undefined =>
+  [...Object.values(data.lessons).flatMap(tasksOf), ...ownTasksOf(data.words)].find((task) => task.key === key)?.title;
 
 function useAnswer(): (key: string, answer: () => Record<string, EntryState> | undefined) => EntryState | undefined {
   const t = useT();
@@ -102,9 +103,21 @@ function useAnswer(): (key: string, answer: () => Record<string, EntryState> | u
     if (learner.status === 'loading') return answer()?.[key];
     const before = statesOf(learner.data)[key];
     const after = answer()?.[key];
-    if (before?.hard?.state === 'hard' && after?.hard?.state === 'off') toast(t('tricky.removed', { title: titleOf(learner.data, key) }));
+    const title = titleOf(learner.data, key);
+    if (before?.hard?.state === 'hard' && after?.hard?.state === 'off' && title !== undefined) toast(t('tricky.removed', { title }));
     return after;
   };
+}
+
+function VerdictStatus({ outcome, state }: { outcome: RatedOutcome | undefined; state: EntryState | undefined }): JSX.Element {
+  const t = useT();
+  const suggested = state !== undefined && suggestHard(state);
+  const parts = outcome === undefined ? [] : [t(`session.verdict.${outcome}`), ...(suggested ? [t('tricky.suggest')] : [])];
+  return (
+    <p role="status" className={styles.hidden}>
+      {parts.join(' ')}
+    </p>
+  );
 }
 
 type CardViewProps = {
@@ -277,9 +290,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
       }
     >
       <div className={styles.page}>
-        <p role="status" className={styles.hidden}>
-          {answered === null ? '' : t(`session.verdict.${answered.outcome}`)}
-        </p>
+        <VerdictStatus outcome={answered?.outcome} state={entry} />
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
           <div className={styles.promptFrame}>

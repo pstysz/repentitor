@@ -202,9 +202,10 @@ export function createTrainer(deps: Deps): Trainer {
       const state = statesOf(deps.data())[key];
       if (state === undefined || state.lastReviewAt === null) return {};
       const hard = { state: on ? ('hard' as const) : ('off' as const), at: deps.now(), auto: false };
-      const states = { [key]: { ...state, hard } };
+      const marked = { ...state, hard };
+      const states = { [key]: marked };
       deps.update((data) => withStates(data, states));
-      send(hardOps(uid, key, hard, deps.data().words, known), true);
+      send(hardOps(uid, key, marked, deps.data().words, known), true);
       learn([key]);
       unsummarised = true;
       return states;

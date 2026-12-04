@@ -135,6 +135,16 @@ describe('Hard entry suggestion after 3 or more mistakes, with a decline', () =>
     expect(suggestionButton().compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test('the status text announces the suggestion after the verdict and drops it after a mark', async () => {
+    const { user } = await startSession(reviewed(2));
+    await answerWrong(user);
+    const statuses = (): string[] => screen.getAllByRole('status').map((each) => each.textContent ?? '');
+    expect(statuses()).toContain(`Not quite ${LINE}`);
+    await user.click(suggestionButton());
+    expect(statuses()).toContain('Not quite');
+    expect(statuses()).not.toContain(`Not quite ${LINE}`);
+  });
+
   test('the suggestion button marks the entry, closes the suggestion and leaves Next without a decline', async () => {
     const { port, user } = await startSession(reviewed(2));
     await answerWrong(user);
