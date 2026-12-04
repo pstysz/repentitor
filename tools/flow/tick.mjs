@@ -10,6 +10,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {{ emptyQueue?: boolean, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] } }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
+/** @typedef {QueueIssue & { tag?: string }} Candidate */
 /** @typedef {import('./groups.mjs').GroupEntry} GroupEntry */
 /**
  * @typedef {{
@@ -343,11 +344,11 @@ function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
 
 /**
  * @param {TickState} state
- * @param {QueueIssue[]} candidates
+ * @param {Candidate[]} candidates
  * @param {number[]} remaining
  * @param {string} priority
  * @param {string} time
- * @param {{ front: number, ready: QueueIssue[], regroup: (kept: number[]) => QueueIssue[] } | undefined} grouped
+ * @param {{ front: number, ready: QueueIssue[], next: Candidate[], regroup: (kept: number[]) => { order: Candidate[], next: Candidate[] } } | undefined} grouped
  * @returns {{ lines: string[], pick: PickKey }}
  */
 function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, remaining, priority, time, grouped) {
@@ -366,12 +367,13 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
         allow: pause?.allow,
         hold: hold?.issues,
         queued: remaining.length > 0 ? remaining : undefined,
+        next: grouped?.next.length ? grouped.next.map((issue) => entry(issue.number, issue.labels)) : undefined,
       }),
     )
     .digest('hex');
-  const candidate = (/** @type {QueueIssue} */ issue) =>
-    `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${bracket(issue.labels)} ${issue.title}`;
-  if (pick?.key !== key) return { lines: candidates.map(candidate), pick: { key, at: time } };
+  const candidate = (/** @type {Candidate} */ issue) =>
+    `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${issue.tag ? `${issue.tag} ` : ''}${bracket(issue.labels)} ${issue.title}`;
+  if (pick?.key !== key) return { lines: [...candidates, ...(grouped?.next ?? [])].map(candidate), pick: { key, at: time } };
   const since = Date.parse(pick.at);
   const skipOf = (/** @type {number} */ number) =>
     log.findLast((logged) => logged.action === 'skip' && logged.issue === number && Date.parse(logged.time) >= since);
@@ -393,7 +395,10 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     return skip ? [{ number: issue.number, reason: skip.reason }] : [];
   });
   const rest = grouped.regroup(skipped.map((issue) => issue.number));
-  return { lines: [...lines, ...skipped.map((issue) => `kept ${issue.number} ${issue.reason}`), ...rest.map(candidate)], pick };
+  return {
+    lines: [...lines, ...skipped.map((issue) => `kept ${issue.number} ${issue.reason}`), ...[...rest.order, ...rest.next].map(candidate)],
+    pick,
+  };
 }
 
 /** @param {string[]} lines */
@@ -459,7 +464,7 @@ function groupSlots({ slots, labels, queued, pause }, config, out) {
  * @param {import('./config.mjs').FlowConfig} config
  * @param {{ queue: QueueIssue[], hold: Hold | undefined, free: number }} facts
  * @param {Out} out
- * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, candidates: QueueIssue[], grouped: Parameters<typeof keptLines>[5] }}
+ * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, candidates: Candidate[], grouped: Parameters<typeof keptLines>[5] }}
  */
 function groupRules(state, config, { queue, hold, free }, out) {
   const { pause, scopes, queued, groups } = state;
@@ -471,7 +476,8 @@ function groupRules(state, config, { queue, hold, free }, out) {
     group: scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title },
   }));
   const slots = groupSlots(state, config, out);
-  const turns = pickGroups({ slots, groups, ready, kept: [], time: out.time }, config);
+  const limit = Math.max(0, free + 2 - front.length);
+  const turns = pickGroups({ slots, groups, ready, kept: [], time: out.time, limit }, config);
   for (const change of turns.turns)
     out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
   const waiting = turns.waiting.map((key) => `wait group #${groupNumber(key)} ${ready.find((entry) => entry.group.key === key)?.group.name}`);
@@ -479,13 +485,24 @@ function groupRules(state, config, { queue, hold, free }, out) {
   if (out.stop || free <= 0) return { turns, waiting, ready: open, candidates: [], grouped: undefined };
   if (pause)
     return { turns, waiting, ready: open, candidates: queue.filter((issue) => !held(out, issue.number)).slice(0, free + 2), grouped: undefined };
-  const issueOf = (/** @type {number} */ number) => /** @type {QueueIssue} */ (readyIssues.find((issue) => issue.number === number));
-  const regroup = (/** @type {number[]} */ kept) =>
-    pickGroups({ slots, groups, ready, kept, time: out.time }, config)
-      .order.map((entry) => issueOf(entry.issue))
-      .slice(0, Math.max(0, free + 2 - front.length));
-  const candidates = [...front, ...turns.order.map((entry) => issueOf(entry.issue))].slice(0, free + 2);
-  return { turns, waiting, ready: open, candidates, grouped: { front: Math.min(front.length, free + 2), ready: readyIssues, regroup } };
+  const tagged = (/** @type {import('./groups.mjs').NextEntry} */ entry, /** @type {string} */ tag) => ({
+    .../** @type {QueueIssue} */ (readyIssues.find((issue) => issue.number === entry.issue)),
+    tag: `${tag} #${groupNumber(entry.group)}`,
+  });
+  const lines = (/** @type {ReturnType<typeof pickGroups>} */ result) => ({
+    order: result.order.map((entry) => tagged(entry, entry.tag)),
+    next: result.next.map((entry) => tagged(entry, 'next')),
+  });
+  const regroup = (/** @type {number[]} */ kept) => lines(pickGroups({ slots, groups, ready, kept, time: out.time, limit }, config));
+  const first = lines(turns);
+  const candidates = [...front.slice(0, free + 2), ...first.order];
+  return {
+    turns,
+    waiting,
+    ready: open,
+    candidates,
+    grouped: { front: Math.min(front.length, free + 2), ready: readyIssues, next: first.next, regroup },
+  };
 }
 
 /**

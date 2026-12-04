@@ -97,7 +97,7 @@ describe('pickGroups', () => {
       { slots: [{ issue: 1, group: 'a' }], groups: { a: { turnAt: earlier } }, ready: [ready(1, 'a'), ready(2, 'a')], kept: [], time },
       { activeGroups: 3 },
     );
-    expect(out.order).toEqual([{ issue: 2, group: 'a' }]);
+    expect(out.order).toEqual([{ issue: 2, group: 'a', tag: 'borrow' }]);
   });
 
   it('lists waiting groups in the order of their first ready issue', () => {
@@ -123,7 +123,7 @@ describe('pickGroups', () => {
     expect(out.groups).toEqual({ b: { name: 'Group b', turnAt: time } });
     expect(out.turns).toEqual([{ group: 'b', reason: 'start' }]);
     expect(out.waiting).toEqual(['a']);
-    expect(out.order).toEqual([{ issue: 2, group: 'b' }]);
+    expect(out.order).toEqual([{ issue: 2, group: 'b', tag: 'borrow' }]);
   });
 
   it('clears the wait start of a turn group with a slot record', () => {
@@ -172,10 +172,10 @@ describe('pickGroups', () => {
       { activeGroups: 3 },
     );
     expect(out.order).toEqual([
-      { issue: 1, group: 'a' },
-      { issue: 3, group: 'b' },
-      { issue: 2, group: 'a' },
-      { issue: 4, group: 'a' },
+      { issue: 1, group: 'a', tag: 'home' },
+      { issue: 3, group: 'b', tag: 'home' },
+      { issue: 2, group: 'a', tag: 'borrow' },
+      { issue: 4, group: 'a', tag: 'borrow' },
     ]);
   });
 
@@ -212,7 +212,7 @@ describe('pickGroups', () => {
       },
       { activeGroups: 3 },
     );
-    expect(out.order).toEqual([{ issue: 2, group: 'b' }]);
+    expect(out.order).toEqual([{ issue: 2, group: 'b', tag: 'borrow' }]);
   });
 
   it('keeps the turn and wait start of a kept issue and lets other groups borrow', () => {
@@ -260,7 +260,7 @@ describe('pickGroups', () => {
       { activeGroups: 3 },
     );
     expect(out.groups).toEqual({ a: { turnAt: earlier, waitAt: earlier } });
-    expect(out.order).toEqual([{ issue: 1, group: 'a' }]);
+    expect(out.order).toEqual([{ issue: 1, group: 'a', tag: 'home' }]);
   });
 
   it('gives the same order for its own output state', () => {
@@ -287,6 +287,43 @@ describe('pickGroups', () => {
       time,
     });
     expect(() => pickGroups(input, { activeGroups: 3 })).not.toThrow();
+  });
+
+  describe('limit', () => {
+    const input = {
+      slots: [],
+      groups: {},
+      ready: [ready(1, 'a'), ready(2, 'a'), ready(3, 'b'), ready(4, 'a'), ready(5, 'c')],
+      kept: [],
+      time,
+    };
+
+    it('cuts the order at the limit and returns the next issue of each group in it', () => {
+      const out = pickGroups({ ...input, limit: 3 }, { activeGroups: 3 });
+      expect(out.order).toEqual([
+        { issue: 1, group: 'a', tag: 'home' },
+        { issue: 3, group: 'b', tag: 'home' },
+        { issue: 5, group: 'c', tag: 'home' },
+      ]);
+      expect(out.next).toEqual([{ issue: 2, group: 'a' }]);
+    });
+
+    it('returns no next issue for a group with no further available issue', () => {
+      const out = pickGroups({ ...input, limit: 4 }, { activeGroups: 3 });
+      expect(issues(out.order)).toEqual([1, 3, 5, 2]);
+      expect(out.next).toEqual([{ issue: 4, group: 'a' }]);
+    });
+
+    it('returns no next issue for a group cut out of the order', () => {
+      const out = pickGroups({ ...input, limit: 1 }, { activeGroups: 3 });
+      expect(out.next).toEqual([{ issue: 2, group: 'a' }]);
+    });
+
+    it('returns the whole order and no next issue without a limit', () => {
+      const out = pickGroups(input, { activeGroups: 3 });
+      expect(issues(out.order)).toEqual([1, 3, 5, 2, 4]);
+      expect(out.next).toEqual([]);
+    });
   });
 });
 
@@ -393,6 +430,35 @@ function checkQuestionGroups(input, out) {
   expect(out.order.filter((entry) => questionGroups.includes(entry.group))).toEqual([]);
 }
 
+/**
+ * @param {Input} input
+ * @param {Output} out
+ */
+function checkTags(input, out) {
+  const slotted = new Set(input.slots.flatMap((slot) => (slot.group === undefined ? [] : [slot.group])));
+  const seen = new Set();
+  for (const entry of out.order) {
+    expect(entry.tag).toBe(slotted.has(entry.group) || seen.has(entry.group) ? 'borrow' : 'home');
+    seen.add(entry.group);
+  }
+}
+
+/**
+ * @param {Output} out
+ * @param {Output} cut
+ * @param {number} limit
+ */
+function checkNext(out, cut, limit) {
+  expect(cut.order).toEqual(out.order.slice(0, limit));
+  const groups = cut.order.map((entry) => entry.group);
+  for (const entry of cut.next) {
+    expect(groups).toContain(entry.group);
+    expect(issues(cut.order)).not.toContain(entry.issue);
+    expect(entry.issue).toBe(out.order.slice(limit).find((later) => later.group === entry.group)?.issue);
+  }
+  expect(new Set(cut.next.map((entry) => entry.group)).size).toBe(cut.next.length);
+}
+
 describe('pickGroups properties', () => {
   it.each([3, 5])('holds the group rules in 500 random cases at slotCap %s', (slotCap) => {
     const random = mulberry32(549 + slotCap);
@@ -404,6 +470,9 @@ describe('pickGroups properties', () => {
       checkOrder(input, out, slotCap);
       checkHomesFirst(input, out, turnKeys);
       checkQuestionGroups(input, out);
+      checkTags(input, out);
+      const limit = Math.floor(random() * (out.order.length + 1));
+      checkNext(out, pickGroups({ ...input, limit }, { activeGroups }), limit);
       const fresh = pickGroups({ ...input, kept: [] }, { activeGroups });
       expect([out.groups, out.turns, out.waiting]).toEqual([fresh.groups, fresh.turns, fresh.waiting]);
     }

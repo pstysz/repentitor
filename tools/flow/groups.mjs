@@ -1,7 +1,8 @@
 /** @typedef {{ name?: string, home?: number, turnAt?: string, waitAt?: string }} GroupEntry */
 /** @typedef {{ issue: number, group?: string, question?: unknown }} GroupSlot */
 /** @typedef {{ issue: number, group: { key: string, name: string } }} ReadyIssue */
-/** @typedef {{ issue: number, group: string }} OrderEntry */
+/** @typedef {{ issue: number, group: string, tag: 'home' | 'borrow' }} OrderEntry */
+/** @typedef {{ issue: number, group: string }} NextEntry */
 /** @typedef {{ group: string, reason: 'start' | 'end' }} TurnChange */
 /** @typedef {{ state: Record<string, GroupEntry>, slotCount: Map<string, number>, question: Set<string>, first: Map<string, number>, names: Map<string, string>, turns: TurnChange[], time: string }} Pick */
 
@@ -104,36 +105,53 @@ function allocate(pick, ready, skipped) {
   /** @type {OrderEntry[]} */
   const order = [];
   const count = new Map(pick.slotCount);
-  /** @param {string} key */
-  const take = (key) => {
-    order.push({ issue: /** @type {number} */ (available.get(key)?.shift()), group: key });
+  /**
+   * @param {string} key
+   * @param {OrderEntry['tag']} tag
+   */
+  const take = (key, tag) => {
+    order.push({ issue: /** @type {number} */ (available.get(key)?.shift()), group: key, tag });
     count.set(key, (count.get(key) ?? 0) + 1);
   };
   /** @param {string} key */
   const waitStart = (key) => Date.parse(pick.state[key]?.waitAt ?? pick.time);
   const homes = [...available.keys()].filter((key) => !pick.slotCount.has(key));
-  for (const key of homes.sort((a, b) => waitStart(a) - waitStart(b) || byFirst(pick, a, b))) take(key);
+  for (const key of homes.sort((a, b) => waitStart(a) - waitStart(b) || byFirst(pick, a, b))) take(key, 'home');
   for (;;) {
     const [next] = [...available.keys()]
       .filter((key) => (available.get(key) ?? []).length > 0 && !pick.question.has(key))
       .sort((a, b) => (count.get(a) ?? 0) - (count.get(b) ?? 0) || byFirst(pick, a, b));
     if (next === undefined) return order;
-    take(next);
+    take(next, 'borrow');
   }
 }
 
 /**
- * @param {{ slots: GroupSlot[], groups: Record<string, GroupEntry>, ready: ReadyIssue[], kept: number[], time: string }} input
- * @param {{ activeGroups: number }} config
- * @returns {{ groups: Record<string, GroupEntry>, order: OrderEntry[], waiting: string[], turns: TurnChange[] }}
+ * @param {OrderEntry[]} order
+ * @param {OrderEntry[]} rest
+ * @returns {NextEntry[]}
  */
-export function pickGroups({ slots, groups, ready, kept, time }, { activeGroups }) {
+function nextIssues(order, rest) {
+  const keys = [...new Set(order.map((entry) => entry.group))];
+  return keys.flatMap((key) => {
+    const later = rest.find((entry) => entry.group === key);
+    return later ? [{ issue: later.issue, group: key }] : [];
+  });
+}
+
+/**
+ * @param {{ slots: GroupSlot[], groups: Record<string, GroupEntry>, ready: ReadyIssue[], kept: number[], time: string, limit?: number }} input
+ * @param {{ activeGroups: number }} config
+ * @returns {{ groups: Record<string, GroupEntry>, order: OrderEntry[], next: NextEntry[], waiting: string[], turns: TurnChange[] }}
+ */
+export function pickGroups({ slots, groups, ready, kept, time, limit = Number.POSITIVE_INFINITY }, { activeGroups }) {
   /** @type {Pick} */
   const pick = { state: structuredClone(groups), ...countSlots(slots), ...firstReady(ready), turns: [], time };
   endTurns(pick);
   startTurns(pick, activeGroups);
   setWaitStarts(pick);
-  const order = allocate(pick, ready, new Set([...kept, ...slots.map((slot) => slot.issue)]));
+  const all = allocate(pick, ready, new Set([...kept, ...slots.map((slot) => slot.issue)]));
+  const order = all.slice(0, limit);
   const waiting = [...pick.first.keys()].filter((key) => !hasTurn(pick, key));
-  return { groups: pick.state, order, waiting, turns: pick.turns };
+  return { groups: pick.state, order, next: nextIssues(order, all.slice(order.length)), waiting, turns: pick.turns };
 }

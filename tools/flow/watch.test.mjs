@@ -436,7 +436,7 @@ describe('cli watch', () => {
         ? JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] })
         : read(command);
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, ordered, 1)).toBe(
-      ['released #5', 'candidate 9 [] Nine', `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`].join('\n'),
+      ['released #5', 'candidate 9 home #9 [] Nine', `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`].join('\n'),
     );
   });
 
