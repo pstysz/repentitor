@@ -164,6 +164,11 @@
           "type": "string",
           "minLength": 1,
           "description": "Tracker label of an issue that goes first"
+        },
+        "ready": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of a backlog issue that may start"
         }
       },
       "required": [
