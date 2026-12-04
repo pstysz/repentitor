@@ -20,7 +20,7 @@ A Claude Code plugin can declare `userConfig`. Claude Code asks for the values a
 - Cost: a schema in code, a loader for four layers, a `flow config` command, a generated JSON Schema file and its stale check.
 - Gain: one source that the CLI, the hooks, the orchestrator and any other view read the same way, also outside Claude Code. A person or a clone overrides a personal value without a PR. A per-project value stays in the reviewed project file.
 - Loss: the flow keys do not show in the Claude Code `/config` dialog. The flow keeps its own config code.
-- Loss: a capacity value no longer changes only by a reviewed file. A command that can write the git common dir, also inside the sandbox, can raise `slotCap` in the local file. The day limit still caps the spend.
+- Loss: a capacity value no longer changes only by a reviewed file. A command that can write the git common dir, also inside the sandbox, can raise `slotCap` in the local file. The day limit still caps the spend of a caller that follows the flow.
 
 ### Option B: Claude Code `userConfig`, copied by a hook into the plugin data folder
 - Cost: a `userConfig` block in the plugin manifest and a hook that writes the values to `${CLAUDE_PLUGIN_DATA}` for the CLI.
@@ -41,7 +41,7 @@ A is the only option where every reader gets the same values, inside and outside
 - One schema in code is the only list of keys with their type, default, range, description and config scope.
 - The layers apply lowest first: defaults, the project file, the user file, the local file. A higher layer wins per key.
 - A user or local file never sets a project-scope key. The load refuses it. A command, a skill, a path, a tracker label or a ref changes only by a reviewed PR, because these values run code or decide an unattended merge.
-- No `cost` key is read from the local file. It changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write.
+- No `cost` key is read from the local file. A `cost` key changes in the project file by a PR or in the user file. The caller's env sets the user file path, also inside the sandbox. So the cost guard binds only a caller that follows the flow. The console spend limit of [ADR 0008](0008-claude-api-cost-guards.md) stays the backstop for guard error.
 - Every key a hook reads has project scope. A hook reads the project file of the main checkout alone and still gets the effective value.
 - A hook reads the project file. `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file. A skill reads `flowDir` from the project file to find the CLI. Every other reader outside the CLI reads the effective config only through `flow config show --json`.
 - A rule that spans keys runs on the effective config, after the merge.
