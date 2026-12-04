@@ -7,16 +7,17 @@ import { statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /** @typedef {{ number: number, title: string, milestone: { number: number, title: string } | null }} Issue */
-
-const cwd = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+/** @typedef {(file: string, args: string[], options: import('node:child_process').ExecFileSyncOptionsWithStringEncoding) => string} Exec */
+/** @typedef {{ cwd: string, env: NodeJS.ProcessEnv, exec: Exec }} Context */
 
 /**
+ * @param {Context} ctx
  * @param {...string} args
  * @returns {string}
  */
-function git(...args) {
+function git({ cwd, env, exec }, ...args) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return exec('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';
   }
@@ -25,27 +26,31 @@ function git(...args) {
 // The hooks of one event run in parallel, so GH_TOKEN from gh-token.sh is not set yet.
 // The token comes from the account that owns the origin remote.
 /**
+ * @param {Context} ctx
  * @param {NodeJS.ProcessEnv} env
  * @param {...string} args
  * @returns {string}
  */
-function gh(env, ...args) {
-  return execFileSync('gh', args, { cwd, env, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+function gh({ cwd, exec }, env, ...args) {
+  return exec('gh', args, { cwd, env, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
-/** @returns {string} */
-function openStages() {
-  const repo = git('remote', 'get-url', 'origin').match(/[:/]([^/:]+\/[^/]+?)(\.git)?$/)?.[1];
+/**
+ * @param {Context} ctx
+ * @returns {string}
+ */
+function openStages(ctx) {
+  const repo = git(ctx, 'remote', 'get-url', 'origin').match(/[:/]([^/:]+\/[^/]+?)(\.git)?$/)?.[1];
   if (!repo) return 'Open stages: unknown, no origin remote.';
-  const env = { ...process.env };
+  const env = { ...ctx.env };
   try {
-    env.GH_TOKEN = gh(env, 'auth', 'token', '-u', /** @type {string} */ (repo.split('/')[0]));
+    env.GH_TOKEN = gh(ctx, env, 'auth', 'token', '-u', /** @type {string} */ (repo.split('/')[0]));
   } catch {
     // Fall back to the active gh account.
   }
   try {
     const issues = /** @type {Issue[]} */ (
-      JSON.parse(gh(env, 'issue', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,title,milestone'))
+      JSON.parse(gh(ctx, env, 'issue', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,title,milestone'))
     );
     // Issue titles come from GitHub and anyone can write them once the repo is public.
     /** @type {(s: string) => string} */
@@ -73,47 +78,59 @@ function openStages() {
   }
 }
 
-const lines = [];
-try {
-  const root = git('rev-parse', '--show-toplevel');
-  if (!root) throw new Error('not a git repository');
-  lines.push(`Branch: ${git('branch', '--show-current') || 'detached HEAD'}`);
-
-  const hooksPath = git('config', '--get', 'core.hooksPath');
-  if (hooksPath !== '.githooks') {
-    lines.push(
-      `Warning: git core.hooksPath is "${hooksPath || 'unset'}", not ".githooks", so the commit hooks do not run. Run \`npm install\` to set it.`,
-    );
-  }
-
-  const lock = statSync(join(root, 'package-lock.json'), { throwIfNoEntry: false });
-  const installed = statSync(join(root, 'node_modules/.package-lock.json'), { throwIfNoEntry: false });
-  if (lock && (!installed || lock.mtimeMs > installed.mtimeMs)) {
-    lines.push('Warning: node_modules is missing or older than package-lock.json. Run `npm ci`.');
-  }
-
-  const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
-  const main = commonDir ? dirname(commonDir) : root;
-  const harness = git('-C', main, 'status', '--porcelain', '--', '.claude', '.githooks');
-  if (harness) {
-    lines.push(
-      `Warning: the main checkout ${main} has ${harness.split('\n').length} uncommitted change(s) under .claude/ or .githooks/. Claude Code loads its settings and hooks from the main checkout.`,
-    );
-  }
-
-  const email = git('config', '--get', 'user.email');
-  if (!email.endsWith('@users.noreply.github.com')) {
-    lines.push(`Warning: git user.email is "${email || 'unset'}", not a users.noreply.github.com address. Set the GitHub noreply address.`);
-  }
-
+/**
+ * @public
+ * @param {Context} ctx
+ * @returns {string}
+ */
+export function sessionStart(ctx) {
+  const lines = [];
   try {
-    execFileSync('gitleaks', ['version'], { stdio: 'ignore' });
-  } catch {
-    lines.push('Warning: gitleaks is not on PATH, so the commit hooks fail. Install gitleaks.');
-  }
+    const root = git(ctx, 'rev-parse', '--show-toplevel');
+    if (!root) throw new Error('not a git repository');
+    lines.push(`Branch: ${git(ctx, 'branch', '--show-current') || 'detached HEAD'}`);
 
-  lines.push(openStages());
-} catch {
-  // A check that cannot run prints what it has.
+    const hooksPath = git(ctx, 'config', '--get', 'core.hooksPath');
+    if (hooksPath !== '.githooks') {
+      lines.push(
+        `Warning: git core.hooksPath is "${hooksPath || 'unset'}", not ".githooks", so the commit hooks do not run. Run \`npm install\` to set it.`,
+      );
+    }
+
+    const lock = statSync(join(root, 'package-lock.json'), { throwIfNoEntry: false });
+    const installed = statSync(join(root, 'node_modules/.package-lock.json'), { throwIfNoEntry: false });
+    if (lock && (!installed || lock.mtimeMs > installed.mtimeMs)) {
+      lines.push('Warning: node_modules is missing or older than package-lock.json. Run `npm ci`.');
+    }
+
+    const commonDir = git(ctx, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+    const main = commonDir ? dirname(commonDir) : root;
+    const harness = git(ctx, '-C', main, 'status', '--porcelain', '--', '.claude', '.githooks');
+    if (harness) {
+      lines.push(
+        `Warning: the main checkout ${main} has ${harness.split('\n').length} uncommitted change(s) under .claude/ or .githooks/. Claude Code loads its settings and hooks from the main checkout.`,
+      );
+    }
+
+    const email = git(ctx, 'config', '--get', 'user.email');
+    if (!email.endsWith('@users.noreply.github.com')) {
+      lines.push(`Warning: git user.email is "${email || 'unset'}", not a users.noreply.github.com address. Set the GitHub noreply address.`);
+    }
+
+    try {
+      ctx.exec('gitleaks', ['version'], { env: ctx.env, encoding: 'utf8', stdio: 'ignore' });
+    } catch {
+      lines.push('Warning: gitleaks is not on PATH, so the commit hooks fail. Install gitleaks.');
+    }
+
+    lines.push(openStages(ctx));
+  } catch {
+    // A check that cannot run prints what it has.
+  }
+  return lines.length ? `${lines.join('\n')}\n` : '';
 }
-process.stdout.write(lines.length ? `${lines.join('\n')}\n` : '', () => process.exit(0));
+
+if (import.meta.main) {
+  const output = sessionStart({ cwd: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), env: process.env, exec: execFileSync });
+  process.stdout.write(output, () => process.exit(0));
+}
