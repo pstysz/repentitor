@@ -271,7 +271,7 @@ A chain lists the closed sub-issues first, in tracker order. Each open sub-issue
 | `phases` | the list `PHASES` |
 | `pause` | the `PAUSE` record `{ at, reason, allow }`. Absent without a pause |
 | `hold` | the `HOLD` record `{ at, issues }`. Absent without a hold |
-| `queue` | the `QUEUE` record `{ issues, at }`. Absent without an entry |
+| `queue` | the `QUEUE` record `{ issues, at }`. Absent without an entry. `at` is absent for a `QUEUE` written before the field, until its next change |
 | `locks` | one `{ name, issue, branch, pid, at }` per named lock. Absent without a lock |
 | `next` | the issue of the first `candidate` line of the last tick: `{ issue, title, reason: null, rules }`. An empty title is `null` |
 | `next.rules` | each rule that orders the issue, in this order: `queue`, the configured priority label, `pause`, `hold`, then the group tag of its line, such as `home #<P>`, `borrow #<P>` or `next #<P>` |

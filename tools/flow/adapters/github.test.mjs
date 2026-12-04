@@ -125,12 +125,17 @@ describe('createGithubTracker', () => {
 
   it('lists the open issues that have sub-issues with their titles and sub-issues', () => {
     const subIssues = [
-      { number: 4, title: 'first', state: 'CLOSED', url: 'u' },
-      { number: 5, title: 'second', state: 'OPEN', url: 'u' },
+      { id: 'a', number: 4, title: 'first', state: 'CLOSED', url: 'u' },
+      { id: 'b', number: 5, title: 'second', state: 'OPEN', url: 'u' },
     ];
     const list = [
-      { number: 1, title: 'parent', subIssuesSummary: { total: 3, completed: 2, percentCompleted: 66 }, subIssues },
-      { number: 2, title: 'none', subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 }, subIssues: [] },
+      {
+        number: 1,
+        title: 'parent',
+        subIssuesSummary: { total: 3, completed: 2, percentCompleted: 66 },
+        subIssues: { nodes: subIssues, totalCount: 2 },
+      },
+      { number: 2, title: 'none', subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 }, subIssues: { nodes: [], totalCount: 0 } },
       { number: 3, title: 'bare' },
     ];
     const { tracker } = fake({ 'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(list) });

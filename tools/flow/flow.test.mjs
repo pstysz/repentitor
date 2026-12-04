@@ -1510,7 +1510,7 @@ describe('cli', () => {
     const featureParent = (total, subIssues) => ({
       ...feature,
       subIssuesSummary: { total, completed: subIssues.filter((issue) => issue.state === 'CLOSED').length },
-      subIssues,
+      subIssues: { nodes: subIssues, totalCount: subIssues.length },
     });
 
     it('the cli tick writes the status facts with the next pick, the open issues and the ordered chains', () => {

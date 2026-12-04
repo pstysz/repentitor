@@ -1426,6 +1426,21 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'wait')).toEqual(['wait group #90 Group parent:90']);
     });
 
+    it('names the group turn as the reason of an empty next while a ready issue waits for it', () => {
+      const plan = planTick(
+        state({
+          slots: [slot(3, { group: 'parent:60' })],
+          sessions: [own, session(3, 'busy')],
+          queue: [issue(9)],
+          scopes: grouped({ 3: 'parent:60', 9: 'parent:61' }),
+        }),
+        one,
+        now,
+      );
+      expect(plan.lines).toContain('wait group #61 Group parent:61');
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'group #61 Group parent:61' });
+    });
+
     it('gives a blocked group no turn and no wait group line', () => {
       const scopes = grouped({ 7: 'parent:60', 8: 'parent:70' });
       const plan = planTick(state({ queue: [issue(7)], scopes, blocked: [8] }), one, now);

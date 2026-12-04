@@ -87,13 +87,13 @@ export function createGithubTracker(exec, board) {
         .filter((/** @type {{ subIssuesSummary?: { total: number } }} */ issue) => (issue.subIssuesSummary?.total ?? 0) > 0)
         .map(
           (
-            /** @type {{ number: number, title: string, subIssuesSummary: { total: number, completed: number }, subIssues?: { number: number, title: string, state: string }[] }} */ issue,
+            /** @type {{ number: number, title: string, subIssuesSummary: { total: number, completed: number }, subIssues?: { nodes: { number: number, title: string, state: string }[] } }} */ issue,
           ) => ({
             number: issue.number,
             title: issue.title,
             total: issue.subIssuesSummary.total,
             completed: issue.subIssuesSummary.completed,
-            subIssues: (issue.subIssues ?? []).map(({ number, title, state }) => ({ number, title, state })),
+            subIssues: (issue.subIssues?.nodes ?? []).map(({ number, title, state }) => ({ number, title, state })),
           }),
         ),
     scopes: () =>

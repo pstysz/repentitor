@@ -675,6 +675,6 @@ export function planTick(state, config, now) {
     ...waiting,
   ];
   const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
-  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, wait, kept.lines);
+  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines);
   return { lines, marks, notices: next, log: [...out.log, ...kept.log], pick: kept.pick, lift, dequeue, groups: turns.groups, next: upNext };
 }
