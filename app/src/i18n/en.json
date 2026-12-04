@@ -279,6 +279,7 @@
   "session.more": "More",
   "tricky.mark": "Mark as tricky",
   "tricky.unmark": "Not tricky",
+  "tricky.suggest": "You often miss this task lately.",
   "session.correctAnswer": "Correct answer",
   "session.verdict.correct": "Correct",
   "session.verdict.alt": "Also correct",

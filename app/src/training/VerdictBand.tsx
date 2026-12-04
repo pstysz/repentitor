@@ -1,13 +1,15 @@
 import { Menu } from '@base-ui/react/menu';
 import type { SessionCard } from '@repentitor/core/session/card';
 import { isNew } from '@repentitor/core/session/sets';
+import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { Fragment, type JSX, useId } from 'react';
+import { Fragment, type JSX, type RefObject, useId, useLayoutEffect, useRef } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { capsOk } from '../lessons/task-row.css.ts';
 import { BadIcon, MoreIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
+import { secondary } from '../theme/button.css.ts';
 import { revealOf } from './reveal.ts';
 import * as styles from './session.css.ts';
 
@@ -21,7 +23,52 @@ export function ToneIcon({ outcome }: { outcome: RatedOutcome }): JSX.Element {
   return toneOf(outcome) === 'bad' ? <BadIcon /> : <OkIcon />;
 }
 
-export function VerdictBand({ card, outcome }: { card: SessionCard; outcome: RatedOutcome }): JSX.Element {
+type Suggestion = { row: RefObject<HTMLElement | null>; seen: RefObject<boolean>; onMark: () => void };
+
+function HardSuggestion({ row, seen, onMark }: Suggestion): JSX.Element {
+  const t = useT();
+  const button = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const check = (): void => {
+      const own = (button.current as HTMLButtonElement).getBoundingClientRect();
+      const pinned = (row.current as HTMLElement).getBoundingClientRect();
+      if (own.top >= 0 && own.bottom <= pinned.top) {
+        seen.current = true;
+        stop();
+      }
+    };
+    const stop = (): void => {
+      window.removeEventListener('scroll', check, true);
+      window.removeEventListener('resize', check);
+    };
+    window.addEventListener('scroll', check, true);
+    window.addEventListener('resize', check);
+    check();
+    return () => {
+      stop();
+      seen.current = false;
+    };
+  }, [row, seen]);
+
+  return (
+    <div className={styles.suggestion}>
+      <p className={styles.suggestionLine}>
+        <span className={styles.suggestionMark}>
+          <StarIcon />
+        </span>
+        {t('tricky.suggest')}
+      </p>
+      <button ref={button} type="button" className={secondary} onClick={onMark}>
+        {t('tricky.mark')}
+      </button>
+    </div>
+  );
+}
+
+type VerdictBandProps = { card: SessionCard; outcome: RatedOutcome; state: EntryState | undefined; suggestion: Suggestion };
+
+export function VerdictBand({ card, outcome, state, suggestion }: VerdictBandProps): JSX.Element {
   const t = useT();
   const id = useId();
   const reveal = revealOf(card);
@@ -34,6 +81,7 @@ export function VerdictBand({ card, outcome }: { card: SessionCard; outcome: Rat
         </span>
         {t(`session.verdict.${outcome}`)}
       </p>
+      {state !== undefined && suggestHard(state) && <HardSuggestion {...suggestion} />}
       <p className={styles.reveal}>
         <span className={styles.hidden}>{`${t('session.correctAnswer')} `}</span>
         {typeof reveal === 'string' ? (

@@ -114,6 +114,8 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const fieldRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const seen = useRef(false);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
@@ -196,6 +198,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   };
 
   const next = (): void => {
+    if (seen.current) trainer?.setHard(card.key, false);
     if (currentCard(run) === null) {
       onFinish();
       return;
@@ -229,6 +232,11 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
 
   const setHard = (on: boolean): void => {
     setEntry(trainer?.setHard(card.key, on)[card.key]);
+  };
+
+  const markSuggested = (): void => {
+    setHard(true);
+    (nextRef.current as HTMLButtonElement).focus();
   };
 
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -277,8 +285,10 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             />
           )}
         </div>
-        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
-        <div className={styles.actions} data-line={line}>
+        {answered !== null && (
+          <VerdictBand card={answered.card} outcome={answered.outcome} state={entry} suggestion={{ row: actionsRef, seen, onMark: markSuggested }} />
+        )}
+        <div ref={actionsRef} className={styles.actions} data-line={line}>
           <ToastSlot />
           {answered === null ? (
             <>

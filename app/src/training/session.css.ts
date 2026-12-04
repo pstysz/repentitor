@@ -416,6 +416,28 @@ export const explain = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
+export const suggestion = style({
+  display: 'grid',
+  justifyItems: 'start',
+  gap: vars.space['space-3'],
+  paddingBlockEnd: vars.space['space-3'],
+  borderBottom: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const suggestionLine = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.space['space-3'],
+  margin: 0,
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+});
+
+export const suggestionMark = style({ display: 'flex', flexShrink: 0, color: vars.color['ink-2'] });
+
 export const hintButton = style([
   secondary,
   { flex: '0 0 auto', columnGap: vars.space['space-2'], selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } },
