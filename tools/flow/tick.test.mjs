@@ -19,7 +19,7 @@ import {
   updateSlot,
   writeTurns,
 } from './flow.mjs';
-import { planTick, quiet } from './tick.mjs';
+import { planTick, quiet, stalledSince } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -148,6 +148,56 @@ describe('quiet', () => {
 
   it('is false for unknown', () => {
     expect(quiet(['unknown'])).toBe(false);
+  });
+});
+
+describe('stalledSince', () => {
+  const stallMs = 30 * minute;
+  const { status: waiting } = { ...session(3, 'busy'), status: 'waiting' };
+
+  /**
+   * @param {Partial<Slot>} fields
+   * @param {string} status
+   */
+  function since(fields, status) {
+    return stalledSince(slot(3, { claimedAt: ago(90), ...fields }), status, stallMs, now);
+  }
+
+  it('gives the last activity plus stallMinutes for an idle slot past it and nothing a minute before', () => {
+    expect(since({ heartbeat: ago(31) }, 'idle')).toBe(ago(1));
+    expect(since({ heartbeat: ago(29) }, 'idle')).toBeUndefined();
+  });
+
+  it('counts an idle slot from its latest phase time', () => {
+    expect(since({ heartbeat: ago(50), phaseAt: ago(32) }, 'idle')).toBe(ago(2));
+    expect(since({ heartbeat: ago(50), phaseAt: ago(29) }, 'idle')).toBeUndefined();
+  });
+
+  it('waits 2 stallMinutes for a busy pr-open slot', () => {
+    expect(since({ phase: 'pr-open', heartbeat: ago(45) }, 'busy')).toBeUndefined();
+    expect(since({ phase: 'pr-open', heartbeat: ago(61) }, 'busy')).toBe(ago(1));
+  });
+
+  it('keeps stallMinutes for a waiting pr-open slot', () => {
+    expect(since({ phase: 'pr-open', heartbeat: ago(31) }, waiting)).toBe(ago(1));
+  });
+
+  it('gives a time for a busy merged slot past stallMinutes and nothing for an idle merged slot', () => {
+    expect(since({ phase: 'merged', heartbeat: ago(31) }, 'busy')).toBe(ago(1));
+    expect(since({ phase: 'merged', heartbeat: ago(31) }, 'idle')).toBeUndefined();
+  });
+
+  it('gives nothing for a busy slot without a heartbeat', () => {
+    const { heartbeat: _heartbeat, ...bare } = slot(3, { claimedAt: ago(90) });
+    expect(stalledSince(bare, 'busy', stallMs, now)).toBeUndefined();
+  });
+
+  it('gives nothing for a stored question in every state', () => {
+    for (const status of ['idle', 'busy', waiting]) expect(since({ heartbeat: ago(61), question: '{}' }, status)).toBeUndefined();
+  });
+
+  it('gives nothing for an orphan, starting, resuming or unknown state', () => {
+    for (const status of ['orphan', 'starting', 'resuming', '?']) expect(since({ heartbeat: ago(61) }, status)).toBeUndefined();
   });
 });
 
@@ -316,6 +366,11 @@ describe('planTick', () => {
       const waiting = { ...session(3, 'busy'), status: 'waiting' };
       const { lines } = tick({ slots: [slot(3, { phase: 'pr-open', heartbeat: ago(31) })], sessions: [own, waiting] });
       expect(starting(lines, 'ask')).toEqual(['ask 3 waiting, heartbeat 31m old']);
+    });
+
+    it('asks for a busy merged worker whose heartbeat is past stallMinutes', () => {
+      const { lines } = tick({ slots: [slot(3, { phase: 'merged', heartbeat: ago(31) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual(['ask 3 busy, heartbeat 31m old']);
     });
   });
 

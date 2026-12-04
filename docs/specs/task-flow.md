@@ -276,11 +276,12 @@ A chain lists the closed sub-issues first, in tracker order. Each open sub-issue
 | `next` | the issue of the first `candidate` line of the last tick: `{ issue, title, reason: null, rules }`. An empty title is `null` |
 | `next.rules` | each rule that orders the issue, in this order: `queue`, the configured priority label, `pause`, `hold`, then the group tag of its line, such as `home #<P>`, `borrow #<P>` or `next #<P>` |
 | empty `next` | `{ issue: null, title: null, reason }` when no issue can start. `reason` joins the `wait` reasons with `, `, such as `pause <reason>, full <n> of <cap>`. A waiting group adds `group #<P> <title>`, alone or after another reason. Without one it is the whole first `kept` line, else `no ready issue`. An open block gives `block <reason>`. Without `status-facts.json` it is `no tick yet` |
-| `slots[]` | each slot record with `state`, `title`, `group`, `passed` and `question` |
+| `slots[]` | each slot record with `state`, `title`, `group`, `passed`, `question` and `stalled` |
 | `slots[].title` | the issue title from the status facts. Absent for an issue the facts lack, such as a closed one |
 | `slots[].group` | the stored group key, else the group key of the issue in the status facts. A queued, `priority` or pause-allowed slot record stores none, per [Groups](#groups). `groups[].slots` does not count such a derived key |
 | `slots[].passed` | the phases the slot passed, in order. Without the list it is the `phase` alone, or empty |
 | `slots[].question` | the first question text of the stored question. Absent without one |
+| `slots[].stalled` | the time the tick judges the slot stalled: its last activity plus the limit of the [Watch](#watch) rule for its state. An `idle` slot counts from the latest of `heartbeat`, `phaseAt` and `claimedAt`. A `busy` or `waiting` slot counts from `heartbeat`. Absent before the limit, with a stored question, for an `idle` slot in `merged` and for any other state. A pause or `STOP` does not remove it |
 | `groups[]` | every parent of the status facts, every `groups.json` key with a turn and every slot group key, sorted by key |
 | `groups[]` fields | `key`, `number`, `name`, `home`, `turnAt`, `waitAt`, `slots` and `chain`. `number` is the parent, or the issue of a group of one. `slots` counts the stored slot group keys. A field without a value is absent |
 | `groups[].chain[]` | `{ issue, title, state, slot }` per sub-issue in chain order. `state` is `slot` with the slot number while a slot record holds the issue, also a closed one. Else it is `done` for a closed issue. It is absent for an issue not started. A group of one has an empty chain |

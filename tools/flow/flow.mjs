@@ -9,7 +9,7 @@ import { createPrintRunner } from './adapters/print.mjs';
 import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
-import { planTick, quiet } from './tick.mjs';
+import { planTick, quiet, stalledSince } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -1103,7 +1103,7 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
       slots: slots.filter((slot) => slot.group === key).length,
     }));
   const states = slots.map((slot) => stateOf(slot, dirname(commonDir), known ? list : undefined, now));
-  if (json) return JSON.stringify(statusJson({ config, commonDir, slots, states, stored, paused, hold }));
+  if (json) return JSON.stringify(statusJson({ config, commonDir, slots, states, stored, paused, hold, now }));
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
@@ -1120,9 +1120,9 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
 }
 
 /**
- * @param {{ config: import('./config.mjs').FlowConfig, commonDir: string, slots: Slot[], states: string[], stored: Groups, paused: Pause | undefined, hold: Hold | undefined }} facts
+ * @param {{ config: import('./config.mjs').FlowConfig, commonDir: string, slots: Slot[], states: string[], stored: Groups, paused: Pause | undefined, hold: Hold | undefined, now: number }} facts
  */
-function statusJson({ config, commonDir, slots, states, stored, paused, hold }) {
+function statusJson({ config, commonDir, slots, states, stored, paused, hold, now }) {
   const stateRoot = join(commonDir, config.stateDir);
   /** @type {StatusFacts | undefined} */
   const facts = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
@@ -1138,6 +1138,7 @@ function statusJson({ config, commonDir, slots, states, stored, paused, hold }) 
       group: slot.group ?? issue?.group,
       passed: slot.passed ?? (slot.phase ? [slot.phase] : []),
       question: slot.question === undefined ? undefined : firstQuestion(slot.question),
+      stalled: stalledSince(slot, states[index] ?? '?', config.stallMinutes * 60000, now),
     };
   });
   const parents = facts?.parents ?? [];

@@ -156,6 +156,34 @@ function held(out, issue) {
 
 /**
  * @param {Slot} slot
+ * @returns {number}
+ */
+function lastActivity(slot) {
+  return Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
+}
+
+/**
+ * @param {Slot} slot
+ * @param {string} status
+ * @param {number} stallMs
+ * @param {number} now
+ * @returns {string | undefined}
+ */
+export function stalledSince(slot, status, stallMs, now) {
+  if (slot.question !== undefined) return undefined;
+  if (status === 'idle') {
+    if (slot.phase === 'merged') return undefined;
+    const activity = lastActivity(slot);
+    return now - activity > stallMs ? new Date(activity + stallMs).toISOString() : undefined;
+  }
+  if (!(status === 'busy' || status === 'waiting') || slot.heartbeat === undefined) return undefined;
+  const beat = Date.parse(slot.heartbeat);
+  const limit = status === 'busy' && slot.phase === 'pr-open' ? CI_WAIT_STALLS * stallMs : stallMs;
+  return now - beat > limit ? new Date(beat + limit).toISOString() : undefined;
+}
+
+/**
+ * @param {Slot} slot
  * @param {boolean} asked
  * @param {Out} out
  */
@@ -175,9 +203,8 @@ function orphanRule(slot, asked, out) {
  * @param {Out} out
  */
 function stallRule(slot, asked, out) {
-  const activity = Math.max(...[slot.heartbeat, slot.phaseAt, slot.claimedAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
-  const idleFor = out.now - activity;
-  if (slot.phase === 'merged' || slot.question !== undefined || idleFor <= out.stallMs) return;
+  if (stalledSince(slot, 'idle', out.stallMs, out.now) === undefined) return;
+  const idleFor = out.now - lastActivity(slot);
   if (slot.terminal === undefined) {
     if (!asked) ask(out, slot.issue, 'stall', 'idle, no terminal to nudge', `idle ${age(idleFor)}`);
   } else if ((slot.nudges ?? 0) === 0) {
@@ -194,10 +221,9 @@ function stallRule(slot, asked, out) {
  * @param {Out} out
  */
 function heartbeatRule(slot, status, asked, out) {
-  if (asked || slot.heartbeat === undefined) return;
+  if (asked || slot.heartbeat === undefined || stalledSince(slot, status, out.stallMs, out.now) === undefined) return;
   const quiet = out.now - Date.parse(slot.heartbeat);
-  const limit = status === 'busy' && slot.phase === 'pr-open' ? CI_WAIT_STALLS * out.stallMs : out.stallMs;
-  if (quiet > limit) ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 
 /**

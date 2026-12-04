@@ -1714,6 +1714,34 @@ describe('cli', () => {
       ]);
     });
 
+    it('status --json shows stalled on an idle slot past stallMinutes and leaves it out a minute before', () => {
+      /** @param {number} minutes */
+      function shown(minutes) {
+        const heartbeat = new Date(Date.now() - minutes * minute).toISOString();
+        const { dir, worktree, repo, flow } = statusRepo({
+          'claude agents --json': () =>
+            JSON.stringify([
+              { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
+              { pid: 13, cwd: join(repo, '.claude/worktrees/chore+9-x'), sessionId: 's9', status: 'idle' },
+              { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+            ]),
+        });
+        const claimedAt = new Date(Date.now() - 90 * minute).toISOString();
+        writeFileSync(
+          join(dir, '9.json'),
+          JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt, ready: true, pid: 1, phase: 'planned', sessionId: 's9', heartbeat }),
+        );
+        const slot = JSON.parse(flow(['status', '--json'])).slots.find((/** @type {{ issue: number }} */ entry) => entry.issue === 9);
+        return { heartbeat, slot };
+      }
+      const past = shown(31);
+      expect(past.slot.state).toBe('idle');
+      expect(past.slot.stalled).toBe(new Date(Date.parse(past.heartbeat) + 30 * minute).toISOString());
+      const before = shown(29);
+      expect(before.slot.state).toBe('idle');
+      expect(before.slot).not.toHaveProperty('stalled');
+    });
+
     it('prints the stop time when the flow is stopped', () => {
       const { commonDir, flow } = statusRepo();
       const stop = writeStop(stopPath(commonDir, stateDir));
