@@ -2335,7 +2335,7 @@ describe('group turns', () => {
   });
 
   describe.each([3, 5])('property at slotCap %s', (slotCap) => {
-    it('starts no issue twice and holds at most slotCap slots in 50 seeded runs of 8 steps', { timeout: 120000 }, () => {
+    it('starts no issue twice and holds at most slotCap slots in 50 seeded runs of 8 steps', () => {
       const random = mulberry32(5490 + slotCap);
       const seen = { keptTicks: 0, ticksAfterClose: 0, ticksWithQuestion: 0 };
       for (let run = 0; run < 50; run += 1) randomRun(random, slotCap, seen);
