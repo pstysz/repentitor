@@ -63,6 +63,17 @@ function slot(issue, fields = {}) {
 }
 
 /**
+ * A slot record without `claimedAt` and `heartbeat`, as a hand-edited file holds it.
+ * @param {number} issue
+ * @param {Partial<Slot>} [fields]
+ * @returns {Slot}
+ */
+function untimedSlot(issue, fields = {}) {
+  const { claimedAt: _claimedAt, heartbeat: _heartbeat, ...rest } = slot(issue);
+  return /** @type {Slot} */ ({ ...rest, ...fields });
+}
+
+/**
  * @param {number} issue
  * @param {string} status
  */
@@ -192,6 +203,11 @@ describe('stalledSince', () => {
     expect(stalledSince(bare, 'busy', stallMs, now)).toBeUndefined();
   });
 
+  it('gives the time of the reading for an idle slot without a readable activity time', () => {
+    expect(stalledSince(untimedSlot(3), 'idle', stallMs, now)).toBe(new Date(now).toISOString());
+    expect(stalledSince(untimedSlot(3, { heartbeat: 'garbage' }), 'idle', stallMs, now)).toBe(new Date(now).toISOString());
+  });
+
   it('gives nothing for a stored question in every state', () => {
     for (const status of ['idle', 'busy', waiting]) expect(since({ heartbeat: ago(61), question: '{}' }, status)).toBeUndefined();
   });
@@ -256,6 +272,12 @@ describe('planTick', () => {
       const { lines } = idle({ nudges: 1, nudgedAt: ago(31), askedAt: ago(10), askedFor: 'stall' });
       expect(starting(lines, 'nudge')).toEqual([]);
       expect(starting(lines, 'ask')).toEqual([]);
+    });
+
+    it('nudges an idle slot without a readable activity time', () => {
+      const nudge = (/** @type {Slot} */ record) => starting(tick({ slots: [record], sessions: [own, session(3, 'idle')] }).lines, 'nudge');
+      expect(nudge(untimedSlot(3, { terminal: 't3' }))).toEqual(['nudge 3 idle Infinityh']);
+      expect(nudge(untimedSlot(3, { terminal: 't3', heartbeat: 'garbage' }))).toEqual(['nudge 3 idle NaNm']);
     });
 
     it('does not nudge a merged slot', () => {

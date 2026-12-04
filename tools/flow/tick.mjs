@@ -174,7 +174,8 @@ export function stalledSince(slot, status, stallMs, now) {
   if (status === 'idle') {
     if (slot.phase === 'merged') return undefined;
     const activity = lastActivity(slot);
-    return now - activity > stallMs ? new Date(activity + stallMs).toISOString() : undefined;
+    if (now - activity <= stallMs) return undefined;
+    return new Date(Number.isFinite(activity) ? activity + stallMs : now).toISOString();
   }
   if (!(status === 'busy' || status === 'waiting') || slot.heartbeat === undefined) return undefined;
   const beat = Date.parse(slot.heartbeat);
