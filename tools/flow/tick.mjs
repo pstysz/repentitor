@@ -37,9 +37,10 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   blocked: number[],
  *   queued: number[],
  *   queueProblems: Record<number, string>,
+ *   skipped: { number: number, title: string, cause: string }[],
  * }} TickState
  * @typedef {{ key: string, at: string, parts?: Record<string, string | Record<string, string>> }} PickKey
- * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string }} NextPick
+ * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string, skipped?: { issue: number, title: string, cause: string }[] }} NextPick
  * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick }} TickPlan
  * @typedef {{
  *   time: string,
@@ -483,13 +484,14 @@ function resetEntry(pick, order, parts, log, time) {
  * @param {string} priority
  * @param {string[]} wait
  * @param {string[]} lines
+ * @param {{ issue: number, title: string, cause: string }[]} skipped
  * @returns {NextPick}
  */
-function nextPick(first, { queued, pause, hold }, priority, wait, lines) {
+function nextPick(first, { queued, pause, hold }, priority, wait, lines, skipped) {
   if (first === undefined) {
     const kept = lines.find((line) => line.startsWith('kept '));
     const reason = wait.length > 0 ? wait.map((line) => line.slice('wait '.length)).join(', ') : (kept ?? 'no ready issue');
-    return { issue: null, title: null, reason };
+    return { issue: null, title: null, reason, ...(skipped.length > 0 ? { skipped } : {}) };
   }
   const rules = [
     ...(queued.includes(first.number) ? ['queue'] : []),
@@ -702,6 +704,10 @@ export function planTick(state, config, now) {
     ...waiting,
   ];
   const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
-  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines);
+  const skipped = state.skipped
+    .filter((entry) => !slots.some((slot) => slot.issue === entry.number) && !state.queued.includes(entry.number))
+    .slice(0, config.slotCap + 2)
+    .map(({ number, title, cause }) => ({ issue: number, title, cause }));
+  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines, skipped);
   return { lines, marks, notices: next, log: [...out.log, ...kept.log], pick: kept.pick, lift, dequeue, groups: turns.groups, next: upNext };
 }

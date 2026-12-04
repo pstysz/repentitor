@@ -571,9 +571,9 @@ describe('tick order', () => {
   /**
    * @param {import('./next-issues.mjs').Issue[]} issues
    * @param {Record<number, number>} parents
-   * @returns {string[]}
+   * @param {import('./flow/tick.mjs').TickState['skipped']} [skipped]
    */
-  function candidates(issues, parents) {
+  function planOf(issues, parents, skipped = []) {
     const { stage, backlog } = byPlan(issues);
     const queue = orderEntries(queueOf(stage, backlog, config.labels));
     const scopes = Object.fromEntries(
@@ -607,9 +607,38 @@ describe('tick order', () => {
       blocked: [],
       queued: [],
       queueProblems: {},
+      skipped,
     };
-    return planTick(state, config, now).lines.filter((line) => line.startsWith('candidate '));
+    return planTick(state, config, now);
   }
+
+  /**
+   * @param {import('./next-issues.mjs').Issue[]} issues
+   * @param {Record<number, number>} parents
+   * @returns {string[]}
+   */
+  function candidates(issues, parents) {
+    return planOf(issues, parents).lines.filter((line) => line.startsWith('candidate '));
+  }
+
+  it('stores one skip cause each for a waiting harness issue, a blocked stage issue and a backlog issue without ready', () => {
+    const issues = [
+      issue({ number: 14, milestone: null }),
+      issue({ number: 12, blockedBy: { nodes: [{ state: 'OPEN', number: 13, url: 'https://github.com/o/r/issues/13' }] } }),
+      issue({ number: 11, milestone: null, labels: [label('harness'), label('waiting')] }),
+    ];
+    const skipped = skippedOf(issues, noRefs, names, [], config.labels);
+    expect(planOf([], {}, skipped).next).toEqual({
+      issue: null,
+      title: null,
+      reason: 'no ready issue',
+      skipped: [
+        { issue: 11, title: 'Title', cause: 'label waiting' },
+        { issue: 12, title: 'Title', cause: 'blocked by #13' },
+        { issue: 14, title: 'Title', cause: 'backlog without ready' },
+      ],
+    });
+  });
 
   it('starts one issue of the harness group first and one of each stage group', () => {
     const lines = candidates([issue({ number: 3 }), issue({ number: 4 }), issue({ number: 5 }), harness(9)], { 9: 90, 3: 30, 4: 30, 5: 50 });

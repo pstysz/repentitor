@@ -117,6 +117,7 @@ function state(fields = {}) {
     blocked: [],
     queued: [],
     queueProblems: {},
+    skipped: [],
     ...fields,
   };
 }
@@ -694,6 +695,54 @@ describe('planTick', () => {
     it('is empty with the block reason under an open block', () => {
       const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
       expect(tick({ log: [block], queue: [issue(9)] }).next).toEqual({ issue: null, title: null, reason: 'block classifier refused a push' });
+    });
+
+    const waitingCause = { number: 11, title: 'Issue 11', cause: 'label paused' };
+    const blockedCause = { number: 12, title: 'Issue 12', cause: 'blocked by #13' };
+    const backlogCause = { number: 14, title: 'Issue 14', cause: 'backlog without ready' };
+    const causes = [waitingCause, blockedCause, backlogCause];
+    const stored = causes.map(({ number, title, cause }) => ({ issue: number, title, cause }));
+
+    it('lists the skip causes in an empty next in order', () => {
+      expect(tick({ skipped: causes }).next).toEqual({ issue: null, title: null, reason: 'no ready issue', skipped: stored });
+    });
+
+    it('lists the skip causes in an empty next of a full cap', () => {
+      expect(tick({ ...busySlots(5), skipped: causes }).next).toEqual({ issue: null, title: null, reason: 'full 5 of 5', skipped: stored });
+    });
+
+    it('leaves out a skipped issue that holds a slot or is queued', () => {
+      const held = { number: 3, title: 'Issue 3', cause: 'claimed' };
+      const queuedEntry = { number: 7, title: 'Issue 7', cause: 'assigned' };
+      const plan = tick({ ...busySlots(5), queued: [7], skipped: [held, waitingCause, queuedEntry, blockedCause] });
+      expect(plan.next).toEqual({ issue: null, title: null, reason: 'full 5 of 5', skipped: stored.slice(0, 2) });
+    });
+
+    it('keeps slotCap + 2 skip causes', () => {
+      const many = Array.from({ length: config.slotCap + 4 }, (_, index) => ({
+        number: 100 + index,
+        title: `Issue ${100 + index}`,
+        cause: 'claimed',
+      }));
+      const plan = tick({ skipped: many });
+      expect(plan.next?.issue).toBeNull();
+      expect(plan.next && 'skipped' in plan.next ? plan.next.skipped.map((entry) => entry.issue) : []).toEqual(
+        many.slice(0, config.slotCap + 2).map((entry) => entry.number),
+      );
+    });
+
+    it('adds no skip causes when every entry is dropped', () => {
+      expect(tick({ ...busySlots(5), skipped: [{ number: 3, title: 'Issue 3', cause: 'claimed' }] }).next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'full 5 of 5',
+      });
+    });
+
+    it('adds no skip causes when a candidate exists', () => {
+      const plan = tick({ queue: [issue(9)], skipped: causes });
+      expect(plan.next?.issue).toBe(9);
+      expect(plan.next).not.toHaveProperty('skipped');
     });
 
     it('stays undefined while the session state is unknown', () => {
