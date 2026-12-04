@@ -48,7 +48,7 @@ describe('generateSchema', () => {
   });
 
   it('keeps tools paths out of the file', () => {
-    expect(readFileSync(committed, 'utf8')).not.toContain('tools/');
+    expect(readFileSync(committed, 'utf8')).not.toMatch(/tools\//);
   });
 });
 
@@ -76,7 +76,11 @@ describe('jsonSchema', () => {
     expect(document.required).not.toContain('activeGroups');
     expect(document.required).not.toContain('herdr');
     expect(document.required).not.toContain('cost');
-    expect(document.properties.labels.required).toEqual(['waiting', 'needsOwner', 'priority']);
+    const labels = SCHEMA.filter((entry) => entry.key.startsWith('labels.')).map((entry) => ({ ...entry, name: entry.key.slice('labels.'.length) }));
+    const requiredLabels = labels.filter((entry) => !entry.optional).map((entry) => entry.name);
+    expect(requiredLabels).toHaveLength(3);
+    expect(labels.filter((entry) => entry.optional)).toHaveLength(1);
+    expect(document.properties.labels.required).toEqual(requiredLabels);
     expect(document.properties.cost.required).toBeUndefined();
   });
 
