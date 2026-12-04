@@ -160,7 +160,7 @@ function scriptCause(file, script) {
  * @returns {string[]}
  */
 function scriptProblems(root, key, command) {
-  return command.split(/&&|\|\||[;|()\n]/).flatMap((segment) => {
+  return command.split(/&&|\|\||(?<![<>])&(?!>)|[;|()\n]/).flatMap((segment) => {
     const words = segment.trim().split(/\s+/);
     const start = words.findIndex((word, index) => MANAGERS.includes(word) && words[index + 1] === 'run');
     if (start === -1) return [];

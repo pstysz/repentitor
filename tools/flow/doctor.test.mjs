@@ -361,6 +361,28 @@ describe('doctor commands', () => {
     expect(failures).toEqual([expect.stringContaining(join(fixture.root, 'named-pkg', 'package.json'))]);
   });
 
+  it('fails a missing script that follows a single ampersand', () => {
+    const fixture = setup({ projectFile: { ...project, gateCommand: 'npm run gate-all & npm run absent' } });
+    const failures = starting(fixture.run(undefined).lines, 'fail commands ');
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('gateCommand');
+    expect(failures[0]).toContain('absent');
+  });
+
+  it('names the script after an ampersand with no spaces', () => {
+    const fixture = setup({ projectFile: { ...project, gateCommand: 'npm run gate-all&npm run absent' } });
+    const failures = starting(fixture.run(undefined).lines, 'fail commands ');
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('absent');
+    expect(failures[0]).not.toContain('gate-all&npm');
+  });
+
+  it('keeps a redirection ampersand inside its segment', () => {
+    const fixture = setup({ projectFile: { ...project, gateCommand: 'npm run build 2>&1 -w pkg' } });
+    writeJson(join(fixture.root, 'pkg', 'package.json'), { scripts: { build: 'true' } });
+    expect(fixture.run(undefined).lines).toContain('ok commands');
+  });
+
   it('fails a command that sh -n rejects with one line', () => {
     const failures = starting(setup({ projectFile: { ...project, worktreeSetup: 'if then fi' } }).run(undefined).lines, 'fail commands ');
     expect(failures).toEqual(['fail commands worktreeSetup fails sh -n']);
