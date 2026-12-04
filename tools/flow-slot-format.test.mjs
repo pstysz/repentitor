@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
-import { defaultValues, loadLayers } from './flow/config.mjs';
+import { defaultValues, loadLayers, SCHEMA } from './flow/config.mjs';
 import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir, writeTurns } from './flow/flow.mjs';
 
 // A git hook sets GIT_DIR, which would point the commands at the real repository.
@@ -41,7 +41,29 @@ const neutral = {
 function configDir(config) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'flow-format-')));
   writeFileSync(join(dir, 'flow.config.json'), JSON.stringify(config));
+  execFileSync('git', ['init', '-q', '-b', branch], { cwd: dir });
   return dir;
+}
+
+/**
+ * @param {Record<string, any>} target
+ * @param {string} key
+ * @param {unknown} value
+ */
+function setAt(target, key, value) {
+  const names = key.split('.');
+  const last = /** @type {string} */ (names.pop());
+  let node = target;
+  for (const name of names) node = node[name] ??= {};
+  node[last] = value;
+}
+
+/**
+ * @param {string} dir
+ * @returns {string}
+ */
+function mainCheckout(dir) {
+  return dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, encoding: 'utf8' }).trim());
 }
 
 /**
@@ -51,7 +73,6 @@ function configDir(config) {
 function freshRepo(extra = { stateDir: 'agreed' }, group = undefined) {
   const repo = configDir({ ...neutral, ...extra });
   const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
-  git('init', '-q', '-b', branch);
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '-q', '-m', 'init');
   const config = loadLayers({ project: join(repo, 'flow.config.json') });
   const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
@@ -90,7 +111,7 @@ describe('hook and CLI agree on the slot format', () => {
   it('hook reads the stateDir, label, maxTurns and planDir that the loader reads', () => {
     const configs = [repoRoot, configDir(neutral), configDir({ ...neutral, stateDir: 'x', maxTurns: 7 })];
     for (const dir of configs) {
-      const loaded = loadLayers({ project: join(dir, 'flow.config.json') });
+      const loaded = loadLayers({ project: join(mainCheckout(dir), 'flow.config.json') });
       expect(readFlowConfig(dir)).toEqual({
         stateDir: loaded.stateDir,
         needsOwner: loaded.labels.needsOwner,
@@ -100,6 +121,42 @@ describe('hook and CLI agree on the slot format', () => {
     }
     expect(readFlowConfig(configs[1] ?? '')).toMatchObject({ stateDir: defaultValues().stateDir, maxTurns: defaultValues().maxTurns });
     expect(readFlowConfig(configs[2] ?? '')).toMatchObject({ stateDir: 'x', maxTurns: 7 });
+  });
+
+  it('hook reads only project-scope keys', () => {
+    /** @type {Record<string, any>} */
+    const file = {};
+    for (const { key } of SCHEMA) setAt(file, key, `sentinel:${key}`);
+    const read = readFlowConfig(configDir(file));
+    const keys = Object.values(read ?? {}).map((value) => String(value).replace('sentinel:', ''));
+    expect(keys.sort()).toEqual(['labels.needsOwner', 'maxTurns', 'planDir', 'stateDir']);
+    for (const key of keys) expect(SCHEMA.find((entry) => entry.key === key)?.scope).toBe('project');
+  });
+
+  it('hook falls back to the schema default of each key it reads', () => {
+    const read = readFlowConfig(configDir({}));
+    const keys = { stateDir: 'stateDir', needsOwner: 'labels.needsOwner', maxTurns: 'maxTurns', planDir: 'planDir' };
+    const defaults = defaultValues();
+    for (const [field, key] of Object.entries(keys)) {
+      expect(/** @type {Record<string, unknown>} */ (read)[field]).toEqual(key.split('.').reduce((node, name) => node?.[name], defaults));
+    }
+  });
+
+  it('hook reads the flow.config.json of the main checkout from a linked worktree', () => {
+    const main = configDir({ stateDir: 'main-state' });
+    const linked = join(realpathSync(mkdtempSync(join(tmpdir(), 'flow-format-'))), 'linked');
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '-q', '-m', 'init'], { cwd: main });
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'linked', linked], { cwd: main });
+    writeFileSync(join(linked, 'flow.config.json'), JSON.stringify({ stateDir: 'linked-state' }));
+    expect(readFlowConfig(linked)?.stateDir).toBe('main-state');
+  });
+
+  it('every hook reads the config through readFlowConfig', () => {
+    const hooks = fileURLToPath(new URL('../.claude/skills/flow/hooks/', import.meta.url));
+    const readers = readdirSync(hooks).filter(
+      (name) => !name.endsWith('.test.mjs') && readFileSync(join(hooks, name), 'utf8').includes('flow.config.json'),
+    );
+    expect(readers).toEqual(['slot.mjs']);
   });
 
   it('CLI status prints the heartbeat a hook wrote', () => {
