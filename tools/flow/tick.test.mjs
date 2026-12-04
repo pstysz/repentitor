@@ -897,6 +897,11 @@ describe('planTick', () => {
       const scopes = Object.fromEntries([20, ...queue.map((entry) => entry.number)].map((number) => [number, { scope: `s${number}`, labels: [] }]));
       const held = { ...base, labels: { 3: ['urgent'] }, scopes, queue, queued: [7, 8, 9] };
       const first = planTick(state(held), two, now);
+      expect(starting(first.lines, 'candidate')).toEqual([
+        'candidate 7 queued [] Issue 7',
+        'candidate 8 queued [] Issue 8',
+        'candidate 9 queued [] Issue 9',
+      ]);
       const log = [skip, { ...skip, issue: 8 }, { ...skip, issue: 9 }];
       const { lines, dequeue } = planTick(state({ ...held, groups: first.groups ?? {}, pick: first.pick, log }), two, now + 2 * minute);
       expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 same config file as #3', 'kept 9 same config file as #3']);
