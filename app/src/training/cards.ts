@@ -81,7 +81,7 @@ export const generatedCards = (items: readonly SentenceItem[], sources: Readonly
       answer: item.answer,
       target: { accept: [item.answer, ...item.accept], alt: [], strictPunct: false, strictSpelling: false },
       options: null,
-      reveal: item.sentence.replace('___', () => item.answer),
+      reveal: null,
       explain: item.explain,
       linkedKey: null,
       category: source.category,

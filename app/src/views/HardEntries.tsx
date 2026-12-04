@@ -101,11 +101,12 @@ function TrickyRow({ row, at, leadRef }: RowProps): JSX.Element {
 
 type Run = 'idle' | 'busy' | 'failed';
 
-function statusKey(availability: ModelAvailability, run: Run): MessageKey | null {
+function statusKey(availability: ModelAvailability, run: Run, none: boolean): MessageKey | null {
   if (availability.status === 'offline') return 'tricky.sentences.offline';
   if (availability.status === 'off') return 'tricky.sentences.off';
   if (run === 'busy') return 'tricky.sentences.busy';
   if (availability.status === 'wait') return 'tricky.sentences.wait';
+  if (none) return 'tricky.sentences.none';
   if (run === 'failed') return 'tricky.sentences.failed';
   return null;
 }
@@ -127,7 +128,7 @@ function NewSentences({
   const [run, setRun] = useState<Run>('idle');
   const noteId = useId();
   const unavailable = availability.status === 'offline' || availability.status === 'off';
-  const key = statusKey(availability, run);
+  const key = statusKey(availability, run, entries.length === 0);
   const busy = run === 'busy';
   const mounted = useRef(false);
 

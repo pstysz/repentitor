@@ -488,10 +488,12 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     expect(sentences().disabled).toBe(false);
   });
 
-  test('the button is disabled when no marked entry has a session card', async () => {
+  test('the button is disabled with a line when no marked entry has a session card', async () => {
     open(dataOf({ exercises: { e1: reviewed(marked(NOW - DAY)) } }), answering([]).port);
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Not tricky Pracuję w domu.' }).disabled).toBe(false));
     expect(sentences().disabled).toBe(true);
+    const line = screen.getByText('New sentences need a tricky task you can practise.');
+    expect(sentences().getAttribute('aria-describedby')).toBe(line.id);
   });
 
   test('the button is absent with an empty list', () => {

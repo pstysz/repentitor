@@ -3,6 +3,7 @@ import type { Word } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
 import type { LearnerData } from '../learner/port.ts';
 import { cardsOf, generatedCards, isGenerated, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
+import { revealOf } from './reveal.ts';
 
 const word = (patch: Partial<Word> = {}): Word => ({ native: 'dom', en: 'house', example: '', note: '', accept: [], at: 1, ...patch });
 
@@ -116,7 +117,7 @@ describe('generatedCards', () => {
       answer: 'goes',
       target: { accept: ['goes', 'walks'], alt: [], strictPunct: false, strictSpelling: false },
       options: null,
-      reveal: 'She goes to work.',
+      reveal: null,
       explain: 'Present simple.',
       linkedKey: null,
       category: 'gram',
@@ -137,8 +138,13 @@ describe('generatedCards', () => {
     expect(built.map((each) => [each.key, each.answer])).toEqual([['L01:i2', 'goes']]);
   });
 
-  it('fills the blank with an answer that holds a replacement pattern', () => {
-    expect(generatedCards([item('L01:i2', { answer: "$&'s" })], sources)[0]?.reveal).toBe("She $&'s to work.");
+  it('reveals the sentence with only the answer marked, not an acronym', () => {
+    const [built] = generatedCards([item('L01:i2', { sentence: 'The BBC ___ the news.', answer: 'reads' })], sources);
+    expect(built && revealOf(built)).toEqual([
+      { text: 'The BBC ', caps: false },
+      { text: 'READS', caps: true },
+      { text: ' the news.', caps: false },
+    ]);
   });
 });
 

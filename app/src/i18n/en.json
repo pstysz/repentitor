@@ -290,6 +290,7 @@
   "tricky.sentences.offline": "New sentences need a connection.",
   "tricky.sentences.off": "New sentences are off until you reopen the app.",
   "tricky.sentences.wait": "New sentences are back at {time}.",
+  "tricky.sentences.none": "New sentences need a tricky task you can practise.",
   "tricky.marked": "Marked {date}",
   "tricky.wrong": "of {total} wrong",
   "tricky.empty": "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson.",
