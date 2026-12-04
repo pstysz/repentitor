@@ -770,7 +770,7 @@ describe('flowCost', () => {
   const repositoryConfig = JSON.parse(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8')) as { cost: object };
   const flowConfig = { ...repositoryConfig, cost: { ...repositoryConfig.cost, ledgers: 'no-such-ledgers', timeZone: 'Europe/Berlin' } };
 
-  it('returns run under the run limit and an ask line above it', { timeout: 30_000 }, () => {
+  it('returns run under the run limit and an ask line above it', () => {
     const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
     for (const [name] of saved) delete process.env[name];
     try {

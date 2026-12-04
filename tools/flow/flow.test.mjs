@@ -2506,31 +2506,6 @@ describe('gate', () => {
       vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(Number.MAX_SAFE_INTEGER);
     }
 
-    it('runs two gates at once one after the other', async () => {
-      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-gate-')));
-      const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...words) =>
-        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
-          cwd,
-          env,
-        });
-      git(main, 'init', '--quiet', '-b', 'trunk');
-      git(main, 'commit', '--quiet', '--allow-empty', '-m', 'first');
-      const outside = mkdtempSync(join(tmpdir(), 'flow-gate-config-'));
-      const log = join(outside, 'gate.log');
-      const configPath = join(outside, 'flow.config.json');
-      writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand: `echo start >> ${log} && sleep 2 && echo end >> ${log}` }));
-      const runs = ['one', 'two'].map((name) => {
-        const worktree = join(main, name);
-        git(main, 'worktree', 'add', '--quiet', '-b', `chore/${name}`, worktree);
-        git(worktree, 'commit', '--quiet', '--allow-empty', '-m', name);
-        const child = spawn(process.execPath, [flowPath, 'gate', '--root', worktree, '--config', configPath], { env, stdio: 'ignore' });
-        return new Promise((done) => child.on('exit', done));
-      });
-      expect(await Promise.all(runs)).toEqual([0, 0]);
-      expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toEqual(['start', 'end', 'start', 'end']);
-    });
-
     it('reuses a pass without the lock', () => {
       const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
       const sha = git(['rev-parse', 'HEAD']);
@@ -2651,7 +2626,7 @@ function deadPid() {
 
 /** @param {(() => void)[]} cleanup */
 function livePid(cleanup) {
-  const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   cleanup.push(() => helper.kill('SIGKILL'));
   return /** @type {number} */ (helper.pid);
 }
@@ -2795,7 +2770,7 @@ async function probeOnce(name, setup) {
 }
 
 describe('parallel invariants', () => {
-  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
   });

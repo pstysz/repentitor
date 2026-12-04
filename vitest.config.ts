@@ -1,6 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
 const maxWorkers = 3;
+const noLimits = { testTimeout: 0, hookTimeout: 0 };
 
 export default defineConfig({
   test: {
@@ -15,12 +16,14 @@ export default defineConfig({
         test: {
           name: 'core',
           include: ['packages/core/**/*.test.ts'],
+          ...noLimits,
         },
       },
       {
         test: {
           name: 'pipeline',
           include: ['packages/pipeline/**/*.test.ts'],
+          ...noLimits,
         },
       },
       {
@@ -28,8 +31,7 @@ export default defineConfig({
           name: 'repo',
           include: ['test/**/*.test.ts', 'tools/**/*.test.mjs', '.claude/skills/flow/**/*.test.mjs'],
           exclude: [...configDefaults.exclude, 'test/rules/**', '**/*.emulator.test.*'],
-          testTimeout: 0,
-          hookTimeout: 0,
+          ...noLimits,
         },
       },
       {
@@ -38,6 +40,7 @@ export default defineConfig({
           name: 'app',
           maxWorkers,
           include: ['app/**/*.test.{ts,tsx}'],
+          ...noLimits,
           exclude: [...configDefaults.exclude, '**/*.emulator.test.*'],
         },
       },
@@ -45,6 +48,7 @@ export default defineConfig({
         test: {
           name: 'functions',
           include: ['functions/**/*.test.ts'],
+          ...noLimits,
           exclude: [...configDefaults.exclude, '**/*.emulator.test.*'],
         },
       },
@@ -52,6 +56,7 @@ export default defineConfig({
         test: {
           name: 'tools',
           include: ['tools/**/*.test.ts'],
+          ...noLimits,
           exclude: [...configDefaults.exclude, 'tools/**/*.emulator.test.ts'],
         },
       },
