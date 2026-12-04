@@ -332,7 +332,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 |---|---|---|---|
 | CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr`, `tmux` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
-| Config | the schema and its defaults | `tools/flow/` | `flow.config.json` |
+| Config | the schema, its defaults and the layers, per [Config](#config) | `tools/flow/` | `flow.config.json` |
 | Skills | `flow-resume`, `flow-orchestrate`, `flow:start-issue`, `flow:land-branch` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
 | Hooks | question guard, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
 | Agents | names in one map | `tools/flow/` | none |
@@ -348,6 +348,153 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 - #396 measures two facts before code rests on them. First, whether `.claude/skills/flow/` loads its skills and hooks in a main checkout session and in a worktree session. If not, the hook entries go into `.claude/settings.json` and call the hook scripts of that folder by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
 
 #383 moves both folders into one plugin repository, pinned by SHA. The CLI becomes the plugin's `bin/`. A Copier template then carries the files a plugin cannot carry, and a bootstrap script creates labels, milestones, the board and branch protection.
+
+## Config
+
+The flow config has layers, modelled on git config. The owner chose this on 2026-12-04. [ADR 0021](../adr/0021-flow-config-layers.md) holds the decision and the options.
+
+| Term | Meaning |
+|---|---|
+| Config layer | one source of config values. A higher layer wins per key |
+| Config scope | `project` or `user`. It says which layers may set a key |
+| Effective config | the values of all layers merged and validated |
+
+### Schema
+
+One schema in `tools/flow/config.mjs` is the only list of keys. It replaces `DEFAULTS`, `PROJECT` and `HERDR`. Each key has a dotted name, such as `cost.dayLimit`, and these fields:
+
+| Field | Value |
+|---|---|
+| `type` | `integer`, `string`, `relativePath`, `timeZone` or a list of allowed values |
+| `default` | the value without any layer. A key without a default is required |
+| `min`, `max` | the range of an `integer` |
+| `scope` | `project` or `user` |
+| `description` | one line for `flow config show` and the command help |
+
+- The schema drives the load validation, the defaults, `flow config show`, the command help and a JSON Schema file.
+- `npm run flow:schema:generate` writes `tools/flow/config.schema.json` from the schema with no dependency. `npm run flow:schema:check` fails when the file is stale. `npm run check` runs the check.
+- `flow.config.json` names the file with `$schema` for editor completion.
+- The file uses JSON Schema 2020-12. A nested object allows no other keys. The top level allows other keys, such as `$schema` and `emulatorPortStep`, which `tools/worktree-ports.mjs` reads.
+- The flow ignores a top-level key outside the schema. `flow config show` omits it. `flow doctor` prints a note for it, so a typo shows.
+- A `relativePath` is a non-empty relative path. A `timeZone` is a zone that `Intl.DateTimeFormat` accepts.
+- Two rules span keys and run on the effective config. `activeGroups` is at most `slotCap`. The `herdr` runner needs `herdr.spaceLabel`.
+- `activeGroups` defaults to `slotCap`. The JSON Schema states this in the description, because a JSON Schema default cannot name another key.
+
+### Keys
+
+| Key | Default | Range or values | Config scope |
+|---|---|---|---|
+| `slotCap` | 5 | at least 1 | user |
+| `activeGroups` | `slotCap` | 1 to `slotCap` | user |
+| `stallMinutes` | 30 | at least 1 | user |
+| `idleWakeMinutes` | 8 | 1 to 9 | user |
+| `orchestratorWindow` | 150000 | at least 1 | user |
+| `loginWarnHours` | 24 | at least 1 | user |
+| `cost.runLimit` | 1 | at least 1 | user |
+| `cost.dayLimit` | 10 | at least 1 | user |
+| `cost.timeZone` | `UTC` | a time zone | user |
+| `adapters.runner` | `print` | `herdr`, `tmux`, `print` | user |
+| `herdr.spaceLabel` | none, required with the `herdr` runner | a string | user |
+| `stateDir` | `flow` | a relative path | project |
+| `maxTurns` | 200 | at least 1 | project |
+| `startCommand` | `/flow:start-issue` | a string | project |
+| `cost.ledgers` | `ledgers` | a relative path | project |
+| `adapters.tracker` | `github` | `github` | project |
+| `adapters.sessions` | `claude-agents` | `claude-agents` | project |
+| `agents.implementer`, `agents.reviewer`, `agents.planJudge` | `implementer`, `reviewer`, `judge` | a string | project |
+| `labels.waiting`, `labels.needsOwner`, `labels.priority` | required | a string | project |
+| `board.statusField`, `board.inProgress` | required | a string | project |
+| `baseRef`, `lockfile`, `questionSkill`, `commitSkill`, `flowDir` | required | a string | project |
+| `worktreeSetup`, `orderCommand`, `milestoneCommand`, `gateCommand`, `installCommand`, `mainCheckCommand` | required | a string | project |
+| `planDir` | required | a relative path | project |
+
+A key that names a command, a skill, an agent, a tracker label, a board field, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, a spend limit or the runner has user scope.
+
+### Layers
+
+| Layer | File | Tracked | May set |
+|---|---|---|---|
+| defaults | the schema | yes | every key |
+| project | `flow.config.json` of the main checkout, or the `--config` path | yes, changed by a PR | every key |
+| user | `$XDG_CONFIG_HOME/flow/config.json`, default `~/.config/flow/config.json` | no | user-scope keys |
+| local | `config.json` in the flow state dir under the git common dir | no | user-scope keys outside `cost` |
+
+- The layers apply in the table order. A higher layer wins per leaf key. Objects merge per leaf.
+- Each layer file is a JSON object nested like `flow.config.json`. A missing file is an empty layer.
+- A user-scope key in the project file is the team default. A user or a clone overrides it.
+- A project-scope key in a user or local file fails the load. The error names the file, the key and `flow config set --project`.
+- An error names the file and the key. An error of a rule that spans keys names each key with its value and layer.
+- The local file lies under `stateDir`, so the load reads `stateDir` from the defaults and the project file first.
+- The loader takes the three file paths as arguments. The CLI derives the user path from `XDG_CONFIG_HOME`. A test sets that variable to a temp folder and never reads the real user file.
+- Every key a hook reads has project scope: `stateDir`, `labels.needsOwner`, `maxTurns` and `planDir`. A hook reads `flow.config.json` alone and still gets the effective value. A test fails when a hook reads a user-scope key, or when a hook default differs from the schema default.
+- A command that can write the git common dir can write the local file, also inside the sandbox. So a `cost` key in the local file fails the load. A spend limit changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write. [ADR 0021](../adr/0021-flow-config-layers.md) records this bound.
+- `tools/worktree-ports.mjs` reads `slotCap` and `stateDir` through the loader.
+
+### Config command
+
+- `flow config show` prints one line per key: `<key> <value> <layer> <config scope> <description>`. The value is JSON.
+- `flow config show --json` prints `{ files, keys, values }`. `files` holds the path of each layer file and whether it exists. `keys` holds one `{ key, value, layer, scope, default, description }` per schema key in schema order. `values` holds the effective config, nested like `flow.config.json`.
+- `flow config set <key> <value> --user|--local|--project` parses the value by the key type, validates the effective config with it and writes the file of that layer. One layer flag is required. A refused value leaves the file unchanged.
+- `set` refuses a value that adds a load error. An error that existed before does not block `set` or `unset`, so either can fix it.
+- `--user` and `--local` refuse a project-scope key and name `--project`.
+- `--project` writes `flow.config.json` of the current checkout. It validates with that file as the project layer. It refuses on the branch of `baseRef`. It prints `flow.config.json changed: the change needs a PR`. `flow config show` reads the file of the main checkout, so it shows the new value after the merge.
+- `flow config unset <key> --user|--local|--project` removes the key from that file. It removes an object left empty, and a user or local file left empty.
+- A write goes to a temp file and then a rename. It keeps the other keys in their order and writes JSON with 2 spaces.
+- `flow config` without a subcommand prints the usage and every key with its type, default, range, config scope and description.
+- A Bash sandbox can block the write of the user file. `set --user` then runs outside the sandbox.
+- The `/flow:config` skill wraps these commands. It shows the effective config and runs `set` or `unset` for the owner. It changes a project-scope key only on a branch.
+
+### Readers
+
+- Every CLI command reads the effective config through the one loader of `tools/flow/config.mjs`.
+- `flow status --json` reports the effective `slotCap`.
+- A process outside the CLI, such as the orchestrator or a status view, reads the config only through `flow config show --json`. It never reads a layer file.
+
+### Setup
+
+`flow init` writes or completes `flow.config.json`. The `/flow:setup` skill wraps it. It replaces the copy of `flow.config.json` from the template of #383.
+
+| Key | Detection |
+|---|---|
+| `baseRef` | `git symbolic-ref --short refs/remotes/origin/HEAD`, such as `origin/main` |
+| `adapters.tracker` | `github` when the host of the `origin` URL is `github.com`. Another host fails `flow init` with `no tracker adapter for <host>` |
+| `lockfile` | the first that exists of `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` and `bun.lock`. It names the package manager `<pm>` |
+| `installCommand` | `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable` or `bun install --frozen-lockfile`, by the lockfile |
+| `worktreeSetup` | the `installCommand` |
+| `mainCheckCommand` | `<pm> run check` when `package.json` has a `check` script, else `<pm> test` when it has a `test` script |
+| `gateCommand` | `<pm> run gate` when `package.json` has a `gate` script, else the `mainCheckCommand` |
+| `flowDir` | the folder of the running CLI, relative to the root, when it lies inside the root |
+
+- `flow init --dry-run` prints the file it would write. Then it prints one `missing <key> <description>` line per required key without a value.
+- `flow init [<key>=<value>...]` writes the file. A given value wins over a detected one. It fails with the `missing` lines when a required key has no value.
+- It writes `$schema`, each required key and each other key whose value differs from its default. `$schema` holds the path of `config.schema.json` relative to the root. #383 sets the value for a plugin install.
+- It keeps every key of an existing `flow.config.json` and adds only the missing keys.
+- `/flow:setup` runs the dry run and asks the owner only for the `missing` keys. Then it runs `flow init` with the answers, then `flow doctor`.
+- `/flow:setup --yes [<key>=<value>...]` runs `flow init` with the detected and the given values and asks nothing. A `missing` line stops it. The labels, the board keys, `orderCommand`, `milestoneCommand`, `planDir`, `questionSkill` and `commitSkill` have no default and no detection. So on a new project `--yes` needs them as arguments.
+- The skill suggests no label, command or path of its own.
+
+### Doctor
+
+`flow doctor` checks the effective config against the environment. It changes nothing. It loads every layer without stopping at the first error, so each failed rule prints its own line.
+
+| Check | Pass | Fix |
+|---|---|---|
+| `config` | every layer file parses and every key is valid | none. The line names the file and the key |
+| `groups` | `activeGroups` is at most `slotCap` | `flow config unset activeGroups` with the flag of the layer that sets it |
+| `labels` | each `labels.*` value exists in the tracker | the tracker adapter creates the label |
+| `board` | `board.statusField` exists with the option `board.inProgress` | none |
+| `baseRef` | `git rev-parse --verify <baseRef>` exits 0 | `git fetch` of the remote that `baseRef` names |
+| `lockfile` | the `lockfile` exists in the root | none |
+| `commands` | `sh -n -c` accepts each of `worktreeSetup`, `orderCommand`, `gateCommand`, `installCommand` and `mainCheckCommand`. Each `<pm> run <script>` in them names a script of `package.json` | none |
+| `skills` | `startCommand`, `milestoneCommand`, `questionSkill` and `commitSkill` each name a skill of the project or of the flow plugin | none |
+| `runner` | `herdr`: `hc --version` and `herdr-app --version` exit 0. `tmux`: `tmux -V` exits 0. `print`: always | none |
+| `tracker` | the tracker adapter reads the repository | none |
+| `sessions` | `claude agents --json` lists the caller's own session | none. It runs outside the sandbox |
+
+- Each check prints `ok <check>` or `fail <check> <cause>`. A failed check with a fix adds `fix <command>`.
+- A top-level key outside the schema prints `note unknown key <key>`.
+- `flow doctor` exits 1 when a check fails.
+- `flow doctor --fix <check>` runs the fix of one failed check. The caller confirms first. `/flow:setup` asks the owner. A person types the command.
 
 ## Tests
 
@@ -371,6 +518,9 @@ Each bullet ships with the issue of its section.
   - `gate` runs once per SHA, records no failure and refuses a dirty tree.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
 - Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path.
+- Config: a user-scope key in the user file beats the project file, and the local file beats both. A project-scope key in a user or local file fails the load with the file and the key. A `cost` key in the local file fails the load. `activeGroups` above `slotCap` set in two layers fails the load and names both layers. `config show --json` gives the layer of each key. `config set` refuses an invalid value and leaves the file unchanged. `set --user` of a project-scope key refuses. `set --project` refuses on the branch of `baseRef`. `unset` removes a file left empty. `flow:schema:check` fails on a stale `config.schema.json`. A test fails when a hook reads a user-scope key or holds a default other than the schema default. No test reads the real user file.
+  - Setup: in a temp repository with `origin/HEAD`, a GitHub `origin` and `package-lock.json`, `init --dry-run` detects the keys of the [Setup](#setup) table and prints a `missing` line for each other required key. `init` writes only `$schema`, the required keys and the keys that differ from their default. It keeps the keys of an existing file and fails on a `missing` key. A GitLab `origin` fails with `no tracker adapter for <host>`.
+  - Doctor: a fixture with a missing label, an unknown `baseRef`, a missing runner and a `gateCommand` that names a missing script prints one `fail` line each, with its fix where one exists. A compound `worktreeSetup` with `(`, `||` and `if` passes `commands`. `doctor` alone changes nothing. `doctor --fix labels` creates the label through a fake tracker adapter.
 
 ## Sources
 
