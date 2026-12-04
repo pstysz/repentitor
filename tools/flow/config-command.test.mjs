@@ -178,6 +178,13 @@ describe('config set', () => {
     expect(readFileSync(userPath, 'utf8')).toBe(formatted({ slotCap: 2 }));
   });
 
+  it('refuses an invalid value over a value that is already invalid', () => {
+    const { flow, userPath } = setup();
+    writeJson(userPath, { slotCap: 0 });
+    expect(() => flow('set', 'slotCap', 'abc', '--user')).toThrow(`${userPath}: slotCap must be an integer of at least 1`);
+    expect(readFileSync(userPath, 'utf8')).toBe(JSON.stringify({ slotCap: 0 }));
+  });
+
   it('runs while the project file fails to load', () => {
     const { baseRef, ...rest } = project;
     const { flow, userPath } = setup(rest);

@@ -231,7 +231,10 @@ function change(context, key, text) {
   const empty = layer !== 'project' && Object.keys(data).length === 0;
   const raw = empty ? undefined : `${JSON.stringify(data, null, 2)}\n`;
   const known = new Set(configErrors(before));
-  const added = configErrors(before.map((item) => (item.name === layer ? { ...item, raw } : item))).filter((error) => !known.has(error));
+  const own = `${target}: ${key} `;
+  const added = configErrors(before.map((item) => (item.name === layer ? { ...item, raw } : item))).filter(
+    (error) => !known.has(error) || (value !== undefined && error.startsWith(own)),
+  );
   if (added.length > 0) throw new Error(added.join('\n'));
   if (raw === undefined) unlinkSync(target);
   else writeAtomic(target, raw);
