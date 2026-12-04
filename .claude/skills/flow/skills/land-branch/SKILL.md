@@ -29,6 +29,7 @@ A merge needs no owner approval. Owner questions follow [Owner questions](../sta
 2. `gate fail` goes to an implementer with the failing output, then a verify round as in [Review](#review) step 5, then the gate again. The second failed fix of one check is the stuck case.
 3. `lock gate held by` runs the gate again with no implementer. A second one in a row is the stuck case.
 4. `flow phase <issue> reviewed`.
+5. A gate after step 5 of [Pull request](#pull-request) posts its `gate pass` line on the PR with `gh pr comment <PR> --body "<gate line>"`. This covers each gate of [Checks](#checks), [Conflict](#conflict) and step 2 of [Merge](#merge).
 
 ## Pull request
 
