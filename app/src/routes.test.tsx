@@ -34,7 +34,14 @@ test('the new word route opens the own word form before the word route', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Add word' })).toBeDefined();
 });
 
-test.each(['#/library/tricky', '#/sync'])('each later route shows the coming later notice for %s', (hash) => {
+test('the tricky route opens the Tricky view of the Library', () => {
+  openAt('#/library/tricky');
+  expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toBeDefined();
+  expect(screen.getByRole('link', { name: 'Tricky' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByText('Coming later')).toBeNull();
+});
+
+test.each(['#/sync'])('each later route shows the coming later notice for %s', (hash) => {
   openAt(hash);
   expect(screen.getByText('Coming later')).toBeDefined();
   expect(location.hash).toBe(hash);

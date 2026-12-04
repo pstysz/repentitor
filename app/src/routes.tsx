@@ -10,6 +10,7 @@ import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
 import { Export } from './views/Export.tsx';
+import { HardEntries } from './views/HardEntries.tsx';
 import { Lesson } from './views/Lesson.tsx';
 import { Library } from './views/Library.tsx';
 import { MyWords } from './views/MyWords.tsx';
@@ -73,7 +74,7 @@ function Views(): JSX.Element {
         </Route>
         <Route path="/library/words/:id">{(params) => <OwnWordForm key={params.id} id={params.id} />}</Route>
         <Route path="/library/tricky">
-          <ComingLater title={t('view.tricky.title')} back="/library" />
+          <HardEntries />
         </Route>
         <Route path="/lesson/:id">{(params) => <Lesson key={params.id} id={params.id} />}</Route>
         <Route path="/profile">
