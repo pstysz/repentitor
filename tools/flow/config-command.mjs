@@ -151,13 +151,22 @@ function parseTarget(path, raw) {
 
 /**
  * @param {(command: string[]) => string} read
+ * @param {string} baseRef
+ * @returns {string | undefined}
+ */
+export function baseRemote(read, baseRef) {
+  return read(['git', 'remote'])
+    .split('\n')
+    .find((name) => name !== '' && baseRef.startsWith(`${name}/`));
+}
+
+/**
+ * @param {(command: string[]) => string} read
  * @param {unknown} baseRef
  */
 function refuseBaseBranch(read, baseRef) {
   if (typeof baseRef !== 'string') return;
-  const remote = read(['git', 'remote'])
-    .split('\n')
-    .find((name) => name !== '' && baseRef.startsWith(`${name}/`));
+  const remote = baseRemote(read, baseRef);
   const branch = remote === undefined ? baseRef : baseRef.slice(remote.length + 1);
   if (read(['git', 'branch', '--show-current']) === branch) {
     throw new Error(`--project refused on ${branch}, the branch of baseRef ${baseRef}: change flow.config.json on another branch`);
