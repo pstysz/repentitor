@@ -1,4 +1,5 @@
 {
+  "$schema": "./tools/flow/config.schema.json",
   "slotCap": 3,
   "stateDir": "flow",
   "maxTurns": 80,

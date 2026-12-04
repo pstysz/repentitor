@@ -295,6 +295,64 @@ export function defaultValues() {
 }
 
 /**
+ * @param {SchemaEntry} entry
+ * @returns {Record<string, any>}
+ */
+function leafSchema({ type, default: value, defaultFrom, min, max, description }) {
+  /** @type {Record<string, any>} */
+  const leaf = {};
+  if (Array.isArray(type)) leaf.enum = type;
+  else if (type === 'integer') {
+    leaf.type = 'integer';
+    if (min !== undefined) leaf.minimum = min;
+    if (max !== undefined) leaf.maximum = max;
+  } else if (type === 'relativePath') Object.assign(leaf, { type: 'string', minLength: 1, pattern: '^[^/]' });
+  else if (type === 'string') Object.assign(leaf, { type: 'string', minLength: 1 });
+  else leaf.type = 'string';
+  if (value !== undefined) leaf.default = value;
+  leaf.description = defaultFrom === undefined ? description : `${description}. Defaults to ${defaultFrom}.`;
+  return leaf;
+}
+
+/**
+ * @param {SchemaEntry} entry
+ * @returns {boolean}
+ */
+function isRequired({ default: value, defaultFrom, optional }) {
+  return value === undefined && defaultFrom === undefined && !optional;
+}
+
+/**
+ * @param {SchemaEntry[]} [schema]
+ * @returns {Record<string, any>}
+ */
+export function jsonSchema(schema = SCHEMA) {
+  /** @type {Record<string, any>} */
+  const properties = {};
+  /** @type {string[]} */
+  const required = [];
+  for (const entry of schema) {
+    const names = entry.key.split('.');
+    const leafName = /** @type {string} */ (names.pop());
+    let node = properties;
+    let nodeRequired = required;
+    for (const name of names) {
+      node[name] ??= { type: 'object', properties: {} };
+      const group = node[name];
+      if (isRequired(entry)) {
+        if (!nodeRequired.includes(name)) nodeRequired.push(name);
+        group.required ??= [];
+        nodeRequired = group.required;
+      }
+      node = group.properties;
+    }
+    node[leafName] = leafSchema(entry);
+    if (isRequired(entry)) nodeRequired.push(leafName);
+  }
+  return { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', properties, required };
+}
+
+/**
  * @param {Layer[]} layers
  * @returns {string[]}
  */
@@ -393,7 +451,7 @@ export function loadLayers(paths) {
  * @param {string} commonDir
  * @returns {string}
  */
-export function resolveConfigPath(configPath, commonDir) {
+function resolveConfigPath(configPath, commonDir) {
   return configPath ?? join(dirname(commonDir), 'flow.config.json');
 }
 

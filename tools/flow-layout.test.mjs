@@ -236,7 +236,8 @@ describe('tracked files', () => {
   it('keeps project values out of both flow folders', () => {
     const files = read(['tools/flow/', '.claude/skills/flow/']);
     expect(files.map((file) => file.path)).toContain('tools/flow/flow.mjs');
-    expect(constantFindings(files, projectStrings(config), packageName)).toEqual([]);
+    const handWritten = files.filter((file) => file.path !== 'tools/flow/config.schema.json');
+    expect(constantFindings(handWritten, projectStrings(config), packageName)).toEqual([]);
   });
 
   it('keeps hooks from reaching into tools', () => {
