@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "slotCap": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 5,
+      "description": "Most workers that run at once"
+    },
+    "activeGroups": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Most issue groups that hold a turn at once. Defaults to slotCap."
+    },
+    "stallMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "description": "Minutes without a heartbeat before a worker counts as stalled"
+    },
+    "idleWakeMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9,
+      "default": 8,
+      "description": "Minutes before an idle orchestrator watch wakes, below the 10-minute Bash timeout"
+    },
+    "orchestratorWindow": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 150000,
+      "description": "Autocompact token window of the orchestrator session"
+    },
+    "loginWarnHours": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 24,
+      "description": "Hours before the login expiry when the flow warns"
+    },
+    "cost": {
+      "type": "object",
+      "properties": {
+        "runLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Most USD one paid run may cost without a question"
+        },
+        "dayLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10,
+          "description": "Most USD of paid runs per day"
+        },
+        "timeZone": {
+          "type": "string",
+          "default": "UTC",
+          "description": "Time zone that starts the spend day"
+        },
+        "ledgers": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/]",
+          "default": "ledgers",
+          "description": "Folder of the cost ledgers"
+        }
+      }
+    },
+    "adapters": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "enum": [
+            "herdr",
+            "tmux",
+            "print"
+          ],
+          "default": "print",
+          "description": "Terminal runner that starts the sessions"
+        },
+        "tracker": {
+          "enum": [
+            "github"
+          ],
+          "default": "github",
+          "description": "Issue tracker backend"
+        },
+        "sessions": {
+          "enum": [
+            "claude-agents"
+          ],
+          "default": "claude-agents",
+          "description": "Session list backend"
+        }
+      }
+    },
+    "herdr": {
+      "type": "object",
+      "properties": {
+        "spaceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Label of the Herdr space, required with the herdr runner"
+        }
+      }
+    },
+    "stateDir": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/]",
+      "default": "flow",
+      "description": "Flow state folder under the git common dir"
+    },
+    "maxTurns": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 200,
+      "description": "Tool calls per phase before the stuck reminder"
+    },
+    "startCommand": {
+      "type": "string",
+      "minLength": 1,
+      "default": "/flow:start-issue",
+      "description": "Command a worker session starts with"
+    },
+    "agents": {
+      "type": "object",
+      "properties": {
+        "implementer": {
+          "type": "string",
+          "minLength": 1,
+          "default": "implementer",
+          "description": "Agent type that implements a task"
+        },
+        "reviewer": {
+          "type": "string",
+          "minLength": 1,
+          "default": "reviewer",
+          "description": "Agent type that reviews a branch"
+        },
+        "planJudge": {
+          "type": "string",
+          "minLength": 1,
+          "default": "judge",
+          "description": "Agent type that judges a plan"
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "properties": {
+        "waiting": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of an issue that waits on a missing blocker"
+        },
+        "needsOwner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of an issue that waits on the owner"
+        },
+        "priority": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of an issue that goes first"
+        },
+        "ready": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of a backlog issue that may start"
+        }
+      },
+      "required": [
+        "waiting",
+        "needsOwner",
+        "priority"
+      ]
+    },
+    "board": {
+      "type": "object",
+      "properties": {
+        "statusField": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Board field that holds the issue state"
+        },
+        "inProgress": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Board field value of a started issue"
+        }
+      },
+      "required": [
+        "statusField",
+        "inProgress"
+      ]
+    },
+    "baseRef": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ref that branches start from and merge into"
+    },
+    "lockfile": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Lockfile of the package manager"
+    },
+    "questionSkill": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Skill that shapes a question to the owner"
+    },
+    "commitSkill": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Skill that shapes commit and PR text"
+    },
+    "flowDir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Folder of the flow CLI in the repository"
+    },
+    "worktreeSetup": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Shell command that prepares a new worktree"
+    },
+    "orderCommand": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Command that prints the issue order"
+    },
+    "milestoneCommand": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Command a milestone tab starts with"
+    },
+    "gateCommand": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Shell command that gates a merge"
+    },
+    "installCommand": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Shell command that installs the dependencies"
+    },
+    "mainCheckCommand": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Shell command that checks the main branch"
+    },
+    "planDir": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/]",
+      "description": "Folder of the task plans in a worktree"
+    }
+  },
+  "required": [
+    "labels",
+    "board",
+    "baseRef",
+    "lockfile",
+    "questionSkill",
+    "commitSkill",
+    "flowDir",
+    "worktreeSetup",
+    "orderCommand",
+    "milestoneCommand",
+    "gateCommand",
+    "installCommand",
+    "mainCheckCommand",
+    "planDir"
+  ]
+}

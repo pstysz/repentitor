@@ -60,7 +60,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 
 ## Start
 
-1. The free slots are `slotCap` of the config minus the `work #<N>` lines.
+1. The free slots are the effective `slotCap` of `flow config show --json` minus the `work #<N>` lines.
 2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. Judge it in [Conflicts](#conflicts). When it is free, start it in the place of the skipped line, before the later lines of other groups.
    - A `next #<P>` line starts only as such a stand-in. It is never an extra start.

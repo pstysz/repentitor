@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
-import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
+import { cliOptions, layerPaths, loadLayers } from './config.mjs';
+import { configCommand } from './config-command.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { planTick, quiet, stalledSince } from './tick.mjs';
@@ -1939,14 +1940,16 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, wait, first, json, ledgers, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const commonDir = gitCommonDir(reader);
-  const config = loadConfig(resolveConfigPath(configPath, commonDir));
+  if (command === 'config')
+    return configCommand(positionals.slice(1), { configPath, commonDir, env, read: reader, json, user, local, project, usage });
+  const config = loadLayers(layerPaths({ configPath, commonDir, env }));
   /** @type {Context} */
   const context = {
     config,

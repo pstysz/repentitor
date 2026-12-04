@@ -9,6 +9,7 @@
       "!package-lock.json",
       "!functions/package-lock.json",
       "!.release-please-manifest.json",
+      "!tools/flow/config.schema.json",
       "!.superpowers"
     ]
   },

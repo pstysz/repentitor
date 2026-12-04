@@ -1333,6 +1333,14 @@ describe('cli', () => {
       expect(parsed.groups).toEqual([{ key: 'parent:5', number: 5, name: 'Feature', home: 1, turnAt, slots: 2, chain: [] }]);
     });
 
+    it('status --json reports the slotCap of the user file', () => {
+      const { flow } = statusRepo();
+      const home = mkdtempSync(join(tmpdir(), 'flow-user-'));
+      mkdirSync(join(home, 'flow'));
+      writeFileSync(join(home, 'flow', 'config.json'), JSON.stringify({ slotCap: 4 }));
+      expect(JSON.parse(flow(['status', '--json'], { CLAUDE_CODE_SESSION_ID: 'own', XDG_CONFIG_HOME: home })).slotCap).toBe(4);
+    });
+
     it('status --json prints the pause, the hold, the queue and the locks as stored and leaves out an absent record', () => {
       const { commonDir, reads, flow } = statusRepo();
       const stateRoot = join(commonDir, stateDir);

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, linkSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 /**
  * @typedef {{
@@ -62,7 +62,15 @@ function run(cwd, command, args) {
  * @returns {{ stateDir: string, needsOwner: string, maxTurns: number, planDir: string | undefined } | undefined}
  */
 export function readFlowConfig(projectDir) {
-  const raw = readJson(join(projectDir, 'flow.config.json'));
+  /** @type {any} */
+  let raw;
+  try {
+    const commonDir = run(projectDir, 'git', ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    raw = readJson(join(dirname(commonDir), 'flow.config.json'));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT') || (error instanceof Error && 'status' in error)) return undefined;
+    throw error;
+  }
   if (raw === undefined) return undefined;
   return {
     stateDir: raw.stateDir ?? 'flow',

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { loadConfig } from './config.mjs';
+import { loadLayers } from './config.mjs';
 import { claim, listSlots, listTabs, pausePath, slotsDir, updateSlot, writePause } from './flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
 
@@ -30,7 +30,7 @@ writeFileSync(
     flowDir: 'lib/flow',
   }),
 );
-const { slotCap, stateDir } = loadConfig(configPath);
+const { slotCap, stateDir } = loadLayers({ project: configPath });
 
 /**
  * @param {string} dir

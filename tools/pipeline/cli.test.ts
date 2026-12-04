@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type BatchesApi, POLL_MS } from '@repentitor/pipeline/batch';
@@ -769,6 +769,12 @@ describe('pipeline cli', () => {
 describe('flowCost', () => {
   const repositoryConfig = JSON.parse(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8')) as { cost: object };
   const flowConfig = { ...repositoryConfig, cost: { ...repositoryConfig.cost, ledgers: 'no-such-ledgers', timeZone: 'Europe/Berlin' } };
+
+  it('runs the flow CLI with XDG_CONFIG_HOME in a temp folder', () => {
+    const home = process.env.XDG_CONFIG_HOME ?? '';
+    expect(home).not.toBe('');
+    expect(realpathSync(home).startsWith(realpathSync(tmpdir()))).toBe(true);
+  });
 
   it('returns run under the run limit and an ask line above it', () => {
     const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));

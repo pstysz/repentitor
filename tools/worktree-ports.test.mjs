@@ -1,15 +1,15 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadConfig } from './flow/config.mjs';
+import { loadLayers } from './flow/config.mjs';
 import { cli, javaEnv, portClash, slotConfig } from './worktree-ports.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const firebase = JSON.parse(readFileSync(join(repo, 'firebase.json'), 'utf8'));
 const flowConfig = JSON.parse(readFileSync(join(repo, 'flow.config.json'), 'utf8'));
-const config = loadConfig(join(repo, 'flow.config.json'));
+const config = loadLayers({ project: join(repo, 'flow.config.json') });
 
 describe('slotConfig', () => {
   it('moves every emulator port', () => {
@@ -134,6 +134,14 @@ describe('cli', () => {
     expect(run(['setup'], env)).toBe(0);
     expect(existsSync(slotFile())).toBe(false);
     expect(lines).toEqual(['no slot: emulator runs take the lock']);
+  });
+
+  it('setup takes the slotCap of the local file as the cap for FLOW_SLOT', () => {
+    const slot = config.slotCap + 1;
+    mkdirSync(join(root, 'common', 'flow'), { recursive: true });
+    writeFileSync(join(root, 'common', 'flow', 'config.json'), JSON.stringify({ slotCap: slot }));
+    expect(run(['setup'], { FLOW_SLOT: String(slot) })).toBe(0);
+    expect(JSON.parse(readFileSync(slotFile(), 'utf8'))).toEqual({ slot });
   });
 
   it('exec runs firebase with the composed config', () => {

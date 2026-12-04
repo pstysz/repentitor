@@ -1,8 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { createAdapters } from './flow/adapters/index.mjs';
-import { loadConfig } from './flow/config.mjs';
-import { gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
+import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
 
@@ -278,7 +276,8 @@ export function fetchOrigin() {
 }
 
 function main() {
-  const config = loadConfig(fileURLToPath(new URL('../flow.config.json', import.meta.url)));
+  /** @type {import('./flow/config.mjs').FlowConfig} */
+  const config = JSON.parse(cli(['config', 'show', '--json'], process.env)).values;
   const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
   const json = process.argv.includes('--json');
   if (!json) {

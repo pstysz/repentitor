@@ -69,6 +69,12 @@ describe('readFlowConfig', () => {
   it('returns undefined without flow.config.json', () => {
     expect(readFlowConfig(freshRepo())).toBeUndefined();
   });
+
+  it('returns undefined for a folder outside git', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'flow-hook-'));
+    writeFileSync(join(dir, 'flow.config.json'), JSON.stringify({ stateDir: 'state' }));
+    expect(readFlowConfig(dir)).toBeUndefined();
+  });
 });
 
 describe('stateRoot and branchOf', () => {

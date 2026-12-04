@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadConfig, projectStrings } from './flow/config.mjs';
+import { loadLayers, projectStrings } from './flow/config.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
 
@@ -22,9 +22,10 @@ function constantFindings(files, strings, packageName) {
       const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '').replaceAll("? 'ready' : 'starting'", '');
       const found = strings
         .filter((value) => {
-          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text);
+          const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${escaped}`).test(text);
           return /[ /.-]/.test(value)
-            ? text.includes(value)
+            ? new RegExp(`${escaped}(?!\\w)`).test(text)
             : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => literalText.includes(literal));
         })
         .map((value) => `${path}: project value ${value}`);
@@ -124,6 +125,12 @@ describe('constantFindings', () => {
     expect(slash('tools/flow/begin.mjs')).toEqual([]);
   });
 
+  it('flags a dotted project value only when no word character follows it', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'herdr.space';")).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', 'herdr.space')).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', "const key = 'herdr.spaceLabel';")).toEqual([]);
+  });
+
   it('flags a project value with a space anywhere', () => {
     expect(find('tools/flow/a.mjs', 'already In Progress on board')).toHaveLength(1);
   });
@@ -219,7 +226,7 @@ describe('tracked files', () => {
     tracked
       .filter((path) => prefixes.some((prefix) => path.startsWith(prefix)))
       .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
-  const config = loadConfig(join(root, 'flow.config.json'));
+  const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
   it('holds the nineteen project values of the repository config', () => {
@@ -229,7 +236,8 @@ describe('tracked files', () => {
   it('keeps project values out of both flow folders', () => {
     const files = read(['tools/flow/', '.claude/skills/flow/']);
     expect(files.map((file) => file.path)).toContain('tools/flow/flow.mjs');
-    expect(constantFindings(files, projectStrings(config), packageName)).toEqual([]);
+    const handWritten = files.filter((file) => file.path !== 'tools/flow/config.schema.json');
+    expect(constantFindings(handWritten, projectStrings(config), packageName)).toEqual([]);
   });
 
   it('keeps hooks from reaching into tools', () => {
