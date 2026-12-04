@@ -792,6 +792,30 @@ describe('flowCost', () => {
     }
   });
 
+  it('reads the cost limits of a user file under the XDG_CONFIG_HOME of the caller', () => {
+    const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
+    const xdg = process.env.XDG_CONFIG_HOME;
+    for (const [name] of saved) delete process.env[name];
+    try {
+      const repo = join(root, 'repo');
+      spawnSync('git', ['init', '--quiet', repo]);
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(flowConfig));
+      const ledger = join(repo, 'ledger.json');
+      const id = `${new Date().toISOString().replace(/[-:.]/g, '')}-run`;
+      writeFileSync(ledger, JSON.stringify([{ id, model: 'm', batch: false, reserved: 12, actual: 9.5 }]));
+      expect(flowCost(repo)(0.9, ledger)).toMatch(/^wait: /);
+      const home = join(root, 'home');
+      mkdirSync(join(home, 'flow'), { recursive: true });
+      writeFileSync(join(home, 'flow', 'config.json'), JSON.stringify({ cost: { dayLimit: 20 } }));
+      process.env.XDG_CONFIG_HOME = home;
+      expect(flowCost(repo)(0.9, ledger)).toBe('run');
+    } finally {
+      Object.assign(process.env, Object.fromEntries(saved));
+      if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = xdg;
+    }
+  });
+
   it('returns the cause when the flow CLI cannot start', () => {
     const error = new Error('spawnSync node ENOENT');
     expect(flowVerdict({ status: null, stdout: null as never, stderr: null as never, error })).toBe('spawnSync node ENOENT');
