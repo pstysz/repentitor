@@ -891,6 +891,37 @@ describe('planTick', () => {
       expect(dequeue).toEqual([]);
     });
 
+    it('held-back queued candidates free the candidate window for ready issues of groups', () => {
+      const two = parseConfig(JSON.stringify({ ...fixture, slotCap: 2 }), 'fixture.json');
+      const queue = [issue(7), issue(8), issue(9), issue(10), issue(11)];
+      const scopes = Object.fromEntries([20, ...queue.map((entry) => entry.number)].map((number) => [number, { scope: `s${number}`, labels: [] }]));
+      const held = { ...base, labels: { 3: ['urgent'] }, scopes, queue, queued: [7, 8, 9] };
+      const first = planTick(state(held), two, now);
+      const log = [skip, { ...skip, issue: 8 }, { ...skip, issue: 9 }];
+      const { lines, dequeue } = planTick(state({ ...held, groups: first.groups ?? {}, pick: first.pick, log }), two, now + 2 * minute);
+      expect(starting(lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 same config file as #3', 'kept 9 same config file as #3']);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 10 home #10 [] Issue 10', 'candidate 11 home #11 [] Issue 11']);
+      expect(dequeue).toEqual([]);
+    });
+
+    it('a queued candidate past the window prints once earlier ones are kept and its scope is in the key', () => {
+      const two = parseConfig(JSON.stringify({ ...fixture, slotCap: 2 }), 'fixture.json');
+      const queue = [issue(7), issue(8), issue(9), issue(10)];
+      const scopes = Object.fromEntries([20, ...queue.map((entry) => entry.number)].map((number) => [number, { scope: `s${number}`, labels: [] }]));
+      const held = { ...base, labels: { 3: ['urgent'] }, scopes, queue, queued: [7, 8, 9, 10] };
+      const first = planTick(state(held), two, now);
+      expect(starting(first.lines, 'candidate')).toEqual([
+        'candidate 7 queued [] Issue 7',
+        'candidate 8 queued [] Issue 8',
+        'candidate 9 queued [] Issue 9',
+      ]);
+      const log = [skip, { ...skip, issue: 8 }, { ...skip, issue: 9 }];
+      const { lines } = planTick(state({ ...held, pick: first.pick, log }), two, now + 2 * minute);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 10 queued [] Issue 10']);
+      const changed = planTick(state({ ...held, scopes: { ...scopes, 10: { scope: 'c', labels: [] } } }), two, now);
+      expect(changed.pick?.key).not.toBe(first.pick?.key);
+    });
+
     it('a queued candidate held back by priority work lets later candidates through', () => {
       const held = { ...base, labels: { 3: ['urgent'] }, queue: [issue(7), issue(8), issue(9)], queued: [7] };
       const first = planTick(state(held), config, now);
