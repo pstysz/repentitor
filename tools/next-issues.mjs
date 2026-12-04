@@ -63,15 +63,24 @@ export function byPlan(issues) {
 /**
  * @param {Issue[]} stage
  * @param {Issue[]} backlog
- * @param {string} priorityLabel
+ * @param {{ priority: string, ready?: string }} labels
  * @returns {Issue[]}
  */
-export function queueOf(stage, backlog, priorityLabel) {
-  const hasLabel = (/** @type {Issue} */ issue, /** @type {string} */ name) => issue.labels.some((label) => label.name === name);
+export function queueOf(stage, backlog, { priority, ready }) {
+  const hasLabel = (/** @type {Issue} */ issue, /** @type {string | undefined} */ name) => issue.labels.some((label) => label.name === name);
   return [
-    ...stage.filter((issue) => !hasLabel(issue, 'harness') || hasLabel(issue, priorityLabel)),
-    ...backlog.filter((issue) => hasLabel(issue, priorityLabel)),
+    ...stage.filter((issue) => hasLabel(issue, 'harness')),
+    ...stage.filter((issue) => !hasLabel(issue, 'harness')),
+    ...backlog.filter((issue) => hasLabel(issue, priority) || hasLabel(issue, ready)),
   ];
+}
+
+/**
+ * @param {Issue[]} issues
+ * @returns {{ number: number, title: string, labels: string[] }[]}
+ */
+export function orderEntries(issues) {
+  return issues.map(({ number, title, labels }) => ({ number, title, labels: labels.map((label) => label.name) }));
 }
 
 /**
@@ -314,12 +323,7 @@ function main() {
   );
   const steps = stageSteps(data);
   if (json) {
-    const queue = queueOf(stage, backlog, config.labels.priority).map(({ number, title, labels }) => ({
-      number,
-      title,
-      labels: labels.map((label) => label.name),
-    }));
-    console.log(JSON.stringify({ issues: queue, closable: closableOf(steps) }));
+    console.log(JSON.stringify({ issues: orderEntries(queueOf(stage, backlog, config.labels)), closable: closableOf(steps) }));
     return;
   }
   for (const issue of stage) console.log(formatIssue(issue));

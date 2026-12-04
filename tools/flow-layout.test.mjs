@@ -19,7 +19,7 @@ function constantFindings(files, strings, packageName) {
   return files
     .filter(({ path }) => path.startsWith('tools/flow/') || path.startsWith('.claude/skills/flow/'))
     .flatMap(({ path, text }) => {
-      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '');
+      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '').replaceAll("? 'ready' : 'starting'", '');
       const found = strings
         .filter((value) => {
           if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text);
@@ -68,6 +68,7 @@ const strings = [
   'waiting',
   'needs-owner',
   'priority',
+  'ready',
   'Status',
   'In Progress',
   'origin/main',
@@ -221,7 +222,7 @@ describe('tracked files', () => {
   const config = loadConfig(join(root, 'flow.config.json'));
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the eighteen project values of the repository config', () => {
+  it('holds the nineteen project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 

@@ -3,13 +3,16 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { parseConfig } from './flow/config.mjs';
 import { claim } from './flow/flow.mjs';
+import { planTick } from './flow/tick.mjs';
 import {
   byPlan,
   closableOf,
   formatIssue,
   freeSlotsLine,
   heldSlots,
+  orderEntries,
   queueOf,
   stageSteps,
   startable,
@@ -375,31 +378,162 @@ describe('waitingExitChecks', () => {
   });
 });
 
+const orderLabels = { priority: 'priority', ready: 'ready' };
+const label = (/** @type {string} */ name) => ({ name });
+
 describe('queueOf', () => {
-  const label = (/** @type {string} */ name) => ({ name });
-
   it('keeps a stage issue without the harness label', () => {
-    expect(queueOf([issue()], [], 'priority')).toEqual([issue()]);
+    expect(queueOf([issue()], [], orderLabels)).toEqual([issue()]);
   });
 
-  it('drops a harness issue without the priority label', () => {
-    expect(queueOf([issue({ labels: [label('harness')] })], [], 'priority')).toEqual([]);
+  it('keeps a harness issue without the priority label', () => {
+    const harness = issue({ labels: [label('harness')] });
+    expect(queueOf([harness], [], orderLabels)).toEqual([harness]);
   });
 
-  it('drops a backlog issue without the priority label', () => {
-    expect(queueOf([], [issue({ milestone: null })], 'priority')).toEqual([]);
+  it('puts harness issues before stage issues, each kind in number order', () => {
+    const { stage } = byPlan([
+      issue({ number: 3 }),
+      issue({ number: 20, milestone: null, labels: [label('harness')] }),
+      issue({ number: 4 }),
+      issue({ number: 9, milestone: null, labels: [label('harness')] }),
+    ]);
+    expect(queueOf(stage, [], orderLabels).map((entry) => entry.number)).toEqual([9, 20, 3, 4]);
+  });
+
+  it('drops a backlog issue without the ready and priority labels', () => {
+    expect(queueOf([], [issue({ milestone: null })], orderLabels)).toEqual([]);
+  });
+
+  it('puts a backlog issue with the ready label after every stage issue', () => {
+    const stage = [issue({ number: 5 }), issue({ number: 6 })];
+    const backlog = [issue({ number: 2, milestone: null, labels: [label('ready')] })];
+    expect(queueOf(stage, backlog, orderLabels).map((entry) => entry.number)).toEqual([5, 6, 2]);
+  });
+
+  it('keeps a backlog issue with the priority label and no ready label', () => {
+    const backlog = issue({ number: 2, milestone: null, labels: [label('priority')] });
+    expect(queueOf([], [backlog], orderLabels)).toEqual([backlog]);
+  });
+
+  it('keeps the place of a stage issue with the ready label', () => {
+    const stage = [issue({ number: 5, labels: [label('ready')] }), issue({ number: 6 })];
+    expect(queueOf(stage, [], orderLabels)).toEqual(stage);
   });
 
   it('keeps a harness issue and a backlog issue that carry the priority label', () => {
     const harness = issue({ number: 1, labels: [label('harness'), label('priority')] });
     const backlog = issue({ number: 2, milestone: null, labels: [label('priority')] });
-    expect(queueOf([harness], [backlog], 'priority')).toEqual([harness, backlog]);
+    expect(queueOf([harness], [backlog], orderLabels)).toEqual([harness, backlog]);
   });
 
-  it('keeps stage order then backlog order', () => {
-    const stage = [issue({ number: 5 }), issue({ number: 6 })];
-    const backlog = [issue({ number: 2, milestone: null, labels: [label('priority')] })];
-    expect(queueOf(stage, backlog, 'priority').map((entry) => entry.number)).toEqual([5, 6, 2]);
+  it('drops a backlog issue with the ready label when the config names no ready label', () => {
+    const backlog = [
+      issue({ number: 2, milestone: null, labels: [label('priority')] }),
+      issue({ number: 7, milestone: null, labels: [label('ready')] }),
+    ];
+    expect(queueOf([], backlog, { priority: 'priority' }).map((entry) => entry.number)).toEqual([2]);
+  });
+});
+
+describe('orderEntries', () => {
+  it('gives each issue its number, title and label names', () => {
+    expect(orderEntries([issue({ labels: [label('harness'), label('priority')] })])).toEqual([
+      { number: 12, title: 'Title', labels: ['harness', 'priority'] },
+    ]);
+  });
+});
+
+describe('tick order', () => {
+  const config = parseConfig(
+    JSON.stringify({
+      slotCap: 3,
+      stateDir: 'state',
+      labels: { waiting: 'waiting', needsOwner: 'needs-owner', ...orderLabels },
+      board: { statusField: 'Status', inProgress: 'In Progress' },
+      baseRef: 'origin/main',
+      worktreeSetup: 'setup',
+      orderCommand: 'order',
+      milestoneCommand: 'milestone',
+      gateCommand: 'gate',
+      installCommand: 'install',
+      mainCheckCommand: 'check',
+      lockfile: 'deps.lock',
+      planDir: '.plans',
+      questionSkill: 'ask',
+      commitSkill: 'commit',
+      flowDir: 'lib/flow',
+    }),
+    'fixture.json',
+  );
+  const now = Date.parse('2026-12-04T12:00:00+01:00');
+  const mainRoot = '/repo';
+  const harness = (/** @type {number} */ number) => issue({ number, milestone: null, labels: [label('harness')] });
+
+  /**
+   * @param {import('./next-issues.mjs').Issue[]} issues
+   * @param {Record<number, number>} parents
+   * @returns {string[]}
+   */
+  function candidates(issues, parents) {
+    const { stage, backlog } = byPlan(issues);
+    const queue = orderEntries(queueOf(stage, backlog, config.labels));
+    const scopes = Object.fromEntries(
+      Object.entries(parents).map(([number, parent]) => [
+        number,
+        { scope: `s${number}`, labels: [], group: { key: `parent:${parent}`, name: `Group ${parent}` } },
+      ]),
+    );
+    /** @type {import('./flow/tick.mjs').TickState} */
+    const state = {
+      slots: [],
+      tabs: [],
+      stop: undefined,
+      pause: undefined,
+      sessions: [{ pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' }],
+      queue,
+      closable: [],
+      parents: [],
+      loginExpiresAt: undefined,
+      notices: {},
+      log: [],
+      ownId: 'own',
+      mainRoot,
+      labels: {},
+      scopes,
+      groups: {},
+      assigned: [],
+      trees: {},
+      pick: undefined,
+      hold: undefined,
+      blocked: [],
+      queued: [],
+      queueProblems: {},
+    };
+    return planTick(state, config, now).lines.filter((line) => line.startsWith('candidate '));
+  }
+
+  it('starts one issue of the harness group first and one of each stage group', () => {
+    const lines = candidates([issue({ number: 3 }), issue({ number: 4 }), issue({ number: 5 }), harness(9)], { 9: 90, 3: 30, 4: 30, 5: 50 });
+    expect(lines.slice(0, 3)).toEqual(['candidate 9 home #90 [harness] Title', 'candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title']);
+  });
+
+  const stage = [issue({ number: 3 }), issue({ number: 5 })];
+  const groups = { 2: 20, 3: 30, 5: 50 };
+
+  it('prints no candidate line for a backlog issue without the ready label', () => {
+    const lines = candidates([...stage, issue({ number: 2, milestone: null })], groups);
+    expect(lines).toEqual(['candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title']);
+  });
+
+  it('prints a backlog issue with the priority label first', () => {
+    const lines = candidates([...stage, issue({ number: 2, milestone: null, labels: [label('priority')] })], groups);
+    expect(lines[0]).toBe('candidate 2 [priority] Title');
+  });
+
+  it('prints a backlog issue with the ready label after the stage issues', () => {
+    const lines = candidates([...stage, issue({ number: 2, milestone: null, labels: [label('ready')] })], groups);
+    expect(lines).toEqual(['candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title', 'candidate 2 home #20 [ready] Title']);
   });
 });
 
