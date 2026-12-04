@@ -280,6 +280,7 @@
   "tricky.mark": "Oznacz jako trudne",
   "tricky.unmark": "Usuń z trudnych",
   "tricky.suggest": "Ostatnio często mylisz się w tym zadaniu.",
+  "tricky.removed": "„{title}” nie jest już trudne.",
   "session.correctAnswer": "Poprawna odpowiedź",
   "session.verdict.correct": "Dobrze",
   "session.verdict.alt": "Też dobrze",

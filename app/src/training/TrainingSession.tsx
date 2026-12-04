@@ -21,9 +21,12 @@ import {
 } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useTraining } from '../learner/LearnerData.tsx';
+import { statesOf } from '../learner/apply.ts';
+import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
+import type { LearnerData } from '../learner/port.ts';
+import { ownTasksOf, type Task, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
-import { ToastSlot } from '../notices/toast.tsx';
+import { ToastSlot, useToast } from '../notices/toast.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
@@ -88,6 +91,22 @@ const remember = (
   if (result.ok || result.reason !== 'failed') setAsked((asked) => without(asked, key));
 };
 
+const titleOf = (data: LearnerData, key: string): string =>
+  ([...Object.values(data.lessons).flatMap(tasksOf), ...ownTasksOf(data.words)].find((task) => task.key === key) as Task).title;
+
+function useAnswer(): (key: string, answer: () => Record<string, EntryState> | undefined) => EntryState | undefined {
+  const t = useT();
+  const toast = useToast();
+  const learner = useLearnerData();
+  return (key, answer) => {
+    if (learner.status === 'loading') return answer()?.[key];
+    const before = statesOf(learner.data)[key];
+    const after = answer()?.[key];
+    if (before?.hard?.state === 'hard' && after?.hard?.state === 'off') toast(t('tricky.removed', { title: titleOf(learner.data, key) }));
+    return after;
+  };
+}
+
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
@@ -101,6 +120,7 @@ type CardViewProps = {
 function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
   const trainer = useTraining();
+  const answerCard = useAnswer();
   const model = useModel('hint');
   const noteId = useId();
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
@@ -147,7 +167,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     const hinted = shown > 0 || described;
     const ms = Date.now() - shownAt.current;
     pending.current = null;
-    setEntry(trainer?.answer(card, outcome, hinted, ms)[card.key]);
+    setEntry(answerCard(card.key, () => trainer?.answer(card, outcome, hinted, ms)));
     setRun(answerRun(run, { outcome, hinted, ms }));
     setAnswered({ card, outcome });
   };
