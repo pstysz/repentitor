@@ -7,7 +7,7 @@ import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
 import { parseConfig } from './config.mjs';
-import { cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
+import { claim, cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>} SessionList */
@@ -24,6 +24,13 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -89,8 +96,8 @@ function flowRepo(answers = {}) {
  */
 function fallback(key) {
   if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
-  if (/^gh issue view \d+ --json state,assignees,labels,url,projectItems$/.test(key)) {
-    return JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
+  if (/^gh issue view \d+ --json title,state,assignees,labels,url,projectItems,parent$/.test(key)) {
+    return JSON.stringify({ title: 'Task', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
   }
   return undefined;
 }
@@ -140,12 +147,97 @@ describe('start', () => {
   it('opens the start tab and leaves a reserved slot, then refuses a second start', () => {
     const { repo, dir, flow, slot, log } = flowRepo();
     flow(['start', '12', 'feat/12-a-b']);
-    expect(lines()).toEqual([`cd ${repo} && claude -n 12-a-b --remote-control 12-a-b 'make start 12'`]);
+    expect(lines()).toEqual([
+      '# group issue:12 Task',
+      `cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`,
+    ]);
     expect(slot(12)).toMatchObject({ branch: 'feat/12-a-b', reserved: true, ready: false });
     expect(log().map((entry) => [entry.action, entry.issue])).toEqual([['start', 12]]);
     writeFileSync(join(dir, '12.json'), JSON.stringify({ ...slot(12), pid: deadPid() }));
     expect(() => flow(['start', '12', 'feat/12-a-b'])).toThrow('issue 12');
-    expect(lines()).toHaveLength(1);
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('passes the group of the issue to the runner', () => {
+    const repo = flowRepo({
+      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+        title: 'Task',
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+        parent: { number: 5, title: 'Feature' },
+      }),
+    });
+    const start = vi.fn();
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'Feature' } }));
+  });
+
+  it('records the group of the issue on the slot and in groups.json', () => {
+    const { flow, slot, stateRoot } = flowRepo({
+      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+        title: 'Task',
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+        parent: { number: 5, title: 'Feature' },
+      }),
+    });
+    flow(['start', '12', 'feat/12-a-b']);
+    expect(slot(12)).toMatchObject({ number: 1, group: 'parent:5' });
+    expect(JSON.parse(readFileSync(join(stateRoot, 'groups.json'), 'utf8'))).toEqual({ 'parent:5': { name: 'Feature', home: 1 } });
+  });
+
+  describe.each([
+    ['a priority issue', (/** @type {string} */ _stateRoot) => [{ name: 'urgent' }]],
+    [
+      'a queued issue',
+      (/** @type {string} */ stateRoot) => {
+        mkdirSync(stateRoot, { recursive: true });
+        writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [12] }));
+        return [];
+      },
+    ],
+  ])('a start of %s', (_name, prepare) => {
+    function reservedStart() {
+      const repo = flowRepo();
+      const labels = prepare(repo.stateRoot);
+      repo.table['gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent'] = JSON.stringify({
+        title: 'Task',
+        state: 'OPEN',
+        assignees: [],
+        labels,
+        url: '',
+        projectItems: [],
+        parent: { number: 5, title: 'Feature' },
+      });
+      repo.flow(['start', '12', 'feat/12-a-b']);
+      return repo;
+    }
+
+    it('writes no group and no groups.json entry', () => {
+      const { slot, stateRoot } = reservedStart();
+      expect(slot(12)).toMatchObject({ reserved: true });
+      expect(slot(12)).not.toHaveProperty('group');
+      expect(existsSync(join(stateRoot, 'groups.json'))).toBe(false);
+    });
+
+    it('adds no group at the worker claim on the reserved record', () => {
+      const { dir, slot, stateRoot } = reservedStart();
+      claim(dir, 12, 'feat/12-a-b', () => false, fixture.slotCap, false, undefined, false, { key: 'parent:5', name: 'Feature' });
+      expect(slot(12)).not.toHaveProperty('group');
+      expect(existsSync(join(stateRoot, 'groups.json'))).toBe(false);
+    });
+  });
+
+  it('reads no issue on a dry run', () => {
+    const { flow, reads } = flowRepo();
+    flow(['start', '12', 'feat/12-a-b', '--dry-run']);
+    expect(reads.filter((key) => key.startsWith('gh issue view 12 --json title'))).toEqual([]);
   });
 
   it('refuses a start while the slots are full', () => {
@@ -200,6 +292,7 @@ describe('start', () => {
     expect(() => actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner }))).toThrow('no tab');
     expect(repo.slot(12)).toBeUndefined();
     expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
+    expect(repo.log().filter((entry) => entry.action === 'release')).toEqual([]);
   });
 
   it('stores the terminal of the start tab in the slot', () => {
@@ -211,7 +304,7 @@ describe('start', () => {
   it('prints the start on a dry run and claims nothing', () => {
     const { repo, flow, slot, log } = flowRepo();
     expect(flow(['start', '12', 'feat/12-a-b', '--dry-run'])).toContain(
-      `would run: cd ${repo} && claude -n 12-a-b --remote-control 12-a-b 'make start 12'`,
+      `would run: cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`,
     );
     expect(slot(12)).toBeUndefined();
     expect(log()).toEqual([]);
@@ -229,9 +322,117 @@ describe('nudge', () => {
     const { flow, hold, slot, log } = flowRepo();
     hold(7, { terminal: 't-7' });
     flow(['nudge', '7']);
-    expect(lines()).toEqual(["hc send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
+    expect(lines()).toEqual(["send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
     expect(slot(7)).toMatchObject({ nudges: 1, nudgedAt: expect.any(String) });
     expect(log().map((entry) => entry.action)).toEqual(['nudge']);
+  });
+});
+
+describe('ask', () => {
+  const input = { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] };
+
+  /** @param {unknown} json */
+  function questionFile(json) {
+    const file = join(mkdtempSync(join(tmpdir(), 'flow-ask-')), 'question.json');
+    writeFileSync(file, typeof json === 'string' ? json : JSON.stringify(json, null, 2));
+    return file;
+  }
+
+  /** @param {string} text */
+  function answerFile(text) {
+    const file = join(mkdtempSync(join(tmpdir(), 'flow-answer-')), 'answer.txt');
+    writeFileSync(file, text);
+    return file;
+  }
+
+  /** @param {ReturnType<typeof flowRepo>} repo */
+  function recordingTracker({ read }) {
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read,
+        write: (command) => {
+          writes.push(command);
+          return '';
+        },
+      },
+      config.board,
+    );
+    return { tracker, writes };
+  }
+
+  it('stores the question JSON on one line, adds the label and logs the question', () => {
+    const repo = flowRepo();
+    repo.hold(7, { questionAskedAt: '2026-12-02T11:00:00.000Z' });
+    const { tracker, writes } = recordingTracker(repo);
+    actions.ask?.(['7', questionFile(input)], deps(repo, { tracker }));
+    expect(repo.slot(7)).toMatchObject({ question: JSON.stringify(input), questionAt: expect.any(String) });
+    expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--add-label', 'asks']]);
+    expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, reason: 'owner asked', evidence: 'Which one?' }]);
+  });
+
+  it('refuses a file without a questions array and stores nothing', () => {
+    const repo = flowRepo();
+    repo.hold(7);
+    const file = questionFile({ question: 'Which one?' });
+    expect(() => actions.ask?.(['7', file], deps(repo, {}))).toThrow(`${file} holds no questions`);
+    expect(() => actions.ask?.(['7', questionFile('not json')], deps(repo, {}))).toThrow();
+    expect(repo.slot(7)).not.toHaveProperty('question');
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('logs a failed label call and keeps the stored question', () => {
+    const repo = flowRepo();
+    repo.hold(7);
+    const tracker = {
+      ...createGithubTracker({ read: repo.read, write: () => '' }, config.board),
+      label: () => {
+        throw new Error('no network');
+      },
+    };
+    actions.ask?.(['7', questionFile(input)], deps(repo, { tracker }));
+    expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
+    expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, evidence: 'label failed: no network' }]);
+  });
+
+  it('prints the stored question for the orchestrator and refuses a slot without one', () => {
+    const { flow, hold } = flowRepo();
+    hold(7, { question: JSON.stringify(input) });
+    hold(8);
+    expect(flow(['question', '7'])).toBe(JSON.stringify(input));
+    expect(() => flow(['question', '8'])).toThrow('issue 8 has no stored question');
+  });
+
+  it('answer sends the text to the worker, clears the question, removes the label and logs the answer', () => {
+    const repo = flowRepo();
+    repo.hold(7, {
+      terminal: 't-7',
+      question: JSON.stringify(input),
+      questionAt: '2026-12-02T11:00:00.000Z',
+      questionAskedAt: '2026-12-02T11:01:00.000Z',
+    });
+    const { tracker, writes } = recordingTracker(repo);
+    /** @type {string[][]} */
+    const sent = [];
+    const runner = fakeRunner({ send: (terminal, text) => sent.push([terminal, text]) });
+    actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner }));
+    expect(sent).toEqual([['t-7', 'Which one? A']]);
+    expect(repo.slot(7)).not.toHaveProperty('question');
+    expect(repo.slot(7)).not.toHaveProperty('questionAt');
+    expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+    expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
+  });
+
+  it('answer fails without a terminal or without a text', () => {
+    const repo = flowRepo();
+    repo.hold(7, { question: JSON.stringify(input) });
+    expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, {}))).toThrow('issue 7 has no terminal');
+    expect(() => actions.answer?.(['7'], deps(repo, {}))).toThrow('usage');
+    expect(() => actions.answer?.(['7', answerFile(' \n')], deps(repo, {}))).toThrow('usage');
+    expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
   });
 });
 
@@ -284,6 +485,15 @@ describe('respawn', () => {
     expect(start).toHaveBeenCalledTimes(1);
     expect(repo.slot(7)?.resumes).toBe(1);
     expect(repo.log().map((entry) => entry.action)).toEqual(['respawn', 'respawn-skipped']);
+  });
+
+  it('a respawn keeps the number', () => {
+    const repo = flowRepo();
+    repo.hold(7, { terminal: 't-old', number: 2, group: 'parent:5' });
+    const start = vi.fn(() => 't-new');
+    actions.respawn?.(['7'], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(repo.slot(7)).toMatchObject({ terminal: 't-new', number: 2, group: 'parent:5' });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
   });
 });
 
@@ -372,7 +582,7 @@ describe('a tick from no running session', () => {
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
       'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
-      'gh issue list --state open --limit 500 --json number,body,comments,assignees,labels': '[]',
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
     });
     const claimedAt = new Date(Date.now() - 60 * minute).toISOString();
@@ -386,10 +596,12 @@ describe('a tick from no running session', () => {
     for (const line of respawns) flow(['respawn', String(line.split(' ')[1])]);
     for (const number of candidates.slice(0, fixture.slotCap - 2)) flow(['start', String(number), `feat/${number}-c`]);
     expect(lines()).toEqual([
-      `cd ${repo} && claude -n 3-x --remote-control 3-x '/flow:flow-resume 3'`,
-      `cd ${repo} && claude -n 4-x --remote-control 4-x '/flow:flow-resume 4'`,
-      `cd ${repo} && claude -n 9-c --remote-control 9-c 'make start 9'`,
-      `cd ${repo} && claude -n 10-c --remote-control 10-c 'make start 10'`,
+      `cd ${repo} && claude -n 3-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 3'`,
+      `cd ${repo} && claude -n 4-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 4'`,
+      '# group issue:9 Task',
+      `cd ${repo} && claude -n 9-c --settings '{"remoteControlAtStartup":false}' 'make start 9'`,
+      '# group issue:10 Task',
+      `cd ${repo} && claude -n 10-c --settings '{"remoteControlAtStartup":false}' 'make start 10'`,
     ]);
     expect([3, 4, 9, 10].map((issue) => slot(issue)?.issue)).toEqual([3, 4, 9, 10]);
     expect([slot(3)?.resumes, slot(4)?.resumes]).toEqual([1, 1]);

@@ -51,21 +51,25 @@ function tempPath(dir, name) {
  * @param {string} cwd
  * @param {string} command
  * @param {string[]} args
- * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
-function run(cwd, command, args, env) {
-  return execFileSync(command, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+function run(cwd, command, args) {
+  return execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 /**
  * @param {string} projectDir
- * @returns {{ stateDir: string, needsOwner: string, maxTurns: number } | undefined}
+ * @returns {{ stateDir: string, needsOwner: string, maxTurns: number, planDir: string | undefined } | undefined}
  */
 export function readFlowConfig(projectDir) {
   const raw = readJson(join(projectDir, 'flow.config.json'));
   if (raw === undefined) return undefined;
-  return { stateDir: raw.stateDir ?? 'flow', needsOwner: raw.labels?.needsOwner, maxTurns: raw.maxTurns ?? 200 };
+  return {
+    stateDir: raw.stateDir ?? 'flow',
+    needsOwner: raw.labels?.needsOwner,
+    maxTurns: raw.maxTurns ?? 200,
+    planDir: typeof raw.planDir === 'string' && raw.planDir !== '' ? raw.planDir : undefined,
+  };
 }
 
 /**
@@ -178,30 +182,4 @@ export function changeSlot(root, issue, change, waitMs) {
  */
 export function appendLog(root, entry) {
   appendFileSync(join(root, 'log.jsonl'), `${JSON.stringify({ time: new Date().toISOString(), ...entry })}\n`);
-}
-
-/**
- * @param {string} cwd
- * @param {Record<string, string | undefined>} env
- * @returns {string | undefined}
- */
-function ownerToken(cwd, env) {
-  try {
-    const url = run(cwd, 'git', ['remote', 'get-url', 'origin'], env);
-    const owner = /[:/]([^/:]+)\/[^/]+$/.exec(url)?.[1];
-    if (!owner) return undefined;
-    return run(cwd, 'gh', ['auth', 'token', '-u', owner], env) || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * @param {string[]} args
- * @param {string} cwd
- * @param {Record<string, string | undefined>} env
- * @returns {string}
- */
-export function gh(args, cwd, env) {
-  return run(cwd, 'gh', args, { ...env, GH_TOKEN: env.GH_TOKEN || ownerToken(cwd, env) });
 }

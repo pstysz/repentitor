@@ -12,15 +12,17 @@ The 2026-11-27 design read worker state from Herdr terminal labels and closed a 
 
 The flow is meant to be installed in other projects later. A Claude Code plugin carries skills, hooks and `bin/`, but no permission, sandbox or `autoMode` settings. Hooks run outside the sandbox. The sandbox blocks shell writes to `.claude/skills` and `.claude/hooks`.
 
+Pick filled each free slot by one flat order of issues.
+
 The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts with their dates.
 
 ## Options
 
 ### Runner
 
-#### Option R1: Interactive tabs with Remote Control
+#### Option R1: Interactive tabs, Remote Control only in the orchestrator
 - Cost: a terminal app per machine, and a runner adapter per terminal.
-- Gain: the owner can read and type into every worker. A question reaches the phone as a pick, measured on 2026-11-30.
+- Gain: the owner can read and type into every worker. A Remote Control question reaches the phone as a pick, measured on 2026-11-30. Workers run without Remote Control, so a worker turn end sends no push.
 - Loss: a reboot ends the tabs. Resume is the flow's own work.
 
 #### Option R2: Background sessions with `claude --bg`
@@ -48,9 +50,9 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 ### Owner questions
 
 #### Option Q1: A pick in the worker tab, recorded by a hook
-- Cost: one PreToolUse hook and the `needs-owner` label.
+- Cost: one PreToolUse hook, the `needs-owner` label and Remote Control in every worker.
 - Gain: the owner answers by a pick on the phone. The question survives in the slot and as the `needs-owner` label.
-- Loss: a waiting worker keeps its slot.
+- Loss: each worker turn end sends a phone push, measured on 2026-12-02. A waiting worker keeps its slot.
 
 #### Option Q2: An issue comment that the owner answers
 - Cost: a resume of the ended worker per answer.
@@ -58,9 +60,9 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 - Loss: the owner answers by free text, and the owner writes no approval comments.
 
 #### Option Q3: The orchestrator relays every question
-- Cost: a relay between two sessions.
-- Gain: one place for all questions.
-- Loss: a hook would have to wait for an answer from another session. Hooks have timeouts.
+- Cost: a relay between two sessions. A hook denies AskUserQuestion in a worker. The worker stores its question and ends its turn, so no hook waits for an answer.
+- Gain: one place for all questions. The owner still answers by a pick. Workers need no Remote Control.
+- Loss: a relayed question blocks the orchestrator loop until the owner answers. A question asked mid-turn sends no push, measured on 2026-12-03, so the orchestrator sends one push first.
 
 ### Tool layout
 
@@ -84,10 +86,29 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 - Gain: one folder with no write limits.
 - Loss: a sandboxed command can rewrite a hook, and the hook then runs outside the sandbox. The sandbox protects `.claude/skills` against exactly this. [sandboxing](https://code.claude.com/docs/en/sandboxing.md#protected-paths)
 
-## Decision
-Use R1, S1, Q1 and L1.
+### Pick order
 
-R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q1 keeps the owner's answer a pick and keeps every open question visible on the issue. L1 keeps hook code protected and the CLI easy to change, and extraction needs no rewrite. The owner chose L1 over L3 on 2026-11-30.
+#### Option P1: One flat order
+- Cost: none beyond the order command.
+- Gain: the order command decides every start.
+- Loss: the issues of one parent can hold every slot. Other parents wait until its issues run out.
+
+#### Option P2: One slot per group
+- Cost: a parent read per issue and group state in the tick.
+- Gain: up to `slotCap` parents progress at once.
+- Loss: a slot stays free while fewer groups than slots have a ready issue.
+
+#### Option P3: Groups with turns, a home slot each and borrowed slots
+- Cost: a parent read per issue, group and turn state in the tick, and the `activeGroups` setting.
+- Gain: up to `activeGroups` parents progress at once. No slot stays free while a turn group may take it. A turn group gets a slot within a bounded count of releases.
+- Loss: a turn has no length cap, so a waiting group waits for whole groups to end. Groups with an earlier first ready issue move ahead of it, so its wait has no fixed limit while such groups keep arriving. The order command no longer decides every start.
+
+## Decision
+Use R1, S1, Q3, L1 and P3.
+
+R1 is the only runner with a measured phone answer. S1 removes the dependency on terminal labels and makes the runner replaceable. Q3 keeps the owner's answer a pick and keeps every open question visible on the issue. The orchestrator relays every worker question. Workers run without Remote Control, so only the orchestrator reaches the phone. L1 keeps hook code protected and the CLI easy to change, and extraction needs no rewrite. The owner chose L1 over L3 on 2026-11-30.
+
+P3 spreads the slots over up to `activeGroups` parents and leaves no slot free that a turn group can use. `priority` and the queue still start before any group. The owner decided on groups on 2026-12-03. [Groups](../specs/task-flow.md#groups) holds the rules.
 
 The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 
@@ -100,11 +121,19 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - No project constant appears in the code or skills of either flow folder.
 - A hook lives under `.claude/`. It imports nothing from `tools/` and runs nothing from `tools/`.
 - The flow never retries a call that the classifier blocked.
+- At most `activeGroups` groups hold a turn. `activeGroups` never exceeds `slotCap`.
+- No group borrows a slot while a turn group with a ready issue that Pick step 5 neither skips nor prints as `kept` holds no slot record.
+- A group with a stored owner question borrows no slot.
+- A queued or `priority` start comes before any group and counts for no group.
+- A blocker in another group gives no group a turn or a slot.
 
 ### Bounds
 - Until #380 merges, the owner picks every merge.
 - A reboot ends every worker. The flow resumes them from slots, git and the PR.
 - Who enforces the merge condition stays open until the priced question of #380.
+- Slot bound: a turn group with a ready issue and no slot record starts an issue at the latest at the `activeGroups`-th release after that state begins. Turn groups without a slot record take slots longest wait first. At most `activeGroups` minus 1 of them wait longer than it, and a group that joins later ranks behind it. The count leaves out a release whose slot a queued or `priority` start takes.
+- Turn bound: a waiting group gets a turn at the latest at the p-th turn end, where p is its place in the waiting order of the moment. A new group or a re-rank by the order command with an earlier first ready issue moves ahead of it and adds 1 to p. So the wait has no fixed limit while such groups keep arriving.
+- Neither bound is a time. A turn has no length cap, and a waiting worker never times out. Neither bound covers `STOP`, a pause, a hold or a conflict skip of [Pick](../specs/task-flow.md#pick) step 5.
 
 ## Consequences
 - Positive: the runner and the terminal can change without changing the flow.
@@ -115,3 +144,4 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 ## Amendments
 
 - 2026-12-03: The owner decided on 2026-12-02 and 2026-12-03 that the flow merges without the owner. Agent-side checks enforce the merge condition, per [Merge gate](../specs/task-flow.md#merge-gate). This settles both Bounds that wait for #380.
+- 2026-12-03: The owner decided on groups on 2026-12-03, per #545. The ADR is still Proposed, so the Pick order options, P3, its invariants and its two bounds were added in place. The rules are in [Groups](../specs/task-flow.md#groups).

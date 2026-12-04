@@ -1,67 +1,156 @@
 import type { Word } from '@repentitor/core/store/words';
-import { type FormEvent, type JSX, useId, useState } from 'react';
+import { type ChangeEvent, type FormEvent, type JSX, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
+import type { MessageKey } from '../i18n/catalogs.ts';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
+import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData.tsx';
+import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
+import { OfflineIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { nativeLanguageName } from '../profile/languages.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { destructive, primary, secondary } from '../theme/button.css.ts';
+import { localTime } from '../profile/reminders-text.ts';
+import { destructive, primary, secondary, spinner } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import * as styles from './words.css.ts';
 
 type Fields = Omit<Word, 'at'>;
 
+type Run = 'idle' | 'busy' | 'failed' | 'done';
+
 const WORDS = '/library/words';
 const SLOTS = [0, 1, 2] as const;
 const blank: Fields = { native: '', en: '', example: '', note: '', accept: [] };
 
+const fill = (sent: string, current: string, suggested: string): string => (sent === '' && current.trim() === '' ? suggested : current);
+
+function statusKey(availability: ModelAvailability, run: Run, noNative: boolean, full: boolean): MessageKey | null {
+  if (availability.status === 'offline') return 'word.suggest.offline';
+  if (availability.status === 'off') return 'word.suggest.off';
+  if (run === 'busy') return 'word.suggest.busy';
+  if (availability.status === 'wait') return 'word.suggest.wait';
+  if (run === 'done') return 'word.suggest.done';
+  if (noNative) return 'word.suggest.blank';
+  if (full) return 'word.suggest.full';
+  if (run === 'failed') return 'word.suggest.failed';
+  return null;
+}
+
 function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.Element {
   const t = useT();
   const language = useLanguage();
+  const timeZone = useTimeZone();
   const { data: profile } = useProfile();
   const trainer = useTraining();
+  const { availability, call } = useModel('suggestWord');
   const [, navigate] = useLocation();
   const field = useId();
   const [native, setNative] = useState(initial.native);
+  const liveNative = useRef(initial.native);
   const [en, setEn] = useState(initial.en);
   const [example, setExample] = useState(initial.example);
   const [note, setNote] = useState(initial.note);
   const [variants, setVariants] = useState(() => SLOTS.map((slot) => initial.accept[slot] ?? ''));
   const [confirming, setConfirming] = useState(false);
+  const [run, setRun] = useState<Run>('idle');
   const name = nativeLanguageName(language, profile.nativeLanguage);
-  const ready = trainer !== null && native.trim() !== '';
+  const word: Fields = {
+    native: native.trim(),
+    en: en.trim(),
+    example: example.trim(),
+    note: note.trim(),
+    accept: variants.map((variant) => variant.trim()).filter((variant) => variant !== ''),
+  };
+  const ready = trainer !== null && word.native !== '';
+  const full = word.en !== '' && word.example !== '' && word.note !== '' && word.accept.length > 0;
+  const hidden = availability.status === 'offline' || availability.status === 'off';
+  const busy = run === 'busy';
+  const key = statusKey(availability, run, word.native === '', full);
+
+  function change(set: (value: string) => void): (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void {
+    return (event) => {
+      set(event.target.value);
+      setRun((current) => (current === 'done' || current === 'failed' ? 'idle' : current));
+    };
+  }
+
+  async function suggest(): Promise<void> {
+    setRun('busy');
+    const result = await call<Omit<Fields, 'native'>>({ word, profile: { nativeLanguage: profile.nativeLanguage, level: profile.level } });
+    if (!result.ok) {
+      setRun(result.reason === 'failed' ? 'failed' : 'idle');
+      return;
+    }
+    if (liveNative.current.trim() !== word.native) {
+      setRun('idle');
+      return;
+    }
+    const { data } = result;
+    setEn((current) => fill(word.en, current, data.en));
+    setExample((current) => fill(word.example, current, data.example));
+    setNote((current) => fill(word.note, current, data.note));
+    setVariants((current) =>
+      word.accept.length === 0 && current.every((variant) => variant.trim() === '') ? SLOTS.map((slot) => data.accept[slot] ?? '') : current,
+    );
+    setRun('done');
+  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!ready) return;
-    trainer.saveWord(id, {
-      native: native.trim(),
-      en: en.trim(),
-      example: example.trim(),
-      note: note.trim(),
-      accept: variants.map((variant) => variant.trim()).filter((variant) => variant !== ''),
-    });
+    trainer.saveWord(id, word);
     navigate(WORDS);
   }
 
   return (
     <ViewFrame title={t(id === null ? 'words.add' : 'word.edit')} back={WORDS}>
       <form className={form.form} onSubmit={submit}>
-        <div className={form.field}>
-          <label className={form.label} htmlFor={`${field}-native`}>
-            {name.charAt(0).toLocaleUpperCase(language) + name.slice(1)} <span className={styles.required}>{t('word.required')}</span>
-          </label>
-          <input
-            id={`${field}-native`}
-            className={form.input}
-            type="text"
-            required
-            value={native}
-            onChange={(event) => setNative(event.target.value)}
-          />
+        <div>
+          <div className={form.field}>
+            <label className={form.label} htmlFor={`${field}-native`}>
+              {name.charAt(0).toLocaleUpperCase(language) + name.slice(1)} <span className={styles.required}>{t('word.required')}</span>
+            </label>
+            <input
+              id={`${field}-native`}
+              className={form.input}
+              type="text"
+              required
+              value={native}
+              onChange={change((value) => {
+                liveNative.current = value;
+                setNative(value);
+              })}
+            />
+          </div>
+          {!hidden && (
+            <div className={styles.suggest}>
+              <button
+                type="button"
+                className={`${secondary} ${form.submit}`}
+                disabled={busy || availability.status === 'wait' || word.native === '' || full}
+                aria-busy={busy ? true : undefined}
+                aria-describedby={key === null ? undefined : `${field}-suggest`}
+                onClick={suggest}
+              >
+                {busy && <span className={spinner} aria-hidden="true" />}
+                {t('word.suggest')}
+              </button>
+            </div>
+          )}
+          <div role="status">
+            {key !== null && (
+              <p id={`${field}-suggest`} className={form.status}>
+                {availability.status === 'offline' && (
+                  <span className={form.statusIcon}>
+                    <OfflineIcon />
+                  </span>
+                )}
+                {t(key, availability.status === 'wait' ? { time: localTime(availability.until, timeZone) } : undefined)}
+              </p>
+            )}
+          </div>
         </div>
         <div className={form.field}>
           <label className={form.label} htmlFor={`${field}-en`}>
@@ -74,7 +163,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
             lang="en"
             aria-describedby={`${field}-en-help`}
             value={en}
-            onChange={(event) => setEn(event.target.value)}
+            onChange={change(setEn)}
           />
           <p id={`${field}-en-help`} className={form.help}>
             {t('word.english.help')}
@@ -84,20 +173,13 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
           <label className={form.label} htmlFor={`${field}-example`}>
             {t('word.example')}
           </label>
-          <input
-            id={`${field}-example`}
-            className={form.input}
-            type="text"
-            lang="en"
-            value={example}
-            onChange={(event) => setExample(event.target.value)}
-          />
+          <input id={`${field}-example`} className={form.input} type="text" lang="en" value={example} onChange={change(setExample)} />
         </div>
         <div className={form.field}>
           <label className={form.label} htmlFor={`${field}-note`}>
             {t('word.note')}
           </label>
-          <textarea id={`${field}-note`} className={styles.textarea} value={note} onChange={(event) => setNote(event.target.value)} />
+          <textarea id={`${field}-note`} className={styles.textarea} value={note} onChange={change(setNote)} />
         </div>
         <fieldset className={styles.group} aria-describedby={`${field}-accept-help`}>
           <legend id={`${field}-accept`} className={`${form.label} ${styles.legend}`}>
@@ -112,7 +194,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
               aria-labelledby={`${field}-accept`}
               placeholder={t('word.accept.placeholder')}
               value={variants[slot]}
-              onChange={(event) => setVariants((current) => current.map((each, at) => (at === slot ? event.target.value : each)))}
+              onChange={change((value) => setVariants((current) => current.map((each, at) => (at === slot ? value : each))))}
             />
           ))}
           <p id={`${field}-accept-help`} className={form.help}>

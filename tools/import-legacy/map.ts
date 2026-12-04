@@ -113,6 +113,8 @@ const withNative = (entry: Json): Json => {
 
 const withSource = (entry: Json): Json => ({ ...entry, source: SOURCES.has(String(entry.source)) ? entry.source : 'tutor' });
 
+const withAlt = (item: Json): Json => ('alt' in item ? item : { ...item, alt: [] });
+
 const mapList = (list: unknown, mapEntry: (entry: Json) => Json): unknown =>
   Array.isArray(list) ? list.map((entry) => (isMap(entry) ? mapEntry(entry) : entry)) : list;
 
@@ -120,7 +122,7 @@ const legacyLesson = (raw: unknown): unknown =>
   isMap(raw)
     ? {
         ...raw,
-        items: mapList(raw.items, (item) => withSource(withNative(item))),
+        items: mapList(raw.items, (item) => withSource(withNative(withAlt(item)))),
         grammar: mapList(raw.grammar, withSource),
         exercises: mapList(raw.exercises, (exercise) => (exercise.type === 'translate' ? withNative(exercise) : exercise)),
       }

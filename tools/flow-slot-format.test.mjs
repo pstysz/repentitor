@@ -5,10 +5,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
-import { runQuestion } from '../.claude/skills/flow/hooks/question.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
 import { DEFAULTS, loadConfig } from './flow/config.mjs';
-import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir } from './flow/flow.mjs';
+import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir, writeTurns } from './flow/flow.mjs';
 
 // A git hook sets GIT_DIR, which would point the commands at the real repository.
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
@@ -26,6 +25,13 @@ const neutral = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 
 /**
@@ -40,8 +46,9 @@ function configDir(config) {
 
 /**
  * @param {Record<string, unknown>} [extra]
+ * @param {{ key: string, name: string }} [group]
  */
-function freshRepo(extra = { stateDir: 'agreed' }) {
+function freshRepo(extra = { stateDir: 'agreed' }, group = undefined) {
   const repo = configDir({ ...neutral, ...extra });
   const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', branch);
@@ -49,7 +56,7 @@ function freshRepo(extra = { stateDir: 'agreed' }) {
   const config = loadConfig(join(repo, 'flow.config.json'));
   const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
   const dir = slotsDir(commonDir, config.stateDir);
-  claim(dir, 7, branch, () => false, config.slotCap, true, sessionId);
+  claim(dir, 7, branch, () => false, config.slotCap, true, sessionId, false, group);
   return { repo, config, commonDir, dir, root: stateRoot(repo, config.stateDir) };
 }
 
@@ -69,14 +76,6 @@ function flow(repo, answers, env = { CLAUDE_CODE_SESSION_ID: 'own' }) {
   return (/** @type {string[]} */ ...args) => cli([...args, '--root', repo], env, read);
 }
 
-const questionInput = (/** @type {string} */ repo, /** @type {string} */ question) => ({
-  session_id: sessionId,
-  cwd: repo,
-  hook_event_name: 'PreToolUse',
-  tool_name: 'AskUserQuestion',
-  tool_input: { questions: [{ question, header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] },
-});
-
 const beatInput = (/** @type {string} */ repo) => ({ session_id: sessionId, cwd: repo, hook_event_name: 'PostToolUse', tool_name: 'Bash' });
 
 describe('hook and CLI agree on the slot format', () => {
@@ -88,21 +87,19 @@ describe('hook and CLI agree on the slot format', () => {
     expect(existsSync(join(repo, '.git', config.stateDir, 'slots', '7.json'))).toBe(true);
   });
 
-  it('hook reads the stateDir, label and maxTurns that loadConfig reads', () => {
+  it('hook reads the stateDir, label, maxTurns and planDir that loadConfig reads', () => {
     const configs = [repoRoot, configDir(neutral), configDir({ ...neutral, stateDir: 'x', maxTurns: 7 })];
     for (const dir of configs) {
       const loaded = loadConfig(join(dir, 'flow.config.json'));
-      expect(readFlowConfig(dir)).toEqual({ stateDir: loaded.stateDir, needsOwner: loaded.labels.needsOwner, maxTurns: loaded.maxTurns });
+      expect(readFlowConfig(dir)).toEqual({
+        stateDir: loaded.stateDir,
+        needsOwner: loaded.labels.needsOwner,
+        maxTurns: loaded.maxTurns,
+        planDir: loaded.planDir,
+      });
     }
     expect(readFlowConfig(configs[1] ?? '')).toMatchObject({ stateDir: DEFAULTS.stateDir, maxTurns: DEFAULTS.maxTurns });
     expect(readFlowConfig(configs[2] ?? '')).toMatchObject({ stateDir: 'x', maxTurns: 7 });
-  });
-
-  it('CLI next prints the question a hook stored', () => {
-    const { repo } = freshRepo();
-    const gh = { 'gh pr list --head feat/7-pick --state all --json state --limit 1': '[]' };
-    runQuestion(questionInput(repo, 'Which name?'), { CLAUDE_PROJECT_DIR: repo }, { gh: () => '', now: () => new Date() });
-    expect(flow(repo, gh)('next', '7').split('\n').at(-1)).toBe('question Which name?');
   });
 
   it('CLI status prints the heartbeat a hook wrote', () => {
@@ -112,17 +109,24 @@ describe('hook and CLI agree on the slot format', () => {
       { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
     ]);
     runHeartbeat(beatInput(repo), { CLAUDE_PROJECT_DIR: repo }, { now: () => new Date(Date.now() - 5 * minute) });
-    expect(flow(repo, { 'claude agents --json': sessions })('status').split('\n').at(-1)).toBe(`#7 ${branch} - busy - heartbeat 5m`);
+    expect(flow(repo, { 'claude agents --json': sessions })('status').split('\n').at(-1)).toBe(`#7 slot 1 - ${branch} - busy - heartbeat 5m`);
   });
 
-  it('CLI inbox prints the age of a question a hook stored', () => {
-    const { repo } = freshRepo();
+  it('the group survives the hook heartbeats and the CLI phase', () => {
+    const { repo, dir } = freshRepo(undefined, { key: 'parent:5', name: 'Feature' });
+    const env = { CLAUDE_PROJECT_DIR: repo };
+    runHeartbeat(beatInput(repo), env, { now: () => new Date() });
+    runHeartbeat(beatInput(repo), env, { now: () => new Date() });
+    flow(repo, {})('phase', '7', 'planned');
+    expect(listSlots(dir)[0]).toMatchObject({ group: 'parent:5', number: 1 });
     const sessions = JSON.stringify([
-      { pid: 11, cwd: repo, sessionId, name: '7-pick', status: 'waiting', waitingFor: 'input needed' },
+      { pid: 11, cwd: repo, sessionId, status: 'busy' },
       { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
     ]);
-    runQuestion(questionInput(repo, 'Which name?'), { CLAUDE_PROJECT_DIR: repo }, { gh: () => '', now: () => new Date(Date.now() - 4 * minute) });
-    expect(flow(repo, { 'claude agents --json': sessions })('inbox')).toBe('#7 4m 7-pick Which name?');
+    writeTurns(dir, {}, { 'parent:5': { turnAt: '2026-12-02T12:00:00+01:00' } });
+    const lines = flow(repo, { 'claude agents --json': sessions })('status').split('\n');
+    expect(lines[1]).toBe('group #5 Feature slots 1');
+    expect(lines[2]).toMatch(/^#7 slot 1 parent:5 /);
   });
 
   it('CLI phase resets the turns a hook counted', () => {

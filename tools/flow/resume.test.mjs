@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from './adapters/herdr.mjs';
 import { cli, listSlots, PHASES, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
@@ -175,13 +175,13 @@ describe('collectFacts', () => {
 
 describe('formatRow', () => {
   it('formats a full row', () => {
-    const full = { ...slot, phase: 'planned', heartbeat: iso(now - minutes(3) - 30000) };
+    const full = { ...slot, number: 2, group: 'parent:5', phase: 'planned', heartbeat: iso(now - minutes(3) - 30000) };
     const facts = { worktree: true, pr: 'none', commit: `abc1234 ${(now - minutes(125)) / 1000}` };
-    expect(formatRow(full, 'busy', facts, now)).toBe('#7 chore/7-x planned busy abc1234 2h heartbeat 3m');
+    expect(formatRow(full, 'busy', facts, now)).toBe('#7 slot 2 parent:5 chore/7-x planned busy abc1234 2h heartbeat 3m');
   });
 
-  it('formats a row without a worktree', () => {
-    expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe('#7 chore/7-x - orphan - heartbeat -');
+  it('formats a row without a worktree, a number or a group', () => {
+    expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now)).toBe('#7 slot - - chore/7-x - orphan - heartbeat -');
   });
 });
 
@@ -280,6 +280,34 @@ describe('openTab', () => {
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     expect(openTab({ dir, mainRoot, runner, now }, held)).toBe(true);
     expect(listSlots(dir)[0]?.terminal).toBe('t-new');
+  });
+
+  it('passes the group of the slot with the name from groups.json', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Feature' } }));
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now }, { ...held, group: 'parent:5' });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'Feature' } }));
+  });
+
+  it('passes the key as the name when groups.json has no name for it', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now }, { ...held, group: 'parent:5' });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
+  });
+
+  it('passes no group for a slot without one', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now }, held);
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty('group');
   });
 });
 
@@ -455,6 +483,13 @@ describe('cli resume', () => {
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     gateCommand: 'make gate',
+    installCommand: 'make install',
+    mainCheckCommand: 'make check',
+    lockfile: 'deps.lock',
+    planDir: '.plans',
+    questionSkill: 'ask',
+    commitSkill: 'commit',
+    flowDir: 'lib/flow',
   };
 
   function cliRepo() {

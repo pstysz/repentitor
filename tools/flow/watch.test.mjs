@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,13 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -58,7 +65,19 @@ function session(issue, status) {
  * @returns {Parameters<typeof watchFacts>[0]}
  */
 function state(fields = {}) {
-  return { slots: [], tabs: [], stop: undefined, pause: undefined, notices: {}, sessions: [own], loginExpiresAt: undefined, mainRoot, ...fields };
+  return {
+    slots: [],
+    tabs: [],
+    stop: undefined,
+    pause: undefined,
+    hold: undefined,
+    queued: [],
+    notices: {},
+    sessions: [own],
+    loginExpiresAt: undefined,
+    mainRoot,
+    ...fields,
+  };
 }
 
 /**
@@ -72,11 +91,13 @@ function facts(fields = {}) {
     gone: [],
     idleTabs: [],
     stale: [],
-    waits: [],
+    questions: [],
     busy: [],
     stop: false,
     stopDue: false,
     pause: undefined,
+    hold: undefined,
+    queue: undefined,
     login: false,
     ...fields,
   };
@@ -143,21 +164,17 @@ describe('watchFacts', () => {
     expect(found.stale).toEqual([3]);
   });
 
-  it('lists a slot waiting for more than 10 minutes in waits', () => {
+  it('lists each stored question that the orchestrator has not asked yet', () => {
+    const question = { question: '{"questions":[]}', questionAt: ago(2) };
     const found = watchFacts(
       state({
-        slots: [slot(3, { waitingSince: ago(11) }), slot(4, { waitingSince: ago(9) }), slot(5)],
-        sessions: [own, session(3, waitingStatus), session(4, waitingStatus), session(5, 'busy')],
+        slots: [slot(3, question), slot(4, { ...question, questionAskedAt: ago(1) }), slot(5)],
+        sessions: [own, session(3, 'idle'), session(4, 'idle'), session(5, 'busy')],
       }),
       config,
       now,
     );
-    expect(found.waits).toEqual([3]);
-  });
-
-  it('leaves an answered slot with an old waitingSince out of waits', () => {
-    const found = watchFacts(state({ slots: [slot(3, { waitingSince: ago(11) })], sessions: [own, session(3, 'busy')] }), config, now);
-    expect(found.waits).toEqual([]);
+    expect(found.questions).toEqual([`#3 ${ago(2)}`]);
   });
 
   it('sets stop when the stop file exists', () => {
@@ -168,6 +185,16 @@ describe('watchFacts', () => {
     expect(watchFacts(state(), config, now).pause).toBeUndefined();
     expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red' } }), config, now).pause).toBe(ago(1));
     expect(watchFacts(state({ pause: { at: ago(1), reason: 'main red', allow: 9 } }), config, now).pause).toBe(`${ago(1)} allows #9`);
+  });
+
+  it('sets hold to the hold time and its issues', () => {
+    expect(watchFacts(state(), config, now).hold).toBeUndefined();
+    expect(watchFacts(state({ hold: { at: ago(1), issues: [5, 6] } }), config, now).hold).toBe(`${ago(1)} #5 #6`);
+  });
+
+  it('sets queue to the queued issues in order', () => {
+    expect(watchFacts(state(), config, now).queue).toBeUndefined();
+    expect(watchFacts(state({ queued: [7, 5] }), config, now).queue).toBe('#7 #5');
   });
 
   it('sets stopDue while the stop file exists and its finish is not pushed', () => {
@@ -195,7 +222,7 @@ describe('watchEvent', () => {
     ['gone tab', { gone: ['close-a'] }, 'gone close-a'],
     ['idle tab', { idleTabs: ['close-a'] }, 'idle close-a'],
     ['stale', { stale: [3] }, 'stale #3'],
-    ['wait', { waits: [3] }, 'wait #3'],
+    ['question', { questions: [`#3 ${ago(1)}`] }, 'question #3'],
     ['login', { login: true }, 'login expires'],
     ['stop written', { stop: true }, 'stop written'],
   ])('gives %s when it joins its list', (_name, fields, line) => {
@@ -230,6 +257,20 @@ describe('watchEvent', () => {
     expect(watchEvent(facts({ pause: 'a' }), facts({ pause: 'a allows #9' }))).toBe('pause changed');
     expect(watchEvent(facts({ pause: 'a' }), facts())).toBe('pause removed');
     expect(watchEvent(facts({ pause: 'a' }), facts({ pause: 'a' }))).toBeUndefined();
+  });
+
+  it('gives hold written, changed and removed', () => {
+    expect(watchEvent(facts(), facts({ hold: 'a #5' }))).toBe('hold written');
+    expect(watchEvent(facts({ hold: 'a #5' }), facts({ hold: 'b #5 #6' }))).toBe('hold changed');
+    expect(watchEvent(facts({ hold: 'a #5' }), facts())).toBe('hold removed');
+    expect(watchEvent(facts({ hold: 'a #5' }), facts({ hold: 'a #5' }))).toBeUndefined();
+  });
+
+  it('gives queue written, changed and removed', () => {
+    expect(watchEvent(facts(), facts({ queue: '#5' }))).toBe('queue written');
+    expect(watchEvent(facts({ queue: '#5' }), facts({ queue: '#5 #6' }))).toBe('queue changed');
+    expect(watchEvent(facts({ queue: '#5' }), facts())).toBe('queue removed');
+    expect(watchEvent(facts({ queue: '#5' }), facts({ queue: '#5' }))).toBeUndefined();
   });
 
   it('gives nothing for equal facts', () => {
@@ -282,9 +323,9 @@ describe('watchLoop', () => {
     expect(loop([facts({ slots: [3] }), facts({ slots: [3], waiting: [3] })], 35)).toBe('idle');
   });
 
-  it('returns wait when a wait passes 10 minutes', () => {
-    const waiting = { slots: [3], waiting: [3] };
-    expect(loop([facts(waiting), facts({ ...waiting, waits: [3] })], 1000)).toBe('wait #3');
+  it('returns question for a new question of an issue that asked before', () => {
+    const first = { slots: [3], questions: [`#3 ${ago(9)}`] };
+    expect(loop([facts(first), facts({ slots: [3], questions: [`#3 ${ago(1)}`] })], 1000)).toBe('question #3');
   });
 
   it('returns idle after the idle limit with no event', () => {
@@ -331,12 +372,29 @@ describe('cli watch', () => {
         { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
       ]),
     );
+    writeFileSync(join(commonDir, fixture.stateDir, 'notices.json'), JSON.stringify({ emptyQueue: true }));
+    /** @type {Record<string, string>} */
+    const table = {
+      'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+      'make order --json': JSON.stringify({ issues: [], closable: [] }),
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
+      'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+      'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+        state: 'OPEN',
+        assignees: [],
+        labels: [],
+        url: '',
+        projectItems: [],
+      }),
+      'git worktree list --porcelain': '',
+    };
     let call = 0;
     const read = (/** @type {string[]} */ command) => {
       const key = command.join(' ');
-      if (key === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
       if (key === 'claude agents --json') return agents[Math.min(call++, agents.length - 1)] ?? '[]';
-      throw new Error(`unexpected read: ${key}`);
+      const answer = table[key];
+      if (answer === undefined) throw new Error(`unexpected read: ${key}`);
+      return answer;
     };
     return { repo, read };
   }
@@ -344,24 +402,76 @@ describe('cli watch', () => {
   it('prints the first event and returns', () => {
     const { repo, read } = watchRepo(['busy', waitingStatus]);
     writeFileSync(join(repo, '.git', fixture.stateDir, 'STOP'), JSON.stringify({ at: ago(1) }));
-    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('waiting #4');
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe(
+      [
+        'waiting #4',
+        'push stop finished, no slot session busy',
+        'wait stop',
+        `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`,
+      ].join('\n'),
+    );
   });
 
-  it('stamps waitingSince on a waiting slot and clears it once the session is busy', () => {
-    const { repo, read } = watchRepo([waitingStatus, 'busy']);
+  it('wakes on a question that a worker stored', () => {
+    const { repo, read } = watchRepo(['idle']);
     const file = join(repo, '.git', fixture.stateDir, 'slots', '4.json');
-    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
-    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
-    cli(['watch', '--root', repo], env, read, 1);
-    expect(JSON.parse(readFileSync(file, 'utf8')).waitingSince).toEqual(expect.any(String));
-    cli(['watch', '--root', repo], env, read, 1);
-    expect(JSON.parse(readFileSync(file, 'utf8')).waitingSince).toBeUndefined();
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4] })));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), question: '{"questions":[]}', questionAt: ago(1) }));
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe(
+      ['question #4', 'question 4', `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`].join('\n'),
+    );
   });
 
   it('starts from the facts the tick saved', () => {
     const { repo, read } = watchRepo(['busy']);
     writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
     expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
+  });
+
+  it('prints the tick lines after an event', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    const ordered = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'make order --json'
+        ? JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] })
+        : read(command);
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, ordered, 1)).toBe(
+      ['released #5', 'candidate 9 home #9 [] Nine', `work #4 [] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`].join('\n'),
+    );
+  });
+
+  it('prints the event line alone when every tick line is kept, work or wait', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
+  });
+
+  it('prints the event line alone after an empty tick', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4] })));
+    rmSync(join(repo, '.git', fixture.stateDir, 'slots', '4.json'));
+    const alone = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'claude agents --json' ? JSON.stringify([{ pid: 12, cwd: repo, sessionId: 'own', status: 'busy' }]) : read(command);
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, alone, 1)).toBe('released #4');
+  });
+
+  it('throws a printed unknown when the in-process tick finds no own session', () => {
+    const { repo, read } = watchRepo(['busy']);
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(facts({ slots: [4, 5] })));
+    let sessionReads = 0;
+    const lost = (/** @type {string[]} */ command) => {
+      if (command.join(' ') === 'claude agents --json' && ++sessionReads === 2) return '[]';
+      return read(command);
+    };
+    /** @type {unknown} */
+    let error;
+    try {
+      cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, lost, 1);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(PrintedError);
+    expect(error).toHaveProperty('message', 'unknown');
   });
 
   /**
@@ -383,6 +493,40 @@ describe('cli watch', () => {
     const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(read, change), 1);
     expect(watching(() => cli(['pause', 'main red', '--root', repo], env, read))).toBe('pause written');
     expect(watching(() => cli(['unpause', '--root', repo], env, read))).toBe('pause removed');
+  });
+
+  it('a hold wakes the orchestrator', () => {
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    const { repo, read } = watchRepo(['busy']);
+    const open = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'
+        ? JSON.stringify([{ number: 4, body: 'Four body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }])
+        : read(command);
+    const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(open, change), 1);
+    expect(watching(() => cli(['hold', '4', '--root', repo], env, open))).toBe('hold written');
+    expect(watching(() => cli(['hold', 'clear', '--root', repo], env, open))).toBe('hold removed');
+  });
+
+  it('a queue change wakes the orchestrator', () => {
+    const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+    const { repo, read } = watchRepo(['busy']);
+    const stateRoot = join(repo, '.git', fixture.stateDir);
+    const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(read, change), 1);
+    expect(watching(() => cli(['queue', 'add', '4', '--root', repo], env, read))).toBe('queue written');
+    expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8'))).not.toHaveProperty('queue');
+    writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [4] }));
+    writeFileSync(join(stateRoot, 'watch-facts.json'), JSON.stringify(facts({ slots: [4], queue: '#4' })));
+    expect(watching(() => cli(['queue', 'add', '5', '--root', repo], env, read))).toBe('queue changed');
+    writeFileSync(join(stateRoot, 'QUEUE'), JSON.stringify({ issues: [4] }));
+    writeFileSync(join(stateRoot, 'watch-facts.json'), JSON.stringify(facts({ slots: [4], queue: '#4' })));
+    expect(watching(() => cli(['queue', 'rm', '4', '--root', repo], env, read))).toBe('queue removed');
+  });
+
+  it('keeps a saved watch-facts file without queue valid', () => {
+    const { repo, read } = watchRepo(['busy']);
+    const { queue: _queue, ...old } = facts({ slots: [4, 5] });
+    writeFileSync(join(repo, '.git', fixture.stateDir, 'watch-facts.json'), JSON.stringify(old));
+    expect(cli(['watch', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read, 1)).toBe('released #5');
   });
 
   it('allow wakes the orchestrator', () => {

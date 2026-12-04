@@ -17,6 +17,13 @@ function config(adapters) {
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     gateCommand: 'make gate',
+    installCommand: 'make install',
+    mainCheckCommand: 'make check',
+    lockfile: 'deps.lock',
+    planDir: '.plans',
+    questionSkill: 'ask',
+    commitSkill: 'commit',
+    flowDir: 'lib/flow',
     herdr: { spaceLabel: 'room.label' },
   });
 }
@@ -34,9 +41,14 @@ describe('createAdapters', () => {
     expect(() => createAdapters(config({ runner: 'herdr' }), exec, {})).not.toThrow();
   });
 
+  it('builds the tmux runner', () => {
+    const adapters = createAdapters(config({ runner: 'tmux' }), exec, { TMUX_PANE: '%3' });
+    expect(adapters.runner.self({ TMUX_PANE: '%3' })).toBe('%3');
+  });
+
   it.each([
     ['tracker', 'jira'],
-    ['runner', 'tmux'],
+    ['runner', 'screen'],
     ['sessions', 'files'],
   ])('throws on an unknown %s backend', (kind, name) => {
     expect(() => createAdapters(config({ [kind]: name }), exec, {})).toThrow(`flow config: unknown ${kind} backend ${name}`);

@@ -677,6 +677,14 @@ A subview. The band holds Back to My words and the title "Add word" or "Edit wor
 - **Example**: a text field.
 - **Note**: a textarea.
 - **Accepted variants**: a group of 3 fields with the placeholder "Another answer that counts" and the help "Other English answers that count. Up to 3."
+- **Suggest button**: a full-width Secondary "Suggest with Claude" sits 12 px (`space-3`) under the native field. It shows in the add and the edit state.
+- **Suggest status line**: Label type `ink-2`, 8 px under the button. With the button hidden, it sits 8 px under the native field.
+- **Suggest fill**: Claude fills only empty fields. English, example and note take the suggestion when empty. The three variant slots fill only when all three are empty. Nothing saves until Save.
+- **Suggest done**: after a fill, the line reads "Claude filled the empty fields. Check them before you save." It goes on the next change of any field.
+- **Suggest busy**: the button keeps full opacity with the spinner. The line reads "Writing a suggestion…".
+- **Suggest disabled**: the button disables with a line. Native text blank: "Type the word first." Nothing left to fill, meaning English, example and note filled and at least one variant: "Nothing left to fill. Claude adds variants only when all three are empty." A burst wait: "Word suggestion is back at 18:42."
+- **Suggest failed**: a failed call keeps the button enabled with "No suggestion this time. Try again later." It goes on the next change of any field.
+- **Suggest off states**: offline and model features off hide the button. Offline adds the struck-out cloud with "Word suggestion needs a connection." Off shows "Word suggestion is off until you reopen the app."
 - **Delete**: the edit state adds the destructive "Delete" under Save, 40 px below it and not full width.
 - **Confirm**: a tap on Delete replaces it in place with the destructive "Confirm" and the meta line "Deleting removes the word and its progress. Back keeps it." Back leaves this step without deleting.
 

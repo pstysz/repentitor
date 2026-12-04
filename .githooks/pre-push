@@ -9,13 +9,16 @@ cfg=".gitleaks.toml"
 priv="$(git rev-parse --path-format=absolute --git-common-dir)/../private/gitleaks.toml"
 [ -f "$priv" ] && cfg="$priv"
 
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
 pushed=
+shas=
 while read -r _lref lsha rref rsha; do
   if [ "$rref" = "refs/heads/main" ]; then
     fail "push to main is blocked, open a pull request"
   fi
   [ "$lsha" = "$zero" ] && continue
   pushed=1
+  shas="$shas $lsha"
   command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found on PATH"
   if [ "$rsha" = "$zero" ] || ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
     scope=--remotes
@@ -33,6 +36,15 @@ while read -r _lref lsha rref rsha; do
 done
 
 if [ -n "$pushed" ]; then
+  state="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).stateDir" "$common/../flow.config.json" 2>/dev/null)"
+  gated=1
+  for sha in $shas; do
+    grep -qF '"result":"pass"' "$common/$state/gate/$sha.json" 2>/dev/null || gated=
+  done
+  if [ -n "$state" ] && [ -n "$gated" ]; then
+    echo "pre-push: reused the gate pass of$shas"
+    exit 0
+  fi
   echo "pre-push: running npm run check"
   # Git sets GIT_DIR for a hook. A test that runs git init would then reinit the real repository as bare.
   unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')

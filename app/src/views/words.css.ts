@@ -27,6 +27,8 @@ export const note = style([meta]);
 
 export const variant = style([input, { '::placeholder': { color: vars.color['ink-3'], opacity: 1 } }]);
 
+export const suggest = style({ display: 'flex', marginTop: vars.space['space-3'] });
+
 export const required = style({ marginInlineStart: vars.space['space-2'], color: vars.color['ink-3'] });
 
 export const textarea = style([input, { minHeight: noteMinHeight, paddingBlock: vars.space['space-3'], resize: 'vertical' }]);

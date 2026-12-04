@@ -1,19 +1,20 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
 
 export const DEFAULTS = {
   slotCap: 5,
   stateDir: 'flow',
   adapters: { tracker: 'github', runner: 'print', sessions: 'claude-agents' },
-  agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'general-purpose' },
+  agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'judge' },
   stallMinutes: 30,
-  idleWakeMinutes: 30,
+  idleWakeMinutes: 8,
   orchestratorWindow: 150000,
   maxTurns: 200,
   loginWarnHours: 24,
+  startCommand: '/flow:start-issue',
   cost: { runLimit: 1, dayLimit: 10, timeZone: 'UTC', ledgers: 'ledgers' },
 };
 
@@ -24,8 +25,14 @@ const PROJECT = {
   worktreeSetup: '',
   orderCommand: '',
   milestoneCommand: '',
-  startCommand: '',
   gateCommand: '',
+  installCommand: '',
+  mainCheckCommand: '',
+  lockfile: '',
+  planDir: '',
+  questionSkill: '',
+  commitSkill: '',
+  flowDir: '',
 };
 
 const HERDR = { spaceLabel: '' };
@@ -80,8 +87,13 @@ export function parseConfig(text, path) {
   validate(merged, DEFAULTS, '', path);
   if (typeof merged.stateDir === 'string' && isAbsolute(merged.stateDir)) throw new Error(`${path}: stateDir must be a relative path`);
   if (isAbsolute(merged.cost.ledgers)) throw new Error(`${path}: cost.ledgers must be a relative path`);
+  if (merged.idleWakeMinutes >= 10) throw new Error(`${path}: idleWakeMinutes must be below 10, the Bash timeout of the orchestrator watch`);
+  merged.activeGroups = Object.hasOwn(raw, 'activeGroups') ? raw.activeGroups : merged.slotCap;
+  validate(merged.activeGroups, 0, 'activeGroups', path);
+  if (merged.activeGroups > merged.slotCap) throw new Error(`${path}: activeGroups must not exceed slotCap`);
   const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
   validate(project, PROJECT, '', path);
+  if (isAbsolute(project.planDir)) throw new Error(`${path}: planDir must be a relative path`);
   if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);
   return /** @type {FlowConfig} */ ({ ...merged, ...project, ...(merged.adapters.runner === 'herdr' && { herdr: raw.herdr }) });
 }
@@ -99,6 +111,15 @@ export function loadConfig(path) {
     throw error;
   }
   return parseConfig(text, path);
+}
+
+/**
+ * @param {string | undefined} configPath
+ * @param {string} commonDir
+ * @returns {string}
+ */
+export function resolveConfigPath(configPath, commonDir) {
+  return configPath ?? join(dirname(commonDir), 'flow.config.json');
 }
 
 /**
@@ -122,7 +143,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string, dryRun: boolean, wait: boolean, ledgers: string[], positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -133,15 +154,19 @@ export function cliOptions(argv) {
       config: { type: 'string' },
       'dry-run': { type: 'boolean' },
       wait: { type: 'boolean' },
+      first: { type: 'boolean' },
+      json: { type: 'boolean' },
       ledger: { type: 'string', multiple: true },
     },
   });
   const root = values.root ?? process.cwd();
   return {
     root,
-    configPath: values.config ?? join(root, 'flow.config.json'),
+    configPath: values.config,
     dryRun: values['dry-run'] ?? false,
     wait: values.wait ?? false,
+    first: values.first ?? false,
+    json: values.json ?? false,
     ledgers: values.ledger ?? [],
     positionals,
   };

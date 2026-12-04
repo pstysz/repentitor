@@ -3,16 +3,19 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
   claim,
+  claimGroup,
+  clearHold,
   clearPause,
   clearStop,
   cli,
   costVerdict,
   daySpend,
   findSlot,
+  holdPath,
   inboxLines,
   isRunning,
   listNamedLocks,
@@ -23,8 +26,13 @@ import {
   PHASES,
   PrintedError,
   pausePath,
+  queuePath,
+  readGroups,
+  readHold,
+  readLog,
   readOnlyExec,
   readPause,
+  readQueue,
   readStop,
   release,
   removeTab,
@@ -35,9 +43,11 @@ import {
   unlock,
   updateSlot,
   withNamedLock,
+  writeHold,
   writePause,
   writeStop,
   writeTab,
+  writeTurns,
 } from './flow.mjs';
 
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -52,6 +62,13 @@ const fixture = {
   milestoneCommand: 'make milestone',
   startCommand: 'make start',
   gateCommand: 'make gate',
+  installCommand: 'make install',
+  mainCheckCommand: 'make check',
+  lockfile: 'deps.lock',
+  planDir: '.plans',
+  questionSkill: 'ask',
+  commitSkill: 'commit',
+  flowDir: 'lib/flow',
 };
 const { slotCap, stateDir } = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const issues = Array.from({ length: slotCap }, (_, index) => index + 1);
@@ -75,17 +92,41 @@ function endStart(dir, issue) {
  * @param {string} dir
  * @param {number} issue
  * @param {string} branch
+ * @param {{ key: string, name: string }} [group]
  */
-function claimReservedInChild(dir, issue, branch) {
+function claimReservedInChild(dir, issue, branch, group = undefined) {
   const script = `
     import { claim } from ${JSON.stringify(flowPath)};
-    const [dir, issue, branch, cap] = process.argv.slice(1);
-    console.log(claim(dir, Number(issue), branch, () => false, Number(cap), true).status);
+    const [dir, issue, branch, cap, group] = process.argv.slice(1);
+    console.log(claim(dir, Number(issue), branch, () => false, Number(cap), true, undefined, false, group ? JSON.parse(group) : undefined).status);
   `;
-  const { stdout } = spawnSync(process.execPath, ['--input-type=module', '-e', script, dir, String(issue), branch, String(slotCap)], {
-    encoding: 'utf8',
-  });
+  const { stdout } = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', script, dir, String(issue), branch, String(slotCap), group ? JSON.stringify(group) : ''],
+    { encoding: 'utf8' },
+  );
   expect(stdout.trim()).toBe('claimed');
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} key
+ * @returns {import('./flow.mjs').Decision}
+ */
+function claimGrouped(dir, issue, key) {
+  return claim(dir, issue, `chore/${issue}-x`, () => false, slotCap, false, undefined, false, { key, name: `Name of ${key}` });
+}
+
+const turnAt = '2026-12-02T12:00:00+01:00';
+
+/**
+ * @param {string} dir
+ * @param {import('./flow.mjs').Groups} groups
+ */
+function writeGroups(dir, groups) {
+  mkdirSync(dirname(dir), { recursive: true });
+  writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify(groups));
 }
 
 /**
@@ -207,15 +248,18 @@ describe('claim', () => {
 
   it('keeps the slot number on a rerun and a continued start', () => {
     const dir = freshDir();
-    claim(dir, 1, 'chore/1-x', () => false, slotCap);
-    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'b');
     endStart(dir, 2);
-    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap)).toEqual({ status: 'rerun' });
-    expect(findSlot(dir, 2)?.number).toBe(2);
+    writeGroups(dir, { a: { home: 1 }, b: { home: 4 } });
+    expect(claimGrouped(dir, 2, 'b')).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, 2)).toMatchObject({ number: 2, group: 'b' });
     markReady(dir, 2);
     endStart(dir, 2);
-    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true)).toEqual({ status: 'continued' });
-    expect(findSlot(dir, 2)?.number).toBe(2);
+    const group = { key: 'b', name: 'B' };
+    expect(claim(dir, 2, 'chore/2-x', () => false, slotCap, false, undefined, true, group)).toEqual({ status: 'continued' });
+    expect(findSlot(dir, 2)).toMatchObject({ number: 2, group: 'b' });
+    expect(readGroups(dir).b?.home).toBe(4);
   });
 
   it('gives a number to a held slot without one', () => {
@@ -227,6 +271,156 @@ describe('claim', () => {
     endStart(dir, 1);
     claim(dir, 1, 'chore/1-x', () => false, slotCap);
     expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('claims without groups.json and writes none when no group is given', () => {
+    const dir = freshDir();
+    expect(claim(dir, 1, 'chore/1-x', () => false, slotCap)).toEqual({ status: 'claimed' });
+    expect(readGroups(dir)).toEqual({});
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
+    expect(findSlot(dir, 1)).not.toHaveProperty('group');
+  });
+
+  it('records the group on the slot and its home number in groups.json', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 7, 'parent:5');
+    expect(findSlot(dir, 7)).toMatchObject({ number: 1, group: 'parent:5' });
+    expect(readGroups(dir)).toEqual({ 'parent:5': { name: 'Name of parent:5', home: 1 } });
+  });
+
+  it('after a release the next issue of the group gets the same number', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'b');
+    release(dir, 1);
+    claimGrouped(dir, 3, 'c');
+    expect(findSlot(dir, 3)?.number).toBe(3);
+    claimGrouped(dir, 4, 'a');
+    expect(findSlot(dir, 4)?.number).toBe(1);
+  });
+
+  it('a second slot does not move the home', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'a');
+    expect(findSlot(dir, 2)?.number).toBe(2);
+    expect(readGroups(dir).a?.home).toBe(1);
+    release(dir, 1);
+    claimGrouped(dir, 3, 'a');
+    expect(findSlot(dir, 3)?.number).toBe(1);
+    expect(readGroups(dir).a?.home).toBe(1);
+  });
+
+  it('skips a home held by another group record and the homes of other groups', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'b');
+    writeGroups(dir, { a: { name: 'A', home: 1 }, c: { name: 'C', home: 2, turnAt } });
+    claimGrouped(dir, 2, 'a');
+    expect(findSlot(dir, 2)?.number).toBe(3);
+    expect(readGroups(dir).a?.home).toBe(3);
+  });
+
+  it('takes the lowest free number when every free number is the home of another group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claim(dir, 2, 'chore/2-x', () => false, slotCap);
+    writeGroups(dir, { x: { home: 3, turnAt }, y: { home: 4, turnAt }, z: { home: 5, turnAt } });
+    claimGrouped(dir, 10, 'a');
+    expect(findSlot(dir, 10)?.number).toBe(3);
+  });
+
+  it('skips no free number for the stale homes of groups of one', () => {
+    const dir = freshDir();
+    writeGroups(dir, {
+      ...Object.fromEntries(issues.map((issue) => [`issue:${issue}`, { name: `I${issue}`, home: issue, turnAt }])),
+      'parent:A': { turnAt },
+    });
+    claimGrouped(dir, 10, 'parent:A');
+    claimGrouped(dir, 11, 'issue:11');
+    release(dir, 10);
+    claimGrouped(dir, 12, 'issue:12');
+    expect(findSlot(dir, 12)?.number).toBe(3);
+    claimGrouped(dir, 13, 'parent:A');
+    expect(findSlot(dir, 13)?.number).toBe(1);
+    expect(readGroups(dir)['parent:A']?.home).toBe(1);
+  });
+
+  it('a group of one claimed again leaves its old home to a group with a parent', () => {
+    const dir = freshDir();
+    writeGroups(dir, { 'parent:A': { turnAt } });
+    claimGrouped(dir, 1, 'issue:1');
+    release(dir, 1);
+    claimGrouped(dir, 10, 'parent:A');
+    const number = findSlot(dir, 10)?.number;
+    release(dir, 10);
+    claimGrouped(dir, 1, 'issue:1');
+    claimGrouped(dir, 13, 'parent:A');
+    expect(findSlot(dir, 13)?.number).toBe(number);
+    expect(readGroups(dir)['parent:A']?.home).toBe(number);
+    expect(findSlot(dir, 1)?.number).not.toBe(number);
+  });
+
+  it('ignores a home above the slot cap', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { home: slotCap + 4 } });
+    claimGrouped(dir, 1, 'a');
+    expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('keeps turnAt and waitAt of the group entry', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { name: 'A', turnAt, waitAt: turnAt } });
+    claimGrouped(dir, 1, 'a');
+    expect(readGroups(dir)).toEqual({ a: { name: 'Name of a', home: 1, turnAt, waitAt: turnAt } });
+  });
+
+  it('does not count the home of a group without a turn', () => {
+    const dir = freshDir();
+    writeGroups(dir, { x: { name: 'X', home: 1 } });
+    claimGrouped(dir, 1, 'a');
+    expect(findSlot(dir, 1)?.number).toBe(1);
+  });
+
+  it('a held record without group stays without one after a claim with a group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    endStart(dir, 1);
+    expect(claimGrouped(dir, 1, 'a')).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, 1)).not.toHaveProperty('group');
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
+  });
+
+  it('keeps the number and the group on a reserved takeover without a group', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    claimReservedInChild(dir, 12, 'chore/12-x', { key: 'parent:5', name: 'Feature' });
+    release(dir, 1);
+    expect(findSlot(dir, 12)).toMatchObject({ number: 2, group: 'parent:5', reserved: true });
+    expect(claim(dir, 12, 'chore/12-x', lookup(''), slotCap)).toEqual({ status: 'claimed' });
+    expect(findSlot(dir, 12)).toMatchObject({ number: 2, group: 'parent:5' });
+  });
+
+  it('a slot record without group counts toward the cap', () => {
+    const dir = freshDir();
+    for (const issue of issues.slice(1)) claimGrouped(dir, issue, `g${issue}`);
+    const bare = 99;
+    writeFileSync(
+      join(dir, `${bare}.json`),
+      JSON.stringify({
+        issue: bare,
+        branch: `chore/${bare}-x`,
+        claimedAt: new Date().toISOString(),
+        ready: false,
+        pid: spawnSync(process.execPath, ['-e', '']).pid,
+      }),
+    );
+    const result = claimGrouped(dir, extra, 'late');
+    expect(result).toMatchObject({ status: 'refused', reason: `${slotCap} of ${slotCap} slots are held` });
+    expect(claim(dir, bare, `chore/${bare}-x`, () => false, slotCap)).toEqual({ status: 'rerun' });
+    expect(findSlot(dir, bare)).toMatchObject({ number: slotCap });
+    expect(findSlot(dir, bare)).not.toHaveProperty('group');
+    expect(Object.keys(readGroups(dir))).toHaveLength(slotCap - 1);
   });
 
   it('claim refuses while paused', () => {
@@ -720,7 +914,7 @@ describe('inboxLines', () => {
     pid: 1,
     sessionId: 's7',
     heartbeat: ago(1),
-    question: 'Which name?',
+    question: JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] }),
     questionAt: ago(3),
   };
   const other = { issue: 8, branch: 'chore/8-x', claimedAt: ago(90), ready: true, pid: 1, sessionId: 's8' };
@@ -745,10 +939,15 @@ describe('inboxLines', () => {
       { pid: 13, cwd: mainRoot, sessionId: 'own', name: 'owner', status: 'waiting', waitingFor: 'input needed' },
       { pid: 14, cwd: `${mainRoot}/app`, sessionId: 'plain', status: 'waiting', waitingFor: 'input needed' },
     ];
-    expect(inboxLines([asked, other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
+    expect(inboxLines([other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
   });
 
-  it('prints the first line of a multi-line question', () => {
+  it('prints the first of several stored questions', () => {
+    const slots = [{ ...asked, question: JSON.stringify({ questions: [{ question: 'Which name?' }, { question: 'And when?' }] }) }];
+    expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+  });
+
+  it('prints the first line of a question stored as text', () => {
     const slots = [{ ...asked, question: 'Which name?\n\nThe second question' }];
     expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
   });
@@ -763,15 +962,21 @@ describe('inboxLines', () => {
       { ...waiting, sessionId: 'x1', name: 'elsewhere', cwd: '/other/repo' },
       { ...waiting, sessionId: 'x2', name: 'sibling', cwd: '/repo-two' },
     ];
-    expect(inboxLines([asked], sessions, mainRoot, now)).toEqual([]);
+    expect(inboxLines([other], sessions, mainRoot, now)).toEqual([]);
   });
 
-  it('leaves out busy and idle sessions', () => {
+  it('leaves out busy and idle sessions without a stored question', () => {
+    const { question: _question, questionAt: _questionAt, ...plain } = asked;
     const sessions = [
       { ...waiting, status: 'busy' },
       { ...waiting, status: 'idle' },
     ];
-    expect(inboxLines([asked], sessions, mainRoot, now)).toEqual([]);
+    expect(inboxLines([plain], sessions, mainRoot, now)).toEqual([]);
+  });
+
+  it('lists a stored question of a slot whose session is not waiting', () => {
+    expect(inboxLines([asked, other], [{ ...waiting, status: 'idle' }], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
+    expect(inboxLines([asked], [], mainRoot, now)).toEqual(['#7 3m - Which name?']);
   });
 });
 
@@ -801,6 +1006,102 @@ describe('release', () => {
     claim(dir, 12, 'chore/12-x', () => false, slotCap);
     expect(release(dir, 12)).toBe(true);
     expect(release(dir, 12)).toBe(false);
+  });
+
+  it('the last release of a turn group sets waitAt', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'a');
+    release(dir, 1);
+    expect(readGroups(dir).a).not.toHaveProperty('waitAt');
+    const before = Date.now();
+    release(dir, 2);
+    expect(Date.parse(readGroups(dir).a?.waitAt ?? '')).toBeGreaterThanOrEqual(before);
+    expect(readGroups(dir).a).toMatchObject({ name: 'Name of a', home: 1, turnAt });
+  });
+
+  it('the release of a group without a turn sets no waitAt', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    release(dir, 1);
+    expect(readGroups(dir)).toEqual({ a: { name: 'Name of a', home: 1 } });
+  });
+
+  it('the reap of the last record of a turn group sets waitAt', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    const before = Date.now();
+    claim(dir, 2, 'chore/2-x', (slot) => slot.issue === 1, slotCap);
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2]);
+    expect(Date.parse(readGroups(dir).a?.waitAt ?? '')).toBeGreaterThanOrEqual(before);
+    expect(readGroups(dir).a).toMatchObject({ name: 'Name of a', home: 1, turnAt });
+  });
+
+  it('the reap of a record with another record of the group left sets no waitAt', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    claimGrouped(dir, 2, 'a');
+    claim(dir, 3, 'chore/3-x', (slot) => slot.issue === 1, slotCap);
+    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2, 3]);
+    expect(readGroups(dir).a).not.toHaveProperty('waitAt');
+  });
+});
+
+describe('writeTurns', () => {
+  const later = '2026-12-02T12:05:00+01:00';
+
+  it('keeps a home that a claim wrote after the tick read the file', () => {
+    const dir = freshDir();
+    claimGrouped(dir, 1, 'a');
+    writeTurns(dir, {}, { a: { name: 'A', turnAt, waitAt: turnAt } });
+    expect(readGroups(dir)).toEqual({ a: { name: 'Name of a', home: 1, turnAt, waitAt: turnAt } });
+  });
+
+  it('keeps a waitAt that release wrote after the tick read the file', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    const before = readGroups(dir);
+    release(dir, 1);
+    const released = readGroups(dir).a?.waitAt;
+    writeTurns(dir, before, { ...before, a: { ...before.a, waitAt: later }, b: { name: 'B', turnAt: later, waitAt: later } });
+    expect(readGroups(dir)).toEqual({ a: { name: 'Name of a', home: 1, turnAt, waitAt: released }, b: { name: 'B', turnAt: later, waitAt: later } });
+  });
+
+  it('ends a turn the file still holds', () => {
+    const dir = freshDir();
+    const before = { a: { name: 'A', home: 2, turnAt, waitAt: turnAt } };
+    writeGroups(dir, before);
+    writeTurns(dir, before, { a: { name: 'A', home: 2 } });
+    expect(readGroups(dir)).toEqual({ a: { name: 'A', home: 2 } });
+  });
+
+  it('writes no file when no turn field changes', () => {
+    const dir = freshDir();
+    writeTurns(dir, {}, { a: { name: 'A', home: 2 } });
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
+  });
+});
+
+describe('claimGroup', () => {
+  const group = { key: 'parent:5', name: 'Feature' };
+
+  it('drops the group of a priority issue, a queued issue and the issue a pause allows', () => {
+    const dir = freshDir();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dirname(dir), 'QUEUE'), JSON.stringify({ issues: [5] }));
+    writeFileSync(join(dirname(dir), 'PAUSE'), JSON.stringify({ at: turnAt, reason: 'main red', allow: 6 }));
+    expect(claimGroup(dir, 4, [{ name: 'urgent' }], group, 'urgent')).toBeUndefined();
+    expect(claimGroup(dir, 5, [], group, 'urgent')).toBeUndefined();
+    expect(claimGroup(dir, 6, [], group, 'urgent')).toBeUndefined();
+    expect(claimGroup(dir, 7, [{ name: 'docs' }], group, 'urgent')).toEqual(group);
+  });
+
+  it('keeps the group without a queue or a pause', () => {
+    expect(claimGroup(freshDir(), 7, [], group, 'urgent')).toEqual(group);
   });
 });
 
@@ -952,17 +1253,140 @@ describe('cli', () => {
         join(dir, '10.json'),
         JSON.stringify({ issue: 10, branch: 'chore/10-x', claimedAt: reservedAt, ready: false, pid: process.pid, reserved: true }),
       );
-      expect(flow(['status']).split('\n').slice(3)).toEqual(['#9 chore/9-x - starting - heartbeat -', '#10 chore/10-x - orphan - heartbeat -']);
+      expect(flow(['status']).split('\n').slice(3)).toEqual([
+        '#9 slot - - chore/9-x - starting - heartbeat -',
+        '#10 slot - - chore/10-x - orphan - heartbeat -',
+      ]);
     });
 
     it('prints a row per slot from the sessions and the worktree commit', () => {
       const { reads, flow } = statusRepo();
       expect(flow(['status']).split('\n')).toEqual([
         `2 of ${slotCap} slots`,
-        '#7 chore/7-x implemented busy abc1234 12m heartbeat 3m',
-        '#8 chore/8-x - orphan - heartbeat -',
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m',
+        '#8 slot - - chore/8-x - orphan - heartbeat -',
       ]);
       expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints a group line per group key before the slot rows', () => {
+      const { commonDir, dir, reads, flow } = statusRepo();
+      updateSlot(dir, 7, { number: 1, group: 'parent:5' });
+      updateSlot(dir, 8, { number: 2, group: 'parent:5' });
+      writeFileSync(
+        join(dir, '9.json'),
+        JSON.stringify({
+          issue: 9,
+          branch: 'chore/9-x',
+          claimedAt: new Date().toISOString(),
+          ready: false,
+          pid: process.pid,
+          number: 3,
+          group: 'issue:9',
+        }),
+      );
+      writeFileSync(
+        join(commonDir, stateDir, 'groups.json'),
+        JSON.stringify({ 'parent:5': { name: 'Feature', home: 1, turnAt }, 'issue:9': { name: 'Fix', home: 3, turnAt } }),
+      );
+      const lines = flow(['status']).split('\n');
+      expect(lines.slice(0, 3)).toEqual([`3 of ${slotCap} slots`, 'group #9 Fix slots 1', 'group #5 Feature slots 2']);
+      expect(lines[3]).toMatch(/^#7 slot 1 parent:5 chore\/7-x /);
+      expect(lines[5]).toMatch(/^#9 slot 3 issue:9 chore\/9-x /);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('prints a dash for a group name that groups.json lacks', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { group: 'parent:5' });
+      writeFileSync(join(commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:5': { turnAt } }));
+      expect(flow(['status']).split('\n')[1]).toBe('group #5 - slots 1');
+    });
+
+    it('prints a turn group with no slot record and no group without a turn', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { group: 'parent:5' });
+      writeFileSync(join(commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Done' }, 'parent:6': { name: 'Idle', turnAt } }));
+      expect(flow(['status']).split('\n').slice(0, 3)).toEqual([
+        `2 of ${slotCap} slots`,
+        'group #6 Idle slots 0',
+        expect.stringMatching(/^#7 slot /),
+      ]);
+    });
+
+    it('prints the slot records and the groups as json', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { number: 1, group: 'parent:5' });
+      updateSlot(dir, 8, { number: 2, group: 'parent:5' });
+      writeFileSync(join(commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Feature', home: 1, turnAt } }));
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.slotCap).toBe(slotCap);
+      expect(
+        parsed.slots.map((/** @type {{ issue: number, number: number, group: string, state: string }} */ slot) => [
+          slot.issue,
+          slot.number,
+          slot.group,
+          slot.state,
+        ]),
+      ).toEqual([
+        [7, 1, 'parent:5', 'busy'],
+        [8, 2, 'parent:5', 'orphan'],
+      ]);
+      expect(parsed.groups).toEqual([{ key: 'parent:5', name: 'Feature', home: 1, slots: 2 }]);
+    });
+
+    /**
+     * @param {() => void} [duringTick]
+     * @returns {Record<string, string | (() => string)>}
+     */
+    function tickAnswers(duringTick = () => {}) {
+      const issueView = JSON.stringify({ title: 'Slot', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [], parent: null });
+      return {
+        'claude auth status --json': () => {
+          throw new Error('auth read failed');
+        },
+        'make order --json': () => {
+          duringTick();
+          return JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] });
+        },
+        'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
+        'gh issue view 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
+        'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
+          {
+            number: 9,
+            title: 'Nine',
+            body: '',
+            comments: [],
+            assignees: [],
+            labels: [],
+            parent: { number: 60, title: 'Feature' },
+            blockedBy: { nodes: [] },
+          },
+        ]),
+        'git worktree list --porcelain': '',
+      };
+    }
+
+    it('the cli tick writes groups.json with turnAt for a ready issue and starts no second turn', () => {
+      const { commonDir, flow } = statusRepo(tickAnswers());
+      const stateRoot = join(commonDir, stateDir);
+      flow(['tick']);
+      const groups = readGroups(join(stateRoot, 'slots'));
+      expect(groups).toEqual({ 'parent:60': { name: 'Feature', turnAt: expect.any(String), waitAt: expect.any(String) } });
+      flow(['tick']);
+      expect(readGroups(join(stateRoot, 'slots'))).toEqual(groups);
+      expect(readLog(stateRoot).filter((entry) => entry.action === 'turn')).toMatchObject([{ issue: 60, reason: 'start', evidence: 'parent:60' }]);
+    });
+
+    it('the cli tick keeps the waitAt of a last release during its tracker reads', () => {
+      let slots = '';
+      const repo = statusRepo(tickAnswers(() => release(slots, 7)));
+      slots = repo.dir;
+      updateSlot(slots, 7, { group: 'parent:60' });
+      writeFileSync(join(repo.commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:60': { name: 'Feature', turnAt } }));
+      repo.flow(['tick']);
+      expect(readGroups(slots)['parent:60']?.waitAt).toBeDefined();
     });
 
     it('prints the stop time when the flow is stopped', () => {
@@ -1043,13 +1467,183 @@ describe('cli', () => {
       expect(() => flow(['paused', 'x'])).toThrow('usage:');
     });
 
+    it('hold writes HOLD with the sorted issues and logs it', () => {
+      const { commonDir, flow } = statusRepo();
+      const line = flow(['hold', '5', '6']);
+      const hold = readHold(holdPath(commonDir, stateDir));
+      expect(hold).toEqual({ at: expect.any(String), issues: [5, 6] });
+      expect(line).toBe(`hold since ${hold?.at}: #5 #6`);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'hold', issue: null, reason: '#5 #6' }]);
+    });
+
+    it('hold dedupes and sorts and a second hold replaces the set', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['hold', '6', '5', '5']);
+      expect(readHold(holdPath(commonDir, stateDir))?.issues).toEqual([5, 6]);
+      flow(['hold', '7']);
+      expect(readHold(holdPath(commonDir, stateDir))?.issues).toEqual([7]);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['hold', '#5 #6'],
+        ['hold', '#7'],
+      ]);
+    });
+
+    it('hold clear removes HOLD and logs each time', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['hold', '5']);
+      expect(flow(['hold', 'clear'])).toBe('hold cleared');
+      expect(existsSync(holdPath(commonDir, stateDir))).toBe(false);
+      expect(flow(['hold', 'clear'])).toBe('no hold');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['hold', 'hold-clear', 'hold-clear']);
+    });
+
+    it('rejects hold without a valid issue', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['hold'])).toThrow('usage:');
+      expect(() => flow(['hold', 'x'])).toThrow('usage:');
+      expect(() => flow(['hold', '0'])).toThrow('usage:');
+      expect(() => flow(['hold', '5', 'x'])).toThrow('usage:');
+    });
+
+    it('status prints the hold line after the paused line', () => {
+      const { flow } = statusRepo();
+      const paused = flow(['pause', 'main red']);
+      const held = flow(['hold', '5', '6']);
+      expect(flow(['status']).split('\n').slice(0, 3)).toEqual([`2 of ${slotCap} slots`, paused, held]);
+    });
+
+    it('queue add appends and logs', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['queue', 'add', '5'])).toBe('queue #5');
+      expect(flow(['queue', 'add', '6'])).toBe('queue #5 #6');
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5, 6]);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.issue, entry.reason])).toEqual([
+        ['queue-add', 5, 'last'],
+        ['queue-add', 6, 'last'],
+      ]);
+    });
+
+    it('queue add --first moves an entry to the front', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'add', '6', '--first'])).toBe('queue #6 #5');
+      expect(flow(['queue', 'add', '7', '--first'])).toBe('queue #7 #6 #5');
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([7, 6, 5]);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.reason)).toEqual(['last', 'last', 'first', 'first']);
+    });
+
+    it('a second queue add without --first keeps the position', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'add', '5'])).toBe('queue #5 #6');
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5, 6]);
+    });
+
+    it('queue rm removes the entry and the file after the last one', () => {
+      const { commonDir, flow } = statusRepo();
+      const path = queuePath(commonDir, stateDir);
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'rm', '5'])).toBe('queue #6');
+      expect(readQueue(path)).toEqual([6]);
+      expect(flow(['queue', 'rm', '6'])).toBe('no queue');
+      expect(existsSync(path)).toBe(false);
+      expect(readQueue(path)).toEqual([]);
+      expect(
+        readLog(join(commonDir, stateDir))
+          .map((entry) => [entry.action, entry.issue, entry.reason])
+          .slice(2),
+      ).toEqual([
+        ['queue-rm', 5, 'removed'],
+        ['queue-rm', 6, 'removed'],
+      ]);
+    });
+
+    it('queue rm of an absent issue leaves the queue and logs not queued', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['queue', 'rm', '5'])).toBe('no queue');
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'rm', '5'])).toBe('queue #6');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['queue-rm', 'not queued'],
+        ['queue-add', 'last'],
+        ['queue-rm', 'not queued'],
+      ]);
+    });
+
+    it('queue list prints the line or no queue and logs', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['queue', 'list'])).toBe('no queue');
+      flow(['queue', 'add', '5']);
+      flow(['queue', 'add', '6']);
+      expect(flow(['queue', 'list'])).toBe('queue #5 #6');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['queue-list', 'queue-add', 'queue-add', 'queue-list']);
+    });
+
+    it('rejects a malformed queue command', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['queue'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add', 'x'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add', '0'])).toThrow('usage:');
+      expect(() => flow(['queue', 'add', '5', '6'])).toThrow('usage:');
+      expect(() => flow(['queue', 'rm', '5', '--first'])).toThrow('usage:');
+      expect(() => flow(['queue', 'list', '--first'])).toThrow('usage:');
+      expect(() => flow(['queue', 'drop', '5'])).toThrow('usage:');
+    });
+
+    it('status prints the queue line after the hold line', () => {
+      const { flow } = statusRepo();
+      const paused = flow(['pause', 'main red']);
+      const held = flow(['hold', '5']);
+      expect(flow(['status']).split('\n').slice(1, 3)).toEqual([paused, held]);
+      const queued = flow(['queue', 'add', '9']);
+      expect(flow(['status']).split('\n').slice(0, 4)).toEqual([`2 of ${slotCap} slots`, paused, held, queued]);
+    });
+
+    it('clearHold with at removes the file only while at matches', () => {
+      const { commonDir } = statusRepo();
+      const path = holdPath(commonDir, stateDir);
+      const hold = writeHold(path, [5]);
+      expect(clearHold(path, 'other')).toBe(false);
+      expect(readHold(path)).toEqual(hold);
+      expect(clearHold(path, hold.at)).toBe(true);
+      expect(readHold(path)).toBeUndefined();
+      expect(clearHold(path)).toBe(false);
+    });
+
+    it('release logs merged for a merged slot', () => {
+      const { commonDir, dir, flow } = statusRepo();
+      updateSlot(dir, 7, { phase: 'merged' });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7, reason: 'merged', evidence: 'phase merged' }]);
+    });
+
+    it('release logs without a merge for another phase or none', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['release', '7']);
+      flow(['release', '8']);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([
+        { action: 'release', issue: 7, reason: 'without a merge', evidence: 'phase implemented' },
+        { action: 'release', issue: 8, reason: 'without a merge', evidence: 'phase -' },
+      ]);
+    });
+
+    it('release of a missing slot logs nothing', () => {
+      const { commonDir, flow } = statusRepo();
+      expect(flow(['release', '9'])).toBe('not held');
+      expect(readLog(join(commonDir, stateDir))).toEqual([]);
+    });
+
     it('shows ? on every row when the own session is not listed', () => {
       const { flow } = statusRepo();
       expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 'other' }).split('\n')).toEqual([
         `2 of ${slotCap} slots`,
         'session state unknown: run outside the sandbox',
-        '#7 chore/7-x implemented ? abc1234 12m heartbeat 3m',
-        '#8 chore/8-x - ? - heartbeat -',
+        '#7 slot - - chore/7-x implemented ? abc1234 12m heartbeat 3m',
+        '#8 slot - - chore/8-x - ? - heartbeat -',
       ]);
     });
 
@@ -1061,7 +1655,7 @@ describe('cli', () => {
       });
       const lines = flow(['status'], {}).split('\n');
       expect(lines[1]).toBe('session state unknown: run outside the sandbox');
-      expect(lines.slice(2).map((line) => line.split(' ')[3])).toEqual(['?', '?']);
+      expect(lines.slice(2).map((line) => line.split(' ')[6])).toEqual(['?', '?']);
     });
 
     describe('full cap', () => {
@@ -1136,8 +1730,11 @@ describe('cli', () => {
         expect(flow(['inbox'])).toBe('#7 3m 7-x Which name?');
       });
 
-      it('prints no waiting sessions', () => {
-        const { flow } = statusRepo();
+      it('prints a stored question of a busy session, then no waiting sessions once it is answered', () => {
+        const { dir, worktree, flow } = statusRepo();
+        expect(flow(['inbox'])).toBe(`#7 3m ${worktree} Which name?`);
+        const { question: _question, ...slot } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
+        writeFileSync(join(dir, '7.json'), JSON.stringify(slot));
         expect(flow(['inbox'])).toBe('no waiting sessions');
       });
 
@@ -1161,6 +1758,22 @@ describe('cli', () => {
       const written = readStop(path);
       expect(first.stdout.trim()).toBe(`stopped since ${written?.at}`);
       expect(stop().stdout).toBe(first.stdout);
+    });
+  });
+
+  describe('unlock', () => {
+    it('removes a stuck lock of the locks dir and of the slots dir', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
+      const run = () => spawnSync(process.execPath, [flowPath, 'unlock', '--root', repo], { encoding: 'utf8', env });
+      const locksDir = join(realpathSync(repo), '.git', stateDir, 'locks');
+      mkdirSync(locksDir, { recursive: true });
+      writeFileSync(join(locksDir, '.lock'), '{}');
+      expect(run()).toMatchObject({ status: 0, stdout: 'unlocked\n' });
+      expect(existsSync(join(locksDir, '.lock'))).toBe(false);
+      expect(run()).toMatchObject({ status: 0, stdout: 'not locked\n' });
     });
   });
 
@@ -1380,11 +1993,57 @@ describe('cli', () => {
     });
   });
 
-  it('exits 1 and prints the config path when the root has no config', () => {
-    const root = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-    const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8' });
-    expect(status).toBe(1);
-    expect(stderr).toContain(join(root, 'flow.config.json'));
+  describe('config of the main checkout', () => {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+
+    function mainAndWorktree() {
+      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-cli-')));
+      const git = (/** @type {string[]} */ ...words) =>
+        spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
+          cwd: main,
+          env,
+          encoding: 'utf8',
+        });
+      git('init', '--quiet', '-b', 'trunk');
+      git('commit', '--quiet', '--allow-empty', '-m', 'first');
+      const worktree = join(main, 'wt');
+      git('worktree', 'add', '--quiet', '-b', 'chore/9-x', worktree);
+      writeFileSync(join(worktree, 'flow.config.json'), '{}');
+      const flow = (/** @type {string[]} */ ...args) =>
+        spawnSync(process.execPath, [flowPath, '--root', worktree, ...args], { encoding: 'utf8', env });
+      return { main, flow };
+    }
+
+    it('reads the config of the main checkout from a linked worktree', () => {
+      const { main, flow } = mainAndWorktree();
+      writeFileSync(join(main, 'flow.config.json'), JSON.stringify(fixture));
+      const { status, stderr } = flow('status');
+      expect(stderr).toBe('');
+      expect(status).toBe(0);
+    });
+
+    it('lets --config win over the config of the main checkout', () => {
+      const { main, flow } = mainAndWorktree();
+      writeFileSync(join(main, 'flow.config.json'), JSON.stringify(fixture));
+      const own = join(main, 'wt', 'flow.config.json');
+      const { status, stderr } = flow('status', '--config', own);
+      expect(status).toBe(1);
+      expect(stderr).toContain(own);
+    });
+
+    it('exits 1 and prints the config path of the main checkout when it has none', () => {
+      const { main, flow } = mainAndWorktree();
+      const { status, stderr } = flow('status');
+      expect(status).toBe(1);
+      expect(stderr).toContain(join(main, 'flow.config.json'));
+    });
+
+    it('exits 1 outside a git repository', () => {
+      const root = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const { status, stderr } = spawnSync(process.execPath, [flowPath, '--root', root, 'status'], { encoding: 'utf8', env });
+      expect(status).toBe(1);
+      expect(stderr).not.toBe('');
+    });
   });
 });
 
@@ -1442,6 +2101,70 @@ describe('gate', () => {
     expect(flow).toThrow('gate needs a clean tree: commit first');
     expect(existsSync(join(repo, 'ran.log'))).toBe(false);
   });
+
+  describe('lock', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /**
+     * @param {string} repo
+     * @param {object} holder
+     */
+    function holdLock(repo, holder) {
+      const dir = join(repo, '.git', stateDir, 'locks');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'gate.json'), JSON.stringify(holder));
+    }
+
+    function expireWait() {
+      vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(Number.MAX_SAFE_INTEGER);
+    }
+
+    it('runs two gates at once one after the other', async () => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-gate-')));
+      const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...words) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
+          cwd,
+          env,
+        });
+      git(main, 'init', '--quiet', '-b', 'trunk');
+      git(main, 'commit', '--quiet', '--allow-empty', '-m', 'first');
+      const outside = mkdtempSync(join(tmpdir(), 'flow-gate-config-'));
+      const log = join(outside, 'gate.log');
+      const configPath = join(outside, 'flow.config.json');
+      writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand: `echo start >> ${log} && sleep 2 && echo end >> ${log}` }));
+      const runs = ['one', 'two'].map((name) => {
+        const worktree = join(main, name);
+        git(main, 'worktree', 'add', '--quiet', '-b', `chore/${name}`, worktree);
+        git(worktree, 'commit', '--quiet', '--allow-empty', '-m', name);
+        const child = spawn(process.execPath, [flowPath, 'gate', '--root', worktree, '--config', configPath], { env, stdio: 'ignore' });
+        return new Promise((done) => child.on('exit', done));
+      });
+      expect(await Promise.all(runs)).toEqual([0, 0]);
+      expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toEqual(['start', 'end', 'start', 'end']);
+    });
+
+    it('reuses a pass without the lock', () => {
+      const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
+      const sha = git(['rev-parse', 'HEAD']);
+      mkdirSync(dirname(record(sha)), { recursive: true });
+      writeFileSync(record(sha), JSON.stringify({ result: 'pass', at: '2026-11-27T10:00:00.000Z', branch: 'gate-branch' }));
+      holdLock(repo, { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' });
+      expireWait();
+      expect(flow()).toBe(`gate pass ${sha} reused`);
+      expect(existsSync(join(repo, 'ran.log'))).toBe(false);
+    });
+
+    it('prints the lock holder on a lock timeout', () => {
+      const { repo, flow } = gateRepo('echo x >> ran.log');
+      holdLock(repo, { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' });
+      expireWait();
+      expect(flow).toThrow(`lock gate held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
+      expect(existsSync(join(repo, 'ran.log'))).toBe(false);
+    });
+  });
 });
 
 describe('isRunning', () => {
@@ -1493,7 +2216,7 @@ describe('parallel claims', () => {
   });
 });
 
-/** @typedef {{ op: string, issue: number, branch: string, delay?: number }} ProbeOp */
+/** @typedef {{ op: string, issue: number, branch: string, delay?: number, group?: { key: string, name: string } }} ProbeOp */
 /** @typedef {ProbeOp & { pid: number, result?: { status?: string, reason?: string, released?: boolean }, error?: { code?: string, message: string } }} ProbeResult */
 /** @typedef {{ wt: string[], ops: ProbeOp[], expectClaimed?: number }} ProbeSetup */
 /** @typedef {(dir: string, cleanup: (() => void)[]) => ProbeSetup} ProbeScenario */
@@ -1510,7 +2233,7 @@ while (Date.now() < cfg.t0 + (cfg.delay ?? 0)) {}
 const out = { op: cfg.op, issue: cfg.issue, branch: cfg.branch, pid: process.pid };
 try {
   if (cfg.op === 'release') out.result = { released: m.release(cfg.dir, cfg.issue) };
-  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale, cfg.slotCap);
+  else out.result = m.claim(cfg.dir, cfg.issue, cfg.branch, isStale, cfg.slotCap, false, undefined, false, cfg.group);
 } catch (e) {
   out.error = { code: e && e.code, message: String(e && e.message) };
 }
@@ -1595,6 +2318,18 @@ const probeScenarios = [
     () => ({ wt: [], ops: [...[1, 2, 3, 4, 5].map(claimOp), { ...claimOp(6), delay: 1500 }], expectClaimed: Math.min(slotCap, 5) }),
   ],
   [
+    'grouped claims',
+    (dir) => {
+      writeGroups(dir, { k1: { name: 'K1', home: 3 }, k2: { name: 'K2', home: 1 } });
+      const keys = ['k1', 'k1', 'k2', 'k2', 'k3', 'k3'];
+      return {
+        wt: [],
+        ops: keys.map((key, index) => ({ ...claimOp(index + 1), group: { key, name: key.toUpperCase() } })),
+        expectClaimed: Math.min(slotCap, 6),
+      };
+    },
+  ],
+  [
     'late rerun',
     (dir) => {
       probeSlot(dir, 31, deadPid());
@@ -1602,6 +2337,18 @@ const probeScenarios = [
     },
   ],
 ];
+
+/**
+ * @param {import('./flow.mjs').Slot[]} slots
+ * @returns {string[]}
+ */
+function sharedNumbers(slots) {
+  const numbers = slots.flatMap((slot) => (slot.number === undefined ? [] : [slot.number]));
+  return [...new Set(numbers)]
+    .map((number) => ({ number, count: numbers.filter((candidate) => candidate === number).length }))
+    .filter(({ count }) => count > 1)
+    .map(({ number, count }) => `I7 slot number ${number} held by ${count} records`);
+}
 
 /**
  * @param {string} name
@@ -1632,6 +2379,7 @@ function probeBreaks(name, dir, results, expectClaimed) {
   if (expectClaimed !== undefined && claimed !== expectClaimed) breaks.push(`I5 claimed ${claimed}, expected ${expectClaimed}`);
   const first = results[0];
   if (name === 'abandoned ready' && (first?.result?.status === 'refused' || first?.error)) breaks.push('I6 abandoned issue refused');
+  breaks.push(...sharedNumbers(slots));
   return breaks;
 }
 
@@ -1662,7 +2410,7 @@ async function probeOnce(name, setup) {
 }
 
 describe('parallel invariants', () => {
-  it.each(probeScenarios)('%s holds I1 to I6 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', { timeout: 20000 }, async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
   });

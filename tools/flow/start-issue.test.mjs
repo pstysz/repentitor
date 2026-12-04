@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,13 @@ writeFileSync(
     milestoneCommand: 'make milestone',
     startCommand: 'make start',
     gateCommand: 'make gate',
+    installCommand: 'make install',
+    mainCheckCommand: 'make check',
+    lockfile: 'deps.lock',
+    planDir: '.plans',
+    questionSkill: 'ask',
+    commitSkill: 'commit',
+    flowDir: 'lib/flow',
   }),
 );
 const { slotCap, stateDir } = loadConfig(configPath);
@@ -214,7 +221,7 @@ describe('start', () => {
     };
     /** @type {Record<string, () => string>} */
     const live = {
-      'gh issue view 12 --json state,assignees,labels,url,projectItems': () =>
+      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': () =>
         JSON.stringify({
           state: 'OPEN',
           assignees: [],
@@ -291,6 +298,51 @@ describe('start', () => {
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: true, phase: 'planned' }]);
   });
 
+  it('gives the setup the home number of the group of the issue', () => {
+    const { io, writes, dir } = fake();
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'issue:12': { name: 'x', home: 2 } }));
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(writes).toContainEqual(expect.arrayContaining(['env', 'FLOW_SLOT=2']));
+    expect(listSlots(dir)).toMatchObject([{ issue: 12, number: 2, group: 'issue:12' }]);
+  });
+
+  it('keeps a priority issue out of its group', () => {
+    const { io, env, writes, dir } = fake();
+    env.labels = [{ name: 'urgent' }];
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'issue:12': { name: 'x', home: 2, turnAt: '2026-12-02T12:00:00+01:00' } }));
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)[0]).not.toHaveProperty('group');
+    expect(JSON.parse(readFileSync(join(dirname(dir), 'groups.json'), 'utf8'))).toEqual({
+      'issue:12': { name: 'x', home: 2, turnAt: '2026-12-02T12:00:00+01:00' },
+    });
+    expect(writes).toContainEqual(expect.arrayContaining(['env', 'FLOW_SLOT=1']));
+  });
+
+  it('keeps a queued issue out of its group', () => {
+    const { io, dir } = fake();
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'QUEUE'), JSON.stringify({ issues: [12] }));
+    start(['--config', configPath, 'chore/12-x'], io, {});
+    expect(listSlots(dir)[0]).not.toHaveProperty('group');
+    expect(existsSync(join(dirname(dir), 'groups.json'))).toBe(false);
+  });
+
+  it('gives a dry run the same home number', () => {
+    const { io, dir } = fake();
+    mkdirSync(dirname(dir), { recursive: true });
+    writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'issue:12': { name: 'x', home: 2 } }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      start(['--config', configPath, 'chore/12-x', '--dry-run'], io, {});
+      expect(error.mock.calls.map((call) => String(call[0]))).toContainEqual(expect.stringContaining('FLOW_SLOT=2'));
+    } finally {
+      error.mockRestore();
+    }
+    expect(listSlots(dir)).toEqual([]);
+  });
+
   it('omits the session id when the environment has none', () => {
     const { io, dir } = fake();
     start(['--config', configPath, 'chore/12-x'], io, {});
@@ -361,6 +413,18 @@ describe('start', () => {
     env.board = 'Doing';
     expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/already Doing/);
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('loads the config of the main checkout without --config', () => {
+    const { io, writes } = fake();
+    const main = realpathSync(mkdtempSync(join(tmpdir(), 'start-issue-main-')));
+    mkdirSync(join(main, '.git'));
+    writeFileSync(join(main, 'flow.config.json'), readFileSync(configPath, 'utf8'));
+    const read = (/** @type {string[]} */ command) =>
+      command.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir' ? join(main, '.git') : io.read(command);
+    const path = start(['chore/12-x'], { ...io, read }, {});
+    expect(path).toBe(join(main, '.claude/worktrees/chore+12-x'));
+    expect(writes).toContainEqual(['git', 'worktree', 'add', '-b', 'chore/12-x', path, 'origin/trunk']);
   });
 
   it('writes no slot on dry run', () => {

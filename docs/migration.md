@@ -13,6 +13,7 @@ The legacy app runs on its own database. Its data becomes the operator's account
 5. The import accepts the live legacy export by `schemaVersion` and shape, not by its format id.
    It maps an item or grammar `source` outside the [lesson schema](specs/core-logic.md#lesson-schema) values to `tutor`.
    It renames the `pl` field of items and `translate` exercises to the `native` field of the [lesson schema](specs/core-logic.md#lesson-schema).
+   It gives an item without an `alt` field an empty `alt` list, as the legacy app reads it.
 6. The legacy data becomes the operator's account. Its content and progress move to `learners/{uid}` of that account.
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.

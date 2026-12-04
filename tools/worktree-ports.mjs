@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from './flow/config.mjs';
 import { gitCommonDir, readCommand, readJson, withNamedLock } from './flow/flow.mjs';
@@ -52,6 +52,18 @@ export function portClash(firebase, slotCap, step) {
 }
 
 /**
+ * @param {Record<string, string | undefined>} env
+ * @param {string} root
+ * @returns {Record<string, string | undefined>}
+ */
+export function javaEnv(env, root) {
+  const file = join(root, '.java-version');
+  if (env.JENV_VERSION !== undefined || !existsSync(file)) return env;
+  // The jenv shim looks for a version file from the folder of the emulator jar first, so a home .java-version beats the checkout's.
+  return { ...env, JENV_VERSION: readFileSync(file, 'utf8').trim() };
+}
+
+/**
  * @param {string | undefined} value
  * @param {number} slotCap
  * @returns {number | undefined}
@@ -100,7 +112,7 @@ if (isMainModule(import.meta.url)) {
       root,
       log: console.log,
       read: (command) => readCommand(command, root),
-      runner: (args) => spawnSync('firebase', args, { stdio: 'inherit', cwd: root }).status ?? 1,
+      runner: (args) => spawnSync('firebase', args, { stdio: 'inherit', cwd: root, env: javaEnv(process.env, root) }).status ?? 1,
     });
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

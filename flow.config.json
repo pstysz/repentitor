@@ -1,16 +1,23 @@
 {
-  "slotCap": 5,
+  "slotCap": 3,
   "stateDir": "flow",
+  "maxTurns": 80,
   "adapters": { "tracker": "github", "runner": "herdr", "sessions": "claude-agents" },
   "herdr": { "spaceLabel": "herdr.space" },
   "cost": { "runLimit": 1, "dayLimit": 10, "timeZone": "Europe/Berlin", "ledgers": "private/pipeline" },
   "labels": { "waiting": "waiting", "needsOwner": "needs-owner", "priority": "priority" },
   "board": { "statusField": "Status", "inProgress": "In Progress" },
   "baseRef": "origin/main",
-  "worktreeSetup": "npm ci && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi",
+  "worktreeSetup": "([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi",
   "emulatorPortStep": 10,
   "orderCommand": "node tools/next-issues.mjs",
   "milestoneCommand": "/close-stage",
-  "startCommand": "/start-issue",
-  "gateCommand": "npm run check && npm run test:emulator && npm run build -w app"
+  "gateCommand": "npm run check && npm run test:emulator && npm run build -w app",
+  "installCommand": "npm ci",
+  "mainCheckCommand": "npm run check",
+  "lockfile": "package-lock.json",
+  "planDir": ".superpowers",
+  "questionSkill": "ask-owner",
+  "commitSkill": "commit-changes",
+  "flowDir": "tools/flow"
 }

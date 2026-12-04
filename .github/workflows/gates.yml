@@ -10,6 +10,7 @@ on:
       - 'seed/**'
       - 'tools/**'
       - '!tools/flow/**'
+      - '!tools/flow-*.test.mjs'
       - 'firebase.json'
       - 'firestore.rules'
       - 'firestore.indexes.json'

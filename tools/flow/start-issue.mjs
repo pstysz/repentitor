@@ -3,16 +3,18 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
-import { cliOptions, loadConfig } from './config.mjs';
+import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
 import {
   changeSlot,
   claim,
+  claimGroup,
   decide,
   gitCommonDir,
   listSlots,
   markReady,
   pauseRefusal,
   readCommand,
+  readGroups,
   readSessions,
   refusalText,
   release,
@@ -186,6 +188,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  *   url: string,
  *   slotCap: number,
  *   ownId: string | undefined,
+ *   group: import('./adapters/index.mjs').Group | undefined,
  * }} ClaimOptions
  */
 
@@ -193,7 +196,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  * @param {ClaimOptions} options
  * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined, number: number }}
  */
-function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId }) {
+function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId, group }) {
   const isStale = staleLookup(io.read, tracker.issueState);
   const live = () => listSlots(dir).filter((slot) => !isStale(slot));
   const worktree = io.exists(path) && io.read(['git', 'worktree', 'list', '--porcelain']).split('\n').includes(`branch refs/heads/${branch}`);
@@ -205,12 +208,12 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
   }
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(live(), issue, branch, slotCap, false, worktree))
-    : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree);
+    : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree, group);
   if (result.status === 'refused') {
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
   }
   if (dryRun) console.error(`would claim ${issue} ${branch}`);
-  return { status: result.status, held, number: slotNumber(dryRun ? live() : listSlots(dir), issue) };
+  return { status: result.status, held, number: slotNumber(dryRun ? live() : listSlots(dir), issue, slotCap, group?.key, readGroups(dir)) };
 }
 
 /**
@@ -270,15 +273,29 @@ export function start(argv, io, env = process.env) {
   const { configPath, dryRun, positionals } = cliOptions(argv);
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
-  const config = loadConfig(configPath);
+  const commonDir = gitCommonDir(io.read);
+  const config = loadConfig(resolveConfigPath(configPath, commonDir));
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
   const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
-  const commonDir = gitCommonDir(io.read);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const state = readIssue(tracker, issue, config.labels.waiting);
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
-  const { status, held, number } = claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url: state.url, slotCap, ownId });
+  const { status, held, number } = claimSlot({
+    io,
+    tracker,
+    sessions,
+    dryRun,
+    commonDir,
+    dir,
+    issue,
+    branch,
+    path,
+    url: state.url,
+    slotCap,
+    ownId,
+    group: claimGroup(dir, issue, state.labels, state.group, config.labels.priority),
+  });
   const terminal = runner.self(env);
   if (terminal && !dryRun) runner.disableRevive(terminal);
   const own = status !== 'claimed';

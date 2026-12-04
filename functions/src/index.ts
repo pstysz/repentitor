@@ -4,6 +4,7 @@ initializeApp();
 
 export { beforeUserCreated } from './auth/before-user-created.ts';
 export { clientError } from './client-error.ts';
+export { exportData } from './export-data.ts';
 export { check } from './model/check.ts';
 export { explain } from './model/explain.ts';
 export { hint } from './model/hint.ts';

@@ -15,12 +15,23 @@ import { isMainModule } from './main-module.mjs';
  *   outOfScope: string[],
  *   owns: string[],
  *   doneWhen: string[],
+ *   parent?: string | number,
  * }} Draft
- * @typedef {{ milestone: string, issues: Draft[] }} DraftsFile
- * @typedef {{ draft: Draft, number: number | null, links: number[], blockedBy: (number | string)[] }} PlannedIssue
- * @typedef {{ number: number, title: string, links: number[] }} ExistingIssue
- * @typedef {{ create: (entry: PlannedIssue, numbers: Map<string, number>) => number, link: (number: number, blockers: number[]) => void }} Actions
+ * @typedef {{ key: string, title: string, labels: string[], context: string }} Parent
+ * @typedef {{ milestone: string, parents?: Parent[], issues: Draft[] }} DraftsFile
+ * @typedef {{ draft: Draft, number: number | null, links: number[], blockedBy: (number | string)[], currentParent: number | null }} PlannedIssue
+ * @typedef {{ parent: Parent, number: number | null }} PlannedParent
+ * @typedef {{ number: number, title: string, links: number[], parent?: number | null }} ExistingIssue
+ * @typedef {{ number: number, title: string, state: string, milestone: string | null }} ListedIssue
+ * @typedef {{
+ *   create: (entry: PlannedIssue, numbers: Map<string, number>) => number,
+ *   createParent: (parent: Parent) => number,
+ *   link: (number: number, blockers: number[]) => void,
+ *   addSubIssue: (parent: number, number: number) => void,
+ * }} Actions
  */
+
+const parentForbiddenLabels = ['priority', 'waiting'];
 
 const listSections = /** @type {const} */ ([
   ['scope', 'Scope'],
@@ -125,15 +136,16 @@ function findCycles(issues) {
 
 /**
  * @param {any[]} issues
+ * @param {string} kind
+ * @param {Set<unknown>} keys
+ * @param {Set<unknown>} titles
  * @returns {string[]}
  */
-function identityProblems(issues) {
+function identityProblems(issues, kind, keys, titles) {
   /** @type {string[]} */
   const problems = [];
-  const keys = new Set();
-  const titles = new Set();
   issues.forEach((issue, index) => {
-    const name = isText(issue.key) ? issue.key : `issue ${index + 1}`;
+    const name = isText(issue.key) ? issue.key : `${kind} ${index + 1}`;
     if (!isText(issue.key)) problems.push(`${name}: key must be a non-empty string`);
     else if (keys.has(issue.key)) problems.push(`${name}: key is not unique`);
     if (!isText(issue.title)) problems.push(`${name}: title must be a non-empty string`);
@@ -145,21 +157,71 @@ function identityProblems(issues) {
 }
 
 /**
+ * @param {any} issue
+ * @param {string} name
+ * @param {Set<string>} parentKeys
+ * @param {number[]} numbers
+ * @returns {string[]}
+ */
+function parentLinkProblems(issue, name, parentKeys, numbers) {
+  const { parent } = issue;
+  if (parent === undefined) return [];
+  if (typeof parent === 'string') return parentKeys.has(parent) ? [] : [`${name}: parent has unknown key ${parent}`];
+  if (!Number.isInteger(parent) || parent <= 0) return [`${name}: parent ${parent} must be a parents key or a positive issue number`];
+  return numbers.includes(parent) ? [] : [`${name}: parent issue #${parent} does not exist`];
+}
+
+/**
+ * @param {any} parent
+ * @param {string} name
+ * @param {string[]} labels
+ * @returns {string[]}
+ */
+function parentProblems(parent, name, labels) {
+  const problems = labelProblems(parent, name, labels);
+  if (Array.isArray(parent.labels)) {
+    for (const label of parentForbiddenLabels) {
+      if (parent.labels.includes(label)) problems.push(`${name}: label ${label} is not allowed on a parent`);
+    }
+  }
+  if (!isText(parent.context)) problems.push(`${name}: context must be a non-empty string`);
+  return problems;
+}
+
+/**
  * @param {any} file
  * @param {{ labels: string[], milestones: string[], issues: number[] }} known
  * @returns {string[]}
  */
 export function validateDrafts(file, { labels, milestones, issues: numbers }) {
   if (!Array.isArray(file?.issues)) return ['issues must be an array'];
+  if (file.parents !== undefined && !Array.isArray(file.parents)) return ['parents must be an array'];
   /** @type {any[]} */
   const issues = file.issues;
+  /** @type {any[]} */
+  const parents = file.parents ?? [];
   const keys = new Set(issues.map((issue) => issue.key).filter(isText));
+  const parentKeys = new Set(parents.map((parent) => parent.key).filter(isText));
   const problems = milestones.includes(file.milestone) ? [] : [`milestone ${file.milestone} does not exist`];
-  problems.push(...identityProblems(issues));
+  const usedKeys = new Set();
+  const usedTitles = new Set();
+  problems.push(...identityProblems(parents, 'parent', usedKeys, usedTitles), ...identityProblems(issues, 'issue', usedKeys, usedTitles));
+  parents.forEach((parent, index) => {
+    problems.push(...parentProblems(parent, isText(parent.key) ? parent.key : `parent ${index + 1}`, labels));
+  });
   issues.forEach((issue, index) => {
     const name = isText(issue.key) ? issue.key : `issue ${index + 1}`;
-    problems.push(...labelProblems(issue, name, labels), ...sectionProblems(issue, name), ...dependencyProblems(issue, name, keys, numbers));
+    problems.push(
+      ...labelProblems(issue, name, labels),
+      ...sectionProblems(issue, name),
+      ...dependencyProblems(issue, name, keys, numbers),
+      ...parentLinkProblems(issue, name, parentKeys, numbers),
+    );
   });
+  const named = new Set(issues.map((issue) => issue.parent));
+  for (const key of parentKeys) {
+    if (!named.has(key)) problems.push(`${key}: no draft names this parent`);
+  }
   problems.push(...findCycles(issues).map((cycle) => `cycle: ${cycle.join(' -> ')}`));
   return problems;
 }
@@ -214,11 +276,20 @@ export function renderBody(draft, numbers, preview = false) {
 }
 
 /**
+ * @param {Parent} parent
+ * @returns {string}
+ */
+export function renderParentBody({ context }) {
+  return `## Context\n${context}\n`;
+}
+
+/**
  * @param {DraftsFile} file
  * @param {ExistingIssue[]} existing
- * @returns {PlannedIssue[]}
+ * @param {ListedIssue[]} [listed]
+ * @returns {(PlannedParent | PlannedIssue)[]}
  */
-export function planRun(file, existing) {
+export function planRun(file, existing, listed = []) {
   /** @type {Map<string, ExistingIssue>} */
   const matches = new Map();
   for (const draft of file.issues) {
@@ -226,12 +297,18 @@ export function planRun(file, existing) {
     if (match) matches.set(draft.key, match);
   }
   const numbers = new Map([...matches].map(([key, match]) => [key, match.number]));
-  return orderDrafts(file.issues).map((draft) => ({
+  const parents = (file.parents ?? []).map((parent) => {
+    const match = listed.find((issue) => issue.state === 'OPEN' && issue.milestone === null && issue.title === parent.title);
+    return { parent, number: match?.number ?? null };
+  });
+  const drafts = orderDrafts(file.issues).map((draft) => ({
     draft,
     number: numbers.get(draft.key) ?? null,
     links: matches.get(draft.key)?.links ?? [],
     blockedBy: draft.dependsOn.map((dependency) => (typeof dependency === 'number' ? dependency : (numbers.get(dependency) ?? dependency))),
+    currentParent: matches.get(draft.key)?.parent ?? null,
   }));
+  return [...parents, ...drafts];
 }
 
 /**
@@ -268,23 +345,33 @@ export function issueNumberFromUrl(output) {
 }
 
 /**
- * @param {PlannedIssue[]} plan
- * @returns {Map<string, number>}
+ * @param {PlannedParent | PlannedIssue} entry
+ * @returns {entry is PlannedIssue}
  */
-function knownNumbers(plan) {
-  return new Map(plan.flatMap(({ draft, number }) => (number === null ? [] : [[draft.key, number]])));
+function isDraftEntry(entry) {
+  return 'draft' in entry;
 }
 
 /**
- * @param {PlannedIssue[]} plan
+ * @param {(PlannedParent | PlannedIssue)[]} plan
+ * @returns {Map<string, number>}
+ */
+function knownNumbers(plan) {
+  return new Map(plan.flatMap((entry) => (entry.number === null ? [] : [[isDraftEntry(entry) ? entry.draft.key : entry.parent.key, entry.number]])));
+}
+
+/**
+ * @param {(PlannedParent | PlannedIssue)[]} plan
  * @returns {string}
  */
 export function renderPreview(plan) {
   const numbers = knownNumbers(plan);
   return plan
-    .map(({ draft, number }) => {
-      const heading = `# ${number === null ? 'new' : `#${number}`} ${draft.key}: ${draft.title}`;
-      return `${heading}\n\nLabels: ${draft.labels.join(', ')}\n\n${renderBody(draft, numbers, true)}`;
+    .map((entry) => {
+      const item = isDraftEntry(entry) ? entry.draft : entry.parent;
+      const body = isDraftEntry(entry) ? renderBody(entry.draft, numbers, true) : renderParentBody(entry.parent);
+      const heading = `# ${entry.number === null ? 'new' : `#${entry.number}`} ${item.key}: ${item.title}`;
+      return `${heading}\n\nLabels: ${item.labels.join(', ')}\n\n${body}`;
     })
     .join('\n');
 }
@@ -306,19 +393,57 @@ function linkMissing({ draft, number, links }, blockedBy, numbers, actions) {
 }
 
 /**
- * @param {PlannedIssue[]} plan
+ * @param {PlannedIssue} entry
+ * @param {Map<string, number>} numbers
+ * @param {Actions | null} actions
+ * @returns {string}
+ */
+function parentMissing({ draft, number, currentParent }, numbers, actions) {
+  if (number === null || draft.parent === undefined) return '';
+  const target = typeof draft.parent === 'number' ? draft.parent : numbers.get(draft.parent);
+  if (currentParent !== null) return currentParent === target ? '' : ` | parent #${currentParent} kept`;
+  if (target === undefined || !actions) return ` | missing parent ${typeof draft.parent === 'number' ? `#${draft.parent}` : draft.parent}`;
+  attempt(draft.key, 'gh issue edit', () => actions.addSubIssue(target, number));
+  return ` | added parent #${target}`;
+}
+
+/**
+ * @param {PlannedParent} entry
+ * @param {Map<string, number>} numbers
+ * @param {Actions | null} actions
+ * @param {(line: string) => void} log
+ */
+function runParent({ parent, number: planned }, numbers, actions, log) {
+  const number = planned ?? (actions ? attempt(parent.key, 'gh issue create', () => actions.createParent(parent)) : null);
+  if (number !== null) numbers.set(parent.key, number);
+  log(`${number === null ? 'new' : `#${number}`} parent ${parent.key} ${parent.title}`);
+}
+
+/**
+ * @param {PlannedIssue} entry
+ * @param {Map<string, number>} numbers
+ * @param {Actions | null} actions
+ * @param {(line: string) => void} log
+ */
+function runDraft(entry, numbers, actions, log) {
+  const { draft } = entry;
+  const number = entry.number ?? (actions ? attempt(draft.key, 'gh issue create', () => actions.create(entry, numbers)) : null);
+  if (number !== null) numbers.set(draft.key, number);
+  const blockedBy = entry.blockedBy.map((blocker) => (typeof blocker === 'string' ? (numbers.get(blocker) ?? blocker) : blocker));
+  const suffix = linkMissing(entry, blockedBy, numbers, actions) + parentMissing(entry, numbers, actions);
+  log(`${number === null ? 'new' : `#${number}`} ${draft.key} ${draft.title} | blocked by ${formatBlockers(blockedBy)}${suffix}`);
+}
+
+/**
+ * @param {(PlannedParent | PlannedIssue)[]} plan
  * @param {Actions | null} actions
  * @param {(line: string) => void} log
  */
 export function runPlan(plan, actions, log) {
   const numbers = knownNumbers(plan);
   for (const entry of plan) {
-    const { draft } = entry;
-    const number = entry.number ?? (actions ? attempt(draft.key, 'gh issue create', () => actions.create(entry, numbers)) : null);
-    if (number !== null) numbers.set(draft.key, number);
-    const blockedBy = entry.blockedBy.map((blocker) => (typeof blocker === 'string' ? (numbers.get(blocker) ?? blocker) : blocker));
-    const suffix = linkMissing(entry, blockedBy, numbers, actions);
-    log(`${number === null ? 'new' : `#${number}`} ${draft.key} ${draft.title} | blocked by ${formatBlockers(blockedBy)}${suffix}`);
+    if (isDraftEntry(entry)) runDraft(entry, numbers, actions, log);
+    else runParent(entry, numbers, actions, log);
   }
 }
 
@@ -345,13 +470,27 @@ function runJson(command) {
  * @param {string} milestone
  * @param {string} bodyFile
  * @param {number[]} blockers
+ * @param {number} [parent]
  * @returns {string[]}
  */
-export function createCommand(draft, milestone, bodyFile, blockers) {
+export function createCommand(draft, milestone, bodyFile, blockers, parent) {
   const command = ['gh', 'issue', 'create', '--title', draft.title, '--milestone', milestone];
   for (const label of draft.labels) command.push('--label', label);
   command.push('--body-file', bodyFile);
+  if (parent !== undefined) command.push('--parent', String(parent));
   if (blockers.length > 0) command.push('--blocked-by', [...new Set(blockers)].join(','));
+  return command;
+}
+
+/**
+ * @param {Parent} parent
+ * @param {string} bodyFile
+ * @returns {string[]}
+ */
+export function parentCommand(parent, bodyFile) {
+  const command = ['gh', 'issue', 'create', '--title', parent.title];
+  for (const label of parent.labels) command.push('--label', label);
+  command.push('--body-file', bodyFile);
   return command;
 }
 
@@ -366,7 +505,19 @@ function createIssue({ draft, blockedBy }, milestone, numbers, directory) {
   const bodyFile = join(directory, `${draft.key}.md`);
   writeFileSync(bodyFile, renderBody(draft, numbers));
   const blockers = blockedBy.map((blocker) => resolve(blocker, numbers));
-  return issueNumberFromUrl(run(createCommand(draft, milestone, bodyFile, blockers)));
+  const parent = draft.parent === undefined ? undefined : resolve(draft.parent, numbers);
+  return issueNumberFromUrl(run(createCommand(draft, milestone, bodyFile, blockers, parent)));
+}
+
+/**
+ * @param {Parent} parent
+ * @param {string} directory
+ * @returns {number}
+ */
+function createParent(parent, directory) {
+  const bodyFile = join(directory, `${parent.key}.md`);
+  writeFileSync(bodyFile, renderParentBody(parent));
+  return issueNumberFromUrl(run(parentCommand(parent, bodyFile)));
 }
 
 /**
@@ -382,14 +533,20 @@ function main(argv) {
   const milestones = runJson(['gh', 'api', `repos/${repo.nameWithOwner}/milestones?state=all&per_page=100`]).map(
     (/** @type {{ title: string }} */ milestone) => milestone.title,
   );
-  /** @type {{ number: number, title: string, milestone: { title: string } | null, blockedBy: { nodes: { number: number }[] } }[]} */
-  const all = runJson(['gh', 'issue', 'list', '--state', 'all', '--json', 'number,title,milestone,blockedBy', '--limit', '1000']);
+  /** @type {{ number: number, title: string, state: string, milestone: { title: string } | null, parent: { number: number } | null, blockedBy: { nodes: { number: number }[] } }[]} */
+  const all = runJson(['gh', 'issue', 'list', '--state', 'all', '--json', 'number,title,state,milestone,parent,blockedBy', '--limit', '1000']);
   const problems = validateDrafts(file, { labels, milestones, issues: all.map((issue) => issue.number) });
   if (problems.length > 0) throw new Error(problems.join('\n'));
   const existing = all
     .filter((issue) => issue.milestone?.title === file.milestone)
-    .map((issue) => ({ number: issue.number, title: issue.title, links: issue.blockedBy.nodes.map((node) => node.number) }));
-  const plan = planRun(file, existing);
+    .map((issue) => ({
+      number: issue.number,
+      title: issue.title,
+      links: issue.blockedBy.nodes.map((node) => node.number),
+      parent: issue.parent?.number ?? null,
+    }));
+  const listed = all.map((issue) => ({ number: issue.number, title: issue.title, state: issue.state, milestone: issue.milestone?.title ?? null }));
+  const plan = planRun(file, existing, listed);
   if (dryRun) {
     const preview = `${path.replace(/\.json$/, '')}.preview.md`;
     writeFileSync(preview, renderPreview(plan));
@@ -402,8 +559,12 @@ function main(argv) {
     const actions = {
       create: (/** @type {PlannedIssue} */ entry, /** @type {Map<string, number>} */ numbers) =>
         createIssue(entry, file.milestone, numbers, directory),
+      createParent: (/** @type {Parent} */ parent) => createParent(parent, directory),
       link: (/** @type {number} */ number, /** @type {number[]} */ blockers) => {
         run(['gh', 'issue', 'edit', String(number), '--add-blocked-by', blockers.join(',')]);
+      },
+      addSubIssue: (/** @type {number} */ parent, /** @type {number} */ number) => {
+        run(['gh', 'issue', 'edit', String(parent), '--add-sub-issue', String(number)]);
       },
     };
     runPlan(plan, actions, console.log);

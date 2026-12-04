@@ -2,24 +2,27 @@ import { createClaudeAgentsSessions } from './claude-agents.mjs';
 import { createGithubTracker } from './github.mjs';
 import { createHerdrRunner } from './herdr.mjs';
 import { createPrintRunner } from './print.mjs';
+import { createTmuxRunner } from './tmux.mjs';
 
 /**
  * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string }} Exec
+ * @typedef {{ key: string, name: string }} Group
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
- *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[] },
+ *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[], group: Group },
  *   issueState: (number: number) => string,
  *   login: () => string,
  *   pullRequestState: (branch: string) => 'none' | 'OPEN' | 'MERGED' | 'CLOSED',
  *   blockers: (number: number) => { state: string, html_url: string }[],
  *   assign: (number: number) => void,
  *   setInProgress: (number: number, projectTitle: string) => void,
+ *   label: (number: number, name: string, add: boolean) => void,
  *   closeIssue: (number: number, comment: string) => void,
  *   openParents: () => { number: number, total: number, completed: number }[],
- *   scopes: () => { number: number, scope: string, assigned: boolean, labels: string[] }[],
+ *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{
- *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[] }) => string | undefined,
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean, group?: Group }) => string | undefined,
  *   send: (terminal: string, text: string) => void,
  *   kill: (terminal: string) => void,
  *   foreground: (terminal: string) => number | undefined,
@@ -54,9 +57,11 @@ export function createAdapters(config, exec, env) {
     runner:
       runner === 'herdr'
         ? createHerdrRunner(exec, config.herdr?.spaceLabel ?? '', env.HC_TERMINAL_ID)
-        : runner === 'print'
-          ? createPrintRunner((line) => console.log(line))
-          : unknown('runner', runner),
+        : runner === 'tmux'
+          ? createTmuxRunner(exec)
+          : runner === 'print'
+            ? createPrintRunner((line) => console.log(line))
+            : unknown('runner', runner),
     sessions: sessions === 'claude-agents' ? createClaudeAgentsSessions(exec) : unknown('sessions', sessions),
   };
 }

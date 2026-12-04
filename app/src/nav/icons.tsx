@@ -105,15 +105,6 @@ export function PlusIcon(): JSX.Element {
   );
 }
 
-export function OfflineIcon(): JSX.Element {
-  return (
-    <Icon>
-      <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 9.1 4.5 4.5 0 0 0 7 18z" />
-      <path d="M3 3l18 18" />
-    </Icon>
-  );
-}
-
 export function OkIcon(): JSX.Element {
   return (
     <Icon>
@@ -129,6 +120,16 @@ export function BadIcon(): JSX.Element {
       <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />
       <path d="M9 9l6 6" />
       <path d="M15 9l-6 6" />
+    </Icon>
+  );
+}
+
+export function OfflineIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M8 19h9.5a4 4 0 0 0 1.3-7.8" />
+      <path d="M15.6 7.6A6 6 0 0 0 6.1 10 4.5 4.5 0 0 0 5 18.7" />
+      <path d="M3 3l18 18" />
     </Icon>
   );
 }

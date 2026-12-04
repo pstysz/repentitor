@@ -37,6 +37,14 @@ export function findStatusOption(list, board) {
 }
 
 /**
+ * @param {{ number: number, title: string, parent: { number: number, title: string } | null }} issue
+ * @returns {import('./index.mjs').Group}
+ */
+function groupOf({ number, title, parent }) {
+  return parent ? { key: `parent:${parent.number}`, name: parent.title } : { key: `issue:${number}`, name: title };
+}
+
+/**
  * @param {import('./index.mjs').Exec} exec
  * @param {import('../config.mjs').FlowConfig['board']} board
  * @returns {import('./index.mjs').Tracker}
@@ -55,13 +63,24 @@ export function createGithubTracker(exec, board) {
   };
   return {
     repository,
-    issue: (number) => readJson(['gh', 'issue', 'view', String(number), '--json', 'state,assignees,labels,url,projectItems']),
+    issue: (number) => {
+      const { title, parent, ...issue } = readJson([
+        'gh',
+        'issue',
+        'view',
+        String(number),
+        '--json',
+        'title,state,assignees,labels,url,projectItems,parent',
+      ]);
+      return { ...issue, group: groupOf({ number, title, parent }) };
+    },
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
       readJson(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
     assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
+    label: (number, name, add) => exec.write(['gh', 'issue', 'edit', String(number), add ? '--add-label' : '--remove-label', name]),
     closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
     openParents: () =>
       readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,subIssuesSummary'])
@@ -72,14 +91,29 @@ export function createGithubTracker(exec, board) {
           completed: issue.subIssuesSummary.completed,
         })),
     scopes: () =>
-      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,body,comments,assignees,labels']).map(
-        (/** @type {{ number: number, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[] }} */ issue) => ({
+      readJson([
+        'gh',
+        'issue',
+        'list',
+        '--state',
+        'open',
+        '--limit',
+        '500',
+        '--json',
+        'number,title,body,comments,assignees,labels,parent,blockedBy',
+      ]).map(
+        (
+          /** @type {{ number: number, title: string, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
+        ) => ({
           number: issue.number,
+          title: issue.title,
           scope: createHash('sha256')
             .update([issue.body, ...issue.comments.map((comment) => comment.body)].join('\n'))
             .digest('hex'),
           assigned: issue.assignees.length > 0,
           labels: issue.labels.map((label) => label.name),
+          group: groupOf(issue),
+          blockedBy: issue.blockedBy.nodes.filter((blocker) => blocker.state === 'OPEN').map((blocker) => blocker.number),
         }),
       ),
     setInProgress(number, projectTitle) {

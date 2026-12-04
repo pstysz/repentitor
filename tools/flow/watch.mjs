@@ -1,6 +1,6 @@
 import { stateOf } from './flow.mjs';
 import { RESUME_GRACE_MS } from './resume.mjs';
-import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
+import { recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
 /**
@@ -10,11 +10,13 @@ import { recordSession, WAIT_PUSH_MS } from './tick.mjs';
  *   gone: string[],
  *   idleTabs: string[],
  *   stale: number[],
- *   waits: number[],
+ *   questions: string[],
  *   busy: number[],
  *   stop: boolean,
  *   stopDue: boolean,
  *   pause: string | undefined,
+ *   hold: string | undefined,
+ *   queue: string | undefined,
  *   login: boolean,
  * }} Facts
  */
@@ -23,12 +25,12 @@ const MINUTE = 60 * 1000;
 export const WATCH_POLL_MS = 20 * 1000;
 
 /**
- * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'pause' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
+ * @param {Pick<TickState, 'slots' | 'tabs' | 'stop' | 'pause' | 'hold' | 'queued' | 'notices' | 'loginExpiresAt' | 'mainRoot'> & { sessions: NonNullable<TickState['sessions']> }} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {Facts}
  */
-export function watchFacts({ slots, tabs, stop, pause, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
+export function watchFacts({ slots, tabs, stop, pause, hold, queued, notices, sessions, loginExpiresAt, mainRoot }, config, now) {
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   const records = tabs.map((record) => ({ record, session: recordSession(record, sessions, mainRoot) }));
   const older = (/** @type {string | undefined} */ since, /** @type {number} */ ms) => since !== undefined && now - Date.parse(since) > ms;
@@ -43,23 +45,28 @@ export function watchFacts({ slots, tabs, stop, pause, notices, sessions, loginE
     ],
     idleTabs: records.filter(({ session }) => session?.status === 'idle').map(({ record }) => record.name),
     stale: slots.filter((slot) => older(slot.heartbeat, config.stallMinutes * MINUTE)).map((slot) => slot.issue),
-    waits: states.filter(({ slot, status }) => status === 'waiting' && older(slot.waitingSince, WAIT_PUSH_MS)).map(({ slot }) => slot.issue),
+    questions: slots
+      .filter((slot) => slot.question !== undefined && slot.questionAskedAt === undefined)
+      .map((slot) => `#${slot.issue} ${slot.questionAt}`),
     busy: states.filter(({ status }) => status === 'busy').map(({ slot }) => slot.issue),
     stop: stop !== undefined,
     stopDue: stop !== undefined && notices.stopAt !== stop.at,
     pause: pause && `${pause.at}${pause.allow === undefined ? '' : ` allows #${pause.allow}`}`,
+    hold: hold && `${hold.at} ${hold.issues.map((issue) => `#${issue}`).join(' ')}`,
+    queue: queued.length > 0 ? queued.map((issue) => `#${issue}`).join(' ') : undefined,
     login: loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - now <= config.loginWarnHours * 60 * MINUTE,
   };
 }
 
 /**
+ * @param {string} name
  * @param {string | undefined} before
  * @param {string | undefined} after
  * @returns {string}
  */
-function pauseEvent(before, after) {
-  if (before === undefined) return 'pause written';
-  return after === undefined ? 'pause removed' : 'pause changed';
+function fileEvent(name, before, after) {
+  if (before === undefined) return `${name} written`;
+  return after === undefined ? `${name} removed` : `${name} changed`;
 }
 
 /**
@@ -82,9 +89,11 @@ export function watchEvent(baseline, current) {
     ...joined(baseline.gone, current.gone, (name) => `gone ${name}`),
     ...joined(baseline.idleTabs, current.idleTabs, (name) => `idle ${name}`),
     ...joined(baseline.stale, current.stale, (issue) => `stale #${issue}`),
-    ...joined(baseline.waits, current.waits, (issue) => `wait #${issue}`),
+    ...joined(baseline.questions, current.questions, (key) => `question ${key.split(' ')[0]}`),
     ...(current.stop === baseline.stop ? [] : [current.stop ? 'stop written' : 'stop removed']),
-    ...(current.pause === baseline.pause ? [] : [pauseEvent(baseline.pause, current.pause)]),
+    ...(current.pause === baseline.pause ? [] : [fileEvent('pause', baseline.pause, current.pause)]),
+    ...(current.hold === baseline.hold ? [] : [fileEvent('hold', baseline.hold, current.hold)]),
+    ...(current.queue === baseline.queue ? [] : [fileEvent('queue', baseline.queue, current.queue)]),
     ...(current.login && !baseline.login ? ['login expires'] : []),
   ][0];
 }

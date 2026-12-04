@@ -9,6 +9,7 @@ import { useT } from './i18n/LanguageProvider.tsx';
 import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
+import { Export } from './views/Export.tsx';
 import { Lesson } from './views/Lesson.tsx';
 import { Library } from './views/Library.tsx';
 import { MyWords } from './views/MyWords.tsx';
@@ -88,7 +89,7 @@ function Views(): JSX.Element {
           <Progress />
         </Route>
         <Route path="/export">
-          <ComingLater title={t('view.export.title')} back="/profile" />
+          <Export />
         </Route>
         <Route path="/sync">
           <ComingLater title={t('view.sync.title')} back="/profile" />

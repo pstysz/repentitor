@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
-import { accountPath, learnerPath } from '@repentitor/core/store/paths';
+import { accountPath, docLinkPath, learnerPath, sourcePath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { FieldPath, FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { runImport } from './run.ts';
+import { type SeedInput, seedInput } from './seed.ts';
 
-const fixture: unknown = JSON.parse(readFileSync(new URL('../../seed/legacy-export.json', import.meta.url), 'utf8'));
+const json = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
+
+const fixture = json('legacy-export.json');
+const { doc } = json('doc-flatten.json') as { doc: Record<string, unknown> };
+const meta = json('doc-meta.json') as Record<string, unknown>;
 
 let app: App;
 let db: Firestore;
@@ -170,5 +175,146 @@ describe('legacy import on the emulator', () => {
     await expect(runImport(db, { uid: 'import-no-account', data: fixture, dryRun: true })).rejects.toThrow(
       'accounts/import-no-account: no account document',
     );
+  });
+});
+
+const sourceFor = (docId: string): SeedInput => seedInput({ ...structuredClone(doc), documentId: docId }, { ...meta, id: docId });
+
+const synced = (lastResult = 'ok'): Record<string, unknown> => ({
+  ...structuredClone(fixture as Record<string, unknown>),
+  student: { name: 'Synthetic learner', sync: { lastSyncAt: '2026-11-20T09:00:00.000Z', lastResult } },
+});
+
+const seededSections = { L01: { hash: 'ea7cfd12c8f941e5' }, H01: { hash: '3fb1af3d232d3224' } };
+
+const storedSource = async (uid: string, source: SeedInput) => (await db.doc(sourcePath(uid, source.key)).get()).data();
+
+const storedDocLink = async (source: SeedInput) => (await db.doc(docLinkPath(source.key)).get()).data();
+
+describe('Doc source seed on the emulator', () => {
+  test('a write run on a settled Doc writes the seeded source with sections only', async () => {
+    const uid = 'seed-write';
+    const source = sourceFor('import-seed-write');
+    await seedAccount(uid);
+    const { report, written } = await runImport(db, { uid, data: synced(), dryRun: false, source });
+    expect(report.failures).toEqual({});
+    expect(written).toBe(11);
+    expect(report.source).toMatchObject({ condition: { holds: true }, refusal: null, written: true });
+    expect(await storedSource(uid, source)).toEqual({ sections: seededSections });
+    expect(await storedDocLink(source)).toBeUndefined();
+  });
+
+  test('a Doc section without an export lesson is stored as an empty state', async () => {
+    const uid = 'seed-without-hash';
+    const source = sourceFor('import-seed-without-hash');
+    const data = synced() as { lessons: { id: string }[]; srs: Record<string, unknown>; hard: Record<string, unknown> };
+    data.lessons = data.lessons.filter(({ id }) => id !== 'H01');
+    data.srs = Object.fromEntries(Object.entries(data.srs).filter(([entry]) => !entry.startsWith('H01:')));
+    data.hard = Object.fromEntries(Object.entries(data.hard).filter(([entry]) => !entry.startsWith('H01:')));
+    await seedAccount(uid);
+    const { report } = await runImport(db, { uid, data, dryRun: false, source });
+    expect(report.failures).toEqual({});
+    expect(report.source?.withoutHash).toEqual(['H01']);
+    expect(await storedSource(uid, source)).toEqual({ sections: { L01: seededSections.L01, H01: {} } });
+  });
+
+  test('a write run on an unsettled Doc writes no document', async () => {
+    const uid = 'seed-unsettled';
+    const source = sourceFor('import-seed-unsettled');
+    await seedAccount(uid);
+    const { report, written } = await runImport(db, { uid, data: synced('error'), dryRun: false, source });
+    expect(written).toBe(0);
+    expect(report.source).toMatchObject({ condition: { holds: false, lastResult: 'error' }, written: false });
+    expect(await learnerDocs(uid)).toEqual({});
+    expect(await storedDocLink(source)).toBeUndefined();
+  });
+
+  test.each([
+    {
+      name: 'a source with a Doc link',
+      slug: 'linked',
+      store: (uid: string, source: SeedInput) => db.doc(sourcePath(uid, source.key)).set({ sections: {}, docId: source.docId }),
+      reason: 'the source holds docId',
+    },
+    {
+      name: 'an existing docLinks entry',
+      slug: 'doc-link',
+      store: (uid: string, source: SeedInput) =>
+        db.doc(docLinkPath(source.key)).set({ uid, sourceId: source.key, createdAt: Timestamp.fromMillis(1795000000000) }),
+      reason: 'a Doc link entry exists',
+    },
+    {
+      name: 'another source of the account',
+      slug: 'other-source',
+      store: (uid: string) => db.doc(sourcePath(uid, 'other-source')).set({ sections: {} }),
+      reason: 'another source, other-source',
+    },
+  ])('a write run refuses $name and leaves the stored documents as they were', async ({ slug, store, reason }) => {
+    const uid = `seed-refuse-${slug}`;
+    const source = sourceFor(`import-seed-refuse-${slug}`);
+    await seedAccount(uid);
+    await store(uid, source);
+    const before = await learnerDocs(uid);
+    const linkBefore = await storedDocLink(source);
+    const { report, written } = await runImport(db, { uid, data: synced(), dryRun: false, source });
+    expect(written).toBe(0);
+    expect(report.source?.refusal).toContain(reason);
+    expect(report.source?.written).toBe(false);
+    expect(await learnerDocs(uid)).toEqual(before);
+    expect(await storedDocLink(source)).toEqual(linkBefore);
+  });
+
+  test('a second write run keeps a changed stored hash and re-adds a deleted section state', async () => {
+    const uid = 'seed-rerun';
+    const source = sourceFor('import-seed-rerun');
+    await seedAccount(uid);
+    await runImport(db, { uid, data: synced(), dryRun: false, source });
+    await db
+      .doc(sourcePath(uid, source.key))
+      .update(new FieldPath('sections', 'L01', 'hash'), '0123456789abcdef', new FieldPath('sections', 'H01'), FieldValue.delete());
+    const { report, written } = await runImport(db, { uid, data: synced(), dryRun: false, source });
+    expect(report.source).toMatchObject({ refusal: null, written: true });
+    expect(written).toBe(11);
+    expect(await storedSource(uid, source)).toEqual({ sections: { L01: { hash: '0123456789abcdef' }, H01: seededSections.H01 } });
+  });
+
+  test('a dry run on an unsettled Doc reports the seed and writes nothing', async () => {
+    const uid = 'seed-dry-run';
+    const source = sourceFor('import-seed-dry-run');
+    const other = sourcePath(uid, 'other-source');
+    await seedAccount(uid);
+    await db.doc(other).set({ sections: {} });
+    const { report, written } = await runImport(db, { uid, data: synced('error'), dryRun: true, source });
+    expect(written).toBe(0);
+    expect(report.merge).toEqual(firstRunBalance);
+    expect(report.source).toEqual({
+      key: docLinkPath(source.key),
+      condition: { holds: false, modifiedTime: '2026-11-20T08:00:00.000Z', lastSyncAt: '2026-11-20T09:00:00.000Z', lastResult: 'error' },
+      states: seededSections,
+      withoutHash: [],
+      refusal: expect.stringContaining('another source, other-source'),
+      written: false,
+    });
+    expect(await learnerDocs(uid)).toEqual({ [other]: { sections: {} } });
+    expect(await storedDocLink(source)).toBeUndefined();
+  });
+
+  test('a write run with a mapping failure reports the seed and writes nothing', async () => {
+    const uid = 'seed-mapping-failure';
+    const source = sourceFor('import-seed-mapping-failure');
+    await seedAccount(uid);
+    const { report, written } = await runImport(db, { uid, data: { ...synced(), days: { 'not-a-day': {} } }, dryRun: false, source });
+    expect(report.failures).toEqual({ 'stats: not a day key': 1 });
+    expect(written).toBe(0);
+    expect(report.source).toMatchObject({ key: docLinkPath(source.key), condition: { holds: true }, refusal: null, written: false });
+    expect(await learnerDocs(uid)).toEqual({});
+  });
+
+  test('a run without the source input writes no source', async () => {
+    const uid = 'seed-none';
+    await seedAccount(uid);
+    const { report } = await runImport(db, { uid, data: synced(), dryRun: false });
+    expect(report.source).toBeUndefined();
+    expect(Object.keys(await learnerDocs(uid)).filter((path) => path.includes('/sources/'))).toEqual([]);
   });
 });

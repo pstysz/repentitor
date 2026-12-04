@@ -1,4 +1,16 @@
-import { workerArgv } from './worker.mjs';
+import { groupTitle, workerArgv } from './worker.mjs';
+
+/**
+ * @param {string} output
+ * @returns {any}
+ */
+function parseReply(output) {
+  try {
+    return JSON.parse(output);
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * @param {import('./index.mjs').Exec} exec
@@ -7,17 +19,26 @@ import { workerArgv } from './worker.mjs';
  * @returns {import('./index.mjs').Runner}
  */
 export function createHerdrRunner(exec, spaceLabel, terminalId) {
-  /** @param {string} terminal */
-  function disableRevive(terminal) {
+  /**
+   * @param {string} terminal
+   * @param {string} key
+   * @param {string} value
+   */
+  function label(terminal, key, value) {
     try {
-      exec.write(['hc', 'label', terminal, 'revive.auto=off']);
+      exec.write(['hc', 'label', terminal, `${key}=${value}`]);
     } catch {
-      console.error(`warning: revive.auto not set on ${terminal}`);
+      console.error(`warning: ${key} not set on ${terminal}`);
     }
   }
 
+  /** @param {string} terminal */
+  function disableRevive(terminal) {
+    label(terminal, 'revive.auto', 'off');
+  }
+
   return {
-    start({ name, folder, prompt, resume, args }) {
+    start({ name, folder, prompt, resume, args, remoteControl, group }) {
       if (!terminalId) throw new Error('herdr runner: HC_TERMINAL_ID is not set');
       const space = JSON.parse(exec.read(['hc', 'get', terminalId, '--json'])).labels?.[spaceLabel];
       if (typeof space !== 'string' || space === '') throw new Error(`herdr runner: terminal ${terminalId} has no label ${spaceLabel}`);
@@ -28,25 +49,21 @@ export function createHerdrRunner(exec, spaceLabel, terminalId) {
         '--space',
         space,
         '--name',
-        name,
+        groupTitle(name, group),
         '--folder',
         folder,
         '--focus',
         'false',
         '--argv',
-        JSON.stringify(workerArgv(name, prompt, resume, args)),
+        JSON.stringify(workerArgv(name, prompt, resume, args, remoteControl)),
       ]);
-      let reply;
-      try {
-        reply = JSON.parse(output);
-      } catch {
-        reply = undefined;
-      }
+      const reply = parseReply(output);
       if (reply !== null && typeof reply === 'object' && 'error' in reply)
         throw new Error(`herdr runner: tab.new failed: ${JSON.stringify(reply.error)}`);
       const terminal = reply?.terminal;
       if (typeof terminal === 'string' && terminal !== '') {
         disableRevive(terminal);
+        if (group) label(terminal, 'flow.group', group.key);
         return terminal;
       }
       console.error('warning: revive.auto not set, tab.new printed no terminal');
