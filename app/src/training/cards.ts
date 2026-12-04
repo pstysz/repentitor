@@ -49,6 +49,9 @@ export type SentenceItem = {
 
 export const isGenerated = (card: SessionCard): card is GeneratedCard => 'generated' in card;
 
+export const shownCue = (card: SessionCard): string | null =>
+  card.cue && (isGenerated(card) || parseKey(card.key).kind !== 'exercise') ? card.cue : null;
+
 export const newSentenceEntries = (marked: readonly string[], cards: readonly SessionCard[]): SentenceEntry[] => {
   const byKey = new Map(cards.map((card) => [card.key, card]));
   return marked
@@ -59,7 +62,7 @@ export const newSentenceEntries = (marked: readonly string[], cards: readonly Se
     .slice(0, MAX_SENTENCE_ENTRIES)
     .map((card) => ({
       key: card.key,
-      prompt: card.cue && parseKey(card.key).kind !== 'exercise' ? card.cue : card.prompt,
+      prompt: shownCue(card) ?? card.prompt,
       answer: card.answer,
       note: card.explain,
     }));

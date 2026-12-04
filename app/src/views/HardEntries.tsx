@@ -8,6 +8,7 @@ import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { type JSX, type RefObject, useId, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
+import type { MessageKey } from '../i18n/catalogs.ts';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { entryKeysOf, statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData.tsx';
@@ -15,15 +16,20 @@ import type { LearnerData } from '../learner/port.ts';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { ownTasksOf, type Task, tasksOf } from '../lessons/tasks.ts';
-import { ArrowIcon } from '../nav/icons.tsx';
-import { primary, textButton } from '../theme/button.css.ts';
-import { cardsOf } from '../training/cards.ts';
+import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
+import { ArrowIcon, OfflineIcon } from '../nav/icons.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
+import { localTime } from '../profile/reminders-text.ts';
+import { primary, secondary, spinner, textButton } from '../theme/button.css.ts';
+import { cardsOf, generatedCards, newSentenceEntries, type SentenceEntry, type SentenceItem } from '../training/cards.ts';
 import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
+import * as form from './form.css.ts';
 import { LibrarySwitch } from './Library.tsx';
 import * as library from './library.css.ts';
 import * as removed from './removed.css.ts';
 import * as styles from './tricky.css.ts';
+import * as words from './words.css.ts';
 
 const CONFUSED_LIMIT = 12;
 
@@ -93,6 +99,90 @@ function TrickyRow({ row, at, leadRef }: RowProps): JSX.Element {
   );
 }
 
+type Run = 'idle' | 'busy' | 'failed';
+
+function statusKey(availability: ModelAvailability, run: Run): MessageKey | null {
+  if (availability.status === 'offline') return 'tricky.sentences.offline';
+  if (availability.status === 'off') return 'tricky.sentences.off';
+  if (run === 'busy') return 'tricky.sentences.busy';
+  if (availability.status === 'wait') return 'tricky.sentences.wait';
+  if (run === 'failed') return 'tricky.sentences.failed';
+  return null;
+}
+
+function NewSentences({
+  entries,
+  cards,
+  onPractise,
+}: {
+  entries: SentenceEntry[];
+  cards: SessionCard[];
+  onPractise: (set: SessionCard[]) => void;
+}): JSX.Element {
+  const t = useT();
+  const timeZone = useTimeZone();
+  const trainer = useTraining();
+  const { data: profile } = useProfile();
+  const { availability, call } = useModel('newSentences');
+  const [run, setRun] = useState<Run>('idle');
+  const noteId = useId();
+  const unavailable = availability.status === 'offline' || availability.status === 'off';
+  const key = statusKey(availability, run);
+  const busy = run === 'busy';
+
+  async function generate(): Promise<void> {
+    setRun('busy');
+    const result = await call<{ items: SentenceItem[] }>({
+      entries,
+      profile: { nativeLanguage: profile.nativeLanguage, level: profile.level },
+    });
+    if (!result.ok) {
+      setRun(result.reason === 'failed' ? 'failed' : 'idle');
+      return;
+    }
+    const sent = new Set(entries.map((entry) => entry.key));
+    const generated = generatedCards(result.data.items, new Map(cards.filter((card) => sent.has(card.key)).map((card) => [card.key, card])));
+    if (generated.length === 0) {
+      setRun('failed');
+      return;
+    }
+    setRun('idle');
+    onPractise(generated);
+  }
+
+  return (
+    <>
+      {!unavailable && (
+        <div className={words.suggest}>
+          <button
+            type="button"
+            className={`${secondary} ${form.submit}`}
+            disabled={busy || availability.status === 'wait' || trainer === null || entries.length === 0}
+            aria-busy={busy ? true : undefined}
+            aria-describedby={key === null ? undefined : noteId}
+            onClick={generate}
+          >
+            {busy && <span className={spinner} aria-hidden="true" />}
+            {t('tricky.sentences')}
+          </button>
+        </div>
+      )}
+      <div role="status">
+        {key !== null && (
+          <p id={noteId} className={form.status}>
+            {availability.status === 'offline' && (
+              <span className={form.statusIcon}>
+                <OfflineIcon />
+              </span>
+            )}
+            {t(key, availability.status === 'wait' ? { time: localTime(availability.until, timeZone) } : undefined)}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
 function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: SessionCard[]) => void }): JSX.Element {
   const t = useT();
   const trainer = useTraining();
@@ -102,7 +192,12 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
   const rows = rowsOf(data);
   const marked = markedOf(rows);
   const confused = confusedOf(rows);
-  const set = hardSet(cardsOf(data), statesOf(data), mulberry32(seed));
+  const cards = cardsOf(data);
+  const set = hardSet(cards, statesOf(data), mulberry32(seed));
+  const entries = newSentenceEntries(
+    marked.map((row) => row.task.key),
+    cards,
+  );
   return (
     <>
       <p ref={leadRef} tabIndex={-1} className={removed.lead}>
@@ -123,6 +218,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
             {t('tricky.practise')}
             <ArrowIcon />
           </button>
+          <NewSentences entries={entries} cards={cards} onPractise={onPractise} />
           <ul aria-label={t('view.tricky.title')} className={library.list}>
             {marked.map((row) => (
               <TrickyRow key={row.task.key} row={row} at={row.at} leadRef={leadRef} />

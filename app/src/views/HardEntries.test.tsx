@@ -1,3 +1,4 @@
+import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
@@ -6,9 +7,11 @@ import { progressPath } from '@repentitor/core/store/paths';
 import type { WordPage } from '@repentitor/core/store/words';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort } from '../learner/port.ts';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -127,10 +130,10 @@ const dataOf = ({ items = {}, exercises = {}, lesson = lessonOf([getUp, correcti
   stats: {},
 });
 
-function open(data: LearnerData): LearnerPort {
+function open(data: LearnerData, model?: ModelPort): LearnerPort {
   history.replaceState(null, '', '#/library/tricky');
   const port = fakeLearner({ status: 'fresh', data });
-  render(<App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={model} />);
   return port;
 }
 
@@ -330,5 +333,157 @@ describe('Often confused section with up to 12 suggestions', () => {
     expect(within(confused()).getByText('No task has 3 new mistakes.')).toBeDefined();
     expect(within(confused()).queryByText('At least 3 mistakes since your last choice on this task.')).toBeNull();
     expect(within(confused()).queryByRole('list')).toBeNull();
+  });
+});
+
+describe('New sentences with Claude: up to 8 hard entries, generated cards for the session only', () => {
+  const fakeModel = (request: (data: unknown) => Promise<{ data: unknown }>): { port: ModelPort; request: ReturnType<typeof vi.fn> } => {
+    const fn = vi.fn(request);
+    return { port: { callable: vi.fn(() => fn) }, request: fn };
+  };
+
+  const answering = (items: unknown[]): ReturnType<typeof fakeModel> => fakeModel(() => Promise.resolve({ data: { items } }));
+
+  const gapExercise: LessonDoc['exercises'][number] = {
+    id: 'e2',
+    type: 'gap',
+    prompt: 'Fill in the verb.',
+    explain: 'Use the present simple.',
+    itemId: 'v1',
+    sentence: 'She ___ early.',
+    answer: 'gets up',
+    accept: ['gets up'],
+    alt: [],
+  };
+
+  const generated = {
+    key: exerciseKey('L01', 'e2'),
+    sentence: 'He ___ at six.',
+    answer: 'gets up',
+    accept: ['wakes up'],
+    native: 'On wstaje o szóstej.',
+    explain: 'Habits take the present simple.',
+  };
+
+  const exerciseData = (): LearnerData =>
+    dataOf({
+      lesson: lessonOf([getUp, correction], [translate, gapExercise]),
+      items: { v1: reviewed(null) },
+      exercises: { e2: reviewed(marked(NOW - DAY)) },
+    });
+
+  const sentences = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'New sentences with Claude' });
+
+  const press = async (): Promise<void> => {
+    const user = userEvent.setup();
+    await user.click(await enabled('New sentences with Claude'));
+  };
+
+  const progressFields = (port: LearnerPort): string[] =>
+    vi
+      .mocked(port.write)
+      .mock.calls.flatMap(([ops]) => ops.filter((op) => op.path === progressPath('learner-1', 'L01')).flatMap((op) => op.fields))
+      .map((field) => field.path.join('.'));
+
+  test('the button sits under Practise tricky and sends the 8 newest marked entries with the profile', async () => {
+    const items = Array.from({ length: 9 }, (_, i) => vocab(`v${i + 1}`, `słowo ${i + 1}`, `word ${i + 1}`));
+    const states = Object.fromEntries(items.map((item, i) => [item.id, reviewed(marked(NOW - (i + 1) * DAY))]));
+    const model = answering([]);
+    open(dataOf({ lesson: lessonOf(items), items: states }), model.port);
+    const practise = screen.getByRole('button', { name: 'Practise tricky' });
+    expect(practise.compareDocumentPosition(sentences()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await press();
+    expect(model.port.callable).toHaveBeenCalledWith('newSentences', expect.any(Number));
+    expect(model.request).toHaveBeenCalledExactlyOnceWith({
+      entries: Array.from({ length: 8 }, (_, i) => ({
+        key: itemKey('L01', `v${i + 1}`),
+        prompt: `słowo ${i + 1}`,
+        answer: `word ${i + 1}`,
+        note: '',
+      })),
+      profile: { nativeLanguage: 'pl', level: 'B1' },
+    });
+  });
+
+  test('a generated card shows the label and the native cue, and More holds no Report an error', async () => {
+    open(exerciseData(), answering([generated]).port);
+    await press();
+    expect(await screen.findByText('New sentence by Claude')).toBeDefined();
+    expect(screen.getByText('On wstaje o szóstej.')).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Fill the gap' })).toBeDefined();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'wakes up{Enter}');
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Not tricky' })).toBeDefined();
+    expect(screen.queryByRole('menuitem', { name: /Report/ })).toBeNull();
+  });
+
+  test('a correct answer on a card generated from an exercise reviews only the source entry and stores no generated text', async () => {
+    const port = open(exerciseData(), answering([generated]).port);
+    await press();
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole('textbox', { name: 'Your answer' }), 'gets up{Enter}');
+    expect(progressFields(port).filter((path) => path !== 'updatedAt')).toEqual(['exercises.e2']);
+    const written = JSON.stringify(vi.mocked(port.write).mock.calls);
+    expect(written).not.toContain(generated.sentence);
+    expect(written).not.toContain(generated.native);
+  });
+
+  test('items of an unsent key start no session and show the failed line', async () => {
+    open(exerciseData(), answering([{ ...generated, key: itemKey('L01', 'c1') }]).port);
+    await press();
+    expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
+    expect(sentences().disabled).toBe(false);
+    expect(screen.queryByText('New sentence by Claude')).toBeNull();
+  });
+
+  test('an empty result shows the failed line, keeps the button enabled and starts no session', async () => {
+    open(exerciseData(), answering([]).port);
+    await press();
+    expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
+    expect(sentences().disabled).toBe(false);
+    expect(screen.getByRole('list', { name: 'Tricky' })).toBeDefined();
+  });
+
+  test('a failed call shows the failed line and keeps the button enabled', async () => {
+    open(exerciseData(), fakeModel(() => Promise.reject(new FunctionsError('internal', 'x'))).port);
+    await press();
+    expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
+    expect(sentences().disabled).toBe(false);
+  });
+
+  test('the button is disabled when no marked entry has a session card', async () => {
+    open(dataOf({ exercises: { e1: reviewed(marked(NOW - DAY)) } }), answering([]).port);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Not tricky Pracuję w domu.' }).disabled).toBe(false));
+    expect(sentences().disabled).toBe(true);
+  });
+
+  test('the button is absent with an empty list', () => {
+    open(dataOf({ items: { v1: reviewed(null) } }), answering([]).port);
+    expect(screen.queryByRole('button', { name: 'New sentences with Claude' })).toBeNull();
+  });
+
+  test('offline hides the button and says why with the struck-out cloud', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    open(exerciseData(), answering([generated]).port);
+    expect(screen.queryByRole('button', { name: 'New sentences with Claude' })).toBeNull();
+    expect(screen.getByText('New sentences need a connection.').querySelector('svg')).not.toBeNull();
+  });
+
+  test('a refusal without a retry time hides the button and says it is off', async () => {
+    open(exerciseData(), fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x'))).port);
+    await press();
+    expect(screen.queryByRole('button', { name: 'New sentences with Claude' })).toBeNull();
+    expect(screen.getByText('New sentences are off until you reopen the app.')).toBeDefined();
+    expect(screen.queryByText('No new sentences this time. Try again later.')).toBeNull();
+  });
+
+  test('a burst wait disables the button with the local time', async () => {
+    const retryAt = NOW + 60 * 60 * 1000;
+    open(exerciseData(), fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt }))).port);
+    await press();
+    expect(sentences().disabled).toBe(true);
+    expect(screen.getByText('New sentences are back at 13:00.')).toBeDefined();
+    expect(screen.queryByText('No new sentences this time. Try again later.')).toBeNull();
   });
 });
