@@ -115,7 +115,7 @@ export function formatRow(slot, state, facts, now) {
   const [sha, time] = facts.commit.split(' ');
   const commit = sha && time ? `${sha} ${age(now - Number(time) * 1000)}` : '-';
   const heartbeat = slot.heartbeat ? age(now - Date.parse(slot.heartbeat)) : '-';
-  return `#${slot.issue} slot ${slot.number ?? '-'} ${slot.group ?? '-'} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}`;
+  return `#${slot.issue} slot ${slot.number ?? '-'} ${slot.group ?? '-'} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}${slot.queued ? ' queued' : ''}`;
 }
 
 /**
