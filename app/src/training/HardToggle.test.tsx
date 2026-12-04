@@ -125,4 +125,108 @@ describe('Hard entry toggle on session cards, lesson corrections, vocabulary det
     );
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
   });
+
+  describe('expanded task rows of a lesson', () => {
+    const correction: LessonDoc['items'][number] = {
+      id: 'c1',
+      kind: 'correction',
+      native: 'Ona tu pracuje.',
+      full: 'She WORKS here.',
+      answer: 'WORKS',
+      accept: ['WORKS'],
+      alt: [],
+      note: '',
+      tags: [],
+      source: 'tutor',
+      cloze: 'She ___ here.',
+      context: 'She WORKS here.',
+    };
+    const fresh: LessonDoc['items'][number] = { ...correction, id: 'c2', full: 'They PLAY tennis.', native: 'Oni grają w tenisa.', answer: 'PLAY' };
+    const translate: LessonDoc['exercises'][number] = {
+      id: 'e1',
+      type: 'translate',
+      prompt: 'Translate the sentence.',
+      explain: 'Use the present simple.',
+      native: 'Pracuję w domu.',
+      answer: 'I work from home.',
+      accept: ['I work from home.'],
+    };
+    const rowsLesson: LessonDoc = { ...lesson, items: [correction, fresh, getUp], exercises: [translate] };
+
+    const rowsData = (removed: LearnerData['removed'] = {}): LearnerData => ({
+      lessons: { L03: rowsLesson },
+      progress: {
+        L03: {
+          schemaVersion: 1,
+          updatedAt: null,
+          items: {
+            c1: reviewed(null),
+            c2: { ...reviewed(null), lastReviewAt: null },
+            v1: reviewed({ state: 'hard', at: NOW - 5 * DAY, auto: false }),
+          },
+          exercises: { e1: reviewed(null) },
+        },
+      },
+      words: {},
+      removed,
+      stats: {},
+    });
+
+    const writesAt = (port: LearnerPort, path: string): unknown[] =>
+      vi
+        .mocked(port.write)
+        .mock.calls.flatMap(([ops]) => ops.filter((op) => op.path === progressPath('learner-1', 'L03')).flatMap((op) => op.fields))
+        .flatMap((field) => (field.path.join('.') === path && field.value.kind === 'value' ? [field.value.value] : []));
+
+    async function openLesson(data: LearnerData): Promise<{ port: LearnerPort; user: UserEvent }> {
+      history.replaceState(null, '', '#/lesson/L03');
+      const port = fakeLearner({ status: 'fresh', data });
+      render(<App learner={port} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+      await screen.findByRole('tab', { name: /Corrections/ });
+      return { port, user: userEvent.setup() };
+    }
+
+    test('a correction row with a review shows Mark as tricky before Remove this task and writes the hard flag', async () => {
+      const { port, user } = await openLesson(rowsData());
+      await user.click(screen.getByRole('button', { name: /She WORKS here/ }));
+      const mark = screen.getByRole('button', { name: 'Mark as tricky' });
+      const remove = screen.getByRole('button', { name: 'Remove this task' });
+      expect(mark.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await user.click(mark);
+      expect(writesAt(port, 'items.c1.hard')).toEqual([{ state: 'hard', at: NOW, auto: false }]);
+      expect(screen.getByRole('button', { name: 'Not tricky' })).toBeDefined();
+    });
+
+    test('a vocabulary row of a hard entry reads Not tricky and writes off', async () => {
+      const { port, user } = await openLesson(rowsData());
+      await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+      await user.click(screen.getByRole('button', { name: /get up/ }));
+      await user.click(screen.getByRole('button', { name: 'Not tricky' }));
+      expect(writesAt(port, 'items.v1.hard')).toEqual([{ state: 'off', at: NOW, auto: false }]);
+      expect(screen.getByRole('button', { name: 'Mark as tricky' })).toBeDefined();
+    });
+
+    test('an exercise row with a review writes the hard flag at the exercise path', async () => {
+      const { port, user } = await openLesson(rowsData());
+      await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+      await user.click(screen.getByRole('button', { name: /Pracuję w domu/ }));
+      await user.click(screen.getByRole('button', { name: 'Mark as tricky' }));
+      expect(writesAt(port, 'exercises.e1.hard')).toEqual([{ state: 'hard', at: NOW, auto: false }]);
+    });
+
+    test('a row with no review shows no toggle', async () => {
+      const { user } = await openLesson(rowsData());
+      await user.click(screen.getByRole('button', { name: /They PLAY tennis/ }));
+      expect(screen.getByRole('button', { name: 'Remove this task' })).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Mark as tricky' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Not tricky' })).toBeNull();
+    });
+
+    test('a removed row shows no toggle', async () => {
+      const { user } = await openLesson(rowsData({ L03: { schemaVersion: 1, updatedAt: null, items: { c1: NOW - DAY } } }));
+      await user.click(screen.getByRole('button', { name: /She WORKS here/ }));
+      expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Mark as tricky' })).toBeNull();
+    });
+  });
 });

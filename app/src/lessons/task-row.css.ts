@@ -110,6 +110,10 @@ export const note = style({
   lineHeight: vars.type.body.lineHeight,
 });
 
+export const actions = style({ display: 'flex', flexWrap: 'wrap', gap: vars.space['space-3'] });
+
+export const action = style({ gap: vars.space['space-2'] });
+
 export const removeButton = style([destructive, { width: '100%' }]);
 
 export const restoreButton = style([secondary, { width: '100%' }]);

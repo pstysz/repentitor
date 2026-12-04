@@ -1,13 +1,17 @@
 import type { JSX, ReactNode } from 'react';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
+import { StarIcon, StarOffIcon } from '../nav/icons.tsx';
+import { textButton } from '../theme/button.css.ts';
 import { chip } from './chip.css.ts';
 import { formatRemovalDate } from './lessons.ts';
 import * as styles from './task-row.css.ts';
 
 type RowRemoval = { at: number | null; ready: boolean; onRemove: () => void; onRestore: () => void };
 
-export type RowProps = { expanded: boolean; onToggle: () => void; removal: RowRemoval };
+type RowHard = { state: 'hard' | 'off' | null; reviewed: boolean; onToggle: () => void };
+
+export type RowProps = { expanded: boolean; onToggle: () => void; removal: RowRemoval; hard: RowHard };
 
 export function TaskRow({
   title,
@@ -15,6 +19,7 @@ export function TaskRow({
   expanded,
   onToggle,
   removal,
+  hard,
   children,
 }: { title: ReactNode; sub?: ReactNode; children: ReactNode } & RowProps): JSX.Element {
   const t = useT();
@@ -39,6 +44,14 @@ export function TaskRow({
           {children}
           {removal.at !== null && (
             <p className={styles.note}>{t('lesson.removedSince', { date: formatRemovalDate(removal.at, timeZone, language) })}</p>
+          )}
+          {removal.at === null && hard.reviewed && (
+            <div className={styles.actions}>
+              <button type="button" className={`${textButton} ${styles.action}`} onClick={hard.onToggle}>
+                {hard.state === 'hard' ? <StarOffIcon /> : <StarIcon />}
+                {t(hard.state === 'hard' ? 'tricky.unmark' : 'tricky.mark')}
+              </button>
+            </div>
           )}
           <button
             type="button"
