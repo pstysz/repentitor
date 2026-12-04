@@ -13,6 +13,7 @@ import {
   answerTelemetry,
   DESCRIBE_TELEMETRY,
   HINT_TELEMETRY,
+  REPORT_TELEMETRY,
   type SessionMode,
   sessionTelemetry,
   type Telemetry,
@@ -20,7 +21,7 @@ import {
 import { newWordId, type Word, wordPageFor } from '@repentitor/core/store/words';
 import { entryKeysOf, itemKeysOf, pageOfWord, type Removals, statesOf, withDay, withRemovals, withStates, withWord } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
-import { answerOps, flushOps, hardOps, removalOps, summaryOp, wordOps } from './writes.ts';
+import { answerOps, flushOps, hardOps, type ReportCounters, type ReportFields, removalOps, reportOps, summaryOp, wordOps } from './writes.ts';
 
 export const FLUSH_EVERY = 20;
 
@@ -37,6 +38,7 @@ export type Trainer = {
   saveWord(id: string | null, fields: Omit<Word, 'at'>): string;
   deleteWord(id: string): void;
   setHard(key: string, on: boolean): Readonly<Record<string, EntryState>>;
+  report(input: ReportFields, counters: ReportCounters): Promise<void>;
 };
 
 type Deps = {
@@ -83,6 +85,14 @@ export function createTrainer(deps: Deps): Trainer {
   const addToDay = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
     const before = buffer.get(day) ?? { counters: emptyCounters(), telemetry: {} };
     buffer.set(day, { counters: addCounters(before.counters, counters), telemetry: addTelemetry(before.telemetry, telemetry) });
+  };
+
+  const unreport = (day: string): void => {
+    const { counters, telemetry } = buffer.get(day) ?? { counters: emptyCounters(), telemetry: {} };
+    const { reports = 0, ...rest } = telemetry;
+    const left = reports === 1 ? rest : { ...rest, reports: reports - 1 };
+    if (!hasCounts(counters) && Object.keys(left).length === 0) buffer.delete(day);
+    else buffer.set(day, { counters, telemetry: left });
   };
 
   const buffered = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
@@ -209,6 +219,14 @@ export function createTrainer(deps: Deps): Trainer {
       learn([key]);
       unsummarised = true;
       return states;
+    },
+    report(input, counters) {
+      const day = dayKey(deps.now(), timeZone);
+      addToDay(day, emptyCounters(), REPORT_TELEMETRY);
+      const write = deps.write(reportOps(uid, input, counters));
+      write.then(undefined, () => unreport(day));
+      deps.track(write);
+      return write;
     },
   };
 }

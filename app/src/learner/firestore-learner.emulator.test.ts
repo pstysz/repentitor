@@ -8,6 +8,7 @@ import {
   lessonPath,
   progressPath,
   removedPath,
+  reportPath,
   reviewLogPath,
   statsMonthPath,
   statsSummaryPath,
@@ -34,7 +35,7 @@ import { memoryMarkStore } from '../test-learner.ts';
 import { firestoreLearnerPort, type Net } from './firestore-learner.ts';
 import type { MarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
-import { answerOps, flushOps, type Known, removalOps, summaryOp } from './writes.ts';
+import { answerOps, flushOps, type Known, type ReportFields, removalOps, reportOps, summaryOp } from './writes.ts';
 
 const UID = 'u1';
 const BERLIN = 'Europe/Berlin';
@@ -723,6 +724,44 @@ describe('write', () => {
     const data = dataOf(await start(client(), memoryMarkStore(), NOVEMBER));
     expect(Object.keys(data.removed)).toEqual(['L01']);
     expect(data.removed.L01?.items).toEqual({});
+  });
+
+  it('a report batch raises both counters and creates the report under the rules', async () => {
+    await seed(learnerPath(UID), { openReports: 0, reportSeq: 0 });
+    const db = client();
+    const report: ReportFields = {
+      key: 'L01:L01-v1',
+      lessonId: 'L01',
+      kind: 'item',
+      targetId: 'L01-v1',
+      reason: 'accept',
+      comment: '',
+      userAnswer: null,
+      verdict: null,
+      snapshot: null,
+    };
+
+    await port(db).write(reportOps(UID, report, { openReports: 0, reportSeq: 0 }));
+
+    expect(await dataAt(db, learnerPath(UID))).toMatchObject({ openReports: 1, reportSeq: 1 });
+    expect(await dataAt(db, reportPath(UID, 1))).toMatchObject({ ...report, status: 'open' });
+  });
+
+  it('a report batch at the cap of open reports fails under the rules', async () => {
+    await seed(learnerPath(UID), { openReports: 5, reportSeq: 5 });
+    const report: ReportFields = {
+      key: 'own:w1',
+      pageId: '2026-11-2',
+      kind: 'own',
+      targetId: 'w1',
+      reason: 'other',
+      comment: 'x',
+      userAnswer: null,
+      verdict: null,
+      snapshot: null,
+    };
+
+    await assertFails(port(client()).write(reportOps(UID, report, { openReports: 5, reportSeq: 5 })));
   });
 
   it('pendingWrites resolves after the server acknowledges a write', async () => {

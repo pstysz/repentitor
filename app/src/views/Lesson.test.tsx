@@ -1,5 +1,5 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { removedPath } from '@repentitor/core/store/paths';
+import { removedPath, reportPath } from '@repentitor/core/store/paths';
 import type { Progress } from '@repentitor/core/store/progress';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -448,6 +448,63 @@ test('a removed exercise row shows the chip and Restore deletes its mark', async
   const ops = removedOps(learner);
   expect(ops).toHaveLength(1);
   expect(ops[0]?.fields.find(({ path }) => path[0] === 'exercises')).toEqual({ path: ['exercises', 'e02'], value: { kind: 'delete' } });
+});
+
+test('an expanded row with no review shows Report an error first and no tricky button', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/I GO home/));
+  const report = screen.getByRole('button', { name: 'Report an error' });
+  expect(report.compareDocumentPosition(removeButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Mark as tricky' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Not tricky' })).toBeNull();
+});
+
+test('an expanded reviewed row shows Report an error before Mark as tricky', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/She WORKS in an office/));
+  const report = screen.getByRole('button', { name: 'Report an error' });
+  expect(report.compareDocumentPosition(screen.getByRole('button', { name: 'Mark as tricky' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('an expanded removed row shows neither Report an error nor a tricky button', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: marked(5) }));
+  await user.click(rowButton(/She WORKS in an office/));
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Report an error' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark as tricky' })).toBeNull();
+});
+
+test('Report an error opens the report form without the snapshot note and sends a null answer', async () => {
+  const user = userEvent.setup();
+  const learner = fresh();
+  openAt('#/lesson/L01', learner);
+  await user.click(rowButton(/I GO home/));
+  await user.click(screen.getByRole('button', { name: 'Report an error' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Report an error' });
+  expect(within(dialog).queryByText('A snapshot of this card and your answer is attached.')).toBeNull();
+  const send = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Send report' });
+  await waitFor(() => expect(send.disabled).toBe(false));
+  await user.click(send);
+  const report = vi
+    .mocked(learner.write)
+    .mock.calls.flatMap(([ops]) => ops)
+    .find((op) => op.path === reportPath('learner-1', 1));
+  const fields = Object.fromEntries(
+    (report?.fields ?? []).map(({ path, value }) => [path.join('.'), value.kind === 'value' ? value.value : value.kind]),
+  );
+  expect(fields).toMatchObject({ key: 'L01:c02', lessonId: 'L01', targetId: 'c02', userAnswer: null, verdict: null });
+});
+
+test('the report dialog of a lesson row takes the line of the band', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/I GO home/));
+  expect(band().getAttribute('data-line')).toBe('items');
+  await user.click(screen.getByRole('button', { name: 'Report an error' }));
+  expect((await screen.findByRole('dialog', { name: 'Report an error' })).getAttribute('data-line')).toBe('items');
 });
 
 test('a new practice session shuffles again after End', async () => {

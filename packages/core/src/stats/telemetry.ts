@@ -34,6 +34,8 @@ export const HINT_TELEMETRY: Telemetry = { hints: { l1: 1 } };
 
 export const DESCRIBE_TELEMETRY: Telemetry = { hints: { l2: 1 } };
 
+export const REPORT_TELEMETRY: Telemetry = { reports: 1 };
+
 export const sessionTelemetry = (mode: SessionMode): Telemetry => ({ sessions: { [mode]: 1 } });
 
 export const telemetryIncrements = (day: string, telemetry: Telemetry): FieldWrite<number>[] =>

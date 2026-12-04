@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { removedKeysOf } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
 import { createTrainer, FLUSH_EVERY } from './trainer.ts';
+import type { ReportFields } from './writes.ts';
 
 const berlin = (iso: string): number => Date.parse(iso);
 
@@ -50,7 +51,7 @@ const hardState = (dueAt: number): EntryState => ({
   hard: { state: 'hard', at: berlin('2026-03-05T12:00:00+01:00'), auto: true },
 });
 
-const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
+const setup = async (initial: Partial<LearnerData> = {}, pending = false, reportWrite?: () => Promise<void>) => {
   let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, removed: {}, stats: {}, ...initial };
   let now = berlin('2026-03-10T12:00:00+01:00');
   let id = 0;
@@ -66,6 +67,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
     randomBytes: () => new Uint8Array(12).fill(++fill),
     write: (ops) => {
       writes.push(ops);
+      if (reportWrite !== undefined && ops.some((op) => op.path.includes('/reports/'))) return reportWrite();
       return pending ? new Promise<void>(() => {}) : Promise.resolve();
     },
     track: (write) => {
@@ -736,5 +738,83 @@ describe('track', () => {
     trainer.hide();
     trainer.start();
     expect(tracked).toHaveLength(0);
+  });
+});
+
+describe('report', () => {
+  const fields: ReportFields = {
+    key: 'L01:c01',
+    lessonId: 'L01',
+    kind: 'item',
+    targetId: 'c01',
+    reason: 'accept',
+    comment: '',
+    userAnswer: 'went',
+    verdict: 'wrong',
+    snapshot: null,
+  };
+  const counters = { openReports: 1, reportSeq: 3 };
+
+  it('writes the counter update and the report in one call', async () => {
+    const { trainer, writes } = await setup();
+    await trainer.report(fields, counters);
+    expect(writes).toHaveLength(1);
+    expect(paths(writes[0] ?? [])).toEqual(['learners/u1', 'learners/u1/reports/r4']);
+  });
+
+  it('tracks the write and returns it', async () => {
+    const { trainer, tracked } = await setup({}, true);
+    const returned = trainer.report(fields, counters);
+    expect(tracked).toEqual([returned]);
+  });
+
+  it('rejects when the write rejects', async () => {
+    const { trainer } = await setup({}, false, () => Promise.reject(new Error('rules')));
+    await expect(trainer.report(fields, counters)).rejects.toThrow('rules');
+  });
+
+  it('counts no report for a rejected write before the next flush', async () => {
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } }, false, () =>
+      Promise.reject(new Error('rules')),
+    );
+    trainer.hint(vocab);
+    await expect(trainer.report(fields, counters)).rejects.toThrow('rules');
+    trainer.end(null);
+    expect(statsWrites(writes)[0]?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.hints.l1']);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { hints: { l1: 1 } } });
+  });
+
+  it('takes back a flushed report when its write rejects later', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const write = new Promise<void>((_, reject) => {
+      fail = reject;
+    });
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } }, false, () => write);
+    const sent = trainer.report(fields, counters);
+    trainer.end(null);
+    fail(new Error('rules'));
+    await expect(sent).rejects.toThrow('rules');
+    trainer.end(null);
+    const flushes = statsWrites(writes);
+    expect(flushes).toHaveLength(2);
+    expect(incrementOf(flushes[0], 'days.10.telemetry.reports')).toBe(1);
+    expect(flushes[1]?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.reports']);
+    expect(incrementOf(flushes[1], 'days.10.telemetry.reports')).toBe(-1);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { reports: 0 } });
+  });
+
+  it('adds one report to the day of the next flush into a day that exists', async () => {
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } });
+    await trainer.report(fields, counters);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.reports')).toBe(1);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { reports: 1 } });
+  });
+
+  it('writes no stats for a day with no stored day', async () => {
+    const { trainer, writes } = await setup();
+    await trainer.report(fields, counters);
+    trainer.end(null);
+    expect(statsWrites(writes)).toEqual([]);
   });
 });

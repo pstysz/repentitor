@@ -7,6 +7,7 @@ import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
+import { REPORT_TEXT_MAX } from '@repentitor/core/store/report';
 import {
   type Dispatch,
   type JSX,
@@ -28,6 +29,7 @@ import type { LearnerData } from '../learner/port.ts';
 import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { ToastSlot, useToast } from '../notices/toast.tsx';
+import { type ReportAnswer, ReportForm } from '../reports/ReportForm.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
@@ -121,6 +123,28 @@ function VerdictStatus({ outcome, state }: { outcome: RatedOutcome | undefined; 
   );
 }
 
+type Answered = { card: SessionCard; outcome: RatedOutcome; verdict: ReportAnswer['verdict']; given: string };
+
+const clip = (text: string, max: number): string => {
+  const cut = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+};
+
+type CardReportProps = { answered: Answered | null; line: 'items' | 'grammar'; open: boolean; onClose: () => void };
+
+function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Element | null {
+  if (answered === null) return null;
+  return (
+    <ReportForm
+      open={open}
+      entryKey={answered.card.key}
+      line={line}
+      answer={{ userAnswer: clip(answered.given, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
+      onClose={onClose}
+    />
+  );
+}
+
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
@@ -137,13 +161,14 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const answerCard = useAnswer();
   const model = useModel('hint');
   const noteId = useId();
-  const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
+  const [answered, setAnswered] = useState<Answered | null>(null);
   const [entry, setEntry] = useState<EntryState | undefined>();
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
   const [description, setDescription] = useState<Description | undefined>();
   const pending = useRef<object | null>(null);
   const [skipping, setSkipping] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const shownAt = useRef(0);
   const fieldRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -183,7 +208,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     pending.current = null;
     setEntry(answerCard(card.key, () => trainer?.answer(card, outcome, hinted, ms)));
     setRun(answerRun(run, { outcome, hinted, ms }));
-    setAnswered({ card, outcome });
+    setAnswered({ card, outcome, verdict, given });
   };
 
   const check = (): void => {
@@ -349,7 +374,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             </>
           ) : (
             <>
-              <MoreMenu key="more" state={entry} onHard={setHard} />
+              <MoreMenu key="more" state={entry} reportable={!isGenerated(answered.card)} onHard={setHard} onReport={() => setReporting(true)} />
               <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
                 {t('session.next')}
               </button>
@@ -363,6 +388,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           onRemove={trainer === null || parseKey(card.key).kind === 'own' ? undefined : remove}
           onCancel={() => setSkipping(false)}
         />
+        <CardReport answered={answered} line={line} open={reporting} onClose={() => setReporting(false)} />
       </div>
     </ViewFrame>
   );

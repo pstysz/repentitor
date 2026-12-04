@@ -20,6 +20,7 @@ import { formatLessonDate, lastResult } from '../lessons/lessons.ts';
 import type { RowProps } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
 import { Notice } from '../notices/Notice.tsx';
+import { ReportForm } from '../reports/ReportForm.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import * as styles from './lesson.css.ts';
@@ -36,6 +37,8 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const trainer = useTraining();
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [started, setStarted] = useState<SessionCard[] | null>(null);
+  const [reported, setReported] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => setLastLesson(id), [id, setLastLesson]);
 
@@ -105,6 +108,10 @@ export function Lesson({ id }: { id: string }): JSX.Element {
       state: states[entryKey]?.hard?.state ?? null,
       reviewed: !isNew(states[entryKey] ?? null),
       onToggle: () => trainer?.setHard(entryKey, states[entryKey]?.hard?.state !== 'hard'),
+    },
+    onReport: () => {
+      setReported(entryKey);
+      setReporting(true);
     },
   });
 
@@ -182,9 +189,10 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   ];
   const shown = panels.filter((panel) => panel.count > 0);
   const selected = shown.find((panel) => panel.tab === chosen)?.tab ?? shown[0]?.tab;
+  const line = selected === 'grammar' ? 'grammar' : 'items';
 
   return (
-    <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={selected === 'grammar' ? 'grammar' : 'items'}>
+    <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={line}>
       <div className={styles.head}>
         <p className={styles.topic}>{lesson.topic}</p>
         <p className={styles.meta}>
@@ -209,6 +217,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           ))}
         </Tabs.Root>
       )}
+      {reported !== null && <ReportForm open={reporting} entryKey={reported} answer={null} line={line} onClose={() => setReporting(false)} />}
     </ViewFrame>
   );
 }

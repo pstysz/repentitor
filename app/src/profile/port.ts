@@ -9,7 +9,14 @@ export type ProfileFields = { displayName: string; nativeLanguage: string; level
 
 export type LevelSuggestion = { level: Level; reason: string; at: number };
 
-export type ProfileData = ProfileFields & { timezone: string; uiLanguage?: string; reminders: Reminders; levelSuggestion?: LevelSuggestion };
+export type ProfileData = ProfileFields & {
+  openReports: number;
+  reportSeq: number;
+  timezone: string;
+  uiLanguage?: string;
+  reminders: Reminders;
+  levelSuggestion?: LevelSuggestion;
+};
 
 export type ProfileState = { status: 'loading' } | { status: 'absent' } | { status: 'present'; data: ProfileData } | { status: 'error' };
 

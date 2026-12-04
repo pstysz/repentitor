@@ -1,7 +1,7 @@
 import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import { hintLadder } from '@repentitor/core/hint/ladder';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { progressPath, removedPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { progressPath, removedPath, reportPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
@@ -518,6 +518,40 @@ test('the skip dialog takes the line of the card', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   expect(screen.getByRole('dialog', { name: 'Skip this card?' }).getAttribute('data-line')).toBe('grammar');
+});
+
+test('the report dialog takes the line of the card', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.type(field(), 'worked{Enter}');
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Report an error' }));
+  expect((await screen.findByRole('dialog', { name: 'Report an error' })).getAttribute('data-line')).toBe('grammar');
+});
+
+const reportedAnswer = async (given: string): Promise<unknown> => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) });
+  const user = await startSession(port);
+  fireEvent.change(field(), { target: { value: given } });
+  await user.type(field(), '{Enter}');
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Report an error' }));
+  const send = await screen.findByRole<HTMLButtonElement>('button', { name: 'Send report' });
+  await waitFor(() => expect(send.disabled).toBe(false));
+  await user.click(send);
+  const report = vi
+    .mocked(port.write)
+    .mock.calls.flatMap(([ops]) => ops)
+    .find((op) => op.path === reportPath('learner-1', 1));
+  const answer = report?.fields.find((each) => each.path.join('.') === 'userAnswer')?.value;
+  return answer?.kind === 'value' ? answer.value : undefined;
+};
+
+test('a long answer is cut to 500 units with no half of a character outside the BMP', async () => {
+  expect(await reportedAnswer(`${'x'.repeat(499)}\u{1F600}`)).toBe('x'.repeat(499));
+});
+
+test('a long answer of 500 BMP units is sent whole', async () => {
+  expect(await reportedAnswer('x'.repeat(500))).toBe('x'.repeat(500));
 });
 
 test('Escape closes the dialog and keeps the card', async () => {

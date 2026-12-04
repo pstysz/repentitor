@@ -17,6 +17,10 @@ export const REPORT_TEXT_MAX = {
   verdict: 8,
 } as const;
 
+export const REPORT_REASONS = ['accept', 'wrong-answer', 'nonsense', 'explain', 'app', 'other'] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
 const maxUnits = (max: number) => (ctx: z.core.ParsePayload<string>) => {
   if (ctx.value.length > max) {
     ctx.issues.push({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: ctx.value });

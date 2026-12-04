@@ -23,7 +23,7 @@ type Snap = { exists: boolean; fromCache: boolean; data?: DocumentData } | undef
 export function profileState(account: Snap, learner: Snap): ProfileState {
   if (account === undefined || learner === undefined) return { status: 'loading' };
   if (!learner.exists) return { status: learner.fromCache ? 'loading' : 'absent' };
-  const { displayName, nativeLanguage, level, interests } = learner.data as Learner;
+  const { displayName, nativeLanguage, level, interests, openReports, reportSeq } = learner.data as Learner;
   const timezone: unknown = account.exists ? account.data?.timezone : undefined;
   if (typeof timezone !== 'string') return { status: account.fromCache ? 'loading' : 'error' };
   const uiLanguage: unknown = account.data?.uiLanguage;
@@ -35,6 +35,8 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
       nativeLanguage,
       level,
       interests,
+      openReports,
+      reportSeq,
       timezone,
       ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}),
       reminders: storedReminders(account.data?.reminders),
