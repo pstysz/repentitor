@@ -250,7 +250,7 @@ const vocab = (id: string, native: string, en: string, tags: string[] = []): Ite
 const correction: Item = {
   id: 'c1',
   kind: 'correction',
-  native: 'Ich habe Hunger',
+  native: 'NATIVE: I am hungry.',
   full: 'I am hungry.',
   answer: 'am',
   cloze: 'I ___ hungry.',
@@ -277,15 +277,15 @@ const lessonOf = (number: number, topic: string, items: Item[]): LessonDoc => ({
   updatedAt: 1,
 });
 
-const first = lessonOf(1, 'Present Simple', [vocab('v1', 'Haus', 'house', ['home']), vocab('v2', 'Hund', 'dog')]);
+const first = lessonOf(1, 'Present Simple', [vocab('v1', 'NATIVE: house', 'house', ['home']), vocab('v2', 'NATIVE: dog', 'dog')]);
 
 const second = lessonOf(2, 'Past Simple', [correction]);
 
 const wordOf = (native: string, en: string, at: string): Word => ({ native, en, example: 'Example', note: '', accept: [], at: Date.parse(at) });
 
-const cat = wordOf('Katze', 'cat', '2026-02-04T10:00:00Z');
+const cat = wordOf('NATIVE: cat', 'cat', '2026-02-04T10:00:00Z');
 
-const bread = wordOf('Brot', 'bread', '2026-02-06T10:00:00Z');
+const bread = wordOf('NATIVE: bread', 'bread', '2026-02-06T10:00:00Z');
 
 const mine: LearnerData = {
   lessons: { L01: first, L02: second },
@@ -294,7 +294,7 @@ const mine: LearnerData = {
     '2026-02': {
       schemaVersion: 1,
       updatedAt: null,
-      words: { w1: cat, w2: bread, w3: wordOf('Wasser', '', '2026-02-07T10:00:00Z') },
+      words: { w1: cat, w2: bread, w3: wordOf('NATIVE: water', '', '2026-02-07T10:00:00Z') },
     } as unknown as WordPage,
   },
   removed: { L01: { schemaVersion: 1, updatedAt: null, items: { v2: 1 } } as unknown as LearnerData['removed'][string] },
@@ -347,9 +347,9 @@ describe('Anki export: lesson and own word selection, a tab-separated .txt file,
     openAnki();
     await press(ankiDownload());
     const text = (await saved[0]?.blob.text()) ?? '';
-    expect(text).toContain('Haus');
-    expect(text).not.toContain('Hund');
-    expect(text).not.toContain('Wasser');
+    expect(text).toContain('NATIVE: house');
+    expect(text).not.toContain('NATIVE: dog');
+    expect(text).not.toContain('NATIVE: water');
   });
 
   test('unchecking a lesson drops its lines and unchecking My words drops the own words', async () => {
@@ -372,9 +372,11 @@ describe('Anki export: lesson and own word selection, a tab-separated .txt file,
     for (const name of [lesson2, lesson1, words]) fireEvent.click(box(name));
     expect(ankiDownload().disabled).toBe(true);
     expect(ankiShow().disabled).toBe(true);
+    expect(anki().getByText('Pick at least one lesson or My words.')).toBeDefined();
     expect(anki().queryByRole('textbox')).toBeNull();
     expect(ankiShow().getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(box(words));
+    expect(anki().queryByText('Pick at least one lesson or My words.')).toBeNull();
     expect(ankiDownload().disabled).toBe(false);
     expect(ankiShow().disabled).toBe(false);
     expect(anki().queryByRole('textbox')).toBeNull();

@@ -158,6 +158,7 @@
   "export.anki.lesson": "{title} · {topic}",
   "export.anki.words": "Moje słowa ({count})",
   "export.anki.download": "Pobierz plik Anki",
+  "export.anki.none": "Wybierz co najmniej jedną lekcję lub Moje słowa.",
   "profile.data.exportSub": "Wszystkie dane lub plik Anki",
   "settings.reminders.title": "Przypomnienia",
   "settings.reminders.label": "Przypominaj mi o nauce",

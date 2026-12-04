@@ -158,6 +158,7 @@
   "export.anki.lesson": "{title} · {topic}",
   "export.anki.words": "My words ({count})",
   "export.anki.download": "Download Anki file",
+  "export.anki.none": "Pick at least one lesson or My words.",
   "profile.data.exportSub": "All data or Anki file",
   "settings.reminders.title": "Reminders",
   "settings.reminders.label": "Remind me to study",

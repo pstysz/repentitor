@@ -105,14 +105,28 @@ function AnkiSection(): JSX.Element {
           {lessons.map((lesson) => checkbox(lesson.id, t('export.anki.lesson', { title: lesson.title, topic: lesson.topic })))}
           {checkbox(OWN_WORDS, t('export.anki.words', { count: words.length }))}
         </fieldset>
+        <div role="status" className={styles.status}>
+          {none && (
+            <p id={`${id}-none`} className={form.status}>
+              {t('export.anki.none')}
+            </p>
+          )}
+        </div>
         <div className={styles.actions}>
-          <button type="button" className={secondary} disabled={none} onClick={() => save(file, 'text/plain')}>
+          <button
+            type="button"
+            className={secondary}
+            disabled={none}
+            aria-describedby={none ? `${id}-none` : undefined}
+            onClick={() => save(file, 'text/plain')}
+          >
             {t('export.anki.download')}
           </button>
           <button
             type="button"
             className={`${plain} ${styles.toggle}`}
             disabled={none}
+            aria-describedby={none ? `${id}-none` : undefined}
             aria-expanded={shown}
             aria-controls={shown ? `${id}-text` : undefined}
             onClick={() => setShown(!shown)}

@@ -12,7 +12,7 @@ const HEADERS = ['#separator:tab', '#html:true', '#deck:RepENtitor', '#tags colu
 const vocab = (patch: Partial<Extract<Item, { kind: 'vocab' }>> = {}): Item => ({
   id: 'L03-v01',
   kind: 'vocab',
-  native: 'wynajmować',
+  native: 'NATIVE: to rent',
   en: 'to rent',
   accept: ['to rent'],
   alt: [],
@@ -26,7 +26,7 @@ const vocab = (patch: Partial<Extract<Item, { kind: 'vocab' }>> = {}): Item => (
 const correction = (patch: Partial<Extract<Item, { kind: 'correction' }>> = {}): Item => ({
   id: 'L03-c01',
   kind: 'correction',
-  native: 'Mieszkam tu od roku.',
+  native: 'NATIVE: I have lived here for a year.',
   full: 'I have lived here for a year.',
   answer: 'have lived',
   accept: ['have lived'],
@@ -38,7 +38,7 @@ const correction = (patch: Partial<Extract<Item, { kind: 'correction' }>> = {}):
 });
 
 const word = (patch: Partial<Word> = {}): Word => ({
-  native: 'okno',
+  native: 'NATIVE: window',
   en: 'window',
   example: 'Open the window.',
   note: 'noun',
@@ -68,21 +68,21 @@ describe('ankiText', () => {
   test('writes a vocab line with the bold answer, context, note and tags', () => {
     const [line] = body(ankiText([lesson(vocab())], [], new Set()));
     expect(line).toBe(
-      'wynajmować\t<b>to rent</b><br>We rent a flat.<br><small>regular verb</small>\trepentitor::L03 type::vocab source::tutor tag::housing',
+      'NATIVE: to rent\t<b>to rent</b><br>We rent a flat.<br><small>regular verb</small>\trepentitor::L03 type::vocab source::tutor tag::housing',
     );
   });
 
   test('adds the cloze to the front of a correction', () => {
     const [line] = body(ankiText([lesson(correction({ cloze: 'I ___ here for a year.' }))], [], new Set()));
     expect(line).toBe(
-      'Mieszkam tu od roku.<br>I ___ here for a year.\t<b>have lived</b><br>I have lived here for a year.<br><small>present perfect</small>\trepentitor::L03 type::correction source::homework',
+      'NATIVE: I have lived here for a year.<br>I ___ here for a year.\t<b>have lived</b><br>I have lived here for a year.<br><small>present perfect</small>\trepentitor::L03 type::correction source::homework',
     );
   });
 
   test('adds the wrong sentence to the front of a correction', () => {
     const item = correction({ wrong: 'I live here for a year.' });
     const [line] = body(ankiText([lesson(item)], [], new Set()));
-    expect(cells(line)[0]).toBe('Mieszkam tu od roku.<br>I live here for a year.');
+    expect(cells(line)[0]).toBe('NATIVE: I have lived here for a year.<br>I live here for a year.');
   });
 
   test('adds no note markup for an empty note', () => {
@@ -92,7 +92,7 @@ describe('ankiText', () => {
 
   test('writes an own word line with the example in the context slot', () => {
     const [line] = body(ankiText([], [word()], new Set()));
-    expect(line).toBe('okno\t<b>window</b><br>Open the window.<br><small>noun</small>\trepentitor::own type::vocab source::own');
+    expect(line).toBe('NATIVE: window\t<b>window</b><br>Open the window.<br><small>noun</small>\trepentitor::own type::vocab source::own');
   });
 
   test('adds no break for an empty example', () => {
@@ -126,7 +126,7 @@ describe('ankiText', () => {
   test('leaves out a removed item and keeps the others of its lesson', () => {
     const items = [vocab({ id: 'L03-v01', native: 'one' }), vocab({ id: 'L03-v02', native: 'two' }), correction({ cloze: 'I ___ here for a year.' })];
     const lines = body(ankiText([lesson(...items)], [], new Set([itemKey('L03', 'L03-v01')])));
-    expect(lines.map((line) => cells(line)[0])).toEqual(['two', 'Mieszkam tu od roku.<br>I ___ here for a year.']);
+    expect(lines.map((line) => cells(line)[0])).toEqual(['two', 'NATIVE: I have lived here for a year.<br>I ___ here for a year.']);
   });
 
   test('lists the lessons in the given order, then the own words', () => {
