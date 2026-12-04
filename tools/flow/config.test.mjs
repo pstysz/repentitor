@@ -6,6 +6,7 @@ import {
   cliOptions,
   configErrors,
   defaultValues,
+  inspectConfig,
   layerPaths,
   loadLayers,
   parseConfig,
@@ -13,6 +14,7 @@ import {
   readLayers,
   resolveConfig,
   SCHEMA,
+  unknownKeys,
   userConfigPath,
 } from './config.mjs';
 
@@ -334,6 +336,89 @@ describe('configErrors', () => {
   });
 });
 
+describe('inspectConfig', () => {
+  it('splits the errors, the group errors and the valid leaves', () => {
+    const result = inspectConfig(layers({ user: { stallMinutes: 0, slotCap: 2 }, local: { activeGroups: 4 } }));
+    expect(result.errors).toEqual(['user.json: stallMinutes must be an integer of at least 1']);
+    expect(result.groupErrors).toEqual(['activeGroups 4 from local must not exceed slotCap 2 from user']);
+    expect(result.config).toMatchObject({ slotCap: 2, activeGroups: 4, stallMinutes: 30, baseRef: 'trunk', labels: project.labels });
+    expect(result.sources).toMatchObject({ slotCap: 'user', activeGroups: 'local', stallMinutes: 'defaults', baseRef: 'project' });
+  });
+
+  it('keeps the herdr span error in errors', () => {
+    const result = inspectConfig(layers({ user: { adapters: { runner: 'herdr' } } }));
+    expect(result.errors).toEqual(['adapters.runner herdr from user needs herdr.spaceLabel']);
+    expect(result.groupErrors).toEqual([]);
+  });
+
+  it('leaves a missing required key out of the config', () => {
+    const result = inspectConfig(layers({ project: without(project, 'baseRef') }));
+    expect(result.errors).toEqual(['project.json: baseRef is required']);
+    expect(result.config).not.toHaveProperty('baseRef');
+    expect(result.sources).not.toHaveProperty('baseRef');
+    expect(result.config.slotCap).toBe(5);
+  });
+
+  it('does not throw on a file that is not JSON', () => {
+    const broken = [{ name: /** @type {const} */ ('project'), path: 'project.json', raw: '{' }];
+    const result = inspectConfig(broken);
+    expect(result.errors).toHaveLength(1);
+    expect(result.config.slotCap).toBe(5);
+  });
+
+  it('returns no error for a valid set of layers', () => {
+    expect(inspectConfig(layers({}))).toMatchObject({ errors: [], groupErrors: [] });
+  });
+});
+
+describe('configErrors with group errors', () => {
+  it('keeps the activeGroups error before the herdr error', () => {
+    expect(configErrors(layers({ user: { activeGroups: 6, adapters: { runner: 'herdr' } } }))).toEqual([
+      'activeGroups 6 from user must not exceed slotCap 5 from defaults',
+      'adapters.runner herdr from user needs herdr.spaceLabel',
+    ]);
+  });
+});
+
+describe('unknownKeys', () => {
+  it('lists a top-level key outside the schema', () => {
+    expect(unknownKeys(layers({ project: { ...project, foo: 1 } }))).toEqual(['foo']);
+  });
+
+  it('lists a key outside the schema inside a group of the project file', () => {
+    expect(unknownKeys(layers({ project: { ...project, cost: { foo: 1 } } }))).toEqual(['cost.foo']);
+  });
+
+  it('lists $schema', () => {
+    expect(unknownKeys(layers({ project: { ...project, $schema: 'x' } }))).toEqual(['$schema']);
+  });
+
+  it('lists nothing for a cost key in the local file', () => {
+    expect(unknownKeys(layers({ local: { cost: { foo: 1 } } }))).toEqual([]);
+  });
+
+  it('lists nothing for a known group that is not an object', () => {
+    expect(unknownKeys(layers({ user: { herdr: 3 } }))).toEqual([]);
+  });
+
+  it('lists nothing for a known key', () => {
+    expect(unknownKeys(layers({ user: { slotCap: 2, herdr: { spaceLabel: 'x' } } }))).toEqual([]);
+  });
+
+  it('lists the same key of two layers once', () => {
+    expect(unknownKeys(layers({ project: { ...project, foo: 1 }, user: { foo: 2, bar: 3 } }))).toEqual(['foo', 'bar']);
+  });
+
+  it('lists nothing for a layer that is missing or not JSON', () => {
+    expect(
+      unknownKeys([
+        { name: 'project', path: 'p.json', raw: undefined },
+        { name: 'user', path: 'u.json', raw: '{' },
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe('userConfigPath', () => {
   it('uses XDG_CONFIG_HOME first', () => {
     expect(userConfigPath({ XDG_CONFIG_HOME: '/x', HOME: '/h' })).toBe(join('/x', 'flow', 'config.json'));
@@ -636,6 +721,11 @@ describe('cliOptions', () => {
 
   it('reads the dry run flag', () => {
     expect(cliOptions(['chore/1-x', '--dry-run'])).toMatchObject({ dryRun: true, positionals: ['chore/1-x'] });
+  });
+
+  it('reads the fix option', () => {
+    expect(cliOptions(['doctor', '--fix', 'labels'])).toMatchObject({ fix: 'labels', positionals: ['doctor'] });
+    expect(cliOptions(['doctor']).fix).toBeUndefined();
   });
 
   it('reads the layer flags', () => {
