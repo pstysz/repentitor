@@ -38,7 +38,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   queued: number[],
  *   queueProblems: Record<number, string>,
  * }} TickState
- * @typedef {{ key: string, at: string }} PickKey
+ * @typedef {{ key: string, at: string, parts?: Record<string, string | Record<string, string>> }} PickKey
  * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined }} TickPlan
  * @typedef {{
  *   time: string,
@@ -349,7 +349,7 @@ function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
  * @param {string} priority
  * @param {string} time
  * @param {{ front: number, ready: QueueIssue[], next: Candidate[], regroup: (kept: number[]) => { order: Candidate[], next: Candidate[] } } | undefined} grouped
- * @returns {{ lines: string[], pick: PickKey }}
+ * @returns {{ lines: string[], pick: PickKey, log: LogEntry[] }}
  */
 function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, remaining, priority, time, grouped) {
   const entry = (/** @type {number} */ number, /** @type {string[]} */ issueLabels, marked = false) => ({
@@ -358,23 +358,31 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     priority: marked || issueLabels.includes(priority),
   });
   const later = grouped?.ready.filter((issue) => !candidates.some((shown) => shown.number === issue.number)) ?? [];
-  const key = createHash('sha256')
-    .update(
-      JSON.stringify({
-        candidates: candidates.map((issue) => entry(issue.number, issue.labels)),
-        slots: slots.map((slot) => entry(slot.issue, labels[slot.issue] ?? [], queuedSlot(slot, queued))),
-        assigned: [...assigned].sort((a, b) => a - b).map((number) => entry(number, scopes[number]?.labels ?? [])),
-        trees: Object.entries(trees).sort(([a], [b]) => a.localeCompare(b)),
-        allow: pause?.allow,
-        hold: hold?.issues,
-        queued: remaining.length > 0 ? remaining : undefined,
-        later: later.length > 0 ? later.map((issue) => entry(issue.number, issue.labels)) : undefined,
-      }),
-    )
-    .digest('hex');
+  const sections = {
+    candidates: candidates.map((issue) => entry(issue.number, issue.labels)),
+    slots: slots.map((slot) => entry(slot.issue, labels[slot.issue] ?? [], queuedSlot(slot, queued))),
+    assigned: [...assigned].sort((a, b) => a - b).map((number) => entry(number, scopes[number]?.labels ?? [])),
+    trees: Object.entries(trees).sort(([a], [b]) => a.localeCompare(b)),
+    allow: pause?.allow,
+    hold: hold?.issues,
+    queued: remaining.length > 0 ? remaining : undefined,
+    later: later.length > 0 ? later.map((issue) => entry(issue.number, issue.labels)) : undefined,
+  };
+  const digest = (/** @type {unknown} */ value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const key = digest(sections);
+  const parts = Object.fromEntries(
+    Object.entries(sections).flatMap(([name, value]) =>
+      value === undefined ? [] : [[name, name === 'trees' ? Object.fromEntries(/** @type {[string, string][]} */ (value)) : digest(value)]],
+    ),
+  );
   const candidate = (/** @type {Candidate} */ issue) =>
     `candidate ${issue.number} ${queued.includes(issue.number) ? 'queued ' : ''}${issue.tag ? `${issue.tag} ` : ''}${bracket(issue.labels)} ${issue.title}`;
-  if (pick?.key !== key) return { lines: [...candidates, ...(grouped?.next ?? [])].map(candidate), pick: { key, at: time } };
+  if (pick?.key !== key)
+    return {
+      lines: [...candidates, ...(grouped?.next ?? [])].map(candidate),
+      pick: { key, at: time, parts },
+      log: pick === undefined ? [] : [resetEntry(pick, Object.keys(sections), parts, log, time)],
+    };
   const since = Date.parse(pick.at);
   const skipOf = (/** @type {number} */ number) =>
     log.findLast((logged) => logged.action === 'skip' && logged.issue === number && Date.parse(logged.time) >= since);
@@ -388,9 +396,9 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     if (queued.includes(issue.number) || issue.labels.includes(priority)) turn = issue.number;
     return `kept ${issue.number} ${skip.reason}`;
   });
-  if (grouped === undefined) return { lines, pick };
+  if (grouped === undefined) return { lines, pick, log: [] };
   if (turn !== undefined)
-    return { lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)], pick };
+    return { lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)], pick, log: [] };
   const skipped = grouped.ready.flatMap((issue) => {
     const skip = skipOf(issue.number);
     return skip ? [{ number: issue.number, reason: skip.reason }] : [];
@@ -399,7 +407,33 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
   return {
     lines: [...lines, ...skipped.map((issue) => `kept ${issue.number} ${issue.reason}`), ...[...rest.order, ...rest.next].map(candidate)],
     pick,
+    log: [],
   };
+}
+
+/**
+ * @param {PickKey} pick
+ * @param {string[]} order
+ * @param {NonNullable<PickKey['parts']>} parts
+ * @param {LogEntry[]} log
+ * @param {string} time
+ * @returns {LogEntry}
+ */
+function resetEntry(pick, order, parts, log, time) {
+  const since = Date.parse(pick.at);
+  const skipped = [
+    ...new Set(log.filter((logged) => logged.action === 'skip' && Date.parse(logged.time) >= since).map((logged) => `#${logged.issue}`)),
+  ];
+  const evidence = (/** @type {string[]} */ changed) => [...skipped, ...changed].join(' ') || '-';
+  if (pick.parts === undefined) return { time, action: 'pick-reset', issue: null, reason: 'no parts', evidence: evidence([]) };
+  const before = pick.parts;
+  const names = order.filter((name) => JSON.stringify(before[name]) !== JSON.stringify(parts[name]));
+  const oldTrees = /** @type {Record<string, string>} */ (before.trees ?? {});
+  const newTrees = /** @type {Record<string, string>} */ (parts.trees ?? {});
+  const paths = [...new Set([...Object.keys(oldTrees), ...Object.keys(newTrees)])]
+    .filter((path) => oldTrees[path] !== newTrees[path])
+    .sort((a, b) => a.localeCompare(b));
+  return { time, action: 'pick-reset', issue: null, reason: names.join(' '), evidence: evidence(paths) };
 }
 
 /** @param {string[]} lines */
@@ -592,5 +626,5 @@ export function planTick(state, config, now) {
     ...waiting,
   ];
   const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
-  return { lines, marks, notices: next, log: out.log, pick: kept.pick, lift, dequeue, groups: turns.groups };
+  return { lines, marks, notices: next, log: [...out.log, ...kept.log], pick: kept.pick, lift, dequeue, groups: turns.groups };
 }
