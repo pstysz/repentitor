@@ -364,7 +364,7 @@ This section runs the [Playwright paths](#playwright-paths) and records the resu
 | Offline queue | Playwright: offline, answer 3 cards, reconnect. The Admin SDK reads every review log record and entry state the 3 answers wrote. An exercise with a linked item writes 2 records. |
 | Sign-out warning | Playwright: offline, answer 1 card, sign out. The dialog shows the count, and "Stay" keeps the cache. |
 | `admin` claim | After [Production entry](#production-entry), `tools/set-admin.ts --check` on production prints `admin: true` for the operator's account. |
-| Card reaction time | Playwright with CPU throttling 4 times slower: from the answer key to the verdict render, under the time of [Non-functional requirements](../architecture.md#non-functional-requirements). |
+| Card reaction time | Playwright with CPU throttling 4 times slower: from the answer key to the verdict render, every typed card of the session but the slowest one under the time of [Non-functional requirements](../architecture.md#non-functional-requirements). |
 | Impeccable audit | The final `/impeccable audit` output lists no open P0 or P1 finding. |
 
 ## Open checks
