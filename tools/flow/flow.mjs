@@ -1106,6 +1106,8 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     }));
   const states = slots.map((slot) => stateOf(slot, dirname(commonDir), known ? list : undefined, now));
   if (json) return JSON.stringify(statusJson({ config, commonDir, slots, states, stored, paused, hold, now }));
+  /** @type {StatusFacts | undefined} */
+  const facts = readJson(join(commonDir, config.stateDir, `${STATUS_FACTS}.json`));
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
@@ -1118,6 +1120,7 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
       formatRow(slot, states[index] ?? '-', collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now),
     ),
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
+    ...(facts?.next && 'skipped' in facts.next ? facts.next.skipped : []).map(({ issue, cause }) => `skip #${issue} ${cause}`),
   ].join('\n');
 }
 
