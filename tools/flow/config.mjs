@@ -389,14 +389,6 @@ export function loadLayers(paths) {
 }
 
 /**
- * @param {string} path
- * @returns {FlowConfig}
- */
-export function loadConfig(path) {
-  return loadLayers({ project: path });
-}
-
-/**
  * @param {string | undefined} configPath
  * @param {string} commonDir
  * @returns {string}

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadConfig, projectStrings } from './flow/config.mjs';
+import { loadLayers, projectStrings } from './flow/config.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
 
@@ -226,7 +226,7 @@ describe('tracked files', () => {
     tracked
       .filter((path) => prefixes.some((prefix) => path.startsWith(prefix)))
       .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
-  const config = loadConfig(join(root, 'flow.config.json'));
+  const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
   it('holds the nineteen project values of the repository config', () => {

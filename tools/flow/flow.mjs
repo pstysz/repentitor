@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
-import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
+import { cliOptions, layerPaths, loadLayers } from './config.mjs';
 import { configCommand } from './config-command.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
@@ -1948,7 +1948,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const commonDir = gitCommonDir(reader);
   if (command === 'config')
     return configCommand(positionals.slice(1), { configPath, commonDir, env, read: reader, json, user, local, project, usage });
-  const config = loadConfig(resolveConfigPath(configPath, commonDir));
+  const config = loadLayers(layerPaths({ configPath, commonDir, env }));
   /** @type {Context} */
   const context = {
     config,

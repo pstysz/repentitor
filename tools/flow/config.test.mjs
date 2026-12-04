@@ -7,7 +7,6 @@ import {
   configErrors,
   defaultValues,
   layerPaths,
-  loadConfig,
   loadLayers,
   parseConfig,
   projectStrings,
@@ -560,10 +559,10 @@ describe('parseConfig', () => {
   });
 });
 
-describe('loadConfig', () => {
+describe('loadLayers of a missing project file', () => {
   it('names the path of a missing file', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'flow-config-')), 'absent.json');
-    expect(() => loadConfig(path)).toThrow(`${path}: not found`);
+    expect(() => loadLayers({ project: path })).toThrow(`${path}: not found`);
   });
 });
 

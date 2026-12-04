@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
-import { defaultValues, loadConfig } from './flow/config.mjs';
+import { defaultValues, loadLayers } from './flow/config.mjs';
 import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir, writeTurns } from './flow/flow.mjs';
 
 // A git hook sets GIT_DIR, which would point the commands at the real repository.
@@ -53,7 +53,7 @@ function freshRepo(extra = { stateDir: 'agreed' }, group = undefined) {
   const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', branch);
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '-q', '-m', 'init');
-  const config = loadConfig(join(repo, 'flow.config.json'));
+  const config = loadLayers({ project: join(repo, 'flow.config.json') });
   const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
   const dir = slotsDir(commonDir, config.stateDir);
   claim(dir, 7, branch, () => false, config.slotCap, true, sessionId, false, group);
@@ -87,10 +87,10 @@ describe('hook and CLI agree on the slot format', () => {
     expect(existsSync(join(repo, '.git', config.stateDir, 'slots', '7.json'))).toBe(true);
   });
 
-  it('hook reads the stateDir, label, maxTurns and planDir that loadConfig reads', () => {
+  it('hook reads the stateDir, label, maxTurns and planDir that the loader reads', () => {
     const configs = [repoRoot, configDir(neutral), configDir({ ...neutral, stateDir: 'x', maxTurns: 7 })];
     for (const dir of configs) {
-      const loaded = loadConfig(join(dir, 'flow.config.json'));
+      const loaded = loadLayers({ project: join(dir, 'flow.config.json') });
       expect(readFlowConfig(dir)).toEqual({
         stateDir: loaded.stateDir,
         needsOwner: loaded.labels.needsOwner,

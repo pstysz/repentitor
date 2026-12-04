@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig } from './flow/config.mjs';
+import { layerPaths, loadLayers } from './flow/config.mjs';
 import { gitCommonDir, readCommand, readJson, withNamedLock } from './flow/flow.mjs';
 import { isMainModule } from './main-module.mjs';
 
@@ -74,6 +74,15 @@ function parseSlot(value, slotCap) {
 }
 
 /**
+ * @param {string} root
+ * @param {Record<string, string | undefined>} env
+ * @param {(command: string[]) => string} read
+ */
+function loadFlowConfig(root, env, read) {
+  return loadLayers(layerPaths({ configPath: join(root, 'flow.config.json'), commonDir: gitCommonDir(read), env }));
+}
+
+/**
  * @param {string[]} argv
  * @param {{ env: Record<string, string | undefined>, root: string, log: (line: string) => void, read: (command: string[]) => string, runner: (args: string[]) => number }} deps
  * @returns {number}
@@ -81,7 +90,7 @@ function parseSlot(value, slotCap) {
 export function cli([command, ...rest], { env, root, log, read, runner }) {
   const slotPath = join(root, SLOT_FILE);
   if (command === 'setup') {
-    const slot = parseSlot(env.FLOW_SLOT, loadConfig(join(root, 'flow.config.json')).slotCap);
+    const slot = parseSlot(env.FLOW_SLOT, loadFlowConfig(root, env, read).slotCap);
     if (slot === undefined) {
       rmSync(slotPath, { force: true });
       log('no slot: emulator runs take the lock');
@@ -100,7 +109,7 @@ export function cli([command, ...rest], { env, root, log, read, runner }) {
   }
   const branch = read(['git', 'branch', '--show-current']);
   const issue = /^[a-z]+\/(\d+)-/.exec(branch)?.[1];
-  const stateRoot = join(gitCommonDir(read), loadConfig(join(root, 'flow.config.json')).stateDir);
+  const stateRoot = join(gitCommonDir(read), loadFlowConfig(root, env, read).stateDir);
   return withNamedLock(stateRoot, LOCK_NAME, { issue: issue === undefined ? null : Number(issue), branch }, () => runner(rest));
 }
 

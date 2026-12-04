@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdapters } from './adapters/index.mjs';
-import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
+import { cliOptions, layerPaths, loadLayers } from './config.mjs';
 import {
   changeSlot,
   claim,
@@ -274,7 +274,7 @@ export function start(argv, io, env = process.env) {
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
   const commonDir = gitCommonDir(io.read);
-  const config = loadConfig(resolveConfigPath(configPath, commonDir));
+  const config = loadLayers(layerPaths({ configPath, commonDir, env }));
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
   const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
