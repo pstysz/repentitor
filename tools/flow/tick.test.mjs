@@ -1172,6 +1172,23 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 queued [] Issue 9', 'candidate 8 [urgent] Issue 8', 'candidate 7 [] Issue 7']);
       expect(Object.keys(plan.groups ?? {})).toEqual(['parent:60']);
     });
+
+    describe('candidate cap', () => {
+      const ready = [11, 12, 13, 14, 21, 22, 23, 24];
+      const scopes = grouped(Object.fromEntries(ready.map((number) => [number, `parent:${Math.floor(number / 10) * 10}`])));
+
+      it('prints free + 2 candidates of the ready issues that the group rules allocate', () => {
+        const plan = tick({ ...busySlots(2), queue: ready.map((number) => issue(number)), scopes });
+        expect(candidates(plan)).toEqual([11, 21, 12, 22, 13]);
+      });
+
+      it('prints free + 2 candidates with queued and priority issues in front', () => {
+        const queue = [issue(30, ['urgent']), issue(31), ...ready.map((number) => issue(number))];
+        const front = { 30: { scope: 's30', labels: ['urgent'] }, 31: { scope: 's31', labels: [] } };
+        const plan = tick({ ...busySlots(2), queue, queued: [31], scopes: { ...scopes, ...front } });
+        expect(candidates(plan)).toEqual([31, 30, 11, 21, 12]);
+      });
+    });
   });
 });
 
