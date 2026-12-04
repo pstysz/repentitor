@@ -120,6 +120,16 @@ describe('mapExport', () => {
     });
   });
 
+  test('drops an empty accept list of a choice exercise, as legacy checks only the answer', () => {
+    const data = withExport((each) => {
+      at(at(each.lessons, 1).exercises, 0).accept = [];
+    });
+    expect(map(data).report.failures).toEqual({});
+    const lesson = lessonDocSchema.parse(docOf(data, 'lessons/H01'));
+    expect(at(lesson.exercises, 0)).toMatchObject({ id: 'H01-e01', type: 'choice' });
+    expect(at(lesson.exercises, 0)).not.toHaveProperty('accept');
+  });
+
   test('reports a lesson outside the lesson schema as a failure kind', () => {
     const data = withExport((each) => {
       at(at(each.lessons, 0).items, 1).extra = SENTINEL;
