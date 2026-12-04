@@ -81,6 +81,16 @@ export function createGithubTracker(exec, board) {
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
     assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
     label: (number, name, add) => exec.write(['gh', 'issue', 'edit', String(number), add ? '--add-label' : '--remove-label', name]),
+    labels: () => readJson(['gh', 'label', 'list', '--limit', '1000', '--json', 'name']).map((/** @type {{ name: string }} */ label) => label.name),
+    createLabel: (name) => exec.write(['gh', 'label', 'create', name]),
+    checkBoard() {
+      const { nameWithOwner, owner, projectsV2 } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner,projectsV2']);
+      const open = projectsV2.Nodes.filter((/** @type {{ closed: boolean }} */ project) => !project.closed);
+      if (open.length === 0) throw new Error(`no open project linked to ${nameWithOwner}`);
+      for (const { number } of open) {
+        findStatusOption(readJson(['gh', 'project', 'field-list', String(number), '--owner', owner.login, '--format', 'json']), board);
+      }
+    },
     closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
     openParents: () =>
       readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,subIssuesSummary,subIssues'])
