@@ -43,7 +43,7 @@ A is the only option where every reader gets the same values, inside and outside
 - A user or local file never sets a project-scope key. The load refuses it. A command, a skill, a path, a tracker label or a ref changes only by a reviewed PR, because these values run code or decide an unattended merge.
 - No `cost` key is read from the local file. It changes only in the project file by a PR or in the user file, which the Bash sandbox cannot write.
 - Every key a hook reads has project scope. A hook reads the project file of the main checkout alone and still gets the effective value.
-- A hook reads the project file. `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file. Every other reader outside the CLI reads the effective config only through `flow config show --json`.
+- A hook reads the project file. `tools/worktree-ports.mjs` imports the loader and reads its own non-schema key `emulatorPortStep` from the project file. A skill reads `flowDir` from the project file to find the CLI. Every other reader outside the CLI reads the effective config only through `flow config show --json`.
 - A rule that spans keys runs on the effective config, after the merge.
 - The generated JSON Schema file matches the schema in code. A check fails when it is stale.
 
