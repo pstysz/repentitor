@@ -20,6 +20,7 @@ import { primary, textButton } from '../theme/button.css.ts';
 import { cardsOf } from '../training/cards.ts';
 import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
+import { Explain, ExplainStatus, ExplanationsProvider } from './Explain.tsx';
 import { LibrarySwitch } from './Library.tsx';
 import * as library from './library.css.ts';
 import * as removed from './removed.css.ts';
@@ -89,6 +90,7 @@ function TrickyRow({ row, at, leadRef }: RowProps): JSX.Element {
       >
         {t(at === null ? 'tricky.mark' : 'tricky.unmark')} <span className={hidden}>{task.title}</span>
       </button>
+      {at !== null && <Explain entryKey={task.key} title={task.title} />}
     </li>
   );
 }
@@ -108,6 +110,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
       <p ref={leadRef} tabIndex={-1} className={removed.lead}>
         {t('tricky.lead')}
       </p>
+      {marked.length > 0 && <ExplainStatus />}
       {marked.length === 0 ? (
         <p role="status" className={library.empty}>
           {t('tricky.empty')}
@@ -156,17 +159,25 @@ export function HardEntries(): JSX.Element {
   const learner = useLearnerData();
   const [started, setStarted] = useState<SessionCard[] | null>(null);
 
-  if (started !== null) return <TrainingSession cards={started} mode="hard" onExit={() => setStarted(null)} />;
+  if (started !== null) {
+    return (
+      <ExplanationsProvider>
+        <TrainingSession cards={started} mode="hard" onExit={() => setStarted(null)} />
+      </ExplanationsProvider>
+    );
+  }
 
   const data = learner.status === 'loading' ? undefined : learner.data;
   return (
-    <ViewFrame title={t('view.library.title')}>
-      <LibrarySwitch current="tricky" />
-      {data === undefined || (learner.status === 'cached' && Object.keys(data.lessons).length === 0) ? (
-        <Loading />
-      ) : (
-        <Lists data={data} onPractise={setStarted} />
-      )}
-    </ViewFrame>
+    <ExplanationsProvider>
+      <ViewFrame title={t('view.library.title')}>
+        <LibrarySwitch current="tricky" />
+        {data === undefined || (learner.status === 'cached' && Object.keys(data.lessons).length === 0) ? (
+          <Loading />
+        ) : (
+          <Lists data={data} onPractise={setStarted} />
+        )}
+      </ViewFrame>
+    </ExplanationsProvider>
   );
 }
