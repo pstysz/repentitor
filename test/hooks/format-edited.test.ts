@@ -30,11 +30,12 @@ function format(input: unknown, project: string, calls: Call[] = []): string {
   return formatEdited({ input: JSON.stringify(input), env: { ...cleanEnv(), CLAUDE_PROJECT_DIR: project }, exec });
 }
 
-function runHook(input: unknown, { cwd, project }: { cwd: string; project?: string }): Promise<HookResult> {
+function runHook(input: unknown, { cwd, project, env: extra }: { cwd: string; project?: string; env?: NodeJS.ProcessEnv }): Promise<HookResult> {
   const env = cleanEnv();
   if (project) env.CLAUDE_PROJECT_DIR = project;
+  Object.assign(env, extra);
   return new Promise((done) => {
-    const child = spawn('node', [hook], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [hook], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => {
@@ -220,6 +221,18 @@ describe('format-edited hook', () => {
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
     expect(format(edited(file), repo.dir)).toMatch(/^(format-edited: .*biome.*\(SIGTERM\)\n)?$/);
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('exits 0 with one stderr line and no stdout when git cannot start', async () => {
+    const empty = await realpath(await mkdtemp(join(tmpdir(), 'repentitor-nogit-')));
+    outside.push(empty);
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir, env: { PATH: empty } });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toMatch(/^format-edited: [^\n]+\n$/);
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
