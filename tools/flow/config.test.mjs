@@ -1,8 +1,21 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cliOptions, DEFAULTS, loadConfig, parseConfig, projectStrings } from './config.mjs';
+import {
+  cliOptions,
+  configErrors,
+  defaultValues,
+  layerPaths,
+  loadConfig,
+  loadLayers,
+  parseConfig,
+  projectStrings,
+  readLayers,
+  resolveConfig,
+  SCHEMA,
+  userConfigPath,
+} from './config.mjs';
 
 const project = {
   labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
@@ -67,10 +80,339 @@ function without(source, path) {
   return copy;
 }
 
+/**
+ * @param {{ project?: unknown, user?: unknown, local?: unknown }} files
+ * @returns {{ name: 'project' | 'user' | 'local', path: string, raw: string | undefined }[]}
+ */
+function layers({ project: projectFile = project, user, local }) {
+  return [
+    { name: 'project', path: 'project.json', raw: JSON.stringify(projectFile) },
+    { name: 'user', path: 'user.json', raw: user === undefined ? undefined : JSON.stringify(user) },
+    { name: 'local', path: 'local.json', raw: local === undefined ? undefined : JSON.stringify(local) },
+  ];
+}
+
+describe('SCHEMA', () => {
+  it('lists the keys in the order of the spec table', () => {
+    expect(SCHEMA.map((entry) => entry.key)).toEqual([
+      'slotCap',
+      'activeGroups',
+      'stallMinutes',
+      'idleWakeMinutes',
+      'orchestratorWindow',
+      'loginWarnHours',
+      'cost.runLimit',
+      'cost.dayLimit',
+      'cost.timeZone',
+      'adapters.runner',
+      'herdr.spaceLabel',
+      'stateDir',
+      'maxTurns',
+      'startCommand',
+      'cost.ledgers',
+      'adapters.tracker',
+      'adapters.sessions',
+      'agents.implementer',
+      'agents.reviewer',
+      'agents.planJudge',
+      'labels.waiting',
+      'labels.needsOwner',
+      'labels.priority',
+      'labels.ready',
+      'board.statusField',
+      'board.inProgress',
+      'baseRef',
+      'lockfile',
+      'questionSkill',
+      'commitSkill',
+      'flowDir',
+      'worktreeSetup',
+      'orderCommand',
+      'milestoneCommand',
+      'gateCommand',
+      'installCommand',
+      'mainCheckCommand',
+      'planDir',
+    ]);
+  });
+
+  it('gives every key a scope and a one-line description', () => {
+    for (const entry of SCHEMA) {
+      expect(['project', 'user']).toContain(entry.scope);
+      expect(entry.description).toMatch(/^[^\n]+$/);
+    }
+  });
+
+  it('gives user scope to the capacity, wait, spend and runner keys only', () => {
+    expect(SCHEMA.filter((entry) => entry.scope === 'user').map((entry) => entry.key)).toEqual([
+      'slotCap',
+      'activeGroups',
+      'stallMinutes',
+      'idleWakeMinutes',
+      'orchestratorWindow',
+      'loginWarnHours',
+      'cost.runLimit',
+      'cost.dayLimit',
+      'cost.timeZone',
+      'adapters.runner',
+      'herdr.spaceLabel',
+    ]);
+  });
+});
+
+describe('defaultValues', () => {
+  it('nests the schema defaults and derives activeGroups from slotCap', () => {
+    expect(defaultValues()).toEqual({
+      slotCap: 5,
+      activeGroups: 5,
+      stallMinutes: 30,
+      idleWakeMinutes: 8,
+      orchestratorWindow: 150000,
+      loginWarnHours: 24,
+      cost: { runLimit: 1, dayLimit: 10, timeZone: 'UTC', ledgers: 'ledgers' },
+      adapters: { runner: 'print', tracker: 'github', sessions: 'claude-agents' },
+      stateDir: 'flow',
+      maxTurns: 200,
+      startCommand: '/flow:start-issue',
+      agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'judge' },
+    });
+  });
+});
+
+describe('resolveConfig', () => {
+  it('lets the user file beat the project file and the local file beat both', () => {
+    const { config, sources } = resolveConfig(
+      layers({
+        project: { ...project, slotCap: 3, stallMinutes: 40, loginWarnHours: 12 },
+        user: { slotCap: 4, stallMinutes: 50 },
+        local: { slotCap: 2 },
+      }),
+    );
+    expect(config).toMatchObject({ slotCap: 2, stallMinutes: 50, loginWarnHours: 12, idleWakeMinutes: 8 });
+    expect(sources).toMatchObject({ slotCap: 'local', stallMinutes: 'user', loginWarnHours: 'project', idleWakeMinutes: 'defaults' });
+  });
+
+  it('merges a group per leaf across layers', () => {
+    const { config, sources } = resolveConfig(
+      layers({ project: { ...project, cost: { dayLimit: 20 } }, user: { cost: { runLimit: 2 }, adapters: { runner: 'tmux' } } }),
+    );
+    expect(config.cost).toEqual({ runLimit: 2, dayLimit: 20, timeZone: 'UTC', ledgers: 'ledgers' });
+    expect(config.adapters).toEqual({ runner: 'tmux', tracker: 'github', sessions: 'claude-agents' });
+    expect(sources).toMatchObject({ 'cost.runLimit': 'user', 'cost.dayLimit': 'project', 'cost.timeZone': 'defaults' });
+  });
+
+  it('names the layer of each project key and of a derived activeGroups', () => {
+    const { sources } = resolveConfig(layers({ user: { slotCap: 4 } }));
+    expect(sources).toMatchObject({ baseRef: 'project', 'labels.waiting': 'project', activeGroups: 'defaults' });
+    expect(resolveConfig(layers({ user: { slotCap: 4 } })).config.activeGroups).toBe(4);
+  });
+
+  it('holds only schema keys', () => {
+    const { config } = resolveConfig(layers({ project: { ...project, emulatorPortStep: 10, cost: { foo: 1 } } }));
+    expect(config).not.toHaveProperty('emulatorPortStep');
+    expect(config.cost).not.toHaveProperty('foo');
+  });
+
+  it('throws every error joined by a newline', () => {
+    expect(() => resolveConfig(layers({ project: { ...project, slotCap: 0, maxTurns: 0 } }))).toThrow(
+      'project.json: slotCap must be an integer of at least 1\nproject.json: maxTurns must be an integer of at least 1',
+    );
+  });
+});
+
+describe('configErrors', () => {
+  it('returns no error for a valid set of layers', () => {
+    expect(configErrors(layers({ user: { slotCap: 4 }, local: { activeGroups: 2 } }))).toEqual([]);
+  });
+
+  it('returns two errors for a config with two faults', () => {
+    expect(configErrors(layers({ project: without(project, 'baseRef'), user: { stallMinutes: 0 } }))).toEqual([
+      'user.json: stallMinutes must be an integer of at least 1',
+      'project.json: baseRef is required',
+    ]);
+  });
+
+  it.each([
+    ['user', 'user.json'],
+    ['local', 'local.json'],
+  ])('rejects a project-scope key in the %s file', (name, file) => {
+    expect(configErrors(layers({ [name]: { labels: { needsOwner: 'x' } } }))).toEqual([
+      `${file}: labels.needsOwner has project scope: use flow config set --project`,
+    ]);
+  });
+
+  it('rejects cost.runLimit in the local file', () => {
+    expect(configErrors(layers({ local: { cost: { runLimit: 2 } } }))).toEqual([
+      'local.json: cost.runLimit must not be set in the local file: use flow config set --user',
+    ]);
+  });
+
+  it('rejects a cost key outside the schema in the local file', () => {
+    expect(configErrors(layers({ local: { cost: { foo: 1 } } }))).toEqual([
+      'local.json: cost.foo must not be set in the local file: use flow config set --user',
+    ]);
+  });
+
+  it('rejects a cost value that is not an object in the local file', () => {
+    expect(configErrors(layers({ local: { cost: 3 } }))).toEqual(['local.json: cost must not be set in the local file: use flow config set --user']);
+  });
+
+  it('loads a cost key outside the schema in the project file', () => {
+    expect(configErrors(layers({ project: { ...project, cost: { foo: 1 } } }))).toEqual([]);
+  });
+
+  it('accepts a cost key in the user file', () => {
+    expect(resolveConfig(layers({ user: { cost: { dayLimit: 3 } } })).config.cost.dayLimit).toBe(3);
+  });
+
+  it('ignores a key outside the schema at any depth', () => {
+    expect(
+      configErrors(layers({ project: { ...project, extra: 1, labels: { ...project.labels, other: 'x' } }, user: { extra: { deep: 1 } } })),
+    ).toEqual([]);
+  });
+
+  it('names both layers when activeGroups exceeds slotCap across layers', () => {
+    expect(configErrors(layers({ user: { slotCap: 3 }, local: { activeGroups: 4 } }))).toEqual([
+      'activeGroups 4 from local must not exceed slotCap 3 from user',
+    ]);
+  });
+
+  it('names the defaults layer of slotCap', () => {
+    expect(configErrors(layers({ user: { activeGroups: 6 } }))).toEqual(['activeGroups 6 from user must not exceed slotCap 5 from defaults']);
+  });
+
+  it('skips the activeGroups rule when a leaf it reads failed', () => {
+    expect(configErrors(layers({ user: { slotCap: 'x', activeGroups: 4 } }))).toEqual(['user.json: slotCap must be an integer of at least 1']);
+  });
+
+  it('rejects the herdr runner without herdr.spaceLabel and names the runner layer', () => {
+    expect(configErrors(layers({ user: { adapters: { runner: 'herdr' } } }))).toEqual(['adapters.runner herdr from user needs herdr.spaceLabel']);
+  });
+
+  it('accepts the herdr runner with herdr.spaceLabel from another layer', () => {
+    const { config } = resolveConfig(layers({ project: { ...project, herdr: { spaceLabel: 'room' } }, user: { adapters: { runner: 'herdr' } } }));
+    expect(config.herdr).toEqual({ spaceLabel: 'room' });
+  });
+
+  it('rejects an unknown runner', () => {
+    expect(configErrors(layers({ user: { adapters: { runner: 'screen' } } }))).toEqual([
+      'user.json: adapters.runner must be one of herdr, tmux, print',
+    ]);
+  });
+
+  it('accepts a non-empty relative path and rejects an absolute one', () => {
+    expect(configErrors(layers({ project: { ...project, planDir: 'docs/plans' } }))).toEqual([]);
+    expect(configErrors(layers({ project: { ...project, planDir: '/abs' } }))).toEqual(['project.json: planDir must be a non-empty relative path']);
+  });
+
+  it('accepts Europe/Berlin as cost.timeZone and rejects Mars/Base', () => {
+    expect(resolveConfig(layers({ user: { cost: { timeZone: 'Europe/Berlin' } } })).config.cost.timeZone).toBe('Europe/Berlin');
+    expect(configErrors(layers({ user: { cost: { timeZone: 'Mars/Base' } } }))).toEqual(['user.json: cost.timeZone must be a time zone']);
+    expect(configErrors(layers({ user: { cost: { timeZone: 3 } } }))).toEqual(['user.json: cost.timeZone must be a time zone']);
+  });
+
+  it('accepts idleWakeMinutes 9 and rejects 10', () => {
+    expect(resolveConfig(layers({ user: { idleWakeMinutes: 9 } })).config.idleWakeMinutes).toBe(9);
+    expect(configErrors(layers({ user: { idleWakeMinutes: 10 } }))).toEqual(['user.json: idleWakeMinutes must be an integer from 1 to 9']);
+  });
+
+  it('reports a parse error with the file', () => {
+    const errors = configErrors([...layers({}).slice(0, 2), { name: 'local', path: 'local.json', raw: '{' }]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^local\.json: /);
+  });
+
+  it('reports a file that holds no JSON object', () => {
+    expect(configErrors([...layers({}).slice(0, 1), { name: 'user', path: 'user.json', raw: '[]' }])).toEqual(['user.json: must hold a JSON object']);
+  });
+
+  it('reports a missing project file once', () => {
+    expect(configErrors([{ name: 'project', path: 'project.json', raw: undefined }])).toEqual(['project.json: not found']);
+  });
+
+  it('reports a group that is not an object in the user file', () => {
+    expect(configErrors(layers({ user: { cost: 'x' } }))).toEqual(['user.json: cost must be an object']);
+  });
+});
+
+describe('userConfigPath', () => {
+  it('uses XDG_CONFIG_HOME first', () => {
+    expect(userConfigPath({ XDG_CONFIG_HOME: '/x', HOME: '/h' })).toBe(join('/x', 'flow', 'config.json'));
+  });
+
+  it('falls back to HOME/.config', () => {
+    expect(userConfigPath({ HOME: '/h' })).toBe(join('/h', '.config', 'flow', 'config.json'));
+  });
+
+  it('has no user layer without either variable', () => {
+    expect(userConfigPath({})).toBeUndefined();
+  });
+});
+
+describe('layerPaths', () => {
+  it('puts the local file under the stateDir of the project file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'flow-layers-'));
+    const commonDir = join(dir, '.git');
+    writeFileSync(join(dir, 'flow.config.json'), JSON.stringify({ ...project, stateDir: 'state' }));
+    expect(layerPaths({ configPath: undefined, commonDir, env: { XDG_CONFIG_HOME: '/x' } })).toEqual({
+      project: join(dir, 'flow.config.json'),
+      user: join('/x', 'flow', 'config.json'),
+      local: join(commonDir, 'state', 'config.json'),
+    });
+  });
+
+  it.each([
+    ['a missing', undefined],
+    ['an unparseable', '{'],
+    ['an absolute stateDir in a', JSON.stringify({ stateDir: '/abs' })],
+  ])('falls back to the default stateDir for %s project file', (_, text) => {
+    const dir = mkdtempSync(join(tmpdir(), 'flow-layers-'));
+    const configPath = join(dir, 'c.json');
+    if (text !== undefined) writeFileSync(configPath, text);
+    expect(layerPaths({ configPath, commonDir: join(dir, '.git'), env: {} })).toEqual({
+      project: configPath,
+      user: undefined,
+      local: join(dir, '.git', 'flow', 'config.json'),
+    });
+  });
+});
+
+describe('loadLayers', () => {
+  it('reads the three files and treats a missing user or local file as empty', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'flow-layers-'));
+    writeFileSync(join(dir, 'p.json'), JSON.stringify({ ...project, slotCap: 3 }));
+    writeFileSync(join(dir, 'u.json'), JSON.stringify({ slotCap: 4 }));
+    expect(loadLayers({ project: join(dir, 'p.json'), user: join(dir, 'u.json'), local: join(dir, 'absent.json') }).slotCap).toBe(4);
+    mkdirSync(join(dir, 'l'));
+    writeFileSync(join(dir, 'l', 'config.json'), JSON.stringify({ slotCap: 2 }));
+    expect(loadLayers({ project: join(dir, 'p.json'), user: join(dir, 'u.json'), local: join(dir, 'l', 'config.json') }).slotCap).toBe(2);
+    expect(loadLayers({ project: join(dir, 'p.json') }).slotCap).toBe(3);
+  });
+
+  it('returns the layers with their names and paths', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'flow-layers-'));
+    writeFileSync(join(dir, 'p.json'), '{}');
+    expect(readLayers({ project: join(dir, 'p.json'), local: join(dir, 'absent.json') })).toEqual([
+      { name: 'project', path: join(dir, 'p.json'), raw: '{}' },
+      { name: 'local', path: join(dir, 'absent.json'), raw: undefined },
+    ]);
+  });
+});
+
+describe('test environment', () => {
+  it('points XDG_CONFIG_HOME at a temp folder', () => {
+    const home = process.env.XDG_CONFIG_HOME ?? '';
+    expect(home).not.toBe('');
+    expect(realpathSync(home).startsWith(realpathSync(tmpdir()))).toBe(true);
+  });
+});
+
 describe('parseConfig', () => {
   it('rejects an idleWakeMinutes outside the 10-minute Bash timeout of the orchestrator', () => {
     expect(parseConfig(JSON.stringify({ ...project, idleWakeMinutes: 9 }), 'c.json').idleWakeMinutes).toBe(9);
-    expect(() => parseConfig(JSON.stringify({ ...project, idleWakeMinutes: 10 }), 'c.json')).toThrow('c.json: idleWakeMinutes must be below 10');
+    expect(() => parseConfig(JSON.stringify({ ...project, idleWakeMinutes: 10 }), 'c.json')).toThrow(
+      'c.json: idleWakeMinutes must be an integer from 1 to 9',
+    );
   });
 
   it('defaults idleWakeMinutes to 8', () => {
@@ -78,7 +420,7 @@ describe('parseConfig', () => {
   });
 
   it('fills the defaults around a valid file', () => {
-    expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...DEFAULTS, activeGroups: DEFAULTS.slotCap, ...project });
+    expect(parseConfig(JSON.stringify(project), 'c.json')).toEqual({ ...defaultValues(), ...project });
   });
 
   it.each([3, 5])('defaults activeGroups to a slotCap of %s', (slotCap) => {
@@ -91,13 +433,13 @@ describe('parseConfig', () => {
 
   it.each([0, 2.5, null, '2'])('rejects an activeGroups of %j', (activeGroups) => {
     expect(() => parseConfig(JSON.stringify({ ...project, slotCap: 3, activeGroups }), 'c.json')).toThrow(
-      'c.json: activeGroups must be a positive integer',
+      'c.json: activeGroups must be an integer of at least 1',
     );
   });
 
   it('rejects an activeGroups above slotCap', () => {
     expect(() => parseConfig(JSON.stringify({ ...project, slotCap: 3, activeGroups: 4 }), 'c.json')).toThrow(
-      'c.json: activeGroups must not exceed slotCap',
+      'activeGroups 4 from project must not exceed slotCap 3 from project',
     );
   });
 
@@ -111,7 +453,7 @@ describe('parseConfig', () => {
 
   it('defaults startCommand to the plugin start skill', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json').startCommand).toBe('/flow:start-issue');
-    expect(DEFAULTS.startCommand).toBe('/flow:start-issue');
+    expect(defaultValues().startCommand).toBe('/flow:start-issue');
   });
 
   it('lets a project override startCommand', () => {
@@ -119,37 +461,35 @@ describe('parseConfig', () => {
   });
 
   it.each(newKeys)('rejects a missing %s', (key) => {
-    expect(() => parseConfig(JSON.stringify(without(project, key)), 'fixture.json')).toThrow(`fixture.json: ${key} must be a non-empty string`);
+    expect(() => parseConfig(JSON.stringify(without(project, key)), 'fixture.json')).toThrow(`fixture.json: ${key} is required`);
   });
 
   it.each(newKeys)('rejects a non-string %s', (key) => {
-    expect(() => parseConfig(JSON.stringify({ ...project, [key]: 3 }), 'fixture.json')).toThrow(`fixture.json: ${key} must be a non-empty string`);
+    expect(() => parseConfig(JSON.stringify({ ...project, [key]: 3 }), 'fixture.json')).toThrow(`fixture.json: ${key} must be a non-empty`);
   });
 
   it('rejects an absolute planDir', () => {
-    expect(() => parseConfig(JSON.stringify({ ...project, planDir: '/abs' }), 'c.json')).toThrow('c.json: planDir must be a relative path');
+    expect(() => parseConfig(JSON.stringify({ ...project, planDir: '/abs' }), 'c.json')).toThrow('c.json: planDir must be a non-empty relative path');
   });
 
   it('rejects a missing gateCommand', () => {
-    expect(() => parseConfig(JSON.stringify(without(project, 'gateCommand')), 'fixture.json')).toThrow(
-      'fixture.json: gateCommand must be a non-empty string',
-    );
+    expect(() => parseConfig(JSON.stringify(without(project, 'gateCommand')), 'fixture.json')).toThrow('fixture.json: gateCommand is required');
   });
 
-  it('merges a partial default group one level deep', () => {
+  it('merges a partial default group per leaf', () => {
     const text = JSON.stringify({ ...project, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space-fixture' }, maxTurns: 7 });
     const config = parseConfig(text, 'c.json');
-    expect(config.adapters).toEqual({ ...DEFAULTS.adapters, runner: 'herdr' });
+    expect(config.adapters).toEqual({ ...defaultValues().adapters, runner: 'herdr' });
     expect(config.maxTurns).toBe(7);
-    expect(config.slotCap).toBe(DEFAULTS.slotCap);
+    expect(config.slotCap).toBe(defaultValues().slotCap);
   });
 
   it.each(leafPaths(project))('rejects a missing %s and names it', (path) => {
-    expect(() => parseConfig(JSON.stringify(without(project, path)), 'c.json')).toThrow(`c.json: ${path} must be`);
+    expect(() => parseConfig(JSON.stringify(without(project, path)), 'c.json')).toThrow(`c.json: ${path} is required`);
   });
 
   it('rejects an empty project value', () => {
-    expect(() => parseConfig(JSON.stringify({ ...project, baseRef: '' }), 'c.json')).toThrow('c.json: baseRef must be');
+    expect(() => parseConfig(JSON.stringify({ ...project, baseRef: '' }), 'c.json')).toThrow('c.json: baseRef must be a non-empty string');
   });
 
   it.each([
@@ -159,15 +499,17 @@ describe('parseConfig', () => {
     ['idleWakeMinutes', 0],
     ['maxTurns', 1.5],
   ])('rejects %s of %s', (key, value) => {
-    expect(() => parseConfig(JSON.stringify({ ...project, [key]: value }), 'c.json')).toThrow(`c.json: ${key} must be`);
+    expect(() => parseConfig(JSON.stringify({ ...project, [key]: value }), 'c.json')).toThrow(`c.json: ${key} must be an integer`);
   });
 
   it('rejects an absolute stateDir', () => {
-    expect(() => parseConfig(JSON.stringify({ ...project, stateDir: '/abs' }), 'c.json')).toThrow('c.json: stateDir must be');
+    expect(() => parseConfig(JSON.stringify({ ...project, stateDir: '/abs' }), 'c.json')).toThrow(
+      'c.json: stateDir must be a non-empty relative path',
+    );
   });
 
   it('defaults the cost limits', () => {
-    expect(parseConfig(JSON.stringify(project), 'c.json').cost).toEqual(DEFAULTS.cost);
+    expect(parseConfig(JSON.stringify(project), 'c.json').cost).toEqual(defaultValues().cost);
   });
 
   it('merges a partial cost group', () => {
@@ -177,17 +519,17 @@ describe('parseConfig', () => {
 
   it('rejects a cost limit that is not a positive integer', () => {
     const text = JSON.stringify({ ...project, cost: { runLimit: 0.5 } });
-    expect(() => parseConfig(text, 'c.json')).toThrow('c.json: cost.runLimit must be a positive integer');
+    expect(() => parseConfig(text, 'c.json')).toThrow('c.json: cost.runLimit must be an integer of at least 1');
   });
 
   it('rejects an absolute cost ledgers path', () => {
     const text = JSON.stringify({ ...project, cost: { ledgers: '/abs' } });
-    expect(() => parseConfig(text, 'c.json')).toThrow('c.json: cost.ledgers must be a relative path');
+    expect(() => parseConfig(text, 'c.json')).toThrow('c.json: cost.ledgers must be a non-empty relative path');
   });
 
   it('rejects the herdr runner without a space label', () => {
     const text = JSON.stringify({ ...project, adapters: { runner: 'herdr' } });
-    expect(() => parseConfig(text, 'c.json')).toThrow('spaceLabel must be');
+    expect(() => parseConfig(text, 'c.json')).toThrow('adapters.runner herdr from project needs herdr.spaceLabel');
   });
 
   it.each([null, 'herdr', ['herdr'], 3])('rejects a default group that is not an object: %j', (value) => {
@@ -195,18 +537,22 @@ describe('parseConfig', () => {
   });
 
   it('rejects a null scalar instead of using its default', () => {
-    expect(() => parseConfig(JSON.stringify({ ...project, slotCap: null }), 'c.json')).toThrow('c.json: slotCap must be');
+    expect(() => parseConfig(JSON.stringify({ ...project, slotCap: null }), 'c.json')).toThrow('c.json: slotCap must be an integer');
   });
 
-  it('ignores an odd herdr value when the runner is not herdr', () => {
-    const config = parseConfig(JSON.stringify({ ...project, herdr: 'odd' }), 'c.json');
-    expect(config.adapters.runner).toBe('print');
+  it('rejects an odd herdr value also when the runner is not herdr', () => {
+    expect(() => parseConfig(JSON.stringify({ ...project, herdr: 'odd' }), 'c.json')).toThrow('c.json: herdr must be an object');
   });
 
-  it('drops the herdr value and its strings when the runner is not herdr', () => {
+  it('keeps a set herdr value and its strings when the runner is not herdr', () => {
     const config = parseConfig(JSON.stringify({ ...project, herdr: { spaceLabel: 'space-fixture' } }), 'c.json');
-    expect(config).not.toHaveProperty('herdr');
-    expect(projectStrings(config).sort()).toEqual([...projectValues].sort());
+    expect(config.adapters.runner).toBe('print');
+    expect(config.herdr).toEqual({ spaceLabel: 'space-fixture' });
+    expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
+  });
+
+  it('omits herdr when it is not set', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json')).not.toHaveProperty('herdr');
   });
 
   it('rejects text that is not JSON', () => {

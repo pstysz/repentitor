@@ -22,9 +22,10 @@ function constantFindings(files, strings, packageName) {
       const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '').replaceAll("? 'ready' : 'starting'", '');
       const found = strings
         .filter((value) => {
-          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text);
+          const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${escaped}`).test(text);
           return /[ /.-]/.test(value)
-            ? text.includes(value)
+            ? new RegExp(`${escaped}(?!\\w)`).test(text)
             : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => literalText.includes(literal));
         })
         .map((value) => `${path}: project value ${value}`);
@@ -122,6 +123,12 @@ describe('constantFindings', () => {
     expect(slash("run '/begin 1'")).toHaveLength(1);
     expect(slash("import './begin.mjs';")).toEqual([]);
     expect(slash('tools/flow/begin.mjs')).toEqual([]);
+  });
+
+  it('flags a dotted project value only when no word character follows it', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'herdr.space';")).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', 'herdr.space')).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', "const key = 'herdr.spaceLabel';")).toEqual([]);
   });
 
   it('flags a project value with a space anywhere', () => {

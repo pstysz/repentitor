@@ -3,39 +3,81 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 /** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string, ready?: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | string[]} KeyType */
+/** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
+/** @typedef {'project' | 'user' | 'local'} LayerName */
+/** @typedef {{ name: LayerName, path: string, raw: string | undefined }} Layer */
+/** @typedef {LayerName | 'defaults'} Source */
 
-export const DEFAULTS = {
-  slotCap: 5,
-  stateDir: 'flow',
-  adapters: { tracker: 'github', runner: 'print', sessions: 'claude-agents' },
-  agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'judge' },
-  stallMinutes: 30,
-  idleWakeMinutes: 8,
-  orchestratorWindow: 150000,
-  maxTurns: 200,
-  loginWarnHours: 24,
-  startCommand: '/flow:start-issue',
-  cost: { runLimit: 1, dayLimit: 10, timeZone: 'UTC', ledgers: 'ledgers' },
-};
-
-const PROJECT = {
-  labels: { waiting: '', needsOwner: '', priority: '' },
-  board: { statusField: '', inProgress: '' },
-  baseRef: '',
-  worktreeSetup: '',
-  orderCommand: '',
-  milestoneCommand: '',
-  gateCommand: '',
-  installCommand: '',
-  mainCheckCommand: '',
-  lockfile: '',
-  planDir: '',
-  questionSkill: '',
-  commitSkill: '',
-  flowDir: '',
-};
-
-const HERDR = { spaceLabel: '' };
+/** @type {SchemaEntry[]} */
+export const SCHEMA = [
+  { key: 'slotCap', type: 'integer', default: 5, min: 1, scope: 'user', description: 'Most workers that run at once' },
+  { key: 'activeGroups', type: 'integer', defaultFrom: 'slotCap', min: 1, scope: 'user', description: 'Most issue groups that hold a turn at once' },
+  {
+    key: 'stallMinutes',
+    type: 'integer',
+    default: 30,
+    min: 1,
+    scope: 'user',
+    description: 'Minutes without a heartbeat before a worker counts as stalled',
+  },
+  {
+    key: 'idleWakeMinutes',
+    type: 'integer',
+    default: 8,
+    min: 1,
+    max: 9,
+    scope: 'user',
+    description: 'Minutes before an idle orchestrator watch wakes, below the 10-minute Bash timeout',
+  },
+  {
+    key: 'orchestratorWindow',
+    type: 'integer',
+    default: 150000,
+    min: 1,
+    scope: 'user',
+    description: 'Autocompact token window of the orchestrator session',
+  },
+  { key: 'loginWarnHours', type: 'integer', default: 24, min: 1, scope: 'user', description: 'Hours before the login expiry when the flow warns' },
+  { key: 'cost.runLimit', type: 'integer', default: 1, min: 1, scope: 'user', description: 'Most USD one paid run may cost without a question' },
+  { key: 'cost.dayLimit', type: 'integer', default: 10, min: 1, scope: 'user', description: 'Most USD of paid runs per day' },
+  { key: 'cost.timeZone', type: 'timeZone', default: 'UTC', scope: 'user', description: 'Time zone that starts the spend day' },
+  {
+    key: 'adapters.runner',
+    type: ['herdr', 'tmux', 'print'],
+    default: 'print',
+    scope: 'user',
+    description: 'Terminal runner that starts the sessions',
+  },
+  { key: 'herdr.spaceLabel', type: 'string', optional: true, scope: 'user', description: 'Label of the Herdr space, required with the herdr runner' },
+  { key: 'stateDir', type: 'relativePath', default: 'flow', scope: 'project', description: 'Flow state folder under the git common dir' },
+  { key: 'maxTurns', type: 'integer', default: 200, min: 1, scope: 'project', description: 'Tool calls per phase before the stuck reminder' },
+  { key: 'startCommand', type: 'string', default: '/flow:start-issue', scope: 'project', description: 'Command a worker session starts with' },
+  { key: 'cost.ledgers', type: 'relativePath', default: 'ledgers', scope: 'project', description: 'Folder of the cost ledgers' },
+  { key: 'adapters.tracker', type: ['github'], default: 'github', scope: 'project', description: 'Issue tracker backend' },
+  { key: 'adapters.sessions', type: ['claude-agents'], default: 'claude-agents', scope: 'project', description: 'Session list backend' },
+  { key: 'agents.implementer', type: 'string', default: 'implementer', scope: 'project', description: 'Agent type that implements a task' },
+  { key: 'agents.reviewer', type: 'string', default: 'reviewer', scope: 'project', description: 'Agent type that reviews a branch' },
+  { key: 'agents.planJudge', type: 'string', default: 'judge', scope: 'project', description: 'Agent type that judges a plan' },
+  { key: 'labels.waiting', type: 'string', scope: 'project', description: 'Tracker label of an issue that waits on a missing blocker' },
+  { key: 'labels.needsOwner', type: 'string', scope: 'project', description: 'Tracker label of an issue that waits on the owner' },
+  { key: 'labels.priority', type: 'string', scope: 'project', description: 'Tracker label of an issue that goes first' },
+  { key: 'labels.ready', type: 'string', optional: true, scope: 'project', description: 'Tracker label of a backlog issue that may start' },
+  { key: 'board.statusField', type: 'string', scope: 'project', description: 'Board field that holds the issue state' },
+  { key: 'board.inProgress', type: 'string', scope: 'project', description: 'Board field value of a started issue' },
+  { key: 'baseRef', type: 'string', scope: 'project', description: 'Ref that branches start from and merge into' },
+  { key: 'lockfile', type: 'string', scope: 'project', description: 'Lockfile of the package manager' },
+  { key: 'questionSkill', type: 'string', scope: 'project', description: 'Skill that shapes a question to the owner' },
+  { key: 'commitSkill', type: 'string', scope: 'project', description: 'Skill that shapes commit and PR text' },
+  { key: 'flowDir', type: 'string', scope: 'project', description: 'Folder of the flow CLI in the repository' },
+  { key: 'worktreeSetup', type: 'string', scope: 'project', description: 'Shell command that prepares a new worktree' },
+  { key: 'orderCommand', type: 'string', scope: 'project', description: 'Command that prints the issue order' },
+  { key: 'milestoneCommand', type: 'string', scope: 'project', description: 'Command a milestone tab starts with' },
+  { key: 'gateCommand', type: 'string', scope: 'project', description: 'Shell command that gates a merge' },
+  { key: 'installCommand', type: 'string', scope: 'project', description: 'Shell command that installs the dependencies' },
+  { key: 'mainCheckCommand', type: 'string', scope: 'project', description: 'Shell command that checks the main branch' },
+  { key: 'planDir', type: 'relativePath', scope: 'project', description: 'Folder of the task plans in a worktree' },
+];
 
 /**
  * @param {unknown} value
@@ -46,21 +88,239 @@ function isRecord(value) {
 }
 
 /**
- * @param {unknown} value
- * @param {unknown} shape
+ * @param {Record<string, any>} target
  * @param {string} key
- * @param {string} path
+ * @param {unknown} value
  */
-function validate(value, shape, key, path) {
-  if (isRecord(shape)) {
-    for (const [name, child] of Object.entries(shape)) {
-      validate(isRecord(value) ? value[name] : undefined, child, key === '' ? name : `${key}.${name}`, path);
-    }
-  } else if (typeof shape === 'number') {
-    if (!Number.isInteger(value) || /** @type {number} */ (value) <= 0) throw new Error(`${path}: ${key} must be a positive integer`);
-  } else if (typeof value !== 'string' || value === '') {
-    throw new Error(`${path}: ${key} must be a non-empty string`);
+function setPath(target, key, value) {
+  const names = key.split('.');
+  const last = /** @type {string} */ (names.pop());
+  let node = target;
+  for (const name of names) {
+    if (!isRecord(node[name])) node[name] = {};
+    node = node[name];
   }
+  node[last] = value;
+}
+
+/**
+ * @param {Record<string, any>} data
+ * @param {string} key
+ * @returns {{ found: boolean, value?: unknown }}
+ */
+function lookup(data, key) {
+  /** @type {unknown} */
+  let node = data;
+  for (const name of key.split('.')) {
+    if (!isRecord(node) || !Object.hasOwn(node, name)) return { found: false };
+    node = node[name];
+  }
+  return { found: true, value: node };
+}
+
+/**
+ * @param {string} zone
+ * @returns {boolean}
+ */
+function isTimeZone(zone) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {SchemaEntry} entry
+ * @param {unknown} value
+ * @returns {string | undefined}
+ */
+function leafProblem(entry, value) {
+  const { type } = entry;
+  if (Array.isArray(type)) return type.includes(/** @type {string} */ (value)) ? undefined : `must be one of ${type.join(', ')}`;
+  if (type === 'integer') return integerProblem(entry, value);
+  const text = typeof value === 'string' && value !== '';
+  if (type === 'relativePath') return text && !isAbsolute(/** @type {string} */ (value)) ? undefined : 'must be a non-empty relative path';
+  if (type === 'timeZone') return text && isTimeZone(/** @type {string} */ (value)) ? undefined : 'must be a time zone';
+  return text ? undefined : 'must be a non-empty string';
+}
+
+/**
+ * @param {SchemaEntry} entry
+ * @param {unknown} value
+ * @returns {string | undefined}
+ */
+function integerProblem({ min = 1, max }, value) {
+  const number = Number.isInteger(value) ? /** @type {number} */ (value) : Number.NaN;
+  if (number >= min && (max === undefined || number <= max)) return undefined;
+  return max === undefined ? `must be an integer of at least ${min}` : `must be an integer from ${min} to ${max}`;
+}
+
+const GROUPS = [...new Set(SCHEMA.filter(({ key }) => key.includes('.')).map(({ key }) => key.split('.')[0] ?? ''))];
+
+/**
+ * @param {Layer} layer
+ * @param {string[]} errors
+ * @returns {Record<string, any> | undefined}
+ */
+function parseLayer({ name, path, raw }, errors) {
+  if (raw === undefined) {
+    if (name === 'project') errors.push(`${path}: not found`);
+    return name === 'project' ? undefined : {};
+  }
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    errors.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
+  }
+  if (isRecord(parsed)) return parsed;
+  errors.push(`${path}: must hold a JSON object`);
+  return undefined;
+}
+
+/** @typedef {{ errors: string[], set: Map<string, { value: unknown, layer: LayerName }>, failed: Set<string> }} Evaluation */
+
+/**
+ * @param {Evaluation} state
+ * @param {Layer} layer
+ * @param {Record<string, any>} data
+ */
+function checkGroups({ errors, failed }, layer, data) {
+  const local = layer.name === 'local';
+  if (local && Object.hasOwn(data, 'cost')) {
+    const keys = isRecord(data.cost) ? Object.keys(data.cost).map((name) => `cost.${name}`) : ['cost'];
+    for (const key of keys) errors.push(`${layer.path}: ${key} must not be set in the local file: use flow config set --user`);
+  }
+  const broken = GROUPS.filter((group) => !(local && group === 'cost') && Object.hasOwn(data, group) && !isRecord(data[group]));
+  for (const group of broken) {
+    errors.push(`${layer.path}: ${group} must be an object`);
+    for (const { key } of SCHEMA.filter((entry) => entry.key.startsWith(`${group}.`))) failed.add(key);
+  }
+}
+
+/**
+ * @param {Evaluation} state
+ * @param {Layer} layer
+ * @param {Record<string, any>} data
+ */
+function checkLeaves({ errors, set, failed }, layer, data) {
+  for (const entry of SCHEMA) {
+    const { found, value } = lookup(data, entry.key);
+    if (!found || (layer.name === 'local' && entry.key.startsWith('cost.'))) continue;
+    if (entry.scope === 'project' && layer.name !== 'project') {
+      errors.push(`${layer.path}: ${entry.key} has project scope: use flow config set --project`);
+      continue;
+    }
+    const problem = leafProblem(entry, value);
+    if (problem === undefined) set.set(entry.key, { value, layer: layer.name });
+    else {
+      errors.push(`${layer.path}: ${entry.key} ${problem}`);
+      failed.add(entry.key);
+    }
+  }
+}
+
+/**
+ * @param {Evaluation} state
+ * @param {string} projectPath
+ */
+function checkRequired({ errors, set, failed }, projectPath) {
+  for (const entry of SCHEMA) {
+    const required = entry.default === undefined && entry.defaultFrom === undefined && !entry.optional;
+    if (required && !set.has(entry.key) && !failed.has(entry.key)) errors.push(`${projectPath}: ${entry.key} is required`);
+  }
+}
+
+/**
+ * @param {Evaluation} state
+ */
+function checkSpans({ errors, set, failed }) {
+  const groups = set.get('activeGroups');
+  const cap = set.get('slotCap') ?? { value: defaultOf('slotCap'), layer: 'defaults' };
+  if (groups !== undefined && !failed.has('slotCap') && /** @type {number} */ (groups.value) > /** @type {number} */ (cap.value)) {
+    errors.push(`activeGroups ${groups.value} from ${groups.layer} must not exceed slotCap ${cap.value} from ${cap.layer}`);
+  }
+  const runner = set.get('adapters.runner');
+  if (runner?.value === 'herdr' && !set.has('herdr.spaceLabel') && !failed.has('herdr.spaceLabel')) {
+    errors.push(`adapters.runner herdr from ${runner.layer} needs herdr.spaceLabel`);
+  }
+}
+
+/**
+ * @param {Layer[]} layers
+ * @returns {Evaluation}
+ */
+function evaluate(layers) {
+  /** @type {Evaluation} */
+  const state = { errors: [], set: new Map(), failed: new Set() };
+  /** @type {string | undefined} */
+  let projectPath;
+  for (const layer of layers) {
+    const data = parseLayer(layer, state.errors);
+    if (data === undefined) continue;
+    if (layer.name === 'project') projectPath = layer.path;
+    checkGroups(state, layer, data);
+    checkLeaves(state, layer, data);
+  }
+  if (projectPath !== undefined) checkRequired(state, projectPath);
+  checkSpans(state);
+  return state;
+}
+
+/**
+ * @param {string} key
+ * @returns {number | string | undefined}
+ */
+function defaultOf(key) {
+  const entry = SCHEMA.find((candidate) => candidate.key === key);
+  if (entry?.defaultFrom !== undefined) return defaultOf(entry.defaultFrom);
+  return entry?.default;
+}
+
+/**
+ * @returns {Record<string, any>}
+ */
+export function defaultValues() {
+  /** @type {Record<string, any>} */
+  const values = {};
+  for (const { key } of SCHEMA) {
+    const value = defaultOf(key);
+    if (value !== undefined) setPath(values, key, value);
+  }
+  return values;
+}
+
+/**
+ * @param {Layer[]} layers
+ * @returns {string[]}
+ */
+export function configErrors(layers) {
+  return evaluate(layers).errors;
+}
+
+/**
+ * @param {Layer[]} layers
+ * @returns {{ config: FlowConfig, sources: Record<string, Source> }}
+ */
+export function resolveConfig(layers) {
+  const { errors, set } = evaluate(layers);
+  if (errors.length > 0) throw new Error(errors.join('\n'));
+  /** @type {Record<string, any>} */
+  const config = {};
+  /** @type {Record<string, Source>} */
+  const sources = {};
+  for (const entry of SCHEMA) {
+    const chosen = set.get(entry.key) ?? (entry.defaultFrom === undefined ? undefined : set.get(entry.defaultFrom));
+    const value = chosen?.value ?? defaultOf(entry.key);
+    if (value === undefined) continue;
+    setPath(config, entry.key, value);
+    sources[entry.key] = set.get(entry.key)?.layer ?? 'defaults';
+  }
+  return { config: /** @type {FlowConfig} */ (config), sources };
 }
 
 /**
@@ -69,33 +329,63 @@ function validate(value, shape, key, path) {
  * @returns {FlowConfig}
  */
 export function parseConfig(text, path) {
-  /** @type {unknown} */
-  let parsed;
+  return resolveConfig([{ name: 'project', path, raw: text }]).config;
+}
+
+/**
+ * @param {string} path
+ * @returns {string | undefined}
+ */
+function readOptional(path) {
   try {
-    parsed = JSON.parse(text);
+    return readFileSync(path, 'utf8');
   } catch (error) {
-    throw new Error(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    throw error;
   }
-  const raw = isRecord(parsed) ? parsed : {};
-  const merged = Object.fromEntries(
-    Object.entries(DEFAULTS).map(([key, fallback]) => {
-      if (!Object.hasOwn(raw, key)) return [key, fallback];
-      if (isRecord(fallback) && !isRecord(raw[key])) throw new Error(`${path}: ${key} must be an object`);
-      return [key, isRecord(fallback) ? { ...fallback, ...raw[key] } : raw[key]];
-    }),
-  );
-  validate(merged, DEFAULTS, '', path);
-  if (typeof merged.stateDir === 'string' && isAbsolute(merged.stateDir)) throw new Error(`${path}: stateDir must be a relative path`);
-  if (isAbsolute(merged.cost.ledgers)) throw new Error(`${path}: cost.ledgers must be a relative path`);
-  if (merged.idleWakeMinutes >= 10) throw new Error(`${path}: idleWakeMinutes must be below 10, the Bash timeout of the orchestrator watch`);
-  merged.activeGroups = Object.hasOwn(raw, 'activeGroups') ? raw.activeGroups : merged.slotCap;
-  validate(merged.activeGroups, 0, 'activeGroups', path);
-  if (merged.activeGroups > merged.slotCap) throw new Error(`${path}: activeGroups must not exceed slotCap`);
-  const project = Object.fromEntries(Object.keys(PROJECT).map((key) => [key, raw[key]]));
-  validate(project, PROJECT, '', path);
-  if (isAbsolute(project.planDir)) throw new Error(`${path}: planDir must be a relative path`);
-  if (merged.adapters.runner === 'herdr') validate(raw.herdr, HERDR, 'herdr', path);
-  return /** @type {FlowConfig} */ ({ ...merged, ...project, ...(merged.adapters.runner === 'herdr' && { herdr: raw.herdr }) });
+}
+
+/**
+ * @param {Record<string, string | undefined>} env
+ * @returns {string | undefined}
+ */
+export function userConfigPath(env) {
+  if (env.XDG_CONFIG_HOME) return join(env.XDG_CONFIG_HOME, 'flow', 'config.json');
+  return env.HOME ? join(env.HOME, '.config', 'flow', 'config.json') : undefined;
+}
+
+/**
+ * @param {{ configPath: string | undefined, commonDir: string, env: Record<string, string | undefined> }} options
+ * @returns {{ project: string, user: string | undefined, local: string }}
+ */
+export function layerPaths({ configPath, commonDir, env }) {
+  const project = resolveConfigPath(configPath, commonDir);
+  const stateEntry = /** @type {SchemaEntry} */ (SCHEMA.find(({ key }) => key === 'stateDir'));
+  const value = parseLayer({ name: 'user', path: project, raw: readOptional(project) }, [])?.stateDir;
+  const stateDir = leafProblem(stateEntry, value) === undefined ? value : stateEntry.default;
+  return { project, user: userConfigPath(env), local: join(commonDir, String(stateDir), 'config.json') };
+}
+
+/**
+ * @param {{ project: string, user?: string, local?: string }} paths
+ * @returns {Layer[]}
+ */
+export function readLayers({ project, user, local }) {
+  /** @type {[LayerName, string | undefined][]} */
+  const named = [
+    ['project', project],
+    ['user', user],
+    ['local', local],
+  ];
+  return named.flatMap(([name, path]) => (path === undefined ? [] : [{ name, path, raw: readOptional(path) }]));
+}
+
+/**
+ * @param {{ project: string, user?: string, local?: string }} paths
+ * @returns {FlowConfig}
+ */
+export function loadLayers(paths) {
+  return resolveConfig(readLayers(paths)).config;
 }
 
 /**
@@ -103,14 +393,7 @@ export function parseConfig(text, path) {
  * @returns {FlowConfig}
  */
 export function loadConfig(path) {
-  let text;
-  try {
-    text = readFileSync(path, 'utf8');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') throw new Error(`${path}: not found`);
-    throw error;
-  }
-  return parseConfig(text, path);
+  return loadLayers({ project: path });
 }
 
 /**
@@ -136,9 +419,9 @@ function stringLeaves(value) {
  * @returns {string[]}
  */
 export function projectStrings(config) {
-  return Object.entries(config)
-    .filter(([key]) => !(key in DEFAULTS))
-    .flatMap(([, value]) => stringLeaves(value));
+  return SCHEMA.filter((entry) => entry.default === undefined && entry.defaultFrom === undefined).flatMap(({ key }) =>
+    stringLeaves(lookup(config, key).value),
+  );
 }
 
 /**

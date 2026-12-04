@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runHeartbeat } from '../.claude/skills/flow/hooks/heartbeat.mjs';
 import { changeSlot, findSlot, readFlowConfig, stateRoot } from '../.claude/skills/flow/hooks/slot.mjs';
-import { DEFAULTS, loadConfig } from './flow/config.mjs';
+import { defaultValues, loadConfig } from './flow/config.mjs';
 import { claim, cli, changeSlot as cliChangeSlot, listSlots, slotsDir, writeTurns } from './flow/flow.mjs';
 
 // A git hook sets GIT_DIR, which would point the commands at the real repository.
@@ -98,7 +98,7 @@ describe('hook and CLI agree on the slot format', () => {
         planDir: loaded.planDir,
       });
     }
-    expect(readFlowConfig(configs[1] ?? '')).toMatchObject({ stateDir: DEFAULTS.stateDir, maxTurns: DEFAULTS.maxTurns });
+    expect(readFlowConfig(configs[1] ?? '')).toMatchObject({ stateDir: defaultValues().stateDir, maxTurns: defaultValues().maxTurns });
     expect(readFlowConfig(configs[2] ?? '')).toMatchObject({ stateDir: 'x', maxTurns: 7 });
   });
 

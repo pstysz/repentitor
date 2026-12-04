@@ -1,6 +1,10 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 const maxWorkers = 3;
+const userConfigHome = mkdtempSync(join(tmpdir(), 'flow-user-config-'));
 
 export default defineConfig({
   test: {
@@ -30,6 +34,7 @@ export default defineConfig({
           exclude: [...configDefaults.exclude, 'test/rules/**', '**/*.emulator.test.*'],
           testTimeout: 0,
           hookTimeout: 0,
+          env: { XDG_CONFIG_HOME: userConfigHome },
         },
       },
       {
@@ -53,6 +58,7 @@ export default defineConfig({
           name: 'tools',
           include: ['tools/**/*.test.ts'],
           exclude: [...configDefaults.exclude, 'tools/**/*.emulator.test.ts'],
+          env: { XDG_CONFIG_HOME: userConfigHome },
         },
       },
       ...(process.env.FIRESTORE_EMULATOR_HOST
