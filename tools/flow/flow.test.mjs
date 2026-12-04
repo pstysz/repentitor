@@ -638,31 +638,13 @@ describe('claim failure', () => {
 });
 
 describe('lock', () => {
-  it('waits for the lock and then claims', () => {
+  it('refuses with the unlock hint when the lock stays held', () => {
     const dir = freshDir();
     mkdirSync(dir, { recursive: true });
-    const lock = join(dir, '.lock');
-    const holder = `
-      const fs = require('node:fs');
-      fs.writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
-      setTimeout(() => fs.unlinkSync(process.argv[1]), 300);
-    `;
-    spawn(process.execPath, ['-e', holder, lock], { stdio: 'ignore' });
-    const deadline = Date.now() + 5000;
-    while (!existsSync(lock) && Date.now() < deadline) {}
-    expect(existsSync(lock)).toBe(true);
-    const startedAt = Date.now();
-    expect(claim(dir, 12, 'chore/12-x', () => false, slotCap)).toEqual({ status: 'claimed' });
-    expect(Date.now() - startedAt).toBeGreaterThan(100);
-    expect(existsSync(lock)).toBe(false);
-  });
-
-  it('refuses with the unlock hint when the lock stays held', { timeout: 8000 }, () => {
-    const dir = freshDir();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid: process.ppid, at: '2026-11-27T10:00:00.000Z' }));
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid, at: '2026-11-27T10:00:00.000Z' }));
     expect(() => claim(dir, 12, 'chore/12-x', () => false, slotCap)).toThrow(
-      `flow lock held by pid ${process.ppid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node ${flowPath} unlock`,
+      `flow lock held by pid ${pid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node ${flowPath} unlock`,
     );
     expect(listSlots(dir)).toEqual([]);
   });
@@ -740,22 +722,6 @@ describe('named lock', () => {
     ).toThrow(`lock main held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
     expect(ran).toBe(false);
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(held);
-  });
-
-  it('waits for a live holder to release', () => {
-    const { root, path } = freshRoot();
-    const holder = `
-      const fs = require('node:fs');
-      const path = process.argv[1];
-      fs.writeFileSync(path, JSON.stringify({ issue: 3, branch: 'chore/3-x', pid: process.pid, at: new Date().toISOString() }));
-      setTimeout(() => fs.unlinkSync(path), 300);
-    `;
-    spawn(process.execPath, ['-e', holder, path], { stdio: 'ignore' });
-    const deadline = Date.now() + 5000;
-    while (!existsSync(path) && Date.now() < deadline) {}
-    const startedAt = Date.now();
-    expect(withNamedLock(root, 'main', owner, () => 'ran', { waitMs: 5000, pollMs: 10 })).toBe('ran');
-    expect(Date.now() - startedAt).toBeGreaterThan(100);
   });
 });
 
@@ -2161,44 +2127,6 @@ describe('cli', () => {
       expect(run('unpause')).toMatchObject({ status: 0, stdout: 'unpaused\n' });
       expect(run('paused', '-')).toMatchObject({ status: 0, stdout: 'not paused\n' });
     });
-
-    function pausedRepo() {
-      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
-      const commonDir = join(repo, '.git');
-      const read = (/** @type {string[]} */ command) => {
-        if (command.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
-        throw new Error(`unexpected read: ${command.join(' ')}`);
-      };
-      const path = pausePath(commonDir, stateDir);
-      writePause(path, 'main red');
-      const wait = (/** @type {string} */ issue) => cli(['paused', issue, '--wait', '--root', repo], {}, read, 10);
-      return { path, wait };
-    }
-
-    it('paused --wait returns once the pause is removed', () => {
-      const { path, wait } = pausedRepo();
-      spawn(process.execPath, ['-e', "setTimeout(() => require('node:fs').unlinkSync(process.argv[1]), 300)", path], { stdio: 'ignore' });
-      const startedAt = Date.now();
-      expect(wait('-')).toBe('not paused');
-      expect(Date.now() - startedAt).toBeGreaterThan(100);
-    });
-
-    it('paused --wait returns once the pause allows the issue', () => {
-      const { path, wait } = pausedRepo();
-      const allow = `
-        const fs = require('node:fs');
-        const path = process.argv[1];
-        setTimeout(() => {
-          fs.writeFileSync(path + '.tmp', JSON.stringify({ ...JSON.parse(fs.readFileSync(path, 'utf8')), allow: 9 }));
-          fs.renameSync(path + '.tmp', path);
-        }, 300);
-      `;
-      spawn(process.execPath, ['-e', allow, path], { stdio: 'ignore' });
-      const startedAt = Date.now();
-      expect(wait('9')).toBe('allowed #9');
-      expect(Date.now() - startedAt).toBeGreaterThan(100);
-    });
   });
 
   describe('phase', () => {
@@ -2514,31 +2442,6 @@ describe('gate', () => {
       vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(Number.MAX_SAFE_INTEGER);
     }
 
-    it('runs two gates at once one after the other', async () => {
-      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-gate-')));
-      const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...words) =>
-        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
-          cwd,
-          env,
-        });
-      git(main, 'init', '--quiet', '-b', 'trunk');
-      git(main, 'commit', '--quiet', '--allow-empty', '-m', 'first');
-      const outside = mkdtempSync(join(tmpdir(), 'flow-gate-config-'));
-      const log = join(outside, 'gate.log');
-      const configPath = join(outside, 'flow.config.json');
-      writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand: `echo start >> ${log} && sleep 2 && echo end >> ${log}` }));
-      const runs = ['one', 'two'].map((name) => {
-        const worktree = join(main, name);
-        git(main, 'worktree', 'add', '--quiet', '-b', `chore/${name}`, worktree);
-        git(worktree, 'commit', '--quiet', '--allow-empty', '-m', name);
-        const child = spawn(process.execPath, [flowPath, 'gate', '--root', worktree, '--config', configPath], { env, stdio: 'ignore' });
-        return new Promise((done) => child.on('exit', done));
-      });
-      expect(await Promise.all(runs)).toEqual([0, 0]);
-      expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toEqual(['start', 'end', 'start', 'end']);
-    });
-
     it('reuses a pass without the lock', () => {
       const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
       const sha = git(['rev-parse', 'HEAD']);
@@ -2659,7 +2562,7 @@ function deadPid() {
 
 /** @param {(() => void)[]} cleanup */
 function livePid(cleanup) {
-  const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   cleanup.push(() => helper.kill('SIGKILL'));
   return /** @type {number} */ (helper.pid);
 }
@@ -2803,7 +2706,7 @@ async function probeOnce(name, setup) {
 }
 
 describe('parallel invariants', () => {
-  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
   });

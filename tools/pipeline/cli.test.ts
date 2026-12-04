@@ -776,7 +776,7 @@ describe('flowCost', () => {
     expect(realpathSync(home).startsWith(realpathSync(tmpdir()))).toBe(true);
   });
 
-  it('returns run under the run limit and an ask line above it', { timeout: 30_000 }, () => {
+  it('returns run under the run limit and an ask line above it', () => {
     const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
     for (const [name] of saved) delete process.env[name];
     try {

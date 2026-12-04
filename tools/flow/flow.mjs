@@ -220,10 +220,11 @@ function sleep(ms) {
  * @param {string} dir
  */
 function acquire(dir) {
-  const deadline = Date.now() + 5000;
   while (!tryLock(dir)) {
-    const holder = Date.now() >= deadline ? lockHolder(dir) : undefined;
-    if (holder) {
+    const holder = lockHolder(dir);
+    if (holder && !isRunning(holder.pid)) {
+      const current = lockHolder(dir);
+      if (current?.pid !== holder.pid || current.at !== holder.at) continue;
       throw new Error(`flow lock held by pid ${holder.pid} since ${holder.at}. If that process is gone, run node ${flowPath} unlock`);
     }
     sleep(20);
