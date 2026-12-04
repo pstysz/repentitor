@@ -343,5 +343,22 @@
   "homeScreen.step.add": "Stuknij „Do ekranu początkowego”.",
   "homeScreen.step.open": "Otwórz RepENtitor z nowej ikony.",
   "homeScreen.reason": "Safari usuwa dane zapisane przez strony po 7 dniach bez użycia. Aplikacja z ekranu początkowego zachowuje Twoje odpowiedzi. Tylko ona może pokazywać przypomnienia.",
-  "homeScreen.dismiss": "Nie teraz"
+  "homeScreen.dismiss": "Nie teraz",
+  "report.open": "Zgłoś błąd",
+  "report.title": "Zgłoś błąd",
+  "report.reasons": "Co jest nie tak?",
+  "report.reason.accept": "Moja odpowiedź powinna zostać uznana",
+  "report.reason.wrong-answer": "Podana odpowiedź jest błędna",
+  "report.reason.nonsense": "Zadanie jest niejasne",
+  "report.reason.explain": "Wyjaśnienie lub tłumaczenie jest błędne",
+  "report.reason.app": "Aplikacja źle sprawdza lub wyświetla",
+  "report.reason.other": "Inne",
+  "report.comment": "Komentarz (opcjonalnie)",
+  "report.comment.placeholder": "Na przykład: „on” też jest tu poprawne.",
+  "report.snapshot": "Do zgłoszenia dołączamy kopię tej karty i Twojej odpowiedzi.",
+  "report.send": "Wyślij zgłoszenie",
+  "report.cancel": "Anuluj",
+  "report.cap.title": "Masz {cap} otwartych zgłoszeń",
+  "report.cap.text": "To najwięcej naraz. Nowe zgłoszenie wyślesz, gdy któreś z nich zostanie zamknięte.",
+  "report.failed": "Nie udało się wysłać zgłoszenia."
 }

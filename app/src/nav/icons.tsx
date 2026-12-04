@@ -151,6 +151,23 @@ export function StarOffIcon(): JSX.Element {
   );
 }
 
+export function FlagIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M5 21V4" />
+      <path d="M5 4h12l-2.5 4 2.5 4H5" />
+    </Icon>
+  );
+}
+
+export function ClipIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.2 3.2 0 0 1 4.5 4.5L9.5 17a1.4 1.4 0 0 1-2-2L15 7.5" />
+    </Icon>
+  );
+}
+
 export function MoreIcon(): JSX.Element {
   return (
     <Icon>
