@@ -23,7 +23,7 @@
     "./tasks/word": "./src/tasks/word.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.10.0",
+    "@anthropic-ai/sdk": "1.16.0",
     "zod": "4.6.7"
   }
 }
