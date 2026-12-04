@@ -463,6 +463,20 @@ function groupSlots({ slots, labels, queued, pause }, config, out) {
 /**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
+ * @param {QueueIssue[]} readyIssues
+ * @returns {string[]}
+ */
+function allowedGroup({ pause, scopes, queued, slots, labels }, config, readyIssues) {
+  const allow = pause?.allow;
+  const slot = slots.find((record) => record.issue === allow);
+  const groupSlot = slot !== undefined && !queuedSlot(slot, queued) && !(labels[slot.issue] ?? []).includes(config.labels.priority);
+  if (allow === undefined || !(groupSlot || readyIssues.some((issue) => issue.number === allow))) return [];
+  return [scopes[allow]?.group?.key ?? `issue:${allow}`];
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
  * @param {{ queue: QueueIssue[], hold: Hold | undefined, free: number }} facts
  * @param {Out} out
  * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, candidates: Candidate[], grouped: Parameters<typeof keptLines>[5] }}
@@ -473,12 +487,10 @@ function groupRules(state, config, { queue, hold, free }, out) {
   const front = queue.filter(isFront).filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number);
   const readyIssues = queue.filter((issue) => !isFront(issue) && (hold === undefined || hold.issues.includes(issue.number)));
   const groupOf = (/** @type {QueueIssue} */ issue) => scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title };
-  const ready = readyIssues
-    .filter((issue) => issue.number !== pause?.allow || groups[groupOf(issue).key]?.turnAt !== undefined)
-    .map((issue) => ({ issue: issue.number, group: groupOf(issue) }));
+  const ready = readyIssues.filter((issue) => issue.number !== pause?.allow).map((issue) => ({ issue: issue.number, group: groupOf(issue) }));
   const slots = groupSlots(state, config, out);
   const limit = Math.max(0, free + 2 - front.length);
-  const turns = pickGroups({ slots, groups, ready, kept: [], time: out.time, limit }, config);
+  const turns = pickGroups({ slots, groups, ready, kept: [], keep: allowedGroup(state, config, readyIssues), time: out.time, limit }, config);
   for (const change of turns.turns)
     out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
   const waiting = turns.waiting.map((key) => `wait group #${groupNumber(key)} ${ready.find((entry) => entry.group.key === key)?.group.name}`);

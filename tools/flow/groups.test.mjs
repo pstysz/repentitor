@@ -47,6 +47,14 @@ describe('pickGroups', () => {
     expect(out.turns).toEqual([]);
   });
 
+  it('keeps a held turn of a kept group and starts none for a kept group without one', () => {
+    const groups = { a: { name: 'A', turnAt: earlier, waitAt: earlier } };
+    const out = pickGroups({ slots: [], groups, ready: [], kept: [], keep: ['a', 'b'], time }, { activeGroups: 3 });
+    expect(out.groups).toEqual(groups);
+    expect(out.turns).toEqual([]);
+    expect(out.order).toEqual([]);
+  });
+
   it('starts turns up to activeGroups and records the turn start as the wait start', () => {
     const out = pickGroups({ slots: [], groups: {}, ready: [ready(1, 'a'), ready(2, 'b'), ready(3, 'c')], kept: [], time }, { activeGroups: 2 });
     expect(out.groups).toEqual({ a: { name: 'Group a', turnAt: time, waitAt: time }, b: { name: 'Group b', turnAt: time, waitAt: time } });

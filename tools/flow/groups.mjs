@@ -54,10 +54,13 @@ function byFirst(pick, a, b) {
   return (pick.first.get(a) ?? infinity) - (pick.first.get(b) ?? infinity) || (a < b ? -1 : Number(a > b));
 }
 
-/** @param {Pick} pick */
-function endTurns(pick) {
+/**
+ * @param {Pick} pick
+ * @param {string[]} keep
+ */
+function endTurns(pick, keep) {
   for (const [key, entry] of Object.entries(pick.state)) {
-    if (entry.turnAt === undefined || pick.first.has(key) || pick.slotCount.has(key)) continue;
+    if (entry.turnAt === undefined || pick.first.has(key) || pick.slotCount.has(key) || keep.includes(key)) continue;
     delete entry.turnAt;
     delete entry.waitAt;
     pick.turns.push({ group: key, reason: 'end' });
@@ -140,14 +143,14 @@ function nextIssues(order, rest) {
 }
 
 /**
- * @param {{ slots: GroupSlot[], groups: Record<string, GroupEntry>, ready: ReadyIssue[], kept: number[], time: string, limit?: number }} input
+ * @param {{ slots: GroupSlot[], groups: Record<string, GroupEntry>, ready: ReadyIssue[], kept: number[], keep?: string[], time: string, limit?: number }} input
  * @param {{ activeGroups: number }} config
  * @returns {{ groups: Record<string, GroupEntry>, order: OrderEntry[], next: NextEntry[], waiting: string[], turns: TurnChange[] }}
  */
-export function pickGroups({ slots, groups, ready, kept, time, limit = Number.POSITIVE_INFINITY }, { activeGroups }) {
+export function pickGroups({ slots, groups, ready, kept, keep = [], time, limit = Number.POSITIVE_INFINITY }, { activeGroups }) {
   /** @type {Pick} */
   const pick = { state: structuredClone(groups), ...countSlots(slots), ...firstReady(ready), turns: [], time };
-  endTurns(pick);
+  endTurns(pick, keep);
   startTurns(pick, activeGroups);
   setWaitStarts(pick);
   const all = allocate(pick, ready, new Set([...kept, ...slots.map((slot) => slot.issue)]));

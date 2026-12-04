@@ -1204,6 +1204,59 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
     });
 
+    it('ends no turn that the group of the issue a pause allows holds on the tick after its claim', () => {
+      const groups = { 'parent:90': { name: 'Group parent:90', turnAt: ago(30), waitAt: ago(30) } };
+      const base = { scopes: grouped({ 9: 'parent:90' }), pause: { at: ago(5), reason: 'main red', allow: 9 } };
+      const first = tick({ ...base, queue: [issue(9)], groups });
+      const claimed = tick({ ...base, slots: [slot(9)], sessions: [own, session(9, 'busy')], groups: first.groups ?? {} });
+      expect(claimed.groups).toEqual(groups);
+      expect(turns(claimed)).toEqual([]);
+      expect(claimed.marks).toEqual([]);
+    });
+
+    it('ends no turn on a pause that allows a slot claimed with its group and marks the slot groupless', () => {
+      const groups = { 'parent:90': { name: 'Group parent:90', turnAt: ago(30) } };
+      const plan = tick({
+        slots: [slot(9, { group: 'parent:90' })],
+        sessions: [own, session(9, 'busy')],
+        scopes: grouped({ 9: 'parent:90' }),
+        groups,
+        pause: { at: ago(5), reason: 'main red', allow: 9 },
+      });
+      expect(plan.groups).toEqual({ 'parent:90': { name: 'Group parent:90', turnAt: ago(30), waitAt: time } });
+      expect(turns(plan)).toEqual([]);
+      expect(plan.marks).toStrictEqual([{ issue: 9, fields: { group: undefined } }]);
+    });
+
+    it('ends the turn of the group of the issue a pause allowed once the pause ends while its slot runs', () => {
+      const groups = { 'parent:90': { name: 'Group parent:90', turnAt: ago(30), waitAt: ago(30) } };
+      const plan = tick({ slots: [slot(9)], sessions: [own, session(9, 'busy')], scopes: grouped({ 9: 'parent:90' }), groups });
+      expect(plan.groups).toEqual({ 'parent:90': { name: 'Group parent:90' } });
+      expect(turns(plan)).toEqual([{ time, action: 'turn', issue: 90, reason: 'end', evidence: 'parent:90' }]);
+    });
+
+    it('keeps no turn for the group of an issue a pause allows that is neither ready nor slotted', () => {
+      const groups = { 'parent:90': { name: 'Group parent:90', turnAt: ago(30), waitAt: ago(30) } };
+      const plan = tick({ scopes: grouped({ 9: 'parent:90' }), groups, pause: { at: ago(5), reason: 'main red', allow: 9 } });
+      expect(plan.groups).toEqual({ 'parent:90': { name: 'Group parent:90' } });
+      expect(turns(plan)).toEqual([{ time, action: 'turn', issue: 90, reason: 'end', evidence: 'parent:90' }]);
+    });
+
+    it('keeps no turn for the group of a priority or queued issue a pause allows', () => {
+      const groups = { 'parent:90': { name: 'Group parent:90', turnAt: ago(30), waitAt: ago(30) } };
+      const pause = { at: ago(5), reason: 'main red', allow: 9 };
+      const priority = { 9: { scope: 's9', labels: ['urgent'], group: { key: 'parent:90', name: 'Group parent:90' } } };
+      const sessions = [own, session(9, 'busy')];
+      for (const fields of [
+        { slots: [slot(9)], scopes: priority },
+        { slots: [slot(9, { queued: true })], scopes: grouped({ 9: 'parent:90' }) },
+      ]) {
+        const plan = tick({ ...fields, sessions, labels: { 9: fields.scopes[9].labels }, groups, pause });
+        expect(plan.groups).toEqual({ 'parent:90': { name: 'Group parent:90' } });
+        expect(turns(plan).map((entry) => [entry.issue, entry.reason])).toEqual([[90, 'end']]);
+      }
+    });
+
     it('prints a wait group line last for a group without a turn', () => {
       const plan = planTick(
         state({
