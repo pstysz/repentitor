@@ -29,7 +29,8 @@ vi.mock('firebase/firestore', () => ({
 const app = {} as FirebaseApp;
 const BERLIN = 'Europe/Berlin';
 const fields: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
-const learnerData = { ...fields, openReports: 0, reportSeq: 0 };
+const counters = { openReports: 0, reportSeq: 0 };
+const learnerData = { ...fields, ...counters };
 const present = (data?: DocumentData) => (data === undefined ? {} : { data });
 const server = (data?: DocumentData) => ({ exists: data !== undefined, fromCache: false, ...present(data) });
 const cache = (data?: DocumentData) => ({ exists: data !== undefined, fromCache: true, ...present(data) });
@@ -67,14 +68,19 @@ test('an absent learner from the server is absent', () => {
 test('a cached learner is present with the account language and timezone', () => {
   expect(profileState(cache({ uiLanguage: 'pl', timezone: BERLIN }), cache(learnerData))).toEqual({
     status: 'present',
-    data: { ...fields, timezone: BERLIN, uiLanguage: 'pl', reminders: DEFAULT_REMINDERS },
+    data: { ...fields, ...counters, timezone: BERLIN, uiLanguage: 'pl', reminders: DEFAULT_REMINDERS },
   });
+});
+
+test('profileState carries the report counters of the learner', () => {
+  const state = profileState(server({ timezone: BERLIN }), server({ ...learnerData, openReports: 2, reportSeq: 4 }));
+  expect(state.status === 'present' && [state.data.openReports, state.data.reportSeq]).toEqual([2, 4]);
 });
 
 test('an account without a language has no uiLanguage', () => {
   expect(profileState(server({ timezone: BERLIN }), server(learnerData))).toEqual({
     status: 'present',
-    data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
+    data: { ...fields, ...counters, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
   });
 });
 
@@ -82,7 +88,7 @@ test('profileState carries the stored reminders', () => {
   const reminders = { on: true, time: '18:30', days: [1, 3], language: 'pl', nextAt: 1 };
   expect(profileState(server({ timezone: BERLIN, reminders }), server(learnerData))).toEqual({
     status: 'present',
-    data: { ...fields, timezone: BERLIN, reminders },
+    data: { ...fields, ...counters, timezone: BERLIN, reminders },
   });
 });
 
@@ -90,7 +96,7 @@ test.each([[undefined], ['x']])('profileState falls back to the onboarding remin
   const account = reminders === undefined ? { timezone: BERLIN } : { timezone: BERLIN, reminders };
   expect(profileState(server(account), server(learnerData))).toEqual({
     status: 'present',
-    data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
+    data: { ...fields, ...counters, timezone: BERLIN, reminders: DEFAULT_REMINDERS },
   });
 });
 
@@ -98,7 +104,13 @@ test('profileState carries a stored level suggestion with at in milliseconds', (
   const levelSuggestion = { level: 'B2', reason: 'r', at: new Timestamp(1_764_000_000, 500_000_000) };
   expect(profileState(server({ timezone: BERLIN }), server({ ...learnerData, levelSuggestion }))).toEqual({
     status: 'present',
-    data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS, levelSuggestion: { level: 'B2', reason: 'r', at: 1_764_000_000_500 } },
+    data: {
+      ...fields,
+      ...counters,
+      timezone: BERLIN,
+      reminders: DEFAULT_REMINDERS,
+      levelSuggestion: { level: 'B2', reason: 'r', at: 1_764_000_000_500 },
+    },
   });
 });
 
@@ -109,7 +121,7 @@ test.each([
   ['a value that is not a map', 'B2'],
 ])('profileState leaves out a level suggestion with %s', (_name, levelSuggestion) => {
   const state = profileState(server({ timezone: BERLIN }), server({ ...learnerData, levelSuggestion }));
-  expect(state).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN, reminders: DEFAULT_REMINDERS } });
+  expect(state).toEqual({ status: 'present', data: { ...fields, ...counters, timezone: BERLIN, reminders: DEFAULT_REMINDERS } });
   expect(state.status === 'present' && 'levelSuggestion' in state.data).toBe(false);
 });
 
@@ -206,7 +218,10 @@ test('watch emits the combined state once both snapshots arrived', () => {
   const [accountCall, learnerCall] = vi.mocked(onSnapshot).mock.calls as unknown as [unknown, unknown, (snap: unknown) => void][];
   accountCall?.[2](snapshot({ uiLanguage: 'pl', timezone: BERLIN }));
   learnerCall?.[2](snapshot(learnerData));
-  expect(states.at(-1)).toEqual({ status: 'present', data: { ...fields, timezone: BERLIN, uiLanguage: 'pl', reminders: DEFAULT_REMINDERS } });
+  expect(states.at(-1)).toEqual({
+    status: 'present',
+    data: { ...fields, ...counters, timezone: BERLIN, uiLanguage: 'pl', reminders: DEFAULT_REMINDERS },
+  });
 });
 
 test('watch shows absent only after the server confirms both documents are missing', () => {
