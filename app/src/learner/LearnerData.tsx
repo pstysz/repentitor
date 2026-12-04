@@ -168,6 +168,11 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
         Object.assign(written.current, states);
         return states;
       },
+      setHard: (key, on) => {
+        const states = created.setHard(key, on);
+        Object.assign(written.current, states);
+        return states;
+      },
       remove: (key) => {
         const marked = created.remove(key);
         Object.assign(removals.current, marked);
