@@ -4,6 +4,7 @@ import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
+import type { EntryState } from '@repentitor/core/srs/state';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import {
   type Dispatch,
@@ -32,7 +33,7 @@ import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
 import { Summary } from './Summary.tsx';
 import * as styles from './session.css.ts';
-import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
+import { MoreMenu, ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
 
 type TypedFieldProps = {
   fieldRef: RefObject<HTMLInputElement | null>;
@@ -103,6 +104,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const model = useModel('hint');
   const noteId = useId();
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
+  const [entry, setEntry] = useState<EntryState | undefined>();
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
   const [description, setDescription] = useState<Description | undefined>();
@@ -143,7 +145,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     const hinted = shown > 0 || described;
     const ms = Date.now() - shownAt.current;
     pending.current = null;
-    trainer?.answer(card, outcome, hinted, ms);
+    setEntry(trainer?.answer(card, outcome, hinted, ms)[card.key]);
     setRun(answerRun(run, { outcome, hinted, ms }));
     setAnswered({ card, outcome });
   };
@@ -225,6 +227,10 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     leave();
   };
 
+  const setHard = (on: boolean): void => {
+    setEntry(trainer?.setHard(card.key, on)[card.key]);
+  };
+
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.repeat) event.preventDefault();
   };
@@ -299,9 +305,12 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
               )}
             </>
           ) : (
-            <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
-              {t('session.next')}
-            </button>
+            <>
+              <MoreMenu key="more" state={entry} onHard={setHard} />
+              <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
+                {t('session.next')}
+              </button>
+            </>
           )}
         </div>
         <SkipDialog

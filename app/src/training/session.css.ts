@@ -1,7 +1,22 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 import { bandOn } from '../frame/frame.css.ts';
 import { destructive, primary, secondary } from '../theme/button.css.ts';
-import { controlBorder, focusOffset, focusRing, hoverTint, pressShift, ruleMeasure } from '../theme/constants.ts';
+import {
+  controlBorder,
+  floatingFar,
+  floatingFarAlphaDark,
+  floatingFarAlphaLight,
+  floatingNear,
+  floatingNearAlphaDark,
+  floatingNearAlphaLight,
+  focusOffset,
+  focusRing,
+  hairline,
+  hoverTint,
+  pressShift,
+  ruleMeasure,
+  scrimBlack,
+} from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
 
@@ -21,6 +36,7 @@ const shadowNear = '10%';
 const scrimLight = '55%';
 const scrimDark = '62%';
 const wipeTime = '420ms';
+const menuWidth = '232px';
 
 const lineColor = createVar();
 const buttonFill = createVar();
@@ -228,6 +244,55 @@ export const plain = style({
   selectors: {
     '&:hover:not(:disabled)': { background: vars.color['surface-2'] },
     '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+  },
+});
+
+export const more = style([plain, { gap: vars.space['space-2'], paddingInline: vars.space['space-3'] }]);
+
+export const moreLabel = style({
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+  '@media': { [wide]: { position: 'static', width: 'auto', height: 'auto', overflow: 'visible', clip: 'auto' } },
+});
+
+const tint = (color: string, alpha: string): string => `color-mix(in srgb, ${color} ${alpha}, transparent)`;
+
+export const menu = style({
+  boxSizing: 'border-box',
+  minWidth: menuWidth,
+  paddingBlock: vars.space['space-1'],
+  background: vars.color.raised,
+  border: `${hairline} solid ${vars.color.rule}`,
+  borderRadius: vars.radius.md,
+  boxShadow: `${floatingFar} ${tint(vars.color.ink, floatingFarAlphaLight)}, ${floatingNear} ${tint(vars.color.ink, floatingNearAlphaLight)}`,
+  color: vars.color.ink,
+  outline: 'none',
+  '@media': {
+    '(prefers-color-scheme: dark)': {
+      boxShadow: `${floatingFar} ${tint(scrimBlack, floatingFarAlphaDark)}, ${floatingNear} ${tint(scrimBlack, floatingNearAlphaDark)}`,
+    },
+  },
+});
+
+export const menuItem = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.space['space-3'],
+  minHeight: vars.layout.tap,
+  paddingInline: vars.space['space-4'],
+  cursor: 'pointer',
+  outline: 'none',
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+  selectors: {
+    '&[data-highlighted]': { background: vars.color['surface-2'] },
+    '&:focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
   },
 });
 
