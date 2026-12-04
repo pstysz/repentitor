@@ -3,6 +3,7 @@ import { type Run, redoWrong } from '@repentitor/core/session/run';
 import { type JSX, useEffect, useRef } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { ToastSlot } from '../notices/toast.tsx';
 import { useCardLesson } from './card-lesson.ts';
 import { Prompt } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
@@ -68,6 +69,7 @@ export function Summary({ run, minutes, onRedo, onDone }: Props): JSX.Element {
         ))}
       </ul>
       <div className={styles.buttons} data-line={line}>
+        <ToastSlot />
         {redoWrong(run).length > 0 && (
           <button type="button" className={session.action} onClick={onRedo}>
             {t('session.summary.redo')}

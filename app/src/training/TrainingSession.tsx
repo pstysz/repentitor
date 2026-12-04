@@ -22,6 +22,7 @@ import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useTraining } from '../learner/LearnerData.tsx';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
+import { ToastSlot } from '../notices/toast.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
@@ -272,6 +273,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
         </div>
         {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
         <div className={styles.actions} data-line={line}>
+          <ToastSlot />
           {answered === null ? (
             <>
               <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
