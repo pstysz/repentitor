@@ -20,7 +20,7 @@ import {
 import { newWordId, type Word, wordPageFor } from '@repentitor/core/store/words';
 import { entryKeysOf, itemKeysOf, pageOfWord, type Removals, statesOf, withDay, withRemovals, withStates, withWord } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
-import { answerOps, flushOps, removalOps, summaryOp, wordOps } from './writes.ts';
+import { answerOps, flushOps, hardOps, removalOps, summaryOp, wordOps } from './writes.ts';
 
 export const FLUSH_EVERY = 20;
 
@@ -36,6 +36,7 @@ export type Trainer = {
   restore(key: string): Removals;
   saveWord(id: string | null, fields: Omit<Word, 'at'>): string;
   deleteWord(id: string): void;
+  setHard(key: string, on: boolean): Readonly<Record<string, EntryState>>;
 };
 
 type Deps = {
@@ -126,6 +127,15 @@ export function createTrainer(deps: Deps): Trainer {
     return removals;
   };
 
+  const learn = (keys: readonly string[]): void => {
+    for (const key of keys) {
+      const place = placeOf(key);
+      if (place.collection === 'progress') known.progress.add(place.doc);
+      const pageId = place.collection === 'words' ? pageOfWord(deps.data(), place.id) : undefined;
+      if (pageId !== undefined) known.words.add(pageId);
+    }
+  };
+
   const put = (pageId: string, id: string, word: Word | null): void => {
     deps.update((data) => withWord(data, pageId, id, word));
     send([wordOps(uid, pageId, id, word, deps.data().words[pageId], known)], true);
@@ -140,12 +150,7 @@ export function createTrainer(deps: Deps): Trainer {
       const { states, records } = reviewAnswer(scheduler, { targets: targetsOf(card), outcome, now, ms });
       deps.update((data) => withStates(data, states));
       send(answerOps({ uid, day, states, records, pages: deps.data().words, known }), true);
-      for (const key of Object.keys(states)) {
-        const place = placeOf(key);
-        if (place.collection === 'progress') known.progress.add(place.doc);
-        const pageId = place.collection === 'words' ? pageOfWord(deps.data(), place.id) : undefined;
-        if (pageId !== undefined) known.words.add(pageId);
-      }
+      learn(Object.keys(states));
       known.logDays.add(day);
       buffered(day, answerCounters({ outcome, hinted, ms, category: card.category }), answerTelemetry(card.type, outcome));
       return states;
@@ -192,6 +197,18 @@ export function createTrainer(deps: Deps): Trainer {
     deleteWord(id) {
       const pageId = pageOfWord(deps.data(), id);
       if (pageId !== undefined) put(pageId, id, null);
+    },
+    setHard(key, on) {
+      const state = statesOf(deps.data())[key];
+      if (state === undefined || state.lastReviewAt === null) return {};
+      const hard = { state: on ? ('hard' as const) : ('off' as const), at: deps.now(), auto: false };
+      const marked = { ...state, hard };
+      const states = { [key]: marked };
+      deps.update((data) => withStates(data, states));
+      send(hardOps(uid, key, marked, deps.data().words, known), true);
+      learn([key]);
+      unsummarised = true;
+      return states;
     },
   };
 }

@@ -1,4 +1,5 @@
 import type { SessionCard } from '@repentitor/core/session/card';
+import type { EntryState } from '@repentitor/core/srs/state';
 import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
@@ -71,6 +72,23 @@ test('useLearnerData outside the provider throws', () => {
 
 const empty = { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} };
 
+const unreviewed: EntryState = {
+  state: 2,
+  scheduleStatus: 'review',
+  stability: 3,
+  stabilityFast: 2,
+  difficulty: 5,
+  dueAt: 1_000,
+  lastReviewAt: null,
+  reps: 1,
+  lapses: 0,
+  scheduledDays: 3,
+  learningStep: 0,
+  v: 1,
+  recent: [],
+  hard: null,
+};
+
 const vocab: SessionCard = {
   key: 'L01:c01',
   type: 'vocab',
@@ -87,6 +105,7 @@ const vocab: SessionCard = {
 
 let trainer: ReturnType<typeof useTraining> = null;
 let progress: string[] = [];
+let docs: LearnerData['progress'] = {};
 let removed: LearnerData['removed'] = {};
 let words: LearnerData['words'] = {};
 
@@ -97,6 +116,7 @@ function Trained(): string {
     trainer = current;
   }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
+  docs = state.status === 'loading' ? {} : state.data.progress;
   removed = state.status === 'loading' ? {} : state.data.removed;
   words = state.status === 'loading' ? {} : state.data.words;
   return `${state.status}:${current === null ? 'no-trainer' : 'trainer'}`;
@@ -156,6 +176,20 @@ test('a fresh emission keeps the answered state', async () => {
   answer();
   act(() => emit({ status: 'fresh', data: empty }));
   expect(progress).toEqual(['L01']);
+});
+
+test('a fresh emission keeps a pending hard toggle', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(9);
+  const reviewed = { ...unreviewed, lastReviewAt: 5 };
+  const stored = { ...empty, progress: { L01: { schemaVersion: 1 as const, updatedAt: 7, items: { c01: reviewed } } } };
+  const { port, emit } = liveLearner({ status: 'cached', data: stored });
+  await ready(port);
+  act(() => {
+    trainer?.setHard('L01:c01', true);
+  });
+  act(() => emit({ status: 'fresh', data: stored }));
+  expect(docs.L01?.items?.c01).toEqual({ ...reviewed, hard: { state: 'hard', at: 9, auto: false } });
 });
 
 test('a fresh emission keeps a pending removal and a pending restore', async () => {

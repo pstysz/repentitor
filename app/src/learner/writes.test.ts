@@ -6,7 +6,7 @@ import { wordPagePath } from '@repentitor/core/store/paths';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import type { Word, WordPage } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
-import { answerOps, flushOps, type Known, removalOps, summaryOp, wordOps } from './writes.ts';
+import { answerOps, flushOps, hardOps, type Known, removalOps, summaryOp, wordOps } from './writes.ts';
 
 const state = (reps: number): EntryState => ({
   state: 2,
@@ -353,6 +353,50 @@ describe('wordOps', () => {
       [nothingKnown, everythingKnown].map((known) => wordOps('u1', '2026-12', 'w1', each, undefined, known).mode),
     );
     expect(modes).not.toContain('set');
+  });
+});
+
+describe('hardOps', () => {
+  const hard = { state: 'hard' as const, at: Date.parse('2026-12-04T12:00:00+01:00'), auto: false };
+  const flag = (path: string[]) => ({ path, value: { kind: 'value', value: hard } });
+  const schemaVersion = { path: ['schemaVersion'], value: { kind: 'value', value: 1 } };
+  const marked = { ...state(1), hard };
+  const whole = { path: ['items', 'w1'], value: { kind: 'value', value: marked } };
+  const pages = { '2026-12': page({ w1: word('cat') }, { w1: state(1) }) };
+  const withOrphan = { '2026-12': page({ w1: word('cat') }, { w1: state(1), x: state(2) }) };
+
+  it('updates the hard field of a progress item on a known document', () => {
+    expect(hardOps('u1', 'L01:c01', marked, {}, everythingKnown)).toEqual([
+      { path: 'learners/u1/progress/L01', mode: 'update', fields: [flag(['items', 'c01', 'hard']), updatedAt] },
+    ]);
+  });
+
+  it('merges the hard field of an exercise on an unknown document with the schema version', () => {
+    expect(hardOps('u1', 'L01:ex:e01', marked, {}, nothingKnown)).toEqual([
+      { path: 'learners/u1/progress/L01', mode: 'merge', fields: [flag(['exercises', 'e01', 'hard']), updatedAt, schemaVersion] },
+    ]);
+  });
+
+  it('updates the whole state of an own word on its known page', () => {
+    expect(hardOps('u1', 'own:w1', marked, pages, everythingKnown)).toEqual([
+      { path: wordPagePath('u1', '2026-12'), mode: 'update', fields: [whole, updatedAt] },
+    ]);
+  });
+
+  it('merges the whole state of an own word on an unknown page with the schema version', () => {
+    expect(hardOps('u1', 'own:w1', marked, pages, nothingKnown)).toEqual([
+      { path: wordPagePath('u1', '2026-12'), mode: 'merge', fields: [whole, updatedAt, schemaVersion] },
+    ]);
+  });
+
+  it('deletes the orphan states of the page of an own word', () => {
+    expect(hardOps('u1', 'own:w1', marked, withOrphan, everythingKnown)).toEqual([
+      { path: wordPagePath('u1', '2026-12'), mode: 'update', fields: [whole, ...orphanDeletes, updatedAt] },
+    ]);
+  });
+
+  it('writes nothing for an own key without a word', () => {
+    expect(hardOps('u1', 'own:w2', marked, pages, everythingKnown)).toEqual([]);
   });
 });
 

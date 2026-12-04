@@ -73,6 +73,12 @@ const ownStateOps = (
   );
 };
 
+export const hardOps = (uid: string, key: string, state: EntryState, pages: Readonly<Record<string, WordPage>>, known: Known): WriteOp[] => {
+  const place = placeOf(key);
+  if (place.collection !== 'progress') return ownStateOps(uid, { [key]: state }, pages, known);
+  return [build(progressPath(uid, place.doc), known.progress.has(place.doc), [value([place.map, place.id, 'hard'], state.hard), updatedAt()])];
+};
+
 export const wordOps = (uid: string, pageId: string, id: string, word: Word | null, page: WordPage | undefined, known: Known): WriteOp => {
   const fields = word === null ? [remove(['words', id]), remove(['items', id]), remove(['explanations', id])] : [value(['words', id], word)];
   return build(wordPagePath(uid, pageId), known.words.has(pageId), [...fields, ...orphanDeletes(page, id), updatedAt()]);

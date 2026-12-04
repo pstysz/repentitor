@@ -3,7 +3,9 @@ import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
+import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
+import type { EntryState } from '@repentitor/core/srs/state';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import {
   type Dispatch,
@@ -20,8 +22,12 @@ import {
 } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useTraining } from '../learner/LearnerData.tsx';
+import { statesOf } from '../learner/apply.ts';
+import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
+import type { LearnerData } from '../learner/port.ts';
+import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
+import { ToastSlot, useToast } from '../notices/toast.tsx';
 import { useSession } from '../session.tsx';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
@@ -31,7 +37,7 @@ import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
 import { Summary } from './Summary.tsx';
 import * as styles from './session.css.ts';
-import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
+import { MoreMenu, ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
 
 type TypedFieldProps = {
   fieldRef: RefObject<HTMLInputElement | null>;
@@ -86,6 +92,34 @@ const remember = (
   if (result.ok || result.reason !== 'failed') setAsked((asked) => without(asked, key));
 };
 
+const titleOf = (data: LearnerData, key: string): string | undefined =>
+  [...Object.values(data.lessons).flatMap(tasksOf), ...ownTasksOf(data.words)].find((task) => task.key === key)?.title;
+
+function useAnswer(): (key: string, answer: () => Record<string, EntryState> | undefined) => EntryState | undefined {
+  const t = useT();
+  const toast = useToast();
+  const learner = useLearnerData();
+  return (key, answer) => {
+    if (learner.status === 'loading') return answer()?.[key];
+    const before = statesOf(learner.data)[key];
+    const after = answer()?.[key];
+    const title = titleOf(learner.data, key);
+    if (before?.hard?.state === 'hard' && after?.hard?.state === 'off' && title !== undefined) toast(t('tricky.removed', { title }));
+    return after;
+  };
+}
+
+function VerdictStatus({ outcome, state }: { outcome: RatedOutcome | undefined; state: EntryState | undefined }): JSX.Element {
+  const t = useT();
+  const suggested = state !== undefined && suggestHard(state);
+  const parts = outcome === undefined ? [] : [t(`session.verdict.${outcome}`), ...(suggested ? [t('tricky.suggest')] : [])];
+  return (
+    <p role="status" className={styles.hidden}>
+      {parts.join(' ')}
+    </p>
+  );
+}
+
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
@@ -99,9 +133,11 @@ type CardViewProps = {
 function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
   const trainer = useTraining();
+  const answerCard = useAnswer();
   const model = useModel('hint');
   const noteId = useId();
   const [answered, setAnswered] = useState<{ card: SessionCard; outcome: RatedOutcome } | null>(null);
+  const [entry, setEntry] = useState<EntryState | undefined>();
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
   const [description, setDescription] = useState<Description | undefined>();
@@ -111,6 +147,8 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const fieldRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const seen = useRef(false);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
@@ -142,7 +180,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     const hinted = shown > 0 || described;
     const ms = Date.now() - shownAt.current;
     pending.current = null;
-    trainer?.answer(card, outcome, hinted, ms);
+    setEntry(answerCard(card.key, () => trainer?.answer(card, outcome, hinted, ms)));
     setRun(answerRun(run, { outcome, hinted, ms }));
     setAnswered({ card, outcome });
   };
@@ -193,6 +231,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   };
 
   const next = (): void => {
+    if (seen.current) trainer?.setHard(card.key, false);
     if (currentCard(run) === null) {
       onFinish();
       return;
@@ -224,6 +263,15 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     leave();
   };
 
+  const setHard = (on: boolean): void => {
+    setEntry(trainer?.setHard(card.key, on)[card.key]);
+  };
+
+  const markSuggested = (): void => {
+    setHard(true);
+    (nextRef.current as HTMLButtonElement).focus();
+  };
+
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.repeat) event.preventDefault();
   };
@@ -242,9 +290,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
       }
     >
       <div className={styles.page}>
-        <p role="status" className={styles.hidden}>
-          {answered === null ? '' : t(`session.verdict.${answered.outcome}`)}
-        </p>
+        <VerdictStatus outcome={answered?.outcome} state={entry} />
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
           <div className={styles.promptFrame}>
@@ -270,8 +316,11 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             />
           )}
         </div>
-        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} />}
-        <div className={styles.actions} data-line={line}>
+        {answered !== null && (
+          <VerdictBand card={answered.card} outcome={answered.outcome} state={entry} suggestion={{ row: actionsRef, seen, onMark: markSuggested }} />
+        )}
+        <div ref={actionsRef} className={styles.actions} data-line={line}>
+          <ToastSlot />
           {answered === null ? (
             <>
               <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
@@ -297,9 +346,12 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
               )}
             </>
           ) : (
-            <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
-              {t('session.next')}
-            </button>
+            <>
+              <MoreMenu key="more" state={entry} onHard={setHard} />
+              <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
+                {t('session.next')}
+              </button>
+            </>
           )}
         </div>
         <SkipDialog

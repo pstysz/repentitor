@@ -623,6 +623,100 @@ describe('own words', () => {
   });
 });
 
+describe('setHard', () => {
+  const now = berlin('2026-03-10T12:00:00+01:00');
+  const reviewed = { ...hardState(berlin('2026-03-20T12:00:00+01:00')), hard: null };
+  const progress = (c01: EntryState) => ({ L01: { schemaVersion: 1 as const, updatedAt: null, items: { c01 } } });
+  const fieldOf = (op: WriteOp | undefined) => op?.fields[0];
+
+  it('on marks a reviewed state hard by hand, applies it and keeps the other fields', async () => {
+    const { trainer, writes, data } = await setup({ progress: progress(reviewed) });
+    const marked = { ...reviewed, hard: { state: 'hard' as const, at: now, auto: false } };
+    expect(trainer.setHard('L01:c01', true)).toEqual({ 'L01:c01': marked });
+    expect(data().progress.L01?.items?.c01).toEqual(marked);
+    expect(writes).toEqual([
+      [
+        {
+          path: 'learners/u1/progress/L01',
+          mode: 'update',
+          fields: [
+            { path: ['items', 'c01', 'hard'], value: { kind: 'value', value: marked.hard } },
+            { path: ['updatedAt'], value: { kind: 'serverTime' } },
+          ],
+        },
+      ],
+    ]);
+  });
+
+  it('off turns an automatic hard flag off by hand', async () => {
+    const { trainer, writes } = await setup({ progress: progress(hardState(1)) });
+    expect(trainer.setHard('L01:c01', false)).toEqual({ 'L01:c01': { ...hardState(1), hard: { state: 'off', at: now, auto: false } } });
+    expect(fieldOf(writes[0]?.[0])).toEqual({
+      path: ['items', 'c01', 'hard'],
+      value: { kind: 'value', value: { state: 'off', at: now, auto: false } },
+    });
+  });
+
+  it('writes nothing for a key without a state or a never reviewed state', async () => {
+    const { trainer, writes, data } = await setup({ progress: progress({ ...reviewed, lastReviewAt: null }) });
+    const before = data();
+    trainer.start();
+    expect(trainer.setHard('L01:c02', true)).toEqual({});
+    expect(trainer.setHard('L01:c01', true)).toEqual({});
+    trainer.hide();
+    expect(writes.map(paths)).toEqual([['learners/u1/stats/summary']]);
+    expect(data().progress).toEqual(before.progress);
+  });
+
+  it('merges on a new document and updates on the next toggle', async () => {
+    const { trainer, writes, data, setData } = await setup();
+    setData({ ...data(), progress: progress(reviewed) });
+    trainer.setHard('L01:c01', true);
+    trainer.setHard('L01:c01', false);
+    expect(writes.map((ops) => ops[0]?.mode)).toEqual(['merge', 'update']);
+  });
+
+  it('writes the flag of an own word to its page and adds the page to the known pages', async () => {
+    const { trainer, writes, data, setData } = await setup();
+    const words = {
+      '2026-11': {
+        schemaVersion: 1 as const,
+        updatedAt: null,
+        words: { w1: { native: 'kot', en: 'cat', example: '', note: '', accept: [], at: 100 } },
+        items: { w1: reviewed },
+      },
+    };
+    setData({ ...data(), words });
+    trainer.setHard('own:w1', true);
+    trainer.setHard('own:w1', false);
+    expect(writes.map((ops) => [ops[0]?.path, ops[0]?.mode])).toEqual([
+      [wordPagePath('u1', '2026-11'), 'merge'],
+      [wordPagePath('u1', '2026-11'), 'update'],
+    ]);
+    expect(writes[1]?.[0]?.fields).toEqual([
+      { path: ['items', 'w1'], value: { kind: 'value', value: { ...reviewed, hard: { state: 'off', at: now, auto: false } } } },
+      { path: ['updatedAt'], value: { kind: 'serverTime' } },
+    ]);
+    expect(data().words['2026-11']?.items?.w1?.hard).toEqual({ state: 'off', at: now, auto: false });
+  });
+
+  it('the next hide writes a summary with the hard count', async () => {
+    const { trainer, writes } = await setup({ progress: progress(reviewed) });
+    trainer.start();
+    trainer.setHard('L01:c01', true);
+    trainer.hide();
+    const summary = writes[2]?.[0];
+    expect(summary?.path).toBe('learners/u1/stats/summary');
+    expect(summary?.fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 1 } });
+  });
+
+  it('passes its write to track', async () => {
+    const { trainer, tracked } = await setup({ progress: progress(reviewed) });
+    trainer.setHard('L01:c01', true);
+    expect(tracked).toHaveLength(1);
+  });
+});
+
 describe('track', () => {
   it('answer passes its write to track', async () => {
     const { trainer, tracked } = await setup();

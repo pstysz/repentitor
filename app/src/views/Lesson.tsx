@@ -3,13 +3,13 @@ import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
 import { withoutRemoved } from '@repentitor/core/session/removed';
-import { type LessonPart, lessonSet } from '@repentitor/core/session/sets';
+import { isNew, type LessonPart, lessonSet } from '@repentitor/core/session/sets';
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { removalsOf, removedKeysOf } from '../learner/apply.ts';
+import { removalsOf, removedKeysOf, statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import { chip } from '../lessons/chip.css.ts';
 import { GrammarCard } from '../lessons/GrammarCard.tsx';
@@ -86,6 +86,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   };
   const progress = data?.progress[id];
   const removals = removalsOf(data);
+  const states = statesOf(data);
   const row = (key: string, entryKey: string): RowProps => ({
     expanded: expanded.has(key),
     onToggle: () =>
@@ -99,6 +100,11 @@ export function Lesson({ id }: { id: string }): JSX.Element {
       ready: trainer !== null,
       onRemove: () => trainer?.remove(entryKey),
       onRestore: () => trainer?.restore(entryKey),
+    },
+    hard: {
+      state: states[entryKey]?.hard?.state ?? null,
+      reviewed: !isNew(states[entryKey] ?? null),
+      onToggle: () => trainer?.setHard(entryKey, states[entryKey]?.hard?.state !== 'hard'),
     },
   });
 

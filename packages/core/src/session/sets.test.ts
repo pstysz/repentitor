@@ -5,7 +5,7 @@ import type { Lesson } from '../lesson/schema.ts';
 import { DAY } from '../srs/time.ts';
 import { NOW, reviewState } from '../test-support.ts';
 import { lessonCards, type SessionCard } from './card.ts';
-import { isDue, isNew, lessonSet, ownSet, randomSet, reviewSet } from './sets.ts';
+import { hardSet, isDue, isNew, lessonSet, ownSet, randomSet, reviewSet } from './sets.ts';
 
 const SEQ = [0.1, 0.9, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.0];
 
@@ -174,6 +174,37 @@ describe('ownSet', () => {
 
   test('gives nothing without own word cards', () => {
     expect(ownSet(itemCards(3), cycling())).toEqual([]);
+  });
+});
+
+describe('hardSet', () => {
+  const hardFlag = (state: 'hard' | 'off') => reviewState(3, { hard: { state, at: NOW, auto: false } });
+  const cards = itemCards(5);
+  const states = {
+    [keys(cards)[0] as string]: hardFlag('hard'),
+    [keys(cards)[1] as string]: hardFlag('off'),
+    [keys(cards)[2] as string]: reviewState(3),
+    [keys(cards)[4] as string]: hardFlag('hard'),
+  };
+
+  test('keeps only the cards whose state is hard', () => {
+    expect(new Set(keys(hardSet(cards, states, cycling())))).toEqual(new Set([keys(cards)[0], keys(cards)[4]]));
+  });
+
+  test('leaves out off flags, unflagged states and cards without a state', () => {
+    expect(hardSet([cards[1], cards[2], cards[3]] as SessionCard[], states, cycling())).toEqual([]);
+  });
+
+  test('shuffles with Fisher-Yates on the random source', () => {
+    const hard = itemCards(4);
+    const allHard = Object.fromEntries(keys(hard).map((key) => [key, hardFlag('hard')]));
+    expect(keys(hardSet(hard, allHard, () => 0))).toEqual([hard[1], hard[2], hard[3], hard[0]].map((card) => (card as SessionCard).key));
+  });
+
+  test('leaves the input unchanged', () => {
+    const before = keys(cards);
+    hardSet(cards, states, cycling());
+    expect(keys(cards)).toEqual(before);
   });
 });
 
