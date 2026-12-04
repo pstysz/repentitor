@@ -33,12 +33,13 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `push <message>` | one PushNotification with the message |
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
-| `wait stop`, `wait full <held> of <cap>` | no start |
+| `wait stop`, `wait full <held> of <cap>`, `wait group #<P> <title>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
 | `kept <N> <reason>`, `kept <N> behind #<M>` | no judgment, no note, no start. The verdict stands from an earlier wake. `behind #<M>` follows the kept queued or priority candidate `<M>`. It prints for every later candidate, also one with its own skip note |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
-| `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start) |
+| `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
+| `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
 The tick logs its own `ask` and `push` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
@@ -61,6 +62,9 @@ Before a start, judge which candidates can start beside the work in progress. Th
 
 1. The free slots are `slotCap` of the config minus the `work #<N>` lines.
 2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
+   - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. Judge it in [Conflicts](#conflicts). When it is free, start it in the place of the skipped line, before the later lines of other groups.
+   - A `next #<P>` line starts only as such a stand-in. It is never an extra start.
+   - When the stand-in of a skipped `home #<P>` line is skipped or absent, start no `borrow` line of another group in that wake. The `home` lines of other groups still start.
 3. Name the branch as `flow:start-issue` does.
 4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
 
@@ -86,7 +90,7 @@ A declined question gets no `answer`. The tick prints its `question` line again 
 
 ## Owner requests
 
-An owner sentence about the order of work maps to one command, run as [Lines](#lines) says:
+An owner sentence about the order of work maps to one command. A `flow` command runs as [Lines](#lines) says:
 
 | Request | Action |
 |---|---|
@@ -94,8 +98,9 @@ An owner sentence about the order of work maps to one command, run as [Lines](#l
 | queue an issue before all others | `queue add <N> --first` |
 | take an issue out of the queue | `queue rm <N>` |
 | show the queue | `queue list` |
+| put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group |
 
-Each command logs itself. The reply is one line, the command output.
+Each `flow` command logs itself. The reply is one line, the command output.
 
 A request for work with no issue gets a new issue with no question:
 
