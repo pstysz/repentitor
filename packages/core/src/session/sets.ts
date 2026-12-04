@@ -62,6 +62,12 @@ export const ownSet = (cards: readonly SessionCard[], random: () => number): Ses
     random,
   );
 
+export const hardSet = (cards: readonly SessionCard[], states: States, random: () => number): SessionCard[] =>
+  shuffled(
+    cards.filter((card) => states[card.key]?.hard?.state === 'hard'),
+    random,
+  );
+
 const exercises = (cards: readonly SessionCard[]): SessionCard[] => cards.filter(isExercise);
 
 export const lessonSet = (cards: readonly SessionCard[], part: LessonPart, random: () => number): SessionCard[] => {
