@@ -470,7 +470,7 @@ describe('claim', () => {
     markReady(dir, 12);
     const result = claim(dir, 12, 'chore/12-x', () => false, slotCap);
     expect(result).toMatchObject({ status: 'refused' });
-    expect(/** @type {{ reason: string }} */ (result).reason).toContain('ready');
+    expect(/** @type {{ reason: string }} */ (result).reason).toBe('issue 12 is held by chore/12-x, ready');
   });
 
   it('reaps closed issues', () => {
