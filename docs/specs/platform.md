@@ -22,6 +22,17 @@ The thresholds, the raise-only rule and the admin clearing are in [ADR 0008](../
 - It skips batch reservations, which stay open until their batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
 - The [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008 rule out a rebuild of the month cost.
 
+## Report list
+
+The admin panel lists reports in two views. Neither scans a learner collection, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
+
+- The queue view reads the mirrors in `platform/admin/reports`. They hold every report that is not final, per [Admin mirrors](data.md#admin-mirrors).
+- A final report has no mirror. Its outcome stays in the report document.
+- The account view reads `reportSeq` of `learners/{uid}`. It then reads reports by path from `r{reportSeq}` downward, up to the [report list length](../parameters.md#project-limits).
+- Report ids have no gaps, per [Report counters](data.md#report-counters), and a learner never deletes a report. So the view needs no list query.
+- Each row shows the target, the status, the resolution and the filing and answer dates.
+- An opened account view costs at most one read more than the list length.
+
 ## Account deletion
 
 First pass:
