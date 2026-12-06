@@ -340,6 +340,21 @@ describe('flow skill requests', () => {
   });
 });
 
+describe('flow skill config reads', () => {
+  /** @param {string} name */
+  const skill = (name) => readFileSync(join(root, `.claude/skills/flow/skills/${name}/SKILL.md`), 'utf8');
+
+  it.each(['start-issue', 'land-branch', 'flow-orchestrate'])('%s reads other values through flow config show --json', (name) => {
+    expect(skill(name)).toContain('Every other value of the config is the effective value in the `values` of `flow config show --json`');
+  });
+
+  it('config leaves the baseRef branch check of a project key to the CLI', () => {
+    expect(skill('config')).toContain(
+      'When the `flow.config.json` of the worktree sets `baseRef`, the CLI refuses it on the branch of that `baseRef`.',
+    );
+  });
+});
+
 describe('flow-orchestrate owner requests', () => {
   const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-orchestrate/SKILL.md'), 'utf8');
   const owner = section(text, '## Owner requests');
