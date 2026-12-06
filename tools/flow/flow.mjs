@@ -1377,13 +1377,14 @@ function inbox({ commonDir, dir, env, adapters }) {
  * @param {number} issue
  * @returns {string}
  */
-function next({ commonDir, dir, read, adapters }, issue) {
+function next({ commonDir, dir, read, adapters, config }, issue) {
   const slot = findSlot(dir, issue);
   if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   const worktree = worktreePath(dirname(commonDir), slot.branch);
   const facts = collectFacts(slot, worktree, read, adapters().tracker);
+  const ahead = slot.phase === undefined && facts.worktree && Number(read(['git', '-C', worktree, 'rev-list', '--count', `${config.baseRef}..HEAD`]));
   return [
-    `step ${nextStep(slot, facts)}`,
+    `step ${nextStep(slot, { ...facts, ...(ahead && { ahead }) })}`,
     `worktree ${facts.worktree ? worktree : '-'}`,
     `branch ${slot.branch}`,
     `pr ${facts.pr}`,
