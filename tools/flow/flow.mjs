@@ -839,6 +839,7 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
         ...(sessionId && { sessionId }),
       });
       if (group && group.key === key) writeHome(dir, { groups, group, slots, held, issue, number });
+      if (!held) remove(join(dirname(dir), `${PROPOSAL}.json`));
     }
     return result;
   });
@@ -1124,6 +1125,8 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
   if (json) return JSON.stringify(statusJson({ config, commonDir, slots, states, stored, paused, hold, now }));
   /** @type {StatusFacts | undefined} */
   const facts = readJson(join(commonDir, config.stateDir, `${STATUS_FACTS}.json`));
+  /** @type {Proposal | undefined} */
+  const proposal = readJson(join(commonDir, config.stateDir, `${PROPOSAL}.json`));
   return [
     `${slots.length} of ${config.slotCap} slots`,
     ...(stop ? [`stopped since ${stop.at}`] : []),
@@ -1137,6 +1140,8 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     ),
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
     ...(facts?.next && 'skipped' in facts.next ? facts.next.skipped : []).map(({ issue, cause }) => `skip #${issue} ${cause}`),
+    ...(facts?.owner ?? []).map(({ issue, title, blocks }) => `owner #${issue} blocks ${blocks.length} ${title}`.trimEnd()),
+    ...(proposal ? proposalParts(proposal) : []).map((part) => `proposal ${part}`),
   ].join('\n');
 }
 
@@ -1149,6 +1154,8 @@ function statusJson({ config, commonDir, slots, states, stored, paused, hold, no
   const facts = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
   /** @type {Queue | undefined} */
   const queue = readJson(queuePath(commonDir, config.stateDir));
+  /** @type {Proposal | undefined} */
+  const proposal = readJson(join(stateRoot, `${PROPOSAL}.json`));
   const locks = listNamedLocks(stateRoot);
   const shown = slots.map((slot, index) => {
     const issue = facts?.issues[slot.issue];
@@ -1196,6 +1203,8 @@ function statusJson({ config, commonDir, slots, states, stored, paused, hold, no
     queue,
     ...(locks.length > 0 && { locks }),
     next: facts?.next ?? { issue: null, title: null, reason: 'no tick yet' },
+    ...(facts?.owner && { owner: facts.owner }),
+    ...(proposal && { proposal }),
     slots: shown,
     groups,
   };
@@ -1557,16 +1566,66 @@ function writeState(stateRoot, name, value) {
 
 const WATCH_FACTS = 'watch-facts';
 const STATUS_FACTS = 'status-facts';
+const PROPOSAL = 'proposal';
+const PROPOSAL_LISTS = 'proposal needs value and unblock lists with at most 3 entries each and at least 1 entry in total';
+const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-line reason';
 
 /**
  * @typedef {{ number: number, title: string, state: string }} SubIssue
  * @typedef {{
  *   at: string,
  *   next: import('./tick.mjs').NextPick | undefined,
+ *   owner?: import('./tick.mjs').OwnerBlocker[],
  *   issues: Record<string, { title: string | undefined, group: string }>,
  *   parents: { key: string, number: number, title: string | undefined, chain: { issue: number, title: string, state: string }[] }[],
  * }} StatusFacts
+ * @typedef {{ issue: number, reason: string }} ProposalEntry
+ * @typedef {{ value: ProposalEntry[], unblock: ProposalEntry[] }} ProposalLists
+ * @typedef {ProposalLists & { at: string, spell: string }} Proposal
  */
+
+/**
+ * @param {ProposalLists} lists
+ * @returns {string[]}
+ */
+function proposalParts({ value, unblock }) {
+  /** @type {[string, ProposalEntry[]][]} */
+  const criteria = [
+    ['value', value],
+    ['unblock', unblock],
+  ];
+  return criteria.flatMap(([criterion, entries]) =>
+    entries.length === 0 ? [`${criterion} none`] : entries.map(({ issue, reason }) => `${criterion} #${issue} ${reason}`),
+  );
+}
+
+/**
+ * @param {unknown} list
+ * @returns {ProposalEntry[]}
+ */
+function proposalEntries(list) {
+  return /** @type {unknown[]} */ (list).map((entry) => {
+    const { issue, reason } = /** @type {{ issue?: unknown, reason?: unknown }} */ (entry ?? {});
+    if (typeof issue !== 'number' || !Number.isInteger(issue) || issue <= 0) throw new PrintedError(PROPOSAL_ENTRY);
+    if (typeof reason !== 'string' || reason.trim() === '' || /[\r\n]/.test(reason)) throw new PrintedError(PROPOSAL_ENTRY);
+    return { issue, reason };
+  });
+}
+
+/**
+ * @param {unknown} input
+ * @param {Record<string, unknown>} open
+ * @returns {ProposalLists}
+ */
+function proposalLists(input, open) {
+  const { value, unblock } = /** @type {{ value?: unknown, unblock?: unknown }} */ (input ?? {});
+  if (!Array.isArray(value) || !Array.isArray(unblock) || value.length > 3 || unblock.length > 3 || value.length + unblock.length === 0)
+    throw new PrintedError(PROPOSAL_LISTS);
+  const lists = { value: proposalEntries(value), unblock: proposalEntries(unblock) };
+  const closed = [...lists.value, ...lists.unblock].find(({ issue }) => !Object.hasOwn(open, String(issue)));
+  if (closed) throw new PrintedError(`#${closed.issue} is not open`);
+  return lists;
+}
 
 /**
  * @param {SubIssue[]} subIssues
@@ -1588,13 +1647,15 @@ export function chainOrder(subIssues, scopes) {
 /**
  * @param {Pick<import('./tick.mjs').TickState, 'scopes' | 'parents'>} facts
  * @param {import('./tick.mjs').NextPick | undefined} next
+ * @param {import('./tick.mjs').OwnerBlocker[]} owner
  * @param {number} now
  * @returns {StatusFacts}
  */
-function statusFacts({ scopes, parents }, next, now) {
+function statusFacts({ scopes, parents }, next, owner, now) {
   return {
     at: new Date(now).toISOString(),
     next,
+    ...(owner.length > 0 && { owner }),
     issues: Object.fromEntries(
       Object.entries(scopes).map(([number, issue]) => [number, { title: issue.title, group: issue.group?.key ?? `issue:${number}` }]),
     ),
@@ -1722,6 +1783,18 @@ function dropQueued({ commonDir, config, dir }, queued, dequeue) {
 }
 
 /**
+ * @param {string} stateRoot
+ * @param {import('./tick.mjs').OwnerBlocker[] | undefined} owner
+ * @returns {import('./tick.mjs').OwnerBlocker[]}
+ */
+function ownerFacts(stateRoot, owner) {
+  if (owner !== undefined) return owner;
+  /** @type {StatusFacts | undefined} */
+  const stored = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+  return stored?.owner ?? [];
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -1793,7 +1866,7 @@ function tick(context) {
         now,
       ),
     );
-    writeState(stateRoot, STATUS_FACTS, statusFacts(facts, plan.next, now));
+    writeState(stateRoot, STATUS_FACTS, statusFacts(facts, plan.next, ownerFacts(stateRoot, plan.owner), now));
   }
   return plan.lines.join('\n');
 }
@@ -1999,6 +2072,36 @@ function queueCommand(command, { commonDir, config, dir, first }, args, usage) {
  * @param {string} usage
  * @returns {string | undefined}
  */
+function proposeCommand(command, { commonDir, config, dir }, args, usage) {
+  if (command !== 'propose') return undefined;
+  const [file] = args;
+  if (args.length !== 1 || !file) throw new Error(usage);
+  const stateRoot = join(commonDir, config.stateDir);
+  return withLock(dir, () => {
+    /** @type {string | undefined} */
+    const spell = readJson(join(stateRoot, 'notices.json'))?.proposal;
+    if (spell === undefined) throw new PrintedError('no free-slot spell');
+    /** @type {Proposal | undefined} */
+    const sent = readJson(join(stateRoot, `${PROPOSAL}.json`));
+    if (sent?.spell === spell) throw new PrintedError(`proposal sent for spell ${spell}`);
+    /** @type {StatusFacts | undefined} */
+    const facts = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+    const lists = proposalLists(JSON.parse(readFileSync(resolve(file), 'utf8')), facts?.issues ?? {});
+    const at = new Date().toISOString();
+    writeState(stateRoot, PROPOSAL, { at, spell, ...lists });
+    const reason = proposalParts(lists).join(' | ');
+    appendLog(stateRoot, { time: at, action: 'proposal', issue: null, reason, evidence: `spell ${spell}` });
+    return `proposal ${reason}`;
+  });
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @param {string[]} args
+ * @param {string} usage
+ * @returns {string | undefined}
+ */
 function lockedCommand(command, { config, root, commonDir, read }, args, usage) {
   if (command !== 'locked') return undefined;
   const [name, issueArg = '', shell] = args;
@@ -2153,7 +2256,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**
@@ -2231,6 +2334,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     pauseCommand(command, context, positionals.slice(1), usage) ??
     holdCommand(command, context, positionals.slice(1), usage) ??
     queueCommand(command, context, positionals.slice(1), usage) ??
+    proposeCommand(command, context, positionals.slice(1), usage) ??
     lockedCommand(command, context, positionals.slice(1), usage) ??
     gate(command, context);
   if (output !== undefined) return output;
