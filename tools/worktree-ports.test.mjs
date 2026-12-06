@@ -167,6 +167,22 @@ describe('cli', () => {
     expect(existsSync(lockFile())).toBe(false);
   });
 
+  it('exec-default-ports keeps firebase.json and takes the emulator lock with a slot file', () => {
+    writeFileSync(slotFile(), '{"slot":2}\n');
+    /** @type {unknown} */
+    let held;
+    expect(
+      run(['exec-default-ports', 'emulators:exec', 'x'], {}, () => {
+        held = JSON.parse(readFileSync(lockFile(), 'utf8'));
+        return 0;
+      }),
+    ).toBe(0);
+    expect(calls).toEqual([['emulators:exec', 'x']]);
+    expect(held).toMatchObject({ issue: 378, branch: 'chore/378-x' });
+    expect(existsSync(join(root, 'firebase.worktree.json'))).toBe(false);
+    expect(existsSync(lockFile())).toBe(false);
+  });
+
   it('exec records no issue for a branch without a number', () => {
     branch = ['chore/slug'];
     /** @type {unknown} */
@@ -182,5 +198,21 @@ describe('cli', () => {
     expect(run(['exec', 'emulators:exec'], {}, () => 7)).toBe(7);
     writeFileSync(slotFile(), '{"slot":1}\n');
     expect(run(['exec', 'emulators:exec'], {}, () => 3)).toBe(3);
+  });
+});
+
+describe('package scripts', () => {
+  /** @type {Record<string, string>} */
+  const scripts = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).scripts;
+
+  it.each(Object.entries(scripts).filter(([, text]) => text.includes('emulators:exec')))(
+    '%s runs the emulators through the runner',
+    (_name, text) => {
+      expect(text).toContain('node tools/worktree-ports.mjs exec');
+    },
+  );
+
+  it('test:e2e keeps the default ports through exec-default-ports', () => {
+    expect(scripts['test:e2e']).toContain('node tools/worktree-ports.mjs exec-default-ports emulators:exec');
   });
 });

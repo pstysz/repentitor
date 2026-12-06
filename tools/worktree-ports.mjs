@@ -99,8 +99,10 @@ export function cli([command, ...rest], { env, root, log, read, runner }) {
     }
     return 0;
   }
-  if (command !== 'exec') throw new Error('usage: worktree-ports.mjs setup | exec <firebase args...>');
-  const slotFile = readJson(slotPath);
+  if (command !== 'exec' && command !== 'exec-default-ports') {
+    throw new Error('usage: worktree-ports.mjs setup | exec <firebase args...> | exec-default-ports <firebase args...>');
+  }
+  const slotFile = command === 'exec' ? readJson(slotPath) : undefined;
   if (slotFile !== undefined) {
     const { emulatorPortStep } = readJson(join(root, 'flow.config.json'));
     const composed = slotConfig(readJson(join(root, 'firebase.json')), slotFile.slot, emulatorPortStep);
