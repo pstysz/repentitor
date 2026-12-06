@@ -11,7 +11,7 @@ import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { init } from './init.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
+import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { planTick, quiet, stalledSince } from './tick.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -1565,6 +1565,7 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
   for (const number of outside) {
     const issue = tracker.issue(number);
     const problem =
+      authorProblem(tracker.authorRole(number)) ??
       claimProblem(issue, '') ??
       blockerProblem(tracker.blockers(number)) ??
       branchProblem(number, refs) ??

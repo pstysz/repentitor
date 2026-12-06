@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createAdapters } from './flow/adapters/index.mjs';
 import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
-import { boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
+import { authorProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /**
@@ -15,8 +15,27 @@ import { isMainModule } from './main-module.mjs';
  *   blockedBy: { nodes: { state: string, number: number, url: string }[] },
  *   projectItems: { title: string, status?: { name: string } | null }[],
  *   subIssuesSummary: { total: number },
+ *   authorAssociation?: string | undefined,
  * }} Issue
  */
+
+/**
+ * @param {Issue[]} issues
+ * @param {string} lines
+ * @returns {Issue[]}
+ */
+export function withRoles(issues, lines) {
+  const roles = new Map(
+    lines
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const [number, role] = line.split('\t');
+        return [Number(number), role];
+      }),
+  );
+  return issues.map((issue) => ({ ...issue, authorAssociation: roles.get(issue.number) }));
+}
 
 /**
  * @param {Issue} issue
@@ -25,6 +44,8 @@ import { isMainModule } from './main-module.mjs';
  * @returns {string | null}
  */
 export function startProblem(issue, refs, names) {
+  const author = authorProblem(issue.authorAssociation);
+  if (author !== null) return author;
   const label = [names.waiting, names.needsOwner].find((name) => issue.labels.some((item) => item.name === name));
   if (label !== undefined) return `label ${label}`;
   const open = issue.blockedBy.nodes.filter((node) => node.state === 'OPEN');
@@ -311,18 +332,21 @@ function main() {
     );
   }
   fetchOrigin();
-  const issues = JSON.parse(
-    read([
-      'gh',
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--limit',
-      '500',
-      '--json',
-      'number,title,state,milestone,assignees,labels,blockedBy,projectItems,subIssuesSummary',
-    ]),
+  const issues = withRoles(
+    JSON.parse(
+      read([
+        'gh',
+        'issue',
+        'list',
+        '--state',
+        'open',
+        '--limit',
+        '500',
+        '--json',
+        'number,title,state,milestone,assignees,labels,blockedBy,projectItems,subIssuesSummary',
+      ]),
+    ),
+    read(['gh', 'api', '--paginate', 'repos/{owner}/{repo}/issues?state=open&per_page=100', '--jq', '.[] | [.number, .author_association] | @tsv']),
   );
   const refs = {
     worktrees: read(['git', 'worktree', 'list', '--porcelain']),

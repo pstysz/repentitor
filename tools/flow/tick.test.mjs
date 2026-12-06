@@ -2066,6 +2066,7 @@ describe('cli tick', () => {
       ]);
       repo.table[viewKey] = JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
       repo.table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
+      repo.table['gh api repos/o/r/issues/15 --jq .author_association'] = 'OWNER';
       repo.table[blockersKey] = blockers;
       repo.table[localKey] = 'trunk';
       repo.table[remoteKey] = 'origin/trunk';

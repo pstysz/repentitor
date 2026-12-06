@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+export const collaboratorRoles = ['OWNER', 'COLLABORATOR'];
+
 /**
  * @param {{ projects: { number: number, id: string, title: string }[] }} list
  * @param {string} title
@@ -74,6 +76,7 @@ export function createGithubTracker(exec, board) {
       ]);
       return { ...issue, group: groupOf({ number, title, parent }) };
     },
+    authorRole: (number) => exec.read(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}`, '--jq', '.author_association']),
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
@@ -119,12 +122,19 @@ export function createGithubTracker(exec, board) {
         'number,title,body,comments,assignees,labels,parent,blockedBy',
       ]).map(
         (
-          /** @type {{ number: number, title: string, body: string, comments: { body: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
+          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
         ) => ({
           number: issue.number,
           title: issue.title,
           scope: createHash('sha256')
-            .update([issue.body, ...issue.comments.map((comment) => comment.body)].join('\n'))
+            .update(
+              [
+                issue.body,
+                ...issue.comments
+                  .filter((comment) => comment.authorAssociation !== undefined && collaboratorRoles.includes(comment.authorAssociation))
+                  .map((comment) => comment.body),
+              ].join('\n'),
+            )
             .digest('hex'),
           assigned: issue.assignees.length > 0,
           labels: issue.labels.map((label) => label.name),

@@ -95,6 +95,11 @@ describe('createGithubTracker', () => {
     expect(tracker.blockers(12)).toEqual(blockers);
   });
 
+  it('reads the author role of the issue in the repository', () => {
+    const { tracker } = fake({ ...repository, 'gh api repos/acme/widgets/issues/12 --jq .author_association': 'NONE' });
+    expect(tracker.authorRole(12)).toBe('NONE');
+  });
+
   it('reads the state of the newest pull request of the branch', () => {
     const command = 'gh pr list --head chore/7-x --state all --json state --limit 1';
     expect(fake({ [command]: '[]' }).tracker.pullRequestState('chore/7-x')).toBe('none');
@@ -161,7 +166,7 @@ describe('createGithubTracker', () => {
         number: 1,
         title: 'First',
         body: 'a',
-        comments: [{ body: comment }],
+        comments: [{ body: comment, authorAssociation: 'OWNER' }],
         assignees: [{ login: 'me' }],
         labels: [{ name: 'tools' }, { name: 'urgent' }],
         parent: { number: 9, title: 'Parent', state: 'OPEN', url: 'https://example.test/9' },
@@ -193,6 +198,24 @@ describe('createGithubTracker', () => {
     const after = fake({ [command]: JSON.stringify(list('y')) }).tracker.scopes();
     expect(after[0]?.scope).not.toBe(before[0]?.scope);
     expect(after[1]?.scope).toBe(before[1]?.scope);
+  });
+
+  describe('scope hash of comments', () => {
+    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+    const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
+    const scopeOf = (/** @type {{ body: string, authorAssociation?: string }[]} */ comments) => {
+      const list = [{ number: 1, title: 'First', body: 'a', comments, assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }];
+      return fake({ [command]: JSON.stringify(list) }).tracker.scopes()[0]?.scope;
+    };
+
+    it('ignores the comments of a stranger, a past committer and a comment without a role', () => {
+      const comments = [{ body: 'x', authorAssociation: 'NONE' }, { body: 'y', authorAssociation: 'CONTRIBUTOR' }, { body: 'z' }];
+      expect(scopeOf(comments)).toBe(sha256('a'));
+    });
+
+    it('hashes the comment of a collaborator', () => {
+      expect(scopeOf([{ body: 'x', authorAssociation: 'COLLABORATOR' }])).toBe(sha256('a\nx'));
+    });
   });
 
   it('lists the label names', () => {
