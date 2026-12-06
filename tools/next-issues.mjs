@@ -54,10 +54,7 @@ export function startable(issues, refs, names) {
 export function skippedOf(issues, refs, names, exitChecks, labels) {
   const { stage, backlog } = byPlan(issues.filter((issue) => issue.subIssuesSummary.total === 0));
   return [...queueOf(stage, [], labels), ...backlog].flatMap((issue) => {
-    const cause =
-      startProblem(issue, refs, names) ??
-      (exitChecks.includes(issue.number) ? 'exit checks before dependencies' : null) ??
-      (backlog.includes(issue) && queueOf([], [issue], labels).length === 0 ? 'backlog without ready' : null);
+    const cause = startProblem(issue, refs, names) ?? (exitChecks.includes(issue.number) ? 'exit checks before dependencies' : null);
     return cause === null ? [] : [{ number: issue.number, title: issue.title, cause }];
   });
 }
@@ -92,10 +89,12 @@ export function byPlan(issues) {
  */
 export function queueOf(stage, backlog, { priority, ready }) {
   const hasLabel = (/** @type {Issue} */ issue, /** @type {string | undefined} */ name) => issue.labels.some((label) => label.name === name);
+  const labelled = (/** @type {Issue} */ issue) => hasLabel(issue, priority) || hasLabel(issue, ready);
   return [
     ...stage.filter((issue) => hasLabel(issue, 'harness')),
     ...stage.filter((issue) => !hasLabel(issue, 'harness')),
-    ...backlog.filter((issue) => hasLabel(issue, priority) || hasLabel(issue, ready)),
+    ...backlog.filter(labelled),
+    ...backlog.filter((issue) => !labelled(issue)),
   ];
 }
 

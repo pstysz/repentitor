@@ -1587,7 +1587,7 @@ describe('cli', () => {
     const trio = [
       { number: 11, title: 'Eleven', cause: 'label paused' },
       { number: 12, title: 'Twelve', cause: 'blocked by #13' },
-      { number: 14, title: 'Fourteen', cause: 'backlog without ready' },
+      { number: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
     ];
 
     it('status --json lists the skip causes of a tick in order', () => {
@@ -1600,7 +1600,7 @@ describe('cli', () => {
         skipped: [
           { issue: 11, title: 'Eleven', cause: 'label paused' },
           { issue: 12, title: 'Twelve', cause: 'blocked by #13' },
-          { issue: 14, title: 'Fourteen', cause: 'backlog without ready' },
+          { issue: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
         ],
       });
     });
@@ -1615,7 +1615,7 @@ describe('cli', () => {
         'lock main #7 chore/7-x pid 41 since 2026-11-27T10:00:00.000Z',
         'skip #11 label paused',
         'skip #12 blocked by #13',
-        'skip #14 backlog without ready',
+        'skip #14 exit checks before dependencies',
       ]);
     });
 
