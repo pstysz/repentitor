@@ -20,6 +20,7 @@ import {
   startProblem,
   waitingExitChecks,
   waitingIssues,
+  withRoles,
 } from './next-issues.mjs';
 
 /**
@@ -37,6 +38,7 @@ function issue(overrides = {}) {
     blockedBy: { nodes: [] },
     projectItems: [{ title: 'RepENtitor', status: { name: 'Todo' } }],
     subIssuesSummary: { total: 0 },
+    authorAssociation: 'OWNER',
     ...overrides,
   };
 }
@@ -130,6 +132,20 @@ describe('startProblem', () => {
     expect(startProblem(issue({ assignees: [{ login: 'me' }] }), noRefs, names)).toBe('assigned');
   });
 
+  it('names the role of a stranger issue before a label, a blocker and an assignee', () => {
+    const stranger = issue({
+      authorAssociation: 'NONE',
+      labels: [{ name: 'waiting' }],
+      blockedBy: { nodes: [open(2)] },
+      assignees: [{ login: 'me' }],
+    });
+    expect(startProblem(stranger, noRefs, names)).toBe('author NONE');
+  });
+
+  it('names an issue without a role as unknown', () => {
+    expect(startProblem(issue({ authorAssociation: undefined }), noRefs, names)).toBe('author unknown');
+  });
+
   it('gives the label cause before the blocker cause', () => {
     const waiting = issue({ labels: [{ name: 'waiting' }], blockedBy: { nodes: [open(2)] } });
     expect(startProblem(waiting, noRefs, names)).toBe('label waiting');
@@ -142,6 +158,19 @@ describe('startProblem', () => {
 
   it('gives claimed before assigned', () => {
     expect(startProblem(issue({ assignees: [{ login: 'me' }] }), { ...noRefs, local: 'feat/12-x' }, names)).toBe('claimed');
+  });
+});
+
+describe('withRoles', () => {
+  it('sets the role of each issue from the number and role lines', () => {
+    const issues = [issue({ number: 1 }), issue({ number: 2 }), issue({ number: 3 })];
+    const lines = '1\tOWNER\n2\tNONE\n3\tCONTRIBUTOR\n9\tCOLLABORATOR';
+    expect(withRoles(issues, lines).map((item) => item.authorAssociation)).toEqual(['OWNER', 'NONE', 'CONTRIBUTOR']);
+  });
+
+  it('leaves an issue missing from the lines without a role', () => {
+    const [result] = withRoles([issue({ number: 4 })], '1\tOWNER');
+    expect(result?.authorAssociation).toBeUndefined();
   });
 });
 
@@ -219,6 +248,11 @@ describe('skippedOf', () => {
   it('lists no backlog issue, with or without the ready label in the config', () => {
     const backlog = [issue({ number: 6, milestone: null }), issue({ number: 7, milestone: null, labels: [{ name: 'ready' }] })];
     expect(skippedOf(backlog, noRefs, names, [], { priority: 'priority' })).toEqual([]);
+  });
+
+  it('names the role of a stranger backlog issue', () => {
+    const issues = [issue({ number: 5, milestone: null, authorAssociation: 'NONE' })];
+    expect(skippedOf(issues, noRefs, names, [], labels)).toEqual([{ number: 5, title: 'Title', cause: 'author NONE' }]);
   });
 
   it('lists a blocked ready backlog issue before a blocked unlabelled backlog issue of a lower number', () => {
@@ -688,6 +722,22 @@ describe('tick order', () => {
   it('prints a backlog issue without the ready label after the stage issues', () => {
     const lines = candidates([...stage, issue({ number: 2, milestone: null })], groups);
     expect(lines).toEqual(['candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title', 'candidate 2 home #20 [] Title']);
+  });
+
+  it('prints no candidate line for a stranger backlog issue and keeps an owner backlog issue', () => {
+    const issues = [issue({ number: 3 }), issue({ number: 5, milestone: null, authorAssociation: 'NONE' }), issue({ number: 2, milestone: null })];
+    const lines = planOf(startable(issues, noRefs, names), { 3: 30, 5: 50, 2: 20 }).lines.filter((line) => line.startsWith('candidate '));
+    expect(lines).toEqual(['candidate 3 home #30 [] Title', 'candidate 2 home #20 [] Title']);
+  });
+
+  it('stores the author cause of a stranger backlog issue as a skip cause', () => {
+    const skipped = skippedOf([issue({ number: 5, milestone: null, authorAssociation: 'NONE' })], noRefs, names, [], config.labels);
+    expect(planOf([], {}, skipped).next).toEqual({
+      issue: null,
+      title: null,
+      reason: 'no ready issue',
+      skipped: [{ issue: 5, title: 'Title', cause: 'author NONE' }],
+    });
   });
 
   it('prints a backlog issue with the ready label before one without it', () => {

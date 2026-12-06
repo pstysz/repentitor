@@ -12,14 +12,22 @@ The main session dispatches agents and decides. It never writes the plan or code
 
 ## Start
 
-1. `gh issue view <N> --json title,body,labels,comments`. Comments can add scope.
+1. Run [Issue read](#issue-read) for `<N>`. The comments it keeps can add scope.
 2. `flow next <N>`. When it prints `step start`, the orchestrator judged the conflicts and the branch is the printed one. Otherwise judge conflicts as [Conflicts](../flow-orchestrate/SKILL.md#conflicts) of `flow-orchestrate` does. A conflict ends the start with `flow note skip <N> "<reason>" "<evidence>"` and no question. An issue with the priority label of the config starts past work without it. An issue that `flow queue list` prints counts as having that label. So does an issue whose `flow status` slot row ends in `queued`.
-3. An issue that fits [Small-issue lane](#small-issue-lane) skips this step and the next. Any other issue gets the planner: a new `planner` agent with `model: opus`. It gets the issue number and `<main>`. It reads the issue, the docs the issue links and the code its Scope touches in `<main>`. It runs only read-only commands and writes no file. Its brief carries [Machine load](#machine-load). It reports a missing base or none, with the facts it read, then waits. A missing base is a view, write path or function the Scope needs that `main` lacks.
+3. An issue that fits [Small-issue lane](#small-issue-lane) skips this step and the next. Any other issue gets the planner: a new `planner` agent with `model: opus`. It gets the issue number and `<main>`. It reads the issue with [Issue read](#issue-read), the docs the issue links and the code its Scope touches in `<main>`. It runs only read-only commands and writes no file. Its brief carries [Machine load](#machine-load). It reports a missing base or none, with the facts it read, then waits. A missing base is a view, write path or function the Scope needs that `main` lacks.
 4. A missing base that an open issue `<M>` builds gets `gh issue edit <N> --add-blocked-by <M>` and `flow release <N>`. The start ends. A missing base with no issue gets a new backlog issue first, then the same link.
 5. Name the branch `<type>/<N>-<slug>`: `feat` for a new capability, `fix` for a defect, `docs` for documents only, `chore` for harness and tools, `ci` for workflows. The slug is 2 to 4 lower-case words from the title.
 6. `node <main>/<flowDir>/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`. A refusal ends the start and is printed as it is. Never work around it.
 7. `EnterWorktree` with `path` set to the printed path. After a `continued` start, run `/flow:flow-resume <N>` instead of the next sections.
 8. Continue at [Small-issue lane](#small-issue-lane) or [Plan](#plan).
+
+## Issue read
+
+An issue is read with this command:
+
+`gh issue view <N> --json title,body,labels,comments --jq '.comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))'`
+
+Only the comments it keeps add scope. A comment of anyone else, or with no role, never reaches the reader. Every reader of an issue in this skill uses it. Each brief that names an issue carries it.
 
 ## Plan
 
@@ -32,9 +40,9 @@ An issue on the [Small-issue lane](#small-issue-lane) skips this section. An iss
 
 ## Small-issue lane
 
-An issue takes the lane when its Scope names 1 to 3 files. Count each distinct file path in backticks in the Scope section and in comments that add scope, test files included. A folder or glob counts as more than 3. A Scope that names no file path takes the planner.
+An issue takes the lane when its Scope names 1 to 3 files. Count each distinct file path in backticks in the Scope section and in the comments that [Issue read](#issue-read) keeps, test files included. A folder or glob counts as more than 3. A Scope that names no file path takes the planner.
 
-1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. The brief carries [Commit](#commit) steps 1 to 5 and [Machine load](#machine-load). It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. The session then runs [Plan](#plan) from step 2, and the new planner gets that file.
+1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. The brief carries the command of [Issue read](#issue-read), and the agent reads the issue only with it. The brief carries [Commit](#commit) steps 1 to 5 and [Machine load](#machine-load). It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. The session then runs [Plan](#plan) from step 2, and the new planner gets that file.
 2. The commit follows [Commit](#commit).
 3. A report with a failing check goes back to the implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `flow:land-branch`.
@@ -74,7 +82,7 @@ A load-bearing `assumed:` fact does not stay in a finished plan. The planner mea
 
 ## Plan judge
 
-A new `judge` agent with `model: opus`. It gets the issue number and the plan path, and reads the issue with its comments itself. The session never changes a verdict.
+A new `judge` agent with `model: opus`. It gets the issue number and the plan path, and reads the issue itself with [Issue read](#issue-read). The session never changes a verdict.
 
 It passes a plan when:
 

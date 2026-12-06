@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collaboratorRoles } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, layerPaths, loadLayers } from './config.mjs';
 import {
@@ -47,6 +48,15 @@ export function claimProblem(issue, login) {
   if (issue.state !== 'OPEN') return `issue is ${issue.state}`;
   const other = issue.assignees.find((assignee) => assignee.login !== login);
   return other ? `issue is assigned to ${other.login}` : null;
+}
+
+/**
+ * @param {string | undefined} role
+ * @returns {string | null}
+ */
+export function authorProblem(role) {
+  if (role !== undefined && collaboratorRoles.includes(role)) return null;
+  return `author ${role ?? 'unknown'}`;
 }
 
 /**

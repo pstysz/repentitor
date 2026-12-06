@@ -8,6 +8,7 @@ tools: Read, Grep, Glob, Bash
 
 - Read `AGENTS.md` and the matching `.claude/rules/` files first. A broken rule is a finding.
 - Read each changed file whole, not only the hunk.
+- Read an issue only with Issue read of flow:start-issue at `.claude/skills/flow/skills/start-issue/SKILL.md#issue-read`.
 - Bash is only for reading: `git diff`, `git log`, `git show` and running tests. Never edit a file.
 - Findings cover correctness and rule breaks only. Style, naming and preference are not findings.
 - Each finding is one line: `file:line`, what goes wrong and the evidence.

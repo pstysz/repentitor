@@ -87,7 +87,7 @@ The judge is a new `judge` agent with `model: fable`. It gets the diff file, eac
 - `owner`: only a case of [Owner questions](../start-issue/SKILL.md#owner-questions).
 - `drop`: everything else, with a one-line reason.
 
-A reviewer brief gives the issue number, the two SHAs and the diff file. It never says what was decided or lists dropped findings.
+A reviewer brief gives the issue number, the two SHAs and the diff file. It carries the command of [Issue read](../start-issue/SKILL.md#issue-read), and the agent reads the issue only with it. It never says what was decided or lists dropped findings.
 
 ## Dependabot
 

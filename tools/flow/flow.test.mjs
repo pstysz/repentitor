@@ -1490,10 +1490,10 @@ describe('cli', () => {
 
     /**
      * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string }, blockedBy?: number[] }} ScopeFixture
-     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[] }} facts
+     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string> }} facts
      * @returns {Record<string, string | (() => string)>}
      */
-    function factsAnswers({ order = [], scopes = [], parents = [], skipped }) {
+    function factsAnswers({ order = [], scopes = [], parents = [], skipped, roles = {} }) {
       const scopeOf = (/** @type {number} */ number) => scopes.find((issue) => issue.number === number);
       const view = (/** @type {number} */ number) => [
         `gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`,
@@ -1507,10 +1507,20 @@ describe('cli', () => {
           parent: null,
         }),
       ];
+      const role = (/** @type {number} */ number) => [
+        `gh api repos/acme/widgets/issues/${number} --jq .author_association`,
+        roles[number] ?? 'OWNER',
+      ];
+      const noBlockers = (/** @type {number} */ number) => [`gh api repos/acme/widgets/issues/${number}/dependencies/blocked_by?per_page=100`, '[]'];
       return {
         'claude auth status --json': () => {
           throw new Error('auth read failed');
         },
+        'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }),
+        'git branch --format=%(refname:short)': '',
+        'git branch -r --format=%(refname:short)': '',
+        ...Object.fromEntries([7, 8, 11, 12].map(role)),
+        ...Object.fromEntries([7, 8, 11, 12].map(noBlockers)),
         'make order --json': JSON.stringify({
           issues: order.map((number) => ({ number, title: scopeOf(number)?.title ?? '', labels: scopeOf(number)?.labels ?? [] })),
           closable: [],
@@ -1680,6 +1690,20 @@ describe('cli', () => {
           .split('\n')
           .some((line) => line.startsWith('skip ')),
       ).toBe(false);
+    });
+
+    it('the cli tick prints the author reason and no candidate line for a queued issue outside the order output by a stranger', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], scopes: [{ number: 12, title: 'Twelve' }], roles: { 12: 'NONE' } }));
+      flow(['queue', 'add', '12']);
+      const lines = flow(['tick']).split('\n');
+      expect(lines).toContain('queued 12 author NONE');
+      expect(lines.some((line) => line.startsWith('candidate 12'))).toBe(false);
+    });
+
+    it('the cli tick prints a candidate line for a queued issue outside the order output by the owner', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], scopes: [{ number: 12, title: 'Twelve' }] }));
+      flow(['queue', 'add', '12']);
+      expect(flow(['tick']).split('\n')).toContain('candidate 12 queued [] Twelve');
     });
 
     it('the cli tick reads an order output without skipped', () => {
