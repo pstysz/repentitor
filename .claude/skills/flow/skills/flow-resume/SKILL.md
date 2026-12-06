@@ -27,4 +27,6 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 | `cleanup` | the Cleanup section of `flow:land-branch` |
 | `owner` | one owner question. It names the printed branch, the printed PR state and whether the printed worktree exists |
 
+An issue with the planning label of the config continues at the Stage planning section of `flow:start-issue` for the steps `plan` and `implement`. Step `start` reruns the Start section as for any issue.
+
 6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.

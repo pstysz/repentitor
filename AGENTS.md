@@ -55,7 +55,7 @@ Read a file when the task touches its subject.
 
 ## Main session
 - Skills hold the workflow steps: `create-issues` and `close-stage` in `.claude/skills/`, [flow:start-issue](.claude/skills/flow/skills/start-issue/SKILL.md) and [flow:land-branch](.claude/skills/flow/skills/land-branch/SKILL.md) in the flow plugin `.claude/skills/flow/`. Commit and PR text follows `commit-changes`.
-- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases of a worker. The stage-planning approvals of [Flow steps](#flow-steps) are separate. Every question to the owner follows `ask-owner`.
+- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases of a worker. A flow planning session asks for the stage planning approval of [Flow steps](#flow-steps) through that path. Every question to the owner follows `ask-owner`.
 - Merge gate: a PR merges without an owner approval once the conditions of `flow:land-branch` hold. The owner chose this on 2026-12-02 and 2026-12-03.
 - The main session commits branch work in a worktree without asking.
 - The judge of `flow:land-branch` gives the verdict on each review finding. The main session never rejects one.
@@ -79,4 +79,8 @@ Read a file when the task touches its subject.
 ## Flow steps
 - Extra reviewers of the Review of `flow:land-branch`: `/security-review` in a `general-purpose` agent when `firestore.rules`, `functions/` or sign-in change. `/impeccable critique` in a `general-purpose` agent when files under `app/src/` that render UI change.
 - The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
-- A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. They belong to stage planning, not to a worker.
+- A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. A flow planning session drafts them and asks only for the approval.
+- The skills of the [Stage planning](.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) of `flow:start-issue`, by step:
+  - `spec` drafts the stage spec of the [Stage rules](docs/roadmap.md#stage-rules). It lands with `Status: Approved by the owner on <date>`.
+  - `issues` runs `create-issues <stage>` steps 1 to 15, then steps 17 to 20 after the approval.
+  - The design step makes the mockups as the Design section of the stage spec says. It lands its Done when.
