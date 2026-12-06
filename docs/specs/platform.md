@@ -41,7 +41,8 @@ First pass:
 - Deletion removes `subjectUid` from the entries about the account.
 - The function deletes `usage/{uid}`. It leaves `platform/usage` unchanged, per the [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
 - An open reservation of the account goes stale, and the daily sum releases it, as in [Stale reservations](#stale-reservations).
-- The deletion of a source releases the reservation of its batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
+- The deletion of a source releases the reservation of its batch with a settle at 0, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
+- The function releases the batch reservations of the account's sources before it deletes `usage/{uid}`. The settle reads the reservation key from `usage/{uid}`.
 
 ### Second pass
 
