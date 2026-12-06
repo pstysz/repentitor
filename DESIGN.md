@@ -743,6 +743,45 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
 
+### Legal links
+
+A link to the privacy policy or the terms opens the page in a new tab.
+
+- **Standalone**: Label type in `ink-2`, underlined, 44 px high, ending in a 16 px new-tab icon. "Terms of service" and "Privacy policy" sit in this order on one wrapping row with 24 px between them.
+- **In a label**: the link keeps the label's type and takes `ink` with an underline. It has no icon.
+
+### Sign-in view
+
+One centred column of at most 480 px, with no band and no navigation. The column stacks, in this order:
+
+- **Mark and title**: the short line mark in the items line colour, then "RepENtitor" at the prompt size.
+- **Lead**: "Practice built from your own English lessons." at 1.125rem in `ink-2`.
+- **Description**: one Body paragraph in `ink`, 16 px under the lead. It says what the service does with a linked Doc.
+- **Fixed notice**: "Registration is closed. Only invited accounts can sign in." in `ink-3` at 0.875rem, 16 px under the description. It shows only until Open registration.
+- **Google sign-in**: the full-width Google sign-in button, 40 px under the text.
+- **Refusal**: a refused sign-up shows bold `bad` text under the button. Until Open registration it repeats the fixed notice text. After it, the text is "Sign-up is paused. Please try again later."
+- **reCAPTCHA line**: "This site is protected by reCAPTCHA." in `ink-3` at 0.875rem.
+- **Legal row**: the standalone legal links, 32 px under the reCAPTCHA line, under a 1 px `rule`.
+
+### Onboarding consent
+
+The onboarding form ends with two required checkboxes, then Start.
+
+- **Age**: "I am 16 or older."
+- **Consent**: "I accept the terms of service and I have read the privacy policy." Both terms are legal links in the label.
+- **Alignment**: the box aligns to the first line of a label that wraps.
+- **Start**: the full-width Primary. It stays disabled until both boxes are checked.
+
+### Consent dialog
+
+A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, and its scrim covers the band and the navigation. It does not show on the Data section of Profile and returns on every other view.
+
+- **Text**: "Accept the terms of service to keep training. The privacy policy explains how RepENtitor uses your data."
+- **Links**: the standalone legal links.
+- **Checkbox**: "I accept the terms of service and I have read the privacy policy."
+- **Actions**: "Accept" as the Primary, disabled until the box is checked. "Sign out" as the Destructive under it. "Export or delete my data" with a chevron, as a centred Text link to the Data section of Profile.
+- **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Accepting needs a connection.", sits above the disabled "Accept". Sign out and the Data link stay enabled.
+
 ### Charts
 
 Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values sit above bars in Small type, and labels below in `ink-2`. Review shows the interval histogram with a span that marks mastered entries. Progress adds the marks below.
@@ -764,7 +803,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** keep the position label as the only count on a training card.
 - **Do** hide a tab badge on its own destination.
 - **Do** hide the tab bar and the rail during a training session.
-- **Do** state next to a disabled or refused control why it is off.
+- **Do** state next to a disabled or refused control why it is off. A button gated by a required checkbox directly above it needs no extra line.
 - **Do** keep Next visible and tappable while a toast shows in a session.
 
 ### Don't:
