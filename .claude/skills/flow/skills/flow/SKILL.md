@@ -47,6 +47,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 - The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown.
 - The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the question of step 4.
 - A refusal of `set` is the reply. Never retry it with another layer or flag.
+- A sentence that asks for this clone only runs no command. The reply names [/flow:config](../config/SKILL.md), which holds `--local`.
 - The config rows wrap commands of [/flow:config](../config/SKILL.md). It holds `unset`, `--local` and `--project`.
 
 ## Safe shutdown
@@ -62,7 +63,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 
 A request for work with no issue gets a new issue with no question:
 
-1. Write a body file with Write. In a main checkout session it goes in the scratchpad. In a worktree session it goes under the `planDir` of the config inside the worktree, because the main-edit hook allows Write only there. The file holds the sections Context, Scope, Out of scope and Done when, from the owner's words. The Done when follows [Machine load](../start-issue/SKILL.md#machine-load) of `flow:start-issue`.
+1. Write a body file with Write. In a main checkout session it goes in the scratchpad. In a worktree session it goes under the `planDir` that `flow config show --json` prints, inside the worktree, because the main-edit hook allows Write only there. The file holds the sections Context, Scope, Out of scope and Done when, from the owner's words. The Done when follows [Machine load](../start-issue/SKILL.md#machine-load) of `flow:start-issue`.
 2. Run `gh issue create --title "<title>" --body-file <file>` with no milestone.
 3. Run `flow queue add <N>` for the new issue.
 4. Reply with one line: the issue link and the command output.

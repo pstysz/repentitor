@@ -336,7 +336,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 - The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown, per [Stop and resume](#stop-and-resume). The first tick of the new orchestrator prints `respawn <N> orphan` for each orphan, which resumes it, except while a pause holds respawns and after 2 resumes, per [Merge gate](#merge-gate) and [Watch](#watch).
 - Work with no issue: write a body file with Context, Scope, Out of scope and Done when from the owner's words. Run `gh issue create --title "<title>" --body-file <file>` with no milestone, then `flow queue add <N>`. The reply holds the issue link and the queue output.
 - The config rows wrap the commands that `/flow:config` also runs. `/flow:config` holds `unset`, `--local` and `--project`.
-- The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the owner question. A refusal is the reply, with no retry on another layer.
+- The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the owner question. A refusal is the reply, with no retry on another layer. A sentence that asks for this clone only runs no command, and the reply names `/flow:config`.
 
 ### Hold add and rm
 
