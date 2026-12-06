@@ -200,15 +200,43 @@ describe('modelCallable', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T);
     try {
-      for (let i = 0; i < 12; i++) await handler({ auth: { uid: UID }, data: { text: 'bird' } }).catch(() => undefined);
+      for (let i = 0; i < 12; i++) await handler({ auth: { uid: UID, token: {} }, data: { text: 'bird' } }).catch(() => undefined);
     } finally {
       vi.useRealTimers();
     }
     expect(h.countTokens).toHaveBeenCalledTimes(LIMITS.burstPerMinute);
   });
+
+  test('an admin token passes the learner share through the callable', async () => {
+    const h = harness();
+    vi.mocked(createSdk).mockReturnValue({ messages: { stream: h.stream, countTokens: h.countTokens } } as unknown as ReturnType<typeof createSdk>);
+    vi.mocked(getFirestore).mockReturnValue(db);
+    vi.mocked(onCall).mockClear();
+    modelCallable(hint);
+    const handler = (vi.mocked(onCall).mock.calls[0] as unknown as [unknown, (request: unknown) => Promise<unknown>])[1];
+    await db.doc(usagePath(UID)).set(learnerDoc());
+    await db.doc(platformUsagePath()).set(platformDoc({ cost: LIMITS.learnerShare }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T);
+    let answer: unknown;
+    try {
+      answer = await handler({ auth: { uid: UID, token: { admin: true } }, data: { text: 'bird' } });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answer).toEqual({ hint: 'a word for a bird' });
+    const spent = (await learner())?.current.cost;
+    expect(spent).toBeGreaterThan(0);
+    expect((await platform())?.current).toMatchObject({ cost: LIMITS.learnerShare, adminCost: spent });
+  });
 });
 
 describe('modelCall on the emulator', () => {
+  test('the admin skips the in-memory burst check', async () => {
+    const h = harness();
+    for (let i = 0; i < 12; i++) expect(await h.handler(UID, { text: 'bird' }, true)).toEqual({ hint: 'a word for a bird' });
+  });
+
   test('returns the parsed answer, settles the actual cost and writes one modelCall line', async () => {
     const h = harness();
     expect(await h.handler(UID, { text: 'bird' })).toEqual({ hint: 'a word for a bird' });
