@@ -41,7 +41,7 @@ The repository is private on GitHub Free, per [Workload Identity Federation](del
 
 Workflow `Gates` gets job `e2e`.
 
-1. It sets up Node and Java 25, runs `npm ci` and restores the emulator cache of job `check` of workflow `CI`.
+1. It sets up Node and Java from `.nvmrc` and `.java-version`, runs `npm ci` and restores the emulator cache of job `check` of workflow `CI`.
 2. It runs `npx playwright install --with-deps --no-shell chromium`. The browsers are not cached, per the Playwright CI guide.
 3. It runs `npm run test:e2e`.
 4. On failure it uploads `test-results/` as an artifact kept 7 days.
