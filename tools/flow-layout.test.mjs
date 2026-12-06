@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collaboratorRoles } from './flow/adapters/github.mjs';
 import { loadLayers, projectStrings } from './flow/config.mjs';
+import { usageText } from './flow/flow.mjs';
 import { MANAGERS } from './flow/init.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
@@ -272,10 +273,73 @@ describe('tracked files', () => {
 describe('Issue read', () => {
   it('lists the collaborator roles of the code in its jq filter', () => {
     const text = readFileSync(join(root, '.claude/skills/flow/skills/start-issue/SKILL.md'), 'utf8');
-    const section = text.split('\n## ').find((part) => part.startsWith('Issue read'));
-    const list = section?.match(/IN\(([^)]*)\)/)?.[1] ?? '';
+    const issueRead = text.split('\n## ').find((part) => part.startsWith('Issue read'));
+    const list = issueRead?.match(/IN\(([^)]*)\)/)?.[1] ?? '';
     const roles = [...list.matchAll(/"([A-Z_]+)"/g)].map((match) => match[1]);
     expect(roles).toEqual(collaboratorRoles);
+  });
+});
+
+/**
+ * @param {string} text
+ * @param {string} heading
+ * @returns {string}
+ */
+function section(text, heading) {
+  const start = text.indexOf(`\n${heading}\n`);
+  if (start === -1) return '';
+  const rest = text.slice(start + heading.length + 2);
+  const end = rest.search(/^## /m);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+/**
+ * @param {string} command
+ * @returns {string[]}
+ */
+function literalWords(command) {
+  const words = command.split(' ').slice(1);
+  const stop = words.findIndex((word) => word.startsWith('<') || word.startsWith('--'));
+  return stop === -1 ? words : words.slice(0, stop);
+}
+
+describe('flow skill requests', () => {
+  const skillPath = join(root, '.claude/skills/flow/skills/flow/SKILL.md');
+  const requests = section(existsSync(skillPath) ? readFileSync(skillPath, 'utf8') : '', '## Requests');
+  const commands = requests
+    .split('\n')
+    .filter((line) => line.startsWith('|'))
+    .flatMap((line) => [...line.matchAll(/`(flow [^`]+)`/g)].map((match) => match[1] ?? ''));
+  const alternatives = usageText()
+    .replace(/^usage: node \S+ /, '')
+    .split(' | ')
+    .map((alternative) => alternative.split(' '));
+
+  it('reads the commands of the Requests table', () => {
+    expect(commands).toContain('flow stop --wait');
+    expect(commands).toContain('flow queue add <N> --first');
+    expect(commands).toContain('flow hold rm <N>...');
+  });
+
+  it('runs only commands that a usage alternative names with each flag', () => {
+    const unmatched = commands.filter((command) => {
+      const words = literalWords(command);
+      const flags = command.split(' ').filter((word) => word.startsWith('--'));
+      return !alternatives.some(
+        (alternative) => words.every((word, index) => alternative[index] === word) && flags.every((flag) => alternative.join(' ').includes(flag)),
+      );
+    });
+    expect(unmatched).toEqual([]);
+  });
+});
+
+describe('flow-orchestrate owner requests', () => {
+  const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-orchestrate/SKILL.md'), 'utf8');
+  const owner = section(text, '## Owner requests');
+
+  it('points to the requests of the flow skill and holds no table', () => {
+    expect(owner).toContain('](../flow/SKILL.md#requests)');
+    expect(owner.split('\n').filter((line) => line.startsWith('|'))).toEqual([]);
   });
 });
 

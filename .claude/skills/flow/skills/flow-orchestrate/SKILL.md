@@ -96,26 +96,9 @@ A declined question gets no `answer`. The tick prints its `question` line again 
 
 ## Owner requests
 
-An owner sentence about the order of work maps to one command. A `flow` command runs as [Lines](#lines) says:
+An owner sentence maps to one row of [Requests](../flow/SKILL.md#requests) of the `flow` skill and follows its steps. The command runs as the Sandbox column of that table says. In this tab the resume row runs `flow resume`. Each `flow` command logs itself.
 
-| Request | Action |
-|---|---|
-| queue an issue | `queue add <N>` |
-| queue an issue before all others | `queue add <N> --first` |
-| take an issue out of the queue | `queue rm <N>` |
-| show the queue | `queue list` |
-| put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group |
-
-Each `flow` command logs itself. The reply is one line, the command output.
-
-A request for work with no issue gets a new issue with no question:
-
-1. Write a body file in the scratchpad with Write. It holds the sections Context, Scope, Out of scope and Done when, from the owner's words. The Done when follows [Machine load](../start-issue/SKILL.md#machine-load) of `flow:start-issue`.
-2. Run `gh issue create --title "<title>" --body-file <file>` with no milestone.
-3. Run `queue add <N>` for the new issue.
-4. Reply with one line: the issue link and the command output.
-
-After a reply of either kind, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`.
+After any reply, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`.
 
 ## Block
 

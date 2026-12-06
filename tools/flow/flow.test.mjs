@@ -1441,6 +1441,54 @@ describe('cli', () => {
     });
 
     /**
+     * @param {number[]} issues
+     * @param {string[]} change
+     */
+    function liftRace(issues, change) {
+      /** @type {(args: string[]) => string} */
+      let run = () => '';
+      const repo = statusRepo(tickAnswers(() => run(change)));
+      run = repo.flow;
+      const stateRoot = join(repo.commonDir, stateDir);
+      const path = holdPath(repo.commonDir, stateDir);
+      const at = '2026-12-02T10:00:00.000Z';
+      writeHold(path, issues, at);
+      const output = repo.flow(['tick']);
+      return { at, output, hold: readHold(path), actions: readLog(stateRoot).map((entry) => entry.action) };
+    }
+
+    it('the cli tick keeps a hold that hold add changed during its tracker reads', () => {
+      const { at, output, hold, actions } = liftRace([5], ['hold', 'add', '6']);
+      expect(hold).toEqual({ at, issues: [5, 6] });
+      expect(output).toBe('');
+      expect(actions).toEqual(['hold-add']);
+    });
+
+    it('the cli tick keeps a hold that hold rm changed during its tracker reads', () => {
+      const { at, output, hold, actions } = liftRace([5, 6], ['hold', 'rm', '6']);
+      expect(hold).toEqual({ at, issues: [5] });
+      expect(output).toBe('');
+      expect(actions).toEqual(['hold-rm']);
+    });
+
+    it('the cli tick keeps a hold replaced during its tracker reads', () => {
+      const { at, output, hold, actions } = liftRace([5], ['hold', '5', '6']);
+      expect(hold?.issues).toEqual([5, 6]);
+      expect(hold?.at).not.toBe(at);
+      expect(output).toBe('');
+      expect(actions).toEqual(['hold']);
+    });
+
+    it('the cli tick removes a hold whose issues all closed', () => {
+      const { commonDir, flow } = statusRepo(tickAnswers());
+      const path = holdPath(commonDir, stateDir);
+      writeHold(path, [5]);
+      expect(flow(['tick']).split('\n')).toContain('push hold lifted, #5 closed');
+      expect(existsSync(path)).toBe(false);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toContain('push');
+    });
+
+    /**
      * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string }, blockedBy?: number[] }} ScopeFixture
      * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string> }} facts
      * @returns {Record<string, string | (() => string)>}
@@ -1923,6 +1971,77 @@ describe('cli', () => {
       expect(() => flow(['hold', '5', 'x'])).toThrow('usage:');
     });
 
+    it('hold add without a hold writes one with at now and logs hold-add', () => {
+      const { commonDir, flow } = statusRepo();
+      const before = Date.now();
+      const line = flow(['hold', 'add', '6', '5']);
+      const hold = readHold(holdPath(commonDir, stateDir));
+      expect(hold?.issues).toEqual([5, 6]);
+      expect(Date.parse(hold?.at ?? '')).toBeGreaterThanOrEqual(before);
+      expect(line).toBe(`hold since ${hold?.at}: #5 #6`);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'hold-add', issue: null, reason: '#5 #6', evidence: '' }]);
+    });
+
+    it('hold add adds issues, keeps at and logs each call', () => {
+      const { commonDir, flow } = statusRepo();
+      const path = holdPath(commonDir, stateDir);
+      const at = '2026-12-02T10:00:00.000Z';
+      writeHold(path, [6], at);
+      expect(flow(['hold', 'add', '7', '5', '6', '7'])).toBe(`hold since ${at}: #5 #6 #7`);
+      expect(flow(['hold', 'add', '5'])).toBe(`hold since ${at}: #5 #6 #7`);
+      expect(readHold(path)).toEqual({ at, issues: [5, 6, 7] });
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['hold-add', '#5 #7'],
+        ['hold-add', 'already held'],
+      ]);
+    });
+
+    it('hold rm removes issues, keeps at, clears an emptied hold and logs each call', () => {
+      const { commonDir, flow } = statusRepo();
+      const path = holdPath(commonDir, stateDir);
+      const at = '2026-12-02T10:00:00.000Z';
+      writeHold(path, [5, 6, 7], at);
+      expect(flow(['hold', 'rm', '6', '9'])).toBe(`hold since ${at}: #5 #7`);
+      expect(readHold(path)).toEqual({ at, issues: [5, 7] });
+      expect(flow(['hold', 'rm', '9'])).toBe(`hold since ${at}: #5 #7`);
+      expect(flow(['hold', 'rm', '7', '5'])).toBe('hold cleared');
+      expect(existsSync(path)).toBe(false);
+      expect(flow(['hold', 'rm', '5'])).toBe('no hold');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['hold-rm', '#6'],
+        ['hold-rm', 'not held'],
+        ['hold-rm', '#5 #7'],
+        ['hold-rm', 'no hold'],
+      ]);
+    });
+
+    it('rejects a malformed hold add or hold rm', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['hold', 'add'])).toThrow('usage:');
+      expect(() => flow(['hold', 'add', 'x'])).toThrow('usage:');
+      expect(() => flow(['hold', 'add', '5', '0'])).toThrow('usage:');
+      expect(() => flow(['hold', 'rm'])).toThrow('usage:');
+      expect(() => flow(['hold', 'rm', 'clear'])).toThrow('usage:');
+      expect(() => flow(['hold', 'rm', '5', 'x'])).toThrow('usage:');
+    });
+
+    it('stop, pause, unpause and allow each log one line', () => {
+      const { commonDir, flow } = statusRepo();
+      const stopped = flow(['stop']);
+      flow(['pause', 'main red']);
+      flow(['allow', '9']);
+      flow(['unpause']);
+      flow(['unpause']);
+      expect(() => flow(['allow', '9'])).toThrow('not paused');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.issue, entry.reason, entry.evidence])).toEqual([
+        ['stop', null, stopped, ''],
+        ['pause', null, 'main red', ''],
+        ['allow', 9, 'allowed', ''],
+        ['unpause', null, 'unpaused', ''],
+        ['unpause', null, 'not paused', ''],
+      ]);
+    });
+
     it('status prints the hold line after the paused line', () => {
       const { flow } = statusRepo();
       const paused = flow(['pause', 'main red']);
@@ -2030,13 +2149,14 @@ describe('cli', () => {
       expect(flow(['status']).split('\n').slice(0, 4)).toEqual([`2 of ${slotCap} slots`, paused, held, queued]);
     });
 
-    it('clearHold with at removes the file only while at matches', () => {
+    it('clearHold with a read hold removes the file only while at and the issues match', () => {
       const { commonDir } = statusRepo();
       const path = holdPath(commonDir, stateDir);
       const hold = writeHold(path, [5]);
-      expect(clearHold(path, 'other')).toBe(false);
+      expect(clearHold(path, { ...hold, at: 'other' })).toBe(false);
+      expect(clearHold(path, { ...hold, issues: [5, 6] })).toBe(false);
       expect(readHold(path)).toEqual(hold);
-      expect(clearHold(path, hold.at)).toBe(true);
+      expect(clearHold(path, hold)).toBe(true);
       expect(readHold(path)).toBeUndefined();
       expect(clearHold(path)).toBe(false);
     });
