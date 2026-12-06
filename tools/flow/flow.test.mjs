@@ -2568,6 +2568,29 @@ describe('doctor command', () => {
   });
 });
 
+describe('init command', () => {
+  it('lists init in the usage', () => {
+    const configPath = join(mkdtempSync(join(tmpdir(), 'flow-init-cli-')), 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify(fixture));
+    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('init [--dry-run] [<key>=<value>...]');
+  });
+
+  it('prints the file and the missing lines in a repository without a config', () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'flow-init-cli-')));
+    const read = (/** @type {string[]} */ words) => {
+      if (words.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return join(base, '.git');
+      if (words.join(' ') === 'git rev-parse --show-toplevel') return base;
+      throw new Error(`spawnSync ${words[0]} ENOENT`);
+    };
+    writeFileSync(join(base, 'package-lock.json'), '');
+    const output = cli(['init', '--dry-run', '--root', base], { XDG_CONFIG_HOME: join(base, 'home') }, read);
+    expect(output).toMatch(/^missing baseRef /m);
+    expect(output).not.toMatch(/^missing lockfile /m);
+    expect(output).toContain('"lockfile": "package-lock.json"');
+    expect(existsSync(join(base, 'flow.config.json'))).toBe(false);
+  });
+});
+
 describe('isRunning', () => {
   it('tells a live process from a finished one', () => {
     expect(isRunning(process.pid)).toBe(true);
