@@ -54,7 +54,7 @@ An issue with the planning label of the config takes this section instead of [Pl
 1. The step is the one the issue Context names. A Context that names the `spec` or `issues` step of a milestone is that step. Any other issue with the planning label is the design step of the section its Context names.
 2. A new `general-purpose` agent drafts the step with the stage planning skills that the project instructions name. Its brief carries the issue number, the worktree path, the step, the command of [Issue read](#issue-read) and [Machine load](#machine-load). The main session writes no draft. The draft stays uncommitted in the worktree, in `<planDir>` or on an artifact. The agent reports the absolute path or link of the draft and its open points.
 3. Write one approval question under the `questionSkill` of the config to `<planDir>/<N>-question.json`. It holds the absolute path or link of the draft and the open points. Run `flow ask <N> <planDir>/<N>-question.json` and end the turn. Commit nothing before the answer.
-4. An approval: post the record of the question and the answer on the issue with `gh issue comment`. The record names no private link, such as an artifact URL. Then the draft lands as the project instructions say. A tracked change follows [Commit](#commit), with the drafting agent in the place of the implementer, then `flow phase <N> implemented` and `flow:land-branch`. A review fix that changes the approved draft goes to the owner as a new approval question. An `issues` step, or a design step whose mockups live only on an artifact, closes the issue with a comment, then runs steps 1, 2 and 5 of [Cleanup](../land-branch/SKILL.md#cleanup) of `flow:land-branch`.
+4. An approval: post the record of the question and the answer on the issue with `gh issue comment`. The record names no private link, such as an artifact URL. Then the draft lands as the project instructions say. A tracked change follows [Commit](#commit), with the drafting agent in the place of the implementer, then `flow phase <N> implemented` and `flow:land-branch`. A review fix that changes the approved draft goes to the owner as a new approval question. An `issues` step, or a design step whose mockups live only on an artifact, takes [Close without a diff](#close-without-a-diff).
 5. Changes or a rejection: post the record of the question and the answer on the issue as in step 4. Then the same agent revises the draft with the answer. Then step 3 runs again. The session keeps the slot.
 
 ## Implement
@@ -63,6 +63,14 @@ An issue with the planning label of the config takes this section instead of [Pl
 2. The commit follows [Commit](#commit). The session ticks the task in the plan.
 3. A task report with a failing check goes back to its implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `flow:land-branch`.
+
+## Close without a diff
+
+An issue whose work changes no repository file takes this path instead of `flow:land-branch`. It gets no commit and no PR.
+
+1. Post the record of the result on the issue with `gh issue comment`.
+2. `gh issue close <N>`.
+3. Run steps 1, 2 and 5 of [Cleanup](../land-branch/SKILL.md#cleanup) of `flow:land-branch`.
 
 ## Commit
 
@@ -112,6 +120,7 @@ The agent takes its own recommendation and records it on the issue. A question t
 - before a paid run above the limits of the cost guard,
 - after a classifier block,
 - for the approval of a stage planning draft, or of a change to an approved draft,
+- for a step that only the operator can do in a signed-in console, such as accepting terms. One question holds all such steps of the issue,
 - in the stuck case: a check cannot pass without weakening a test, the second failed fix of one check, past `maxTurns` of the config, any step of `flow:start-issue` or `flow:land-branch` that names the stuck case, or a failure of the flow itself: a `tick` or `watch` failure, an unknown session state, a worker the tick reports as stalled, busy with a stale heartbeat or gone after 2 respawns, or a resume that `flow next` sends to `owner`.
 
 Asking is a valid outcome in these cases. A worker never calls AskUserQuestion itself. It writes the AskUserQuestion input JSON under the `questionSkill` of the config to `<planDir>/<N>-question.json`, runs `flow ask <N> <planDir>/<N>-question.json` and ends its turn. The answer arrives as the next message. Then post a short record of the question and the answer on the issue with `gh issue comment`. The owner writes no comment. Scope that the issue lacks goes to a new backlog issue, never into the branch and never to a question.
