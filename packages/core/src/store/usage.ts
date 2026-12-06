@@ -31,11 +31,12 @@ export const platformUsageSchema = z.looseObject({
   current: z.looseObject({
     month: monthKey,
     cost,
+    adminCost: cost.optional(),
     reservations: z.record(z.string(), z.object({ maxCost: cost, at: epochMs, batch: z.boolean() })),
   }),
 });
 
-export const closedMonthSchema = z.object({ cost });
+export const closedMonthSchema = z.object({ cost, adminCost: cost.optional() });
 
 export type LearnerReservation = z.infer<typeof learnerReservationSchema>;
 export type LearnerUsage = z.infer<typeof learnerUsageSchema>;

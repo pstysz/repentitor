@@ -34,7 +34,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-claude-api-cost-guards.md#cost-recording) in ADR 0008.
 
-1. A first transaction on `usage/{uid}` and `platform/usage` checks every limit.
+1. A first transaction on `usage/{uid}` and `platform/usage` checks every limit of a learner call. An admin call follows [Admin calls](#admin-calls).
    It counts one request and reserves the call's maximum cost.
 2. The model call runs.
 3. A second transaction replaces the reservation with the actual cost.
@@ -47,7 +47,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - They sit in the `current` block of `usage/{uid}`.
 - The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
 - The actual cost is the token usage of the response times the same prices.
-- Each transaction reads and writes `usage/{uid}` and `platform/usage`.
+- Each transaction reads `usage/{uid}` and `platform/usage`. A learner call writes both. An admin reserve writes `platform/usage` only to create it or to roll its month.
 - The [Data stage spec](data.md#budget-arithmetic) counts their reads and writes.
 - The first transaction of an account creates `usage/{uid}`. It reads the account creation time from Firebase Auth once and stores the end of week one.
 - The week-one cap counts the cost of interactive calls until that time.
@@ -56,6 +56,15 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
 - A batch reservation is never stale. It stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+
+### Admin calls
+
+- An account with the `admin` claim of [ADR 0006](../adr/0006-auth-open-signup-and-admin.md) skips every limit of the guard and the in-memory burst check, per [ADR 0008](../adr/0008-claude-api-cost-guards.md).
+- The callable reads the claim from the caller's ID token.
+- An admin call reserves in `usage/{uid}` only.
+- Its settle adds the actual cost to `usage/{uid}` and to `adminCost` of `platform/usage`.
+- `cost` of `platform/usage` stays learner spend, so an admin call leaves the learner share alone.
+- A month roll closes `adminCost` next to `cost`.
 
 ## Burst limit
 
@@ -238,6 +247,8 @@ The fallback of ADR 0009 applies when the Doc link proof shows that the check ca
 - Stage 8 runs the level suggestion after a first import, from the sync function. It imports the code and does not call the callable. See [Level suggestion after a first import](automation.md#level-suggestion-after-a-first-import).
 - Stage 8 builds the alerts on the [Call logs](#call-logs) lines, per [Alerts](automation.md#alerts).
 - Stage 9 lets the admin change the model per task class, per [Models](../adr/0008-claude-api-cost-guards.md#models).
+- The Statistics tab of Stage 9 shows the month cost as `cost` plus `adminCost` of `platform/usage`.
+- A guard user with no ID token, such as the sync and report runs of Stage 8, sets the `admin` option from the account's claim in Firebase Auth.
 
 ## Tests
 
@@ -252,6 +263,7 @@ Emulator tests with a stubbed model client prove the callables:
 - Each callable returns a schema-valid answer.
 - Each limit rejects a call with `resource-exhausted`, starts no model call and writes one `modelCallRejected` line: the day count, the month cost, the burst limit, the week-one cap and the learner share.
 - The burst limit returns a retry time.
+- An admin call passes a limit that refuses a learner call. Its cost goes to `adminCost` of `platform/usage`, not to `cost`.
 - `maintenance` and `hardStop` refuse each of the six model callables with `unavailable`.
 - A model outside the allowlist sends no request.
 - A failed model call settles its actual cost and releases the reservation.

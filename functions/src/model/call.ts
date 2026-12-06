@@ -87,9 +87,10 @@ const MINUTE_MS = 60_000;
 
 const admitBurst = (
   bursts: Map<string, Burst>,
-  { uid, taskClass, minute, limit }: { uid: string; taskClass: TaskClass; minute: number; limit: number },
+  { uid, taskClass, minute, limit, admin }: { uid: string; taskClass: TaskClass; minute: number; limit: number; admin: boolean },
   write: LogWrite | undefined,
 ): void => {
+  if (admin) return;
   const seen = bursts.get(uid);
   const count = seen?.minute === minute ? seen.count : 0;
   bursts.set(uid, { minute, count: count + 1 });
@@ -123,7 +124,7 @@ const finished = <I, O>(definition: TaskClassDefinition<I, O>, input: I, answer:
 
 export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: ModelCallDeps) => {
   const bursts = new Map<string, Burst>();
-  return async (uid: string | undefined, data: unknown): Promise<O> => {
+  return async (uid: string | undefined, data: unknown, admin = false): Promise<O> => {
     const { db, allowlist, timeoutMs, now = Date.now, creationTime, write } = deps;
     const { taskClass, promptVersion } = definition;
     const begin = now();
@@ -137,7 +138,7 @@ export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: Mod
     const input = definition.input.safeParse(data);
     if (!input.success) throw new HttpsError('invalid-argument', 'INVALID_INPUT');
     const { model, effort, maxTokens, prices, batchFactor, limits } = settingsFor(config, taskClass, allowlist);
-    admitBurst(bursts, { uid, taskClass, minute: Math.floor(now() / MINUTE_MS), limit: limits.burstPerMinute }, write);
+    admitBurst(bursts, { uid, taskClass, minute: Math.floor(now() / MINUTE_MS), limit: limits.burstPerMinute, admin }, write);
     const api = deps.messages();
     const call = { ...(await definition.request(input.data, uid, db)), model, effort, maxTokens, format: definition.format } satisfies ModelCall;
 
@@ -166,7 +167,7 @@ export const modelCall = <I, O>(definition: TaskClassDefinition<I, O>, deps: Mod
       throw new HttpsError('internal', 'api');
     });
 
-    const guard = firestoreGuard({ db, limits, now, ...(creationTime === undefined ? {} : { creationTime }) });
+    const guard = firestoreGuard({ db, limits, now, admin, ...(creationTime === undefined ? {} : { creationTime }) });
     const deadline = begin + Math.min(timeoutMs, limits.callTimeoutMs) - SETTLE_MARGIN_MS;
     const reserved = await reserveThen(guard, { learner: uid, budget: 'interactive', entries: [entry] }, timedStream(api, call, deadline, now));
     if (!reserved.ok) {
@@ -194,7 +195,7 @@ let sdk: MessagesApi | undefined;
 const messages = (): MessagesApi => (sdk ??= createSdk(MODEL_KEY.value()).messages);
 
 export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) => {
-  let handler: ((uid: string | undefined, data: unknown) => Promise<O>) | undefined;
+  let handler: ((uid: string | undefined, data: unknown, admin?: boolean) => Promise<O>) | undefined;
   return onCall(
     {
       region: FUNCTIONS_REGION,
@@ -206,7 +207,7 @@ export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) => {
     },
     (request) => {
       handler ??= modelCall(definition, { db: getFirestore(), messages, allowlist: ALLOWLIST, timeoutMs: CALL_TIMEOUT_MS });
-      return handler(request.auth?.uid, request.data);
+      return handler(request.auth?.uid, request.data, request.auth?.token.admin === true);
     },
   );
 };
