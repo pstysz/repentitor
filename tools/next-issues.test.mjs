@@ -634,6 +634,30 @@ describe('tick order', () => {
     return planOf(issues, parents).lines.filter((line) => line.startsWith('candidate '));
   }
 
+  const busy = (/** @type {number} */ number) => ({
+    slot: {
+      issue: number,
+      branch: `chore/${number}-x`,
+      claimedAt: '2026-12-04T11:55:00+01:00',
+      ready: true,
+      pid: 1,
+      sessionId: `s${number}`,
+      group: 'parent:90',
+    },
+    session: {
+      pid: 100 + number,
+      cwd: `${mainRoot}/.claude/worktrees/chore+${number}-x`,
+      sessionId: `s${number}`,
+      name: `${number}-x`,
+      status: 'busy',
+    },
+  });
+  const held = [busy(3), busy(4)];
+  const occupied = {
+    slots: held.map((entry) => entry.slot),
+    sessions: [{ pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' }, ...held.map((entry) => entry.session)],
+  };
+
   it('stores one skip cause each for a waiting harness issue, a blocked stage issue and an Exit checks stage issue', () => {
     const issues = [
       issue({ number: 14 }),
@@ -679,29 +703,6 @@ describe('tick order', () => {
     const issues = startable([blocked, harness(9), issue({ number: 2, milestone: null })], noRefs, names);
     expect(issues.map((entry) => entry.number)).toEqual([9, 2]);
     const parents = { 9: 90, 2: 20 };
-    const busy = (/** @type {number} */ number) => ({
-      slot: {
-        issue: number,
-        branch: `chore/${number}-x`,
-        claimedAt: '2026-12-04T11:55:00+01:00',
-        ready: true,
-        pid: 1,
-        sessionId: `s${number}`,
-        group: 'parent:90',
-      },
-      session: {
-        pid: 100 + number,
-        cwd: `${mainRoot}/.claude/worktrees/chore+${number}-x`,
-        sessionId: `s${number}`,
-        name: `${number}-x`,
-        status: 'busy',
-      },
-    });
-    const held = [busy(3), busy(4)];
-    const occupied = {
-      slots: held.map((entry) => entry.slot),
-      sessions: [{ pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' }, ...held.map((entry) => entry.session)],
-    };
     const first = planOf(issues, parents, [], occupied);
     expect(first.pick).toBeDefined();
     const skip = { time: new Date(now + 60 * 1000).toISOString(), action: 'skip', issue: 9, reason: 'same config file as #3', evidence: 'chore/3-x' };
@@ -710,6 +711,12 @@ describe('tick order', () => {
       'kept 9 same config file as #3',
       'candidate 2 home #20 [] Title',
     ]);
+  });
+
+  it('prints a backlog home start before a harness borrow of a group that holds a slot', () => {
+    const issues = startable([harness(9), issue({ number: 2, milestone: null })], noRefs, names);
+    const lines = planOf(issues, { 9: 90, 2: 20 }, [], occupied).lines.filter((line) => line.startsWith('candidate '));
+    expect(lines).toEqual(['candidate 2 home #20 [] Title', 'candidate 9 borrow #90 [harness] Title']);
   });
 
   it('prints a backlog issue with the priority label first', () => {
