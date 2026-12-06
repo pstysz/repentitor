@@ -1784,10 +1784,10 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
 /**
  * @param {Context} context
  * @param {string} stateRoot
- * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], slots: Slot[], now: number }} state
+ * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], slots: Slot[], now: number, reader: import('./adapters/index.mjs').Tracker }} state
  * @returns {ReturnType<typeof planUpkeep> | undefined}
  */
-function runUpkeep(context, stateRoot, { known, log, issues, slots, now }) {
+function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader }) {
   if (!known || openBlock(log) !== undefined) return undefined;
   const time = new Date(now).toISOString();
   const result = planUpkeep({
@@ -1799,7 +1799,11 @@ function runUpkeep(context, stateRoot, { known, log, issues, slots, now }) {
   });
   if (result.fixes.length === 0) return result;
   const tracker = context.writeTracker();
+  /** @type {Map<number, boolean>} */
+  const trusted = new Map();
   for (const { issue, blocker } of result.fixes) {
+    if (!trusted.has(issue)) trusted.set(issue, authorProblem(reader.authorRole(issue)) === null);
+    if (!trusted.get(issue)) continue;
     tracker.addBlocker(issue, blocker);
     tracker.comment(issue, fixComment(blocker));
     appendLog(stateRoot, { time, action: 'upkeep', issue, reason: 'link', evidence: `blocked by #${blocker}` });
@@ -1907,7 +1911,7 @@ function tick(context) {
   const pick = readJson(join(stateRoot, 'pick.json'));
   const log = readLog(stateRoot);
   const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
-  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots, now });
+  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));

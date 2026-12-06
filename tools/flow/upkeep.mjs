@@ -62,7 +62,7 @@ function records(issues) {
 
 /**
  * @param {UpkeepRecord[]} all
- * @returns {(number: number) => string | null}
+ * @returns {(number: number) => number[] | null}
  */
 function cycleOf(all) {
   const deps = new Map(all.map(({ issue, union }) => [issue.number, union]));
@@ -88,19 +88,19 @@ function cycleOf(all) {
   return (number) => {
     const forward = reach(number);
     if (!forward.has(number)) return null;
-    const members = [...forward].filter((member) => reach(member).has(number)).sort((a, b) => a - b);
-    return `cycle ${members.map((member) => `#${member}`).join(' ')}`;
+    return [...forward].filter((member) => reach(member).has(number)).sort((a, b) => a - b);
   };
 }
 
 /**
  * @param {UpkeepRecord} record
+ * @param {number[] | null} cycle
  * @returns {string}
  */
-function keyOf({ issue, union }) {
+function keyOf({ issue, union }, cycle) {
   const parent = issue.parent ? [issue.parent.number, issue.parent.state] : null;
   return createHash('sha256')
-    .update(JSON.stringify([[...issue.labels].sort(), union, parent, issue.scope]))
+    .update(JSON.stringify([[...issue.labels].sort(), union, parent, issue.scope, cycle]))
     .digest('hex');
 }
 
@@ -108,7 +108,7 @@ function keyOf({ issue, union }) {
  * @param {UpkeepRecord} record
  * @param {UpkeepEntry | undefined} old
  * @param {string} waitingLabel
- * @param {string | null} cycle
+ * @param {number[] | null} cycle
  * @returns {UpkeepFinding[]}
  */
 function findingsOf({ issue, union }, old, waitingLabel, cycle) {
@@ -119,7 +119,7 @@ function findingsOf({ issue, union }, old, waitingLabel, cycle) {
   }
   if (old && old.scope !== issue.scope) findings.push({ rule: 'scope', evidence: 'scope changed' });
   if (issue.parent?.state === 'CLOSED') findings.push({ rule: 'closed-parent', evidence: `parent #${issue.parent.number} closed` });
-  if (cycle) findings.push({ rule: 'cycle', evidence: cycle });
+  if (cycle) findings.push({ rule: 'cycle', evidence: `cycle ${cycle.map((member) => `#${member}`).join(' ')}` });
   return findings;
 }
 
@@ -139,15 +139,18 @@ export function planUpkeep({ issues, slotted, stored, waitingLabel, time }) {
   for (const record of all) {
     const { issue, items } = record;
     if (slotted.includes(issue.number)) continue;
-    const key = keyOf(record);
+    const members = cycle(issue.number);
+    const key = keyOf(record, members);
     const old = before[String(issue.number)];
     if (old?.key === key) {
       next[String(issue.number)] = old;
       continue;
     }
     count += 1;
-    for (const blocker of items) if (!issue.blockedBy.includes(blocker)) fixes.push({ issue: issue.number, blocker });
-    next[String(issue.number)] = { key, scope: issue.scope, findings: findingsOf(record, old, waitingLabel, cycle(issue.number)) };
+    for (const blocker of items) {
+      if (!issue.blockedBy.includes(blocker) && !members?.includes(blocker)) fixes.push({ issue: issue.number, blocker });
+    }
+    next[String(issue.number)] = { key, scope: issue.scope, findings: findingsOf(record, old, waitingLabel, members) };
   }
   return { fixes, state: { at: time, issues: next }, changed: JSON.stringify(next) !== JSON.stringify(before), count };
 }

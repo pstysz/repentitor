@@ -147,9 +147,34 @@ describe('planUpkeep findings', () => {
     expect(result.state.issues['4']?.findings).toEqual([]);
   });
 
-  it('finds a cycle made by an item with no link', () => {
+  it('finds a cycle made by an item with no link and gives no fix that closes it', () => {
     const result = plan([issue(3, { body: '## Depends on\n- #4\n' }), issue(4, { blockedBy: [3] })]);
     expect(result.state.issues['3']?.findings).toEqual([{ rule: 'cycle', evidence: 'cycle #3 #4' }]);
+    expect(result.fixes).toEqual([]);
+  });
+
+  it('gives the fix once the other issue drops the link that closed the cycle', () => {
+    const body = '## Depends on\n- #4\n';
+    const stored = plan([issue(3, { body }), issue(4, { blockedBy: [3] })]).state;
+    const result = plan([issue(3, { body }), issue(4)], { stored });
+    expect(result.fixes).toEqual([{ issue: 3, blocker: 4 }]);
+    expect(result.state.issues['3']?.findings).toEqual([]);
+  });
+
+  it('gives the fix for an item outside the cycle of the issue', () => {
+    const result = plan([issue(3, { body: '## Depends on\n- #4\n- #5\n' }), issue(4, { blockedBy: [3] }), issue(5)]);
+    expect(result.fixes).toEqual([{ issue: 3, blocker: 5 }]);
+  });
+
+  it('drops a stored cycle finding once the cycle is gone', () => {
+    const seeded = plan([issue(3, { blockedBy: [4] }), issue(4)]).state;
+    const looped = plan([issue(3, { blockedBy: [4] }), issue(4, { blockedBy: [3] })], { stored: seeded });
+    const cycle = [{ rule: 'cycle', evidence: 'cycle #3 #4' }];
+    expect(looped.state.issues['3']?.findings).toEqual(cycle);
+    expect(looped.state.issues['4']?.findings).toEqual(cycle);
+    const broken = plan([issue(3), issue(4, { blockedBy: [3] })], { stored: looped.state });
+    expect(broken.state.issues['3']?.findings).toEqual([]);
+    expect(broken.state.issues['4']?.findings).toEqual([]);
   });
 
   it('ignores a blocker outside the open set in the cycle walk', () => {
