@@ -308,6 +308,13 @@ describe('flow skill requests', () => {
     expect(commands).toContain('flow stop --wait');
     expect(commands).toContain('flow queue add <N> --first');
     expect(commands).toContain('flow hold rm <N>...');
+    expect(commands).toContain('flow config show');
+    expect(commands).toContain('flow config set <key> <value> --user');
+  });
+
+  it('reads questionSkill through flow config show --json', () => {
+    const text = existsSync(skillPath) ? readFileSync(skillPath, 'utf8') : '';
+    expect(text).toContain('`questionSkill` from the `values` of `flow config show --json`');
   });
 
   it('runs only commands that a usage alternative names with each flag', () => {

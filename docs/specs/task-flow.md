@@ -303,7 +303,7 @@ The owner controls the flow with one sentence in any Claude Code session of the 
 - A sentence that matches no row or more than one row gets one owner question that follows the `questionSkill` of the config. The skill never guesses. In a session that holds a slot the question hook denies the question, so the skill replies with the matching rows instead, or with the Request column when no row matches.
 - A row that deletes data, closes an issue or kills a session is destructive. The skill echoes it and runs it only after a yes. No row of [Requests](#requests) is destructive.
 - `flow` is `node <main>/<flowDir>/flow.mjs`, with `<main>` the parent of the git common dir. The skill reads `flowDir` from `flow.config.json` of `<main>`, as `flow-orchestrate` does, because it needs the key to find the CLI. `flowDir` is a project-scope key without a default, so the project file holds its effective value.
-- The skill reads `questionSkill` from the same file. #599 moves that read to `flow config show --json`, per [Readers](#readers).
+- The skill reads `questionSkill` through `flow config show --json`, per [Readers](#readers).
 - A skill never edits a flow state file by hand. Every flow state change goes through a flow command, which logs itself. `stop`, `pause`, `unpause`, `allow` and `resume` log `stop`, `pause`, `unpause`, `allow` and `resume`.
 - The `flow-orchestrate` Owner requests section maps an owner sentence to the table of the `flow` skill. It holds no table of its own. In the orchestrator tab the resume row runs `flow resume`, and after any reply the loop goes on at its `watch` step.
 
@@ -330,12 +330,13 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | let one issue start and merge during a pause | `flow allow <N>` | on |
 | put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group | on |
 | work with no issue | a new issue, per the list below | on |
-| show the config, after #599 | `flow config show` | on |
-| set a user config key, after #599 | `flow config set <key> <value> --user` | off, per [Config command](#config-command) |
+| show the config | `flow config show` | on |
+| set a user config key | `flow config set <key> <value> --user` | off, per [Config command](#config-command) |
 
 - The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown, per [Stop and resume](#stop-and-resume). The first tick of the new orchestrator prints `respawn <N> orphan` for each orphan, which resumes it, except while a pause holds respawns and after 2 resumes, per [Merge gate](#merge-gate) and [Watch](#watch).
 - Work with no issue: write a body file with Context, Scope, Out of scope and Done when from the owner's words. Run `gh issue create --title "<title>" --body-file <file>` with no milestone, then `flow queue add <N>`. The reply holds the issue link and the queue output.
 - The config rows wrap the commands that `/flow:config` also runs. `/flow:config` holds `unset`, `--local` and `--project`.
+- The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the owner question. A refusal is the reply, with no retry on another layer.
 
 ### Hold add and rm
 
