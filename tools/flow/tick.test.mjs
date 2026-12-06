@@ -699,8 +699,8 @@ describe('planTick', () => {
 
     const waitingCause = { number: 11, title: 'Issue 11', cause: 'label paused' };
     const blockedCause = { number: 12, title: 'Issue 12', cause: 'blocked by #13' };
-    const backlogCause = { number: 14, title: 'Issue 14', cause: 'backlog without ready' };
-    const causes = [waitingCause, blockedCause, backlogCause];
+    const exitCause = { number: 14, title: 'Issue 14', cause: 'exit checks before dependencies' };
+    const causes = [waitingCause, blockedCause, exitCause];
     const stored = causes.map(({ number, title, cause }) => ({ issue: number, title, cause }));
 
     it('lists the skip causes in an empty next in order', () => {

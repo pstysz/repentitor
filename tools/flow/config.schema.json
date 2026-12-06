@@ -168,7 +168,7 @@
         "ready": {
           "type": "string",
           "minLength": 1,
-          "description": "Tracker label of a backlog issue that may start"
+          "description": "Tracker label of a backlog issue that starts before the other backlog issues"
         }
       },
       "required": [
