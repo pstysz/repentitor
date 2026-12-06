@@ -24,14 +24,15 @@ Each section below that has repository files ships in one PR, in this order.
 
 1. Design. Usage buckets. Daily sum. Inactive learners. Uptime check. Full App Check. These six wait for no section of this stage.
 2. Admin panel, after Design. First import pool, after Design, Usage buckets and Daily sum.
-3. Service state, after Admin panel, then Budget handler, then Spend cap evaluation. Registration guards, after Admin panel and Usage buckets. Model controls, after Admin panel. Telemetry tab, after Admin panel and Daily sum. Report queue, after Admin panel. Accounts, after Admin panel, then Limit override, then Lesson regeneration.
+3. Service state, after Admin panel, then Budget handler, then Spend cap evaluation. Registration guards, after Admin panel and Usage buckets. Model controls, after Admin panel. Telemetry tab, after Admin panel and Daily sum. Report queue, after Admin panel. Accounts, after Admin panel and #412, then Limit override, then Lesson regeneration.
 4. Statistics tab, after Registration guards and Daily sum. Health tab, after Budget handler, Usage buckets, Daily sum and First import pool. Account deletion, after Accounts.
 5. Exit checks, after every section above.
 
 - An item of a step waits only for the sections it names. No section waits for the whole step before it.
 - A section that grows past one PR splits into issues, each with its own part of the section.
 - Operator steps have no repository files. Each section names its own. Spend cap evaluation holds only operator steps and a docs change.
-- Waits on work of other stages are in the sections that hold them. Several sections build on the Sync run, Sync queue and Alerts of the [Automation stage spec](automation.md) and on Report lifecycle and Admin script of the [Error reports stage spec](error-reports.md). Those stages have no work issues yet.
+- Waits on work of other stages are in the sections that hold them. Several sections build on the Sync run, Sync queue and Alerts of the [Automation stage spec](automation.md) and on Report lifecycle and Admin script of the [Error reports stage spec](error-reports.md).
+- The issues of this stage wait for those of stages 8 and 15, which wait for #412 and #255.
 - Each bullet of the test list ships with the section that holds its mechanism.
 - Cost accounting items maps the items of ADR 0008 to their sections. It holds no work of its own.
 - Data changes lists the new fields. Each PR adds its rows to [Fields per document](data.md#fields-per-document) of the Data stage spec.
@@ -63,6 +64,7 @@ Every change from the panel goes through one callable per action, per [ADR 0006]
 
 - `functions/src/admin/action.ts` holds `adminAction`. It wraps `onCall` with `enforceAppCheck: true` and checks `request.auth.token.admin`. Without the claim it returns `permission-denied`.
 - A zod schema checks the input. The handler runs in every service state, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
+- The Admin panel PR waits for #234, which ships App Check to production builds, as [Full App Check](#full-app-check) does.
 - `ADMIN_ACTIONS` in `packages/core/src/platform/admin-actions.ts` names every action. The test list of [Tests](#tests) iterates it.
 - A read for a tab, such as the account list, is not an action and writes no audit entry.
 - Each PR that adds an action adds it to `ADMIN_ACTIONS` and to the Admin functions row of [Functions](../architecture.md#functions).
@@ -84,9 +86,8 @@ Every admin action writes one entry in `auditLog/{id}`, per [Data flow](../archi
 
 - An action whose change is one Firestore transaction writes its entry in that transaction.
 - An action with an effect outside Firestore, such as Firebase Auth or Cloud Scheduler, writes the entry with `pending` first. It sets `ok` or `failed` after the effect.
-- A deletion writes the entry of [Deletion audit entry](#deletion-audit-entry) instead, once, after its first pass. It holds no `subjectUid` and no uid of the deleted account.
+- A deletion writes the entry of [Deletion audit entry](#deletion-audit-entry) instead, once, after its first pass. It holds no `subjectUid`, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps) of ADR 0011.
 - The Audit log tab reads the newest 50 entries ordered by `at`, with a cursor for older pages.
-- [Account deletion](#account-deletion) removes `subjectUid` from the entries about the account.
 
 ## Service state
 
@@ -139,7 +140,7 @@ Operator steps, on production and on the scratch project below:
 The exit check of the budget message and [Spend cap evaluation](#spend-cap-evaluation) run on a scratch project, per [Environments](../architecture.md#environments).
 
 1. Create the scratch project on Blaze. Its Scheduler jobs count on the billing account, per the Cloud Scheduler row of [Prices](../parameters.md#prices).
-2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants of this stage.
+2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), steps 1 to 3 of [Admin claim script](app-mvp.md#admin-claim-script), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants of this stage.
 3. Register one web app. A dummy model key secret lets the deploy pass. No model call runs there.
 4. Deploy the rules and the functions with `--project` of the scratch project. Run the operator steps above with a 1 USD budget.
 5. Create one Auth account there with the Admin SDK and set its `admin` claim with `tools/set-admin.ts`.
@@ -170,7 +171,7 @@ The registration close, the daily account cap and the switch are in [Registratio
 - The close needs no stored state. The first sign-up of a new month sees a cost of 0, so registration reopens. A switch the admin closed stays closed.
 - Every refusal throws `REGISTRATION_CLOSED`, so the app shows the message of [Sign-in and registration](app-mvp.md#sign-in-and-registration).
 - A failed transaction counts as closed, as a failed read does today.
-- The guard's month roll closes `signUps` into `platform/usage/months/{YYYY-MM}` with the month, as in [Usage buckets](#usage-buckets).
+- The guard's month roll closes `signUps` into `platform/usage/months/{YYYY-MM}` with the month, as in [Usage buckets](#usage-buckets). The roll closes only the day keys of the closed month, and keys of the new month stay in `current.signUps`.
 - `setRegistration {open|closed}` is an admin action on `switches.registration`. The Controls tab shows the switch and whether the close or the cap refuses sign-ups now.
 - `tools/platform-config.ts` writes the registration close and the account cap to `limits`.
 - `tools/registration.ts` writes the switch without an audit entry. A cleanup issue removes it after this section ships. The [Test account](automation.md#test-account) steps then use the Controls tab.
@@ -207,8 +208,9 @@ The daily sum is the third of the 4 [scheduled jobs](../parameters.md#project-li
 
 - It runs the query of [Day boundary](data.md#day-boundary) on `activeDays` over the last 7 learner-local days.
 - It rewrites `platform/stats/days/{YYYY-MM-DD}` for those 7 days with the capped day sums of [Day boundary](data.md#day-boundary).
-- Each day document holds `active`, the learners with `n` above 0 on that day, and `weekActive`, the distinct learners of the 7 days that end on it.
+- Each day document holds `active`, the learners with `n` above 0 on that day.
 - It holds the sums of the [telemetry counters](app-mvp.md#telemetry-counters) of that day.
+- The newest day also holds `weekActive`, the distinct learners of the 7 days that end on it. The rewrite of the older days keeps the stored value.
 - The newest day also holds `modelLearners`. That is a `count()` aggregation of `usage` documents with `current.month` equal to the UTC month and `current.cost` above 0.
 - It holds `funnel` for the accounts that Firebase Auth created in the last 30 days: created, onboarded with `learners/{uid}`, with a first day of answers and with a first finished session.
 - It releases [stale reservations](#stale-reservations).
@@ -257,7 +259,7 @@ The tab shows the scope line of Health of the [Platform stage](../roadmap.md#sta
 
 | Counter | Writer | Writes |
 |---|---|---|
-| `errors.{function}` | the ERROR line helper of each function | one per error line |
+| `errors.{function}` | the new ERROR line helper `logError` in `functions/src/platform/log-error.ts`. Every ERROR line of a function goes through it | one per error line |
 | `docs.ok`, `docs.failed` and `sync.{result}` | `syncSource`, after step 8 of [Sync run](automation.md#sync-run) | one per run that is not skipped |
 | `fcm.sent` and `fcm.failed` | the [reminder function](app-complete.md#reminder-function) | one per run that sends |
 
@@ -283,7 +285,7 @@ The uptime check of [Observability](../architecture.md#observability) joins the 
 - `tools/alerts/` gains the uptime check of `https://<APP_DOMAIN>/` and its alert policy. The policy emails the channel of Alerts.
 - `tools/alerts/apply.ts` creates or updates the check with `gcloud monitoring uptime`. It finds the check by its display name.
 - The check runs at the [uptime check period](../parameters.md#project-limits) from at least 3 checkers, the minimum of the API.
-- At a 5-minute period and 3 checkers, a month runs about 27,000 executions. That is within the free executions of [Prices](../parameters.md#prices) at any learner count.
+- At that period and 3 checkers, a month runs about 27,000 executions. That is within the free executions of [Prices](../parameters.md#prices) at any learner count.
 - It needs the Alerts section of the Automation stage spec.
 - Operator step: run the apply script once more. Check: the Monitoring console lists the check as passing.
 
@@ -304,7 +306,7 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 
 ### Queue actions
 
-- `issueText` moves from `tools/reports.ts` to `packages/core/src/report/issue.ts`. The app builds the title and the body from the mirror and the lesson entry it reads by path.
+- The code that builds the issue title and body moves to `packages/core/src/report/issue.ts` as the new `issueText`. The app builds the title and the body from the mirror and the lesson entry it reads by path.
 - "Create issue" opens the new issue page of the repository in a new tab, with the title, the body and the `bug` label in the URL. The operator submits it under the own GitHub login.
 - The admin then enters the issue number. `recordIssue {uid, reportId, issue}` sets status `issued` and `resolution.issue`.
 - `rejectReport {uid, reportId, note?}` sets status `rejected` with the admin note.
@@ -317,6 +319,7 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 The account list comes from Firebase Auth through an admin function, per [Admin mirrors](data.md#admin-mirrors).
 
 - The read callable `listAccounts` pages through `listUsers()`. It adds `usage/{uid}` of each account with `getAll()` and the source id of each account from one read of `docLinks`.
+- `listAccounts` checks the `admin` claim and returns `permission-denied` without it.
 - A row shows the email, the creation and last sign-in times, blocked, the month cost and the day's requests.
 - The account view reads the source by path and shows its `sync` status, the [Report list](#report-list) account view and the limit override.
 - The email shows in the panel only. It never reaches a log line or an audit entry, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
@@ -334,6 +337,7 @@ The account list comes from Firebase Auth through an admin function, per [Admin 
 - The sign-in view shows the blocked message for `auth/user-disabled`.
 - The reminder function keeps sending to a blocked account until its devices fail. The push carries no data.
 - `unlinkSource` needs the Doc link callable of #412.
+- When `unlinkSource` deletes a source with `sync.deferredAt`, it lowers `waiting` of [First import pool](#first-import-pool) by 1.
 - When #414 ships pending links, the Accounts tab lists them with approve and reject actions. #428 then removes the script.
 
 ## Limit override
@@ -363,7 +367,8 @@ Lessons hold no section text, per [Fields per document](data.md#fields-per-docum
 - The action runs as the runtime account and reads no Doc. The Doc read stays with sync as `doc-sync`, per [Sync access](../adr/0009-google-doc-access.md#sync-access).
 - The action works in every service state. Its model calls run only in sync runs, which run only in `normal`.
 - The sections reserve with the learner's `sync` budget, so every per-learner limit and the learner share apply.
-- A batch reserves as a whole. When the guard refuses a batch that holds marked sections, the run removes the marks and reserves the changed sections alone. So a mark never holds back ordinary sync. The run writes one `regenerationDropped` line, and the account view shows the dropped count.
+- A batch reserves as a whole. When the guard refuses a batch that holds marked sections, the run removes the marks, and the batch step of `packages/pipeline/src/run.ts` reserves once more without the marked sections. So a mark never holds back ordinary sync.
+- The run writes one `regenerationDropped` line and stores the dropped count in `sync.regenerationDropped` of the source. The account view shows it.
 - The action returns `not-found` when `learners/{uid}` is absent.
 - The PR answers the regeneration rows of [Risks and open questions](../architecture.md#risks-and-open-questions) and fills its row of [Functions](../architecture.md#functions).
 - It needs the Sync run of the [Automation stage spec](automation.md#sync-run).
@@ -374,7 +379,7 @@ Cost of a full regeneration of one-year learners, 100 lessons each, at the Batch
 |---|---|---|---|
 | Full regeneration | about 130 USD | about 490 USD | about 650 USD |
 
-Each figure exceeds the [learner share](../parameters.md#project-limits). So regeneration is partial. One mark of 10 sections reserves about 1.7 USD at the Batch maximum and costs about 0.65 USD.
+Each figure exceeds the [learner share](../parameters.md#project-limits). So regeneration is partial. One mark at that size reserves about 1.7 USD at the Batch maximum and costs about 0.65 USD.
 
 ## First import pool
 
@@ -387,6 +392,7 @@ The pool and the deferral are in [Registration and imports](../adr/0008-claude-a
 - The guard refuses a first import with the limit `importPool` when the use plus the batch reservation exceeds the pool.
 - It also refuses a first import whose trigger is not `deferred` while `waiting` is above 0. So a new link never passes a queued import.
 - A settle of a pool reservation adds its actual cost to `cost` after the day roll.
+- `ReserveCall` of `packages/pipeline/src/guard.ts` gains the trigger. A refused reserve carries its `limit` through `batch.ts` and `run.ts` into the run result.
 
 Deferral and the queue:
 
@@ -396,7 +402,6 @@ Deferral and the queue:
 - At each check, `syncSchedule` reads the source with the oldest `sync.deferredAt` through a collection-group query and enqueues one task with the trigger `deferred` for it.
 - A deferred run that ends with any result other than `deferred` removes `sync.deferredAt` and lowers `waiting` by 1. That covers an import, a failed run, a refusal by another limit and a blocked account. So a source that cannot import never blocks the queue. A later run of it imports as a new first import.
 - A deferred task that exits at steps 1 to 3 of [Sync run](automation.md#sync-run) keeps its place. The next check enqueues it again.
-- The PR also adds to [Account deletion](#account-deletion) and to `unlinkSource` of [Accounts](#accounts): a deleted source with `sync.deferredAt` lowers `waiting`.
 - The PR also adds to the [Daily sum](#daily-sum) a recount of `waiting` with a `count()` aggregation. So a lost update lasts at most a day.
 - `syncSchedule` writes the oldest `deferredAt` to `platform/health.imports` for the Health tab.
 - `firestore.indexes.json` gains the collection-group index on `sync.deferredAt`.
@@ -449,12 +454,14 @@ First pass:
 - Deletion removes `subjectUid` from the entries about the account.
 - The function deletes `usage/{uid}`. The deletion never lowers the global month cost, per the [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
 - An open reservation of the account goes stale, and the daily sum releases it, as in [Stale reservations](#stale-reservations).
+- The deletion of a source with `sync.deferredAt` lowers `waiting` of [First import pool](#first-import-pool) by 1.
 - The deletion of a source releases the reservation of its batch with a settle at 0, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
 - The function releases the batch reservations of the account's sources before it deletes `usage/{uid}`. The settle reads the reservation key from `usage/{uid}`.
 
 The callable:
 
 - `functions/src/platform/delete-account.ts` holds `deleteAccount {uid?}`. Without `uid` it deletes the caller's account. With `uid` it needs the `admin` claim.
+- `deleteAccount` is not in `ADMIN_ACTIONS`, because its self path has no claim. The deletion test of [Tests](#tests) checks its claim and its audit entry.
 - Self-service deletion needs an ID token whose `auth_time` is within the [recent sign-in](../parameters.md#project-limits). Otherwise it returns `failed-precondition`.
 - It runs in every service state, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - The Accounts tab gains the delete action for `deleteAccount {uid}`.
@@ -489,6 +496,7 @@ The app:
 - Lesson regeneration is an admin action that checks `learners/{uid}`. Its model calls run in sync.
 - The Doc link callable is not a producer, as the six model callables are not, per [Model calls](claude-integration.md#model-calls). The second pass removes its entry.
 - The load of older sections has no stage, per [Risks and open questions](../architecture.md#risks-and-open-questions). This stage does not design it.
+- The Account deletion PR answers the producer list row of [Risks and open questions](../architecture.md#risks-and-open-questions).
 
 ### Deletion audit entry
 
@@ -519,6 +527,7 @@ This is the evaluation of Google Cloud spend cap enforcement, per [Open until th
 
 - No step needs real spend. A cap that only a real overrun can trip stays unproven, and the record says so.
 - The result goes into an amendment of ADR 0008. Its use in production would change the decision, so it needs a superseding ADR and an owner decision.
+- The docs change answers the spend cap row of [Risks and open questions](../architecture.md#risks-and-open-questions).
 
 ## Cost accounting items
 
@@ -538,19 +547,20 @@ The parallel tests start a fixed number of transactions with `Promise.all`, as t
 
 | Document | New fields | Section |
 |---|---|---|
-| `platform/config` | `switches.modelFeatures`. In `limits`: the registration close, the account cap, the import pool, the budget thresholds | Model controls, Registration guards, First import pool, Budget handler |
+| `platform/config` | `switches.modelFeatures`. In `limits`: the registration close, the account cap, the import pool, the budget thresholds, the inactive learner pause, the lesson regeneration size, the health counter retention | Model controls, Registration guards, First import pool, Budget handler, Inactive learners, Lesson regeneration, Health tab |
 | `platform/usage` | `current.hours`, `current.signUps`, `current.importPool`, `pool` on a reservation | Usage buckets, Registration guards, First import pool |
 | `platform/usage/months/{YYYY-MM}` | `hours`, `signUps` | Usage buckets, Registration guards |
 | `platform/health` | `budget`, `imports`, `dailySumAt` | Budget handler, First import pool, Daily sum |
 | `platform/health/hours/{YYYY-MM-DDTHH}` | the counters of Health tab | Health tab |
 | `platform/stats/days/{YYYY-MM-DD}` | `active`, `weekActive`, telemetry sums, `modelLearners`, `funnel` | Daily sum |
 | `usage/{uid}` | `override`, `blocked` | Limit override, Accounts |
-| `sources/{sourceId}` | `sync.deferredAt`, the `deferred` result, `regenerate` in a section state | First import pool, Lesson regeneration |
+| `sources/{sourceId}` | `sync.deferredAt`, the `deferred` result, `regenerate` in a section state, `sync.regenerationDropped` | First import pool, Lesson regeneration |
 | `auditLog/{id}` | the fields of [Audit log](#audit-log) | Admin panel |
 
 - Every new document and field is function-written. Learner rules stay.
 - `platform/health` and its hours hold no uid. `ACCOUNT_LOCATIONS` gains nothing.
 - `packages/core/src/store/` gains the schemas.
+- `firestore.indexes.json` exempts from indexing `current.hours` and `current.signUps` of `platform/usage`, `hours` and `signUps` of the month documents and the counters of `platform/health/hours`. No query filters them.
 - `tools/platform-config.ts` writes the new limits from [Project limits](../parameters.md#project-limits): the registration close, the account cap, the import pool, the budget thresholds, the inactive learner pause, the lesson regeneration size and the health counter retention.
 - The model call path parses `platform/config` with the schema, so a deploy without a new required field fails every model call. Operator step of each PR that adds a required field or task class `lesson`: before the merge, run the script from the PR branch in production, as in [Report patch](error-reports.md#report-patch).
 
@@ -562,12 +572,14 @@ Unit tests prove the mechanisms of the stage:
 - The pool use counts settled cost of the day and every open pool reservation.
 - `issueText` holds no field outside the allowed list, as in the [Error reports tests](error-reports.md#tests).
 - A day sums the hours on `CONSOLE_DAY_OFFSET`.
+- The month roll moves only the `signUps` day keys of the closed month and keeps the keys of the new month.
 - Every callable of `functions/src` passes `enforceAppCheck: true` to `onCall`, as `client-error.test.ts` checks today.
 - An audit entry holds no field outside its table. `details` holds no string longer than an id.
 - The pause and resume code pauses only an `ENABLED` job and resumes only a `PAUSED` one, against a stubbed `fetch`.
 
 Emulator tests prove the functions and the rules:
 - Each action of `ADMIN_ACTIONS` writes one audit entry, and returns `permission-denied` without the claim.
+- `listAccounts` returns `permission-denied` without the claim.
 - `setServiceState` and the budget handler pause and resume the jobs through a stubbed Scheduler client.
 - With `serviceState` `hardStop`, each model callable returns `unavailable` and starts no model call. A learner's queued progress write lands under the rules. This is the `hardStop` follow-up of [ADR 0008](../adr/0008-claude-api-cost-guards.md#consequences).
 - A sign-up over the daily account cap is refused. A closed switch refuses a sign-up. The tests call `guardSignUp` against the Firestore emulator.
@@ -576,7 +588,7 @@ Emulator tests prove the functions and the rules:
 - A limit override lets a call pass a limit that refuses it without the override.
 - After `setTaskModel`, the next call sends the new model to the stubbed client. `modelFeatures` `off` refuses a learner call and passes an admin call.
 - A blocked account has a disabled Auth user and a new `tokensValidAfterTime`. Its documents are unchanged and the guard refuses it with `blocked`.
-- Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone.
+- Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`.
 - A self-service deletion with an old `auth_time` is refused.
 - `regenerateLessons` marks only older lessons, up to the size, and a dry run writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
@@ -589,11 +601,11 @@ Component tests prove the views:
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-9-platform) has one check.
+Each [exit criterion](../roadmap.md#stage-9-platform) has one check. The Exit checks PR answers the cost accounting row of [Risks and open questions](../architecture.md#risks-and-open-questions).
 
 | Criterion | Check |
 |---|---|
-| Every admin action writes an audit entry | The `ADMIN_ACTIONS` emulator test of [Tests](#tests) passes. |
+| Every admin action writes an audit entry | The `ADMIN_ACTIONS` emulator test and the deletion emulator test of [Tests](#tests) pass. |
 | A sign-up over the daily account cap is rejected | The daily account cap emulator test passes. |
 | A first import is deferred when the pool is drained | The pool emulator test passes. |
 | Each open cost accounting item has an emulator test | The tests of [Cost accounting items](#cost-accounting-items) pass. The spend cap record is in ADR 0008. |
@@ -624,7 +636,7 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | `applicationDefault().getAccessToken()` of `firebase-admin` gives a token that the Cloud Scheduler API accepts | The Service state PR, on the scratch project | `google-auth-library` joins [Stack](../architecture.md#stack) |
 | A functions deploy keeps a paused job paused | Step 4 of the scratch steps, with one deploy before it | None needed. Every scheduled function exits in `hardStop` |
 | `lastRefreshTime` of an Auth record changes at an app start after the ID token validity | The Inactive learners PR, with the Test account | The app writes a start time into `accounts/{uid}`, which needs an amendment of ADR 0007 |
-| The functions emulator accepts a callable without an App Check token while `enforceAppCheck` is true | The Full App Check PR, with `npm run test:e2e` | The e2e build sets an App Check debug token |
+| The functions emulator accepts a callable without an App Check token while `enforceAppCheck` is true | The Admin panel PR, with `npm run test:e2e` | The e2e build sets an App Check debug token |
 | Which day boundary and precision the console Cost page uses. The [Public launch Open checks](public-launch.md#open-checks) hold the row | The operator reads the Cost page before the Statistics tab issue is created | An owner question |
 | `createCustomToken()` works with the impersonated `admin-tools` credentials, and an App Check token from `createToken()` passes an enforced callable | The Budget handler PR, on the scratch project | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
 
