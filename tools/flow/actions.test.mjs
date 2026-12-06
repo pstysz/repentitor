@@ -541,6 +541,148 @@ describe('open-milestone', () => {
   });
 });
 
+describe('plan', () => {
+  const planConfig = parseConfig(JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }), 'fixture.json');
+  const scopesRead = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+  const labelsRead = 'gh label list --limit 1000 --json name';
+
+  /**
+   * @param {string[]} titles
+   */
+  const openIssues = (titles) =>
+    JSON.stringify(
+      titles.map((title, index) => ({
+        number: 40 + index,
+        title,
+        body: '',
+        comments: [],
+        assignees: [],
+        labels: [],
+        parent: null,
+        blockedBy: { nodes: [] },
+      })),
+    );
+
+  /**
+   * @param {{ titles?: string[], labels?: string[], created?: string }} [options]
+   */
+  function planRepo({ titles = [], labels = ['plan-label'], created = 'https://example.test/o/r/issues/77\n' } = {}) {
+    const repo = flowRepo({ [scopesRead]: openIssues(titles), [labelsRead]: JSON.stringify(labels.map((name) => ({ name }))) });
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read: repo.read,
+        write: (command) => {
+          writes.push(command);
+          return command[1] === 'issue' ? created : '';
+        },
+      },
+      config.board,
+    );
+    return { ...repo, writes, tracker };
+  }
+
+  const body = [
+    '## Context',
+    'The spec of the milestone Stage 3: Lessons needs a draft. The planning session drafts it and asks the owner for the approval.',
+    '',
+    '## Done when',
+    '- [ ] The owner approves the draft.',
+    '- [ ] The approved draft lands.',
+  ].join('\n');
+
+  it('creates one planning issue in the milestone with the label', () => {
+    const repo = planRepo();
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes).toEqual([
+      [
+        'gh',
+        'issue',
+        'create',
+        '--title',
+        'Draft the spec of Stage 3: Lessons',
+        '--body',
+        body,
+        '--milestone',
+        'Stage 3: Lessons',
+        '--label',
+        'plan-label',
+      ],
+    ]);
+    expect(line).toMatch(/ plan #77 spec Stage 3: Lessons$/);
+    expect(repo.log().map((entry) => [entry.action, entry.issue, entry.reason, entry.evidence])).toEqual([['plan', 77, 'spec', 'Stage 3: Lessons']]);
+  });
+
+  it('creates nothing when the planning issue is already open', () => {
+    const repo = planRepo({ titles: ['Other', 'Draft the issues of Stage 3: Lessons'] });
+    const line = actions.plan?.(['issues', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes).toEqual([]);
+    expect(line).toMatch(/ plan #41 exists Draft the issues of Stage 3: Lessons$/);
+    expect(repo.log().map((entry) => [entry.action, entry.issue, entry.reason])).toEqual([['plan', 41, 'exists']]);
+  });
+
+  it('creates a missing label first', () => {
+    const repo = planRepo({ labels: ['other'] });
+    actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes.map((command) => command.slice(0, 3))).toEqual([
+      ['gh', 'label', 'create'],
+      ['gh', 'issue', 'create'],
+    ]);
+    expect(repo.writes[0]).toEqual(['gh', 'label', 'create', 'plan-label']);
+  });
+
+  it('skips the issue create and the log on a dry run', () => {
+    const repo = planRepo({ labels: [], created: '' });
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker, dryRun: true }));
+    expect(line).toMatch(/^would log: .* plan - spec Stage 3: Lessons$/);
+    expect(repo.writes).toEqual([['gh', 'label', 'create', 'plan-label']]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses without the planning label key', () => {
+    const repo = planRepo();
+    expect(() => actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { tracker: repo.tracker }))).toThrow('labels.planning is not set');
+    expect(repo.writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses under STOP', () => {
+    const repo = planRepo();
+    writeStop(repo.stopFile);
+    expect(() => actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }))).toThrow(
+      'stopped since',
+    );
+    expect(repo.writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses while paused', () => {
+    const repo = planRepo();
+    const pause = writePause(pausePath(repo.commonDir, fixture.stateDir), 'main red');
+    expect(() => actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }))).toThrow(
+      `paused since ${pause.at}: main red`,
+    );
+    expect(repo.writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses a missing milestone title', () => {
+    const repo = planRepo();
+    expect(() => actions.plan?.(['spec'], deps(repo, { config: planConfig, tracker: repo.tracker }))).toThrow('usage');
+  });
+
+  it('lets a later start claim a slot for the planning issue', () => {
+    const repo = planRepo();
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker })) ?? '';
+    const issue = /plan #(\d+) /.exec(line)?.[1] ?? '';
+    const start = vi.fn();
+    actions.start?.([issue, `chore/${issue}-plan`], deps(repo, { config: planConfig, runner: fakeRunner({ start }) }));
+    expect(repo.slot(77)).toMatchObject({ branch: 'chore/77-plan', reserved: true });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'make start 77' }));
+  });
+});
+
 describe('orchestrate', () => {
   it('is refused while a session named flow-orchestrator runs', () => {
     const { repo, sessions, stopFile, flow } = flowRepo();
