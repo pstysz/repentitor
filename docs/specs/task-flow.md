@@ -409,10 +409,10 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `config`, `doctor`, `orchestrate` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `config`, `doctor`, `init`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr`, `tmux` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema, its defaults and the layers, per [Config](#config) | `tools/flow/` | `flow.config.json` |
-| Skills | `flow`, `flow-resume`, `flow-orchestrate`, `flow:config`, `flow:start-issue`, `flow:land-branch` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
+| Skills | `flow`, `flow-resume`, `flow-orchestrate`, `flow:config`, `flow:setup`, `flow:start-issue`, `flow:land-branch` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
 | Hooks | question guard, heartbeat | `.claude/skills/flow/` | the Bash guard until #383 |
 | Agents | names in one map | `tools/flow/` | none |
 | Settings | none | none | `.claude/settings.json`: permissions, sandbox, `autoMode` |
@@ -423,6 +423,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 - The `print` runner prints the start, send and kill commands for a human. It prints no Herdr command. It serves a project without Herdr.
 - A runner starts a worker with `claude -n <name> --settings '{"remoteControlAtStartup":false}' "<start>"`, so a worker runs without Remote Control. The orchestrator and a milestone tab start with `--remote-control <name>`. Neither relies on the `remoteControlAtStartup` user setting.
 - No project constant appears in the code or skills of either folder. Stages and roadmap releases reach the tool only through the order command, the milestone command and labels in the config.
+- The lockfile names and install commands of the package manager table of `flow init` are tool facts, not project constants. The layout scan skips them.
 - Hook matchers accept `name` and `plugin:name`.
 - #396 measures two facts before code rests on them. First, whether `.claude/skills/flow/` loads its skills and hooks in a main checkout session and in a worktree session. If not, the hook entries go into `.claude/settings.json` and call the hook scripts of that folder by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
 
@@ -538,7 +539,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 | Key | Detection |
 |---|---|
 | `baseRef` | `git symbolic-ref --short refs/remotes/origin/HEAD`, such as `origin/main` |
-| `adapters.tracker` | `github` when the host of the `origin` URL is `github.com`. Another host fails `flow init` with `no tracker adapter for <host>` |
+| `adapters.tracker` | `github` when the host of the `origin` URL is `github.com`. An SSH host alias resolves to its real host through `ssh -G <host>`. Another host fails `flow init` with `no tracker adapter for <host>` |
 | `lockfile` | the first that exists of `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` and `bun.lock`. It names the package manager `<pm>` |
 | `installCommand` | `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable` or `bun install --frozen-lockfile`, by the lockfile |
 | `worktreeSetup` | the `installCommand` |
@@ -604,9 +605,9 @@ Each bullet ships with the issue of its section.
   - `pause` refuses a claim, a start and a milestone tab. The tick prints `wait pause` and no candidate, and holds respawns and nudges. `allow` lets one issue claim its slot, pass `paused`, get its `candidate` line and keep its respawns and nudges. `paused --wait` returns once the pause is removed or allows the issue. `watch` reports a pause written, changed and removed.
   - `gate` runs once per SHA, records no failure and refuses a dirty tree.
 - Cost guard: 0.9 USD passes, 1.1 USD asks, a run past 10 USD in one day is refused.
-- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path.
+- Tool layout: a test fails when the code or skills of either folder hold a project label, path or number. The lockfile names and install commands of the package manager table are exempt. A test fails when a hook imports from `tools/`, when a hook calls `node`, `spawn` or `exec` with a `tools/` path, or when a hook command entry in `.claude/settings.json` or in the plugin's `hooks.json` holds a `tools/` path.
 - Config: a user-scope key in the user file beats the project file, and the local file beats both. A project-scope key in a user or local file fails the load with the file and the key. A `cost` key in the local file fails the load. `cost.foo` in the local file fails the load. `cost.foo` in the project file loads. `activeGroups` above `slotCap` set in two layers fails the load and names both layers. `config show --json` gives the layer of each key. `config set` refuses an invalid value and leaves the file unchanged. `set --user` of a project-scope key refuses. `set --project` refuses on the branch of `baseRef`. `unset` removes a file left empty. `flow:schema:check` fails on a stale `config.schema.json`. A test fails when a hook reads a user-scope key or holds a default other than the schema default. In a worktree whose `flow.config.json` differs from the main checkout's, a hook reads the value of the main checkout. `flowCost` with `XDG_CONFIG_HOME` set to a temp folder whose user file raises `cost.dayLimit` gets `run` where the project limit gives `wait`. No test reads the real user file.
-  - Setup: in a temp repository with `origin/HEAD`, a GitHub `origin` and `package-lock.json`, `init --dry-run` detects the keys of the [Setup](#setup) table and prints a `missing` line for each other required key. `init` writes only `$schema`, the required keys and the keys that differ from their default. It keeps the keys of an existing file and fails on a `missing` key. A GitLab `origin` fails with `no tracker adapter for <host>`.
+  - Setup: in a temp repository with `origin/HEAD`, a GitHub `origin` and `package-lock.json`, `init --dry-run` detects the keys of the [Setup](#setup) table and prints a `missing` line for each other required key. `init` writes only `$schema`, the required keys and the keys that differ from their default. It keeps the keys of an existing file and fails on a `missing` key. A GitLab `origin` fails with `no tracker adapter for <host>`. An SSH alias `origin` that resolves to `github.com` detects `github`.
   - Doctor: a fixture with a missing label, an unknown `baseRef`, a missing runner and a `gateCommand` that names a missing script prints one `fail` line each, with its fix where one exists. A compound `worktreeSetup` with `(`, `||` and `if` passes `commands`. `doctor` alone changes nothing. `doctor --fix labels` creates the label through a fake tracker adapter.
 
 ## Sources
