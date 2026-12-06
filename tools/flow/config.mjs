@@ -182,7 +182,7 @@ function parseLayer({ name, path, raw }, errors) {
   return undefined;
 }
 
-/** @typedef {{ errors: string[], set: Map<string, { value: unknown, layer: LayerName }>, failed: Set<string> }} Evaluation */
+/** @typedef {{ errors: string[], groupErrors: string[], set: Map<string, { value: unknown, layer: LayerName }>, failed: Set<string> }} Evaluation */
 
 /**
  * @param {Evaluation} state
@@ -238,11 +238,13 @@ function checkRequired({ errors, set, failed }, projectPath) {
 /**
  * @param {Evaluation} state
  */
-function checkSpans({ errors, set, failed }) {
+function checkSpans({ errors, groupErrors, set, failed }) {
   const groups = set.get('activeGroups');
   const cap = set.get('slotCap') ?? { value: defaultOf('slotCap'), layer: 'defaults' };
   if (groups !== undefined && !failed.has('slotCap') && /** @type {number} */ (groups.value) > /** @type {number} */ (cap.value)) {
-    errors.push(`activeGroups ${groups.value} from ${groups.layer} must not exceed slotCap ${cap.value} from ${cap.layer}`);
+    const message = `activeGroups ${groups.value} from ${groups.layer} must not exceed slotCap ${cap.value} from ${cap.layer}`;
+    errors.push(message);
+    groupErrors.push(message);
   }
   const runner = set.get('adapters.runner');
   if (runner?.value === 'herdr' && !set.has('herdr.spaceLabel') && !failed.has('herdr.spaceLabel')) {
@@ -256,7 +258,7 @@ function checkSpans({ errors, set, failed }) {
  */
 function evaluate(layers) {
   /** @type {Evaluation} */
-  const state = { errors: [], set: new Map(), failed: new Set() };
+  const state = { errors: [], groupErrors: [], set: new Map(), failed: new Set() };
   /** @type {string | undefined} */
   let projectPath;
   for (const layer of layers) {
@@ -361,12 +363,10 @@ export function configErrors(layers) {
 }
 
 /**
- * @param {Layer[]} layers
- * @returns {{ config: FlowConfig, sources: Record<string, Source> }}
+ * @param {Evaluation['set']} set
+ * @returns {{ config: Record<string, any>, sources: Record<string, Source> }}
  */
-export function resolveConfig(layers) {
-  const { errors, set } = evaluate(layers);
-  if (errors.length > 0) throw new Error(errors.join('\n'));
+function buildConfig(set) {
   /** @type {Record<string, any>} */
   const config = {};
   /** @type {Record<string, Source>} */
@@ -378,7 +378,49 @@ export function resolveConfig(layers) {
     setPath(config, entry.key, value);
     sources[entry.key] = set.get(entry.key)?.layer ?? 'defaults';
   }
-  return { config: /** @type {FlowConfig} */ (config), sources };
+  return { config, sources };
+}
+
+/**
+ * @param {Layer[]} layers
+ * @returns {{ config: FlowConfig, sources: Record<string, Source> }}
+ */
+export function resolveConfig(layers) {
+  const { errors, set } = evaluate(layers);
+  if (errors.length > 0) throw new Error(errors.join('\n'));
+  return /** @type {{ config: FlowConfig, sources: Record<string, Source> }} */ (buildConfig(set));
+}
+
+/**
+ * @param {Layer[]} layers
+ * @returns {{ errors: string[], groupErrors: string[], config: Partial<FlowConfig>, sources: Record<string, Source> }}
+ */
+export function inspectConfig(layers) {
+  const { errors, groupErrors, set } = evaluate(layers);
+  return { errors: errors.filter((error) => !groupErrors.includes(error)), groupErrors, ...buildConfig(set) };
+}
+
+/**
+ * @param {Layer[]} layers
+ * @returns {string[]}
+ */
+export function unknownKeys(layers) {
+  return [...new Set(layers.flatMap((layer) => layerUnknownKeys(layer)))];
+}
+
+/**
+ * @param {Layer} layer
+ * @returns {string[]}
+ */
+function layerUnknownKeys(layer) {
+  const data = parseLayer(layer, []) ?? {};
+  return Object.entries(data).flatMap(([name, value]) => {
+    if (!SCHEMA.some(({ key }) => key.split('.')[0] === name)) return [name];
+    if (!GROUPS.includes(name) || !isRecord(value) || (layer.name === 'local' && name === 'cost')) return [];
+    return Object.keys(value)
+      .map((child) => `${name}.${child}`)
+      .filter((path) => !SCHEMA.some(({ key }) => key === path));
+  });
 }
 
 /**
@@ -476,7 +518,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, fix: string | undefined, positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -493,6 +535,7 @@ export function cliOptions(argv) {
       user: { type: 'boolean' },
       local: { type: 'boolean' },
       project: { type: 'boolean' },
+      fix: { type: 'string' },
     },
   });
   const root = values.root ?? process.cwd();
@@ -507,6 +550,7 @@ export function cliOptions(argv) {
     user: values.user ?? false,
     local: values.local ?? false,
     project: values.project ?? false,
+    fix: values.fix,
     positionals,
   };
 }

@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
-import { cliOptions, layerPaths, loadLayers } from './config.mjs';
+import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers } from './config.mjs';
 import { configCommand } from './config-command.mjs';
+import { doctor } from './doctor.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { planTick, quiet, stalledSince } from './tick.mjs';
@@ -1938,6 +1939,34 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
 }
 
 /**
+ * @param {{ configPath: string | undefined, commonDir: string, env: Record<string, string | undefined>, root: string, reader: (command: string[], maxBuffer?: number) => string, fix: string | undefined, usage: string }} options
+ * @returns {string}
+ */
+function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage }) {
+  const layers = readLayers(layerPaths({ configPath, commonDir, env }));
+  const { lines, failed } = doctor(
+    {
+      layers,
+      root,
+      env,
+      read: reader,
+      ...(fix === undefined ? {} : { write: (/** @type {string[]} */ command) => readCommand(command, root) }),
+      fix,
+      flowPath,
+      usage,
+    },
+    (writing) =>
+      createAdapters(
+        /** @type {import('./config.mjs').FlowConfig} */ (inspectConfig(layers).config),
+        writing ? writingExec(reader, root) : readOnlyExec(reader),
+        env,
+      ),
+  );
+  if (failed) throw new PrintedError(lines.join('\n'));
+  return lines.join('\n');
+}
+
+/**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
  * @param {(command: string[], maxBuffer?: number) => string} [read]
@@ -1945,15 +1974,16 @@ function actionDeps({ config, root, dryRun, commonDir, dir, read, env }, usage, 
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, positionals } = cliOptions(argv);
+  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, positionals } = cliOptions(argv);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const commonDir = gitCommonDir(reader);
   if (command === 'config')
     return configCommand(positionals.slice(1), { configPath, commonDir, env, read: reader, json, user, local, project, usage });
+  if (command === 'doctor') return doctorCommand({ configPath, commonDir, env, root, reader, fix, usage });
   const config = loadLayers(layerPaths({ configPath, commonDir, env }));
   /** @type {Context} */
   const context = {

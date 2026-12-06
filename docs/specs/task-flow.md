@@ -409,7 +409,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `config`, `orchestrate` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `claim`, `release`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `nudge`, `ask`, `answer`, `close-tab`, `close-parent`, `open-milestone`, `note`, `config`, `doctor`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr`, `tmux` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema, its defaults and the layers, per [Config](#config) | `tools/flow/` | `flow.config.json` |
 | Skills | `flow`, `flow-resume`, `flow-orchestrate`, `flow:config`, `flow:start-issue`, `flow:land-branch` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
@@ -566,7 +566,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 | `board` | `board.statusField` exists with the option `board.inProgress` | none |
 | `baseRef` | `git rev-parse --verify <baseRef>` exits 0 | `git fetch` of the remote that `baseRef` names |
 | `lockfile` | the `lockfile` exists in the root | none |
-| `commands` | `sh -n -c` accepts each of `worktreeSetup`, `orderCommand`, `gateCommand`, `installCommand` and `mainCheckCommand`. Each `<pm> run <script>` in them names a script of `package.json` | none |
+| `commands` | `sh -n -c` accepts each of `worktreeSetup`, `orderCommand`, `gateCommand`, `installCommand` and `mainCheckCommand`. Each `<pm> run <script>` in them names a script of `package.json`. `-w <dir>`, `--workspace <dir>` and `--workspace=<dir>` select `<root>/<dir>/package.json`. A workspace given by name fails and names the missing file | none |
 | `skills` | `startCommand`, `milestoneCommand`, `questionSkill` and `commitSkill` each name a skill of the project or of the flow plugin | none |
 | `runner` | `herdr`: `hc --version` and `herdr-app --version` exit 0. `tmux`: `tmux -V` exits 0. `print`: always | none |
 | `tracker` | the tracker adapter reads the repository | none |

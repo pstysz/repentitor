@@ -2530,6 +2530,44 @@ describe('gate', () => {
   });
 });
 
+describe('doctor command', () => {
+  /**
+   * @param {Record<string, unknown>} projectFile
+   * @param {string[]} args
+   */
+  function doctorCli(projectFile, args) {
+    const base = mkdtempSync(join(tmpdir(), 'flow-doctor-cli-'));
+    const configPath = join(base, 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify(projectFile));
+    const read = (/** @type {string[]} */ words) => {
+      if (words.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return join(base, '.git');
+      throw new Error(`spawnSync ${words[0]} ENOENT`);
+    };
+    return () => cli(['doctor', '--root', base, '--config', configPath, ...args], { XDG_CONFIG_HOME: join(base, 'home') }, read);
+  }
+
+  it('lists doctor in the usage', () => {
+    const configPath = join(mkdtempSync(join(tmpdir(), 'flow-doctor-cli-')), 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify(fixture));
+    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('doctor [--fix <check>]');
+  });
+
+  it('prints the doctor lines and throws a printed error for a config with an invalid leaf', () => {
+    const run = doctorCli({ ...fixture, slotCap: 'many' }, []);
+    expect(run).toThrow(PrintedError);
+    expect(run).toThrow(/^fail config /m);
+    expect(run).not.toThrow(/^usage:/);
+  });
+
+  it('throws the usage for an unknown check name', () => {
+    expect(doctorCli(fixture, ['--fix', 'absent'])).toThrow('doctor [--fix <check>]');
+  });
+
+  it('throws that groups has no fix', () => {
+    expect(doctorCli(fixture, ['--fix', 'groups'])).toThrow('groups has no fix');
+  });
+});
+
 describe('isRunning', () => {
   it('tells a live process from a finished one', () => {
     expect(isRunning(process.pid)).toBe(true);

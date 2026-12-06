@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA } from './config.mjs';
+import { baseRemote } from './config-command.mjs';
 import { cli } from './flow.mjs';
 
 const project = {
@@ -57,6 +58,26 @@ function setup(projectFile = project) {
   const flow = (/** @type {string[]} */ ...args) => cli(['config', ...args, '--root', root], env, read);
   return { read, flow, projectPath, userPath: join(configHome, 'flow', 'config.json'), localPath: join(root, '.git', 'flow', 'config.json') };
 }
+
+describe('baseRemote', () => {
+  it('returns the remote that prefixes the baseRef', () => {
+    const { read } = setup();
+    read(['git', 'remote', 'add', 'upstream', 'https://example.com/a.git']);
+    expect(baseRemote(read, 'upstream/trunk')).toBe('upstream');
+  });
+
+  it('returns undefined when no remote prefixes the baseRef', () => {
+    const { read } = setup();
+    read(['git', 'remote', 'add', 'upstream', 'https://example.com/a.git']);
+    expect(baseRemote(read, 'trunk')).toBeUndefined();
+    expect(baseRemote(read, 'other/trunk')).toBeUndefined();
+  });
+
+  it('returns undefined when the repository has no remote', () => {
+    const { read } = setup();
+    expect(baseRemote(read, 'upstream/trunk')).toBeUndefined();
+  });
+});
 
 describe('config show', () => {
   it('gives the layer of each key across all four layers', () => {

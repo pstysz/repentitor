@@ -195,6 +195,64 @@ describe('createGithubTracker', () => {
     expect(after[1]?.scope).toBe(before[1]?.scope);
   });
 
+  it('lists the label names', () => {
+    const { tracker, reads } = fake({ 'gh label list --limit 1000 --json name': JSON.stringify([{ name: 'asks' }, { name: 'tools' }]) });
+    expect(tracker.labels()).toEqual(['asks', 'tools']);
+    expect(reads).toHaveLength(1);
+  });
+
+  it('creates a label', () => {
+    const { tracker, writes } = fake({});
+    tracker.createLabel('asks');
+    expect(writes).toEqual([['gh', 'label', 'create', 'asks']]);
+  });
+
+  describe('checkBoard', () => {
+    /** @param {{ number: number, closed: boolean }[]} nodes */
+    const linked = (nodes) => ({
+      'gh repo view --json nameWithOwner,owner,projectsV2': JSON.stringify({
+        nameWithOwner: 'acme/widgets',
+        owner: { login: 'acme' },
+        projectsV2: { Nodes: nodes },
+      }),
+    });
+    const fieldList = (/** @type {number} */ number) => `gh project field-list ${number} --owner acme --format json`;
+    const complete = JSON.stringify({ fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }] });
+
+    it('reads the fields of every open linked project and skips closed ones', () => {
+      const { tracker, reads } = fake({
+        ...linked([
+          { number: 1, closed: false },
+          { number: 2, closed: true },
+          { number: 3, closed: false },
+        ]),
+        [fieldList(1)]: complete,
+        [fieldList(3)]: complete,
+      });
+      expect(tracker.checkBoard()).toBeUndefined();
+      expect(reads.slice(1)).toEqual([
+        ['gh', 'project', 'field-list', '1', '--owner', 'acme', '--format', 'json'],
+        ['gh', 'project', 'field-list', '3', '--owner', 'acme', '--format', 'json'],
+      ]);
+    });
+
+    it('throws when the status field is missing', () => {
+      const { tracker } = fake({ ...linked([{ number: 1, closed: false }]), [fieldList(1)]: JSON.stringify({ fields: [] }) });
+      expect(() => tracker.checkBoard()).toThrow('project field Stage not found');
+    });
+
+    it('throws when the in-progress option is missing', () => {
+      const missing = JSON.stringify({ fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_todo', name: 'Todo' }] }] });
+      const { tracker } = fake({ ...linked([{ number: 1, closed: false }]), [fieldList(1)]: missing });
+      expect(() => tracker.checkBoard()).toThrow('Stage option Doing not found');
+    });
+
+    it('throws when no open project is linked', () => {
+      expect(() => fake(linked([])).tracker.checkBoard()).toThrow('no open project linked to acme/widgets');
+      expect(() => fake(linked([{ number: 2, closed: true }])).tracker.checkBoard()).toThrow('no open project linked to acme/widgets');
+    });
+  });
+
   it('sets the issue in progress on the named board', () => {
     const { tracker, writes } = fake({
       ...repository,
