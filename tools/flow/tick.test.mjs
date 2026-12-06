@@ -162,6 +162,10 @@ describe('quiet', () => {
   it('is false for unknown', () => {
     expect(quiet(['unknown'])).toBe(false);
   });
+
+  it('is false for an upkeep line', () => {
+    expect(quiet(['kept 1 x', 'upkeep 1'])).toBe(false);
+  });
 });
 
 describe('stalledSince', () => {
@@ -2128,6 +2132,7 @@ describe('cli tick', () => {
       'candidate 9 home #9 [] Nine',
       `work #3 [urgent] chore/3-x ${join(repo, '.claude/worktrees/chore+3-x')}`,
       `work #4 [paused] chore/4-x ${join(repo, '.claude/worktrees/chore+4-x')}`,
+      'upkeep 2',
     ]);
     const slots = listSlots(dir);
     expect(slots[0]?.askedAt).toBeDefined();
