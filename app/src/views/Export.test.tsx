@@ -317,6 +317,10 @@ const ankiShow = (): HTMLButtonElement => anki().getByRole<HTMLButtonElement>('b
 
 const box = (name: string): HTMLInputElement => anki().getByRole<HTMLInputElement>('checkbox', { name });
 
+const selectAll = (): HTMLButtonElement => anki().getByRole<HTMLButtonElement>('button', { name: 'Select all' });
+
+const selectNone = (): HTMLButtonElement => anki().getByRole<HTMLButtonElement>('button', { name: 'Select none' });
+
 const lesson2 = 'Lesson 2 · Past Simple';
 
 const lesson1 = 'Lesson 1 · Present Simple';
@@ -380,6 +384,40 @@ describe('Anki export: lesson and own word selection, a tab-separated .txt file,
     expect(ankiDownload().disabled).toBe(false);
     expect(ankiShow().disabled).toBe(false);
     expect(anki().queryByRole('textbox')).toBeNull();
+  });
+
+  test('Select all and Select none sit in the group above the first row', () => {
+    openAnki();
+    const group = anki().getByRole('group', { name: 'In the Anki file' });
+    const firstBox = within(group).getAllByRole('checkbox')[0] as HTMLElement;
+    for (const control of [selectAll(), selectNone()]) {
+      expect(group.contains(control)).toBe(true);
+      expect(control.compareDocumentPosition(firstBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(control.disabled).toBe(false);
+    }
+  });
+
+  test('Select none unchecks every row, disables both buttons and closes an open textarea', async () => {
+    openAnki();
+    await press(ankiShow());
+    expect(anki().getByRole('textbox', { name: 'repentitor-anki.txt' })).toBeDefined();
+    await press(selectNone());
+    for (const name of [lesson2, lesson1, words]) expect(box(name).checked).toBe(false);
+    expect(ankiDownload().disabled).toBe(true);
+    expect(ankiShow().disabled).toBe(true);
+    expect(anki().getByText('Pick at least one lesson or My words.')).toBeDefined();
+    expect(anki().queryByRole('textbox')).toBeNull();
+    expect(selectNone().disabled).toBe(false);
+  });
+
+  test('Select all checks every row and restores the whole file', async () => {
+    openAnki();
+    fireEvent.click(box(lesson2));
+    fireEvent.click(box(words));
+    await press(selectAll());
+    for (const name of [lesson2, lesson1, words]) expect(box(name).checked).toBe(true);
+    await press(ankiDownload());
+    expect(await saved[0]?.blob.text()).toBe(ankiText([second, first], [bread, cat], removedKeys));
   });
 
   test('Show as text opens a read-only textarea that follows the selection', async () => {
