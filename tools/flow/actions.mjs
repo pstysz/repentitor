@@ -252,7 +252,7 @@ function ask([issueArg, file], deps) {
     });
   if (deferredBy !== undefined) {
     if (!dryRun) release(dir, issue);
-    const deferred = `deferred #${issue}: #${deferredBy} stores the owner question of a resumed claim. The slot record is gone. End the turn.`;
+    const deferred = `deferred #${issue}: #${deferredBy} stores the owner question of a resumed claim${dryRun ? '' : '. The slot record is gone. End the turn.'}`;
     return [deferred, finish(deps, 'ask-deferred', issue, 'resumed claim question', ownerLabel(deps, issue, true) ?? `#${deferredBy}`)].join('\n');
   }
   const texts = input.questions.map((/** @type {{ question: string }} */ item) => item.question).join('\n\n');

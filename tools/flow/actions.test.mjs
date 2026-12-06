@@ -640,7 +640,7 @@ describe('ask of a resumed claim', () => {
   const input = { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] };
   const deferred = 'deferred #7: #5 stores the owner question of a resumed claim. The slot record is gone. End the turn.';
 
-  function asked() {
+  function asked(dryRun = false) {
     const repo = flowRepo();
     const file = join(mkdtempSync(join(tmpdir(), 'flow-ask-')), 'question.json');
     writeFileSync(file, JSON.stringify(input));
@@ -656,7 +656,7 @@ describe('ask of a resumed claim', () => {
       },
       config.board,
     );
-    const run = () => actions.ask?.(['7', file], deps(repo, { tracker }));
+    const run = () => actions.ask?.(['7', file], deps(repo, { tracker, dryRun }));
     return { ...repo, writes, run };
   }
 
@@ -678,6 +678,15 @@ describe('ask of a resumed claim', () => {
     expect(slot(7)).toBeUndefined();
     expect(log().map((entry) => entry.action)).toEqual(['ask-deferred']);
     expect(writes).toHaveLength(1);
+  });
+
+  it('prints the deferral on a dry run and keeps the slot record', () => {
+    const { hold, slot, log, run } = asked(true);
+    hold(5, { resumedClaim: true, question: '{}' });
+    hold(7, { resumedClaim: true });
+    expect(run()?.split('\n')[0]).toBe('deferred #7: #5 stores the owner question of a resumed claim');
+    expect(slot(7)).toBeDefined();
+    expect(log()).toEqual([]);
   });
 
   it('stores the question when no other resumed claim stores one', () => {
