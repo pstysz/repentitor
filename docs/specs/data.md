@@ -241,7 +241,7 @@ Maps that no query filters are exempt from indexing.
 - An `online` event after an offline read cancels a pending retry, restarts the retries and reads at once.
 - An `online` event during a running read starts one more read when that read ends offline.
 - A re-read shows no loading state.
-- Listeners stay only on `accounts/{uid}`, the source document and `platform/config`.
+- Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the source document and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
 - The report list reads `reports` from the server when it opens. That read is outside the start.
 - A finished sync updates the source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
@@ -278,6 +278,7 @@ Reads:
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
 - The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).
 - Their reads and writes count here.
+- The listener on `learners/{uid}` bills at most one read per change after the start read. Its writers are the learner's profile edits and report batches, `suggestLevel`, per [Level suggestion](claude-integration.md#level-suggestion), and the report trigger, per [Report lifecycle](error-reports.md#report-lifecycle). Reports, profile edits and level suggestions are rare and stay outside the bounds.
 
 Daily writes of an active learner:
 
