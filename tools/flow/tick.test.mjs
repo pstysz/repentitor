@@ -793,13 +793,36 @@ describe('planTick', () => {
       expect(starting(first.lines, 'propose')).toEqual(['propose 5 free slots']);
       expect(first.log).toEqual([{ time, action: 'propose', issue: null, reason: '5 free slots', evidence: 'queue 0 issues' }]);
       expect(first.notices).toEqual({ proposal: time });
-      const same = tick({ notices: first.notices });
+      const same = tick({ notices: first.notices, log: first.log });
       expect(same.lines.filter((line) => /^(push|propose) /.test(line))).toEqual([]);
       expect(same.notices).toEqual(first.notices);
       const ready = tick({ notices: first.notices, queue: [issue(9)] });
       expect(starting(ready.lines, 'propose')).toEqual([]);
       expect(ready.notices).toEqual({});
       expect(starting(tick({ notices: ready.notices }).lines, 'propose')).toEqual(['propose 5 free slots']);
+    });
+
+    it('prints the proposal line again after stallMinutes while the spell has no proposal', () => {
+      const spell = ago(config.stallMinutes + 1);
+      const notices = { proposal: spell };
+      const logged = (/** @type {string} */ at) => ({ time: at, action: 'propose', issue: null, reason: '5 free slots', evidence: 'queue 0 issues' });
+      const inside = tick({ notices, log: [logged(ago(config.stallMinutes - 1))] });
+      expect(starting(inside.lines, 'propose')).toEqual([]);
+      expect(inside.log).toEqual([]);
+      const after = tick({ notices, log: [logged(spell)] });
+      expect(starting(after.lines, 'propose')).toEqual(['propose 5 free slots']);
+      expect(after.log).toEqual([logged(new Date(now).toISOString())]);
+      expect(after.notices).toEqual(notices);
+      const earlier = { time: ago(config.stallMinutes + 5), action: 'proposal', issue: null, reason: 'r', evidence: 'old spell' };
+      expect(starting(tick({ notices, log: [earlier, logged(spell)] }).lines, 'propose')).toEqual(['propose 5 free slots']);
+      for (const action of ['proposal', 'propose-refused']) {
+        const answered = tick({
+          notices,
+          log: [logged(spell), { time: ago(config.stallMinutes), action, issue: null, reason: 'r', evidence: spell }],
+        });
+        expect(starting(answered.lines, 'propose')).toEqual([]);
+        expect(answered.log).toEqual([]);
+      }
     });
 
     it('prints no proposal line under a stop, a pause or a hold', () => {

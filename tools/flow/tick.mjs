@@ -261,18 +261,26 @@ function slotRules(slot, status, out) {
  * @param {Out} out
  * @returns {Notices}
  */
-function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt }, config, { busy, free, ready }, out) {
+function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt, log }, config, { busy, free, ready }, out) {
   const next = { ...notices };
   if (stop && !busy && notices.stopAt !== stop.at) {
     push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
     next.stopAt = stop.at;
   }
   Reflect.deleteProperty(next, 'emptyQueue');
+  const spell = notices.proposal;
+  const unanswered = () => {
+    if (spell === undefined) return true;
+    const since = Date.parse(spell);
+    if (log.some((entry) => (entry.action === 'proposal' || entry.action === 'propose-refused') && Date.parse(entry.time) >= since)) return false;
+    const last = log.findLast((entry) => entry.action === 'propose');
+    return last === undefined || out.now - Date.parse(last.time) > out.stallMs;
+  };
   if (ready > 0) delete next.proposal;
-  else if (!stop && !pause && !hold && free > 0 && notices.proposal === undefined) {
+  else if (!stop && !pause && !hold && free > 0 && unanswered()) {
     out.proposals.push(`propose ${free} free slots`);
     out.log.push({ time: out.time, action: 'propose', issue: null, reason: `${free} free slots`, evidence: `queue ${queue.length} issues` });
-    next.proposal = out.time;
+    next.proposal = spell ?? out.time;
   }
   const warnMs = config.loginWarnHours * 60 * MINUTE;
   if (loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - out.now <= warnMs && notices.login !== loginExpiresAt) {

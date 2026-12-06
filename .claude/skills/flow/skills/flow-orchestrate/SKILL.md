@@ -97,12 +97,12 @@ A declined question gets no `answer`. The tick prints its `question` line again 
 
 ## Proposal
 
-A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. The owner gets one proposal per spell. Run these steps only for a `propose` line.
+A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. The owner gets one proposal per spell. Run these steps only for a `propose` line. The tick prints `propose` again `stallMinutes` after the last one until the spell logs `proposal` or `propose-refused`. Each such line runs these steps again.
 
 1. Run `flow status --json` with `dangerouslyDisableSandbox: true`. Read `owner` and `next.skipped`.
 2. Read the open issues with `gh issue list --state open --limit 500 --json number,title,milestone,labels,assignees`. Read each pick with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`.
 3. Value: up to 3 open issues that deliver the most. Order them by milestone, with the open milestones in natural title order, then by Scope.
-4. Unblock: up to 3 owner actions or approvals that let the most work run without the owner afterwards. They come from `owner` and from the backlog issues without the label `labels.ready` of the `values` of `flow config show --json`.
+4. Unblock: up to 3 owner actions or approvals that let the most work run without the owner afterwards. They come from `owner`.
 5. Each entry is `{ "issue": <N>, "reason": "<one sentence>" }`. The reason holds no line break.
 6. Write `{ "value": [...], "unblock": [...] }` to a file in the scratchpad with Write. Both lists are required. Each holds at most 3 entries. Together they hold at least 1.
 7. Run `flow propose <file>` with `dangerouslyDisableSandbox: true`. Send its one output line as one PushNotification. The line names every entry with its criterion, issue and reason.

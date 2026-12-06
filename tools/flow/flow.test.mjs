@@ -1853,6 +1853,32 @@ describe('cli', () => {
         expect(existsSync(proposalFile)).toBe(true);
       });
 
+      it('refuses an invalid-JSON file without a spell as no free-slot spell', () => {
+        const { repo, flow } = spellRepo({ tick: false });
+        writeFileSync(join(repo, 'broken.json'), '{');
+        expect(() => flow(['propose', join(repo, 'broken.json')])).toThrow('no free-slot spell');
+      });
+
+      it('throws for a missing or invalid-JSON file in a spell and writes no proposal', () => {
+        const { repo, flow, proposalFile } = spellRepo();
+        writeFileSync(join(repo, 'broken.json'), '{');
+        expect(() => flow(['propose', join(repo, 'missing.json')])).toThrow('ENOENT');
+        expect(() => flow(['propose', join(repo, 'broken.json')])).toThrow('JSON');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('names the value issue when both lists hold a closed issue', () => {
+        const { propose } = spellRepo();
+        expect(() => propose({ value: [{ issue: 98, reason: 'Ships it.' }], unblock: [{ issue: 99, reason: 'Frees it.' }] })).toThrow(
+          '#98 is not open',
+        );
+      });
+
+      it('prints none for an empty value list', () => {
+        const { propose } = spellRepo();
+        expect(propose({ ...valid, value: [] })).toBe('proposal value none | unblock #12 Frees three issues.');
+      });
+
       it('rejects propose without exactly one file', () => {
         const { flow } = spellRepo({ tick: false });
         expect(() => flow(['propose'])).toThrow('usage: node');

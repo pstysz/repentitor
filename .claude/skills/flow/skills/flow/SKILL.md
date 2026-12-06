@@ -46,6 +46,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | set a user config key | `flow config set <key> <value> --user` | off |
 
 - The owner accepts a `proposal` line of `flow status` with the ready, priority or queue row.
+- Without `labels.ready` in the `values` of `flow config show --json`, the ready row runs no command. The reply names the missing key.
 - With the `print` runner, a row that opens a tab prints the start command. Reply with that command for the owner to run.
 - The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown.
 - The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the question of step 4.
