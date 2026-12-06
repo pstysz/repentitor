@@ -282,6 +282,40 @@ function openMilestone([argument, ...words], deps) {
   return finish(deps, 'open-milestone', null, title, terminal ?? '-');
 }
 
+/**
+ * @param {string} step
+ * @param {string} milestone
+ * @returns {string}
+ */
+function planBody(step, milestone) {
+  return [
+    '## Context',
+    `The ${step} of the milestone ${milestone} needs a draft. The planning session drafts it and asks the owner for the approval.`,
+    '',
+    '## Done when',
+    '- [ ] The owner approves the draft.',
+    '- [ ] The approved draft lands.',
+  ].join('\n');
+}
+
+/** @type {Action} */
+function plan([step, ...words], deps) {
+  const milestone = words.join(' ');
+  if (!step || milestone === '') throw new Error(deps.usage);
+  const { config, commonDir, tracker, dryRun } = deps;
+  refuseStopped(deps);
+  const paused = readPause(pausePath(commonDir, config.stateDir));
+  if (paused) throw new Error(pauseLine(paused));
+  const label = config.labels.planning;
+  if (!label) throw new Error('labels.planning is not set');
+  const title = `Draft the ${step} of ${milestone}`;
+  const open = tracker.scopes().find((issue) => issue.title === title);
+  if (open) return finish(deps, 'plan', open.number, 'exists', title);
+  if (!tracker.labels().includes(label)) tracker.createLabel(label);
+  const issue = dryRun ? null : tracker.createIssue({ title, body: planBody(step, milestone), milestone, labels: [label] });
+  return finish(deps, 'plan', issue, step, milestone);
+}
+
 /** @type {Action} */
 function note([action, ...rest], deps) {
   const fields = rest.length === 2 ? [...rest, '-'] : rest;
@@ -334,6 +368,7 @@ export const actions = {
   'close-tab': closeTab,
   'close-parent': closeParent,
   'open-milestone': openMilestone,
+  plan,
   note,
   log,
   orchestrate,

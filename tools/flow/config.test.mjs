@@ -120,6 +120,7 @@ describe('SCHEMA', () => {
       'labels.needsOwner',
       'labels.priority',
       'labels.ready',
+      'labels.planning',
       'board.statusField',
       'board.inProgress',
       'baseRef',
@@ -633,6 +634,16 @@ describe('parseConfig', () => {
     expect(config.adapters.runner).toBe('print');
     expect(config.herdr).toEqual({ spaceLabel: 'space-fixture' });
     expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
+  });
+
+  it('loads without labels.planning', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').labels).toEqual(project.labels);
+  });
+
+  it('gives labels.planning from the project file', () => {
+    const labels = { ...project.labels, planning: 'plan-label' };
+    expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.planning).toBe('plan-label');
+    expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.planning).toBe('plan-label');
   });
 
   it('omits herdr when it is not set', () => {

@@ -27,4 +27,13 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 | `cleanup` | the Cleanup section of `flow:land-branch` |
 | `owner` | one owner question. It names the printed branch, the printed PR state and whether the printed worktree exists |
 
+An issue with the planning label of the config continues at the Stage planning section of `flow:start-issue` for the steps `plan` and `implement`. When `flow next` printed no question, read the issue with Issue read of `flow:start-issue` and continue at the step of that section that the facts give:
+
+- The latest record of an approval question on the issue is an approval: step 4, with the draft that `<planDir>/<N>-question.json` names. Post no second record. Draft nothing and ask nothing.
+- That record asks for changes or rejects the draft: step 5, with the answer of that record. Post no second record. A new `general-purpose` agent revises the draft when the first agent is gone.
+- No record, and `<planDir>/<N>-question.json` exists in the worktree: step 3, with the draft that the file names.
+- Otherwise: step 1.
+
+Step `start` reruns the Start section as for any issue.
+
 6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.

@@ -21,6 +21,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   sessions: Session[] | undefined,
  *   queue: QueueIssue[],
  *   closable: { argument: string, title: string }[],
+ *   planning: { step: string, milestone: string }[],
  *   parents: { number: number, title?: string, total: number, completed: number, subIssues?: { number: number, title: string, state: string }[] }[],
  *   loginExpiresAt: string | undefined,
  *   notices: Notices,
@@ -42,7 +43,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  * @typedef {{ key: string, at: string, parts?: Record<string, string | Record<string, string>> }} PickKey
  * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string, skipped?: { issue: number, title: string, cause: string }[] }} NextPick
  * @typedef {{ issue: number, title: string, blocks: number[] }} OwnerBlocker
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[] }} TickPlan
+ * @typedef {{ issue: number, title: string }} Approval
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -661,6 +663,19 @@ function ownerBlockers({ scopes, slots, assigned }, labels) {
 
 /**
  * @param {TickState} state
+ * @param {string | undefined} planning
+ * @returns {Approval[]}
+ */
+function approvals({ slots, labels, scopes }, planning) {
+  if (planning === undefined) return [];
+  return slots
+    .filter((slot) => slot.question !== undefined && (labels[slot.issue] ?? []).includes(planning))
+    .map((slot) => ({ issue: slot.issue, title: scopes[slot.issue]?.title ?? '' }))
+    .sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {TickPlan}
@@ -726,6 +741,7 @@ export function planTick(state, config, now) {
   const kept = keptLines({ ...state, hold }, candidates, remaining, config.labels.priority, time, grouped);
   const milestones =
     out.stop || pause || hold ? [] : state.closable.filter((entry) => !tabs.some((record) => record.name === `close-${entry.argument}`));
+  const planning = out.stop || pause || hold ? [] : state.planning;
   const lines = [
     ...closeTabLines(state, sessions, now),
     ...out.respawns,
@@ -738,6 +754,7 @@ export function planTick(state, config, now) {
       .filter((parent) => parent.completed === parent.total)
       .map((parent) => `close-parent ${parent.number} all ${parent.total} sub-issues closed`),
     ...milestones.map((entry) => `open-milestone ${entry.argument} ${entry.title}`),
+    ...planning.map((entry) => `plan ${entry.step} ${entry.milestone}`),
     ...wait,
     ...[...problems].map(([number, reason]) => `queued ${number} ${reason}`),
     ...kept.lines,
@@ -761,5 +778,6 @@ export function planTick(state, config, now) {
     groups: turns.groups,
     next: upNext,
     owner: ownerBlockers(state, config.labels),
+    approvals: approvals(state, config.labels.planning),
   };
 }

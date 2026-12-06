@@ -1735,6 +1735,48 @@ describe('cli', () => {
       expect(flow(['status']).split('\n').at(-1)).toBe('owner #11 blocks 3 Eleven');
     });
 
+    /** @param {Record<string, string | (() => string)>} answers */
+    function approvalRepo(answers) {
+      const repo = statusRepo(answers);
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }));
+      return repo;
+    }
+
+    const approvalScopes = [...ownerScopes, { number: 7, title: 'Seven', labels: ['plan-label'] }];
+
+    it('the cli tick prints a plan line per stage planning step of the order command', () => {
+      const order = { issues: [], closable: [], planning: [{ step: 'spec', milestone: 'Stage 9' }] };
+      const { flow } = statusRepo({ ...factsAnswers({ order: [] }), 'make order --json': JSON.stringify(order) });
+      expect(flow(['tick']).split('\n')).toContain('plan spec Stage 9');
+    });
+
+    it('status prints the approval line after the owner line and status --json lists it', () => {
+      const { flow } = approvalRepo(factsAnswers({ order: [], scopes: approvalScopes }));
+      flow(['tick']);
+      expect(flow(['status']).split('\n').slice(-2)).toEqual(['owner #11 blocks 3 Eleven', 'approval #7 Seven']);
+      expect(JSON.parse(flow(['status', '--json'])).approvals).toEqual([{ issue: 7, title: 'Seven' }]);
+    });
+
+    it('status prints no approval line and status --json has no approvals key without a planning question', () => {
+      const { flow } = approvalRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('approval ')),
+      ).toBe(false);
+      expect(JSON.parse(flow(['status', '--json']))).not.toHaveProperty('approvals');
+    });
+
+    it('a tick with an open block keeps the stored approvals', () => {
+      const { commonDir, flow } = approvalRepo(factsAnswers({ order: [], scopes: approvalScopes }));
+      flow(['tick']);
+      const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+      appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+      expect(flow(['tick'])).toBe('ask block main red');
+      expect(flow(['status']).split('\n').at(-1)).toBe('approval #7 Seven');
+    });
+
     describe('propose', () => {
       const valid = {
         value: [{ issue: 11, reason: 'Ships the stage exit.' }],

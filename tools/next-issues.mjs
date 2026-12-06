@@ -154,7 +154,7 @@ export function heldSlots(dir, isStale) {
 }
 
 /**
- * @typedef {{ number: number, state: string, milestone: { title: string } | null, body: string }} StageIssue
+ * @typedef {{ number: number, state: string, milestone: { title: string } | null, labels: { name: string }[], body: string }} StageIssue
  * @typedef {{ title: string, state: string }} Milestone
  * @typedef {{ file: string, text: string }} Spec
  * @typedef {{ roadmap: string, specs: Spec[], milestones: Milestone[], issues: StageIssue[] }} StageData
@@ -281,6 +281,23 @@ export function stageSteps({ specs, milestones, issues }) {
 
 /**
  * @param {{ milestone: string, step: string }[]} steps
+ * @param {StageIssue[]} issues
+ * @param {string | undefined} label
+ * @returns {{ step: string, milestone: string }[]}
+ */
+export function planningOf(steps, issues, label) {
+  if (label === undefined) return [];
+  return steps.flatMap(({ milestone, step }) => {
+    if (step !== 'spec' && step !== 'issues') return [];
+    const planned = issues.some(
+      (issue) => issue.state === 'OPEN' && issue.milestone?.title === milestone && issue.labels.some((item) => item.name === label),
+    );
+    return planned ? [] : [{ step, milestone }];
+  });
+}
+
+/**
+ * @param {{ milestone: string, step: string }[]} steps
  * @returns {{ argument: string, title: string }[]}
  */
 export function closableOf(steps) {
@@ -357,7 +374,7 @@ function main() {
   const milestones = JSON.parse(read(['gh', 'api', 'repos/{owner}/{repo}/milestones?state=all&per_page=100']));
   if (milestones.length >= 100) throw new Error('next-issues: the milestone list holds 100 entries and may be cut off.');
   /** @type {StageIssue[]} */
-  const all = JSON.parse(read(['gh', 'issue', 'list', '--state', 'all', '--limit', '5000', '--json', 'number,state,milestone,body']));
+  const all = JSON.parse(read(['gh', 'issue', 'list', '--state', 'all', '--limit', '5000', '--json', 'number,state,milestone,labels,body']));
   if (all.length >= 5000) throw new Error('next-issues: the issue list holds 5000 entries and may be cut off.');
   const specs = read(['git', 'ls-tree', '--name-only', 'origin/main', 'docs/specs/'])
     .split('\n')
@@ -372,6 +389,7 @@ function main() {
       JSON.stringify({
         issues: orderEntries(queueOf(stage, backlog, config.labels)),
         closable: closableOf(steps),
+        planning: planningOf(steps, all, config.labels.planning),
         skipped: skippedOf(issues, refs, startNames, exitChecks, config.labels),
       }),
     );

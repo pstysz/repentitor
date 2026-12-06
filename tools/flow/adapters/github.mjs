@@ -95,6 +95,23 @@ export function createGithubTracker(exec, board) {
       }
     },
     closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
+    createIssue({ title, body, milestone, labels }) {
+      const output = exec.write([
+        'gh',
+        'issue',
+        'create',
+        '--title',
+        title,
+        '--body',
+        body,
+        '--milestone',
+        milestone,
+        ...labels.flatMap((label) => ['--label', label]),
+      ]);
+      const match = /\/issues\/(\d+)/.exec(output);
+      if (!match) throw new Error(`issue create printed no issue url: ${output.trim()}`);
+      return Number(match[1]);
+    },
     openParents: () =>
       readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,subIssuesSummary,subIssues'])
         .filter((/** @type {{ subIssuesSummary?: { total: number } }} */ issue) => (issue.subIssuesSummary?.total ?? 0) > 0)
