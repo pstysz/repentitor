@@ -333,7 +333,8 @@ function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free
   const lost = {};
   /** @type {Candidate[]} */
   const due = [];
-  for (const { issue, branch, path } of [...claims].sort((a, b) => a.issue - b.issue)) {
+  const first = claims.filter((claim, index) => claims.findIndex((other) => other.issue === claim.issue) === index);
+  for (const { issue, branch, path } of first.sort((a, b) => a.issue - b.issue)) {
     const scope = scopes[issue];
     if (
       slots.some((slot) => slot.issue === issue) ||

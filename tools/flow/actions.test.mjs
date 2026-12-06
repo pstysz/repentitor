@@ -638,6 +638,7 @@ describe('resume-claim', () => {
 
 describe('ask of a resumed claim', () => {
   const input = { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] };
+  const deferred = 'deferred #7: #5 stores the owner question of a resumed claim. The slot record is gone. End the turn.';
 
   function asked() {
     const repo = flowRepo();
@@ -663,11 +664,20 @@ describe('ask of a resumed claim', () => {
     const { hold, slot, writes, log, run } = asked();
     hold(5, { resumedClaim: true, question: '{}' });
     hold(7, { resumedClaim: true });
-    expect(run()?.split('\n')[0]).toBe('deferred #7: #5 stores the owner question of a resumed claim');
-    expect(slot(7)).not.toHaveProperty('question');
-    expect(slot(7)).not.toHaveProperty('questionAt');
+    expect(run()?.split('\n')[0]).toBe(deferred);
+    expect(slot(7)).toBeUndefined();
     expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--add-label', 'asks']]);
     expect(log()).toMatchObject([{ action: 'ask-deferred', issue: 7, evidence: '#5' }]);
+  });
+
+  it('defers a later question of a resumed record with a phase and removes the slot record', () => {
+    const { hold, slot, writes, log, run } = asked();
+    hold(5, { resumedClaim: true, question: '{}' });
+    hold(7, { resumedClaim: true, phase: 'implemented' });
+    expect(run()?.split('\n')[0]).toBe(deferred);
+    expect(slot(7)).toBeUndefined();
+    expect(log().map((entry) => entry.action)).toEqual(['ask-deferred']);
+    expect(writes).toHaveLength(1);
   });
 
   it('stores the question when no other resumed claim stores one', () => {

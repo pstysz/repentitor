@@ -2071,6 +2071,27 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'push')).toEqual([]);
     });
 
+    it('keeps a hold and pushes a cannot-start line for a held claim that deferred its question', () => {
+      const deferred = { time: ago(1), action: 'ask-deferred', issue: 9, reason: 'resumed claim question', evidence: '#5' };
+      const { lines, lift } = lost([9], { ...asking, hold: { at: ago(10), issues: [9] }, log: [deferred] }, { 9: ['asks'] });
+      expect(lift).toBe(false);
+      expect(lines).toContain('wait hold 9');
+      expect(starting(lines, 'candidate')).toEqual([]);
+      expect(starting(lines, 'push')).toEqual(['push held #9 cannot start: label asks']);
+    });
+
+    it('prints one line per issue for two worktrees of one claim', () => {
+      const second = { issue: 9, branch: 'chore/9-y', path: `${mainRoot}/.claude/worktrees/chore+9-y` };
+      const plan = tick({
+        ...busySlots(3),
+        claims: [claim(9), second, claim(10)],
+        scopes: open([9, 10]),
+        assigned: [9, 10],
+        notices: { lost: seen([9, 10], 31) },
+      });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9', 'candidate 10 resume [] Issue 10']);
+    });
+
     it('keeps the entries unchanged in the unknown and the block returns', () => {
       const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
       for (const fields of [{ sessions: undefined }, { log: [block] }]) expect(lost([9], fields).notices).toEqual({ lost: seen([9], 31) });
