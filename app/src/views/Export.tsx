@@ -9,7 +9,7 @@ import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { sortedLessons } from '../lessons/lessons.ts';
 import { useCallable } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
-import { primary, secondary, spinner } from '../theme/button.css.ts';
+import { primary, secondary, spinner, textButton } from '../theme/button.css.ts';
 import { plain } from '../training/session.css.ts';
 import * as styles from './export.css.ts';
 import * as form from './form.css.ts';
@@ -84,11 +84,15 @@ function AnkiSection(): JSX.Element {
       ),
     };
 
+    function select(next: ReadonlySet<string>): void {
+      setUnchecked(next);
+      if (rows.every((each) => next.has(each))) setShown(false);
+    }
+
     function flip(row: string): void {
       const next = new Set(unchecked);
       if (!next.delete(row)) next.add(row);
-      setUnchecked(next);
-      if (rows.every((each) => next.has(each))) setShown(false);
+      select(next);
     }
 
     const checkbox = (row: string, label: string): JSX.Element => (
@@ -102,6 +106,14 @@ function AnkiSection(): JSX.Element {
       <>
         <fieldset className={styles.group}>
           <legend className={`${form.label} ${styles.legend}`}>{t('export.anki.group')}</legend>
+          <div className={styles.actions}>
+            <button type="button" className={textButton} onClick={() => select(new Set())}>
+              {t('export.anki.selectAll')}
+            </button>
+            <button type="button" className={textButton} onClick={() => select(new Set(rows))}>
+              {t('export.anki.selectNone')}
+            </button>
+          </div>
           {lessons.map((lesson) => checkbox(lesson.id, t('export.anki.lesson', { title: lesson.title, topic: lesson.topic })))}
           {checkbox(OWN_WORDS, t('export.anki.words', { count: words.length }))}
         </fieldset>

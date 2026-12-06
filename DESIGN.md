@@ -739,7 +739,7 @@ The reminders section has four further states:
 A subview. The band holds Back to Profile and the title "Export". Two sections follow, 40 px apart.
 
 - **All my data**: the lead "A JSON file with every part of your account: lessons, progress, words, days and reports." "Download all my data" follows as the full-width Primary, and the plain "Show as text" under it.
-- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
+- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. Two Text buttons, "Select all" and "Select none", sit on one line between the legend and the first row. Neither is disabled. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
 
