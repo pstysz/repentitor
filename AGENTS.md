@@ -83,4 +83,4 @@ Read a file when the task touches its subject.
 - The skills of the [Stage planning](.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) of `flow:start-issue`, by step:
   - `spec` drafts the stage spec of the [Stage rules](docs/roadmap.md#stage-rules). It lands with a line `Status: Approved by the owner on <date>.` that links the stage heading as `roadmap.md#stage-<N>-<name>`. It lands with an `## Order of work` section whose numbered list names each section that holds work by its heading, as in `docs/specs/app-mvp.md`. Without both, the order command prints the `spec` step again.
   - `issues` runs `create-issues <stage>` steps 1 to 16, then steps 17 to 20 after the approval. In step 16 the drafting agent asks nothing. It reports the table, the lists, the open points and the path of the preview file. The session sends them as the one approval question of step 3 of Stage planning.
-  - The design step makes the mockups as the Design section of the stage spec says. It lands its Done when.
+  - The design step makes the mockups as the Design section or subsection of the stage spec says. It lands its Done when.

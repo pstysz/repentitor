@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
+import { tmpdir } from 'node:os';
+import { describe, expect, it, vi } from 'vitest';
+import { rootIo } from '../start-issue.mjs';
+import { BOARD_READ_BUFFER, createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
 
 const board = { statusField: 'Stage', inProgress: 'Doing' };
 
@@ -49,11 +51,14 @@ describe('createGithubTracker', () => {
   function fake(answers) {
     /** @type {string[][]} */
     const reads = [];
+    /** @type {Record<string, number | undefined>} */
+    const buffers = {};
     /** @type {string[][]} */
     const writes = [];
     const exec = {
-      read: (/** @type {string[]} */ command) => {
+      read: (/** @type {string[]} */ command, /** @type {number | undefined} */ maxBuffer) => {
         reads.push(command);
+        buffers[command.join(' ')] = maxBuffer;
         const answer = answers[command.join(' ')];
         if (answer === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
         return answer;
@@ -63,7 +68,7 @@ describe('createGithubTracker', () => {
         return '';
       },
     };
-    return { tracker: createGithubTracker(exec, board), reads, writes };
+    return { tracker: createGithubTracker(exec, board), reads, buffers, writes };
   }
 
   const repository = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
@@ -306,7 +311,7 @@ describe('createGithubTracker', () => {
   });
 
   it('sets the issue in progress on the named board', () => {
-    const { tracker, writes } = fake({
+    const { tracker, buffers, writes } = fake({
       ...repository,
       'gh project list --owner acme --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] }),
       'gh project item-list 1 --owner acme --format json --limit 1000': JSON.stringify({
@@ -320,5 +325,26 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([
       ['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--single-select-option-id', 'o_doing'],
     ]);
+    expect(buffers['gh project item-list 1 --owner acme --format json --limit 1000']).toBeGreaterThan(1024 * 1024);
+    expect(buffers).toEqual({
+      'gh repo view --json nameWithOwner,owner': undefined,
+      'gh project list --owner acme --format json': undefined,
+      'gh project item-list 1 --owner acme --format json --limit 1000': BOARD_READ_BUFFER,
+      'gh project field-list 1 --owner acme --format json': undefined,
+    });
+  });
+
+  it('reads a board item list larger than the default buffer of a command read', () => {
+    const size = 2 * 1024 * 1024;
+    const command = [process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`];
+    const io = rootIo(tmpdir());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(BOARD_READ_BUFFER).toBeGreaterThan(size);
+      expect(io.read(command, BOARD_READ_BUFFER)).toHaveLength(size);
+      expect(() => io.read(command)).toThrow();
+    } finally {
+      error.mockRestore();
+    }
   });
 });

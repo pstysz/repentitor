@@ -189,7 +189,7 @@ Two skills run the steps of a worker in order. The owner chose this on 2026-12-0
 1. start: conflicts, worktree and branch
 2. plan by a planner subagent on Opus. It reports a missing base before the worktree exists. An issue whose Scope names 1 to 3 files takes the [small-issue lane](../../.claude/skills/flow/skills/start-issue/SKILL.md#small-issue-lane) instead of steps 2 and 3.
    - An issue with `labels.planning` runs [Stage planning](../../.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) instead of steps 2 to 4. A `general-purpose` agent drafts the step. The worker stores one approval question with `flow ask` and commits nothing before the answer.
-   - A `create-issues` draft of a section whose only work is the mockups that the owner approves gets `labels.planning` and is the design step. A draft that only refers to mockups gets none.
+   - A `create-issues` draft of a section whose only work is the mockups that the owner approves gets `labels.planning` and is the design step. A draft that only refers to mockups gets none. A design subsection inside a work spec section gets its own draft with `labels.planning`. The draft of the rest of the section depends on it.
 3. plan judge on Opus
 4. implementation by one implementer subagent per task with TDD
 

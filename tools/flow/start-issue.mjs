@@ -26,7 +26,7 @@ import {
 } from './flow.mjs';
 import { liveSession, sessionsKnown } from './resume.mjs';
 
-/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
+/** @typedef {{ read: (command: string[], maxBuffer?: number) => string, write:(command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
 
 /**
  * @param {string} branch
@@ -124,9 +124,9 @@ export function boardProblem(projectItems, inProgress) {
  */
 export function rootIo(root) {
   return {
-    read: (command) => {
+    read: (command, maxBuffer) => {
       console.error(`read: ${command.join(' ')}`);
-      return readCommand(command, root);
+      return readCommand(command, root, maxBuffer);
     },
     write: (command, cwd = root) => {
       const [file, ...args] = /** @type {[string, ...string[]]} */ (command);

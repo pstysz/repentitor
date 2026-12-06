@@ -5,7 +5,7 @@ import { createPrintRunner } from './print.mjs';
 import { createTmuxRunner } from './tmux.mjs';
 
 /**
- * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string }} Exec
+ * @typedef {{ read: (command: string[], maxBuffer?: number) => string, write: (command: string[], cwd?: string) => string }} Exec
  * @typedef {{ key: string, name: string }} Group
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },

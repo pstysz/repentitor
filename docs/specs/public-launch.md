@@ -124,7 +124,7 @@ One design step comes before any view code of the stage. The owner approves its 
 - The onboarding checkbox of [Onboarding](#onboarding).
 - The [Consent dialog](#consent-dialog).
 
-The Legal pages issue runs the step. Its PR waits for the approval. The Consent record and Open registration PRs follow it in the Order of work.
+The step has its own issue. The Legal pages issue depends on it. The Consent record and Open registration PRs follow the Legal pages PR in the Order of work.
 
 ### Operator review
 
