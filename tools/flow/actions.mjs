@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
   appendLog,
@@ -8,8 +8,11 @@ import {
   claimGroup,
   clearStop,
   decide,
+  findSlot,
+  issueWorktrees,
   listSlots,
   listTabs,
+  markReady,
   pauseLine,
   pausePath,
   pauseRefusal,
@@ -25,7 +28,7 @@ import {
   tabsDir,
   writeTab,
 } from './flow.mjs';
-import { openTab, sessionsKnown, tabName } from './resume.mjs';
+import { liveSession, openTab, sessionsKnown, tabName } from './resume.mjs';
 import { recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
@@ -173,6 +176,33 @@ function respawn([issueArg], deps) {
 }
 
 /** @type {Action} */
+function resumeClaim([issueArg], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  const { config, commonDir, dir, read, env, runner, tracker, sessions, now, dryRun } = deps;
+  refuseStopped(deps);
+  const tree = issueWorktrees(read(['git', 'worktree', 'list', '--porcelain'])).find((entry) => entry.issue === issue);
+  if (!tree) throw new Error(`issue ${issue} has no worktree`);
+  const { branch, path } = tree;
+  if (!existsSync(path)) throw new Error(`worktree ${path} of issue ${issue} is missing`);
+  if (findSlot(dir, issue)) throw new Error(`issue ${issue} holds a slot record`);
+  if (liveSession(undefined, branch, path, knownSessions(deps))) throw new Error(`issue ${issue} has a live session in ${path}`);
+  const result = dryRun
+    ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, false, true))
+    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, false, undefined, true);
+  if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
+  if (result.status !== 'continued') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
+  if (dryRun) return `would resume #${issue} ${branch}`;
+  markReady(dir, issue, { resumedClaim: true });
+  try {
+    openTab({ dir, mainRoot: dirname(commonDir), runner, now }, heldSlot(dir, issue));
+  } catch (error) {
+    release(dir, issue, false);
+    throw error;
+  }
+  return finish(deps, 'resume-claim', issue, branch, findSlot(dir, issue)?.terminal ?? '-');
+}
+
+/** @type {Action} */
 function nudge([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir, runner, now, dryRun } = deps;
@@ -205,12 +235,25 @@ function ask([issueArg, file], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   if (!file) throw new Error(deps.usage);
   const { dir, now, dryRun } = deps;
-  heldSlot(dir, issue);
+  const held = heldSlot(dir, issue);
   const input = JSON.parse(readFileSync(resolve(file), 'utf8'));
   if (!Array.isArray(input?.questions) || input.questions.length === 0) throw new Error(`${file} holds no questions`);
   const question = JSON.stringify(input);
   const questionAt = new Date(now).toISOString();
-  if (!dryRun) changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => ({ ...slot, question, questionAt }));
+  const asking = (/** @type {import('./flow.mjs').Slot} */ slot) =>
+    slot.resumedClaim === true
+      ? listSlots(dir).find((other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined)?.issue
+      : undefined;
+  let deferredBy = dryRun ? asking(held) : undefined;
+  if (!dryRun)
+    changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => {
+      deferredBy = asking(slot);
+      return deferredBy === undefined ? { ...slot, question, questionAt } : undefined;
+    });
+  if (deferredBy !== undefined) {
+    const deferred = `deferred #${issue}: #${deferredBy} stores the owner question of a resumed claim`;
+    return [deferred, finish(deps, 'ask-deferred', issue, 'resumed claim question', ownerLabel(deps, issue, true) ?? `#${deferredBy}`)].join('\n');
+  }
   const texts = input.questions.map((/** @type {{ question: string }} */ item) => item.question).join('\n\n');
   return finish(deps, 'question', issue, 'owner asked', ownerLabel(deps, issue, true) ?? texts);
 }
@@ -362,6 +405,7 @@ function orchestrate(_args, deps) {
 export const actions = {
   start,
   respawn,
+  'resume-claim': resumeClaim,
   nudge,
   ask,
   answer,

@@ -347,7 +347,7 @@ function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free
     if (out.now - Date.parse(firstSeen) > out.stallMs && !held(out, issue) && (hold === undefined || hold.issues.includes(issue)))
       due.push({ number: issue, title: scope?.title ?? '', labels: scope?.labels ?? [] });
   }
-  const asking = slots.some((slot) => 'resumedClaim' in slot && slot.resumedClaim === true && slot.question !== undefined);
+  const asking = slots.some((slot) => slot.resumedClaim === true && slot.question !== undefined);
   const owner = due.filter((claim) => claim.labels.includes(labels.needsOwner));
   const allowed = asking ? [] : owner.slice(0, 1);
   const resumes = due.filter((claim) => !owner.includes(claim) || allowed.includes(claim)).slice(0, Math.max(0, free));

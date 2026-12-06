@@ -1980,7 +1980,7 @@ describe('planTick', () => {
 
     /** @param {Partial<Slot>} [fields] */
     function resumed(fields = {}) {
-      return /** @type {Slot} */ ({ ...slot(5, fields), resumedClaim: true });
+      return { ...slot(5, fields), resumedClaim: true };
     }
 
     const asking = { slots: [resumed({ question: '{}', questionAt: ago(2) })], sessions: [own, session(5, 'busy')] };
