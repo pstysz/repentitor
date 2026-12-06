@@ -34,6 +34,8 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | queue an issue | `flow queue add <N>` | on |
 | queue an issue before all others | `flow queue add <N> --first` | on |
 | take an issue out of the queue | `flow queue rm <N>` | on |
+| mark an issue ready | `gh issue edit <N> --add-label <label>`. `<label>` is `labels.ready` of the `values` of `flow config show --json` | on |
+| give an issue priority | `gh issue edit <N> --add-label <label>`. `<label>` is `labels.priority` of the `values` of `flow config show --json` | on |
 | show the queue | `flow queue list` | on |
 | pause with a reason | `flow pause <reason>` | on |
 | end the pause | `flow unpause` | on |
@@ -43,6 +45,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | show the config | `flow config show` | on |
 | set a user config key | `flow config set <key> <value> --user` | off |
 
+- The owner accepts a `proposal` line of `flow status` with the ready, priority or queue row.
 - With the `print` runner, a row that opens a tab prints the start command. Reply with that command for the owner to run.
 - The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown.
 - The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the question of step 4.

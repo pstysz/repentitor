@@ -31,6 +31,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `ask <N> <reason>` | [Questions](#questions) |
 | `question <N>` | [Worker questions](#worker-questions) |
 | `push <message>` | one PushNotification with the message |
+| `propose <n> free slots` | [Proposal](#proposal) |
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
 | `wait stop`, `wait full <held> of <cap>`, `wait group #<P> <title>` | no start |
@@ -42,7 +43,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
-The tick logs its own `ask` and `push` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
+The tick logs its own `ask`, `push` and `propose` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
 
 ## Conflicts
 
@@ -93,6 +94,21 @@ A `question <N>` line is an owner question that the worker of issue `<N>` stored
 6. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
 A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
+
+## Proposal
+
+A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. The owner gets one proposal per spell. Run these steps only for a `propose` line.
+
+1. Run `flow status --json` with `dangerouslyDisableSandbox: true`. Read `owner` and `next.skipped`.
+2. Read the open issues with `gh issue list --state open --limit 500 --json number,title,milestone,labels,assignees`. Read each pick with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`.
+3. Value: up to 3 open issues that deliver the most. Order them by milestone, with the open milestones in natural title order, then by Scope.
+4. Unblock: up to 3 owner actions or approvals that let the most work run without the owner afterwards. They come from `owner` and from the backlog issues without the label `labels.ready` of the `values` of `flow config show --json`.
+5. Each entry is `{ "issue": <N>, "reason": "<one sentence>" }`. The reason holds no line break.
+6. Write `{ "value": [...], "unblock": [...] }` to a file in the scratchpad with Write. Both lists are required. Each holds at most 3 entries. Together they hold at least 1.
+7. Run `flow propose <file>` with `dangerouslyDisableSandbox: true`. Send its one output line as one PushNotification. The line names every entry with its criterion, issue and reason.
+8. A validation refusal gets one corrected file and one rerun of `flow propose`. The validation refusals are `proposal needs value and unblock lists ...`, `proposal entry needs ...`, `#<N> is not open`, and the Node error of a file that cannot be read or holds invalid JSON.
+9. A second validation refusal gets `note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
+10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `note propose-refused - "<refusal>"` and no push.
 
 ## Owner requests
 
