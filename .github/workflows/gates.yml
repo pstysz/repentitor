@@ -19,6 +19,7 @@ on:
       - 'tsconfig.base.json'
       - '.firebaserc'
       - '.nvmrc'
+      - '.java-version'
       - 'playwright.config.ts'
       - '.github/workflows/gates.yml'
   workflow_dispatch:
