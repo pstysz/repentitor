@@ -57,8 +57,8 @@ Neither check needs a lookup read.
 | `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
-| `platform/usage` | a global `current` block: cost, open reservations, import pool, sign-ups | none | |
-| `platform/usage/months/{YYYY-MM}` | closed months | none | |
+| `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, import pool, sign-ups | none | |
+| `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
