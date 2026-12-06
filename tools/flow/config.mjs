@@ -326,7 +326,7 @@ function leafSchema({ type, default: value, defaultFrom, min, max, description }
  * @param {SchemaEntry} entry
  * @returns {boolean}
  */
-function isRequired({ default: value, defaultFrom, optional }) {
+export function isRequired({ default: value, defaultFrom, optional }) {
   return value === undefined && defaultFrom === undefined && !optional;
 }
 

@@ -543,7 +543,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 | `lockfile` | the first that exists of `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` and `bun.lock`. It names the package manager `<pm>` |
 | `installCommand` | `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable` or `bun install --frozen-lockfile`, by the lockfile |
 | `worktreeSetup` | the `installCommand` |
-| `mainCheckCommand` | `<pm> run check` when `package.json` has a `check` script, else `<pm> test` when it has a `test` script |
+| `mainCheckCommand` | `<pm> run check` when `package.json` has a `check` script, else `<pm> run test` when it has a `test` script |
 | `gateCommand` | `<pm> run gate` when `package.json` has a `gate` script, else the `mainCheckCommand` |
 | `flowDir` | the folder of the running CLI, relative to the root, when it lies inside the root |
 

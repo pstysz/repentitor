@@ -19,7 +19,7 @@ argument-hint: "[--yes] [<key>=<value>...]"
 1. `--yes` is a flag of the skill only. Never pass it to `flow`. Pass each `<key>=<value>` argument as one word in single quotes.
 2. Run `flow init --dry-run` with the given `<key>=<value>` arguments. A non-zero exit is an error. Reply with its output as it is. Never retry it.
 3. The dry run exits 0 when keys are missing. Each missing key prints one `missing <key> <description>` line at the end.
-4. Without `--yes`, ask the owner for each missing key in one plain message. Name each key with its description. Suggest no value. Use no question skill, because no config names one yet. Wait for the answers. With no `missing` line, ask nothing.
+4. Without `--yes`, ask the owner for each missing key. Name each key with its description. Suggest no value. When the file that the dry run printed holds `questionSkill`, the question follows that skill. Otherwise ask in one plain message, because no config names a question skill yet. Wait for the answers. With no `missing` line, ask nothing.
 5. With `--yes`, a `missing` line stops the skill. Reply with the missing keys and that `--yes` needs each of them as a `<key>=<value>` argument. Run nothing more.
 6. Run `flow init` with the given arguments and one `<key>=<value>` argument per answer. An error is the reply. On success it prints `flow.config.json written: <path>`. Take `<path>` from that line.
 7. Run `flow doctor --config <path>` with `dangerouslyDisableSandbox: true`, because its `sessions` check runs outside the sandbox. Print its lines as they are. It exits 1 when a check fails. That is output to print, not an error of the skill.

@@ -14,7 +14,7 @@ const LAYER_NAMES = ['project', 'user', 'local'];
  * @param {unknown} value
  * @returns {value is Record<string, any>}
  */
-function isRecord(value) {
+export function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -23,7 +23,7 @@ function isRecord(value) {
  * @param {string} key
  * @returns {unknown}
  */
-function valueAt(data, key) {
+export function valueAt(data, key) {
   /** @type {unknown} */
   let node = data;
   for (const name of key.split('.')) {

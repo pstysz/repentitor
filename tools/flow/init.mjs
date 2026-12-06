@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { configErrors, SCHEMA } from './config.mjs';
-import { parsedValue, parseTarget, writeAtomic } from './config-command.mjs';
+import { configErrors, isRequired, SCHEMA } from './config.mjs';
+import { isRecord, parsedValue, parseTarget, valueAt, writeAtomic } from './config-command.mjs';
 
 /** @typedef {import('./config.mjs').SchemaEntry} SchemaEntry */
 /** @typedef {{ name: string, lockfile: string, install: string }} Manager */
@@ -54,7 +54,7 @@ function originHost(url) {
  * @returns {string | undefined}
  */
 function detectTracker(read) {
-  const url = tryRead(read, ['git', 'config', '--get', 'remote.origin.url']);
+  const url = tryRead(read, ['git', 'remote', 'get-url', 'origin']);
   const origin = url === undefined ? undefined : originHost(url);
   if (origin === undefined) return undefined;
   const resolved = origin.ssh
@@ -86,7 +86,7 @@ function detectManager(root) {
   const manager = MANAGERS.find(({ lockfile }) => existsSync(join(root, lockfile)));
   if (manager === undefined) return {};
   const available = scripts(root);
-  const mainCheck = 'check' in available ? `${manager.name} run check` : 'test' in available ? `${manager.name} test` : undefined;
+  const mainCheck = 'check' in available ? `${manager.name} run check` : 'test' in available ? `${manager.name} run test` : undefined;
   return {
     lockfile: manager.lockfile,
     installCommand: manager.install,
@@ -144,29 +144,6 @@ export function detect(options) {
 }
 
 /**
- * @param {unknown} value
- * @returns {value is Record<string, any>}
- */
-function isRecord(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * @param {Record<string, any>} data
- * @param {string} key
- * @returns {boolean}
- */
-function hasLeaf(data, key) {
-  /** @type {unknown} */
-  let node = data;
-  for (const name of key.split('.')) {
-    if (!isRecord(node) || !Object.hasOwn(node, name)) return false;
-    node = node[name];
-  }
-  return true;
-}
-
-/**
  * @param {Record<string, any>} data
  * @param {string} key
  * @param {unknown} value
@@ -216,18 +193,10 @@ function fileValues(data) {
   /** @type {Values} */
   const values = {};
   for (const { key } of SCHEMA) {
-    if (!hasLeaf(data, key)) continue;
-    values[key] = key.split('.').reduce((node, name) => node[name], data);
+    const value = valueAt(data, key);
+    if (value !== undefined) values[key] = value;
   }
   return values;
-}
-
-/**
- * @param {SchemaEntry} entry
- * @returns {boolean}
- */
-function isRequired({ default: value, defaultFrom, optional }) {
-  return value === undefined && defaultFrom === undefined && !optional;
 }
 
 /**
@@ -252,7 +221,7 @@ function buildFile(existing, schema, values) {
   const data = { ...(schema !== undefined && !Object.hasOwn(base, '$schema') && { $schema: schema }), ...structuredClone(base) };
   for (const entry of SCHEMA) {
     const value = values[entry.key];
-    if (value === undefined || hasLeaf(base, entry.key)) continue;
+    if (value === undefined || valueAt(base, entry.key) !== undefined) continue;
     if (isRequired(entry) || value !== defaultFor(entry, values)) setLeaf(data, entry.key, value);
   }
   return data;
@@ -267,7 +236,7 @@ export function init({ root, read, flowPath, configPath, args, dryRun, usage }) 
   const detected = detectedValues({ root, read, flowPath });
   const path = configPath ?? join(root, 'flow.config.json');
   const existing = existingFile(path);
-  const held = Object.keys(given).find((key) => existing !== undefined && hasLeaf(existing, key));
+  const held = Object.keys(given).find((key) => existing !== undefined && valueAt(existing, key) !== undefined);
   if (held !== undefined) throw new Error(`${held} is set in ${path}: use flow config set --project`);
   const values = derive({ ...detected, ...given, ...(existing && fileValues(existing)) });
   const schemaFile = insideRoot(root, join(dirname(flowPath), 'config.schema.json'));

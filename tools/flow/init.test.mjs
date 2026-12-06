@@ -88,6 +88,13 @@ describe('detect', () => {
     expect(setup({ url: 'git@github.com:a/b.git' }).run()['adapters.tracker']).toBe('github');
   });
 
+  it('resolves an insteadOf rewrite of the origin url', () => {
+    const fixture = setup({ url: 'gh:a/b.git' });
+    const base = 'git@github.com:';
+    fixture.read(['git', 'config', `url.${base}.insteadOf`, 'gh:']);
+    expect(fixture.run()['adapters.tracker']).toBe('github');
+  });
+
   it('fails on an origin host without a tracker adapter', () => {
     expect(() => setup({ url: 'https://gitlab.com/a/b.git' }).run()).toThrow('no tracker adapter for gitlab.com');
   });
@@ -125,7 +132,7 @@ describe('detect', () => {
   });
 
   it('detects the test script as the main check command without a check script', () => {
-    expect(setup({ lockfiles: [npm.lockfile], scripts: { test: 'y' } }).run().mainCheckCommand).toBe('npm test');
+    expect(setup({ lockfiles: [npm.lockfile], scripts: { test: 'y' } }).run().mainCheckCommand).toBe(`${npm.name} run test`);
   });
 
   it('detects no main check command without a check or test script', () => {
