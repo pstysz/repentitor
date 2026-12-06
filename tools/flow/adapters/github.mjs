@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 export const collaboratorRoles = ['OWNER', 'COLLABORATOR'];
 
+export const BOARD_READ_BUFFER = 64 * 1024 * 1024;
+
 /**
  * @param {{ projects: { number: number, id: string, title: string }[] }} list
  * @param {string} title
@@ -52,8 +54,11 @@ function groupOf({ number, title, parent }) {
  * @returns {import('./index.mjs').Tracker}
  */
 export function createGithubTracker(exec, board) {
-  /** @param {string[]} command */
-  const readJson = (command) => JSON.parse(exec.read(command));
+  /**
+   * @param {string[]} command
+   * @param {number} [maxBuffer]
+   */
+  const readJson = (command, maxBuffer) => JSON.parse(exec.read(command, maxBuffer));
   /** @type {{ nameWithOwner: string, owner: string } | undefined} */
   let cached;
   const repository = () => {
@@ -163,7 +168,10 @@ export function createGithubTracker(exec, board) {
       const { nameWithOwner, owner } = repository();
       const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), projectTitle);
       const projectNumber = String(project.number);
-      const items = readJson(['gh', 'project', 'item-list', projectNumber, '--owner', owner, '--format', 'json', '--limit', '1000']);
+      const items = readJson(
+        ['gh', 'project', 'item-list', projectNumber, '--owner', owner, '--format', 'json', '--limit', '1000'],
+        BOARD_READ_BUFFER,
+      );
       const { fieldId, optionId } = findStatusOption(
         readJson(['gh', 'project', 'field-list', projectNumber, '--owner', owner, '--format', 'json']),
         board,
