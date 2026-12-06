@@ -1227,7 +1227,7 @@ function paused({ config, commonDir, wait, pollMs }, issue) {
  * @param {() => ShutdownFacts} facts
  * @returns {{ settled: boolean, cause: string }}
  */
-export function shutdownRow(slot, state, facts) {
+function shutdownRow(slot, state, facts) {
   if (state === 'busy') return { settled: false, cause: 'busy' };
   if (state === 'starting' || state === 'resuming') return { settled: false, cause: state };
   if (state === 'orphan' || slot.question !== undefined) return { settled: true, cause: state };
@@ -2170,15 +2170,16 @@ function readOptions(argv, usage) {
 }
 
 /**
- * @param {boolean} waits
+ * @param {string | undefined} command
+ * @param {boolean} wait
  * @param {string | undefined} timeout
  * @param {string} usage
  * @returns {number}
  */
-function timeoutMinutes(waits, timeout, usage) {
+function timeoutMinutes(command, wait, timeout, usage) {
   if (timeout === undefined) return 60;
   const minutes = Number(timeout);
-  if (!waits || timeout.trim() === '' || !Number.isFinite(minutes) || minutes < 0) throw new Error(usage);
+  if (!(command === 'stop' && wait) || timeout.trim() === '' || !Number.isFinite(minutes) || minutes < 0) throw new Error(usage);
   return minutes;
 }
 
@@ -2195,7 +2196,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   const [command, issueArg, arg] = positionals;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
-  const minutes = timeoutMinutes(command === 'stop' && wait, timeout, usage);
+  const minutes = timeoutMinutes(command, wait, timeout, usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const commonDir = gitCommonDir(reader);
   if (command === 'config')
