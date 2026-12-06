@@ -134,8 +134,10 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
 10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then run `flow watch moved`, only for a moved `flow watch`. Its output decides the stop:
     - `running`: stop that `watch` with `TaskStop` and its ID. It starts no tick after `watch moved`.
     - lines: that `watch` ended after its tick and gets no stop. Act on the lines as step 5 of [Loop](#loop) says for an exit 0 of `watch`.
+    - `unknown`: that `watch` exited 1 and gets no stop. Act as step 6 of [Loop](#loop) says.
+    - `failed <message>`: that `watch` exited otherwise and gets no stop. Act as step 7 of [Loop](#loop) says, with `<message>` as the output.
     - empty: that `watch` ended with no tick and gets no stop.
-    Act only on the output of `watch moved`, never on the output of the moved `watch`. Then go on at step 4 of [Loop](#loop).
+    Act only on the output of `watch moved`, never on the output of the moved `watch`. Then go on at step 4 of [Loop](#loop), except after `unknown` or `failed`, which follow step 6 or 7.
 11. While the agent runs, an `upkeep` line runs none of these steps. So step 1 never replaces the batch that the agent judges. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. Then step 1 runs once more, and non-empty output starts a new agent. A second loss in a row waits for the next `upkeep` line. A later report of an agent noted as lost gets no `apply`, because step 1 replaced its batch.
 
 ## Owner requests

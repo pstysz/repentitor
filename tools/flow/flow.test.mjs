@@ -2571,7 +2571,10 @@ describe('cli', () => {
       /**
        * @param {(repo: { repo: string, commonDir: string, stateRoot: string, read: (command: string[]) => string }) => void} [onSecondPoll]
        */
-      function watchRun(onSecondPoll = () => {}) {
+      function watchRun(
+        onSecondPoll = () => {},
+        answer = (/** @type {string} */ _key, /** @type {number} */ _polls) => /** @type {string | undefined} */ (undefined),
+      ) {
         const repo = statusRepo(factsAnswers({}));
         const stateRoot = join(repo.commonDir, stateDir);
         /** @type {[string, number][][]} */
@@ -2584,11 +2587,50 @@ describe('cli', () => {
             writePause(pausePath(repo.commonDir, stateDir), 'main red');
           }
           if (key === 'make order --json') held.push(listNamedLocks(stateRoot).map((lock) => [lock.name, lock.pid]));
-          return repo.read(command);
+          return answer(key, polls) ?? repo.read(command);
         };
-        const output = cli(['watch', '--root', repo.repo], env, read, 1);
-        return { ...repo, stateRoot, held, output };
+        /** @type {unknown} */
+        let error;
+        let output = '';
+        try {
+          output = cli(['watch', '--root', repo.repo], env, read, 1);
+        } catch (caught) {
+          error = caught;
+        }
+        return { ...repo, stateRoot, held, output, error };
       }
+
+      it.each([
+        [
+          'its wait finds no own session',
+          (/** @type {string} */ key, /** @type {number} */ polls) => (key === 'claude agents --json' && polls === 2 ? '[]' : undefined),
+          'unknown',
+          'unknown',
+        ],
+        [
+          'its tick prints only unknown',
+          (/** @type {string} */ key, /** @type {number} */ polls) => (key === 'claude agents --json' && polls === 3 ? '[]' : undefined),
+          'unknown',
+          'unknown',
+        ],
+        [
+          'its tick throws',
+          (/** @type {string} */ key) => {
+            if (key === 'make order --json') throw new Error('order\nfailed');
+            return undefined;
+          },
+          'order\nfailed',
+          'failed order failed',
+        ],
+      ])('a watch that exits other than 0 when %s saves the failure and watch moved prints it once', (_case, answer, message, printed) => {
+        const { stateRoot, flow, error } = watchRun(undefined, answer);
+        expect(error).toBeInstanceOf(Error);
+        expect(error).toHaveProperty('message', message);
+        expect(listNamedLocks(stateRoot)).toEqual([]);
+        expect(flow(['watch', 'moved'])).toBe(printed);
+        expect(existsSync(join(stateRoot, 'watch.json'))).toBe(false);
+        expect(flow(['watch', 'moved'])).toBe('');
+      });
 
       it('a watch holds the watch lock during its tick and saves its printed lines with its pid', () => {
         const { stateRoot, held, output } = watchRun();

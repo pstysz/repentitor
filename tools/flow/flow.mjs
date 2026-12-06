@@ -2272,18 +2272,37 @@ function watch(context) {
     sleep,
     now: Date.now,
   });
-  if (result === 'unknown') throw new PrintedError(result);
   return withNamedLock(stateRoot, WATCH, WATCH_LOCK, () => {
     /** @type {{ pid: number, at: string } | undefined} */
     const current = readJson(join(stateRoot, `${WATCH}.json`));
-    if (current?.pid !== self.pid || current.at !== self.at) return '';
-    const text = tick(context);
-    const lines = text === '' ? [] : text.split('\n');
-    if (lines.length === 1 && lines[0] === 'unknown') throw new PrintedError('unknown');
-    const output = quiet(lines) ? result : [result, ...lines].join('\n');
+    if (current?.pid !== self.pid || current.at !== self.at) {
+      if (result === 'unknown') throw new PrintedError(result);
+      return '';
+    }
+    const output = watchOutput(context, result, (lines) => writeState(stateRoot, WATCH, { ...self, lines }));
     writeState(stateRoot, WATCH, { ...self, lines: output });
     return output;
   });
+}
+
+/**
+ * @param {Context} context
+ * @param {string} result
+ * @param {(lines: string) => void} save
+ * @returns {string}
+ */
+function watchOutput(context, result, save) {
+  try {
+    if (result === 'unknown') throw new PrintedError(result);
+    const text = tick(context);
+    const lines = text === '' ? [] : text.split('\n');
+    if (lines.length === 1 && lines[0] === 'unknown') throw new PrintedError('unknown');
+    return quiet(lines) ? result : [result, ...lines].join('\n');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    save(error instanceof PrintedError && message === 'unknown' ? message : `failed ${collapsed(message)}`);
+    throw error;
+  }
 }
 
 /**
