@@ -13,6 +13,7 @@ import {
   freeSlotsLine,
   heldSlots,
   orderEntries,
+  planningOf,
   queueOf,
   skippedOf,
   stageSteps,
@@ -314,13 +315,14 @@ function specText(stage, order, headings) {
 /**
  * @param {number} number
  * @param {string} context
- * @param {{ state?: string, milestone?: string | null }} [options]
+ * @param {{ state?: string, milestone?: string | null, labels?: string[] }} [options]
  */
-function task(number, context, { state = 'OPEN', milestone = stage7.title } = {}) {
+function task(number, context, { state = 'OPEN', milestone = stage7.title, labels = [] } = {}) {
   return {
     number,
     state,
     milestone: milestone === null ? null : { title: milestone },
+    labels: labels.map((name) => ({ name })),
     body: `## Context\n${context}\n\n## Scope\n- Work.\n`,
   };
 }
@@ -400,7 +402,7 @@ describe('stageSteps', () => {
   it('does not count a section named only under Out of scope', () => {
     const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Hint.', ['### Hint']) }];
     const body = '## Context\nIt reads `docs/specs/x.md`.\n\n## Out of scope\n- The Hint section of `docs/specs/x.md`.\n';
-    const issues = [{ number: 300, state: 'CLOSED', milestone: { title: stage7.title }, body }];
+    const issues = [{ number: 300, state: 'CLOSED', milestone: { title: stage7.title }, labels: [], body }];
     expect(stageSteps({ roadmap, specs, milestones: [stage7], issues })).toEqual([{ milestone: stage7.title, step: 'issues' }]);
   });
 
@@ -777,6 +779,40 @@ describe('tick order', () => {
   it('prints a backlog issue with the ready label after the stage issues', () => {
     const lines = candidates([...stage, issue({ number: 2, milestone: null, labels: [label('ready')] })], groups);
     expect(lines).toEqual(['candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title', 'candidate 2 home #20 [ready] Title']);
+  });
+});
+
+describe('planningOf', () => {
+  const spec = { milestone: stage7.title, step: /** @type {const} */ ('spec') };
+
+  it('gives one entry to a spec step with no labelled issue', () => {
+    expect(planningOf([spec], [task(300, 'Other.')], 'plan-label')).toEqual([{ step: 'spec', milestone: stage7.title }]);
+  });
+
+  it('gives one entry to an issues step', () => {
+    expect(planningOf([{ milestone: stage7.title, step: 'issues' }], [], 'plan-label')).toEqual([{ step: 'issues', milestone: stage7.title }]);
+  });
+
+  it('gives none when an open issue of the milestone holds the label', () => {
+    expect(planningOf([spec], [task(300, 'Other.', { labels: ['plan-label'] })], 'plan-label')).toEqual([]);
+  });
+
+  it('gives the entry when the labelled issue is closed', () => {
+    const issues = [task(300, 'Other.', { state: 'CLOSED', labels: ['plan-label'] })];
+    expect(planningOf([spec], issues, 'plan-label')).toEqual([{ step: 'spec', milestone: stage7.title }]);
+  });
+
+  it('gives the entry when the labelled issue is in another milestone', () => {
+    const issues = [task(300, 'Other.', { milestone: 'Stage 4: App MVP', labels: ['plan-label'] })];
+    expect(planningOf([spec], issues, 'plan-label')).toEqual([{ step: 'spec', milestone: stage7.title }]);
+  });
+
+  it('gives none to a close step', () => {
+    expect(planningOf([{ milestone: stage7.title, step: 'close' }], [], 'plan-label')).toEqual([]);
+  });
+
+  it('gives an empty list without a label', () => {
+    expect(planningOf([spec], [], undefined)).toEqual([]);
   });
 });
 
