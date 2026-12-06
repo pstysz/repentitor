@@ -2039,9 +2039,9 @@ describe('cli tick', () => {
       const path = join(stateRoot, 'HOLD');
       writeHoldFile(stateRoot, [5], '2026-12-02T10:00:00.000Z');
       writeHoldFile(stateRoot, [6], '2026-12-02T11:00:00.000Z');
-      expect(clearHold(path, '2026-12-02T10:00:00.000Z')).toBe(false);
+      expect(clearHold(path, { at: '2026-12-02T10:00:00.000Z', issues: [5] })).toBe(false);
       expect(readHold(path)).toEqual({ at: '2026-12-02T11:00:00.000Z', issues: [6] });
-      expect(clearHold(path, '2026-12-02T11:00:00.000Z')).toBe(true);
+      expect(clearHold(path, { at: '2026-12-02T11:00:00.000Z', issues: [6] })).toBe(true);
       expect(existsSync(path)).toBe(false);
     });
   });

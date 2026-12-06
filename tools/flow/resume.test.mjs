@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from './adapters/herdr.mjs';
-import { cli, listSlots, PHASES, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
+import { cli, listSlots, PHASES, readLog, readStop, slotsDir, stopPath, worktreePath, writeStop, writingExec } from './flow.mjs';
 import {
   claimResume,
   collectFacts,
@@ -520,17 +520,19 @@ describe('cli resume', () => {
     };
     const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
       cli([...args, '--root', repo], env, read);
-    return { repo, dir, stopFile, flow };
+    const logged = () => readLog(join(commonDir, cliFixture.stateDir)).map((entry) => [entry.action, entry.issue, entry.reason, entry.evidence]);
+    return { repo, dir, stopFile, flow, logged };
   }
 
-  it('prints the plan on a dry run and keeps STOP', () => {
-    const { repo, stopFile, flow } = cliRepo();
+  it('prints the plan on a dry run, keeps STOP and logs nothing', () => {
+    const { repo, stopFile, flow, logged } = cliRepo();
     expect(flow(['resume', '--dry-run'])).toBe(`would open #7 ${repo}`);
     expect(existsSync(stopFile)).toBe(true);
+    expect(logged()).toEqual([]);
   });
 
-  it('clears STOP and starts the tab through the runner', () => {
-    const { repo, dir, stopFile, flow } = cliRepo();
+  it('clears STOP, starts the tab through the runner and logs resume', () => {
+    const { repo, dir, stopFile, flow, logged } = cliRepo();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       expect(flow(['resume'])).toBe('resumed, tabs opened: 1');
@@ -540,20 +542,23 @@ describe('cli resume', () => {
     }
     expect(existsSync(stopFile)).toBe(false);
     expect(listSlots(dir)[0]?.resumedAt).toBeDefined();
+    expect(logged()).toEqual([['resume', null, 'tabs opened: 1', '']]);
   });
 
-  it('fails with the failed slot named when a tab does not open', () => {
-    const { repo, dir, stopFile, flow } = cliRepo();
+  it('fails with the failed slot named when a tab does not open and logs the failure', () => {
+    const { repo, dir, stopFile, flow, logged } = cliRepo();
     writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...cliFixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } }));
     expect(() => flow(['resume'])).toThrow('failed #7: herdr runner: HC_TERMINAL_ID is not set\ntabs failed: 1, tabs opened: 0');
     expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
     expect(existsSync(stopFile)).toBe(false);
+    expect(logged()).toEqual([['resume', null, 'tabs failed: 1, tabs opened: 0', '']]);
   });
 
-  it('reads the own session id from CLAUDE_CODE_SESSION_ID', () => {
-    const { stopFile, flow } = cliRepo();
+  it('reads the own session id from CLAUDE_CODE_SESSION_ID and logs nothing on an unknown session state', () => {
+    const { stopFile, flow, logged } = cliRepo();
     expect(() => flow(['resume'], { CLAUDE_CODE_SESSION_ID: 'other' })).toThrow('session state unknown: run outside the sandbox');
     expect(existsSync(stopFile)).toBe(true);
+    expect(logged()).toEqual([]);
   });
 });
 
