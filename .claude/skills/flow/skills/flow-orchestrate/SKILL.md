@@ -41,6 +41,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
 | `upkeep <count>` | no action. The tick rechecked `<count>` issues for drift and stored the findings |
+| `candidate <N> resume [<labels>] <title>` | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. This row also decides such a line beside a `wait pause` or `wait hold` line |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
@@ -70,12 +71,13 @@ Before a start, judge which candidates can start beside the work in progress. Th
 ## Start
 
 1. The free slots are the effective `slotCap` of `flow config show --json` minus the `work #<N>` lines.
-2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
+2. Start the `candidate <N> resume` lines first, in the order of the tick. Run `resume-claim <N>` for each. It needs no branch name. Each start takes one free slot. A refusal gets `note start-refused <N> "<refusal>"`, as step 5 says.
+3. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots that are left.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. Judge it in [Conflicts](#conflicts). When it is free, start it in the place of the skipped line, before the later lines of other groups.
    - A `next #<P>` line starts only as such a stand-in. It is never an extra start.
    - When the stand-in of a skipped `home #<P>` line is skipped or absent, start no `borrow` line of another group in that wake. The `home` lines of other groups still start.
-3. Name the branch as `flow:start-issue` does.
-4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
+4. Name the branch as `flow:start-issue` does.
+5. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
 
 ## Questions
 

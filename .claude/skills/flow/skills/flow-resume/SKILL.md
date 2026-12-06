@@ -14,7 +14,11 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 2. When it prints a worktree path and the session works elsewhere, call `EnterWorktree` with that `path`.
 3. Run `flow phase <N>`. It records this session in the slot and keeps the phase.
 4. When it printed a question, the slot shows it unanswered: write the printed JSON to a file, run `flow ask <N> <file>` and end the turn.
-5. Continue at the printed step:
+5. When `flow next` printed no question and the issue lacks the planning label of the config, read the issue with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`. An open owner question is a comment that asks the owner for an answer or an action, with no later comment that records the answer or the action. When one exists, write the latest one as AskUserQuestion input under the `questionSkill` of the config to `<planDir>/<N>-question.json`. Run `flow ask <N> <file>` and end the turn.
+
+In steps 4 and 5, when `flow ask` prints a line that starts with `deferred`, run `flow release <N>` and end the turn. That gives back only the slot record. The assignee, the board status and the worktree stay.
+
+6. Continue at the printed step:
 
 | Step | Continue with |
 |---|---|
@@ -36,4 +40,4 @@ An issue with the planning label of the config continues at the Stage planning s
 
 Step `start` reruns the Start section as for any issue.
 
-6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.
+7. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.
