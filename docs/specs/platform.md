@@ -24,7 +24,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 1. Design. Usage buckets. Daily sum. Inactive learners. Uptime check. Full App Check. These six wait for no section of this stage.
 2. Admin panel, after Design. First import pool, after Design, Usage buckets and Daily sum.
-3. Service state, after Admin panel, then Budget handler, then Spend cap evaluation. Registration guards, after Admin panel and Usage buckets. Model controls, after Admin panel. Telemetry tab, after Admin panel and Daily sum. Report queue, after Admin panel. Accounts, after Admin panel and #412, then Limit override, then Lesson regeneration.
+3. Service state, after Admin panel, then Budget handler, then Spend cap evaluation. Registration guards, after Admin panel and Usage buckets. Model controls, after Admin panel. Telemetry tab, after Admin panel and Daily sum. Report queue, after Admin panel. Accounts, after Admin panel, First import pool and #412, then Limit override, then Lesson regeneration.
 4. Statistics tab, after Registration guards and Daily sum. Health tab, after Budget handler, Usage buckets, Daily sum and First import pool. Account deletion, after Accounts.
 5. Exit checks, after every section above.
 
@@ -367,7 +367,7 @@ Lessons hold no section text, per [Fields per document](data.md#fields-per-docum
 - The action runs as the runtime account and reads no Doc. The Doc read stays with sync as `doc-sync`, per [Sync access](../adr/0009-google-doc-access.md#sync-access).
 - The action works in every service state. Its model calls run only in sync runs, which run only in `normal`.
 - The sections reserve with the learner's `sync` budget, so every per-learner limit and the learner share apply.
-- A batch reserves as a whole. When the guard refuses a batch that holds marked sections, the run removes the marks, and the batch step of `packages/pipeline/src/run.ts` reserves once more without the marked sections. So a mark never holds back ordinary sync.
+- A batch reserves as a whole. When the guard refuses a batch that holds marked sections, the run removes the marks, and the batch step of `packages/pipeline/src/batch.ts` reserves once more without the marked sections. So a mark never holds back ordinary sync.
 - The run writes one `regenerationDropped` line and stores the dropped count in `sync.regenerationDropped` of the source. The account view shows it.
 - The action returns `not-found` when `learners/{uid}` is absent.
 - The PR answers the regeneration rows of [Risks and open questions](../architecture.md#risks-and-open-questions) and fills its row of [Functions](../architecture.md#functions).
