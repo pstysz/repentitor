@@ -5,8 +5,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadLayers, projectStrings } from './flow/config.mjs';
+import { MANAGERS } from './flow/init.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
+
+/**
+ * @param {string[]} strings
+ * @returns {string[]}
+ */
+function scannedStrings(strings) {
+  const exempt = MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]);
+  return strings.filter((value) => !exempt.includes(value));
+}
 
 /**
  * @param {SourceFile[]} files
@@ -162,6 +172,12 @@ describe('constantFindings', () => {
   it('ignores a file outside both folders', () => {
     expect(find('tools/other.mjs', "'priority' tools/ #7 Repentitor")).toEqual([]);
   });
+
+  it('accepts a package manager lockfile only when the managers table exempts it', () => {
+    const file = one('tools/flow/a.mjs', "const lockfile = 'package-lock.json';");
+    expect(constantFindings(file, scannedStrings(strings), 'repentitor')).toEqual([]);
+    expect(constantFindings(file, strings, 'repentitor')).toEqual(['tools/flow/a.mjs: project value package-lock.json']);
+  });
 });
 
 describe('hookFindings', () => {
@@ -237,7 +253,7 @@ describe('tracked files', () => {
     const files = read(['tools/flow/', '.claude/skills/flow/']);
     expect(files.map((file) => file.path)).toContain('tools/flow/flow.mjs');
     const handWritten = files.filter((file) => file.path !== 'tools/flow/config.schema.json');
-    expect(constantFindings(handWritten, projectStrings(config), packageName)).toEqual([]);
+    expect(constantFindings(handWritten, scannedStrings(projectStrings(config)), packageName)).toEqual([]);
   });
 
   it('keeps hooks from reaching into tools', () => {
