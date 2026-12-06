@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { inspectConfig, SCHEMA, unknownKeys } from './config.mjs';
 import { baseRemote } from './config-command.mjs';
 import { readSessions } from './flow.mjs';
+import { MANAGERS } from './init.mjs';
 import { sessionsKnown } from './resume.mjs';
 
 /** @typedef {Pick<import('./adapters/index.mjs').Tracker, 'repository' | 'labels' | 'createLabel' | 'checkBoard'>} DoctorTracker */
@@ -13,7 +14,7 @@ import { sessionsKnown } from './resume.mjs';
 
 const COMMAND_KEYS = ['worktreeSetup', 'orderCommand', 'gateCommand', 'installCommand', 'mainCheckCommand'];
 const SKILL_KEYS = ['startCommand', 'milestoneCommand', 'questionSkill', 'commitSkill'];
-const MANAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
+const MANAGER_NAMES = MANAGERS.map(({ name }) => name);
 const FIXABLE = ['labels', 'baseRef'];
 
 /**
@@ -162,7 +163,7 @@ function scriptCause(file, script) {
 function scriptProblems(root, key, command) {
   return command.split(/&&|\|\||(?<![<>])&(?!>)|[;|()\n]/).flatMap((segment) => {
     const words = segment.trim().split(/\s+/);
-    const start = words.findIndex((word, index) => MANAGERS.includes(word) && words[index + 1] === 'run');
+    const start = words.findIndex((word, index) => MANAGER_NAMES.includes(word) && words[index + 1] === 'run');
     if (start === -1) return [];
     const { script, dir } = runTarget(words.slice(start + 2));
     if (script === undefined) return [];

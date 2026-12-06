@@ -14,7 +14,7 @@ const LAYER_NAMES = ['project', 'user', 'local'];
  * @param {unknown} value
  * @returns {value is Record<string, any>}
  */
-function isRecord(value) {
+export function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -23,7 +23,7 @@ function isRecord(value) {
  * @param {string} key
  * @returns {unknown}
  */
-function valueAt(data, key) {
+export function valueAt(data, key) {
   /** @type {unknown} */
   let node = data;
   for (const name of key.split('.')) {
@@ -136,7 +136,7 @@ function show(context) {
  * @param {string | undefined} raw
  * @returns {Record<string, any>}
  */
-function parseTarget(path, raw) {
+export function parseTarget(path, raw) {
   if (raw === undefined) return {};
   /** @type {unknown} */
   let parsed;
@@ -177,7 +177,7 @@ function refuseBaseBranch(read, baseRef) {
  * @param {string} path
  * @param {string} text
  */
-function writeAtomic(path, text) {
+export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
   writeFileSync(tmp, text);
@@ -200,7 +200,7 @@ function chosenLayer(context) {
  * @param {string | undefined} text
  * @returns {number | string | undefined}
  */
-function parsedValue(key, layer, text) {
+export function parsedValue(key, layer, text) {
   if (text === undefined) return undefined;
   const entry = SCHEMA.find((candidate) => candidate.key === key);
   if (entry === undefined) throw new Error(`unknown key ${key}`);
