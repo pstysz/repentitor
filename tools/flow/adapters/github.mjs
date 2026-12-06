@@ -131,6 +131,15 @@ export function createGithubTracker(exec, board) {
             subIssues: (issue.subIssues?.nodes ?? []).map(({ number, title, state }) => ({ number, title, state })),
           }),
         ),
+    openIssues: () =>
+      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,labels,milestone']).map(
+        (/** @type {{ number: number, title: string, labels: { name: string }[], milestone: { title: string } | null }} */ issue) => ({
+          number: issue.number,
+          title: issue.title,
+          labels: issue.labels.map((label) => label.name),
+          milestone: issue.milestone?.title ?? null,
+        }),
+      ),
     scopes: () =>
       readJson([
         'gh',

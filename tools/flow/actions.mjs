@@ -309,7 +309,7 @@ function plan([step, ...words], deps) {
   const label = config.labels.planning;
   if (!label) throw new Error('labels.planning is not set');
   const title = `Draft the ${step} of ${milestone}`;
-  const open = tracker.scopes().find((issue) => issue.title === title);
+  const open = tracker.openIssues().find((issue) => issue.title === title && issue.labels.includes(label) && issue.milestone === milestone);
   if (open) return finish(deps, 'plan', open.number, 'exists', title);
   if (!tracker.labels().includes(label)) tracker.createLabel(label);
   const issue = dryRun ? null : tracker.createIssue({ title, body: planBody(step, milestone), milestone, labels: [label] });

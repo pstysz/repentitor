@@ -543,31 +543,27 @@ describe('open-milestone', () => {
 
 describe('plan', () => {
   const planConfig = parseConfig(JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }), 'fixture.json');
-  const scopesRead = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+  const openIssuesRead = 'gh issue list --state open --limit 500 --json number,title,labels,milestone';
   const labelsRead = 'gh label list --limit 1000 --json name';
 
   /**
-   * @param {string[]} titles
+   * @param {{ title: string, labels?: string[], milestone?: string }[]} issues
    */
-  const openIssues = (titles) =>
+  const openIssues = (issues) =>
     JSON.stringify(
-      titles.map((title, index) => ({
+      issues.map(({ title, labels = [], milestone }, index) => ({
         number: 40 + index,
         title,
-        body: '',
-        comments: [],
-        assignees: [],
-        labels: [],
-        parent: null,
-        blockedBy: { nodes: [] },
+        labels: labels.map((name) => ({ name })),
+        milestone: milestone ? { title: milestone } : null,
       })),
     );
 
   /**
-   * @param {{ titles?: string[], labels?: string[], created?: string }} [options]
+   * @param {{ issues?: { title: string, labels?: string[], milestone?: string }[], labels?: string[], created?: string }} [options]
    */
-  function planRepo({ titles = [], labels = ['plan-label'], created = 'https://example.test/o/r/issues/77\n' } = {}) {
-    const repo = flowRepo({ [scopesRead]: openIssues(titles), [labelsRead]: JSON.stringify(labels.map((name) => ({ name }))) });
+  function planRepo({ issues = [], labels = ['plan-label'], created = 'https://example.test/o/r/issues/77\n' } = {}) {
+    const repo = flowRepo({ [openIssuesRead]: openIssues(issues), [labelsRead]: JSON.stringify(labels.map((name) => ({ name }))) });
     /** @type {string[][]} */
     const writes = [];
     const tracker = createGithubTracker(
@@ -615,11 +611,32 @@ describe('plan', () => {
   });
 
   it('creates nothing when the planning issue is already open', () => {
-    const repo = planRepo({ titles: ['Other', 'Draft the issues of Stage 3: Lessons'] });
+    const repo = planRepo({
+      issues: [{ title: 'Other' }, { title: 'Draft the issues of Stage 3: Lessons', labels: ['plan-label'], milestone: 'Stage 3: Lessons' }],
+    });
     const line = actions.plan?.(['issues', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
     expect(repo.writes).toEqual([]);
     expect(line).toMatch(/ plan #41 exists Draft the issues of Stage 3: Lessons$/);
     expect(repo.log().map((entry) => [entry.action, entry.issue, entry.reason])).toEqual([['plan', 41, 'exists']]);
+  });
+
+  it('skips a same-title decoy before the planning issue', () => {
+    const title = 'Draft the issues of Stage 3: Lessons';
+    const repo = planRepo({ issues: [{ title }, { title, labels: ['plan-label'], milestone: 'Stage 3: Lessons' }] });
+    const line = actions.plan?.(['issues', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes).toEqual([]);
+    expect(line).toMatch(/ plan #41 exists /);
+  });
+
+  it.each([
+    ['no label', { labels: [], milestone: 'Stage 3: Lessons' }],
+    ['another milestone', { labels: ['plan-label'], milestone: 'Stage 4: Other' }],
+    ['no milestone', { labels: ['plan-label'] }],
+  ])('creates the planning issue beside a same-title decoy with %s', (_name, decoy) => {
+    const repo = planRepo({ issues: [{ title: 'Draft the spec of Stage 3: Lessons', ...decoy }] });
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes.map((command) => command.slice(0, 3))).toEqual([['gh', 'issue', 'create']]);
+    expect(line).toMatch(/ plan #77 spec Stage 3: Lessons$/);
   });
 
   it('creates a missing label first', () => {
