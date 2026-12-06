@@ -1155,6 +1155,11 @@ describe('planTick', () => {
       expect(starting(lines, 'candidate')).toEqual([]);
     });
 
+    it('prints the author reason of a queued issue before its waiting or owner label', () => {
+      const { lines } = tick({ queued: [30], scopes: open([30], { 30: ['paused'] }), queueProblems: { 30: 'author NONE' } });
+      expect(starting(lines, 'queued')).toEqual(['queued 30 author NONE']);
+    });
+
     it('prints the queued line while every slot is held', () => {
       const { lines } = tick({ ...busySlots(5), queued: [30], scopes: open([30]), queueProblems: { 30: 'has sub-issues' } });
       expect(starting(lines, 'queued')).toEqual(['queued 30 has sub-issues']);

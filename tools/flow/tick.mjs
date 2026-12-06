@@ -521,7 +521,7 @@ function queueRules({ slots, scopes, queued, queueProblems, queue }, { labels },
       .filter((number) => !dequeue.includes(number))
       .flatMap((number) => {
         const label = [labels.waiting, labels.needsOwner].find((name) => scopes[number]?.labels.includes(name));
-        const reason = label !== undefined ? `label ${label}` : queueProblems[number];
+        const reason = queueProblems[number]?.startsWith('author ') || label === undefined ? queueProblems[number] : `label ${label}`;
         return reason === undefined ? [] : [/** @type {[number, string]} */ ([number, reason])];
       }),
   );
