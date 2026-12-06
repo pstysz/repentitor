@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,6 +30,7 @@ import {
   queuePath,
   readGroups,
   readHold,
+  readJson,
   readLog,
   readOnlyExec,
   readPause,
@@ -1489,7 +1490,7 @@ describe('cli', () => {
     });
 
     /**
-     * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string }, blockedBy?: number[] }} ScopeFixture
+     * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string }, blockedBy?: number[], assignees?: string[] }} ScopeFixture
      * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string> }} facts
      * @returns {Record<string, string | (() => string)>}
      */
@@ -1534,7 +1535,7 @@ describe('cli', () => {
             title: issue.title,
             body: '',
             comments: [],
-            assignees: [],
+            assignees: (issue.assignees ?? []).map((login) => ({ login })),
             labels: (issue.labels ?? []).map((name) => ({ name })),
             parent: issue.parent ?? null,
             blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: 'OPEN' })) },
@@ -1690,6 +1691,198 @@ describe('cli', () => {
           .split('\n')
           .some((line) => line.startsWith('skip ')),
       ).toBe(false);
+    });
+
+    const ownerScopes = [
+      { number: 11, title: 'Eleven', assignees: ['octo'] },
+      { number: 12, title: 'Twelve', blockedBy: [11] },
+      { number: 13, title: 'Thirteen', blockedBy: [12] },
+      { number: 14, title: 'Fourteen', blockedBy: [11] },
+    ];
+
+    it('status ends with the owner line of a stored owner blocker and status --json lists it', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      expect(flow(['status']).split('\n').at(-1)).toBe('owner #11 blocks 3 Eleven');
+      expect(JSON.parse(flow(['status', '--json'])).owner).toEqual([{ issue: 11, title: 'Eleven', blocks: [12, 13, 14] }]);
+    });
+
+    it('status prints no owner line and status --json has no owner key without an owner blocker', () => {
+      const { flow } = statusRepo(
+        factsAnswers({
+          order: [],
+          scopes: [
+            { number: 11, title: 'Eleven' },
+            { number: 12, title: 'Twelve', blockedBy: [11] },
+          ],
+        }),
+      );
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('owner ')),
+      ).toBe(false);
+      expect(JSON.parse(flow(['status', '--json']))).not.toHaveProperty('owner');
+    });
+
+    it('a tick with an open block keeps the stored owner blockers', () => {
+      const { commonDir, flow } = statusRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+      appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+      expect(flow(['tick'])).toBe('ask block main red');
+      expect(flow(['status']).split('\n').at(-1)).toBe('owner #11 blocks 3 Eleven');
+    });
+
+    describe('propose', () => {
+      const valid = {
+        value: [{ issue: 11, reason: 'Ships the stage exit.' }],
+        unblock: [{ issue: 12, reason: 'Frees three issues.' }],
+      };
+      const lists = 'proposal needs value and unblock lists with at most 3 entries each and at least 1 entry in total';
+      const entry = 'proposal entry needs a positive integer issue and a one-line reason';
+
+      /**
+       * @param {{ tick?: boolean, answers?: Record<string, string | (() => string)> }} [options]
+       */
+      function spellRepo({ tick = true, answers = {} } = {}) {
+        const repo = statusRepo({ ...factsAnswers({ order: [], scopes: ownerScopes }), ...answers });
+        const stateRoot = join(repo.commonDir, stateDir);
+        const lines = tick ? repo.flow(['tick']).split('\n') : [];
+        const spell = readJson(join(stateRoot, 'notices.json'))?.proposal;
+        let count = 0;
+        const propose = (/** @type {unknown} */ body) => {
+          const file = join(repo.repo, `proposal-${count++}.json`);
+          writeFileSync(file, JSON.stringify(body));
+          return repo.flow(['propose', file]);
+        };
+        return { ...repo, stateRoot, lines, spell, propose, proposalFile: join(stateRoot, 'proposal.json') };
+      }
+
+      it('stores a valid proposal, logs it and prints the push line with both criteria', () => {
+        const { stateRoot, lines, spell, propose, proposalFile } = spellRepo();
+        expect(lines).toContain('propose 3 free slots');
+        expect(propose(valid)).toBe('proposal value #11 Ships the stage exit. | unblock #12 Frees three issues.');
+        expect(JSON.parse(readFileSync(proposalFile, 'utf8'))).toEqual({ at: expect.any(String), spell, ...valid });
+        expect(readLog(stateRoot).at(-1)).toEqual({
+          time: expect.any(String),
+          action: 'proposal',
+          issue: null,
+          reason: 'value #11 Ships the stage exit. | unblock #12 Frees three issues.',
+          evidence: `spell ${spell}`,
+        });
+      });
+
+      it('prints none for an empty unblock list', () => {
+        const { propose } = spellRepo();
+        expect(propose({ ...valid, unblock: [] })).toBe('proposal value #11 Ships the stage exit. | unblock none');
+      });
+
+      it('refuses a second proposal in the same spell', () => {
+        const { spell, propose } = spellRepo();
+        propose(valid);
+        expect(() => propose(valid)).toThrow(`proposal sent for spell ${spell}`);
+      });
+
+      it('refuses without a free-slot spell', () => {
+        const { propose, proposalFile } = spellRepo({ tick: false });
+        expect(() => propose(valid)).toThrow('no free-slot spell');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('refuses a file without both lists, with too many entries or with no entry', () => {
+        const { propose, proposalFile } = spellRepo();
+        const four = [11, 12, 13, 14].map((issue) => ({ issue, reason: 'Ships it.' }));
+        expect(() => propose({ value: valid.value })).toThrow(lists);
+        expect(() => propose({ value: four, unblock: [] })).toThrow(lists);
+        expect(() => propose({ value: [], unblock: [] })).toThrow(lists);
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('refuses an entry with a two-line reason, an empty reason or an issue that is not a positive integer', () => {
+        const { propose, proposalFile } = spellRepo();
+        expect(() => propose({ ...valid, unblock: [{ issue: 12, reason: 'Frees three.\nAnd more.' }] })).toThrow(entry);
+        expect(() => propose({ ...valid, unblock: [{ issue: 12, reason: ' ' }] })).toThrow(entry);
+        expect(() => propose({ ...valid, unblock: [{ issue: 1.5, reason: 'Frees three.' }] })).toThrow(entry);
+        expect(() => propose({ ...valid, unblock: [{ issue: '12', reason: 'Frees three.' }] })).toThrow(entry);
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('refuses an issue that is not open', () => {
+        const { propose, proposalFile } = spellRepo();
+        expect(() => propose({ ...valid, unblock: [{ issue: 99, reason: 'Frees three.' }] })).toThrow('#99 is not open');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('status prints the proposal lines after the owner line and status --json holds the proposal', () => {
+        const { spell, propose, flow } = spellRepo();
+        propose({ ...valid, unblock: [] });
+        expect(flow(['status']).split('\n').slice(-3)).toEqual([
+          'owner #11 blocks 3 Eleven',
+          'proposal value #11 Ships the stage exit.',
+          'proposal unblock none',
+        ]);
+        expect(JSON.parse(flow(['status', '--json'])).proposal).toEqual({ at: expect.any(String), spell, value: valid.value, unblock: [] });
+      });
+
+      it('status --json has no proposal key without a stored proposal', () => {
+        const { flow } = spellRepo();
+        expect(JSON.parse(flow(['status', '--json']))).not.toHaveProperty('proposal');
+      });
+
+      it('a claim of a new issue removes the proposal', () => {
+        const { propose, proposalFile, flow } = spellRepo();
+        propose(valid);
+        expect(flow(['claim', '10', 'chore/10-x'])).toBe('claimed');
+        expect(existsSync(proposalFile)).toBe(false);
+        expect(
+          flow(['status'])
+            .split('\n')
+            .some((line) => line.startsWith('proposal ')),
+        ).toBe(false);
+      });
+
+      it('a claim of an issue that holds a slot record keeps the proposal', () => {
+        const { dir, propose, proposalFile, flow } = spellRepo({ answers: { 'gh issue view 9 --json state --jq .state': 'OPEN' } });
+        const { pid } = spawnSync(process.execPath, ['-e', '']);
+        const slot = { issue: 9, branch: 'chore/9-x', claimedAt: turnAt, ready: false, pid, reserved: true };
+        writeFileSync(join(dir, '9.json'), JSON.stringify(slot));
+        propose(valid);
+        expect(flow(['claim', '9', 'chore/9-x'])).toBe('rerun');
+        expect(existsSync(proposalFile)).toBe(true);
+      });
+
+      it('refuses an invalid-JSON file without a spell as no free-slot spell', () => {
+        const { repo, flow } = spellRepo({ tick: false });
+        writeFileSync(join(repo, 'broken.json'), '{');
+        expect(() => flow(['propose', join(repo, 'broken.json')])).toThrow('no free-slot spell');
+      });
+
+      it('throws for a missing or invalid-JSON file in a spell and writes no proposal', () => {
+        const { repo, flow, proposalFile } = spellRepo();
+        writeFileSync(join(repo, 'broken.json'), '{');
+        expect(() => flow(['propose', join(repo, 'missing.json')])).toThrow('ENOENT');
+        expect(() => flow(['propose', join(repo, 'broken.json')])).toThrow('JSON');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('names the value issue when both lists hold a closed issue', () => {
+        const { propose } = spellRepo();
+        expect(() => propose({ value: [{ issue: 98, reason: 'Ships it.' }], unblock: [{ issue: 99, reason: 'Frees it.' }] })).toThrow(
+          '#98 is not open',
+        );
+      });
+
+      it('prints none for an empty value list', () => {
+        const { propose } = spellRepo();
+        expect(propose({ ...valid, value: [] })).toBe('proposal value none | unblock #12 Frees three issues.');
+      });
+
+      it('rejects propose without exactly one file', () => {
+        const { flow } = spellRepo({ tick: false });
+        expect(() => flow(['propose'])).toThrow('usage: node');
+      });
     });
 
     it('the cli tick prints the author reason and no candidate line for a queued issue outside the order output by a stranger', () => {

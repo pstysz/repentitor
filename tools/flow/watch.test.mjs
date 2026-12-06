@@ -378,7 +378,11 @@ describe('cli watch', () => {
         { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
       ]),
     );
-    writeFileSync(join(commonDir, fixture.stateDir, 'notices.json'), JSON.stringify({ emptyQueue: true }));
+    writeFileSync(join(commonDir, fixture.stateDir, 'notices.json'), JSON.stringify({ proposal: ago(30) }));
+    writeFileSync(
+      join(commonDir, fixture.stateDir, 'log.jsonl'),
+      `${JSON.stringify({ time: ago(1), action: 'proposal', issue: null, reason: 'value none | unblock #9 Frees it.', evidence: `spell ${ago(30)}` })}\n`,
+    );
     /** @type {Record<string, string>} */
     const table = {
       'git rev-parse --path-format=absolute --git-common-dir': commonDir,
