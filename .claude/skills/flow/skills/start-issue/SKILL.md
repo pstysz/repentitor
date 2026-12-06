@@ -6,7 +6,7 @@ argument-hint: <issue number>
 
 # Start an issue
 
-The input is an issue number `<N>`. The session starts in the main checkout `<main>`. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config.
+The input is an issue number `<N>`. The session starts in the main checkout `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of `flow.config.json` in `<main>`. Every other value of the config is the effective value in the `values` of `flow config show --json`.
 
 The main session dispatches agents and decides. It never writes the plan or code. It reads agent reports, not whole files. Each agent gets the issue number, the worktree path and the paths it needs, never a summary of the session.
 
@@ -101,6 +101,6 @@ The agent takes its own recommendation and records it on the issue. A question t
 - before a setting that weakens security, such as wider access or a run outside the sandbox,
 - before a paid run above the limits of the cost guard,
 - after a classifier block,
-- in the stuck case: a check cannot pass without weakening a test, the second failed fix of one check, past `maxTurns` of `flow.config.json`, any step of `flow:start-issue` or `flow:land-branch` that names the stuck case, or a failure of the flow itself: a `tick` or `watch` failure, an unknown session state, a worker the tick reports as stalled, busy with a stale heartbeat or gone after 2 respawns, or a resume that `flow next` sends to `owner`.
+- in the stuck case: a check cannot pass without weakening a test, the second failed fix of one check, past `maxTurns` of the config, any step of `flow:start-issue` or `flow:land-branch` that names the stuck case, or a failure of the flow itself: a `tick` or `watch` failure, an unknown session state, a worker the tick reports as stalled, busy with a stale heartbeat or gone after 2 respawns, or a resume that `flow next` sends to `owner`.
 
 Asking is a valid outcome in these cases. A worker never calls AskUserQuestion itself. It writes the AskUserQuestion input JSON under the `questionSkill` of the config to `<planDir>/<N>-question.json`, runs `flow ask <N> <planDir>/<N>-question.json` and ends its turn. The answer arrives as the next message. Then post a short record of the question and the answer on the issue with `gh issue comment`. The owner writes no comment. Scope that the issue lacks goes to a new backlog issue, never into the branch and never to a question.

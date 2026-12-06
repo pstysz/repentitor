@@ -15,7 +15,7 @@ argument-hint: [<key> <value> | unset <key>]
 3. A `user` scope key goes to the user layer. Run `flow config set <key> <value> --user` with `dangerouslyDisableSandbox: true`, because the sandbox can block the write of the user file.
 4. When the owner asks for this clone only, run the same command with `--local`. It runs in the sandbox. A `cost` key never goes to the local layer, and the command refuses it.
 5. A `project` scope key changes `flow.config.json` and needs a PR.
-   - Run `flow config set <key> <value> --project` only in a worktree on a branch other than `baseRef`.
-   - On the branch of `baseRef`, reply that the key needs a branch and a PR. Run nothing.
+   - In a worktree, run `flow config set <key> <value> --project`. When the `flow.config.json` of the worktree sets `baseRef`, the CLI refuses it on the branch of that `baseRef`.
+   - In the main checkout, reply that the key needs a branch and a PR. Run nothing.
 6. `unset` takes the same layer flags and follows the same steps: `flow config unset <key> --user|--local|--project`.
 7. Reply with one line and the command output as it is. A refusal is the reply. Never retry it with another layer or flag.

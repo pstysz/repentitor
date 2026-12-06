@@ -5,7 +5,7 @@ description: Use as `flow:land-branch` when the work of a branch is committed an
 
 # Land a branch
 
-`<issue>` is the issue number of the branch, or `-` for a branch without one. `<PR>` is the PR number. `<main>` is the folder of the main checkout. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config. So a branch cut before a CLI change still runs the current CLI. `<base ref>` is the `baseRef` of the config. A branch without an issue skips each `phase` call and the `release`.
+`<issue>` is the issue number of the branch, or `-` for a branch without one. `<PR>` is the PR number. `<main>` is the folder of the main checkout. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of `flow.config.json` in `<main>`. So a branch cut before a CLI change still runs the current CLI. Every other value of the config is the effective value in the `values` of `flow config show --json`. `<base ref>` is the `baseRef` of the config. A branch without an issue skips each `phase` call and the `release`.
 
 The main session dispatches and decides. It never edits a file. Each code change goes to one `implementer` agent with the finding lines, the worktree path and the check to pass. Its brief and its commit follow [Commit](../start-issue/SKILL.md#commit) of `flow:start-issue`, with `<issue>` as `<N>`. Its brief also carries [Machine load](../start-issue/SKILL.md#machine-load). Without an issue the message file is `<worktree>/<planDir>/commit.txt`. The session makes the merge commit and the empty commit itself.
 
