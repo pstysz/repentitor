@@ -51,7 +51,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
 - Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
-- For each candidate, read its body, its comments and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
+- For each candidate, read its body and comments with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`, and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
 - Two pieces of work conflict when the change itself overlaps. A shared file alone is no conflict. Git merges independent edits of one file. [Conflict](../land-branch/SKILL.md#conflict) of `flow:land-branch` resolves the rest. One example of each kind:
   - Same function: both change the body of one function.
   - Same section of a spec: both rewrite one numbered step of one spec.

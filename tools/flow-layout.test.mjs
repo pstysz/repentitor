@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { collaboratorRoles } from './flow/adapters/github.mjs';
 import { loadLayers, projectStrings } from './flow/config.mjs';
 import { MANAGERS } from './flow/init.mjs';
 
@@ -265,6 +266,16 @@ describe('tracked files', () => {
     const files = read(paths).filter((file) => paths.includes(file.path));
     expect(files.map((file) => file.path)).toContain('.claude/settings.json');
     expect(files.map((file) => hookCommandFindings(JSON.parse(file.text)))).toEqual(files.map(() => []));
+  });
+});
+
+describe('Issue read', () => {
+  it('lists the collaborator roles of the code in its jq filter', () => {
+    const text = readFileSync(join(root, '.claude/skills/flow/skills/start-issue/SKILL.md'), 'utf8');
+    const section = text.split('\n## ').find((part) => part.startsWith('Issue read'));
+    const list = section?.match(/IN\(([^)]*)\)/)?.[1] ?? '';
+    const roles = [...list.matchAll(/"([A-Z_]+)"/g)].map((match) => match[1]);
+    expect(roles).toEqual(collaboratorRoles);
   });
 });
 
