@@ -326,7 +326,7 @@ Record: the Open registration issue records the date.
 
 ## Handoffs
 
-The Platform stage builds what this stage uses. The [Platform stage spec](platform.md) is a Draft with no section for the registration switch or the Statistics tab.
+The Platform stage builds what this stage uses. The [Platform stage spec](platform.md) holds the registration switch in [Registration guards](platform.md#registration-guards) and the [Statistics tab](platform.md#statistics-tab).
 
 - The registration switch in the admin panel. [Open registration](#open-registration) opens it.
 - [Account deletion](platform.md#account-deletion). The [Exit checks](#exit-checks) delete the Stage 8 test account with it. The consent dialog links to it in Profile.
