@@ -13,7 +13,7 @@ import { init } from './init.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { openBlock, planTick, quiet, stalledSince } from './tick.mjs';
-import { fixComment, planUpkeep, upkeepLines } from './upkeep.mjs';
+import { closesCycle, fixComment, keysOf, planUpkeep, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -1813,23 +1813,256 @@ function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader 
 
 /**
  * @param {string} stateRoot
+ * @param {string} dir
  * @param {ReturnType<typeof planUpkeep> | undefined} upkeep
  * @param {string[]} lines
  * @returns {string[]}
  */
-function storeUpkeep(stateRoot, upkeep, lines) {
+function storeUpkeep(stateRoot, dir, upkeep, lines) {
   if (upkeep === undefined) return lines;
-  if (upkeep.changed) writeState(stateRoot, UPKEEP, upkeep.state);
+  if (upkeep.changed) {
+    withLock(dir, () => {
+      /** @type {UpkeepState | undefined} */
+      const current = readJson(join(stateRoot, `${UPKEEP}.json`));
+      for (const [number, entry] of Object.entries(upkeep.state.issues)) {
+        const judged = current?.issues[number]?.judged;
+        if (judged !== undefined && (current?.issues[number]?.key === entry.key || judged === entry.key)) entry.judged = judged;
+      }
+      writeState(stateRoot, UPKEEP, upkeep.state);
+    });
+  }
   return upkeep.count > 0 ? [...lines, `${UPKEEP} ${upkeep.count}`] : lines;
+}
+
+/**
+ * @typedef {import('./upkeep.mjs').UpkeepState} UpkeepState
+ * @typedef {import('./upkeep.mjs').UpkeepIssue} UpkeepIssue
+ */
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+function collapsed(text) {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * @param {UpkeepIssue[]} issues
+ * @param {number} number
+ * @param {number} blocker
+ * @param {string} waitingLabel
+ * @returns {string | null}
+ */
+function cycleRefusal(issues, number, blocker, waitingLabel) {
+  if (!closesCycle(issues, number, blocker)) return null;
+  if (number === blocker) return `cycle #${number}`;
+  const linked = issues.map((issue) => (issue.number === number ? { ...issue, blockedBy: [...issue.blockedBy, blocker] } : issue));
+  const { state } = planUpkeep({ issues: linked, slotted: [], stored: null, waitingLabel, time: '' });
+  const findings = state.issues[String(number)]?.findings ?? [];
+  return /** @type {import('./upkeep.mjs').UpkeepFinding} */ (findings.find((finding) => finding.rule === 'cycle')).evidence;
+}
+
+/**
+ * @param {Context} context
+ * @param {number} number
+ * @param {string} reason
+ * @param {string} evidence
+ * @param {((tracker: import('./adapters/index.mjs').Tracker) => void) | undefined} write
+ */
+function upkeepWrite({ commonDir, config, writeTracker }, number, reason, evidence, write) {
+  if (write) {
+    const tracker = writeTracker();
+    write(tracker);
+    tracker.comment(number, upkeepComment(reason, evidence));
+  }
+  appendLog(join(commonDir, config.stateDir), { time: new Date().toISOString(), action: UPKEEP, issue: number, reason, evidence });
+}
+
+/**
+ * @param {Context} context
+ * @param {UpkeepIssue} issue
+ * @param {number} blocker
+ * @param {string} reason
+ * @returns {string}
+ */
+function linkBlocker(context, issue, blocker, reason) {
+  if (!context.dryRun)
+    upkeepWrite(context, issue.number, 'link', `Blocked by #${blocker}. ${reason}`, (tracker) => tracker.addBlocker(issue.number, blocker));
+  issue.blockedBy.push(blocker);
+  return `#${issue.number} blocked by #${blocker}`;
+}
+
+/**
+ * @param {Context} context
+ * @param {string[]} args
+ * @param {string} usage
+ * @returns {string}
+ */
+function linkCommand(context, args, usage) {
+  const [number, blocker] = [Number(args[0]), Number(args[1])];
+  const reason = args[2] ?? '';
+  if (args.length !== 3 || ![number, blocker].every((value) => Number.isInteger(value) && value > 0) || reason.trim() === '') throw new Error(usage);
+  const issues = context.adapters().tracker.scopes();
+  const closed = [number, blocker].find((value) => !issues.some((issue) => issue.number === value));
+  if (closed !== undefined) throw new PrintedError(`#${closed} not open`);
+  const issue = /** @type {UpkeepIssue} */ (issues.find((candidate) => candidate.number === number));
+  if (issue.blockedBy.includes(blocker)) return `#${number} already blocked by #${blocker}`;
+  const cycle = cycleRefusal(issues, number, blocker, context.config.labels.waiting);
+  if (cycle !== null) throw new PrintedError(cycle);
+  return linkBlocker(context, issue, blocker, reason);
+}
+
+/**
+ * @param {string} file
+ * @returns {ReturnType<typeof verdictList>}
+ */
+function readVerdicts(file) {
+  try {
+    return verdictList(JSON.parse(readFileSync(resolve(file), 'utf8')));
+  } catch (error) {
+    if (error instanceof SyntaxError || (error instanceof Error && error.message === VERDICT_SHAPE)) throw new PrintedError(VERDICT_SHAPE);
+    throw error;
+  }
+}
+
+/**
+ * @param {Context} context
+ * @param {UpkeepIssue} issue
+ * @param {{ action: string, blocker?: number, evidence: string }} verdict
+ * @param {UpkeepIssue[]} issues
+ * @returns {{ refusal: string } | { line: string }}
+ */
+function verdictAction(context, issue, { action, blocker, evidence }, issues) {
+  const waiting = context.config.labels.waiting;
+  if (action === 'link') {
+    const target = /** @type {number} */ (blocker);
+    if (!issues.some((candidate) => candidate.number === target)) return { refusal: `blocker #${target} not open` };
+    if (!collapsed(issue.body).includes(collapsed(evidence))) return { refusal: 'quote not in body' };
+    if (issue.blockedBy.includes(target)) return { line: `#${issue.number} already blocked by #${target}` };
+    const cycle = cycleRefusal(issues, issue.number, target, waiting);
+    if (cycle !== null) return { refusal: cycle };
+    return { line: linkBlocker(context, issue, target, `"${evidence}"`) };
+  }
+  if (action === 'keep') {
+    if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, undefined);
+    return { line: `#${issue.number} keep` };
+  }
+  const add = action === 'wait';
+  if (issue.labels.includes(waiting) === add) return { line: `#${issue.number} ${action} unchanged` };
+  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, waiting, add));
+  issue.labels = add ? [...issue.labels, waiting] : issue.labels.filter((label) => label !== waiting);
+  return { line: `#${issue.number} ${action}` };
+}
+
+/**
+ * @param {import('./upkeep.mjs').UpkeepEntry | undefined} entry
+ * @param {UpkeepIssue | undefined} issue
+ * @param {boolean} judged
+ * @param {boolean} slotted
+ * @returns {string | null}
+ */
+function verdictGate(entry, issue, judged, slotted) {
+  if (!entry || entry.findings.length === 0 || !issue) return 'not flagged';
+  if (judged) return 'judged';
+  if (slotted) return 'slotted';
+  return null;
+}
+
+/**
+ * @param {import('./adapters/index.mjs').Tracker} tracker
+ * @param {{ issue: number, action: string }} verdict
+ * @returns {string | null}
+ */
+function authorRefusal(tracker, { issue, action }) {
+  return action === 'keep' ? null : authorProblem(tracker.authorRole(issue));
+}
+
+/**
+ * @param {Context} context
+ * @param {string} file
+ * @returns {string}
+ */
+function applyCommand(context, file) {
+  const { commonDir, config, dir, dryRun } = context;
+  const stateRoot = join(commonDir, config.stateDir);
+  const { issues: listed, verdicts } = readVerdicts(file);
+  /** @type {UpkeepState | undefined} */
+  const stored = readJson(join(stateRoot, `${UPKEEP}.json`));
+  const slotted = listSlots(dir).map((slot) => slot.issue);
+  const { tracker } = context.adapters();
+  const issues = tracker.scopes();
+  /** @type {Set<number>} */
+  const judged = new Set();
+  /** @type {string[]} */
+  const lines = [];
+  /**
+   * @param {number} number
+   * @param {string} reason
+   * @param {string} evidence
+   */
+  const refuse = (number, reason, evidence) => {
+    if (!dryRun) appendLog(stateRoot, { time: new Date().toISOString(), action: 'upkeep-refused', issue: number, reason, evidence });
+    lines.push(`#${number} refused ${reason}`);
+  };
+  const isJudged = (/** @type {number} */ number) => judged.has(number) || stored?.issues[String(number)]?.judged !== undefined;
+  for (const verdict of verdicts) {
+    const entry = stored?.issues[String(verdict.issue)];
+    const issue = issues.find((candidate) => candidate.number === verdict.issue);
+    const gate = verdictGate(entry, issue, isJudged(verdict.issue), slotted.includes(verdict.issue));
+    if (gate !== null) {
+      refuse(verdict.issue, gate, verdict.evidence);
+      continue;
+    }
+    judged.add(verdict.issue);
+    const author = authorRefusal(tracker, verdict);
+    const result = author !== null ? { refusal: author } : verdictAction(context, /** @type {UpkeepIssue} */ (issue), verdict, issues);
+    if ('refusal' in result) refuse(verdict.issue, result.refusal, verdict.evidence);
+    else lines.push(result.line);
+  }
+  for (const number of listed.filter((value) => !verdicts.some((verdict) => verdict.issue === value))) {
+    refuse(number, isJudged(number) ? 'judged' : 'no verdict', '');
+    judged.add(number);
+  }
+  if (!dryRun) markJudged(stateRoot, dir, stored, judged, keysOf(issues));
+  return lines.join('\n');
+}
+
+/**
+ * @param {string} stateRoot
+ * @param {string} dir
+ * @param {UpkeepState | undefined} stored
+ * @param {Set<number>} judged
+ * @param {Map<number, string>} keys
+ */
+function markJudged(stateRoot, dir, stored, judged, keys) {
+  if (judged.size === 0) return;
+  withLock(dir, () => {
+    /** @type {UpkeepState | undefined} */
+    const current = readJson(join(stateRoot, `${UPKEEP}.json`));
+    if (!current) return;
+    for (const number of judged) {
+      const entry = current.issues[String(number)];
+      const key = keys.get(number);
+      if (entry && key !== undefined && entry.key === stored?.issues[String(number)]?.key) entry.judged = key;
+    }
+    writeState(stateRoot, UPKEEP, current);
+  });
 }
 
 /**
  * @param {string | undefined} command
  * @param {Context} context
+ * @param {string[]} args
+ * @param {string} usage
  * @returns {string | undefined}
  */
-function upkeepCommand(command, context) {
+function upkeepCommand(command, context, args, usage) {
   if (command !== UPKEEP) return undefined;
+  const [sub, ...rest] = args;
+  if (sub === 'link') return linkCommand(context, rest, usage);
+  if (sub === 'apply' && rest.length === 1 && rest[0]) return applyCommand(context, rest[0]);
+  if (sub !== undefined) throw new Error(usage);
   const stored = readJson(join(context.commonDir, context.config.stateDir, `${UPKEEP}.json`));
   return stored ? upkeepLines(stored).join('\n') : '';
 }
@@ -1947,7 +2180,7 @@ function tick(context) {
       statusFacts(facts, plan.next, ownerFacts(stateRoot, plan.owner), now, approvalFacts(stateRoot, plan.approvals)),
     );
   }
-  return storeUpkeep(stateRoot, upkeep, plan.lines).join('\n');
+  return storeUpkeep(stateRoot, dir, upkeep, plan.lines).join('\n');
 }
 
 /**
@@ -2238,7 +2471,7 @@ function issueless(command, context) {
   }
   if (command === 'stop') return context.wait ? stopWait(context) : stopNow(context);
   if (command === 'cost') return costCheck(context);
-  return upkeepCommand(command, context);
+  return undefined;
 }
 
 /**
@@ -2335,7 +2568,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | upkeep | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**
@@ -2429,6 +2662,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) 
     holdCommand(command, context, positionals.slice(1), usage) ??
     queueCommand(command, context, positionals.slice(1), usage) ??
     proposeCommand(command, context, positionals.slice(1), usage) ??
+    upkeepCommand(command, context, positionals.slice(1), usage) ??
     lockedCommand(command, context, positionals.slice(1), usage) ??
     gate(command, context);
   if (output !== undefined) return output;

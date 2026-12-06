@@ -44,6 +44,7 @@ import {
   tabsDir,
   unlock,
   updateSlot,
+  usageText,
   withNamedLock,
   writeHold,
   writePause,
@@ -51,6 +52,7 @@ import {
   writeTab,
   writeTurns,
 } from './flow.mjs';
+import { VERDICT_SHAPE } from './upkeep.mjs';
 
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
@@ -1790,13 +1792,24 @@ describe('cli', () => {
       ];
 
       /**
-       * @param {{ number: number, blockedBy: number[], comments: CommentFixture[] }[]} current
+       * @param {{ number: number, labels: string[], blockedBy: number[], comments: CommentFixture[] }[]} current
        * @param {string[]} command
        */
       function applyWrite(current, [, , action, number, flag, value = '']) {
         const issue = current.find((entry) => entry.number === Number(number));
         if (flag === '--add-blocked-by') issue?.blockedBy.push(Number(value));
+        if (issue) relabel(issue, flag, value);
         if (action === 'comment') issue?.comments.push({ body: value, authorAssociation: 'OWNER' });
+      }
+
+      /**
+       * @param {{ labels: string[] }} issue
+       * @param {string | undefined} flag
+       * @param {string} value
+       */
+      function relabel(issue, flag, value) {
+        if (flag === '--add-label') issue.labels.push(value);
+        if (flag === '--remove-label') issue.labels = issue.labels.filter((label) => label !== value);
       }
 
       /**
@@ -1810,7 +1823,7 @@ describe('cli', () => {
           blockedBy: [...(issue.blockedBy ?? [])],
           comments: [...(issue.comments ?? [])],
         }));
-        const control = { fail: '' };
+        const control = { fail: '', during: (/** @type {string} */ _line) => {} };
         /** @type {string[]} */
         const writes = [];
         const write = (/** @type {string[]} */ command) => {
@@ -1818,6 +1831,7 @@ describe('cli', () => {
           if (control.fail !== '' && line.startsWith(control.fail)) throw new Error(`gh failed: ${line}`);
           writes.push(line);
           if (apply) applyWrite(current, command);
+          control.during(line);
           return '';
         };
         const answers = factsAnswers({ order, scopes: current, roles });
@@ -2019,6 +2033,382 @@ describe('cli', () => {
         expect(() => flow(['tick'])).toThrow('read-only: gh issue edit 9 --add-blocked-by 10');
         expect(readLog(join(commonDir, stateDir))).toEqual([]);
         expect(existsSync(join(commonDir, stateDir, 'upkeep.json'))).toBe(false);
+      });
+
+      /** @param {() => unknown} run */
+      function refusalOf(run) {
+        try {
+          run();
+        } catch (error) {
+          return error;
+        }
+        throw new Error('no refusal');
+      }
+
+      /** @type {ScopeFixture[]} */
+      const pair = [
+        { number: 9, title: 'Nine' },
+        { number: 10, title: 'Ten' },
+      ];
+
+      it('lists the link and apply forms of upkeep in the usage', () => {
+        expect(usageText()).toContain('| upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] |');
+      });
+
+      it('flow upkeep link writes the link, then the comment, then one log entry and prints the link', () => {
+        const { stateRoot, control, writes, flow } = upkeepRepo(pair);
+        /** @type {number[]} */
+        const logged = [];
+        control.during = () => logged.push(readLog(stateRoot).length);
+        expect(flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toBe('#9 blocked by #10');
+        expect(writes).toEqual(['gh issue edit 9 --add-blocked-by 10', 'gh issue comment 9 --body Upkeep: link. Blocked by #10. Needs the API.']);
+        expect(logged).toEqual([0, 0]);
+        expect(readLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep', issue: 9, reason: 'link', evidence: 'Blocked by #10. Needs the API.' },
+        ]);
+      });
+
+      it('flow upkeep link with an existing link prints it and writes nothing', () => {
+        const { stateRoot, writes, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+        ]);
+        expect(flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toBe('#9 already blocked by #10');
+        expect(writes).toEqual([]);
+        expect(readLog(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        [
+          'a cycle',
+          [
+            { number: 9, title: 'Nine' },
+            { number: 10, title: 'Ten', blockedBy: [9] },
+          ],
+          '10',
+          'cycle #9 #10',
+        ],
+        ['a self-link', pair, '9', 'cycle #9'],
+        ['a closed blocker', [{ number: 9, title: 'Nine' }], '10', '#10 not open'],
+        ['a closed issue', [{ number: 10, title: 'Ten' }], '10', '#9 not open'],
+      ])('flow upkeep link refuses %s with exit 1 and writes nothing', (_case, scopes, blocker, refusal) => {
+        const { stateRoot, writes, flow } = upkeepRepo(/** @type {ScopeFixture[]} */ (scopes));
+        const error = refusalOf(() => flow(['upkeep', 'link', '9', blocker, 'Needs the API.']));
+        expect(error).toBeInstanceOf(PrintedError);
+        expect(error).toMatchObject({ message: refusal, exitCode: 1 });
+        expect(writes).toEqual([]);
+        expect(readLog(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        ['link', 'gh issue edit', []],
+        ['comment', 'gh issue comment', ['gh issue edit 9 --add-blocked-by 10']],
+      ])('flow upkeep link with a failed %s throws and logs nothing', (_write, failing, written) => {
+        const { stateRoot, control, writes, flow } = upkeepRepo(pair);
+        control.fail = failing;
+        expect(() => flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toThrow(`gh failed: ${failing}`);
+        expect(writes).toEqual(written);
+        expect(readLog(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        [['upkeep', 'link', '9', '10']],
+        [['upkeep', 'link', '9']],
+        [['upkeep', 'link', 'x', '10', 'Needs the API.']],
+        [['upkeep', 'link', '9', '10', ' ']],
+        [['upkeep', 'apply']],
+        [['upkeep', 'bogus']],
+      ])('flow %j throws the usage', (args) => {
+        const { writes, flow } = upkeepRepo(pair);
+        expect(() => flow(args)).toThrow(usageText());
+        expect(writes).toEqual([]);
+      });
+
+      const closedParent = { number: 60, title: 'Feature', state: 'CLOSED' };
+      const quote = 'Needs the API of #10 first.';
+      /** @type {ScopeFixture[]} */
+      const flagged = [
+        { number: 9, title: 'Nine', parent: closedParent, body: 'Needs the API\n  of #10 first.' },
+        { number: 10, title: 'Ten' },
+        { number: 11, title: 'Eleven', labels: [fixture.labels.waiting] },
+        { number: 12, title: 'Twelve', parent: closedParent },
+      ];
+      const batch = {
+        issues: [9, 11, 12],
+        verdicts: [
+          { issue: 9, action: 'link', blocker: 10, evidence: quote },
+          { issue: 11, action: 'unwait', evidence: 'No blocker is open.' },
+          { issue: 12, action: 'keep', evidence: 'The parent closes later.' },
+        ],
+      };
+
+      /**
+       * @param {ScopeFixture[]} scopes
+       * @param {{ roles?: Record<number, string> }} [options]
+       */
+      function applyRepo(scopes, options) {
+        const repo = upkeepRepo(scopes, options);
+        repo.flow(['tick']);
+        const file = join(repo.repo, 'verdicts.json');
+        const apply = (/** @type {unknown} */ input, /** @type {string[]} */ ...flags) => {
+          writeFileSync(file, JSON.stringify(input));
+          return repo.flow(['upkeep', 'apply', file, ...flags]);
+        };
+        /** @returns {Record<string, { key: string, judged?: string }>} */
+        const entries = () => JSON.parse(readFileSync(repo.upkeepFile, 'utf8')).issues;
+        return { ...repo, file, apply, entries };
+      }
+
+      /** @param {string} stateRoot */
+      const refusedLog = (stateRoot) => readLog(stateRoot).filter((entry) => entry.action === 'upkeep-refused');
+
+      /** @param {string} path */
+      const textOf = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+
+      it('flow upkeep apply writes a link, an unwait and a keep, each write with one comment and one log entry', () => {
+        const { stateRoot, writes, apply } = applyRepo(flagged);
+        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unwait', '#12 keep'].join('\n'));
+        expect(writes).toEqual([
+          'gh issue edit 9 --add-blocked-by 10',
+          `gh issue comment 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
+          'gh issue edit 11 --remove-label paused',
+          'gh issue comment 11 --body Upkeep: unwait. No blocker is open.',
+        ]);
+        const entry = (/** @type {number} */ issue, /** @type {string} */ reason, /** @type {string} */ evidence) => ({
+          time: expect.any(String),
+          action: 'upkeep',
+          issue,
+          reason,
+          evidence,
+        });
+        expect(upkeepLog(stateRoot)).toEqual([
+          entry(9, 'link', `Blocked by #10. "${quote}"`),
+          entry(11, 'unwait', 'No blocker is open.'),
+          entry(12, 'keep', 'The parent closes later.'),
+        ]);
+        expect(refusedLog(stateRoot)).toEqual([]);
+      });
+
+      it('after apply the next tick counts the written issues, flow upkeep prints nothing and a further tick is silent', () => {
+        const { flow, apply, entries } = applyRepo(flagged);
+        apply(batch);
+        const before = entries();
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 2');
+        const after = entries();
+        expect(after['9']?.key).not.toBe(before['9']?.key);
+        expect(after['11']?.key).not.toBe(before['11']?.key);
+        expect(after['12']?.key).toBe(before['12']?.key);
+        expect(flow(['upkeep'])).toBe('');
+        expect(
+          flow(['tick'])
+            .split('\n')
+            .some((line) => line.startsWith('upkeep')),
+        ).toBe(false);
+      });
+
+      it('after apply a key change on another issue prints upkeep 1 and flow upkeep prints only its findings', () => {
+        const { current, flow, apply } = applyRepo(flagged);
+        apply(batch);
+        flow(['tick']);
+        const ten = /** @type {ScopeFixture} */ (current.find((issue) => issue.number === 10));
+        ten.parent = closedParent;
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(flow(['upkeep'])).toBe('#10 closed-parent parent #60 closed');
+      });
+
+      it('a wait add on an issue with no open dependency changes its stored key and is not flagged again', () => {
+        const { writes, flow, apply, entries } = applyRepo(flagged);
+        const before = entries()['12']?.key;
+        expect(apply({ issues: [12], verdicts: [{ issue: 12, action: 'wait', evidence: 'The owner holds it.' }] })).toBe('#12 wait');
+        expect(writes).toEqual(['gh issue edit 12 --add-label paused', 'gh issue comment 12 --body Upkeep: wait. The owner holds it.']);
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(entries()['12']?.key).not.toBe(before);
+        expect(flow(['upkeep'])).not.toContain('#12');
+      });
+
+      it('a listed issue with no verdict logs no verdict and is not printed afterwards', () => {
+        const { stateRoot, writes, flow, apply } = applyRepo(flagged);
+        expect(apply({ issues: [9, 11], verdicts: [{ issue: 9, action: 'keep', evidence: 'Fine.' }] })).toBe('#9 keep\n#11 refused no verdict');
+        expect(writes).toEqual([]);
+        expect(refusedLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep-refused', issue: 11, reason: 'no verdict', evidence: '' },
+        ]);
+        expect(flow(['upkeep'])).toBe('#12 closed-parent parent #60 closed');
+      });
+
+      it('an apply with empty verdicts marks every listed issue judged', () => {
+        const { writes, flow, apply } = applyRepo(flagged);
+        apply({ issues: [9, 11, 12], verdicts: [] });
+        expect(writes).toEqual([]);
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it('a second apply of the same file refuses each verdict as judged and makes no write', () => {
+        const { stateRoot, writes, apply } = applyRepo(flagged);
+        apply(batch);
+        const written = [...writes];
+        expect(apply(batch)).toBe(['#9 refused judged', '#11 refused judged', '#12 refused judged'].join('\n'));
+        expect(writes).toEqual(written);
+        expect(refusedLog(stateRoot).map((entry) => entry.reason)).toEqual(['judged', 'judged', 'judged']);
+      });
+
+      it('an existing link or label makes no write and marks the issue judged', () => {
+        const { writes, flow, apply } = applyRepo([
+          { number: 9, title: 'Nine', parent: closedParent, body: quote, blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+          { number: 11, title: 'Eleven', labels: [fixture.labels.waiting] },
+          { number: 12, title: 'Twelve', parent: closedParent },
+        ]);
+        const verdicts = {
+          issues: [9, 11, 12],
+          verdicts: [
+            { issue: 9, action: 'link', blocker: 10, evidence: quote },
+            { issue: 11, action: 'wait', evidence: 'Still held.' },
+            { issue: 12, action: 'unwait', evidence: 'Not held.' },
+          ],
+        };
+        expect(apply(verdicts)).toBe(['#9 already blocked by #10', '#11 wait unchanged', '#12 unwait unchanged'].join('\n'));
+        expect(writes).toEqual([]);
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it('a quote missing from the body is refused and the issue is judged', () => {
+        const { stateRoot, writes, flow, apply } = applyRepo(flagged);
+        const verdict = { issue: 9, action: 'link', blocker: 10, evidence: 'Needs the database.' };
+        expect(apply({ issues: [9], verdicts: [verdict] })).toBe('#9 refused quote not in body');
+        expect(writes).toEqual([]);
+        expect(refusedLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep-refused', issue: 9, reason: 'quote not in body', evidence: 'Needs the database.' },
+        ]);
+        expect(
+          flow(['upkeep'])
+            .split('\n')
+            .some((line) => line.startsWith('#9 ')),
+        ).toBe(false);
+      });
+
+      it('a closed blocker is refused', () => {
+        const { writes, apply } = applyRepo(flagged);
+        expect(apply({ issues: [9], verdicts: [{ issue: 9, action: 'link', blocker: 13, evidence: quote }] })).toBe(
+          '#9 refused blocker #13 not open',
+        );
+        expect(writes).toEqual([]);
+      });
+
+      it('two link verdicts that form a cycle together refuse the second', () => {
+        const { writes, apply } = applyRepo([
+          { number: 9, title: 'Nine', parent: closedParent, body: 'Needs #12 first.' },
+          { number: 12, title: 'Twelve', parent: closedParent, body: 'Needs #9 first.' },
+        ]);
+        const verdicts = {
+          issues: [9, 12],
+          verdicts: [
+            { issue: 9, action: 'link', blocker: 12, evidence: 'Needs #12 first.' },
+            { issue: 12, action: 'link', blocker: 9, evidence: 'Needs #9 first.' },
+          ],
+        };
+        expect(apply(verdicts)).toBe('#9 blocked by #12\n#12 refused cycle #9 #12');
+        expect(writes).toEqual(['gh issue edit 9 --add-blocked-by 12', 'gh issue comment 9 --body Upkeep: link. Blocked by #12. "Needs #12 first."']);
+      });
+
+      it('a slotted issue and an issue of a non-collaborator author are refused, and a keep skips the author check', () => {
+        const { dir, writes, flow, apply } = applyRepo(flagged, { roles: { 11: 'NONE', 12: 'NONE' } });
+        writeFileSync(
+          join(dir, '9.json'),
+          JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt: new Date().toISOString(), ready: true, pid: process.pid }),
+        );
+        expect(apply(batch)).toBe(['#9 refused slotted', '#11 refused author NONE', '#12 keep'].join('\n'));
+        expect(writes).toEqual([]);
+        expect(flow(['upkeep'])).toBe('#9 closed-parent parent #60 closed');
+      });
+
+      it('a duplicate verdict for one issue is refused as judged', () => {
+        const { writes, apply } = applyRepo(flagged);
+        const keep = { issue: 12, action: 'keep', evidence: 'Fine.' };
+        expect(apply({ issues: [12], verdicts: [keep, { issue: 12, action: 'wait', evidence: 'Held.' }] })).toBe('#12 keep\n#12 refused judged');
+        expect(writes).toEqual([]);
+      });
+
+      it('a verdict for an issue with no findings is refused as not flagged and stays unjudged', () => {
+        const { stateRoot, apply, entries } = applyRepo(flagged);
+        expect(apply({ issues: [10], verdicts: [{ issue: 10, action: 'keep', evidence: 'Fine.' }] })).toBe('#10 refused not flagged');
+        expect(refusedLog(stateRoot).map((entry) => entry.reason)).toEqual(['not flagged']);
+        expect(entries()['10']?.judged).toBeUndefined();
+      });
+
+      it.each([
+        ['a bad shape', JSON.stringify({ issues: [], verdicts: [] })],
+        ['a verdict for an unlisted issue', JSON.stringify({ issues: [9], verdicts: [{ issue: 11, action: 'keep', evidence: 'Fine.' }] })],
+        ['text that is no JSON', 'not json'],
+      ])('%s throws the verdict shape and writes nothing', (_case, text) => {
+        const { repo, stateRoot, upkeepFile, writes, flow } = applyRepo(flagged);
+        const before = { log: textOf(join(stateRoot, 'log.jsonl')), upkeep: textOf(upkeepFile) };
+        const file = join(repo, 'bad.json');
+        writeFileSync(file, text);
+        const error = refusalOf(() => flow(['upkeep', 'apply', file]));
+        expect(error).toBeInstanceOf(PrintedError);
+        expect(error).toMatchObject({ message: VERDICT_SHAPE, exitCode: 1 });
+        expect(writes).toEqual([]);
+        expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before.log);
+        expect(textOf(upkeepFile)).toBe(before.upkeep);
+      });
+
+      it('--dry-run prints the lines and leaves the writes, log.jsonl and upkeep.json unchanged', () => {
+        const { stateRoot, upkeepFile, writes, apply } = applyRepo(flagged);
+        const before = { log: textOf(join(stateRoot, 'log.jsonl')), upkeep: textOf(upkeepFile) };
+        const duplicate = { issue: 12, action: 'wait', evidence: 'Held.' };
+        expect(apply({ ...batch, verdicts: [...batch.verdicts, duplicate] }, '--dry-run')).toBe(
+          ['#9 blocked by #10', '#11 unwait', '#12 keep', '#12 refused judged'].join('\n'),
+        );
+        expect(writes).toEqual([]);
+        expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before.log);
+        expect(textOf(upkeepFile)).toBe(before.upkeep);
+      });
+
+      it('a tick with a fix keeps a judged value that an apply wrote into upkeep.json during the fix', () => {
+        const { upkeepFile, current, control, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', parent: closedParent },
+          { number: 10, title: 'Ten' },
+        ]);
+        flow(['tick']);
+        const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
+        const judged = stored.issues['9'].key;
+        current.push({ number: 11, title: 'Eleven', body: '### Depends on\n- #10', labels: [], blockedBy: [], comments: [] });
+        control.during = (line) => {
+          if (line === 'gh issue edit 11 --add-blocked-by 10') {
+            writeFileSync(upkeepFile, JSON.stringify({ ...stored, issues: { ...stored.issues, 9: { ...stored.issues['9'], judged } } }));
+          }
+        };
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues['9'].judged).toBe(judged);
+        expect(flow(['upkeep'])).toBe('#11 new no stored entry');
+      });
+
+      it('a tick with a fix carries a judged value that an apply wrote for the new key of a written issue', () => {
+        const twin = upkeepRepo([
+          { number: 9, title: 'Nine', parent: closedParent, blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+        ]);
+        twin.flow(['tick']);
+        const judged = JSON.parse(readFileSync(twin.upkeepFile, 'utf8')).issues['9'].key;
+        const { upkeepFile, current, control, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', parent: closedParent },
+          { number: 10, title: 'Ten' },
+        ]);
+        flow(['tick']);
+        const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
+        current[0]?.blockedBy.push(10);
+        current.push({ number: 11, title: 'Eleven', body: '### Depends on\n- #10', labels: [], blockedBy: [], comments: [] });
+        control.during = (line) => {
+          if (line === 'gh issue edit 11 --add-blocked-by 10') {
+            writeFileSync(upkeepFile, JSON.stringify({ ...stored, issues: { ...stored.issues, 9: { ...stored.issues['9'], judged } } }));
+          }
+        };
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 2');
+        const entry = JSON.parse(readFileSync(upkeepFile, 'utf8')).issues['9'];
+        expect(entry.key).toBe(judged);
+        expect(entry.judged).toBe(judged);
+        expect(flow(['upkeep'])).toBe('#11 new no stored entry');
       });
     });
 
