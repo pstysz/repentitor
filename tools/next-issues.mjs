@@ -53,7 +53,7 @@ export function startable(issues, refs, names) {
  */
 export function skippedOf(issues, refs, names, exitChecks, labels) {
   const { stage, backlog } = byPlan(issues.filter((issue) => issue.subIssuesSummary.total === 0));
-  return [...queueOf(stage, [], labels), ...backlog].flatMap((issue) => {
+  return queueOf(stage, backlog, labels).flatMap((issue) => {
     const cause = startProblem(issue, refs, names) ?? (exitChecks.includes(issue.number) ? 'exit checks before dependencies' : null);
     return cause === null ? [] : [{ number: issue.number, title: issue.title, cause }];
   });

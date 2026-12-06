@@ -220,6 +220,15 @@ describe('skippedOf', () => {
     const backlog = [issue({ number: 6, milestone: null }), issue({ number: 7, milestone: null, labels: [{ name: 'ready' }] })];
     expect(skippedOf(backlog, noRefs, names, [], { priority: 'priority' })).toEqual([]);
   });
+
+  it('lists a blocked ready backlog issue before a blocked unlabelled backlog issue of a lower number', () => {
+    const blockedBy = { nodes: [{ state: 'OPEN', number: 99, url: 'https://github.com/o/r/issues/99' }] };
+    const issues = [
+      issue({ number: 40, milestone: null, blockedBy }),
+      issue({ number: 50, milestone: null, labels: [{ name: 'ready' }], blockedBy }),
+    ];
+    expect(skippedOf(issues, noRefs, names, [], labels).map((item) => item.number)).toEqual([50, 40]);
+  });
 });
 
 describe('formatIssue', () => {
