@@ -51,6 +51,8 @@ Measured on this machine with Claude Code 2.1.332:
 | 2026-12-03 | An AskUserQuestion asked mid-turn by a session with Remote Control sent no phone push. A push came only at a turn end | #512 |
 | 2026-12-03 | PushNotification pushed to the phone through Remote Control. It sent nothing with the reason "this terminal is active" while the session's terminal was active | #512 |
 | 2026-12-03 | On a private socket of tmux 3.8, `tmux new-window -d -P -F '#{pane_id}'` printed the pane id `%1`. `send-keys -t %1 -l` and then `send-keys -t %1 Enter` delivered a quoted line. `kill-window -t %1` exited 0 and removed the window. `display-message -p -t %99 '#{pane_pid}'` for a missing pane printed an empty line and exited 0 | this file |
+| 2026-12-06 | With Claude Code 2.1.337, `claude -p --plugin-dir <worktree>/.claude/skills/flow --permission-mode auto --permission-prompts none --output-format stream-json --verbose "/flow"` ran once with the main checkout as cwd and once with a worktree. In both, the bare `/flow` loaded the plugin skill `flow` of the branch plugin that `--plugin-dir` loaded. The transcript recorded the command as `/flow:flow` with the branch skill folder as its base directory. The result printed the status lines and the request list. The stream held no Skill tool call | #598 |
+| 2026-12-06 | With Claude Code 2.1.337, a background Bash (`run_in_background`) of a worker main session in a terminal ran `sleep 660` between two `date` lines. It printed `2026-12-06T12:03:59Z`, then `2026-12-06T12:14:59Z`, then `slept`, and exited 0 | #598 |
 
 From documentation, checked on 2026-11-30:
 
@@ -295,7 +297,7 @@ The owner controls the flow with one sentence in any Claude Code session of the 
 
 ### Flow skill
 
-- The `flow` skill of the flow plugin takes `/flow <sentence>` in any language. Plugin skills run as `/flow:<name>`, so #598 measures whether `/flow` resolves. Otherwise the owner types `/flow:flow`.
+- The `flow` skill of the flow plugin takes `/flow <sentence>` in any language. Plugin skills run as `/flow:<name>`, and the bare `/flow` resolves to the same skill, per [Evidence](#evidence).
 - `/flow` with no sentence runs `flow status` and prints its output as is, then the Request column of [Requests](#requests). The status lines are already one line per fact, so a second format would be a second renderer.
 - The skill maps the sentence to one row of [Requests](#requests), runs its command and replies with one line: what it did, in the language of the sentence, and the command output verbatim.
 - A sentence that matches no row or more than one row gets one owner question that follows the `questionSkill` of the config. The skill never guesses. In a session that holds a slot the question hook denies the question, so the skill replies with the matching rows instead, or with the Request column when no row matches.
@@ -363,7 +365,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 - It uses the `busy` test of the tick push `stop finished, no slot session busy` and adds the worktree checks. That push still goes through the orchestrator when one runs.
 - Slot sessions alone count. A milestone tab holds no slot, so a busy one does not delay `safe to shut down`.
 - It reads the session state as Stop and resume does. When the state is unknown, it prints `session state unknown: run outside the sandbox` and exits 1 before it writes `STOP`.
-- The skill runs it as a background Bash with the sandbox off, so its turn can end. The output reaches the session when the call ends. #598 measures that a background Bash runs past 10 minutes, per the Bash timeout of [Pick](#pick). Otherwise the skill passes `--timeout 9`.
+- The skill runs it as a background Bash with the sandbox off, so its turn can end. The output reaches the session when the call ends. A background Bash runs past 10 minutes, per [Evidence](#evidence), so the skill passes no `--timeout 9`.
 
 ## Merge gate
 

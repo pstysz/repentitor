@@ -715,6 +715,11 @@ describe('cliOptions', () => {
     expect(cliOptions(['paused', '-', '--wait'])).toMatchObject({ wait: true, positionals: ['paused', '-'] });
   });
 
+  it('cliOptions accepts --timeout', () => {
+    expect(cliOptions(['stop', '--wait', '--timeout', '5'])).toMatchObject({ wait: true, timeout: '5', positionals: ['stop'] });
+    expect(cliOptions(['stop']).timeout).toBeUndefined();
+  });
+
   it('collects every ledger option', () => {
     expect(cliOptions(['cost', '0.9', '--ledger', 'a.json', '--ledger', 'b.json']).ledgers).toEqual(['a.json', 'b.json']);
   });

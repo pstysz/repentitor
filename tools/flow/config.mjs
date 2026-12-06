@@ -524,7 +524,7 @@ export function projectStrings(config) {
 
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, fix: string | undefined, positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, fix: string | undefined, timeout: string | undefined, positionals: string[] }}
  */
 export function cliOptions(argv) {
   const { values, positionals } = parseArgs({
@@ -542,6 +542,7 @@ export function cliOptions(argv) {
       local: { type: 'boolean' },
       project: { type: 'boolean' },
       fix: { type: 'string' },
+      timeout: { type: 'string' },
     },
   });
   const root = values.root ?? process.cwd();
@@ -557,6 +558,7 @@ export function cliOptions(argv) {
     local: values.local ?? false,
     project: values.project ?? false,
     fix: values.fix,
+    timeout: values.timeout,
     positionals,
   };
 }

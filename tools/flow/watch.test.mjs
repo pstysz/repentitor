@@ -192,6 +192,12 @@ describe('watchFacts', () => {
     expect(watchFacts(state({ hold: { at: ago(1), issues: [5, 6] } }), config, now).hold).toBe(`${ago(1)} #5 #6`);
   });
 
+  it('gives hold changed for a hold with the same at and other issues', () => {
+    const before = watchFacts(state({ hold: { at: ago(1), issues: [5] } }), config, now);
+    const after = watchFacts(state({ hold: { at: ago(1), issues: [5, 6] } }), config, now);
+    expect(watchEvent(before, after)).toBe('hold changed');
+  });
+
   it('sets queue to the queued issues in order', () => {
     expect(watchFacts(state(), config, now).queue).toBeUndefined();
     expect(watchFacts(state({ queued: [7, 5] }), config, now).queue).toBe('#7 #5');

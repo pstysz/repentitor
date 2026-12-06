@@ -207,7 +207,16 @@ function lockHolder(dir) {
   return readJson(lockPath(dir));
 }
 
-export class PrintedError extends Error {}
+export class PrintedError extends Error {
+  /**
+   * @param {string} message
+   * @param {number} [exitCode]
+   */
+  constructor(message, exitCode = 1) {
+    super(message);
+    this.exitCode = exitCode;
+  }
+}
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
@@ -578,11 +587,12 @@ export function readHold(path) {
 /**
  * @param {string} path
  * @param {number[]} issues
+ * @param {string} [at]
  * @returns {Hold}
  */
-export function writeHold(path, issues) {
+export function writeHold(path, issues, at = new Date().toISOString()) {
   mkdirSync(dirname(path), { recursive: true });
-  const record = { at: new Date().toISOString(), issues: [...new Set(issues)].sort((a, b) => a - b) };
+  const record = { at, issues: [...new Set(issues)].sort((a, b) => a - b) };
   const tmp = tempPath(dirname(path), 'HOLD');
   writeFileSync(tmp, JSON.stringify(record));
   renameSync(tmp, path);
@@ -591,11 +601,14 @@ export function writeHold(path, issues) {
 
 /**
  * @param {string} path
- * @param {string} [at]
+ * @param {Hold} [read]
  * @returns {boolean}
  */
-export function clearHold(path, at) {
-  if (at !== undefined && readHold(path)?.at !== at) return false;
+export function clearHold(path, read) {
+  if (read !== undefined) {
+    const current = readHold(path);
+    if (current?.at !== read.at || current.issues.join() !== read.issues.join()) return false;
+  }
   return remove(path);
 }
 
@@ -1027,6 +1040,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   estimate: number,
  *   ledgers: string[],
  *   pollMs: number,
+ *   timeout: number,
  * }} Context
  */
 
@@ -1204,6 +1218,93 @@ function paused({ config, commonDir, wait, pollMs }, issue) {
 }
 
 /**
+ * @typedef {{ worktree: boolean, dirty?: boolean, head?: string, ahead?: number }} ShutdownFacts
+ */
+
+/**
+ * @param {Slot} slot
+ * @param {string} state
+ * @param {() => ShutdownFacts} facts
+ * @returns {{ settled: boolean, cause: string }}
+ */
+function shutdownRow(slot, state, facts) {
+  if (state === 'busy') return { settled: false, cause: 'busy' };
+  if (state === 'starting' || state === 'resuming') return { settled: false, cause: state };
+  if (state === 'orphan' || slot.question !== undefined) return { settled: true, cause: state };
+  const { worktree, dirty, head, ahead = 0 } = facts();
+  if (!worktree) return { settled: true, cause: state };
+  if (dirty) return { settled: false, cause: 'uncommitted' };
+  if (slot.head === undefined ? ahead > 0 : head !== slot.head) return { settled: false, cause: 'commit after phase' };
+  return { settled: true, cause: state };
+}
+
+/**
+ * @param {Slot} slot
+ * @param {string} worktree
+ * @param {(command: string[]) => string} read
+ * @param {string} baseRef
+ * @returns {ShutdownFacts}
+ */
+function shutdownFacts(slot, worktree, read, baseRef) {
+  if (!existsSync(worktree)) return { worktree: false };
+  if (read(['git', '-C', worktree, 'status', '--porcelain', '--untracked-files=no']) !== '') return { worktree: true, dirty: true };
+  if (slot.head !== undefined) return { worktree: true, head: read(['git', '-C', worktree, 'rev-parse', 'HEAD']) };
+  return { worktree: true, ahead: Number(read(['git', '-C', worktree, 'rev-list', '--count', `${baseRef}..HEAD`])) };
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function stopNow(context) {
+  return logCommand(context, 'stop', null, `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`);
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function stopWait(context) {
+  const { config, commonDir, dir, read, env, adapters, pollMs, timeout } = context;
+  const { sessions } = adapters();
+  const unknown = 'session state unknown: run outside the sandbox';
+  const knownList = () => {
+    const list = readSessions(sessions);
+    return sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID) ? list : undefined;
+  };
+  let list = knownList();
+  if (list === undefined) throw new PrintedError(unknown);
+  stopNow(context);
+  const mainRoot = dirname(commonDir);
+  const end = Date.now() + timeout * 60000;
+  const tag = (/** @type {Slot} */ slot) => `${slot.number ?? '-'} #${slot.issue} ${slot.phase ?? '-'}`;
+  for (;;) {
+    const now = Date.now();
+    const known = list;
+    const rows = listSlots(dir).map((slot) => {
+      const state = stateOf(slot, mainRoot, known, now);
+      const worktree = worktreePath(mainRoot, slot.branch);
+      return { slot, state, ...shutdownRow(slot, state, () => shutdownFacts(slot, worktree, read, config.baseRef)) };
+    });
+    if (rows.every((row) => row.settled)) {
+      logCommand(context, 'stop-wait', null, 'safe');
+      return ['safe to shut down', ...rows.map((row) => `slot ${tag(row.slot)} ${row.state}`)].join('\n');
+    }
+    if (Date.now() >= end) {
+      logCommand(context, 'stop-wait', null, 'timeout');
+      const working = rows.filter((row) => !row.settled).map((row) => `working slot ${tag(row.slot)} ${row.cause}`);
+      throw new PrintedError([`still working after ${timeout} min`, ...working].join('\n'), 2);
+    }
+    sleep(pollMs);
+    list = knownList();
+    if (list === undefined) {
+      logCommand(context, 'stop-wait', null, 'unknown');
+      throw new PrintedError(unknown);
+    }
+  }
+}
+
+/**
  * @param {string} question
  * @returns {string}
  */
@@ -1309,9 +1410,12 @@ function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
   };
   try {
     const opened = resume(options);
+    if (!dryRun) logCommand({ commonDir, config }, 'resume', null, `tabs opened: ${opened}`);
     return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
   } catch (error) {
-    throw new Error([...lines, error instanceof Error ? error.message : String(error)].join('\n'));
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.startsWith('tabs failed:')) logCommand({ commonDir, config }, 'resume', null, message);
+    throw new Error([...lines, message].join('\n'));
   }
 }
 
@@ -1407,6 +1511,18 @@ function costCheck({ config, commonDir, estimate, ledgers }) {
 export function appendLog(stateRoot, entry) {
   mkdirSync(stateRoot, { recursive: true });
   appendFileSync(join(stateRoot, 'log.jsonl'), `${JSON.stringify(entry)}\n`);
+}
+
+/**
+ * @param {{ commonDir: string, config: { stateDir: string } }} context
+ * @param {string} action
+ * @param {number | null} issue
+ * @param {string} reason
+ * @returns {string}
+ */
+function logCommand({ commonDir, config }, action, issue, reason) {
+  appendLog(join(commonDir, config.stateDir), { time: new Date().toISOString(), action, issue, reason, evidence: '' });
+  return reason;
 }
 
 /**
@@ -1647,10 +1763,11 @@ function tick(context) {
     config,
     now,
   );
+  const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
+  if (plan.lift && !lifted) return '';
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
   if (plan.groups !== undefined) writeTurns(dir, groups, plan.groups);
   for (const entry of plan.log) appendLog(stateRoot, entry);
-  if (plan.lift && hold !== undefined) clearHold(holdFile, hold.at);
   const queued = dropQueued(context, facts.queued, plan.dequeue);
   if (JSON.stringify(plan.notices) !== JSON.stringify(notices)) writeState(stateRoot, 'notices', plan.notices);
   if (plan.pick !== undefined && plan.pick !== pick) writeState(stateRoot, 'pick', plan.pick);
@@ -1664,7 +1781,7 @@ function tick(context) {
           tabs,
           stop,
           pause,
-          hold: plan.lift ? undefined : hold,
+          hold: lifted ? undefined : hold,
           queued,
           notices: plan.notices,
           sessions,
@@ -1737,9 +1854,11 @@ function pauseCommand(command, context, args, usage) {
   if (command === 'pause') {
     const reason = args.join(' ');
     if (reason.trim() === '') throw new Error(usage);
-    return pauseLine(writePause(path, reason));
+    const line = pauseLine(writePause(path, reason));
+    logCommand(context, 'pause', null, reason);
+    return line;
   }
-  if (command === 'unpause') return clearPause(path) ? 'unpaused' : 'not paused';
+  if (command === 'unpause') return logCommand(context, 'unpause', null, clearPause(path) ? 'unpaused' : 'not paused');
   if (command === 'paused') {
     const [issueArg = ''] = args;
     const issue = Number(issueArg);
@@ -1750,28 +1869,86 @@ function pauseCommand(command, context, args, usage) {
 }
 
 /**
+ * @param {number[]} issues
+ * @returns {string}
+ */
+function issueTags(issues) {
+  return issues.map((issue) => `#${issue}`).join(' ');
+}
+
+/**
+ * @param {string} path
+ * @param {number[]} issues
+ * @param {(reason: string) => void} log
+ * @returns {string}
+ */
+function holdAdd(path, issues, log) {
+  const current = readHold(path);
+  const added = issues.filter((issue) => !current?.issues.includes(issue));
+  if (current !== undefined && added.length === 0) {
+    log('already held');
+    return holdLine(current);
+  }
+  const hold = writeHold(path, [...(current?.issues ?? []), ...added], current?.at);
+  log(issueTags(added));
+  return holdLine(hold);
+}
+
+/**
+ * @param {string} path
+ * @param {number[]} issues
+ * @param {(reason: string) => void} log
+ * @returns {string}
+ */
+function holdRm(path, issues, log) {
+  const current = readHold(path);
+  if (current === undefined) {
+    log('no hold');
+    return 'no hold';
+  }
+  const removed = current.issues.filter((issue) => issues.includes(issue));
+  if (removed.length === 0) {
+    log('not held');
+    return holdLine(current);
+  }
+  const left = current.issues.filter((issue) => !issues.includes(issue));
+  if (left.length === 0) clearHold(path);
+  const output = left.length === 0 ? 'hold cleared' : holdLine(writeHold(path, left, current.at));
+  log(issueTags(removed));
+  return output;
+}
+
+/**
  * @param {string | undefined} command
  * @param {Context} context
  * @param {string[]} args
  * @param {string} usage
  * @returns {string | undefined}
  */
-function holdCommand(command, { commonDir, config }, args, usage) {
+function holdCommand(command, context, args, usage) {
   if (command !== 'hold') return undefined;
+  const { commonDir, config, dir } = context;
   const path = holdPath(commonDir, config.stateDir);
-  const stateRoot = join(commonDir, config.stateDir);
-  const entry = (/** @type {string} */ action, /** @type {string} */ reason) =>
-    appendLog(stateRoot, { time: new Date().toISOString(), action, issue: null, reason, evidence: '' });
-  if (args.length === 1 && args[0] === 'clear') {
-    const cleared = clearHold(path);
-    entry('hold-clear', cleared ? 'cleared' : 'no hold');
-    return cleared ? 'hold cleared' : 'no hold';
-  }
-  const issues = args.map(Number);
+  const entry = (/** @type {string} */ action) => (/** @type {string} */ reason) => {
+    logCommand(context, action, null, reason);
+  };
+  if (args.length === 1 && args[0] === 'clear')
+    return withLock(dir, () => {
+      const cleared = clearHold(path);
+      entry('hold-clear')(cleared ? 'cleared' : 'no hold');
+      return cleared ? 'hold cleared' : 'no hold';
+    });
+  const [verb = '', ...rest] = args;
+  const change = verb === 'add' || verb === 'rm';
+  const issues = [...new Set((change ? rest : args).map(Number))].sort((a, b) => a - b);
   if (issues.length === 0 || !issues.every((issue) => Number.isInteger(issue) && issue > 0)) throw new Error(usage);
-  const hold = writeHold(path, issues);
-  entry('hold', hold.issues.map((issue) => `#${issue}`).join(' '));
-  return holdLine(hold);
+  return withLock(dir, () => {
+    if (verb === 'add') return holdAdd(path, issues, entry('hold-add'));
+    if (verb === 'rm') return holdRm(path, issues, entry('hold-rm'));
+    const hold = writeHold(path, issues);
+    entry('hold')(issueTags(hold.issues));
+    return holdLine(hold);
+  });
 }
 
 /**
@@ -1876,7 +2053,7 @@ function issueless(command, context) {
     const named = unlock(namedLocksDir(join(context.commonDir, context.config.stateDir)));
     return slots || named ? 'unlocked' : 'not locked';
   }
-  if (command === 'stop') return `stopped since ${writeStop(stopPath(context.commonDir, context.config.stateDir)).at}`;
+  if (command === 'stop') return context.wait ? stopWait(context) : stopNow(context);
   if (command === 'cost') return costCheck(context);
   return undefined;
 }
@@ -1912,7 +2089,11 @@ function withIssue(command, issue, arg, context) {
   }
   if (command === 'next') return next(context, issue);
   if (command === 'question') return storedQuestion(dir, issue);
-  if (command === 'allow') return `pause allows #${allowPause(pausePath(commonDir, config.stateDir), issue).allow}`;
+  if (command === 'allow') {
+    const { allow } = allowPause(pausePath(commonDir, config.stateDir), issue);
+    logCommand(context, 'allow', issue, 'allowed');
+    return `pause allows #${allow}`;
+  }
   return undefined;
 }
 
@@ -1968,6 +2149,41 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
 }
 
 /**
+ * @returns {string}
+ */
+export function usageText() {
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+}
+
+/**
+ * @param {string[]} argv
+ * @param {string} usage
+ * @returns {ReturnType<typeof cliOptions>}
+ */
+function readOptions(argv, usage) {
+  try {
+    return cliOptions(argv);
+  } catch (error) {
+    if (hasCode(error, 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE')) throw new Error(usage);
+    throw error;
+  }
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {boolean} wait
+ * @param {string | undefined} timeout
+ * @param {string} usage
+ * @returns {number}
+ */
+function timeoutMinutes(command, wait, timeout, usage) {
+  if (timeout === undefined) return 60;
+  const minutes = Number(timeout);
+  if (!(command === 'stop' && wait) || timeout.trim() === '' || !Number.isFinite(minutes) || minutes < 0) throw new Error(usage);
+  return minutes;
+}
+
+/**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
  * @param {(command: string[], maxBuffer?: number) => string} [read]
@@ -1975,11 +2191,12 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
-  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, positionals } = cliOptions(argv);
+  const usage = usageText();
+  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, timeout, positionals } = readOptions(argv, usage);
   const [command, issueArg, arg] = positionals;
-  const usage = `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
+  const minutes = timeoutMinutes(command, wait, timeout, usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const commonDir = gitCommonDir(reader);
   if (command === 'config')
@@ -2006,6 +2223,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     estimate,
     ledgers,
     pollMs,
+    timeout: minutes,
   };
   const output =
     issueless(command, context) ??
@@ -2035,6 +2253,6 @@ if (import.meta.main) {
   } catch (error) {
     if (error instanceof PrintedError) console.log(error.message);
     else console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
+    process.exit(error instanceof PrintedError ? error.exitCode : 1);
   }
 }
