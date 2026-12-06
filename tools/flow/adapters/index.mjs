@@ -24,6 +24,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   closeIssue: (number: number, comment: string) => void,
  *   createIssue: (issue: { title: string, body: string, milestone: string, labels: string[] }) => number,
  *   openParents: () => { number: number, title: string, total: number, completed: number, subIssues: { number: number, title: string, state: string }[] }[],
+ *   openIssues: () => { number: number, title: string, labels: string[], milestone: string | null }[],
  *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{

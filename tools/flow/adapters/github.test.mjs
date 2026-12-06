@@ -162,6 +162,19 @@ describe('createGithubTracker', () => {
     });
   });
 
+  it('lists the open issues with their labels and milestone title', () => {
+    const list = [
+      { number: 7, title: 'planned', labels: [{ name: 'draft' }, { name: 'tools' }], milestone: { number: 13, title: 'Stage 11: Public launch' } },
+      { number: 8, title: 'bare', labels: [], milestone: null },
+    ];
+    const { tracker, reads } = fake({ 'gh issue list --state open --limit 500 --json number,title,labels,milestone': JSON.stringify(list) });
+    expect(tracker.openIssues()).toEqual([
+      { number: 7, title: 'planned', labels: ['draft', 'tools'], milestone: 'Stage 11: Public launch' },
+      { number: 8, title: 'bare', labels: [], milestone: null },
+    ]);
+    expect(reads).toHaveLength(1);
+  });
+
   it('lists the open issues that have sub-issues with their titles and sub-issues', () => {
     const subIssues = [
       { id: 'a', number: 4, title: 'first', state: 'CLOSED', url: 'u' },
