@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 export const UPKEEP_PREFIX = 'Upkeep: ';
 export const VERDICT_SHAPE =
-  'The verdict file is { "issues": [<N>...], "verdicts": [ { "issue": <N>, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
+  'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
 const ACTIONS = ['link', 'wait', 'unwait', 'keep'];
 
 /** @typedef {{ number: number, state: string }} UpkeepParent */
@@ -51,13 +51,28 @@ export function upkeepComment(rule, evidence) {
 
 /**
  * @param {UpkeepState} state
+ * @returns {[string, UpkeepEntry][]}
+ */
+function unjudged(state) {
+  return Object.entries(state.issues)
+    .filter(([, entry]) => entry.judged === undefined && entry.findings.length > 0)
+    .sort(([a], [b]) => Number(a) - Number(b));
+}
+
+/**
+ * @param {UpkeepState} state
  * @returns {string[]}
  */
 export function upkeepLines(state) {
-  return Object.entries(state.issues)
-    .filter(([, entry]) => entry.judged === undefined)
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .flatMap(([number, entry]) => entry.findings.map(({ rule, evidence }) => `#${number} ${rule} ${evidence}`));
+  return unjudged(state).flatMap(([number, entry]) => entry.findings.map(({ rule, evidence }) => `#${number} ${rule} ${evidence}`));
+}
+
+/**
+ * @param {UpkeepState} state
+ * @returns {Record<string, string>}
+ */
+export function upkeepBatch(state) {
+  return Object.fromEntries(unjudged(state).map(([number, entry]) => [number, entry.key]));
 }
 
 /**
@@ -151,11 +166,12 @@ function isNumber(value) {
 
 /**
  * @param {unknown} input
- * @returns {{ issues: number[], verdicts: { issue: number, action: string, blocker?: number, evidence: string }[] }}
+ * @param {number[]} issues
+ * @returns {{ issue: number, action: string, blocker?: number, evidence: string }[]}
  */
-export function verdictList(input) {
-  const { issues, verdicts } = /** @type {{ issues?: unknown, verdicts?: unknown }} */ (input ?? {});
-  if (!Array.isArray(issues) || issues.length === 0 || !issues.every(isNumber) || !Array.isArray(verdicts)) throw new Error(VERDICT_SHAPE);
+export function verdictList(input, issues) {
+  const { verdicts } = /** @type {{ verdicts?: unknown }} */ (input ?? {});
+  if (!Array.isArray(verdicts)) throw new Error(VERDICT_SHAPE);
   for (const verdict of verdicts) {
     const { issue, action, blocker, evidence } = /** @type {Record<string, unknown>} */ (verdict ?? {});
     const valid =
@@ -169,7 +185,7 @@ export function verdictList(input) {
       !/[\r\n]/.test(evidence);
     if (!valid) throw new Error(VERDICT_SHAPE);
   }
-  return { issues, verdicts };
+  return verdicts;
 }
 
 /**

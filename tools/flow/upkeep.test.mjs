@@ -6,6 +6,7 @@ import {
   keysOf,
   planUpkeep,
   UPKEEP_PREFIX,
+  upkeepBatch,
   upkeepComment,
   upkeepLines,
   VERDICT_SHAPE,
@@ -389,7 +390,7 @@ describe('closesCycle', () => {
 });
 
 describe('verdictList', () => {
-  const good = { issues: [5, 6], verdicts: [{ issue: 5, action: 'wait', evidence: 'text' }] };
+  const good = { verdicts: [{ issue: 5, action: 'wait', evidence: 'text' }] };
 
   it('accepts each action', () => {
     const verdicts = [
@@ -398,19 +399,17 @@ describe('verdictList', () => {
       { issue: 6, action: 'unwait', evidence: 'text' },
       { issue: 6, action: 'keep', evidence: 'text' },
     ];
-    expect(verdictList({ issues: [5, 6], verdicts })).toEqual({ issues: [5, 6], verdicts });
+    expect(verdictList({ verdicts }, [5, 6])).toEqual(verdicts);
   });
 
   it('accepts an empty verdicts list', () => {
-    expect(verdictList({ issues: [5], verdicts: [] })).toEqual({ issues: [5], verdicts: [] });
+    expect(verdictList({ verdicts: [] }, [5])).toEqual([]);
   });
 
   it.each([
     ['null', null],
-    ['no issues', { verdicts: [] }],
-    ['empty issues', { issues: [], verdicts: [] }],
-    ['a bad issue number', { issues: [0], verdicts: [] }],
-    ['no verdicts', { issues: [5] }],
+    ['no verdicts', {}],
+    ['verdicts that are no list', { verdicts: {} }],
     ['an unlisted issue', { ...good, verdicts: [{ issue: 7, action: 'keep', evidence: 'text' }] }],
     ['an unknown action', { ...good, verdicts: [{ issue: 5, action: 'close', evidence: 'text' }] }],
     ['a link with no blocker', { ...good, verdicts: [{ issue: 5, action: 'link', evidence: 'text' }] }],
@@ -418,7 +417,7 @@ describe('verdictList', () => {
     ['an empty evidence', { ...good, verdicts: [{ issue: 5, action: 'keep', evidence: ' ' }] }],
     ['a line break', { ...good, verdicts: [{ issue: 5, action: 'keep', evidence: 'a\nb' }] }],
   ])('rejects %s', (_name, input) => {
-    expect(() => verdictList(input)).toThrow(VERDICT_SHAPE);
+    expect(() => verdictList(input, [5, 6])).toThrow(VERDICT_SHAPE);
   });
 });
 
@@ -458,5 +457,19 @@ describe('fixComment and upkeepLines', () => {
 
   it('prints nothing for an empty state', () => {
     expect(upkeepLines({ at: time, issues: {} })).toEqual([]);
+  });
+
+  it('holds the key of each entry that prints a line', () => {
+    const state = {
+      at: time,
+      issues: {
+        12: { key: 'k12', scope: 's', findings: [{ rule: 'stale-wait', evidence: 'label paused, no open blocker' }] },
+        4: { key: 'k4', scope: 's', findings: [{ rule: 'scope', evidence: 'scope changed' }] },
+        5: { key: 'k5', scope: 's', findings: [{ rule: 'scope', evidence: 'scope changed' }], judged: 'k5' },
+        9: { key: 'k9', scope: 's', findings: [] },
+      },
+    };
+    expect(upkeepBatch(state)).toEqual({ 4: 'k4', 12: 'k12' });
+    expect(upkeepLines(state).map((line) => line.split(' ')[0])).toEqual(['#4', '#12']);
   });
 });

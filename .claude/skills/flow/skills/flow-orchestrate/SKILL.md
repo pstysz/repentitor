@@ -118,7 +118,7 @@ A `propose <n> free slots` line opens a free-slot spell: a slot is free and no i
 
 An `upkeep <count>` line runs these steps. Each `flow` command runs with `dangerouslyDisableSandbox: true` and logs its own writes and refusals.
 
-1. Run `flow upkeep`. Empty output ends the steps.
+1. Run `flow upkeep`. Empty output ends the steps. Printed lines are the batch. `flow upkeep` records each issue of the batch with the key that the agent will see.
 2. Start one `general-purpose` agent with `model: haiku`. The Agent tool runs it in the background and returns at once. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`. Go on with the loop. Steps 6 to 9 run when its report arrives as a message.
 3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
 4. The brief holds the actions. The agent gives one verdict per issue, not per line:
@@ -127,11 +127,16 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
    - `unwait`: the issue has the waiting label, and the reason of the wait is gone.
    - `keep`: no change fits. The evidence says why. A `closed-parent` or `cycle` finding gets `keep`.
 5. The brief holds the report shape: `{ "verdicts": [ { "issue": <N>, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M>, "evidence": "<one line>" } ] }`. `blocker` is only for `link`. The evidence is one non-empty line.
-6. Write the report with `issues` added to a file in the scratchpad with Write. `issues` holds the distinct issue numbers of the lines of step 1, never numbers from the agent.
+6. Write the report as it is to a file in the scratchpad with Write. Add no issue list and no key. `apply` reads the batch that step 1 recorded.
 7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
 8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.
-9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "issues": [...], "verdicts": [] }` with the same `issues`. So no batch is judged again on the same inputs.
-10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then stop that `watch` with `TaskStop` and its ID, and go on at step 4 of [Loop](#loop). While the agent runs, an `upkeep` line starts no other agent. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. The next `upkeep` line then starts a new agent.
+9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "verdicts": [] }`. So no batch is judged again on the same inputs.
+10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then run `flow watch moved`, only for a moved `flow watch`. Its output decides the stop:
+    - `running`: stop that `watch` with `TaskStop` and its ID. It starts no tick after `watch moved`.
+    - lines: that `watch` ended after its tick and gets no stop. Act on the lines as step 5 of [Loop](#loop) says for an exit 0 of `watch`.
+    - empty: that `watch` ended with no tick and gets no stop.
+    Act only on the output of `watch moved`, never on the output of the moved `watch`. Then go on at step 4 of [Loop](#loop).
+11. While the agent runs, an `upkeep` line runs none of these steps. So step 1 never replaces the batch that the agent judges. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. Then step 1 runs once more, and non-empty output starts a new agent. A second loss in a row waits for the next `upkeep` line. A later report of an agent noted as lost gets no `apply`, because step 1 replaced its batch.
 
 ## Owner requests
 
