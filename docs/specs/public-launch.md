@@ -326,12 +326,12 @@ Record: the Open registration issue records the date.
 
 ## Handoffs
 
-The Platform stage builds what this stage uses. The [Platform stage spec](platform.md) is a Draft with no section for the registration switch or the Statistics tab.
+The Platform stage builds what this stage uses. The [Platform stage spec](platform.md) holds the registration switch in [Registration guards](platform.md#registration-guards) and the [Statistics tab](platform.md#statistics-tab).
 
 - The registration switch in the admin panel. [Open registration](#open-registration) opens it.
 - [Account deletion](platform.md#account-deletion). The [Exit checks](#exit-checks) delete the Stage 8 test account with it. The consent dialog links to it in Profile.
 - The Statistics tab shows the cost per day on the console's day boundary and the month cost, with at least the precision of the console Cost page. [Cost monitoring](#cost-monitoring) reads both. The scope line is in the [Platform stage](../roadmap.md#stage-9-platform).
-- The Platform stage spec takes these items before its Statistics tab and admin panel issues are created.
+- The Platform stage spec takes these items before its Statistics tab issue is created.
 
 ## Tests
 
@@ -378,7 +378,7 @@ Each fact below is unconfirmed. The Check column names who runs it.
 | The Privacy & Security page offers an accept control for the Cloud Data Processing Addendum | The Processor terms issue, step 2 | None needed. The Cloud Terms incorporate the addendum, and the issue records that |
 | Where the console shows the date the organization accepted the Commercial Terms | The Processor terms issue, step 7 | An owner question |
 | Whether "Publish app" checks the homepage, privacy and terms links, and whether Google asks for the homepage description without brand verification | The Consent screen issue, step 9 | None needed. The Consent screen runs after the Legal pages deploy |
-| Which day boundary and precision the console Cost page uses | The operator reads the Cost page. The Platform stage spec takes the result before its Statistics tab and admin panel issues are created | An owner question |
+| Which day boundary and precision the console Cost page uses | The operator reads the Cost page. The Platform stage spec takes the result before its Statistics tab issue is created | An owner question |
 | Which day the console books a batch | The Cost monitoring issue | An owner question |
 | Whether the e-services act applies to a free service | The Legal pages issue, in the [Operator review](#operator-review) | The address question returns to the owner |
 | With the service worker installed, a navigation to `/privacy/` shows the deployed version of the policy | After the Legal pages PR merges and its build reaches the review site | An owner question |

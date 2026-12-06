@@ -276,3 +276,6 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - 2026-12-06: An admin call and an admin section follow [Admin calls](../specs/claude-integration.md#admin-calls) of the Claude integration stage spec.
   - The "reserved in `platform/usage`" statements of [Cost recording](#cost-recording) and its invariants cover learner calls and learner sections.
   - The global month cost is `cost` plus `adminCost` of `platform/usage`.
+- 2026-12-06: The [Platform stage spec](../specs/platform.md#cost-accounting-items) designs each item of [Open until the Platform stage spec](#open-until-the-platform-stage-spec) and names its test.
+  - The registration close reads the spent learner cost of the month. Open reservations do not count.
+  - The spend cap evaluation records its result in a later amendment.

@@ -43,6 +43,7 @@ List prices in USD.
 | reCAPTCHA, above 100,000 assessments | 1 USD per 1,000 assessments | 2026-11-05 | https://cloud.google.com/recaptcha/pricing | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | reCAPTCHA v3 free quota | 1,000,000 calls a month per domain | 2026-11-05 | https://developers.google.com/recaptcha/docs/faq | [0010](adr/0010-app-check-and-consent.md) | table edit |
 | Cloud Monitoring alerting | no sooner than 2027-09-01: 0.35 USD a month per metric reference and 0.50 USD per 1,000,000 points returned. User-defined log-based metrics are free up to 150 MiB a month per billing account | 2026-11-30 | https://cloud.google.com/stackdriver/pricing | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Cloud Monitoring uptime checks | 1 million executions a month per project free, then 0.30 USD per 1,000 executions. Each regional execution counts | 2026-12-06 | https://cloud.google.com/stackdriver/pricing | [Platform stage spec](specs/platform.md#uptime-check) | table edit |
 | Cloud Tasks operations | the first 1,000,000 billable operations a month per billing account are free | 2026-11-30 | https://cloud.google.com/tasks/pricing | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
 
 ## Vendor limits
@@ -158,6 +159,10 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Function error notification period | at most one email an hour, within the 20 notifications a day of a log match policy | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Sync failures alert threshold | 5 failed runs within 6 hours. One source fails at most once per scheduled check, so this points at a shared cause such as the Docs API or the `doc-sync` account | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Model failures alert threshold | 3 failed model calls within 1 hour. A single failure is expected and keeps its section or call open | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Inactive learner pause | no scheduled sync for an account without an ID token refresh in the last 7 days | 2026-12-06 | [Pipeline spike](specs/pipeline-spike.md#results) | [Platform stage spec](specs/platform.md#inactive-learners) | table edit |
+| Lesson regeneration size | at most 10 lessons per mark | 2026-12-06 | [Platform stage spec](specs/platform.md#lesson-regeneration) | [Platform stage spec](specs/platform.md#lesson-regeneration) | table edit |
+| Health counter retention | 30 days of hourly counters | 2026-12-06 | [Platform stage spec](specs/platform.md#health-tab) | [Platform stage spec](specs/platform.md#health-tab) | table edit |
+| Uptime check period | every 5 minutes | 2026-12-06 | [Platform stage spec](specs/platform.md#uptime-check) | [Platform stage spec](specs/platform.md#uptime-check) | table edit |
 | Word page | at most 200 words of one month | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Platform totals cutoff | answers synced after 7 days stay out of the daily sum | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Firestore scheduled backups | daily, each kept 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
