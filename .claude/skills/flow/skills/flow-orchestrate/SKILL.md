@@ -119,7 +119,7 @@ A `propose <n> free slots` line opens a free-slot spell: a slot is free and no i
 An `upkeep <count>` line runs these steps. Each `flow` command runs with `dangerouslyDisableSandbox: true` and logs its own writes and refusals.
 
 1. Run `flow upkeep`. Empty output ends the steps.
-2. Start one `general-purpose` agent with `model: haiku` as a foreground Agent call, with no `run_in_background`. A background report reaches a session only at a turn end, and the orchestrator never ends its turn. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`.
+2. Start one `general-purpose` agent with `model: haiku`. The Agent tool runs it in the background and returns at once. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`. Go on with the loop. Steps 6 to 9 run when its report arrives as a message.
 3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
 4. The brief holds the actions. The agent gives one verdict per issue, not per line:
    - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
@@ -131,7 +131,7 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
 7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
 8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.
 9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "issues": [...], "verdicts": [] }` with the same `issues`. So no batch is judged again on the same inputs.
-10. Go on with the next line of the wake. Each `upkeep` line with non-empty `flow upkeep` output starts its own agent. The `apply` of one wake marks its batch judged before the next tick, so a later wake gets only new findings. An overlap is refused as `judged`.
+10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then stop that `watch` with `TaskStop` and its ID, and go on at step 4 of [Loop](#loop). While the agent runs, an `upkeep` line starts no other agent. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. The next `upkeep` line then starts a new agent.
 
 ## Owner requests
 

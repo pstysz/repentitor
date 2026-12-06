@@ -294,7 +294,7 @@ Each tick checks the open issues for drift. Only a tick with a fix makes gh read
   - `new`: the issue has no entry while `upkeep.json` exists, such as a new or a released issue. The evidence is `no stored entry`.
   - `closed-parent`: the parent is closed.
   - `cycle`: the issue lies on a cycle of open dependencies. The evidence lists its members.
-- Output: one `upkeep <count>` line after the plan lines whenever a key is new or changed. The count is the number of recomputed issues, with or without a finding. `flow-orchestrate` runs [Upkeep](../../.claude/skills/flow/skills/flow-orchestrate/SKILL.md#upkeep) on it: one agent judges the printed findings. An empty `flow upkeep` output starts no agent.
+- Output: one `upkeep <count>` line after the plan lines whenever a key is new or changed. The count is the number of recomputed issues, with or without a finding. `flow-orchestrate` runs [Upkeep](../../.claude/skills/flow/skills/flow-orchestrate/SKILL.md#upkeep) on it: one background agent at a time judges the printed findings, and the orchestrator applies its report when it arrives. An empty `flow upkeep` output starts no agent.
 - `flow upkeep` reads only `upkeep.json`. It prints one `#<N> <rule> <evidence>` line per finding of each entry with no `judged`, in issue order.
 
 ### Verdicts
