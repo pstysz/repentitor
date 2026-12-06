@@ -308,8 +308,9 @@ Unit tests prove the mechanisms of the stage:
 Emulator tests with a stubbed Docs client and model client prove the functions:
 - `syncSchedule` enqueues one task per `docLinks` entry and none in `maintenance`.
 - A second run exits while the lease is held. A lease older than the timeout is taken.
+- A run that exits on a held lease has read no stored lesson.
 - A run exits without `learners/{uid}`, outside `normal` and for a paused source on the schedule.
-- The final transaction writes nothing when the source is gone.
+- The final transaction writes nothing when the source is gone, or when the lease is absent or holds another `runId`.
 - 3 failed runs write the mirror and pause the source. The next `schedule` task of that source exits at step 4. A `refresh` run that succeeds removes the mirror and the pause.
 - `refreshSync` returns `unavailable`, `failed-precondition` and `already-exists` in their cases, and enqueues otherwise.
 - A first import writes the lessons and `levelSuggestion`, and leaves `level` unchanged. A refused reservation skips the suggestion.
