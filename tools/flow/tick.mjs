@@ -376,7 +376,7 @@ function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
  * @param {number[]} remaining
  * @param {string} priority
  * @param {string} time
- * @param {{ front: number, ready: QueueIssue[], next: Candidate[], regroup: (kept: number[]) => { order: Candidate[], next: Candidate[] } } | undefined} grouped
+ * @param {{ front: QueueIssue[], window: number, ready: QueueIssue[], next: Candidate[], regroup: (kept: number[], room: number) => { order: Candidate[], next: Candidate[] } } | undefined} grouped
  * @returns {{ lines: string[], pick: PickKey, log: LogEntry[], first: Candidate | undefined }}
  */
 function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued, pick, log }, candidates, remaining, priority, time, grouped) {
@@ -385,7 +385,7 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
     scope: scopes[number]?.scope ?? null,
     priority: marked || issueLabels.includes(priority),
   });
-  const later = grouped?.ready.filter((issue) => !candidates.some((shown) => shown.number === issue.number)) ?? [];
+  const later = [...(grouped?.front ?? []), ...(grouped?.ready ?? [])].filter((issue) => !candidates.some((shown) => shown.number === issue.number));
   const sections = {
     candidates: candidates.map((issue) => entry(issue.number, issue.labels)),
     slots: slots.map((slot) => entry(slot.issue, labels[slot.issue] ?? [], queuedSlot(slot, queued))),
@@ -421,29 +421,23 @@ function keptLines({ slots, labels, scopes, assigned, trees, pause, hold, queued
   const since = Date.parse(pick.at);
   const skipOf = (/** @type {number} */ number) =>
     log.findLast((logged) => logged.action === 'skip' && logged.issue === number && Date.parse(logged.time) >= since);
-  /** @type {number | undefined} */
-  let turn;
-  const front = grouped === undefined ? candidates : candidates.slice(0, grouped.front);
-  const lines = front.map((issue) => {
-    if (turn !== undefined) return `kept ${issue.number} behind #${turn}`;
+  let room = grouped?.window ?? candidates.length;
+  const lines = (grouped?.front ?? candidates).flatMap((issue) => {
     const skip = skipOf(issue.number);
-    if (!skip) return candidate(issue);
-    if (queued.includes(issue.number) || issue.labels.includes(priority)) turn = issue.number;
-    return `kept ${issue.number} ${skip.reason}`;
+    if (skip) return [`kept ${issue.number} ${skip.reason}`];
+    if (room === 0) return [];
+    room -= 1;
+    return [candidate(issue)];
   });
   if (grouped === undefined) return { lines, pick, log: [], first };
-  if (turn !== undefined)
-    return {
-      lines: [...lines, ...candidates.slice(grouped.front).map((issue) => `kept ${issue.number} behind #${turn}`)],
-      pick,
-      log: [],
-      first,
-    };
   const skipped = grouped.ready.flatMap((issue) => {
     const skip = skipOf(issue.number);
     return skip ? [{ number: issue.number, reason: skip.reason }] : [];
   });
-  const rest = grouped.regroup(skipped.map((issue) => issue.number));
+  const rest = grouped.regroup(
+    skipped.map((issue) => issue.number),
+    room,
+  );
   return {
     lines: [...lines, ...skipped.map((issue) => `kept ${issue.number} ${issue.reason}`), ...[...rest.order, ...rest.next].map(candidate)],
     pick,
@@ -605,7 +599,8 @@ function groupRules(state, config, { queue, hold, free }, out) {
     order: result.order.map((entry) => tagged(entry, entry.tag)),
     next: result.next.map((entry) => tagged(entry, 'next')),
   });
-  const regroup = (/** @type {number[]} */ kept) => lines(pickGroups({ slots, groups, ready, kept, time: out.time, limit }, config));
+  const regroup = (/** @type {number[]} */ kept, /** @type {number} */ room) =>
+    lines(pickGroups({ slots, groups, ready, kept, time: out.time, limit: room }, config));
   const first = lines(turns);
   const candidates = [...front.slice(0, free + 2), ...first.order];
   const turnReady = readyIssues.filter((issue) => turns.groups[groupOf(issue).key]?.turnAt !== undefined);
@@ -614,7 +609,7 @@ function groupRules(state, config, { queue, hold, free }, out) {
     waiting,
     ready: open,
     candidates,
-    grouped: { front: Math.min(front.length, free + 2), ready: turnReady, next: first.next, regroup },
+    grouped: { front, window: free + 2, ready: turnReady, next: first.next, regroup },
   };
 }
 
