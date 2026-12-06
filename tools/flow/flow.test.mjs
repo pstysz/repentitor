@@ -1442,10 +1442,10 @@ describe('cli', () => {
 
     /**
      * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string }, blockedBy?: number[] }} ScopeFixture
-     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[] }} facts
+     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[] }} facts
      * @returns {Record<string, string | (() => string)>}
      */
-    function factsAnswers({ order = [], scopes = [], parents = [] }) {
+    function factsAnswers({ order = [], scopes = [], parents = [], skipped }) {
       const scopeOf = (/** @type {number} */ number) => scopes.find((issue) => issue.number === number);
       const view = (/** @type {number} */ number) => [
         `gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`,
@@ -1466,6 +1466,7 @@ describe('cli', () => {
         'make order --json': JSON.stringify({
           issues: order.map((number) => ({ number, title: scopeOf(number)?.title ?? '', labels: scopeOf(number)?.labels ?? [] })),
           closable: [],
+          ...(skipped && { skipped }),
         }),
         ...Object.fromEntries([7, 8, 11, 12].map(view)),
         'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(parents),
@@ -1581,6 +1582,62 @@ describe('cli', () => {
     it('status --json shows an empty next with no tick yet without the status facts', () => {
       const { flow } = statusRepo();
       expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no tick yet' });
+    });
+
+    const trio = [
+      { number: 11, title: 'Eleven', cause: 'label paused' },
+      { number: 12, title: 'Twelve', cause: 'blocked by #13' },
+      { number: 14, title: 'Fourteen', cause: 'backlog without ready' },
+    ];
+
+    it('status --json lists the skip causes of a tick in order', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], skipped: trio }));
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'no ready issue',
+        skipped: [
+          { issue: 11, title: 'Eleven', cause: 'label paused' },
+          { issue: 12, title: 'Twelve', cause: 'blocked by #13' },
+          { issue: 14, title: 'Fourteen', cause: 'backlog without ready' },
+        ],
+      });
+    });
+
+    it('status prints one skip line per stored cause after the lock lines', () => {
+      const { commonDir, flow } = statusRepo(factsAnswers({ order: [], skipped: trio }));
+      const locks = join(commonDir, stateDir, 'locks');
+      mkdirSync(locks, { recursive: true });
+      writeFileSync(join(locks, 'main.json'), JSON.stringify({ issue: 7, branch: 'chore/7-x', pid: 41, at: '2026-11-27T10:00:00.000Z' }));
+      flow(['tick']);
+      expect(flow(['status']).split('\n').slice(-4)).toEqual([
+        'lock main #7 chore/7-x pid 41 since 2026-11-27T10:00:00.000Z',
+        'skip #11 label paused',
+        'skip #12 blocked by #13',
+        'skip #14 backlog without ready',
+      ]);
+    });
+
+    it('status prints no skip line without a stored cause', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [] }));
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('skip ')),
+      ).toBe(false);
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('skip ')),
+      ).toBe(false);
+    });
+
+    it('the cli tick reads an order output without skipped', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [] }));
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
     });
 
     it('status --json lists a parent without a turn with its chain of a done, a slot and a not-started item', () => {
