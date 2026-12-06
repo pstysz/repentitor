@@ -89,7 +89,7 @@ const strings = [
   '([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi',
   'node tools/next-issues.mjs',
   '/close-stage',
-  'npm run check && npm run test:emulator && npm run build -w app',
+  'npm run check && npm run test:emulator && VITE_EMULATORS=1 npm run build -w app',
   'npm ci',
   'npm run check',
   'package-lock.json',
