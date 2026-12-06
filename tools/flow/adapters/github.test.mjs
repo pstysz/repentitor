@@ -128,6 +128,35 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([['gh', 'issue', 'close', '7', '--comment', 'x']]);
   });
 
+  describe('createIssue', () => {
+    /** @param {string} output */
+    function creating(output) {
+      /** @type {string[][]} */
+      const writes = [];
+      const exec = {
+        read: () => '',
+        write: (/** @type {string[]} */ command) => {
+          writes.push(command);
+          return output;
+        },
+      };
+      return { tracker: createGithubTracker(exec, board), writes };
+    }
+
+    it('creates the issue with its milestone and one flag per label and returns its number', () => {
+      const { tracker, writes } = creating('https://github.com/acme/widgets/issues/57\n');
+      expect(tracker.createIssue({ title: 'T', body: 'B', milestone: 'Stage 1', labels: ['a', 'b'] })).toBe(57);
+      expect(writes).toEqual([['gh', 'issue', 'create', '--title', 'T', '--body', 'B', '--milestone', 'Stage 1', '--label', 'a', '--label', 'b']]);
+    });
+
+    it('throws when the output holds no issue url', () => {
+      const { tracker } = creating('created');
+      expect(() => tracker.createIssue({ title: 'T', body: 'B', milestone: 'Stage 1', labels: [] })).toThrow(
+        'issue create printed no issue url: created',
+      );
+    });
+  });
+
   it('lists the open issues that have sub-issues with their titles and sub-issues', () => {
     const subIssues = [
       { id: 'a', number: 4, title: 'first', state: 'CLOSED', url: 'u' },
