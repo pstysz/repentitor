@@ -40,7 +40,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
 | `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
-| `upkeep <count>` | no action. The tick rechecked `<count>` issues for drift and stored the findings |
+| `upkeep <count>` | [Upkeep](#upkeep). The tick rechecked `<count>` issues for drift and stored the findings |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
@@ -63,6 +63,8 @@ Before a start, judge which candidates can start beside the work in progress. Th
   - No conflict: each adds one command to the command list of one CLI file, or own keys to one locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
 - Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
+- A candidate whose Scope extends what a work-in-progress issue `<M>` creates depends on it. That is no conflict. Run `flow upkeep link <N> <M> "<reason>"` instead of a skip. Its `blocked by` or `already blocked by` line links the candidate, and the candidate gets no `note skip` triple, because the link logs itself. A refusal keeps the skip with the refusal as evidence. Work without an issue keeps the skip.
+- A linked candidate counts as a skipped one in every other rule of Conflicts and [Start](#start). Its `home` or `borrow` line gets a stand-in. A queued or priority linked candidate counts as work in progress.
 - The `queued` mark of a `candidate` or `work` line counts as the priority label.
 - A queued or priority candidate held back by queued or priority work keeps its place in the order of the tick. Skip it as any other skip. Judge each later candidate as usual. A later candidate that conflicts with it is skipped.
 - All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
@@ -111,6 +113,25 @@ A `propose <n> free slots` line opens a free-slot spell: a slot is free and no i
 8. A validation refusal gets one corrected file and one rerun of `flow propose`. The validation refusals are `proposal needs value and unblock lists ...`, `proposal entry needs ...`, `#<N> is not open`, and the Node error of a file that cannot be read or holds invalid JSON.
 9. A second validation refusal gets `note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
 10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `note propose-refused - "<refusal>"` and no push.
+
+## Upkeep
+
+An `upkeep <count>` line runs these steps. Each `flow` command runs with `dangerouslyDisableSandbox: true` and logs its own writes and refusals.
+
+1. Run `flow upkeep`. Empty output ends the steps.
+2. Start one `general-purpose` agent with `model: haiku` as a foreground Agent call, with no `run_in_background`. A background report reaches a session only at a turn end, and the orchestrator never ends its turn. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`.
+3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
+4. The brief holds the actions. The agent gives one verdict per issue, not per line:
+   - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
+   - `wait`: the issue waits on something that has no issue yet, and it lacks the waiting label of the config.
+   - `unwait`: the issue has the waiting label, and the reason of the wait is gone.
+   - `keep`: no change fits. The evidence says why. A `closed-parent` or `cycle` finding gets `keep`.
+5. The brief holds the report shape: `{ "verdicts": [ { "issue": <N>, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M>, "evidence": "<one line>" } ] }`. `blocker` is only for `link`. The evidence is one non-empty line.
+6. Write the report with `issues` added to a file in the scratchpad with Write. `issues` holds the distinct issue numbers of the lines of step 1, never numbers from the agent.
+7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
+8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.
+9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "issues": [...], "verdicts": [] }` with the same `issues`. So no batch is judged again on the same inputs.
+10. Go on with the next line of the wake. Each `upkeep` line with non-empty `flow upkeep` output starts its own agent. The `apply` of one wake marks its batch judged before the next tick, so a later wake gets only new findings. An overlap is refused as `judged`.
 
 ## Owner requests
 
