@@ -102,9 +102,11 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 - A lesson document gets the lesson, `promptVersion` and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
-- The final transaction writes nothing when the source is gone or the lease holds another `runId`. A run that outlived its lease leaves the newer run's writes alone.
+- The run reads the stored lessons for the previous JSON only after it takes the lease.
+- The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while the source holds a lease or the batch record holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
+- The final transaction writes nothing when the source is gone or the lease does not hold its `runId`. A run that outlived its lease leaves the newer run's writes alone.
 - The pipeline's `save` port stores the section states and the batch record mid-run. It is a transaction with the check of the final transaction. On a failed check it writes nothing and throws.
-- When the source is gone or the lease holds another `runId`, the run writes nothing after the pipeline ends: no sync status, no `failed` record and no mirror. This covers the error path and step 8.
+- When the source is gone or the lease does not hold its `runId`, the run writes nothing after the pipeline ends: no sync status, no `failed` record and no mirror. This covers the error path and step 8.
 - A section absent from the Doc keeps its lesson and its progress. Its section state gets `missing: true`, and the sync view shows it. The mark goes when the section returns. Sync writes no lesson tombstone.
 
 ### Doc read

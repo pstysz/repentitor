@@ -103,6 +103,12 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 ### Patch and sync
 
+- A sync run builds its request from the stored lesson and later writes the model's whole lesson. So a lesson patch never commits while such a request may exist.
+- It may exist while the source holds a lease of any age, or while the batch record of the source holds the lesson id as a section id.
+- Step 3 reads the source. Such a lease or batch clears the claim and ends the run with no model call. The report stays `open` for the [Daily retry](#daily-retry).
+- The step 8 transaction reads the source again. Such a lease or batch drops the answer. It counts as a changed target at step 7.
+- From the sync read to the sync write, the lease or the batch record stays in place. So a patch commits before the read or after the write.
+- An emulator test with a stubbed model client proves both steps for a lease and for a batch record. No case changes the lesson.
 - The patch keeps the section hash, so sync skips the lesson until its section changes in the Doc.
 - A changed section sends the patched lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests). `keepEntryIds` matches by the patched content.
 
