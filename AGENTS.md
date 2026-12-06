@@ -67,6 +67,7 @@ Read a file when the task touches its subject.
 - Branches: `<type>/<issue>-<slug>`, or `<type>/<slug>` for a PR without an issue.
 - Every "Depends on" item of a new or edited issue also gets a native "blocked by" link. Add it with `gh issue create --blocked-by` or `gh issue edit --add-blocked-by`. Read blockers, the parent and sub-issues with `gh issue view N --json blockedBy,parent,subIssues`. The lists are under `.nodes`. Never use `gh api graphql` for them.
 - A "Depends on" item with no issue yet gets the `waiting` label on the issue instead of a link. The label goes when the link is added.
+- Each "Depends on" item that names an open issue has a native link. A native link without an item is valid. The start reads the native link. The tick adds a missing link, per [Upkeep](docs/specs/task-flow.md#upkeep).
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
 - A finding outside the stage's spec, such as a review or audit finding, becomes an issue only when it is actionable and no document covers it. That issue gets the stage milestone only when it blocks an exit criterion of that stage in `docs/roadmap.md`. Otherwise it has no milestone and goes to the backlog. Backlog issues come last in the order of [Pick](docs/specs/task-flow.md#pick) step 2. The `ready` or `priority` label or a queue place moves one earlier.
 - A finding with a fix of up to about 20 lines in a file the branch already changes is fixed in that branch. It gets no issue.

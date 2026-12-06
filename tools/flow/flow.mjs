@@ -12,7 +12,8 @@ import { doctor } from './doctor.mjs';
 import { init } from './init.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
-import { planTick, quiet, stalledSince } from './tick.mjs';
+import { openBlock, planTick, quiet, stalledSince } from './tick.mjs';
+import { fixComment, planUpkeep, upkeepLines } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 const flowPath = fileURLToPath(import.meta.url);
@@ -1038,6 +1039,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   read: (command: string[], maxBuffer?: number) => string,
  *   env: Record<string, string | undefined>,
  *   adapters: () => ReturnType<typeof createAdapters>,
+ *   writeTracker: () => import('./adapters/index.mjs').Tracker,
  *   estimate: number,
  *   ledgers: string[],
  *   pollMs: number,
@@ -1569,6 +1571,7 @@ function writeState(stateRoot, name, value) {
 const WATCH_FACTS = 'watch-facts';
 const STATUS_FACTS = 'status-facts';
 const PROPOSAL = 'proposal';
+const UPKEEP = 'upkeep';
 const PROPOSAL_LISTS = 'proposal needs value and unblock lists with at most 3 entries each and at least 1 entry in total';
 const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-line reason';
 
@@ -1774,7 +1777,61 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     ),
     assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
     trees: worktreeTrees(read),
+    issues: scopes,
   };
+}
+
+/**
+ * @param {Context} context
+ * @param {string} stateRoot
+ * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], slots: Slot[], now: number, reader: import('./adapters/index.mjs').Tracker }} state
+ * @returns {ReturnType<typeof planUpkeep> | undefined}
+ */
+function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader }) {
+  if (!known || openBlock(log) !== undefined) return undefined;
+  const time = new Date(now).toISOString();
+  const result = planUpkeep({
+    issues,
+    slotted: slots.map((slot) => slot.issue),
+    stored: readJson(join(stateRoot, `${UPKEEP}.json`)) ?? null,
+    waitingLabel: context.config.labels.waiting,
+    time,
+  });
+  if (result.fixes.length === 0) return result;
+  const tracker = context.writeTracker();
+  /** @type {Map<number, boolean>} */
+  const trusted = new Map();
+  for (const { issue, blocker } of result.fixes) {
+    if (!trusted.has(issue)) trusted.set(issue, authorProblem(reader.authorRole(issue)) === null);
+    if (!trusted.get(issue)) continue;
+    tracker.addBlocker(issue, blocker);
+    tracker.comment(issue, fixComment(blocker));
+    appendLog(stateRoot, { time, action: 'upkeep', issue, reason: 'link', evidence: `blocked by #${blocker}` });
+  }
+  return result;
+}
+
+/**
+ * @param {string} stateRoot
+ * @param {ReturnType<typeof planUpkeep> | undefined} upkeep
+ * @param {string[]} lines
+ * @returns {string[]}
+ */
+function storeUpkeep(stateRoot, upkeep, lines) {
+  if (upkeep === undefined) return lines;
+  if (upkeep.changed) writeState(stateRoot, UPKEEP, upkeep.state);
+  return upkeep.count > 0 ? [...lines, `${UPKEEP} ${upkeep.count}`] : lines;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {Context} context
+ * @returns {string | undefined}
+ */
+function upkeepCommand(command, context) {
+  if (command !== UPKEEP) return undefined;
+  const stored = readJson(join(context.commonDir, context.config.stateDir, `${UPKEEP}.json`));
+  return stored ? upkeepLines(stored).join('\n') : '';
 }
 
 /**
@@ -1833,7 +1890,7 @@ function tick(context) {
   const hold = readHold(holdFile);
   const mainRoot = dirname(commonDir);
   const now = Date.now();
-  const facts = known
+  const { issues, ...facts } = known
     ? trackerFacts(context, slots, adapters, hold)
     : {
         blocked: [],
@@ -1849,13 +1906,12 @@ function tick(context) {
         scopes: {},
         assigned: [],
         trees: {},
+        issues: [],
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
-  const plan = planTick(
-    { slots, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log: readLog(stateRoot), ownId, mainRoot, pick },
-    config,
-    now,
-  );
+  const log = readLog(stateRoot);
+  const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
+  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
   for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
@@ -1891,7 +1947,7 @@ function tick(context) {
       statusFacts(facts, plan.next, ownerFacts(stateRoot, plan.owner), now, approvalFacts(stateRoot, plan.approvals)),
     );
   }
-  return plan.lines.join('\n');
+  return storeUpkeep(stateRoot, upkeep, plan.lines).join('\n');
 }
 
 /**
@@ -2182,7 +2238,7 @@ function issueless(command, context) {
   }
   if (command === 'stop') return context.wait ? stopWait(context) : stopNow(context);
   if (command === 'cost') return costCheck(context);
-  return undefined;
+  return upkeepCommand(command, context);
 }
 
 /**
@@ -2279,7 +2335,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | upkeep | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**
@@ -2311,13 +2367,26 @@ function timeoutMinutes(command, wait, timeout, usage) {
 }
 
 /**
+ * @param {(command: string[], maxBuffer?: number) => string} reader
+ * @param {string} root
+ * @param {boolean} injected
+ * @param {import('./adapters/index.mjs').Exec['write'] | undefined} write
+ * @returns {import('./adapters/index.mjs').Exec}
+ */
+function cliExec(reader, root, injected, write) {
+  if (write) return { read: reader, write };
+  return injected ? readOnlyExec(reader) : writingExec(reader, root);
+}
+
+/**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
  * @param {(command: string[], maxBuffer?: number) => string} [read]
  * @param {number} [pollMs]
+ * @param {import('./adapters/index.mjs').Exec['write']} [write]
  * @returns {string}
  */
-export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
+export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) {
   const usage = usageText();
   const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, timeout, positionals } = readOptions(argv, usage);
   const [command, issueArg, arg] = positionals;
@@ -2325,6 +2394,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
   const minutes = timeoutMinutes(command, wait, timeout, usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
+  const writer = cliExec(reader, root, read !== undefined, write);
   const commonDir = gitCommonDir(reader);
   if (command === 'config')
     return configCommand(positionals.slice(1), { configPath, commonDir, env, read: reader, json, user, local, project, usage });
@@ -2347,6 +2417,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS) {
     read: reader,
     env,
     adapters: () => createAdapters(config, readOnlyExec(reader), env),
+    writeTracker: () => createAdapters(config, writer, env).tracker,
     estimate,
     ledgers,
     pollMs,

@@ -69,7 +69,7 @@ const CI_WAIT_STALLS = 2;
  * @param {LogEntry[]} log
  * @returns {LogEntry | undefined}
  */
-function openBlock(log) {
+export function openBlock(log) {
   const index = log.findLastIndex((entry) => entry.action === 'block');
   if (index < 0 || log.slice(index + 1).some((entry) => entry.action === 'answer' && entry.issue === null)) return undefined;
   return log[index];

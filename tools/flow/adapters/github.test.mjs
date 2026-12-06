@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { rootIo } from '../start-issue.mjs';
+import { UPKEEP_PREFIX } from '../upkeep.mjs';
 import { BOARD_READ_BUFFER, createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
 
 const board = { statusField: 'Stage', inProgress: 'Doing' };
@@ -238,9 +239,21 @@ describe('createGithubTracker', () => {
         assigned: true,
         labels: ['tools', 'urgent'],
         group: { key: 'parent:9', name: 'Parent' },
+        body: 'a',
+        parent: { number: 9, state: 'OPEN' },
         blockedBy: [5],
       },
-      { number: 2, title: 'Second', scope: sha256('b'), assigned: false, labels: [], group: { key: 'issue:2', name: 'Second' }, blockedBy: [] },
+      {
+        number: 2,
+        title: 'Second',
+        scope: sha256('b'),
+        assigned: false,
+        labels: [],
+        group: { key: 'issue:2', name: 'Second' },
+        body: 'b',
+        parent: null,
+        blockedBy: [],
+      },
     ]);
     const after = fake({ [command]: JSON.stringify(list('y')) }).tracker.scopes();
     expect(after[0]?.scope).not.toBe(before[0]?.scope);
@@ -263,6 +276,28 @@ describe('createGithubTracker', () => {
     it('hashes the comment of a collaborator', () => {
       expect(scopeOf([{ body: 'x', authorAssociation: 'COLLABORATOR' }])).toBe(sha256('a\nx'));
     });
+
+    it('skips an upkeep comment of a collaborator', () => {
+      const upkeep = { body: `${UPKEEP_PREFIX}link. Depends on #5 has no native link.`, authorAssociation: 'OWNER' };
+      expect(scopeOf([upkeep])).toBe(sha256('a'));
+      expect(scopeOf([{ body: 'x', authorAssociation: 'OWNER' }, upkeep])).toBe(sha256('a\nx'));
+    });
+
+    it('hashes a collaborator comment that holds the upkeep text but does not start with it', () => {
+      expect(scopeOf([{ body: `see ${UPKEEP_PREFIX}link`, authorAssociation: 'OWNER' }])).toBe(sha256(`a\nsee ${UPKEEP_PREFIX}link`));
+    });
+  });
+
+  it('adds a blocker link', () => {
+    const { tracker, writes } = fake({});
+    tracker.addBlocker(12, 5);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-blocked-by', '5']]);
+  });
+
+  it('comments on the issue', () => {
+    const { tracker, writes } = fake({});
+    tracker.comment(12, 'text');
+    expect(writes).toEqual([['gh', 'issue', 'comment', '12', '--body', 'text']]);
   });
 
   it('lists the label names', () => {
