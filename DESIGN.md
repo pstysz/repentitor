@@ -759,7 +759,7 @@ One centred column of at most 480 px, with no band and no navigation. The column
 - **Description**: one Body paragraph in `ink`, 16 px under the lead. It says what the service does with a linked Doc.
 - **Fixed notice**: "Registration is closed. Only invited accounts can sign in." in `ink-3` at 0.875rem, 16 px under the description. It shows only until Open registration.
 - **Google sign-in**: the full-width Google sign-in button, 40 px under the text.
-- **Refusal**: a refused sign-up shows "Sign-up is paused. Please try again later." as bold `bad` text under the button.
+- **Refusal**: a refused sign-up shows bold `bad` text under the button. Until Open registration it repeats the fixed notice text. After it, the text is "Sign-up is paused. Please try again later."
 - **reCAPTCHA line**: "This site is protected by reCAPTCHA." in `ink-3` at 0.875rem.
 - **Legal row**: the standalone legal links, 32 px under the reCAPTCHA line, under a 1 px `rule`.
 
@@ -774,7 +774,7 @@ The onboarding form ends with two required checkboxes, then Start.
 
 ### Consent dialog
 
-A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, and its scrim covers the band and the navigation.
+A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, and its scrim covers the band and the navigation. It does not show on the Data section of Profile and returns on every other view.
 
 - **Text**: "Accept the terms of service to keep training. The privacy policy explains how RepENtitor uses your data."
 - **Links**: the standalone legal links.
@@ -803,7 +803,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** keep the position label as the only count on a training card.
 - **Do** hide a tab badge on its own destination.
 - **Do** hide the tab bar and the rail during a training session.
-- **Do** state next to a disabled or refused control why it is off.
+- **Do** state next to a disabled or refused control why it is off. A button gated by a required checkbox directly above it needs no extra line.
 - **Do** keep Next visible and tappable while a toast shows in a session.
 
 ### Don't:
