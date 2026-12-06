@@ -786,14 +786,40 @@ describe('planTick', () => {
       expect(waiting.marks).toEqual([]);
     });
 
-    it('pushes an empty queue once while slots are free', () => {
+    it('prints one proposal line per spell while slots are free and no issue is ready', () => {
+      const time = new Date(now).toISOString();
       const first = tick();
-      expect(starting(first.lines, 'push')).toEqual(['push queue empty, 5 free slots']);
-      expect(first.log).toEqual([
-        { time: new Date(now).toISOString(), action: 'push', issue: null, reason: 'queue empty, 5 free slots', evidence: 'queue 0 issues' },
-      ]);
-      expect(starting(tick({ notices: first.notices }).lines, 'push')).toEqual([]);
-      expect(tick({ notices: first.notices, queue: [issue(9)] }).notices).toEqual({});
+      expect(starting(first.lines, 'push')).toEqual([]);
+      expect(starting(first.lines, 'propose')).toEqual(['propose 5 free slots']);
+      expect(first.log).toEqual([{ time, action: 'propose', issue: null, reason: '5 free slots', evidence: 'queue 0 issues' }]);
+      expect(first.notices).toEqual({ proposal: time });
+      const same = tick({ notices: first.notices });
+      expect(same.lines.filter((line) => /^(push|propose) /.test(line))).toEqual([]);
+      expect(same.notices).toEqual(first.notices);
+      const ready = tick({ notices: first.notices, queue: [issue(9)] });
+      expect(starting(ready.lines, 'propose')).toEqual([]);
+      expect(ready.notices).toEqual({});
+      expect(starting(tick({ notices: ready.notices }).lines, 'propose')).toEqual(['propose 5 free slots']);
+    });
+
+    it('prints no proposal line under a stop, a pause or a hold', () => {
+      /** @type {Partial<TickState>[]} */
+      const cases = [
+        { stop: { at: ago(1) } },
+        { pause: { at: ago(5), reason: 'main red' } },
+        { hold: { at: ago(10), issues: [9] }, scopes: { 9: { scope: 's9', labels: [] } } },
+      ];
+      for (const fields of cases) {
+        const plan = tick(fields);
+        expect(starting(plan.lines, 'propose')).toEqual([]);
+        expect(plan.notices.proposal).toBeUndefined();
+      }
+    });
+
+    it('drops the old empty-queue notice', () => {
+      const old = /** @type {import('./tick.mjs').Notices} */ (/** @type {unknown} */ ({ emptyQueue: true }));
+      expect(tick({ notices: old, queue: [issue(9)] }).notices).toEqual({});
+      expect(tick({ notices: old }).notices).toEqual({ proposal: new Date(now).toISOString() });
     });
 
     it('skips claimed issues and issues that wait for the owner or a blocker', () => {
@@ -809,6 +835,50 @@ describe('planTick', () => {
       expect(starting(tick({ loginExpiresAt: soon, queue: [issue(9)], notices: first.notices }).lines, 'push')).toEqual([]);
       const later = new Date(now + 25 * 60 * minute).toISOString();
       expect(starting(tick({ loginExpiresAt: later, queue: [issue(9)] }).lines, 'push')).toEqual([]);
+    });
+  });
+
+  describe('owner blockers', () => {
+    /**
+     * @param {Record<number, number[]>} blockers
+     * @param {Record<number, string[]>} [labels]
+     */
+    function open(blockers, labels = {}) {
+      return Object.fromEntries(
+        Object.entries(blockers).map(([number, blockedBy]) => [
+          number,
+          { title: `Issue ${number}`, scope: `s${number}`, labels: labels[Number(number)] ?? [], blockedBy },
+        ]),
+      );
+    }
+
+    it('lists an assigned issue with every issue it blocks through a chain', () => {
+      const scopes = open({ 11: [], 12: [11], 13: [12], 14: [11] });
+      expect(tick({ scopes, assigned: [11] }).owner).toEqual([{ issue: 11, title: 'Issue 11', blocks: [12, 13, 14] }]);
+    });
+
+    it('counts the waiting and needsOwner labels and leaves out a slot issue and an issue that blocks nothing', () => {
+      const { waiting, needsOwner } = config.labels;
+      const scopes = open({ 3: [], 11: [], 12: [], 13: [], 21: [11], 22: [12], 23: [3] }, { 11: [waiting], 12: [needsOwner] });
+      const plan = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], scopes, assigned: [3, 13] });
+      expect(plan.owner).toEqual([
+        { issue: 11, title: 'Issue 11', blocks: [21] },
+        { issue: 12, title: 'Issue 12', blocks: [22] },
+      ]);
+    });
+
+    it('sorts by the count of blocked issues, then by number, and ends a cycle', () => {
+      const scopes = open({ 11: [12], 12: [11], 15: [], 16: [15], 17: [15], 18: [], 19: [18] });
+      expect(tick({ scopes, assigned: [18, 11, 15] }).owner).toEqual([
+        { issue: 15, title: 'Issue 15', blocks: [16, 17] },
+        { issue: 11, title: 'Issue 11', blocks: [12] },
+        { issue: 18, title: 'Issue 18', blocks: [19] },
+      ]);
+    });
+
+    it('gives no owner list under an open block', () => {
+      const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
+      expect(tick({ scopes: open({ 11: [], 12: [11] }), assigned: [11], log }).owner).toBeUndefined();
     });
   });
 
@@ -879,6 +949,33 @@ describe('planTick', () => {
       expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 home #7 [] Issue 7']);
       expect(second.pick?.key).not.toBe(first.pick?.key);
       expect(second.pick?.at).toBe(new Date(now + 2 * minute).toISOString());
+    });
+
+    it('starts no proposal spell while worker edits flip a conflict-held issue between candidate and kept', () => {
+      const changed = { ...base.trees, [slotTree]: 't2' };
+      const again = { ...skip, time: new Date(now + 5 * minute).toISOString() };
+      /** @param {import('./tick.mjs').Notices} notices */
+      function run(notices) {
+        const first = planTick(state({ ...base, notices }), config, now);
+        const second = planTick(state({ ...base, notices: first.notices, pick: first.pick, log: [skip] }), config, now + 2 * minute);
+        const third = planTick(state({ ...base, trees: changed, notices: second.notices, pick: second.pick, log: [skip] }), config, now + 4 * minute);
+        const fourth = planTick(
+          state({ ...base, trees: changed, notices: third.notices, pick: third.pick, log: [skip, again] }),
+          config,
+          now + 6 * minute,
+        );
+        return [first, second, third, fourth];
+      }
+      for (const notices of [{ proposal: ago(30) }, {}]) {
+        const plans = run(notices);
+        expect(plans.map((plan) => plan.lines.find((line) => /^(candidate|kept) /.test(line))?.split(' ')[0])).toEqual([
+          'candidate',
+          'kept',
+          'candidate',
+          'kept',
+        ]);
+        expect(plans.flatMap((plan) => starting(plan.lines, 'propose'))).toEqual([]);
+      }
     });
 
     it('a worktree without a slot counts', () => {
@@ -1231,7 +1328,7 @@ describe('planTick', () => {
       expect(starting(lines, 'candidate')).toEqual(['candidate 26 home #26 [] Issue 26']);
     });
 
-    it('opens no milestone and sends no empty-queue push while its issue runs in a slot', () => {
+    it('opens no milestone and prints no proposal line while its issue runs in a slot', () => {
       const { lines, notices } = tick({
         ...busySlots(1),
         hold: { at, issues: [1] },
@@ -1240,6 +1337,7 @@ describe('planTick', () => {
       });
       expect(starting(lines, 'open-milestone')).toEqual([]);
       expect(starting(lines, 'push')).toEqual([]);
+      expect(starting(lines, 'propose')).toEqual([]);
       expect(lines).toContain('wait hold 1');
       expect(notices).toEqual({});
     });
@@ -1513,16 +1611,17 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'wait')).toEqual(['wait pause main red']);
     });
 
-    it('starts no turn and keeps the empty-queue push away when only the issue a pause allows is ready', () => {
+    it('starts no turn and keeps the proposal line away when only the issue a pause allows is ready', () => {
       const plan = tick({
         queue: [issue(9)],
         scopes: grouped({ 9: 'parent:90' }),
         pause: { at: ago(5), reason: 'main red', allow: 9 },
-        notices: { emptyQueue: true },
+        notices: { proposal: ago(30) },
       });
       expect(plan.groups).toEqual({});
       expect(turns(plan)).toEqual([]);
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [] Issue 9']);
+      expect(starting(plan.lines, 'propose')).toEqual([]);
       expect(plan.notices).toEqual({});
     });
 
@@ -1625,11 +1724,12 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'wait')).toEqual([]);
     });
 
-    it('sends no empty-queue push while a ready issue waits behind a stored question of its group', () => {
+    it('prints no proposal line while a ready issue waits behind a stored question of its group', () => {
       const asking = slot(3, { group: 'parent:60', question: '{"questions":[]}', questionAt: ago(1) });
       const plan = tick({ slots: [asking], sessions: [own, session(3, 'idle')], queue: [issue(7)], scopes: grouped({ 7: 'parent:60' }) });
       expect(starting(plan.lines, 'candidate')).toEqual([]);
       expect(starting(plan.lines, 'push')).toEqual([]);
+      expect(starting(plan.lines, 'propose')).toEqual([]);
       expect(plan.notices).toEqual({});
     });
 

@@ -7,7 +7,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {import('./flow.mjs').TabRecord} TabRecord */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {import('./flow.mjs').Hold} Hold */
-/** @typedef {{ emptyQueue?: boolean, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] } }} Notices */
+/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] } }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
 /** @typedef {QueueIssue & { tag?: string }} Candidate */
@@ -41,7 +41,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  * }} TickState
  * @typedef {{ key: string, at: string, parts?: Record<string, string | Record<string, string>> }} PickKey
  * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string, skipped?: { issue: number, title: string, cause: string }[] }} NextPick
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick }} TickPlan
+ * @typedef {{ issue: number, title: string, blocks: number[] }} OwnerBlocker
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -55,6 +56,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   asks: string[],
  *   questions: string[],
  *   pushes: string[],
+ *   proposals: string[],
  * }} Out
  */
 
@@ -265,10 +267,12 @@ function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt }, confi
     push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
     next.stopAt = stop.at;
   }
-  if (ready > 0) delete next.emptyQueue;
-  else if (!stop && !pause && !hold && free > 0 && !notices.emptyQueue) {
-    push(out, null, `queue empty, ${free} free slots`, `queue ${queue.length} issues`);
-    next.emptyQueue = true;
+  Reflect.deleteProperty(next, 'emptyQueue');
+  if (ready > 0) delete next.proposal;
+  else if (!stop && !pause && !hold && free > 0 && notices.proposal === undefined) {
+    out.proposals.push(`propose ${free} free slots`);
+    out.log.push({ time: out.time, action: 'propose', issue: null, reason: `${free} free slots`, evidence: `queue ${queue.length} issues` });
+    next.proposal = out.time;
   }
   const warnMs = config.loginWarnHours * 60 * MINUTE;
   if (loginExpiresAt !== undefined && Date.parse(loginExpiresAt) - out.now <= warnMs && notices.login !== loginExpiresAt) {
@@ -617,6 +621,38 @@ function groupRules(state, config, { queue, hold, free }, out) {
 
 /**
  * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig['labels']} labels
+ * @returns {OwnerBlocker[]}
+ */
+function ownerBlockers({ scopes, slots, assigned }, labels) {
+  const numbers = Object.keys(scopes).map(Number);
+  /** @type {Map<number, number[]>} */
+  const blocked = new Map();
+  for (const number of numbers)
+    for (const blocker of scopes[number]?.blockedBy ?? []) blocked.set(blocker, [...(blocked.get(blocker) ?? []), number]);
+  const owned = (/** @type {number} */ number) =>
+    !slots.some((slot) => slot.issue === number) &&
+    (assigned.includes(number) || (scopes[number]?.labels ?? []).some((label) => label === labels.waiting || label === labels.needsOwner));
+  return numbers
+    .filter(owned)
+    .map((issue) => {
+      const seen = new Set([issue]);
+      const stack = [issue];
+      while (stack.length > 0)
+        for (const next of blocked.get(/** @type {number} */ (stack.pop())) ?? [])
+          if (!seen.has(next)) {
+            seen.add(next);
+            stack.push(next);
+          }
+      seen.delete(issue);
+      return { issue, title: scopes[issue]?.title ?? '', blocks: [...seen].sort((a, b) => a - b) };
+    })
+    .filter((entry) => entry.blocks.length > 0)
+    .sort((a, b) => b.blocks.length - a.blocks.length || a.issue - b.issue);
+}
+
+/**
+ * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
  * @returns {TickPlan}
@@ -656,6 +692,7 @@ export function planTick(state, config, now) {
     asks: [],
     questions: [],
     pushes: [],
+    proposals: [],
   };
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   for (const { slot, status } of states) slotRules(slot, status, out);
@@ -688,6 +725,7 @@ export function planTick(state, config, now) {
     ...out.asks,
     ...out.questions,
     ...out.pushes,
+    ...out.proposals,
     ...state.parents
       .filter((parent) => parent.completed === parent.total)
       .map((parent) => `close-parent ${parent.number} all ${parent.total} sub-issues closed`),
@@ -704,5 +742,16 @@ export function planTick(state, config, now) {
     .slice(0, config.slotCap + 2)
     .map(({ number, title, cause }) => ({ issue: number, title, cause }));
   const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines, skipped);
-  return { lines, marks, notices: next, log: [...out.log, ...kept.log], pick: kept.pick, lift, dequeue, groups: turns.groups, next: upNext };
+  return {
+    lines,
+    marks,
+    notices: next,
+    log: [...out.log, ...kept.log],
+    pick: kept.pick,
+    lift,
+    dequeue,
+    groups: turns.groups,
+    next: upNext,
+    owner: ownerBlockers(state, config.labels),
+  };
 }
