@@ -103,6 +103,15 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 ### Patch and sync
 
+- A sync run builds its request from the stored lesson and later writes the model's whole lesson. So a lesson patch never commits while such a request may exist.
+- It may exist while the source holds a lease of any age, or while the batch record of the source holds the lesson id as a section id.
+- Step 3 reads the source. Such a lease or batch clears the claim and ends the run with no model call. The report stays `open` for the [Daily retry](#daily-retry).
+- The step 8 transaction reads the source again. Such a lease or batch drops the answer. It counts as a changed target at step 7.
+- From the sync read to the sync write, the lease or the batch record stays in place. So a patch commits before the read or after the write.
+- A lease goes when its run ends. A lease of a stopped run goes when the next run takes it at step 3 of [Sync run](automation.md#sync-run).
+- Only a run that reaches the batch step collects or drops the batch record, per [Batch](lesson-pipeline.md#batch). A `schedule` run of a paused source exits before that step. A failed [Doc read](automation.md#doc-read) ends a run before it too.
+- So a deferral on a batch record has no time limit. It ends when a run that reads the Doc collects or drops the batch, or when the source is deleted. For a paused source, step 4 of [Sync run](automation.md#sync-run) ends a `schedule` run before the batch step. A run of another trigger, such as "Refresh", reaches it.
+- Until then the report stays `open` and counts in `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). Each daily retry defers it again with no model call.
 - The patch keeps the section hash, so sync skips the lesson until its section changes in the Doc.
 - A changed section sends the patched lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests). `keepEntryIds` matches by the patched content.
 
@@ -185,6 +194,7 @@ Emulator tests with a stubbed model client prove the patch, the retry and the sc
 - With `learners/{uid}` absent, the trigger writes nothing.
 - A call that fails without a response leaves the report `open`. A paid failure turns it into `needs-code`.
 - A replaced entry rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure. A review state write during the call does not drop it.
+- A source lease or a batch record that holds the lesson id leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
 - A `needs-code` answer and a later `approve` each raise `answeredReports` by 1.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - `approve` with a stubbed `gh` gives `issued` with the issue number. `reject` gives `rejected`. Both refuse a report that is not `needs-code`.
