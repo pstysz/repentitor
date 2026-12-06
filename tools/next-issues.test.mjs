@@ -639,6 +639,7 @@ describe('tick order', () => {
       sessions: [{ pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' }],
       queue,
       closable: [],
+      planning: [],
       parents: [],
       loginExpiresAt: undefined,
       notices: {},

@@ -101,6 +101,7 @@ function state(fields = {}) {
     sessions: [own],
     queue: [],
     closable: [],
+    planning: [],
     parents: [],
     loginExpiresAt: undefined,
     notices: {},
@@ -902,6 +903,75 @@ describe('planTick', () => {
     it('gives no owner list under an open block', () => {
       const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
       expect(tick({ scopes: open({ 11: [], 12: [11] }), assigned: [11], log }).owner).toBeUndefined();
+    });
+  });
+
+  describe('stage planning', () => {
+    const planConfig = parseConfig(JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }), 'fixture.json');
+    const steps = [{ step: 'spec', milestone: 'Stage 9' }];
+    const asked = { question: '{"questions":[]}', questionAt: ago(1) };
+    /** @param {number[]} numbers */
+    function titled(numbers) {
+      return Object.fromEntries(numbers.map((number) => [number, { title: `Issue ${number}`, scope: `s${number}`, labels: [] }]));
+    }
+
+    it('prints a plan line with a free slot', () => {
+      expect(starting(tick({ planning: steps }).lines, 'plan ')).toEqual(['plan spec Stage 9']);
+    });
+
+    it('prints the plan lines right after the open-milestone lines', () => {
+      const planning = [...steps, { step: 'issues', milestone: 'Stage 10' }];
+      const { lines } = tick({ planning, closable: [{ argument: '8', title: 'Stage 8' }], queue: [issue(9)] });
+      const at = lines.indexOf('open-milestone 8 Stage 8');
+      expect(lines.slice(at, at + 4)).toEqual([
+        'open-milestone 8 Stage 8',
+        'plan spec Stage 9',
+        'plan issues Stage 10',
+        'candidate 9 home #9 [] Issue 9',
+      ]);
+    });
+
+    it('prints no plan line under a stop, a pause or a hold', () => {
+      /** @type {Partial<TickState>[]} */
+      const cases = [
+        { stop: { at: ago(1) } },
+        { pause: { at: ago(5), reason: 'main red' } },
+        { hold: { at: ago(10), issues: [9] }, scopes: { 9: { scope: 's9', labels: [] } } },
+      ];
+      for (const fields of cases) expect(starting(tick({ ...fields, planning: steps }).lines, 'plan ')).toEqual([]);
+    });
+
+    it('prints the candidate line of a queue entry with the planning label in brackets', () => {
+      const { lines } = planTick(state({ queue: [issue(9, ['plan-label'])] }), planConfig, now);
+      expect(starting(lines, 'candidate')).toEqual(['candidate 9 home #9 [plan-label] Issue 9']);
+    });
+
+    it('gives one approval per planning slot with a stored question, by issue number', () => {
+      const plan = planTick(
+        state({
+          slots: [slot(7, asked), slot(5, asked), slot(6), slot(8, asked)],
+          sessions: [own, ...[5, 6, 7, 8].map((number) => session(number, 'idle'))],
+          labels: { 5: ['plan-label'], 6: ['plan-label'], 7: ['urgent', 'plan-label'], 8: [] },
+          scopes: titled([5, 6, 7, 8]),
+        }),
+        planConfig,
+        now,
+      );
+      expect(plan.approvals).toEqual([
+        { issue: 5, title: 'Issue 5' },
+        { issue: 7, title: 'Issue 7' },
+      ]);
+    });
+
+    it('gives no approval without the planning label key', () => {
+      const plan = tick({ slots: [slot(5, asked)], sessions: [own, session(5, 'idle')], labels: { 5: ['plan-label'] }, scopes: titled([5]) });
+      expect(plan.approvals).toEqual([]);
+    });
+
+    it('gives no approval list under an open block', () => {
+      const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
+      const plan = planTick(state({ slots: [slot(5, asked)], labels: { 5: ['plan-label'] }, scopes: titled([5]), log }), planConfig, now);
+      expect(plan.approvals).toBeUndefined();
     });
   });
 

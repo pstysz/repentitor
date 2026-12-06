@@ -1141,6 +1141,7 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
     ...(facts?.next && 'skipped' in facts.next ? facts.next.skipped : []).map(({ issue, cause }) => `skip #${issue} ${cause}`),
     ...(facts?.owner ?? []).map(({ issue, title, blocks }) => `owner #${issue} blocks ${blocks.length} ${title}`.trimEnd()),
+    ...(facts?.approvals ?? []).map(({ issue, title }) => `approval #${issue} ${title}`.trimEnd()),
     ...(proposal ? proposalParts(proposal) : []).map((part) => `proposal ${part}`),
   ].join('\n');
 }
@@ -1204,6 +1205,7 @@ function statusJson({ config, commonDir, slots, states, stored, paused, hold, no
     ...(locks.length > 0 && { locks }),
     next: facts?.next ?? { issue: null, title: null, reason: 'no tick yet' },
     ...(facts?.owner && { owner: facts.owner }),
+    ...(facts?.approvals && { approvals: facts.approvals }),
     ...(proposal && { proposal }),
     slots: shown,
     groups,
@@ -1576,6 +1578,7 @@ const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-
  *   at: string,
  *   next: import('./tick.mjs').NextPick | undefined,
  *   owner?: import('./tick.mjs').OwnerBlocker[],
+ *   approvals?: import('./tick.mjs').Approval[],
  *   issues: Record<string, { title: string | undefined, group: string }>,
  *   parents: { key: string, number: number, title: string | undefined, chain: { issue: number, title: string, state: string }[] }[],
  * }} StatusFacts
@@ -1649,13 +1652,15 @@ export function chainOrder(subIssues, scopes) {
  * @param {import('./tick.mjs').NextPick | undefined} next
  * @param {import('./tick.mjs').OwnerBlocker[]} owner
  * @param {number} now
+ * @param {import('./tick.mjs').Approval[]} approvals
  * @returns {StatusFacts}
  */
-function statusFacts({ scopes, parents }, next, owner, now) {
+function statusFacts({ scopes, parents }, next, owner, now, approvals) {
   return {
     at: new Date(now).toISOString(),
     next,
     ...(owner.length > 0 && { owner }),
+    ...(approvals.length > 0 && { approvals }),
     issues: Object.fromEntries(
       Object.entries(scopes).map(([number, issue]) => [number, { title: issue.title, group: issue.group?.key ?? `issue:${number}` }]),
     ),
@@ -1757,6 +1762,7 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     queueProblems,
     skipped: order.skipped ?? [],
     closable: order.closable,
+    planning: order.planning ?? [],
     parents,
     loginExpiresAt: readLoginExpiry(sessions),
     labels: Object.fromEntries(slots.map((slot) => [slot.issue, tracker.issue(slot.issue).labels.map((label) => label.name)])),
@@ -1795,6 +1801,18 @@ function ownerFacts(stateRoot, owner) {
 }
 
 /**
+ * @param {string} stateRoot
+ * @param {import('./tick.mjs').Approval[] | undefined} approvals
+ * @returns {import('./tick.mjs').Approval[]}
+ */
+function approvalFacts(stateRoot, approvals) {
+  if (approvals !== undefined) return approvals;
+  /** @type {StatusFacts | undefined} */
+  const stored = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+  return stored?.approvals ?? [];
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -1824,6 +1842,7 @@ function tick(context) {
         queueProblems: {},
         skipped: [],
         closable: [],
+        planning: [],
         parents: [],
         loginExpiresAt: undefined,
         labels: {},
@@ -1866,7 +1885,11 @@ function tick(context) {
         now,
       ),
     );
-    writeState(stateRoot, STATUS_FACTS, statusFacts(facts, plan.next, ownerFacts(stateRoot, plan.owner), now));
+    writeState(
+      stateRoot,
+      STATUS_FACTS,
+      statusFacts(facts, plan.next, ownerFacts(stateRoot, plan.owner), now, approvalFacts(stateRoot, plan.approvals)),
+    );
   }
   return plan.lines.join('\n');
 }
