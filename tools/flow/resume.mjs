@@ -66,7 +66,7 @@ export function slotState(slot, worktree, list, now, startRunning) {
 
 /**
  * @param {Slot} slot
- * @param {{ worktree: boolean, pr: string }} facts
+ * @param {{ worktree: boolean, pr: string, ahead?: number }} facts
  * @returns {Step}
  */
 export function nextStep(slot, facts) {
@@ -76,7 +76,7 @@ export function nextStep(slot, facts) {
   const cutOff = !slot.ready && slot.phase !== undefined && facts.worktree && !isRunning(slot.pid);
   if (slot.reserved || (!slot.ready && !cutOff)) return 'start';
   if (!facts.worktree) return 'owner';
-  return PHASE_STEPS[slot.phase ?? ''] ?? 'plan';
+  return PHASE_STEPS[slot.phase ?? ''] ?? ((facts.ahead ?? 0) > 0 ? 'implement' : 'plan');
 }
 
 /**

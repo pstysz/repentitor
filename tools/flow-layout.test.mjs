@@ -356,6 +356,16 @@ describe('flow skill config reads', () => {
   });
 });
 
+describe('flow-resume stored question file', () => {
+  const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-resume/SKILL.md'), 'utf8');
+
+  it('asks the question file again only with the owner label and no recorded answer', () => {
+    expect(text).toContain(
+      'When none exists, the issue carries `labels.needsOwner` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
+    );
+  });
+});
+
 describe('flow-orchestrate owner requests', () => {
   const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-orchestrate/SKILL.md'), 'utf8');
   const owner = section(text, '## Owner requests');

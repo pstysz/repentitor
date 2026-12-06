@@ -651,6 +651,7 @@ describe('tick order', () => {
       groups: {},
       assigned: [],
       trees: {},
+      claims: [],
       pick: undefined,
       hold: undefined,
       blocked: [],
