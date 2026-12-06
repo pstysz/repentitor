@@ -5,7 +5,7 @@ description: Use in the orchestrator session, such as `/flow:flow-orchestrate` f
 
 # Orchestrate the flow
 
-The orchestrator holds no slot. Each wake acts on the lines of the tick, never on conversation memory. The orchestrator runs in the main checkout `<main>`. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config.
+The orchestrator holds no slot. Each wake acts on the lines of the tick, never on conversation memory. The orchestrator runs in the main checkout `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of `flow.config.json` in `<main>`. Every other value of the config is the effective value in the `values` of `flow config show --json`.
 
 ## Loop
 
