@@ -113,6 +113,7 @@ function state(fields = {}) {
     groups: {},
     assigned: [],
     trees: {},
+    claims: [],
     pick: undefined,
     hold: undefined,
     blocked: [],

@@ -33,6 +33,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   groups: Record<string, GroupEntry>,
  *   assigned: number[],
  *   trees: Record<string, string>,
+ *   claims: { issue: number, branch: string, path: string }[],
  *   pick: PickKey | undefined,
  *   hold: Hold | undefined,
  *   blocked: number[],

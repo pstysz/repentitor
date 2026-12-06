@@ -19,6 +19,7 @@ import {
   holdPath,
   inboxLines,
   isRunning,
+  issueWorktrees,
   listNamedLocks,
   listSlots,
   listTabs,
@@ -221,6 +222,30 @@ describe('runChildren', () => {
   it('returns the first line of each child after all have reported', async () => {
     const script = 'console.log(process.argv[1]); console.log("extra"); process.stdin.resume();';
     expect(await runChildren(script, [{ args: ['a'] }, { args: ['b'] }])).toEqual(['a', 'b']);
+  });
+});
+
+describe('issueWorktrees', () => {
+  it('maps each worktree of an issue branch to its issue, branch and path', () => {
+    const porcelain = [
+      'worktree /repo',
+      'HEAD 1111111111111111111111111111111111111111',
+      'branch refs/heads/main',
+      '',
+      'worktree /repo/.claude/worktrees/detached',
+      'HEAD 2222222222222222222222222222222222222222',
+      'detached',
+      '',
+      'worktree /repo/.claude/worktrees/feat+417-a-b',
+      'HEAD 3333333333333333333333333333333333333333',
+      'branch refs/heads/feat/417-a-b',
+      '',
+      'worktree /repo/.claude/worktrees/chore+x',
+      'HEAD 4444444444444444444444444444444444444444',
+      'branch refs/heads/chore/x',
+      '',
+    ].join('\n');
+    expect(issueWorktrees(porcelain)).toEqual([{ issue: 417, branch: 'feat/417-a-b', path: '/repo/.claude/worktrees/feat+417-a-b' }]);
   });
 });
 

@@ -11,7 +11,7 @@ import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { init } from './init.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
+import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch } from './start-issue.mjs';
 import { openBlock, planTick, quiet, stalledSince } from './tick.mjs';
 import { fixComment, planUpkeep, upkeepLines } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
@@ -1691,11 +1691,30 @@ function readLoginExpiry(sessions) {
 const TREE_READ_BUFFER = 256 * 1024 * 1024;
 
 /**
+ * @param {string} porcelain
+ * @returns {{ issue: number, branch: string, path: string }[]}
+ */
+export function issueWorktrees(porcelain) {
+  return porcelain.split('\n\n').flatMap((block) => {
+    const lines = block.split('\n');
+    const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
+    const branch = lines.find((line) => line.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
+    if (path === undefined || branch === undefined) return [];
+    try {
+      return [{ issue: parseBranch(branch, '').issue, branch, path }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
  * @param {(command: string[], maxBuffer?: number) => string} read
+ * @param {string} porcelain
  * @returns {Record<string, string>}
  */
-function worktreeTrees(read) {
-  const paths = read(['git', 'worktree', 'list', '--porcelain'])
+function worktreeTrees(read, porcelain) {
+  const paths = porcelain
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice('worktree '.length));
@@ -1758,6 +1777,8 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
       (parents.some((parent) => parent.number === number) ? 'has sub-issues' : null);
     if (problem !== null) queueProblems[number] = problem;
   }
+  const assigned = scopes.filter((issue) => issue.assigned).map((issue) => issue.number);
+  const worktrees = read(['git', 'worktree', 'list', '--porcelain']);
   return {
     blocked,
     queue: order.issues,
@@ -1775,8 +1796,9 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
         { title: issue.title, scope: issue.scope, labels: issue.labels, group: issue.group, blockedBy: issue.blockedBy },
       ]),
     ),
-    assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
-    trees: worktreeTrees(read),
+    assigned,
+    trees: worktreeTrees(read, worktrees),
+    claims: issueWorktrees(worktrees).filter((claim) => assigned.includes(claim.issue) && existsSync(claim.path)),
     issues: scopes,
   };
 }
@@ -1906,6 +1928,7 @@ function tick(context) {
         scopes: {},
         assigned: [],
         trees: {},
+        claims: [],
         issues: [],
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
