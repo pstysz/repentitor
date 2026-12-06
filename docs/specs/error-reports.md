@@ -110,7 +110,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - From the sync read to the sync write, the lease or the batch record stays in place. So a patch commits before the read or after the write.
 - A lease goes when its run ends. A lease of a stopped run goes when the next run takes it at step 3 of [Sync run](automation.md#sync-run).
 - Only a run that reaches the batch step collects or drops the batch record, per [Batch](lesson-pipeline.md#batch). A `schedule` run of a paused source exits before that step. A failed [Doc read](automation.md#doc-read) ends a run before it too.
-- So a deferral on a batch record has no time limit. It ends when a run that reads the Doc collects or drops the batch, or when the source is deleted. For a paused source only "Refresh" starts such a run.
+- So a deferral on a batch record has no time limit. It ends when a run that reads the Doc collects or drops the batch, or when the source is deleted. For a paused source, step 4 of [Sync run](automation.md#sync-run) ends a `schedule` run before the batch step. A run of another trigger, such as "Refresh", reaches it.
 - Until then the report stays `open` and counts in `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). Each daily retry defers it again with no model call.
 - The patch keeps the section hash, so sync skips the lesson until its section changes in the Doc.
 - A changed section sends the patched lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests). `keepEntryIds` matches by the patched content.
