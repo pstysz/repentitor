@@ -361,7 +361,7 @@ describe('firestoreGuard on the emulator', () => {
     expect(await guard(undefined, true).reserve(single('call-1', 0.25, 'interactive', ADMIN))).toEqual({ ok: true });
     expect((await platform())?.current.reservations).toEqual({});
     await db.doc(usagePath(UID)).set(learnerDoc());
-    await db.doc(platformUsagePath()).set(platformDoc({ cost: 39.75 }));
+    await db.doc(platformUsagePath()).update({ 'current.cost': 39.75 });
     expect(await guard().reserve(single('call-2', 0.25))).toEqual({ ok: true });
   });
 
