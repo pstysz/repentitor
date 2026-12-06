@@ -23,18 +23,20 @@ const T = Date.parse('2026-11-30T10:15:20+01:00');
 const CREATED = T - DAY;
 const WEEK_ONE_END = CREATED + 7 * DAY;
 const UID = 'learner-1';
+const ADMIN = 'admin-1';
 
 let app: App;
 let db: Firestore;
 let clock: number;
 let keys: number;
 
-const guard = (creationTime: (uid: string) => Promise<number> = async () => CREATED) =>
+const guard = (creationTime: (uid: string) => Promise<number> = async () => CREATED, admin = false) =>
   firestoreGuard({
     db,
     limits: LIMITS,
     now: () => clock,
     creationTime,
+    admin,
     newKey: () => {
       keys += 1;
       return `k${keys}`;
@@ -323,6 +325,44 @@ describe('firestoreGuard on the emulator', () => {
     const costGuard = firestoreGuard({ db, limits: LIMITS, now: () => clock });
     expect(await costGuard.reserve(single('call-1', 0.125, 'interactive', user.uid))).toEqual({ ok: true });
     expect((await learner(user.uid))?.weekOneEnd).toBe(Date.parse(user.metadata.creationTime) + 7 * DAY);
+  });
+
+  test('an admin call passes a learner limit that refuses a learner call', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc({ requests: 200 }));
+    await db.doc(usagePath(ADMIN)).set(learnerDoc({ requests: 200 }));
+    expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'day' });
+    expect(await guard(undefined, true).reserve(single('call-1', 0.125, 'interactive', ADMIN))).toEqual({ ok: true });
+  });
+
+  test('an admin call passes every per-learner limit and the learner share', async () => {
+    await db.doc(usagePath(ADMIN)).set(learnerDoc({ requests: 200, cost: 4, weekOneCost: 1, burst: 10 }));
+    await db.doc(platformUsagePath()).set(platformDoc({ cost: 40 }));
+    expect(await guard(undefined, true).reserve(single('call-1', 0.125, 'interactive', ADMIN))).toEqual({ ok: true });
+  });
+
+  test('an admin call records its cost in usage and in the admin cost of platform/usage', async () => {
+    const costGuard = guard(undefined, true);
+    await costGuard.reserve(single('call-1', 0.25, 'interactive', ADMIN));
+    await costGuard.settle({ learner: ADMIN, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect((await learner(ADMIN))?.current).toMatchObject({ cost: 0.125, reservations: {} });
+    expect((await platform())?.current).toEqual({ month: '2026-11', cost: 0, adminCost: 0.125, reservations: {} });
+  });
+
+  test('a month roll closes the admin cost next to the learner cost', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc());
+    await db.doc(platformUsagePath()).set(platformDoc({ month: '2026-10', cost: 30, adminCost: 2 }));
+    expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: true });
+    expect(await read(platformUsageMonthPath('2026-10'))).toEqual({ cost: 30, adminCost: 2 });
+    expect((await platform())?.current).toMatchObject({ month: '2026-11', cost: 0 });
+    expect((await platform())?.current).not.toHaveProperty('adminCost');
+  });
+
+  test('an admin reservation leaves the learner share free', async () => {
+    expect(await guard(undefined, true).reserve(single('call-1', 0.25, 'interactive', ADMIN))).toEqual({ ok: true });
+    expect((await platform())?.current.reservations).toEqual({});
+    await db.doc(usagePath(UID)).set(learnerDoc());
+    await db.doc(platformUsagePath()).set(platformDoc({ cost: 39.75 }));
+    expect(await guard().reserve(single('call-2', 0.25))).toEqual({ ok: true });
   });
 
   test('platform/usage holds no uid', async () => {
