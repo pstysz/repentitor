@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { planRun, type SourceState } from '@repentitor/pipeline/run';
 import { describe, expect, test } from 'vitest';
-import { docKey, exitCodeOf, mergeStates, refusalOf, seedCondition, seedInput, seedState } from './seed.ts';
+import { exitCodeOf, mergeStates, refusalOf, seedCondition, seedInput, seedState } from './seed.ts';
 
 const json = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
 
@@ -16,36 +16,30 @@ const UID = 'learner-1';
 
 const syncedAt = (lastSyncAt: unknown, lastResult: unknown = 'ok') => ({ student: { sync: { lastSyncAt, lastResult } } });
 
-describe('docKey', () => {
-  test('is the lowercase hex SHA-256 of the Doc id', () => {
-    expect(docKey('synthetic-doc')).toBe(SOURCE_ID);
-  });
-});
-
 describe('seedInput', () => {
-  test('returns the Doc id, its key, the Doc and the modified time', () => {
-    expect(seedInput(doc, meta)).toEqual({ docId: 'synthetic-doc', key: SOURCE_ID, doc, modifiedTime: MODIFIED });
+  test('returns the Doc id, its key, the Doc and the modified time', async () => {
+    expect(await seedInput(doc, meta)).toEqual({ docId: 'synthetic-doc', key: SOURCE_ID, doc, modifiedTime: MODIFIED });
   });
 
-  test('stops on a meta id that differs from the document id and names both', () => {
-    expect(() => seedInput(doc, { ...meta, id: 'other-doc' })).toThrow(/synthetic-doc.*other-doc|other-doc.*synthetic-doc/);
+  test('stops on a meta id that differs from the document id and names both', async () => {
+    await expect(seedInput(doc, { ...meta, id: 'other-doc' })).rejects.toThrow(/synthetic-doc.*other-doc|other-doc.*synthetic-doc/);
   });
 
-  test('stops on a Doc without a string documentId', () => {
-    expect(() => seedInput({ ...doc, documentId: 7 }, meta)).toThrow(/documentId/);
+  test('stops on a Doc without a string documentId', async () => {
+    await expect(seedInput({ ...doc, documentId: 7 }, meta)).rejects.toThrow(/documentId/);
   });
 
-  test('stops on a Doc without a body', () => {
-    expect(() => seedInput({ documentId: 'synthetic-doc' }, meta)).toThrow(/body/);
+  test('stops on a Doc without a body', async () => {
+    await expect(seedInput({ documentId: 'synthetic-doc' }, meta)).rejects.toThrow(/body/);
   });
 
-  test('stops on a meta without a string modifiedTime', () => {
-    expect(() => seedInput(doc, { id: 'synthetic-doc' })).toThrow(/modifiedTime/);
-    expect(() => seedInput(doc, { id: 'synthetic-doc', modifiedTime: 5 })).toThrow(/modifiedTime/);
+  test('stops on a meta without a string modifiedTime', async () => {
+    await expect(seedInput(doc, { id: 'synthetic-doc' })).rejects.toThrow(/modifiedTime/);
+    await expect(seedInput(doc, { id: 'synthetic-doc', modifiedTime: 5 })).rejects.toThrow(/modifiedTime/);
   });
 
-  test('stops on a meta that is not an object', () => {
-    expect(() => seedInput(doc, null)).toThrow(/meta/);
+  test('stops on a meta that is not an object', async () => {
+    await expect(seedInput(doc, null)).rejects.toThrow(/meta/);
   });
 });
 

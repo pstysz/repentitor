@@ -41,10 +41,10 @@ const parsed = (path: string): unknown => {
   }
 };
 
-const sourceOf = (docPath: string | undefined, metaPath: string | undefined): SeedInput | undefined => {
+const sourceOf = async (docPath: string | undefined, metaPath: string | undefined): Promise<SeedInput | undefined> => {
   if (docPath === undefined || metaPath === undefined) return undefined;
   try {
-    return seedInput(parsed(docPath), parsed(metaPath));
+    return await seedInput(parsed(docPath), parsed(metaPath));
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
@@ -53,7 +53,7 @@ const sourceOf = (docPath: string | undefined, metaPath: string | undefined): Se
 
 const dryRun = values['dry-run'];
 const data = parsed(values.file);
-const source = sourceOf(values.doc, values['doc-meta']);
+const source = await sourceOf(values.doc, values['doc-meta']);
 const db = getFirestore(initializeApp({ projectId: values.project }));
 if (values.verify) {
   const differences = verifyExport(data, await readStored(db, values.uid));
