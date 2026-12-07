@@ -31,14 +31,14 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `ask <N> <reason>` | [Questions](#questions) |
 | `question <N>` | [Worker questions](#worker-questions) |
 | `push <message>` | one PushNotification with the message |
-| `propose <n> free slots` | [Proposal](#proposal) |
+| `propose <n> free slots`, `propose <n> free slots \| skipped #<N> <reason> ...` | [Proposal](#proposal) |
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
 | `plan <step> <milestone title>` | `plan <step> <milestone title>` |
 | `wait stop`, `wait full <held> of <cap>`, `wait group #<P> <title>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
-| `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
+| `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake for `stallMinutes`. Then the tick prints `candidate` again. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
 | `upkeep <count>` | [Upkeep](#upkeep). The tick rechecked `<count>` issues for drift and stored the findings |
 | `candidate <N> resume [<labels>] <title>` | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. This row also decides such a line beside a `wait pause` or `wait hold` line |
@@ -53,6 +53,7 @@ The tick logs its own `ask`, `push` and `propose` lines. The worker logged each 
 Before a start, judge which candidates can start beside the work in progress. This is a judgment from the code, not a match of paths.
 
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
+- A branch or an assigned issue whose issue waits for the owner is no work in progress. Such an issue has no `work #<N>` line, carries `labels.waiting` or `labels.needsOwner` of the config, and no `work - <cwd>` line names its worktree. A release without a merge leaves such a branch.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
 - Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
 - For each candidate, read its body and comments with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`, and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
@@ -63,7 +64,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
   - Same behaviour named by both Scopes: both change the order in which the tick prints `QUEUE` entries, in any files.
   - No conflict: each adds one command to the command list of one CLI file, or own keys to one locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
-- Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
+- Skip a candidate that conflicts with work in progress. A skip names a conflict of the change. An owner ordering rule goes through `flow hold` or `flow queue` of [Requests](../flow/SKILL.md#requests). No skip gives an owner rule as its reason. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
 - A candidate whose Scope extends what a work-in-progress issue `<M>` creates depends on it. That is no conflict. Run `flow upkeep link <N> <M> "<reason>"` instead of a skip. Its `blocked by` or `already blocked by` line links the candidate, and the candidate gets no `note skip` triple, because the link logs itself. A refusal keeps the skip with the refusal as evidence. Work without an issue keeps the skip.
 - A linked candidate counts as a skipped one in every other rule of Conflicts and [Start](#start). Its `home` or `borrow` line gets a stand-in. A queued or priority linked candidate counts as work in progress.
 - The `queued` mark of a `candidate` or `work` line counts as the priority label.
@@ -103,7 +104,7 @@ A declined question gets no `answer`. The tick prints its `question` line again 
 
 ## Proposal
 
-A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. The owner gets one proposal per spell. Run these steps only for a `propose` line. The tick prints `propose` again `stallMinutes` after the last one until the spell logs `proposal` or `propose-refused`. Each such line runs these steps again.
+A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. An issue skipped in [Conflicts](#conflicts) counts as not ready. Each `skipped #<N> <reason>` part of the line names one. The owner gets one proposal per spell. Run these steps only for a `propose` line. The tick prints `propose` again `stallMinutes` after the last one until the spell logs `proposal` or `propose-refused`. Each such line runs these steps again.
 
 1. Run `flow status --json` with `dangerouslyDisableSandbox: true`. Read `owner` and `next.skipped`.
 2. Read the open issues with `gh issue list --state open --limit 500 --json number,title,milestone,labels,assignees`. Read each pick with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`.
@@ -111,7 +112,7 @@ A `propose <n> free slots` line opens a free-slot spell: a slot is free and no i
 4. Unblock: up to 3 owner actions or approvals that let the most work run without the owner afterwards. They come from `owner` and `approvals` of the status output of step 1.
 5. Each entry is `{ "issue": <N>, "reason": "<one sentence>" }`. The reason holds no line break.
 6. Write `{ "value": [...], "unblock": [...] }` to a file in the scratchpad with Write. Both lists are required. Each holds at most 3 entries. Together they hold at least 1.
-7. Run `flow propose <file>` with `dangerouslyDisableSandbox: true`. Send its one output line as one PushNotification. The line names every entry with its criterion, issue and reason.
+7. Run `flow propose <file>` with `dangerouslyDisableSandbox: true`. Send its one output line as one PushNotification. The line names every entry with its criterion, issue and reason. It also names each skip of the spell.
 8. A validation refusal gets one corrected file and one rerun of `flow propose`. The validation refusals are `proposal needs value and unblock lists ...`, `proposal entry needs ...`, `#<N> is not open`, and the Node error of a file that cannot be read or holds invalid JSON.
 9. A second validation refusal gets `note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
 10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `note propose-refused - "<refusal>"` and no push.
