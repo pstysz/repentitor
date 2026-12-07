@@ -6,9 +6,22 @@ export const REGISTRATION_CLOSED = 'REGISTRATION_CLOSED';
 export const platformConfigSchema = z.object({
   serviceState: fn(z.enum(['normal', 'maintenance', 'hardStop']).exactOptional()),
   switches: fn(z.object({ registration: z.enum(['open', 'closed']).exactOptional() }).exactOptional()),
+  policyVersion: fn(z.string().exactOptional()),
+  termsVersion: fn(z.string().exactOptional()),
 });
 
 export type PlatformConfig = z.infer<typeof platformConfigSchema>;
+
+export type LegalVersions = { policyVersion: string; termsVersion: string };
+
+export const legalVersionsOf = (data: unknown): LegalVersions | undefined => {
+  const config = platformConfigSchema.safeParse(data);
+  if (!config.success) return undefined;
+  const { policyVersion, termsVersion } = config.data;
+  return policyVersion === undefined || termsVersion === undefined ? undefined : { policyVersion, termsVersion };
+};
+
+export const consentKeyOf = ({ policyVersion, termsVersion }: LegalVersions): string => `${policyVersion}_${termsVersion}`;
 
 export const TASK_CLASSES = ['hint', 'check', 'explain', 'word', 'sentences', 'level'] as const;
 export type TaskClass = (typeof TASK_CLASSES)[number];
