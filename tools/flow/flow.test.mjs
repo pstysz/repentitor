@@ -3460,13 +3460,14 @@ describe('cli', () => {
       });
 
       it('returns the claim result when the label read fails', () => {
-        const { result } = reapingClaim({
+        const { dir, result } = reapingClaim({
           'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
             throw new Error('gh down');
           },
           ...releaseView(8),
         });
         expect(result).toBe('claimed');
+        expect(findSlot(dir, 7)).toBeUndefined();
       });
     });
 

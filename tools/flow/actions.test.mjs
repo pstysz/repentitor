@@ -356,6 +356,7 @@ describe('start', () => {
     });
     repo.hold(7);
     actions.start?.(['12', 'feat/12-a-b'], deps(repo, {}));
+    expect(repo.slot(7)).toBeUndefined();
     expect(repo.slot(12)).toMatchObject({ branch: 'feat/12-a-b' });
   });
 

@@ -588,6 +588,7 @@ describe('start', () => {
     it('still starts when the label read fails', () => {
       const found = withReaped('CLOSED', ['asks'], true);
       expect(start(['--config', configPath, 'chore/12-x'], found.io, {})).toBe(found.path);
+      expect(listSlots(found.dir).map((slot) => slot.issue)).toEqual([12]);
     });
   });
 

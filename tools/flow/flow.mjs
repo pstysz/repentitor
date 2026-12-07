@@ -2628,7 +2628,7 @@ function issueless(command, context) {
  * @param {boolean} [closedOnly]
  * @returns {string | undefined}
  */
-export function clearQuestionLabel(label, issue, readTracker, writeTracker, closedOnly = false) {
+function clearQuestionLabel(label, issue, readTracker, writeTracker, closedOnly = false) {
   if (!label) return undefined;
   try {
     const { state, labels } = readTracker.issue(issue);
