@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
+import type { TaskClass } from '@repentitor/core/store/platform-config';
 import { readUsage } from './client.ts';
-import { checkResponse, type Outcome } from './failure.ts';
+import { checkResponse, checkTaskResponse, type Outcome, type TaskOutcome } from './failure.ts';
 import type { CodeFields } from './request.ts';
 import { type PlannedSection, planRun } from './run.ts';
+import { TASK_OUTPUTS } from './tasks/outputs.ts';
 
 export const GOLDEN_SOURCES = ['doc-flatten', 'doc-private'] as const;
 
@@ -33,4 +35,18 @@ export const replay = (
   }
   const { message } = recording;
   return checkResponse({ message, usage: readUsage(message.usage) }, { fields, previous: null });
+};
+
+export type TaskRecording = { model: string; promptVersion: number; taskClass: TaskClass; caseId: string; message: Anthropic.Message };
+
+export const taskGoldenFile = (model: string, taskClass: TaskClass, caseId: string, kind: 'recording' | 'expected'): string =>
+  `${model}/${taskClass}-${caseId}${kind === 'expected' ? '.expected' : ''}.json`;
+
+export const replayTask = (recording: TaskRecording, { promptVersion }: { promptVersion: number }): TaskOutcome<unknown> => {
+  if (recording.promptVersion !== promptVersion) {
+    const file = taskGoldenFile(recording.model, recording.taskClass, recording.caseId, 'recording');
+    throw new Error(`the recording ${file} has prompt version ${recording.promptVersion}, the prompt file has ${promptVersion}`);
+  }
+  const { message } = recording;
+  return checkTaskResponse(TASK_OUTPUTS[recording.taskClass].output, { message, usage: readUsage(message.usage) });
 };

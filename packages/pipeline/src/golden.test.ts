@@ -1,8 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type Anthropic from '@anthropic-ai/sdk';
+import { TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
-import { GOLDEN_DIR, GOLDEN_SOURCES, goldenFile, goldenSections, type Recording, replay } from './golden.ts';
+import {
+  GOLDEN_DIR,
+  GOLDEN_SOURCES,
+  goldenFile,
+  goldenSections,
+  type Recording,
+  replay,
+  replayTask,
+  type TaskRecording,
+  taskGoldenFile,
+} from './golden.ts';
 import { readPipelineSettings } from './models.ts';
 import { loadPrompt } from './request.ts';
 
@@ -62,6 +73,45 @@ describe('replay', () => {
 
   test('a max_tokens stop gives a truncated outcome', () => {
     expect(replay(recording({ stop_reason: 'max_tokens' }), { promptVersion: 2, fields }).outcome.kind).toBe('truncated');
+  });
+});
+
+const taskRecording = (patch: Partial<Anthropic.Message> = {}, promptVersion = 1): TaskRecording => ({
+  model: 'claude-haiku-5-5',
+  promptVersion,
+  taskClass: 'hint',
+  caseId: 'vocab',
+  message: recording({ content: [{ type: 'text', text: JSON.stringify({ hint: 'Think of a phrasal verb.' }), citations: null }], ...patch }).message,
+});
+
+describe('taskGoldenFile', () => {
+  test('a recording file is named by model, task class and case', () => {
+    expect(taskGoldenFile('claude-haiku-5-5', 'hint', 'vocab', 'recording')).toBe('claude-haiku-5-5/hint-vocab.json');
+  });
+
+  test('an expected file ends in .expected.json', () => {
+    expect(taskGoldenFile('claude-haiku-5-5', 'hint', 'vocab', 'expected')).toBe('claude-haiku-5-5/hint-vocab.expected.json');
+  });
+});
+
+describe('replayTask', () => {
+  test('a passing recording gives an ok outcome with the answer', () => {
+    expect(replayTask(taskRecording(), { promptVersion: 1 })).toStrictEqual({ kind: 'ok', answer: { hint: 'Think of a phrasal verb.' } });
+  });
+
+  test('a schema failure gives its paths', () => {
+    const message = { content: [{ type: 'text', text: JSON.stringify({ hint: 1 }), citations: null }] } as Partial<Anthropic.Message>;
+    expect(replayTask(taskRecording(message), { promptVersion: 1 })).toStrictEqual({ kind: 'schema', paths: ['hint'] });
+  });
+
+  test('a prompt version mismatch throws and names the file', () => {
+    expect(() => replayTask(taskRecording({}, 1), { promptVersion: 2 })).toThrow(
+      /claude-haiku-5-5\/hint-vocab\.json has prompt version 1, the prompt file has 2/,
+    );
+  });
+
+  test('a max_tokens stop gives a truncated outcome', () => {
+    expect(replayTask(taskRecording({ stop_reason: 'max_tokens' }), { promptVersion: 1 }).kind).toBe('truncated');
   });
 });
 
@@ -139,3 +189,28 @@ describe.each(settings.allowlist)('privacy of %s on doc-private', (model) => {
 test('the pipeline model gives a lesson on doc-private', () => {
   expect(privateOutcome(settings.model).kind).toBe('lesson');
 });
+
+const readCaseIds = (taskClass: string): string[] =>
+  (JSON.parse(readFileSync(new URL(`../../../seed/cases/${taskClass}.json`, import.meta.url), 'utf8')) as { id: string }[]).map(({ id }) => id);
+
+const casesOf = Object.fromEntries(TASK_CLASSES.map((taskClass) => [taskClass, readCaseIds(taskClass)]));
+
+const taskVersionOf = (taskClass: string): number => loadPrompt(readFileSync(new URL(`../prompts/${taskClass}.md`, import.meta.url), 'utf8')).version;
+
+describe.each(TASK_CLASSES)('the %s cases', (taskClass) => {
+  test('the list is not empty', () => {
+    expect(casesOf[taskClass]?.length).toBeGreaterThan(0);
+  });
+});
+
+describe.each(settings.allowlist.flatMap((model) => TASK_CLASSES.map((taskClass) => ({ model, taskClass }))))(
+  'golden $model on $taskClass',
+  ({ model, taskClass }) => {
+    test.each((casesOf[taskClass] ?? []).map((id) => ({ id })))('case $id replays to its expected outcome', ({ id }) => {
+      const recordingPath = taskGoldenFile(model, taskClass, id, 'recording');
+      expect(existsSync(new URL(recordingPath, GOLDEN_DIR)), `the recording ${recordingPath} is missing`).toBe(true);
+      const result = replayTask(readGolden(recordingPath) as TaskRecording, { promptVersion: taskVersionOf(taskClass) });
+      expect(result).toStrictEqual(readGolden(taskGoldenFile(model, taskClass, id, 'expected')));
+    });
+  },
+);
