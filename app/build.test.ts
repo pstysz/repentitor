@@ -254,6 +254,13 @@ test('the legal pages load no script and no font file', () => {
   }
 });
 
+test('each legal page shows a focus ring on links and follows the colour scheme', () => {
+  for (const path of legalPagePaths) {
+    expect(assetSource(output, path)).toContain('a:focus-visible');
+    expect(assetSource(output, path)).toContain('color-scheme: light dark');
+  }
+});
+
 test('the service worker navigation fallback skips the legal pages', () => {
   const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
   expect(sw).toContain('/^\\/privacy/');

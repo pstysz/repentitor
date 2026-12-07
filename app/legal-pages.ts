@@ -3,6 +3,7 @@ import type { Plugin } from 'vite';
 import en from './src/i18n/en.json' with { type: 'json' };
 import pl from './src/i18n/pl.json' with { type: 'json' };
 import { LEGAL_LANGUAGES, LEGAL_TEXTS, type LegalLanguage, type LegalText, legalHref, legalPath } from './src/legal/links.ts';
+import { focusOffset, focusRing } from './src/theme/constants.ts';
 import { tokens } from './src/theme/tokens.generated.ts';
 
 type LegalPage = { fileName: string; source: string };
@@ -39,16 +40,19 @@ function parseFragment(fileName: string, source: string): Fragment {
 }
 
 const style = `
+      :root { color-scheme: light dark; }
       body {
         margin: 0;
         background: ${tokens.colors.light.bg};
         color: ${tokens.colors.light.ink};
         font-family: ${tokens.typography.body.fontFamily};
         font-size: ${tokens.typography.body.fontSize};
+        font-weight: ${tokens.typography.body.fontWeight};
         line-height: ${tokens.typography.body.lineHeight};
+        font-variant-numeric: tabular-nums;
       }
       .column {
-        max-width: 640px;
+        max-width: ${tokens.layout['card-max']};
         margin: 0 auto;
         padding: 0 ${tokens.spacing['space-4']};
       }
@@ -68,13 +72,18 @@ const style = `
         font-weight: ${tokens.typography.label.fontWeight};
       }
       a { color: inherit; }
+      a:focus-visible { outline: ${focusRing} solid ${tokens.colors.light.focus}; outline-offset: ${focusOffset}; }
       h1 {
         font-size: ${tokens.typography.heading.fontSize};
+        font-weight: ${tokens.typography.heading.fontWeight};
         line-height: ${tokens.typography.heading.lineHeight};
+        letter-spacing: ${tokens.typography.heading.letterSpacing};
       }
       h2 {
         font-size: ${tokens.typography.title.fontSize};
+        font-weight: ${tokens.typography.title.fontWeight};
         line-height: ${tokens.typography.title.lineHeight};
+        letter-spacing: ${tokens.typography.title.letterSpacing};
         margin-top: ${tokens.spacing['space-6']};
       }
       @media (prefers-color-scheme: dark) {
@@ -85,6 +94,7 @@ const style = `
         header { border-color: ${tokens.colors.dark.rule}; }
         footer { border-color: ${tokens.colors.dark.rule}; color: ${tokens.colors.dark['ink-2']}; }
         header a { color: ${tokens.colors.dark['ink-2']}; }
+        a:focus-visible { outline-color: ${tokens.colors.dark.focus}; }
       }
     `;
 

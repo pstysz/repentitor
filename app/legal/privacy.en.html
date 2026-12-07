@@ -41,7 +41,7 @@
 <li>Logs: a Cloud Logging bucket in the EU.</li>
 <li>Hosting, push messages, App Check and Performance Monitoring: global Google infrastructure.</li>
 <li>Text sent to the model: Anthropic in the United States.</li>
-<li>Your device: the app keeps your settings and the answers not yet uploaded on your device, so it works offline.</li>
+<li>Your device: the app keeps a copy of the data it loads, such as your lessons, progress and settings, in browser storage, with the answers not yet uploaded, so it works offline. Firebase Authentication keeps your sign-in session there.</li>
 </ul>
 
 <h2>Retention</h2>
@@ -100,7 +100,7 @@
 <li>The lesson prompt tells the model to leave out private stories, gossip and offensive content. The model keeps only the language points.</li>
 <li>An example sentence from the notes stays word for word in a lesson, because it shows the language point in use. So it can still hold a name.</li>
 <li>The note text goes to Anthropic, per Processors and transfers outside the EU. Logs never quote a name.</li>
-<li>Retention: until the learner deletes the account or unlinks the Doc, and per Retention above.</li>
+<li>Retention: until the learner deletes the account, and per Retention above.</li>
 </ul>
 <p>The service does not know who these people are, so it cannot inform them one by one. They have the rights of Your rights and may write to %LEGAL_CONTACT_EMAIL%.</p>
 
