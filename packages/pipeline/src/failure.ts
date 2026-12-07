@@ -42,6 +42,18 @@ export const stopFailure = ({ message, usage }: CallResult): StopFailure | null 
 
 const pathsOf = (error: z.ZodError): string[] => error.issues.map((issue) => issue.path.join('.'));
 
+export type TaskParser<O> = { safeParse(data: unknown): { success: true; data: O } | { success: false; error?: z.ZodError } };
+
+export type TaskOutcome<O> = { kind: 'ok'; answer: O } | StopFailure | { kind: 'schema'; paths: string[] };
+
+export const checkTaskResponse = <O>(output: TaskParser<O>, result: CallResult): TaskOutcome<O> => {
+  const failure = stopFailure(result);
+  if (failure !== null) return failure;
+  const parsed = output.safeParse(readJson(result.message.content));
+  if (parsed.success) return { kind: 'ok', answer: parsed.data };
+  return { kind: 'schema', paths: parsed.error === undefined ? [] : pathsOf(parsed.error) };
+};
+
 const parseLesson = (json: unknown): Outcome => {
   const raw = lessonSchema.safeParse(json);
   if (raw.success) return { kind: 'lesson', lesson: raw.data, cleaned: false };

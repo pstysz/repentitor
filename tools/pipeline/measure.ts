@@ -11,17 +11,18 @@ import {
   type TokenUsage,
 } from '@repentitor/pipeline/client';
 import { cost } from '@repentitor/pipeline/cost';
-import { type CallResult, type Outcome, readJson, stopFailure, timedOut } from '@repentitor/pipeline/failure';
+import { type CallResult, checkTaskResponse, type Outcome, readJson, stopFailure, type TaskParser, timedOut } from '@repentitor/pipeline/failure';
 import { type CostGuard, type GuardEntry, guardEntry, reserveThen } from '@repentitor/pipeline/guard';
 import { modelId } from '@repentitor/pipeline/models';
 import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { failureOf, SETTLE_MARGIN_MS } from '@repentitor/pipeline/single';
-import { checkInputSchema, checkJsonSchema, checkRequest, checkSchema } from '@repentitor/pipeline/tasks/check';
-import { explainInputSchema, explainJsonSchema, explainRequest, explanationSchema, profileSchema } from '@repentitor/pipeline/tasks/explain';
-import { hintInputSchema, hintJsonSchema, hintRequest, hintSchema } from '@repentitor/pipeline/tasks/hint';
-import { levelInputLessons, levelJsonSchema, levelRequest, levelSuggestionSchema, pickLevelLessons } from '@repentitor/pipeline/tasks/level';
-import { sentencesInputSchema, sentencesJsonSchema, sentencesRequest, sentencesSchema } from '@repentitor/pipeline/tasks/sentences';
-import { wordInputSchema, wordJsonSchema, wordRequest, wordSuggestionSchema } from '@repentitor/pipeline/tasks/word';
+import { checkInputSchema, checkRequest } from '@repentitor/pipeline/tasks/check';
+import { explainInputSchema, explainRequest, profileSchema } from '@repentitor/pipeline/tasks/explain';
+import { hintInputSchema, hintRequest } from '@repentitor/pipeline/tasks/hint';
+import { levelInputLessons, levelRequest, pickLevelLessons } from '@repentitor/pipeline/tasks/level';
+import { TASK_OUTPUTS } from '@repentitor/pipeline/tasks/outputs';
+import { sentencesInputSchema, sentencesRequest } from '@repentitor/pipeline/tasks/sentences';
+import { wordInputSchema, wordRequest } from '@repentitor/pipeline/tasks/word';
 import { z } from 'zod';
 
 type Score = { reason: string; score: 1 | 2 | 3 | 4 | 5 };
@@ -77,9 +78,7 @@ export const CONFIGS: readonly Config[] = ['Claude Haiku 5.5', 'Claude Sonnet 5.
   (['low', 'medium'] as const).map((effort) => ({ model: modelId(name), effort })),
 );
 
-type Parser = { safeParse(data: unknown): { success: true; data: unknown } | { success: false; error: z.ZodError } };
-
-type ClassRequest = { request: Pick<ModelCall, 'system' | 'messages' | 'format'>; output: Parser };
+type ClassRequest = { request: Pick<ModelCall, 'system' | 'messages' | 'format'>; output: TaskParser<unknown> };
 
 const levelCaseSchema = z.strictObject({
   profile: profileSchema,
@@ -92,33 +91,18 @@ const levelBuild = (prompt: string, input: unknown) => {
   return levelRequest(prompt, profile, pickLevelLessons(lessons, levelInputLessons(parameters)).lessons);
 };
 
-const CLASSES: Record<
-  TaskClass,
-  {
-    build: (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>;
-    output: Parser;
-    schema: NonNullable<ModelCall['format']>['schema'];
-  }
-> = {
-  hint: { build: (prompt, input) => hintRequest(prompt, hintInputSchema.parse(input)), output: hintSchema, schema: hintJsonSchema },
-  check: { build: (prompt, input) => checkRequest(prompt, checkInputSchema.parse(input)), output: checkSchema, schema: checkJsonSchema },
-  explain: {
-    build: (prompt, input) => explainRequest(prompt, explainInputSchema.parse(input)),
-    output: explanationSchema,
-    schema: explainJsonSchema,
-  },
-  word: { build: (prompt, input) => wordRequest(prompt, wordInputSchema.parse(input)), output: wordSuggestionSchema, schema: wordJsonSchema },
-  sentences: {
-    build: (prompt, input) => sentencesRequest(prompt, sentencesInputSchema.parse(input)),
-    output: sentencesSchema,
-    schema: sentencesJsonSchema,
-  },
-  level: { build: levelBuild, output: levelSuggestionSchema, schema: levelJsonSchema },
+const BUILDS: Record<TaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
+  hint: (prompt, input) => hintRequest(prompt, hintInputSchema.parse(input)),
+  check: (prompt, input) => checkRequest(prompt, checkInputSchema.parse(input)),
+  explain: (prompt, input) => explainRequest(prompt, explainInputSchema.parse(input)),
+  word: (prompt, input) => wordRequest(prompt, wordInputSchema.parse(input)),
+  sentences: (prompt, input) => sentencesRequest(prompt, sentencesInputSchema.parse(input)),
+  level: levelBuild,
 };
 
 export const requestOf = (taskClass: TaskClass, prompt: string, input: unknown): ClassRequest => {
-  const { build, output, schema } = CLASSES[taskClass];
-  return { request: { ...build(prompt, input), format: { type: 'json_schema', schema } }, output };
+  const { output, schema } = TASK_OUTPUTS[taskClass];
+  return { request: { ...BUILDS[taskClass](prompt, input), format: { type: 'json_schema', schema } }, output };
 };
 
 export type MeasureDeps = {
@@ -199,17 +183,13 @@ export type ClassPlan = { taskClass: TaskClass; prompt: string; cases: readonly 
 
 type Measured = { rows: Row[]; remaining: number | null };
 
-const candidateOf = (paid: Exclude<Paid, { kind: 'refused' }>, output: Parser): { outcome: RowOutcome; answer: unknown } => {
+const candidateOf = (paid: Exclude<Paid, { kind: 'refused' }>, output: TaskParser<unknown>): { outcome: RowOutcome; answer: unknown } => {
   if (paid.kind === 'failed') return { outcome: paid.outcome, answer: null };
-  const failure = stopFailure(paid);
-  if (failure !== null) return { outcome: failure, answer: null };
-  const parsed = output.safeParse(readJson(paid.message.content));
-  return parsed.success
-    ? { outcome: { kind: 'ok' }, answer: parsed.data }
-    : { outcome: { kind: 'schema', paths: parsed.error.issues.map((issue) => issue.path.join('.')) }, answer: null };
+  const checked = checkTaskResponse(output, paid);
+  return checked.kind === 'ok' ? { outcome: { kind: 'ok' }, answer: checked.answer } : { outcome: checked, answer: null };
 };
 
-const rowOf = (caseId: string, config: Config, paid: Exclude<Paid, { kind: 'refused' }>, output: Parser): Row => ({
+const rowOf = (caseId: string, config: Config, paid: Exclude<Paid, { kind: 'refused' }>, output: TaskParser<unknown>): Row => ({
   caseId,
   ...config,
   ...candidateOf(paid, output),
