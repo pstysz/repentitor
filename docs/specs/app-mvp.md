@@ -356,6 +356,7 @@ In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`
 | Local storage | `repentitor.unsynced` | `<APP_ORIGIN>` | `app/src/offline/unsynced.ts` | count of answers not uploaded yet | yes | transient during the session | removed at 0 |
 | Local storage | `repentitor.perf` | `<APP_ORIGIN>` | `app/src/perf/opt-in.ts` | the opt-in choice | yes, it records the choice | opt-in | removed |
 | Local storage | `@firebase/performance/config`, `@firebase/performance/configexpire` | `<APP_ORIGIN>` | Performance Monitoring SDK | cached sampling config | no, opt-in only | opt-in | stay. Issue #684 deletes them on opt-out and sign-out. |
+| Local storage | `repentitor.push` | `<APP_ORIGIN>` | `app/src/push/register.ts` | the push id and its uid | yes, with reminders on | reminders on, from code. Not measured | removed after `unregister()` succeeds |
 | Local storage | `__sak` | `<APP_ORIGIN>` | Firebase Auth | storage availability probe | yes | transient | removed at once |
 | Local and session storage | `rc::a` (local), `rc::b` and `rc::c` (session), `rc::d-<time>` and `rc::f` (transient) | `www.google.com` frame, partitioned under `<APP_ORIGIN>` | reCAPTCHA anchor frame | reCAPTCHA signals | yes, part of App Check | first load | `rc::a` stays |
 | Local storage | numeric event keys and `__sak` (transient) | `<PROJECT_ID>.firebaseapp.com` frame | Firebase Auth iframe | sign-in handshake | yes | sign-in | removed |
@@ -365,9 +366,11 @@ In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`
 | IndexedDB | `firestore/[DEFAULT]/<PROJECT_ID>/main` | `<APP_ORIGIN>` | Firestore persistent cache (`app/src/boot/boot.ts`) | offline lessons, progress and the write queue | yes | sign-in | removed |
 | IndexedDB | `firebase-app-check-database` | `<APP_ORIGIN>` | App Check | cached App Check token | yes, per ADR 0010 | first load | stays |
 | IndexedDB | `firebase-heartbeat-database` | `<APP_ORIGIN>` | Firebase SDK | dates of SDK use and the SDK version string, sent as a header with Firebase requests. No identifier. The app cannot turn it off. | yes, treated as strictly necessary per ADR 0010. Issue #15 settles it. | first load | stays |
-| IndexedDB | `firebase-installations-database` | `<APP_ORIGIN>` | Firebase Installations, pulled in by Performance Monitoring | installation ID for Performance Monitoring | no, opt-in only | opt-in | stays. Issue #684 deletes it on opt-out and sign-out. |
-| Cache Storage | `workbox-precache-v2-<APP_ORIGIN>/` | `<APP_ORIGIN>` | Workbox service worker (`app/vite.config.ts`) | precached app shell | yes | first load | stays |
-| Service worker | `sw.js`, scope `/` | `<APP_ORIGIN>` | `app/src/pwa/` | offline shell and update prompt | yes | first load | stays |
+| IndexedDB | `firebase-installations-database` | `<APP_ORIGIN>` | Firebase Installations, pulled in by Performance Monitoring and by FCM (`app/src/push/register.ts`) | installation ID for Performance Monitoring and the push id | yes while reminders are on. Otherwise no, opt-in only | opt-in | stays. Issue #684 deletes it after `unregister()`, and not on an opt-out while `repentitor.push` exists. |
+| IndexedDB | `firebase-messaging-database` | `<APP_ORIGIN>` | FCM | the FID registration and its refresh time | yes, with reminders on | reminders on, from code. Not measured | the registration entry is removed by `unregister()` |
+| Cache Storage | `workbox-precache-v2-<APP_ORIGIN>/` | `<APP_ORIGIN>` | Workbox service worker (`app/src/sw.ts`) | precached app shell | yes | first load | stays |
+| Service worker | `sw.js`, scope `/` | `<APP_ORIGIN>` | `app/src/sw.ts` | offline shell, update prompt and push notifications | yes | first load | stays |
+| Push subscription | the subscription of the service worker | the push service of the browser | FCM, through `pushManager.subscribe` on the service worker | delivers reminders | yes, with reminders on | reminders on, from code. Not measured | stays |
 
 ## Playwright paths
 

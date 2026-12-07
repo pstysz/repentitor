@@ -49,7 +49,7 @@ They load without the app bundle. The router is hash-based, so an in-app route w
 ### Service worker
 
 - The PWA config sets no `navigateFallbackDenylist`. So the Workbox navigation fallback could answer `/privacy/` with `index.html`.
-- The PWA config of `app/vite.config.ts` adds `/^\/privacy/` and `/^\/terms/` to `navigateFallbackDenylist`.
+- The `NavigationRoute` of `app/src/sw.ts` holds `/^\/privacy/` and `/^\/terms/` in its denylist.
 - `globPatterns` includes `html`, so the worker would precache the pages and serve an old text until the learner accepts an update.
 - The PWA config adds `privacy/**` and `terms/**` to `globIgnores`. The pages then always come from Hosting.
 - `app/build.test.ts` already tests the precache and the service worker. The Legal pages PR and both Auth domain PRs extend it.
@@ -185,7 +185,7 @@ The record follows [Consent record](../adr/0011-privacy-and-data-rights.md#conse
 
 `authDomain` moves to `<APP_DOMAIN>`, so the Google sign-in shows the app domain. Brand verification of [Consent screen](#consent-screen) needs it.
 The sign-in popup then opens `https://<APP_DOMAIN>/__/auth/handler`, inside the scope of the service worker. The navigation fallback would answer it with `index.html`.
-So the first Auth domain PR adds `/^\/__\//` to `navigateFallbackDenylist` and extends `app/build.test.ts`, per [Service worker](#service-worker). Its [production deploy](delivery.md#production-deploy) runs before step 4. The second PR comes from step 9.
+So the first Auth domain PR adds `/^\/__\//` to the `NavigationRoute` denylist in `app/src/sw.ts` and extends `app/build.test.ts`, per [Service worker](#service-worker). Its [production deploy](delivery.md#production-deploy) runs before step 4. The second PR comes from step 9.
 
 1. Open https://console.cloud.google.com/auth/branding?project=<project>. Click "Clients" in the left menu.
 2. Click the web client that Firebase created. Under "Authorized redirect URIs", click "Add URI" and enter `https://<APP_DOMAIN>/__/auth/handler`. Click "Save".
