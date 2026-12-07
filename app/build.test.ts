@@ -275,6 +275,11 @@ test('the service worker navigation fallback skips the legal pages', () => {
   expect(sw).toContain('/^\\/terms/');
 });
 
+test('the service worker navigation fallback skips the auth handler', () => {
+  const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
+  expect(sw).toContain('/^\\/__\\//');
+});
+
 test('the precache leaves out the legal pages', () => {
   const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
   for (const path of legalPagePaths) expect(sw).not.toContain(path);
