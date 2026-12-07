@@ -1753,7 +1753,7 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
       issue !== undefined &&
       !slots.some((slot) => slot.issue === number) &&
       !ordered.includes(number) &&
-      ![config.labels.waiting, config.labels.needsOwner].some((label) => issue.labels.includes(label)) &&
+      ![config.labels.parked, config.labels.question].some((label) => issue.labels.includes(label)) &&
       blockerProblem(tracker.blockers(number)) !== null
     );
   });
@@ -1821,7 +1821,7 @@ function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader 
     issues,
     slotted: slots.map((slot) => slot.issue),
     stored: readJson(join(stateRoot, `${UPKEEP}.json`)) ?? null,
-    waitingLabel: context.config.labels.waiting,
+    parkedLabel: context.config.labels.parked,
     time,
   });
   if (result.fixes.length === 0) return result;
@@ -1878,14 +1878,14 @@ function collapsed(text) {
  * @param {UpkeepIssue[]} issues
  * @param {number} number
  * @param {number} blocker
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {string | null}
  */
-function cycleRefusal(issues, number, blocker, waitingLabel) {
+function cycleRefusal(issues, number, blocker, parkedLabel) {
   if (!closesCycle(issues, number, blocker)) return null;
   if (number === blocker) return `cycle #${number}`;
   const linked = issues.map((issue) => (issue.number === number ? { ...issue, blockedBy: [...issue.blockedBy, blocker] } : issue));
-  const { state } = planUpkeep({ issues: linked, slotted: [], stored: null, waitingLabel, time: '' });
+  const { state } = planUpkeep({ issues: linked, slotted: [], stored: null, parkedLabel, time: '' });
   const findings = state.issues[String(number)]?.findings ?? [];
   return /** @type {import('./upkeep.mjs').UpkeepFinding} */ (findings.find((finding) => finding.rule === 'cycle')).evidence;
 }
@@ -1935,7 +1935,7 @@ function linkCommand(context, args, usage) {
   if (closed !== undefined) throw new PrintedError(`#${closed} not open`);
   const issue = /** @type {UpkeepIssue} */ (issues.find((candidate) => candidate.number === number));
   if (issue.blockedBy.includes(blocker)) return `#${number} already blocked by #${blocker}`;
-  const cycle = cycleRefusal(issues, number, blocker, context.config.labels.waiting);
+  const cycle = cycleRefusal(issues, number, blocker, context.config.labels.parked);
   if (cycle !== null) throw new PrintedError(cycle);
   return linkBlocker(context, issue, blocker, reason);
 }
@@ -1978,7 +1978,7 @@ function linkAction(context, issue, target, evidence, issues) {
   if (!collapsed(issue.body).includes(collapsed(evidence))) return { refusal: 'quote not in body' };
   if (!new RegExp(`#${target}(?!\\d)`).test(evidence)) return { refusal: `quote does not name #${target}` };
   if (issue.blockedBy.includes(target)) return { line: noChange(context, issue.number, `already blocked by #${target}`) };
-  const cycle = cycleRefusal(issues, issue.number, target, context.config.labels.waiting);
+  const cycle = cycleRefusal(issues, issue.number, target, context.config.labels.parked);
   if (cycle !== null) return { refusal: cycle };
   return { line: linkBlocker(context, issue, target, `"${evidence}"`) };
 }
@@ -1991,7 +1991,7 @@ function linkAction(context, issue, target, evidence, issues) {
  * @returns {{ refusal: string } | { line: string }}
  */
 function verdictAction(context, issue, { action, blocker, evidence }, issues) {
-  const waiting = context.config.labels.waiting;
+  const waiting = context.config.labels.parked;
   if (action === 'link') return linkAction(context, issue, /** @type {number} */ (blocker), evidence, issues);
   if (action === 'keep') {
     if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, undefined);

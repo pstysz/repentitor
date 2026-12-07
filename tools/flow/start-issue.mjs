@@ -70,11 +70,11 @@ export function blockerProblem(blockers) {
 
 /**
  * @param {{ name: string }[]} labels
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {string | null}
  */
-export function waitingProblem(labels, waitingLabel) {
-  return labels.some((label) => label.name === waitingLabel) ? `issue waits: label ${waitingLabel}` : null;
+export function parkedProblem(labels, parkedLabel) {
+  return labels.some((label) => label.name === parkedLabel) ? `issue is parked: label ${parkedLabel}` : null;
 }
 
 /**
@@ -155,15 +155,15 @@ function write(io, dryRun, command, cwd) {
 /**
  * @param {import('./adapters/index.mjs').Tracker} tracker
  * @param {number} issue
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {ReturnType<import('./adapters/index.mjs').Tracker['issue']>}
  */
-function readIssue(tracker, issue, waitingLabel) {
+function readIssue(tracker, issue, parkedLabel) {
   const state = tracker.issue(issue);
   const problem = claimProblem(state, tracker.login());
   if (problem) throw new Error(`${state.url}: ${problem}`);
-  const waiting = waitingProblem(state.labels, waitingLabel);
-  if (waiting) throw new Error(`${state.url}: ${waiting}`);
+  const parked = parkedProblem(state.labels, parkedLabel);
+  if (parked) throw new Error(`${state.url}: ${parked}`);
   const blockers = blockerProblem(tracker.blockers(issue));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
   return state;
@@ -288,7 +288,7 @@ export function start(argv, io, env = process.env) {
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
   const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
-  const state = readIssue(tracker, issue, config.labels.waiting);
+  const state = readIssue(tracker, issue, config.labels.parked);
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const { status, held, number } = claimSlot({

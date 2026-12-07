@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createAdapters } from './flow/adapters/index.mjs';
 import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
-import { authorProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
+import { authorProblem, boardProblem, branchProblem, claimProblem, parkedProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /**
@@ -40,13 +40,13 @@ export function withRoles(issues, lines) {
 /**
  * @param {Issue} issue
  * @param {{ worktrees: string, local: string, remote: string }} refs
- * @param {{ waiting: string, needsOwner: string, inProgress: string }} names
+ * @param {{ parked: string, question: string, inProgress: string }} names
  * @returns {string | null}
  */
 export function startProblem(issue, refs, names) {
   const author = authorProblem(issue.authorAssociation);
   if (author !== null) return author;
-  const label = [names.waiting, names.needsOwner].find((name) => issue.labels.some((item) => item.name === name));
+  const label = [names.parked, names.question].find((name) => issue.labels.some((item) => item.name === name));
   if (label !== undefined) return `label ${label}`;
   const open = issue.blockedBy.nodes.filter((node) => node.state === 'OPEN');
   if (open.length > 0) return `blocked by ${open.map((node) => `#${node.number}`).join(' ')}`;
@@ -57,7 +57,7 @@ export function startProblem(issue, refs, names) {
 /**
  * @param {Issue[]} issues
  * @param {{ worktrees: string, local: string, remote: string }} refs
- * @param {{ waiting: string, needsOwner: string, inProgress: string }} names
+ * @param {{ parked: string, question: string, inProgress: string }} names
  * @returns {Issue[]}
  */
 export function startable(issues, refs, names) {
@@ -67,9 +67,9 @@ export function startable(issues, refs, names) {
 /**
  * @param {Issue[]} issues
  * @param {{ worktrees: string, local: string, remote: string }} refs
- * @param {{ waiting: string, needsOwner: string, inProgress: string }} names
+ * @param {{ parked: string, question: string, inProgress: string }} names
  * @param {number[]} exitChecks
- * @param {{ priority: string, ready?: string }} labels
+ * @param {{ priority: string }} labels
  * @returns {{ number: number, title: string, cause: string }[]}
  */
 export function skippedOf(issues, refs, names, exitChecks, labels) {
@@ -82,11 +82,11 @@ export function skippedOf(issues, refs, names, exitChecks, labels) {
 
 /**
  * @param {Issue[]} issues
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {Issue[]}
  */
-export function waitingIssues(issues, waitingLabel) {
-  return issues.filter((issue) => waitingProblem(issue.labels, waitingLabel) !== null);
+export function waitingIssues(issues, parkedLabel) {
+  return issues.filter((issue) => parkedProblem(issue.labels, parkedLabel) !== null);
 }
 
 /**
@@ -105,12 +105,12 @@ export function byPlan(issues) {
 /**
  * @param {Issue[]} stage
  * @param {Issue[]} backlog
- * @param {{ priority: string, ready?: string }} labels
+ * @param {{ priority: string }} labels
  * @returns {Issue[]}
  */
-export function queueOf(stage, backlog, { priority, ready }) {
-  const hasLabel = (/** @type {Issue} */ issue, /** @type {string | undefined} */ name) => issue.labels.some((label) => label.name === name);
-  const labelled = (/** @type {Issue} */ issue) => hasLabel(issue, priority) || hasLabel(issue, ready);
+export function queueOf(stage, backlog, { priority }) {
+  const hasLabel = (/** @type {Issue} */ issue, /** @type {string} */ name) => issue.labels.some((label) => label.name === name);
+  const labelled = (/** @type {Issue} */ issue) => hasLabel(issue, priority);
   return [
     ...stage.filter((issue) => hasLabel(issue, 'harness')),
     ...stage.filter((issue) => !hasLabel(issue, 'harness')),
@@ -381,7 +381,7 @@ function main() {
     .map((file) => ({ file, text: read(['git', 'show', `origin/main:${file}`]) }));
   const data = { roadmap: read(['git', 'show', 'origin/main:docs/roadmap.md']), specs, milestones, issues: all };
   const exitChecks = waitingExitChecks(data);
-  const startNames = { waiting: config.labels.waiting, needsOwner: config.labels.needsOwner, inProgress: config.board.inProgress };
+  const startNames = { parked: config.labels.parked, question: config.labels.question, inProgress: config.board.inProgress };
   const { stage, backlog } = byPlan(startable(issues, refs, startNames).filter((issue) => !exitChecks.includes(issue.number)));
   const steps = stageSteps(data);
   if (json) {
@@ -404,7 +404,7 @@ function main() {
     console.log('backlog:');
     for (const issue of backlog) console.log(formatIssue(issue));
   }
-  const waiting = waitingIssues(issues, config.labels.waiting);
+  const waiting = waitingIssues(issues, config.labels.parked);
   if (waiting.length > 0) {
     console.log('waiting:');
     for (const issue of waiting) console.log(formatIssue(issue));

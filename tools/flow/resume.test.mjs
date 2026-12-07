@@ -497,7 +497,7 @@ describe('resume', () => {
 describe('cli resume', () => {
   const cliFixture = {
     stateDir: 'state',
-    labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+    labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
     board: { statusField: 'Phase', inProgress: 'Doing' },
     baseRef: 'trunk',
     worktreeSetup: 'make setup',

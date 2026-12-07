@@ -42,14 +42,14 @@ function readSlot(root, issue) {
 describe('readFlowConfig', () => {
   it('reads stateDir and the label from flow.config.json', () => {
     const repo = freshRepo();
-    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state', maxTurns: 50, labels: { needsOwner: 'asks' } }));
-    expect(readFlowConfig(repo)).toEqual({ stateDir: 'state', needsOwner: 'asks', maxTurns: 50, planDir: undefined });
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state', maxTurns: 50, labels: { question: 'asks' } }));
+    expect(readFlowConfig(repo)).toEqual({ stateDir: 'state', question: 'asks', maxTurns: 50, planDir: undefined });
   });
 
   it('applies the defaults of stateDir and maxTurns', () => {
     const repo = freshRepo();
-    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ labels: { needsOwner: 'asks' } }));
-    expect(readFlowConfig(repo)).toEqual({ stateDir: 'flow', needsOwner: 'asks', maxTurns: 200, planDir: undefined });
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ labels: { question: 'asks' } }));
+    expect(readFlowConfig(repo)).toEqual({ stateDir: 'flow', question: 'asks', maxTurns: 200, planDir: undefined });
   });
 
   it('reads planDir when set', () => {

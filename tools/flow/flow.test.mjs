@@ -71,7 +71,7 @@ const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
   slotCap: 5,
   stateDir: 'state',
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'trunk',
   worktreeSetup: 'make setup',
@@ -1918,7 +1918,7 @@ describe('cli', () => {
 
       it('a paused issue whose only blocker is closed stores one stale-wait finding and flow upkeep prints it', () => {
         const { upkeepFile, flow } = upkeepRepo([
-          { number: 9, title: 'Nine', labels: [fixture.labels.waiting], blockedBy: [10], blockerState: 'CLOSED' },
+          { number: 9, title: 'Nine', labels: [fixture.labels.parked], blockedBy: [10], blockerState: 'CLOSED' },
         ]);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
         const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
@@ -2167,7 +2167,7 @@ describe('cli', () => {
       const flagged = [
         { number: 9, title: 'Nine', parent: closedParent, body: 'Needs the API\n  of #10 first.' },
         { number: 10, title: 'Ten' },
-        { number: 11, title: 'Eleven', labels: [fixture.labels.waiting] },
+        { number: 11, title: 'Eleven', labels: [fixture.labels.parked] },
         { number: 12, title: 'Twelve', parent: closedParent },
       ];
       const batch = {
@@ -2313,7 +2313,7 @@ describe('cli', () => {
         const { stateRoot, writes, flow, apply } = applyRepo([
           { number: 9, title: 'Nine', parent: closedParent, body: quote, blockedBy: [10] },
           { number: 10, title: 'Ten' },
-          { number: 11, title: 'Eleven', labels: [fixture.labels.waiting] },
+          { number: 11, title: 'Eleven', labels: [fixture.labels.parked] },
           { number: 12, title: 'Twelve', parent: closedParent },
         ]);
         const verdicts = {

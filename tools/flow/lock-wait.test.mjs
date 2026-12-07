@@ -29,7 +29,7 @@ const { claim, cli, pausePath, withNamedLock, writePause } = await import('./flo
 const fixture = {
   slotCap: 5,
   stateDir: 'state',
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'trunk',
   worktreeSetup: 'make setup',

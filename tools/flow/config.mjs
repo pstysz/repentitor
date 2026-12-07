@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { waiting: string, needsOwner: string, priority: string, ready?: string, planning?: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
 /** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | string[]} KeyType */
 /** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
 /** @typedef {'project' | 'user' | 'local'} LayerName */
@@ -59,16 +59,9 @@ export const SCHEMA = [
   { key: 'agents.implementer', type: 'string', default: 'implementer', scope: 'project', description: 'Agent type that implements a task' },
   { key: 'agents.reviewer', type: 'string', default: 'reviewer', scope: 'project', description: 'Agent type that reviews a branch' },
   { key: 'agents.planJudge', type: 'string', default: 'judge', scope: 'project', description: 'Agent type that judges a plan' },
-  { key: 'labels.waiting', type: 'string', scope: 'project', description: 'Tracker label of an issue that waits on a missing blocker' },
-  { key: 'labels.needsOwner', type: 'string', scope: 'project', description: 'Tracker label of an issue that waits on the owner' },
+  { key: 'labels.parked', type: 'string', scope: 'project', description: 'Tracker label of an issue parked on work with no issue' },
+  { key: 'labels.question', type: 'string', scope: 'project', description: 'Tracker label of an issue with an open owner question' },
   { key: 'labels.priority', type: 'string', scope: 'project', description: 'Tracker label of an issue that goes first' },
-  {
-    key: 'labels.ready',
-    type: 'string',
-    optional: true,
-    scope: 'project',
-    description: 'Tracker label of a backlog issue that starts before the other backlog issues',
-  },
   { key: 'labels.planning', type: 'string', optional: true, scope: 'project', description: 'Tracker label of a stage planning issue' },
   { key: 'board.statusField', type: 'string', scope: 'project', description: 'Board field that holds the issue state' },
   { key: 'board.inProgress', type: 'string', scope: 'project', description: 'Board field value of a started issue' },

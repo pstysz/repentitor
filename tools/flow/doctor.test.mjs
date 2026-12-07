@@ -12,7 +12,7 @@ const USAGE = 'usage: node lib/flow/flow.mjs doctor [--fix <check>]';
 const SANDBOX_CAUSE = 'session state unknown: run outside the sandbox';
 
 const project = {
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   adapters: { runner: 'herdr' },
   herdr: { spaceLabel: 'space-x' },

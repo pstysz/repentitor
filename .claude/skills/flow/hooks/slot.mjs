@@ -59,7 +59,7 @@ function run(cwd, command, args) {
 
 /**
  * @param {string} projectDir
- * @returns {{ stateDir: string, needsOwner: string, maxTurns: number, planDir: string | undefined } | undefined}
+ * @returns {{ stateDir: string, question: string, maxTurns: number, planDir: string | undefined } | undefined}
  */
 export function readFlowConfig(projectDir) {
   /** @type {any} */
@@ -74,7 +74,7 @@ export function readFlowConfig(projectDir) {
   if (raw === undefined) return undefined;
   return {
     stateDir: raw.stateDir ?? 'flow',
-    needsOwner: raw.labels?.needsOwner,
+    question: raw.labels?.question,
     maxTurns: raw.maxTurns ?? 200,
     planDir: typeof raw.planDir === 'string' && raw.planDir !== '' ? raw.planDir : undefined,
   };

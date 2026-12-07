@@ -29,7 +29,7 @@ function issue(number, over = {}) {
  * @param {Partial<Parameters<typeof planUpkeep>[0]>} [over]
  */
 function plan(issues, over = {}) {
-  return planUpkeep({ issues, slotted: [], stored: null, waitingLabel: 'paused', time, ...over });
+  return planUpkeep({ issues, slotted: [], stored: null, parkedLabel: 'paused', time, ...over });
 }
 
 describe('dependsOn', () => {

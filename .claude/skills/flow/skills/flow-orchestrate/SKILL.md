@@ -53,7 +53,7 @@ The tick logs its own `ask`, `push` and `propose` lines. The worker logged each 
 Before a start, judge which candidates can start beside the work in progress. This is a judgment from the code, not a match of paths.
 
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
-- A branch released without a merge whose issue waits for the owner is no work in progress. The last `release` log entry of its issue has the reason `without a merge`. Its issue has no `work #<N>` line and carries `labels.waiting` or `labels.needsOwner` of the config. No `work - <cwd>` line names its worktree.
+- A branch released without a merge whose issue waits for the owner is no work in progress. The last `release` log entry of its issue has the reason `without a merge`. Its issue has no `work #<N>` line and carries `labels.parked` of the config. No `work - <cwd>` line names its worktree.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
 - Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
 - For each candidate, read its body and comments with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`, and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
@@ -126,10 +126,10 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
 3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
 4. The brief holds the actions. The agent gives one verdict per issue, not per line:
    - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
-   - `wait`: the issue waits on something that has no issue yet, and it lacks the waiting label of the config.
-   - `unwait`: the issue has the waiting label, and the reason of the wait is gone.
+   - `park`: the issue waits on work that has no issue yet, and it lacks the parked label of the config.
+   - `unpark`: the issue has the parked label, and the reason is gone.
    - `keep`: no change fits. The evidence says why. A `closed-parent` or `cycle` finding gets `keep`.
-5. The brief holds the report shape: `{ "verdicts": [ { "issue": <N>, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M>, "evidence": "<one line>" } ] }`. `blocker` is only for `link`. The evidence is one non-empty line.
+5. The brief holds the report shape: `{ "verdicts": [ { "issue": <N>, "action": "link" | "park" | "unpark" | "keep", "blocker": <M>, "evidence": "<one line>" } ] }`. `blocker` is only for `link`. The evidence is one non-empty line.
 6. Write the report as it is to a file in the scratchpad with Write. Add no issue list and no key. `apply` reads the batch that step 1 recorded.
 7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
 8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.

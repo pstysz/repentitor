@@ -221,9 +221,9 @@ function nudge([issueArg], deps) {
  * @returns {string | undefined}
  */
 function ownerLabel({ config, tracker }, issue, add) {
-  if (!config.labels.needsOwner) return undefined;
+  if (!config.labels.question) return undefined;
   try {
-    tracker.label(issue, config.labels.needsOwner, add);
+    tracker.label(issue, config.labels.question, add);
     return undefined;
   } catch (error) {
     return `label failed: ${error instanceof Error ? error.message : String(error)}`;

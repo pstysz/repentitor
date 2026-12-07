@@ -17,7 +17,7 @@ const branch = 'feat/7-pick';
 const sessionId = 's1';
 const minute = 60 * 1000;
 const neutral = {
-  labels: { waiting: 'idle', needsOwner: 'owner-wait', priority: 'first' },
+  labels: { parked: 'idle', question: 'owner-wait', priority: 'first' },
   board: { statusField: 'Column', inProgress: 'Doing' },
   baseRef: 'trunk',
   worktreeSetup: 'make setup',
@@ -109,12 +109,16 @@ describe('hook and CLI agree on the slot format', () => {
   });
 
   it('hook reads the stateDir, label, maxTurns and planDir that the loader reads', () => {
-    const configs = [repoRoot, configDir(neutral), configDir({ ...neutral, stateDir: 'x', maxTurns: 7 })];
+    const configs = [
+      configDir(JSON.parse(readFileSync(join(repoRoot, 'flow.config.json'), 'utf8'))),
+      configDir(neutral),
+      configDir({ ...neutral, stateDir: 'x', maxTurns: 7 }),
+    ];
     for (const dir of configs) {
       const loaded = loadLayers({ project: join(mainCheckout(dir), 'flow.config.json') });
       expect(readFlowConfig(dir)).toEqual({
         stateDir: loaded.stateDir,
-        needsOwner: loaded.labels.needsOwner,
+        question: loaded.labels.question,
         maxTurns: loaded.maxTurns,
         planDir: loaded.planDir,
       });
@@ -129,13 +133,13 @@ describe('hook and CLI agree on the slot format', () => {
     for (const { key } of SCHEMA) setAt(file, key, `sentinel:${key}`);
     const read = readFlowConfig(configDir(file));
     const keys = Object.values(read ?? {}).map((value) => String(value).replace('sentinel:', ''));
-    expect(keys.sort()).toEqual(['labels.needsOwner', 'maxTurns', 'planDir', 'stateDir']);
+    expect(keys.sort()).toEqual(['labels.question', 'maxTurns', 'planDir', 'stateDir']);
     for (const key of keys) expect(SCHEMA.find((entry) => entry.key === key)?.scope).toBe('project');
   });
 
   it('hook falls back to the schema default of each key it reads', () => {
     const read = readFlowConfig(configDir({}));
-    const keys = { stateDir: 'stateDir', needsOwner: 'labels.needsOwner', maxTurns: 'maxTurns', planDir: 'planDir' };
+    const keys = { stateDir: 'stateDir', question: 'labels.question', maxTurns: 'maxTurns', planDir: 'planDir' };
     const defaults = defaultValues();
     for (const [field, key] of Object.entries(keys)) {
       expect(/** @type {Record<string, unknown>} */ (read)[field]).toEqual(key.split('.').reduce((node, name) => node?.[name], defaults));

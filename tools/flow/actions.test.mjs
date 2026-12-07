@@ -16,7 +16,7 @@ const fixture = {
   slotCap: 4,
   stateDir: 'state',
   cost: { timeZone: 'Europe/Berlin' },
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'upstream/trunk',
   worktreeSetup: 'make setup',

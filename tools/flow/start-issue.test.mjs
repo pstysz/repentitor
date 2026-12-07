@@ -11,10 +11,10 @@ import {
   boardProblem,
   branchProblem,
   claimProblem,
+  parkedProblem,
   parseBranch,
   rootIo,
   start,
-  waitingProblem,
 } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -23,7 +23,7 @@ writeFileSync(
   JSON.stringify({
     slotCap: 5,
     stateDir: 'state',
-    labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+    labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
     board: { statusField: 'Stage', inProgress: 'Doing' },
     baseRef: 'origin/trunk',
     worktreeSetup: 'pnpm install',
@@ -102,17 +102,17 @@ describe('blockerProblem', () => {
   });
 });
 
-describe('waitingProblem', () => {
+describe('parkedProblem', () => {
   it('passes an issue without labels', () => {
-    expect(waitingProblem([], 'paused')).toBeNull();
+    expect(parkedProblem([], 'paused')).toBeNull();
   });
 
   it('names the configured label', () => {
-    expect(waitingProblem([{ name: 'tools' }, { name: 'paused' }], 'paused')).toContain('paused');
+    expect(parkedProblem([{ name: 'tools' }, { name: 'paused' }], 'paused')).toBe('issue is parked: label paused');
   });
 
   it('matches the label name exactly', () => {
-    expect(waitingProblem([{ name: 'paused-x' }, { name: 'Paused' }], 'paused')).toBeNull();
+    expect(parkedProblem([{ name: 'paused-x' }, { name: 'Paused' }], 'paused')).toBeNull();
   });
 });
 
@@ -556,10 +556,10 @@ describe('start', () => {
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false }]);
   });
 
-  it('writes no slot when the issue waits', () => {
+  it('writes no slot when the issue is parked', () => {
     const { io, env, dir } = fake();
     env.labels = [{ name: 'paused' }];
-    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/paused/);
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/issue is parked: label paused/);
     expect(listSlots(dir)).toEqual([]);
   });
 

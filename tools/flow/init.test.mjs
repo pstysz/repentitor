@@ -163,8 +163,8 @@ describe('detect', () => {
 });
 
 const owner = {
-  'labels.waiting': 'lbl-wait',
-  'labels.needsOwner': 'lbl-owner',
+  'labels.parked': 'lbl-wait',
+  'labels.question': 'lbl-owner',
   'labels.priority': 'lbl-first',
   'board.statusField': 'Column',
   'board.inProgress': 'Busy',
@@ -225,7 +225,7 @@ describe('init', () => {
       'installCommand',
       'mainCheckCommand',
     ]);
-    expect(missing[0]).toBe('missing labels.waiting Tracker label of an issue that waits on a missing blocker');
+    expect(missing[0]).toBe('missing labels.parked Tracker label of an issue parked on work with no issue');
     expect(missing).toEqual(SCHEMA.filter(({ key }) => Object.hasOwn(owner, key)).map(({ key, description }) => `missing ${key} ${description}`));
     expect(existsSync(configPath)).toBe(false);
   });
@@ -243,7 +243,7 @@ describe('init', () => {
     expect(file).toEqual({
       $schema: './lib/flow/config.schema.json',
       maxTurns: 80,
-      labels: { waiting: 'lbl-wait', needsOwner: 'lbl-owner', priority: 'lbl-first' },
+      labels: { parked: 'lbl-wait', question: 'lbl-owner', priority: 'lbl-first' },
       board: { statusField: 'Column', inProgress: 'Busy' },
       baseRef: 'origin/trunk',
       lockfile: npm.lockfile,
@@ -342,17 +342,17 @@ describe('init', () => {
     const existing = {
       $schema: './x.json',
       slotCap: 3,
-      labels: { waiting: 'old-wait' },
+      labels: { parked: 'old-wait' },
       emulatorPortStep: 10,
       baseRef: 'origin/other',
       maxTurns: 200,
     };
     writeFileSync(configPath, JSON.stringify(existing));
-    const { 'labels.waiting': _, ...rest } = owner;
+    const { 'labels.parked': _, ...rest } = owner;
     run(Object.entries(rest).map(([key, value]) => `${key}=${value}`));
     const file = written();
     expect(file).toMatchObject(existing);
-    expect(file.labels).toEqual({ waiting: 'old-wait', needsOwner: 'lbl-owner', priority: 'lbl-first' });
+    expect(file.labels).toEqual({ parked: 'old-wait', question: 'lbl-owner', priority: 'lbl-first' });
     expect(Object.keys(file)).toEqual([
       '$schema',
       'slotCap',

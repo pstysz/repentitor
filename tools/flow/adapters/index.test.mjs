@@ -10,7 +10,7 @@ function config(adapters) {
   return /** @type {import('../config.mjs').FlowConfig} */ ({
     ...defaults,
     adapters: { ...defaults.adapters, ...adapters },
-    labels: { waiting: 'a', needsOwner: 'b', priority: 'c' },
+    labels: { parked: 'a', question: 'b', priority: 'c' },
     board: { statusField: 'Stage', inProgress: 'Doing' },
     baseRef: 'trunk',
     worktreeSetup: 'make setup',
