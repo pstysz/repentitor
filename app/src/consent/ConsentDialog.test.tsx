@@ -10,6 +10,7 @@ import type { ProfilePort, ProfileState } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { liveProfile, presentData } from '../test-profile.ts';
+import * as styles from './consent.css.ts';
 import { RECORD_CONSENT_TIMEOUT_MS } from './record-consent.ts';
 
 const versions = { policyVersion: '2026-12-07', termsVersion: '2026-12-01' };
@@ -121,6 +122,31 @@ test('stays hidden on Export', async () => {
   expect(screen.queryByRole('alertdialog')).toBeNull();
   await act(async () => go('#/profile/removed'));
   await consentDialog();
+});
+
+test.each(['#/profile/', '#/export/'])('stays hidden on %s', async (hash) => {
+  const { port } = mount(present, hash);
+  await settled(port);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+test('the dialog scrolls inside the viewport', async () => {
+  mount(present);
+  const dialog = await consentDialog();
+  expect(dialog.className).toBe(styles.popup);
+});
+
+test('Sign out sits in the full-width dialog wrapper', async () => {
+  mount(present);
+  const dialog = await consentDialog();
+  expect(within(dialog).getByRole('button', { name: 'Sign out' }).parentElement?.className).toBe(styles.signOut);
+});
+
+test('the empty live regions take back their gaps', async () => {
+  mount(present);
+  const dialog = await consentDialog();
+  expect(within(dialog).getByRole('status').className).toBe(styles.status);
+  expect(within(dialog).getByRole('alert').className).toBe(styles.alert);
 });
 
 test('Escape leaves the dialog open', async () => {

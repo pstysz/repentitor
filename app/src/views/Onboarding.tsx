@@ -66,7 +66,14 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
             {t('onboarding.age', { age: MIN_AGE })}
           </label>
           <label className={consent.check}>
-            <input className={form.checkbox} type="checkbox" required checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
+            <input
+              className={form.checkbox}
+              type="checkbox"
+              required
+              aria-label={t('consent.check')}
+              checked={accepted}
+              onChange={(event) => setAccepted(event.target.checked)}
+            />
             <ConsentLabel />
           </label>
           <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready} aria-busy={saving || undefined}>

@@ -41,7 +41,7 @@ export function ConsentDialog(): JSX.Element {
   }, [port]);
 
   const missing = versions !== undefined && !(data.consents ?? []).includes(consentKeyOf(versions));
-  const open = missing && !onboarded && !HIDDEN_ROUTES.has(location);
+  const open = missing && !onboarded && !HIDDEN_ROUTES.has(location.replace(/\/$/, ''));
 
   async function accept(): Promise<void> {
     if (versions === undefined || record === null || busy) return;
@@ -60,7 +60,7 @@ export function ConsentDialog(): JSX.Element {
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialog.scrim} />
         <AlertDialog.Viewport className={dialog.viewport}>
-          <AlertDialog.Popup className={dialog.dialog}>
+          <AlertDialog.Popup className={styles.popup}>
             <AlertDialog.Title className={dialog.title}>{t('consent.title')}</AlertDialog.Title>
             <AlertDialog.Description className={dialog.text}>{t('consent.text')}</AlertDialog.Description>
             <LegalLinks />
@@ -68,7 +68,7 @@ export function ConsentDialog(): JSX.Element {
               <input className={form.checkbox} type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
               {t('consent.check')}
             </label>
-            <div role="status">
+            <div role="status" className={styles.status}>
               {!online && (
                 <p id={`${id}-offline`} className={form.status}>
                   <span className={form.statusIcon}>
@@ -90,8 +90,10 @@ export function ConsentDialog(): JSX.Element {
                 {busy && <span className={spinner} aria-hidden="true" />}
                 {t('consent.accept')}
               </button>
-              <div role="alert">{failed && <p className={signIn.error}>{t('consent.error')}</p>}</div>
-              <SignOut />
+              <div role="alert" className={styles.alert}>
+                {failed && <p className={signIn.error}>{t('consent.error')}</p>}
+              </div>
+              <SignOut className={styles.signOut} />
               <a className={styles.dataLink} href="#/profile">
                 {t('consent.data')}
                 <span className={styles.chevron}>

@@ -64,7 +64,7 @@ function fillForm(): void {
 }
 
 function consentBox(): HTMLInputElement {
-  return screen.getByRole<HTMLInputElement>('checkbox', { name: /^I accept the terms of service/ });
+  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'I accept the terms of service and I have read the privacy policy.' });
 }
 
 test('the age box is required', () => {
@@ -175,7 +175,7 @@ test('a Polish browser links the Polish terms and privacy pages', () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pl']);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('pl');
   remount(fakeProfile({ status: 'absent' }));
-  expect(consentLinks(screen.getByRole('checkbox', { name: /^Akceptuję regulamin/ }))).toEqual([
+  expect(consentLinks(screen.getByRole('checkbox', { name: 'Akceptuję regulamin i potwierdzam zapoznanie się z polityką prywatności.' }))).toEqual([
     { text: 'regulamin (otwiera się w nowej karcie)', href: '/terms/pl/' },
     { text: 'polityką prywatności (otwiera się w nowej karcie)', href: '/privacy/pl/' },
   ]);

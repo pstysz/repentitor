@@ -63,7 +63,7 @@ describe('legal-versions main', () => {
     expect(set).not.toHaveBeenCalled();
   });
 
-  test.each(['2026-12-7', '26-12-07', 'latest', '2026-12-07T00:00', ''])('refuses the version "%s"', async (version) => {
+  test.each(['2026-12-7', '26-12-07', 'latest', '2026-12-07T00:00', '', '2026-02-30', '2026-13-45'])('refuses the version "%s"', async (version) => {
     const { set, db, log } = fixture();
     const fetchText = site(versions(version, '2026-12-01'));
     expect(await main(['--project', 'p', '--domain', DOMAIN], { db, fetchText, log })).toBe(1);

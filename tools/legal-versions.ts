@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isCalendarDate } from '@repentitor/core/store/ids';
 import { platformConfigPath } from '@repentitor/core/store/paths';
 import { initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -8,7 +9,6 @@ export const USAGE = 'usage: node tools/legal-versions.ts --project <id> --domai
 const FIELDS = ['policyVersion', 'termsVersion'];
 const PATHS = { privacy: ['privacy/', 'privacy/pl/'], terms: ['terms/', 'terms/pl/'] } as const;
 const metaPattern = /<meta name="legal-version" content="([^"]*)">/;
-const versionPattern = /^\d{4}-\d{2}-\d{2}$/;
 
 interface Page {
   ok: boolean;
@@ -27,7 +27,7 @@ const versionOf = async (url: string, fetchText: Deps['fetchText']): Promise<str
   if (!page.ok) throw new Error(`${url} answered ${page.status}`);
   const version = metaPattern.exec(await page.text())?.[1];
   if (version === undefined) throw new Error(`${url} has no legal-version meta`);
-  if (!versionPattern.test(version)) throw new Error(`${url} has the version "${version}", not in the YYYY-MM-DD form`);
+  if (!isCalendarDate(version)) throw new Error(`${url} has the version "${version}", not in the YYYY-MM-DD form`);
   return version;
 };
 
