@@ -463,6 +463,35 @@ describe('createGithubTracker', () => {
     });
   });
 
+  it('unassigns the current login', () => {
+    const { tracker, writes } = fake({});
+    tracker.unassign(12);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--remove-assignee', '@me']]);
+  });
+
+  /** @param {{ id: string, name: string, options?: { id: string, name: string }[] }[]} fields */
+  const boardAnswers = (fields) => ({
+    ...repository,
+    'gh project list --owner acme --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] }),
+    'gh project item-list 1 --owner acme --format json --limit 1000': JSON.stringify({
+      items: [{ id: 'I_12', content: { number: 12, repository: 'acme/widgets' } }],
+    }),
+    'gh project field-list 1 --owner acme --format json': JSON.stringify({ fields }),
+  });
+
+  it('clears the status of the issue on the named board', () => {
+    const { tracker, buffers, writes } = fake(boardAnswers([{ id: 'F_stage', name: 'Stage', options: [] }]));
+    tracker.clearStatus(12, 'Roadmap');
+    expect(writes).toEqual([['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--clear']]);
+    expect(buffers['gh project item-list 1 --owner acme --format json --limit 1000']).toBe(BOARD_READ_BUFFER);
+  });
+
+  it('throws when the status field is missing for a clear', () => {
+    const { tracker, writes } = fake(boardAnswers([{ id: 'F_title', name: 'Title' }]));
+    expect(() => tracker.clearStatus(12, 'Roadmap')).toThrow('project field Stage not found');
+    expect(writes).toEqual([]);
+  });
+
   it('reads a board item list larger than the default buffer of a command read', () => {
     const size = 2 * 1024 * 1024;
     const command = [process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`];
