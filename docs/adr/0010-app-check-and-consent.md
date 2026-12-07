@@ -1,7 +1,7 @@
 # 0010. App Check provider and consent
 
 ## Status
-Proposed
+Accepted
 
 Date: 2026-11-05
 
@@ -124,3 +124,11 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - Data that Firebase services process: https://firebase.google.com/support/privacy
 - Performance Monitoring opt-in: https://firebase.google.com/docs/perf-mon/disable-sdk
 - ePrivacy Directive, Article 5(3): https://eur-lex.europa.eu/eli/dir/2002/58/oj
+
+## Amendments
+
+- 2026-12-07: The storage inventory of the follow-up ran. The table is in [Measured inventory](../specs/app-mvp.md#measured-inventory).
+  - The app's only cookie stays `_GRECAPTCHA`.
+  - The Google sign-in popup sets Google's own account cookies on Google domains. They are outside the app.
+  - Two entries of the Performance Monitoring opt-in stay after an opt-out: its cached config keys and the installations database. Issue #684 deletes them.
+  - The Firebase heartbeat database is SDK storage without an identifier. The legal check of #15 covers it.
