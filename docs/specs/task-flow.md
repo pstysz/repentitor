@@ -623,6 +623,7 @@ Project code reaches the flow only through CLI commands and their JSON views. It
 | `tools/worktree-ports.mjs` | `flow config show --json` and `flow locked emulator - <command>` | runs with no lock. A slot file still moves the ports |
 | the cost check of `tools/pipeline/cli.ts` | `flow cost` | the error is the verdict, so the paid command exits 3. `--owner-approved` skips the check |
 | the `create-issues` skill | `flow config show --json` | the skill stops and names the missing CLI |
+| `tools/create-issues.mjs` | `flow config show --json` | exits 1 |
 | `npm run flow` and `npm run orchestrate` | the CLI | exit 1 |
 
 Each caller reaches the CLI through `tools/flow-cli.mjs`. Without the CLI means that script finds neither `flow` on the PATH nor an enabled install, as in CI.

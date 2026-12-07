@@ -11,7 +11,7 @@
   "baseRef": "origin/main",
   "worktreeSetup": "([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi",
   "emulatorPortStep": 10,
-  "orderCommand": "node tools/next-issues.mjs",
+  "orderCommand": "node tools/next-issues.mjs --first-label harness",
   "milestoneCommand": "/close-stage",
   "gateCommand": "npm run check && npm run test:emulator && VITE_EMULATORS=1 npm run build -w app",
   "installCommand": "npm ci",
