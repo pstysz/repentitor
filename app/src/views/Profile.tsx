@@ -6,6 +6,7 @@ import type { MessageKey } from '../i18n/catalogs.ts';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { removalsOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
+import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
 import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
@@ -229,6 +230,9 @@ export function Profile(): JSX.Element {
             </Link>
           </li>
         </ul>
+        <div className={styles.legal}>
+          <LegalLinks />
+        </div>
       </section>
       <SignOut />
     </ViewFrame>

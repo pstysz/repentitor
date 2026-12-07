@@ -16,6 +16,8 @@ export const dataHeading = style({
   letterSpacing: vars.type.title.letterSpacing,
 });
 
+export const legal = style({ marginTop: vars.space['space-4'] });
+
 export const dataRow = style([libraryRow, { gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }]);
 
 export const suggestion = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: vars.space['space-7'] });

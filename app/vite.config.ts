@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { legalPagesPlugin } from './legal-pages.ts';
 import en from './src/i18n/en.json' with { type: 'json' };
 import { pickLanguage } from './src/i18n/language.ts';
 import { tokens } from './src/theme/tokens.generated.ts';
@@ -70,6 +71,7 @@ export default defineConfig({
     vanillaExtractPlugin(),
     versionPlugin(rootVersion),
     tokensPlugin(),
+    legalPagesPlugin(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -86,7 +88,11 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2,png,svg}'], globIgnores: ['version.json'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+        globIgnores: ['version.json', 'privacy/**', 'terms/**'],
+        navigateFallbackDenylist: [/^\/privacy/, /^\/terms/],
+      },
     }),
   ],
   test: { environment: 'jsdom', setupFiles: [fileURLToPath(new URL('src/test-setup.ts', import.meta.url))] },

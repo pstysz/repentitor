@@ -635,7 +635,7 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
 - **Removed tasks**: the count, such as "3 tasks".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".

@@ -158,10 +158,21 @@ jobs:
             echo "::error::Repository variable RECAPTCHA_SITE_KEY is empty."
             exit 1
           fi
+      - name: Check the legal page variables
+        env:
+          LEGAL_CONTROLLER_NAME: ${{ vars.LEGAL_CONTROLLER_NAME }}
+          LEGAL_CONTACT_EMAIL: ${{ vars.LEGAL_CONTACT_EMAIL }}
+        run: |
+          if [ -z "$LEGAL_CONTROLLER_NAME" ] || [ -z "$LEGAL_CONTACT_EMAIL" ]; then
+            echo "::error::Repository variable LEGAL_CONTROLLER_NAME or LEGAL_CONTACT_EMAIL is empty."
+            exit 1
+          fi
       - run: npm run build -w app
         env:
           VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
           VITE_RECAPTCHA_SITE_KEY: ${{ vars.RECAPTCHA_SITE_KEY }}
+          LEGAL_CONTROLLER_NAME: ${{ vars.LEGAL_CONTROLLER_NAME }}
+          LEGAL_CONTACT_EMAIL: ${{ vars.LEGAL_CONTACT_EMAIL }}
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
