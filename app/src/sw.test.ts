@@ -70,13 +70,13 @@ test('the worker precaches the manifest and cleans up outdated caches', () => {
   expect(startup.cleanups).toBe(1);
 });
 
-test('navigations get index.html except the legal pages', () => {
+test('navigations get index.html except the legal pages and the auth handler', () => {
   expect(startup.boundUrls).toEqual([['index.html']]);
   expect(startup.routes).toHaveLength(1);
   const route = startup.routes[0]?.[0] as { handler: unknown; options: unknown };
   expect(route).toBeInstanceOf(workbox.NavigationRoute);
   expect(route.handler).toEqual({ boundTo: 'index.html' });
-  expect(route.options).toEqual({ denylist: [/^\/privacy/, /^\/terms/] });
+  expect(route.options).toEqual({ denylist: [/^\/privacy/, /^\/terms/, /^\/__\//] });
 });
 
 test('a SKIP_WAITING message activates the waiting worker', () => {
