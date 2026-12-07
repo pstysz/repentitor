@@ -614,7 +614,7 @@ This section holds the target layout of #677 and #383. Until the steps of [Cutov
 
 ### Project interface
 
-Project code reaches the flow only through CLI commands and their JSON views. It imports no flow module. An npm git dependency would need a read token in each of the six workflows that run `npm ci`, because the plugin repository is private. It would also add a second pin. [Readers](#readers) already sends processes outside the CLI to `yaao config show --json`.
+Project code reaches the flow only through CLI commands and their JSON views. It imports no flow module. An npm git dependency would need a read token in each of the six workflows that run `npm ci`, because the plugin repository is private. It would also add a second pin. [Readers](#readers) already sends processes outside the CLI to `flow config show --json`. That command becomes `yaao config show --json`.
 
 - The tick applies the start checks of [Pick](#pick) step 3 to every open issue, as it does for queued issues. The order command keeps the project rules: the order, the Exit checks rule, `planning` and `closable`. The tick adds a `skipped` cause of the order command only for an issue it did not skip itself.
 - `emulatorPortStep` stays a project key that `tools/worktree-ports.mjs` reads from `yaao.config.json`.
@@ -693,7 +693,7 @@ The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs
 
 - After step 4 merges, `claude plugin install yaao@repentitor --scope project` runs in the main checkout outside the sandbox. Then every open session restarts. The installed `yaao` plugin does not shadow the skills-directory plugin `flow` of `.claude/skills/flow/`, because the names differ. Both load until step 7 removes the folder.
 - Step 7 runs in a session of the installed plugin. Its Cleanup pull removes `tools/flow/`. `yaao paused` and `yaao release` after the pull still run from the plugin cache.
-- From step 4 to step 7 `flow.config.json` still holds `flowDir`. The loader ignores a key outside the schema, per [Schema](#schema).
+- From step 4 to step 7 `flow.config.json` still holds `flowDir`, because `tools/flow/` requires it.
 - The `yaao` CLI and its hooks read `yaao.config.json`, and `tools/flow/` reads `flow.config.json`. #383 settles both files and the double load before step 4.
 - #383 measures three facts after the install and before a worker starts. A fact that fails runs its fallback before step 5.
   - First, a worker started in the main checkout has `yaao` on its PATH after EnterWorktree, also in a background or unsandboxed Bash. If not, a PR of the plugin repository makes plugin skills and agents call `"${CLAUDE_PLUGIN_ROOT}/bin/yaao"`, then a tag. A PR of this repository then moves the pin of step 4 to that tag. Then the installed plugin moves to that tag and every open session restarts. Project code is not affected, because `tools/flow-cli.mjs` also reads `claude plugin list --json`.
