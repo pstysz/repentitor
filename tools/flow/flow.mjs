@@ -722,6 +722,14 @@ function reap(dir, stale) {
     if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) {
       recordTab(dir, current);
       remove(slotPath(dir, old.issue));
+      if (current.phase === 'merged')
+        appendLog(dirname(dir), {
+          time: new Date().toISOString(),
+          action: 'release',
+          issue: old.issue,
+          reason: 'merged',
+          evidence: 'phase merged, reaped by a claim',
+        });
       if (current.group !== undefined) startWait(dir, current.group);
       reaped.push(old.issue);
     }
@@ -2703,6 +2711,42 @@ function releaseCommand(context, issue) {
 }
 
 /**
+ * @param {Context} context
+ * @param {number} issue
+ * @returns {string}
+ */
+function unclaimCommand(context, issue) {
+  const { config, commonDir, dir, read } = context;
+  const { tracker } = context.adapters();
+  const state = tracker.issue(issue);
+  const problem = claimProblem(state, tracker.login());
+  if (problem) throw new Error(`${state.url}: ${problem}`);
+  if (findSlot(dir, issue)) throw new Error(`#${issue} holds a slot`);
+  const carried = branchProblem(issue, {
+    worktrees: read(['git', 'worktree', 'list', '--porcelain']),
+    local: read(['git', 'branch', '--format=%(refname:short)']),
+    remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
+  });
+  if (carried) throw new Error(`#${issue} ${carried}`);
+  const stateRoot = join(commonDir, config.stateDir);
+  const released = readLog(stateRoot)
+    .filter((entry) => entry.action === 'release' && entry.issue === issue)
+    .at(-1);
+  if (released?.reason !== 'merged') throw new Error(`#${issue} has no merged release`);
+  const writer = context.writeTracker();
+  for (const item of state.projectItems) if (item.status?.name === config.board.inProgress) writer.clearStatus(issue, item.title);
+  if (state.assignees.length > 0) writer.unassign(issue);
+  appendLog(stateRoot, {
+    time: new Date().toISOString(),
+    action: 'unclaim',
+    issue,
+    reason: 'returned to the pick',
+    evidence: `release merged at ${released.time}`,
+  });
+  return `unclaimed #${issue}`;
+}
+
+/**
  * @param {string | undefined} command
  * @param {number} issue
  * @param {string | undefined} arg
@@ -2721,6 +2765,7 @@ function withIssue(command, issue, arg, context) {
   }
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
   if (command === 'release') return releaseCommand(context, issue);
+  if (command === 'unclaim') return unclaimCommand(context, issue);
   if (command === 'next') return next(context, issue);
   if (command === 'fresh') return freshness({ number: issue, baseRef: config.baseRef, read, tracker: context.adapters().tracker }).join('\n');
   if (command === 'question') return storedQuestion(dir, issue);
@@ -2787,7 +2832,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**
