@@ -921,11 +921,29 @@ describe('planTick', () => {
           { time: ago(35), action: 'propose', issue: null, reason: '4 free slots | skipped #7 same config file as #3', evidence: 'queue 1 issues' },
           { time: ago(34), action: 'proposal', issue: null, reason: 'value #7 r', evidence: ago(35) },
         ];
-        const plan = tick({ ...fields, notices: { proposal: ago(35) }, pick, log });
+        const plan = tick({ ...fields, slots: [slot(3, { claimedAt: ago(40) })], notices: { proposal: ago(35) }, pick, log });
         expect(starting(plan.lines, 'candidate')).toEqual(['candidate 7 home #7 [] Issue 7']);
         expect(starting(plan.lines, 'propose')).toEqual([]);
         expect(plan.log.filter((entry) => entry.action === 'pick-reset')).toEqual([]);
         expect(plan.notices).toEqual({ proposal: ago(35) });
+      });
+
+      it('ends the spell when a slot record is claimed after the spell start', () => {
+        const log = [
+          skipOf(7, ago(36)),
+          { time: ago(35), action: 'propose', issue: null, reason: '4 free slots | skipped #7 same config file as #3', evidence: 'queue 1 issues' },
+          { time: ago(34), action: 'proposal', issue: null, reason: 'value #7 r', evidence: ago(35) },
+        ];
+        const started = tick({
+          slots: [slot(3, { claimedAt: ago(40) }), slot(7, { claimedAt: ago(2) })],
+          sessions: [own, session(3, 'busy'), session(7, 'busy')],
+          notices: { proposal: ago(35) },
+          log,
+        });
+        expect(starting(started.lines, 'propose')).toEqual([]);
+        expect(started.notices).toEqual({});
+        const empty = tick({ slots: [slot(3, { claimedAt: ago(40) })], sessions: [own, session(3, 'busy')], notices: started.notices, log });
+        expect(starting(empty.lines, 'propose')).toEqual(['propose 4 free slots']);
       });
 
       it('ends the spell when an unskipped issue is ready beside a skipped one', () => {

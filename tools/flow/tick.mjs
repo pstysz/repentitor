@@ -265,7 +265,7 @@ function slotRules(slot, status, out) {
  * @param {Out} out
  * @returns {Notices}
  */
-function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt, log }, config, { busy, free, ready, skips }, out) {
+function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt, log, slots }, config, { busy, free, ready, skips }, out) {
   const next = { ...notices };
   if (stop && !busy && notices.stopAt !== stop.at) {
     push(out, null, 'stop finished, no slot session busy', `STOP at ${stop.at}`);
@@ -280,7 +280,8 @@ function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt, log }, 
     const last = log.findLast((entry) => entry.action === 'propose');
     return last === undefined || out.now - Date.parse(last.time) > out.stallMs;
   };
-  if (ready > 0) delete next.proposal;
+  const claimed = spell !== undefined && slots.some((slot) => slot.claimedAt !== undefined && Date.parse(slot.claimedAt) >= Date.parse(spell));
+  if (ready > 0 || claimed) delete next.proposal;
   else if (!stop && !pause && !hold && free > 0 && unanswered()) {
     const reason = `${free} free slots${skips.map((skip) => ` | skipped #${skip.number} ${skip.reason}`).join('')}`;
     out.proposals.push(`propose ${reason}`);

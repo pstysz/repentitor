@@ -53,7 +53,7 @@ The tick logs its own `ask`, `push` and `propose` lines. The worker logged each 
 Before a start, judge which candidates can start beside the work in progress. This is a judgment from the code, not a match of paths.
 
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
-- A branch or an assigned issue whose issue waits for the owner is no work in progress. Such an issue has no `work #<N>` line, carries `labels.waiting` or `labels.needsOwner` of the config, and no `work - <cwd>` line names its worktree. A release without a merge leaves such a branch.
+- A branch released without a merge whose issue waits for the owner is no work in progress. The last `release` log entry of its issue has the reason `without a merge`. Its issue has no `work #<N>` line and carries `labels.waiting` or `labels.needsOwner` of the config. No `work - <cwd>` line names its worktree.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
 - Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
 - For each candidate, read its body and comments with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`, and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
