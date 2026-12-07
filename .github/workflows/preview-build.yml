@@ -53,6 +53,7 @@ jobs:
         env:
           VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
           VITE_RECAPTCHA_SITE_KEY: ${{ vars.RECAPTCHA_SITE_KEY }}
+          VITE_FCM_VAPID_KEY: ${{ vars.FCM_VAPID_KEY }}
           LEGAL_CONTROLLER_NAME: ${{ vars.LEGAL_CONTROLLER_NAME }}
           LEGAL_CONTACT_EMAIL: ${{ vars.LEGAL_CONTACT_EMAIL }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
