@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import './theme/global.css.ts';
 import { AuthGate, type AuthPort } from './auth/auth.tsx';
+import { ConsentDialog } from './consent/ConsentDialog.tsx';
 import { LearnerDataProvider } from './learner/LearnerData.tsx';
 import type { LearnerPort } from './learner/port.ts';
 import { ModelCallsProvider, type ModelPort } from './model/ModelCalls.tsx';
@@ -42,6 +43,7 @@ export function App({
                 <ProfileGate profile={profile}>
                   <LearnerDataProvider port={learner}>
                     <AppRoutes />
+                    <ConsentDialog />
                   </LearnerDataProvider>
                 </ProfileGate>
               </ModelCallsProvider>
