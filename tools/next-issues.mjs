@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
 import { createAdapters } from './flow/adapters/index.mjs';
 import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
 import { authorProblem, boardProblem, branchProblem, claimProblem, parkedProblem } from './flow/start-issue.mjs';
@@ -17,7 +18,17 @@ import { isMainModule } from './main-module.mjs';
  *   subIssuesSummary: { total: number },
  *   authorAssociation?: string | undefined,
  * }} Issue
+ * @typedef {{ priority: string, first?: string | undefined }} OrderLabels
  */
+
+/**
+ * @param {string[]} argv
+ * @returns {{ json: boolean, first: string | undefined }}
+ */
+export function orderOptions(argv) {
+  const { values } = parseArgs({ args: argv, options: { json: { type: 'boolean' }, 'first-label': { type: 'string' } } });
+  return { json: values.json === true, first: values['first-label'] };
+}
 
 /**
  * @param {Issue[]} issues
@@ -69,12 +80,15 @@ export function startable(issues, refs, names) {
  * @param {{ worktrees: string, local: string, remote: string }} refs
  * @param {{ parked: string, question: string, inProgress: string }} names
  * @param {number[]} exitChecks
- * @param {{ priority: string }} labels
+ * @param {OrderLabels} order
  * @returns {{ number: number, title: string, cause: string }[]}
  */
-export function skippedOf(issues, refs, names, exitChecks, labels) {
-  const { stage, backlog } = byPlan(issues.filter((issue) => issue.subIssuesSummary.total === 0));
-  return queueOf(stage, backlog, labels).flatMap((issue) => {
+export function skippedOf(issues, refs, names, exitChecks, order) {
+  const { stage, backlog } = byPlan(
+    issues.filter((issue) => issue.subIssuesSummary.total === 0),
+    order,
+  );
+  return queueOf(stage, backlog, order).flatMap((issue) => {
     const cause = startProblem(issue, refs, names) ?? (exitChecks.includes(issue.number) ? 'exit checks before dependencies' : null);
     return cause === null ? [] : [{ number: issue.number, title: issue.title, cause }];
   });
@@ -85,17 +99,19 @@ export function skippedOf(issues, refs, names, exitChecks, labels) {
  * @param {string} parkedLabel
  * @returns {Issue[]}
  */
-export function waitingIssues(issues, parkedLabel) {
+export function parkedIssues(issues, parkedLabel) {
   return issues.filter((issue) => parkedProblem(issue.labels, parkedLabel) !== null);
 }
 
 /**
  * @param {Issue[]} issues
+ * @param {OrderLabels} order
  * @returns {{ stage: Issue[], backlog: Issue[] }}
  */
-export function byPlan(issues) {
+export function byPlan(issues, { first }) {
   const sorted = issues.toSorted((a, b) => a.number - b.number);
-  const planned = (/** @type {Issue} */ issue) => issue.milestone !== null || issue.labels.some((label) => label.name === 'harness');
+  const planned = (/** @type {Issue} */ issue) =>
+    issue.milestone !== null || (first !== undefined && issue.labels.some((label) => label.name === first));
   return {
     stage: sorted.filter(planned),
     backlog: sorted.filter((issue) => !planned(issue)),
@@ -105,15 +121,15 @@ export function byPlan(issues) {
 /**
  * @param {Issue[]} stage
  * @param {Issue[]} backlog
- * @param {{ priority: string }} labels
+ * @param {OrderLabels} order
  * @returns {Issue[]}
  */
-export function queueOf(stage, backlog, { priority }) {
+export function queueOf(stage, backlog, { priority, first }) {
   const hasLabel = (/** @type {Issue} */ issue, /** @type {string} */ name) => issue.labels.some((label) => label.name === name);
   const labelled = (/** @type {Issue} */ issue) => hasLabel(issue, priority);
   return [
-    ...stage.filter((issue) => hasLabel(issue, 'harness')),
-    ...stage.filter((issue) => !hasLabel(issue, 'harness')),
+    ...stage.filter((issue) => first !== undefined && hasLabel(issue, first)),
+    ...stage.filter((issue) => first === undefined || !hasLabel(issue, first)),
     ...backlog.filter(labelled),
     ...backlog.filter((issue) => !labelled(issue)),
   ];
@@ -342,7 +358,7 @@ function main() {
   /** @type {import('./flow/config.mjs').FlowConfig} */
   const config = JSON.parse(cli(['config', 'show', '--json'], process.env)).values;
   const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
-  const json = process.argv.includes('--json');
+  const { json, first } = orderOptions(process.argv.slice(2));
   if (!json) {
     console.log(
       freeSlotsLine(heldSlots(slotsDir(gitCommonDir(readCommand), config.stateDir), staleLookup(readCommand, tracker.issueState)), config.slotCap),
@@ -382,15 +398,19 @@ function main() {
   const data = { roadmap: read(['git', 'show', 'origin/main:docs/roadmap.md']), specs, milestones, issues: all };
   const exitChecks = waitingExitChecks(data);
   const startNames = { parked: config.labels.parked, question: config.labels.question, inProgress: config.board.inProgress };
-  const { stage, backlog } = byPlan(startable(issues, refs, startNames).filter((issue) => !exitChecks.includes(issue.number)));
+  const order = { priority: config.labels.priority, first };
+  const { stage, backlog } = byPlan(
+    startable(issues, refs, startNames).filter((issue) => !exitChecks.includes(issue.number)),
+    order,
+  );
   const steps = stageSteps(data);
   if (json) {
     console.log(
       JSON.stringify({
-        issues: orderEntries(queueOf(stage, backlog, config.labels)),
+        issues: orderEntries(queueOf(stage, backlog, order)),
         closable: closableOf(steps),
         planning: planningOf(steps, all, config.labels.planning),
-        skipped: skippedOf(issues, refs, startNames, exitChecks, config.labels),
+        skipped: skippedOf(issues, refs, startNames, exitChecks, order),
       }),
     );
     return;
@@ -404,10 +424,10 @@ function main() {
     console.log('backlog:');
     for (const issue of backlog) console.log(formatIssue(issue));
   }
-  const waiting = waitingIssues(issues, config.labels.parked);
-  if (waiting.length > 0) {
-    console.log('waiting:');
-    for (const issue of waiting) console.log(formatIssue(issue));
+  const parked = parkedIssues(issues, config.labels.parked);
+  if (parked.length > 0) {
+    console.log('parked:');
+    for (const issue of parked) console.log(formatIssue(issue));
   }
 }
 

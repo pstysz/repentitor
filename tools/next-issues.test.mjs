@@ -13,6 +13,8 @@ import {
   freeSlotsLine,
   heldSlots,
   orderEntries,
+  orderOptions,
+  parkedIssues,
   planningOf,
   queueOf,
   skippedOf,
@@ -20,7 +22,6 @@ import {
   startable,
   startProblem,
   waitingExitChecks,
-  waitingIssues,
   withRoles,
 } from './next-issues.mjs';
 
@@ -45,7 +46,8 @@ function issue(overrides = {}) {
 }
 
 const noRefs = { worktrees: '', local: '', remote: '' };
-const names = { parked: 'parked', question: 'question', inProgress: 'In Progress' };
+const names = { parked: 'on-hold', question: 'asks', inProgress: 'In Progress' };
+const orderLabels = { priority: 'urgent', first: 'infra' };
 
 describe('startable', () => {
   it('keeps a free issue', () => {
@@ -93,11 +95,11 @@ describe('startable', () => {
   });
 
   it('excludes an issue with the parked label', () => {
-    expect(startable([issue({ labels: [{ name: 'parked' }] })], noRefs, names)).toEqual([]);
+    expect(startable([issue({ labels: [{ name: 'on-hold' }] })], noRefs, names)).toEqual([]);
   });
 
   it('excludes an issue with the question label', () => {
-    expect(startable([issue({ labels: [{ name: 'question' }] })], noRefs, names)).toEqual([]);
+    expect(startable([issue({ labels: [{ name: 'asks' }] })], noRefs, names)).toEqual([]);
   });
 });
 
@@ -109,11 +111,11 @@ describe('startProblem', () => {
   });
 
   it('names the parked label', () => {
-    expect(startProblem(issue({ labels: [{ name: 'parked' }] }), noRefs, names)).toBe('label parked');
+    expect(startProblem(issue({ labels: [{ name: 'on-hold' }] }), noRefs, names)).toBe('label on-hold');
   });
 
   it('names the question label', () => {
-    expect(startProblem(issue({ labels: [{ name: 'question' }] }), noRefs, names)).toBe('label question');
+    expect(startProblem(issue({ labels: [{ name: 'asks' }] }), noRefs, names)).toBe('label asks');
   });
 
   it('names every open blocker and no closed one', () => {
@@ -136,7 +138,7 @@ describe('startProblem', () => {
   it('names the role of a stranger issue before a label, a blocker and an assignee', () => {
     const stranger = issue({
       authorAssociation: 'NONE',
-      labels: [{ name: 'parked' }],
+      labels: [{ name: 'on-hold' }],
       blockedBy: { nodes: [open(2)] },
       assignees: [{ login: 'me' }],
     });
@@ -148,8 +150,8 @@ describe('startProblem', () => {
   });
 
   it('gives the label cause before the blocker cause', () => {
-    const waiting = issue({ labels: [{ name: 'parked' }], blockedBy: { nodes: [open(2)] } });
-    expect(startProblem(waiting, noRefs, names)).toBe('label parked');
+    const parked = issue({ labels: [{ name: 'on-hold' }], blockedBy: { nodes: [open(2)] } });
+    expect(startProblem(parked, noRefs, names)).toBe('label on-hold');
   });
 
   it('gives the blocker cause before claimed and assigned', () => {
@@ -175,50 +177,52 @@ describe('withRoles', () => {
   });
 });
 
-describe('waitingIssues', () => {
+describe('parkedIssues', () => {
   it('returns only issues with the parked label, whatever else blocks them', () => {
-    const waiting = issue({ number: 13, labels: [{ name: 'parked' }], assignees: [{ login: 'me' }] });
-    expect(waitingIssues([issue(), waiting], names.parked)).toEqual([waiting]);
+    const parked = issue({ number: 13, labels: [{ name: 'on-hold' }], assignees: [{ login: 'me' }] });
+    expect(parkedIssues([issue(), parked], names.parked)).toEqual([parked]);
   });
 });
 
 describe('byPlan', () => {
   it('splits issues by milestone', () => {
-    expect(byPlan([issue({ number: 5, milestone: null }), issue({ number: 3 })])).toEqual({
+    expect(byPlan([issue({ number: 5, milestone: null }), issue({ number: 3 })], orderLabels)).toEqual({
       stage: [issue({ number: 3 })],
       backlog: [issue({ number: 5, milestone: null })],
     });
   });
 
   it('sorts each list by number ascending', () => {
-    const { stage, backlog } = byPlan([
-      issue({ number: 20 }),
-      issue({ number: 9, milestone: null }),
-      issue({ number: 4 }),
-      issue({ number: 2, milestone: null }),
-    ]);
+    const { stage, backlog } = byPlan(
+      [issue({ number: 20 }), issue({ number: 9, milestone: null }), issue({ number: 4 }), issue({ number: 2, milestone: null })],
+      orderLabels,
+    );
     expect(stage.map((item) => item.number)).toEqual([4, 20]);
     expect(backlog.map((item) => item.number)).toEqual([2, 9]);
   });
 
-  it('keeps harness work without a milestone in the stage list', () => {
-    const harness = issue({ number: 7, milestone: null, labels: [{ name: 'harness' }] });
-    expect(byPlan([harness])).toEqual({ stage: [harness], backlog: [] });
+  it('keeps first-label work without a milestone in the stage list', () => {
+    const first = issue({ number: 7, milestone: null, labels: [{ name: 'infra' }] });
+    expect(byPlan([first], orderLabels)).toEqual({ stage: [first], backlog: [] });
+  });
+
+  it('keeps a labelled issue without a milestone in the backlog when no first label is given', () => {
+    const first = issue({ number: 7, milestone: null, labels: [{ name: 'infra' }] });
+    expect(byPlan([first], { priority: 'urgent' })).toEqual({ stage: [], backlog: [first] });
   });
 });
 
 describe('skippedOf', () => {
-  const labels = { priority: 'priority' };
-  const harness = [{ name: 'harness' }];
+  const first = [{ name: 'infra' }];
 
-  it('lists a parked harness issue, a blocked stage issue and an Exit checks stage issue in rank order with one cause each', () => {
+  it('lists a parked first-label issue, a blocked stage issue and an Exit checks stage issue in rank order with one cause each', () => {
     const issues = [
       issue({ number: 14 }),
       issue({ number: 12, blockedBy: { nodes: [{ state: 'OPEN', number: 13, url: 'https://github.com/o/r/issues/13' }] } }),
-      issue({ number: 11, milestone: null, labels: [...harness, { name: 'parked' }] }),
+      issue({ number: 11, milestone: null, labels: [...first, { name: 'on-hold' }] }),
     ];
-    expect(skippedOf(issues, noRefs, names, [14], labels)).toEqual([
-      { number: 11, title: 'Title', cause: 'label parked' },
+    expect(skippedOf(issues, noRefs, names, [14], orderLabels)).toEqual([
+      { number: 11, title: 'Title', cause: 'label on-hold' },
       { number: 12, title: 'Title', cause: 'blocked by #13' },
       { number: 14, title: 'Title', cause: 'exit checks before dependencies' },
     ]);
@@ -226,43 +230,43 @@ describe('skippedOf', () => {
 
   it('lists no parent and no startable issue', () => {
     const issues = [
-      issue({ number: 1, subIssuesSummary: { total: 2 }, labels: [{ name: 'parked' }] }),
+      issue({ number: 1, subIssuesSummary: { total: 2 }, labels: [{ name: 'on-hold' }] }),
       issue({ number: 2 }),
       issue({ number: 3, milestone: null }),
-      issue({ number: 4, milestone: null, labels: [{ name: 'priority' }] }),
+      issue({ number: 4, milestone: null, labels: [{ name: 'urgent' }] }),
     ];
-    expect(skippedOf(issues, noRefs, names, [], labels)).toEqual([]);
+    expect(skippedOf(issues, noRefs, names, [], orderLabels)).toEqual([]);
   });
 
   it('names an Exit checks issue', () => {
-    expect(skippedOf([issue({ number: 5 })], noRefs, names, [5], labels)).toEqual([
+    expect(skippedOf([issue({ number: 5 })], noRefs, names, [5], orderLabels)).toEqual([
       { number: 5, title: 'Title', cause: 'exit checks before dependencies' },
     ]);
   });
 
   it('gives the start problem before the Exit checks cause', () => {
-    expect(skippedOf([issue({ number: 5, labels: [{ name: 'question' }] })], noRefs, names, [5], labels)).toEqual([
-      { number: 5, title: 'Title', cause: 'label question' },
+    expect(skippedOf([issue({ number: 5, labels: [{ name: 'asks' }] })], noRefs, names, [5], orderLabels)).toEqual([
+      { number: 5, title: 'Title', cause: 'label asks' },
     ]);
   });
 
   it('lists no startable backlog issue', () => {
-    const backlog = [issue({ number: 6, milestone: null }), issue({ number: 7, milestone: null, labels: [{ name: 'priority' }] })];
-    expect(skippedOf(backlog, noRefs, names, [], labels)).toEqual([]);
+    const backlog = [issue({ number: 6, milestone: null }), issue({ number: 7, milestone: null, labels: [{ name: 'urgent' }] })];
+    expect(skippedOf(backlog, noRefs, names, [], orderLabels)).toEqual([]);
   });
 
   it('names the role of a stranger backlog issue', () => {
     const issues = [issue({ number: 5, milestone: null, authorAssociation: 'NONE' })];
-    expect(skippedOf(issues, noRefs, names, [], labels)).toEqual([{ number: 5, title: 'Title', cause: 'author NONE' }]);
+    expect(skippedOf(issues, noRefs, names, [], orderLabels)).toEqual([{ number: 5, title: 'Title', cause: 'author NONE' }]);
   });
 
   it('lists a blocked priority backlog issue before a blocked unlabelled backlog issue of a lower number', () => {
     const blockedBy = { nodes: [{ state: 'OPEN', number: 99, url: 'https://github.com/o/r/issues/99' }] };
     const issues = [
       issue({ number: 40, milestone: null, blockedBy }),
-      issue({ number: 50, milestone: null, labels: [{ name: 'priority' }], blockedBy }),
+      issue({ number: 50, milestone: null, labels: [{ name: 'urgent' }], blockedBy }),
     ];
-    expect(skippedOf(issues, noRefs, names, [], labels).map((item) => item.number)).toEqual([50, 40]);
+    expect(skippedOf(issues, noRefs, names, [], orderLabels).map((item) => item.number)).toEqual([50, 40]);
   });
 });
 
@@ -521,27 +525,63 @@ describe('waitingExitChecks', () => {
   });
 });
 
-const orderLabels = { priority: 'priority' };
 const label = (/** @type {string} */ name) => ({ name });
 
+describe('orderOptions', () => {
+  it('reads the first label and the json flag', () => {
+    expect(orderOptions(['--first-label', 'infra', '--json'])).toEqual({ json: true, first: 'infra' });
+  });
+
+  it('leaves the first label undefined without the argument', () => {
+    expect(orderOptions(['--json'])).toEqual({ json: true, first: undefined });
+  });
+
+  it('throws when the first label has no value', () => {
+    expect(() => orderOptions(['--first-label', '--json'])).toThrow();
+  });
+});
+
 describe('queueOf', () => {
-  it('keeps a stage issue without the harness label', () => {
+  it('keeps a stage issue without the first label', () => {
     expect(queueOf([issue()], [], orderLabels)).toEqual([issue()]);
   });
 
-  it('keeps a harness issue without the priority label', () => {
-    const harness = issue({ labels: [label('harness')] });
-    expect(queueOf([harness], [], orderLabels)).toEqual([harness]);
+  it('keeps a first-label issue without the priority label', () => {
+    const first = issue({ labels: [label('infra')] });
+    expect(queueOf([first], [], orderLabels)).toEqual([first]);
   });
 
-  it('puts harness issues before stage issues, each kind in number order', () => {
-    const { stage } = byPlan([
-      issue({ number: 3 }),
-      issue({ number: 20, milestone: null, labels: [label('harness')] }),
-      issue({ number: 4 }),
-      issue({ number: 9, milestone: null, labels: [label('harness')] }),
-    ]);
+  it('puts first-label issues before stage issues, each kind in number order', () => {
+    const { stage } = byPlan(
+      [
+        issue({ number: 3 }),
+        issue({ number: 20, milestone: null, labels: [label('infra')] }),
+        issue({ number: 4 }),
+        issue({ number: 9, milestone: null, labels: [label('infra')] }),
+      ],
+      orderLabels,
+    );
     expect(queueOf(stage, [], orderLabels).map((entry) => entry.number)).toEqual([9, 20, 3, 4]);
+  });
+
+  it('orders the issues of the first label from the command argument before the stage and leaves another label in the backlog', () => {
+    const { first } = orderOptions(['--first-label', 'infra', '--json']);
+    const options = { priority: 'urgent', first };
+    const issues = [
+      issue({ number: 3 }),
+      issue({ number: 9, milestone: null, labels: [label('infra')] }),
+      issue({ number: 5, milestone: null, labels: [label('tooling')] }),
+    ];
+    const { stage, backlog } = byPlan(issues, options);
+    expect(backlog.map((entry) => entry.number)).toEqual([5]);
+    expect(queueOf(stage, backlog, options).map((entry) => entry.number)).toEqual([9, 3, 5]);
+  });
+
+  it('keeps the stage in number order and a labelled issue in the backlog without a first label', () => {
+    const options = { priority: 'urgent' };
+    const issues = [issue({ number: 4 }), issue({ number: 9, milestone: null, labels: [label('infra')] }), issue({ number: 3 })];
+    const { stage, backlog } = byPlan(issues, options);
+    expect(queueOf(stage, backlog, options).map((entry) => entry.number)).toEqual([3, 4, 9]);
   });
 
   it('keeps two backlog issues without the priority label in number order after every stage issue', () => {
@@ -552,21 +592,21 @@ describe('queueOf', () => {
 
   it('puts a backlog issue with the priority label before one without it and after every stage issue', () => {
     const stage = [issue({ number: 5 }), issue({ number: 6 })];
-    const backlog = [issue({ number: 1, milestone: null }), issue({ number: 2, milestone: null, labels: [label('priority')] })];
+    const backlog = [issue({ number: 1, milestone: null }), issue({ number: 2, milestone: null, labels: [label('urgent')] })];
     expect(queueOf(stage, backlog, orderLabels).map((entry) => entry.number)).toEqual([5, 6, 2, 1]);
   });
 
-  it('keeps a harness issue and a backlog issue that carry the priority label', () => {
-    const harness = issue({ number: 1, labels: [label('harness'), label('priority')] });
-    const backlog = issue({ number: 2, milestone: null, labels: [label('priority')] });
-    expect(queueOf([harness], [backlog], orderLabels)).toEqual([harness, backlog]);
+  it('keeps a first-label issue and a backlog issue that carry the priority label', () => {
+    const first = issue({ number: 1, labels: [label('infra'), label('urgent')] });
+    const backlog = issue({ number: 2, milestone: null, labels: [label('urgent')] });
+    expect(queueOf([first], [backlog], orderLabels)).toEqual([first, backlog]);
   });
 });
 
 describe('orderEntries', () => {
   it('gives each issue its number, title and label names', () => {
-    expect(orderEntries([issue({ labels: [label('harness'), label('priority')] })])).toEqual([
-      { number: 12, title: 'Title', labels: ['harness', 'priority'] },
+    expect(orderEntries([issue({ labels: [label('infra'), label('urgent')] })])).toEqual([
+      { number: 12, title: 'Title', labels: ['infra', 'urgent'] },
     ]);
   });
 });
@@ -576,7 +616,7 @@ describe('tick order', () => {
     JSON.stringify({
       slotCap: 3,
       stateDir: 'state',
-      labels: { parked: 'parked', question: 'question', ...orderLabels },
+      labels: { parked: 'on-hold', question: 'asks', priority: 'urgent' },
       board: { statusField: 'Status', inProgress: 'In Progress' },
       baseRef: 'origin/main',
       worktreeSetup: 'setup',
@@ -595,7 +635,7 @@ describe('tick order', () => {
   );
   const now = Date.parse('2026-12-04T12:00:00+01:00');
   const mainRoot = '/repo';
-  const harness = (/** @type {number} */ number) => issue({ number, milestone: null, labels: [label('harness')] });
+  const firstIssue = (/** @type {number} */ number) => issue({ number, milestone: null, labels: [label('infra')] });
 
   /**
    * @param {import('./next-issues.mjs').Issue[]} issues
@@ -604,8 +644,8 @@ describe('tick order', () => {
    * @param {Partial<import('./flow/tick.mjs').TickState>} [fields]
    */
   function planOf(issues, parents, skipped = [], fields = {}) {
-    const { stage, backlog } = byPlan(issues);
-    const queue = orderEntries(queueOf(stage, backlog, config.labels));
+    const { stage, backlog } = byPlan(issues, orderLabels);
+    const queue = orderEntries(queueOf(stage, backlog, { priority: config.labels.priority, first: 'infra' }));
     const scopes = Object.fromEntries(
       Object.entries(parents).map(([number, parent]) => [
         number,
@@ -678,28 +718,28 @@ describe('tick order', () => {
     sessions: [{ pid: 2, cwd: mainRoot, sessionId: 'own', status: 'busy' }, ...held.map((entry) => entry.session)],
   };
 
-  it('stores one skip cause each for a parked harness issue, a blocked stage issue and an Exit checks stage issue', () => {
+  it('stores one skip cause each for a parked first-label issue, a blocked stage issue and an Exit checks stage issue', () => {
     const issues = [
       issue({ number: 14 }),
       issue({ number: 12, blockedBy: { nodes: [{ state: 'OPEN', number: 13, url: 'https://github.com/o/r/issues/13' }] } }),
-      issue({ number: 11, milestone: null, labels: [label('harness'), label('parked')] }),
+      issue({ number: 11, milestone: null, labels: [label('infra'), label('on-hold')] }),
     ];
-    const skipped = skippedOf(issues, noRefs, names, [14], config.labels);
+    const skipped = skippedOf(issues, noRefs, names, [14], orderLabels);
     expect(planOf([], {}, skipped).next).toEqual({
       issue: null,
       title: null,
       reason: 'no ready issue',
       skipped: [
-        { issue: 11, title: 'Title', cause: 'label parked' },
+        { issue: 11, title: 'Title', cause: 'label on-hold' },
         { issue: 12, title: 'Title', cause: 'blocked by #13' },
         { issue: 14, title: 'Title', cause: 'exit checks before dependencies' },
       ],
     });
   });
 
-  it('starts one issue of the harness group first and one of each stage group', () => {
-    const lines = candidates([issue({ number: 3 }), issue({ number: 4 }), issue({ number: 5 }), harness(9)], { 9: 90, 3: 30, 4: 30, 5: 50 });
-    expect(lines.slice(0, 3)).toEqual(['candidate 9 home #90 [harness] Title', 'candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title']);
+  it('starts one issue of the first-label group first and one of each stage group', () => {
+    const lines = candidates([issue({ number: 3 }), issue({ number: 4 }), issue({ number: 5 }), firstIssue(9)], { 9: 90, 3: 30, 4: 30, 5: 50 });
+    expect(lines.slice(0, 3)).toEqual(['candidate 9 home #90 [infra] Title', 'candidate 3 home #30 [] Title', 'candidate 5 home #50 [] Title']);
   });
 
   const stage = [issue({ number: 3 }), issue({ number: 5 })];
@@ -717,7 +757,7 @@ describe('tick order', () => {
   });
 
   it('stores the author cause of a stranger backlog issue as a skip cause', () => {
-    const skipped = skippedOf([issue({ number: 5, milestone: null, authorAssociation: 'NONE' })], noRefs, names, [], config.labels);
+    const skipped = skippedOf([issue({ number: 5, milestone: null, authorAssociation: 'NONE' })], noRefs, names, [], orderLabels);
     expect(planOf([], {}, skipped).next).toEqual({
       issue: null,
       title: null,
@@ -726,9 +766,9 @@ describe('tick order', () => {
     });
   });
 
-  it('prints a candidate line for a backlog issue without the priority label when every harness and stage issue is blocked or held back', () => {
+  it('prints a candidate line for a backlog issue without the priority label when every first-label and stage issue is blocked or held back', () => {
     const blocked = issue({ number: 6, blockedBy: { nodes: [{ state: 'OPEN', number: 13, url: 'https://github.com/o/r/issues/13' }] } });
-    const issues = startable([blocked, harness(9), issue({ number: 2, milestone: null })], noRefs, names);
+    const issues = startable([blocked, firstIssue(9), issue({ number: 2, milestone: null })], noRefs, names);
     expect(issues.map((entry) => entry.number)).toEqual([9, 2]);
     const parents = { 9: 90, 2: 20 };
     const first = planOf(issues, parents, [], occupied);
@@ -741,15 +781,15 @@ describe('tick order', () => {
     ]);
   });
 
-  it('prints a backlog home start before a harness borrow of a group that holds a slot', () => {
-    const issues = startable([harness(9), issue({ number: 2, milestone: null })], noRefs, names);
+  it('prints a backlog home start before a first-label borrow of a group that holds a slot', () => {
+    const issues = startable([firstIssue(9), issue({ number: 2, milestone: null })], noRefs, names);
     const lines = planOf(issues, { 9: 90, 2: 20 }, [], occupied).lines.filter((line) => line.startsWith('candidate '));
-    expect(lines).toEqual(['candidate 2 home #20 [] Title', 'candidate 9 borrow #90 [harness] Title']);
+    expect(lines).toEqual(['candidate 2 home #20 [] Title', 'candidate 9 borrow #90 [infra] Title']);
   });
 
   it('prints a backlog issue with the priority label first', () => {
-    const lines = candidates([...stage, issue({ number: 2, milestone: null, labels: [label('priority')] })], groups);
-    expect(lines[0]).toBe('candidate 2 [priority] Title');
+    const lines = candidates([...stage, issue({ number: 2, milestone: null, labels: [label('urgent')] })], groups);
+    expect(lines[0]).toBe('candidate 2 [urgent] Title');
   });
 });
 

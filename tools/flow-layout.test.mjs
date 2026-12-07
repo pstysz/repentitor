@@ -91,7 +91,7 @@ const strings = [
   'In Progress',
   'origin/main',
   '([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi',
-  'node tools/next-issues.mjs',
+  'node tools/next-issues.mjs --first-label harness',
   '/close-stage',
   'npm run check && npm run test:emulator && VITE_EMULATORS=1 npm run build -w app',
   'npm ci',
