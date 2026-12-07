@@ -120,6 +120,7 @@ describe('SCHEMA', () => {
       'labels.question',
       'labels.priority',
       'labels.planning',
+      'labels.ownerSteps',
       'board.statusField',
       'board.inProgress',
       'baseRef',
@@ -146,7 +147,7 @@ describe('SCHEMA', () => {
 
   it('keeps each label description within the 100 characters of the tracker limit', () => {
     const labels = SCHEMA.filter((entry) => entry.key.startsWith('labels.'));
-    expect(labels.map((entry) => entry.key)).toEqual(['labels.parked', 'labels.question', 'labels.priority', 'labels.planning']);
+    expect(labels.map((entry) => entry.key)).toEqual(['labels.parked', 'labels.question', 'labels.priority', 'labels.planning', 'labels.ownerSteps']);
     for (const entry of labels) expect(entry.description.length).toBeLessThanOrEqual(100);
   });
 
@@ -653,6 +654,16 @@ describe('parseConfig', () => {
     const labels = { ...project.labels, planning: 'plan-label' };
     expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.planning).toBe('plan-label');
     expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.planning).toBe('plan-label');
+  });
+
+  it('loads without labels.ownerSteps', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').labels.ownerSteps).toBeUndefined();
+  });
+
+  it('gives labels.ownerSteps from the project file', () => {
+    const labels = { ...project.labels, ownerSteps: 'by-hand' };
+    expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.ownerSteps).toBe('by-hand');
+    expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.ownerSteps).toBe('by-hand');
   });
 
   it('omits herdr when it is not set', () => {

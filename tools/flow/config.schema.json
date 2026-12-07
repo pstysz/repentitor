@@ -169,6 +169,11 @@
           "type": "string",
           "minLength": 1,
           "description": "Tracker label of a stage planning issue"
+        },
+        "ownerSteps": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of an issue with steps that only the owner does by hand"
         }
       },
       "required": [

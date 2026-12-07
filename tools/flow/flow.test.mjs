@@ -1818,6 +1818,80 @@ describe('cli', () => {
       expect(flow(['status']).split('\n').at(-1)).toBe('approval #7 Seven');
     });
 
+    /** @param {Record<string, string | (() => string)>} answers */
+    function byHandRepo(answers) {
+      const repo = statusRepo(answers);
+      const labels = { ...fixture.labels, planning: 'plan-label', ownerSteps: 'by-hand' };
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, labels }));
+      return repo;
+    }
+
+    const parkedScope = { number: 15, title: 'Fifteen', labels: ['paused', 'by-hand'] };
+    const parkedScopes = [parkedScope, { number: 16, title: 'Sixteen', labels: ['by-hand'] }];
+    const issueListKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+    const parkedLine = /^parked #/;
+
+    it('status prints a parked owner steps issue in the parked lines and not in the owner list', () => {
+      const { flow } = byHandRepo(factsAnswers({ order: [], scopes: parkedScopes }));
+      flow(['tick']);
+      const lines = flow(['status']).split('\n');
+      expect(lines.slice(-2)).toEqual(['owner #16 blocks 0 Sixteen', 'parked #15 Fifteen']);
+      expect(lines.some((line) => line.startsWith('owner #15'))).toBe(false);
+      const json = JSON.parse(flow(['status', '--json']));
+      expect(json.parked).toEqual([{ issue: 15, title: 'Fifteen' }]);
+      expect(json.owner).toEqual([{ issue: 16, title: 'Sixteen', blocks: [] }]);
+    });
+
+    it('status prints no parked line and status --json has no parked list without a parked issue', () => {
+      const { flow } = byHandRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => parkedLine.test(line)),
+      ).toBe(false);
+      expect(JSON.parse(flow(['status', '--json'])).parked).toBeUndefined();
+    });
+
+    it('a tick without a parked issue clears the stored parked lines', () => {
+      const withParked = factsAnswers({ order: [], scopes: parkedScopes });
+      const withoutParked = factsAnswers({ order: [], scopes: ownerScopes });
+      let current = withParked;
+      const { flow } = byHandRepo({ ...withParked, [issueListKey]: () => String(current[issueListKey]) });
+      flow(['tick']);
+      expect(flow(['status']).split('\n').at(-1)).toBe('parked #15 Fifteen');
+      current = withoutParked;
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => parkedLine.test(line)),
+      ).toBe(false);
+    });
+
+    it('a tick with an open block keeps the stored parked lines', () => {
+      const { commonDir, flow } = byHandRepo(factsAnswers({ order: [], scopes: parkedScopes }));
+      flow(['tick']);
+      const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+      appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+      expect(flow(['tick'])).toBe('ask block main red');
+      expect(flow(['status']).split('\n').at(-1)).toBe('parked #15 Fifteen');
+    });
+
+    it('status prints the owner, approval and parked lines before the proposal lines', () => {
+      const { commonDir, flow } = byHandRepo(factsAnswers({ order: [], scopes: [...approvalScopes, parkedScope] }));
+      flow(['tick']);
+      const proposal = { at: new Date().toISOString(), spell: 'x', value: [{ issue: 11, reason: 'Ships it.' }], unblock: [] };
+      writeFileSync(join(commonDir, stateDir, 'proposal.json'), JSON.stringify(proposal));
+      expect(flow(['status']).split('\n').slice(-5)).toEqual([
+        'owner #11 blocks 3 Eleven',
+        'approval #7 Seven',
+        'parked #15 Fifteen',
+        'proposal value #11 Ships it.',
+        'proposal unblock none',
+      ]);
+    });
+
     describe('upkeep', () => {
       const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
       const link = 'gh issue edit 9 --add-blocked-by 10';

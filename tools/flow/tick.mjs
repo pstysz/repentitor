@@ -46,7 +46,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string, skipped?: { issue: number, title: string, cause: string }[] }} NextPick
  * @typedef {{ issue: number, title: string, blocks: number[] }} OwnerBlocker
  * @typedef {{ issue: number, title: string }} Approval
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[] }} TickPlan
+ * @typedef {{ issue: number, title: string }} ParkedIssue
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -734,9 +735,16 @@ function ownerBlockers({ scopes, slots, assigned }, labels) {
   const blocked = new Map();
   for (const number of numbers)
     for (const blocker of scopes[number]?.blockedBy ?? []) blocked.set(blocker, [...(blocked.get(blocker) ?? []), number]);
-  const owned = (/** @type {number} */ number) =>
-    !slots.some((slot) => slot.issue === number) &&
-    (assigned.includes(number) || (scopes[number]?.labels ?? []).some((label) => label === labels.parked || label === labels.question));
+  const owned = (/** @type {number} */ number) => {
+    const has = (/** @type {string | undefined} */ label) => label !== undefined && (scopes[number]?.labels ?? []).includes(label);
+    const free = !slots.some((slot) => slot.issue === number);
+    return (
+      !has(labels.parked) &&
+      (has(labels.question) ||
+        (free && assigned.includes(number)) ||
+        (free && has(labels.ownerSteps) && (scopes[number]?.blockedBy ?? []).length === 0))
+    );
+  };
   return numbers
     .filter(owned)
     .map((issue) => {
@@ -751,8 +759,20 @@ function ownerBlockers({ scopes, slots, assigned }, labels) {
       seen.delete(issue);
       return { issue, title: scopes[issue]?.title ?? '', blocks: [...seen].sort((a, b) => a - b) };
     })
-    .filter((entry) => entry.blocks.length > 0)
     .sort((a, b) => b.blocks.length - a.blocks.length || a.issue - b.issue);
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig['labels']} labels
+ * @returns {ParkedIssue[]}
+ */
+function parkedIssues({ scopes }, labels) {
+  return Object.keys(scopes)
+    .map(Number)
+    .filter((issue) => (scopes[issue]?.labels ?? []).includes(labels.parked))
+    .sort((a, b) => a - b)
+    .map((issue) => ({ issue, title: scopes[issue]?.title ?? '' }));
 }
 
 /**
@@ -876,5 +896,6 @@ export function planTick(state, config, now) {
     next: upNext,
     owner: ownerBlockers(state, config.labels),
     approvals: approvals(state, config.labels.planning),
+    parked: parkedIssues(state, config.labels),
   };
 }
