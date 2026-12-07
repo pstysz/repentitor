@@ -851,6 +851,142 @@ describe('planTick', () => {
       expect(tick({ notices: old }).notices).toEqual({ proposal: new Date(now).toISOString() });
     });
 
+    describe('skipped candidates', () => {
+      const slotTree = `${mainRoot}/.claude/worktrees/chore+3-x`;
+      const busy = { slots: [slot(3)], sessions: [own, session(3, 'busy')] };
+      const iso = (/** @type {number} */ at) => new Date(at).toISOString();
+      const skipOf = (/** @type {number} */ number, /** @type {string} */ time, reason = 'same config file as #3') => ({
+        time,
+        action: 'skip',
+        issue: number,
+        reason,
+        evidence: 'chore/3-x',
+      });
+
+      it('prints the proposal line with each skip when a free slot has only skipped candidates', () => {
+        const fields = { ...busy, queue: [issue(7), issue(8)] };
+        const first = tick(fields);
+        const skips = [skipOf(7, iso(now + minute)), skipOf(8, iso(now + minute), 'same build step as #3')];
+        const later = now + 2 * minute;
+        const plan = planTick(
+          state({ ...fields, notices: first.notices, groups: first.groups ?? {}, pick: first.pick, log: [...first.log, ...skips] }),
+          config,
+          later,
+        );
+        expect(starting(plan.lines, 'kept')).toEqual(['kept 7 same config file as #3', 'kept 8 same build step as #3']);
+        expect(starting(plan.lines, 'propose')).toEqual([
+          'propose 4 free slots | skipped #7 same config file as #3 | skipped #8 same build step as #3',
+        ]);
+        expect(plan.log.filter((entry) => entry.action === 'propose')).toEqual([
+          {
+            time: iso(later),
+            action: 'propose',
+            issue: null,
+            reason: '4 free slots | skipped #7 same config file as #3 | skipped #8 same build step as #3',
+            evidence: 'queue 2 issues',
+          },
+        ]);
+        expect(plan.notices).toEqual({ proposal: iso(later) });
+      });
+
+      it('keeps one proposal spell while each wake resets the pick of a skipped issue', () => {
+        const fields = { ...busy, queue: [issue(7)] };
+        const first = tick({ ...fields, trees: { [slotTree]: 't1' } });
+        const log1 = [...first.log, skipOf(7, iso(now + minute))];
+        const second = planTick(
+          state({ ...fields, trees: { [slotTree]: 't2' }, notices: first.notices, groups: first.groups ?? {}, pick: first.pick, log: log1 }),
+          config,
+          now + 2 * minute,
+        );
+        const log2 = [...log1, ...second.log, skipOf(7, iso(now + 3 * minute))];
+        const third = planTick(
+          state({ ...fields, trees: { [slotTree]: 't3' }, notices: second.notices, groups: second.groups ?? {}, pick: second.pick, log: log2 }),
+          config,
+          now + 4 * minute,
+        );
+        const plans = [first, second, third];
+        expect(plans.map((plan) => starting(plan.lines, 'candidate'))).toEqual(plans.map(() => ['candidate 7 home #7 [] Issue 7']));
+        expect(plans.flatMap((plan) => starting(plan.lines, 'propose'))).toEqual(['propose 4 free slots | skipped #7 same config file as #3']);
+        expect(starting(second.lines, 'propose')).toHaveLength(1);
+        expect(second.notices).toEqual({ proposal: iso(now + 2 * minute) });
+        expect(third.notices).toEqual(second.notices);
+      });
+
+      it('keeps the open spell and prints the candidate again after its skip expires', () => {
+        const fields = { ...busy, queue: [issue(7)] };
+        const first = tick(fields);
+        const pick = { .../** @type {import('./tick.mjs').PickKey} */ (first.pick), at: ago(40) };
+        const log = [
+          skipOf(7, ago(36)),
+          { time: ago(35), action: 'propose', issue: null, reason: '4 free slots | skipped #7 same config file as #3', evidence: 'queue 1 issues' },
+          { time: ago(34), action: 'proposal', issue: null, reason: 'value #7 r', evidence: ago(35) },
+        ];
+        const plan = tick({ ...fields, slots: [slot(3, { claimedAt: ago(40) })], notices: { proposal: ago(35) }, pick, log });
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 7 home #7 [] Issue 7']);
+        expect(starting(plan.lines, 'propose')).toEqual([]);
+        expect(plan.log.filter((entry) => entry.action === 'pick-reset')).toEqual([]);
+        expect(plan.notices).toEqual({ proposal: ago(35) });
+      });
+
+      it('ends the spell when a slot record is claimed after the spell start', () => {
+        const log = [
+          skipOf(7, ago(36)),
+          { time: ago(35), action: 'propose', issue: null, reason: '4 free slots | skipped #7 same config file as #3', evidence: 'queue 1 issues' },
+          { time: ago(34), action: 'proposal', issue: null, reason: 'value #7 r', evidence: ago(35) },
+        ];
+        const started = tick({
+          slots: [slot(3, { claimedAt: ago(40) }), slot(7, { claimedAt: ago(2) })],
+          sessions: [own, session(3, 'busy'), session(7, 'busy')],
+          notices: { proposal: ago(35) },
+          log,
+        });
+        expect(starting(started.lines, 'propose')).toEqual([]);
+        expect(started.notices).toEqual({});
+        const empty = tick({ slots: [slot(3, { claimedAt: ago(40) })], sessions: [own, session(3, 'busy')], notices: started.notices, log });
+        expect(starting(empty.lines, 'propose')).toEqual(['propose 4 free slots']);
+      });
+
+      for (const action of ['start', 'resume-claim']) {
+        const answered = [
+          skipOf(7, ago(36)),
+          { time: ago(35), action: 'propose', issue: null, reason: '4 free slots | skipped #7 same config file as #3', evidence: 'queue 1 issues' },
+          { time: ago(34), action: 'proposal', issue: null, reason: 'value #7 r', evidence: ago(35) },
+        ];
+        const idle = { ...busy, slots: [slot(3, { claimedAt: ago(40) })], notices: { proposal: ago(35) } };
+        const entry = (/** @type {string} */ time) => ({ time, action, issue: 7, reason: 'chore/7-x', evidence: '-' });
+
+        it(`ends the spell when a ${action} log entry follows the spell start and its slot is gone`, () => {
+          const log = [...answered, entry(ago(2))];
+          const ended = tick({ ...idle, log });
+          expect(starting(ended.lines, 'propose')).toEqual([]);
+          expect(ended.notices).toEqual({});
+          const next = tick({ ...idle, notices: ended.notices, log });
+          expect(starting(next.lines, 'propose')).toEqual(['propose 4 free slots']);
+          const kept = tick({ ...idle, notices: next.notices, log: [...log, ...next.log] });
+          expect(starting(kept.lines, 'propose')).toEqual([]);
+          expect(kept.notices).toEqual(next.notices);
+        });
+
+        it(`keeps the spell when a ${action} log entry precedes the spell start`, () => {
+          const plan = tick({ ...idle, log: [...answered, entry(ago(36))] });
+          expect(starting(plan.lines, 'propose')).toEqual([]);
+          expect(plan.notices).toEqual({ proposal: ago(35) });
+        });
+      }
+
+      it('ends the spell when an unskipped issue is ready beside a skipped one', () => {
+        const plan = tick({
+          ...busy,
+          slots: [slot(3, { claimedAt: ago(40) })],
+          queue: [issue(7), issue(8)],
+          notices: { proposal: ago(5) },
+          log: [skipOf(7, ago(1))],
+        });
+        expect(starting(plan.lines, 'propose')).toEqual([]);
+        expect(plan.notices).toEqual({});
+      });
+    });
+
     it('skips claimed issues and issues that wait for the owner or a blocker', () => {
       const queue = [issue(1), issue(8, ['asks']), issue(9, ['paused']), issue(10)];
       const { lines } = tick({ slots: [slot(1)], sessions: [own, session(1, 'busy')], queue });
@@ -1042,6 +1178,22 @@ describe('planTick', () => {
       expect(second.pick).toEqual(first.pick);
     });
 
+    it('a skip older than stallMinutes asks for judgment again', () => {
+      const first = planTick(state(base), config, now);
+      const at = (/** @type {number} */ offset) =>
+        planTick(state({ ...base, pick: first.pick, log: [skip] }), config, now + minute + config.stallMinutes * minute + offset);
+      const inside = at(0);
+      expect(starting(inside.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(starting(inside.lines, 'candidate')).toEqual([]);
+      const expired = at(minute);
+      expect(starting(expired.lines, 'candidate')).toEqual(['candidate 7 home #7 [] Issue 7']);
+      expect(starting(expired.lines, 'kept')).toEqual([]);
+      for (const plan of [inside, expired]) {
+        expect(plan.pick).toEqual(first.pick);
+        expect(plan.log.filter((entry) => entry.action === 'pick-reset')).toEqual([]);
+      }
+    });
+
     it('a changed tree asks for judgment again', () => {
       const { first, second } = twice({ trees: { ...base.trees, [slotTree]: 't2' } });
       expect(starting(second.lines, 'candidate')).toEqual(['candidate 7 home #7 [] Issue 7']);
@@ -1049,22 +1201,24 @@ describe('planTick', () => {
       expect(second.pick?.at).toBe(new Date(now + 2 * minute).toISOString());
     });
 
-    it('starts no proposal spell while worker edits flip a conflict-held issue between candidate and kept', () => {
+    it('starts one proposal spell while worker edits flip a conflict-held issue between candidate and kept', () => {
       const changed = { ...base.trees, [slotTree]: 't2' };
       const again = { ...skip, time: new Date(now + 5 * minute).toISOString() };
       /** @param {import('./tick.mjs').Notices} notices */
       function run(notices) {
         const first = planTick(state({ ...base, notices }), config, now);
-        const second = planTick(state({ ...base, notices: first.notices, pick: first.pick, log: [skip] }), config, now + 2 * minute);
-        const third = planTick(state({ ...base, trees: changed, notices: second.notices, pick: second.pick, log: [skip] }), config, now + 4 * minute);
+        const log1 = [...first.log, skip];
+        const second = planTick(state({ ...base, notices: first.notices, pick: first.pick, log: log1 }), config, now + 2 * minute);
+        const log2 = [...log1, ...second.log];
+        const third = planTick(state({ ...base, trees: changed, notices: second.notices, pick: second.pick, log: log2 }), config, now + 4 * minute);
         const fourth = planTick(
-          state({ ...base, trees: changed, notices: third.notices, pick: third.pick, log: [skip, again] }),
+          state({ ...base, trees: changed, notices: third.notices, pick: third.pick, log: [...log2, ...third.log, again] }),
           config,
           now + 6 * minute,
         );
         return [first, second, third, fourth];
       }
-      for (const notices of [{ proposal: ago(30) }, {}]) {
+      for (const notices of [{ proposal: ago(4) }, {}]) {
         const plans = run(notices);
         expect(plans.map((plan) => plan.lines.find((line) => /^(candidate|kept) /.test(line))?.split(' ')[0])).toEqual([
           'candidate',
@@ -1072,7 +1226,10 @@ describe('planTick', () => {
           'candidate',
           'kept',
         ]);
-        expect(plans.flatMap((plan) => starting(plan.lines, 'propose'))).toEqual([]);
+        expect(plans.flatMap((plan) => starting(plan.lines, 'propose'))).toEqual(['propose 4 free slots | skipped #7 same config file as #3']);
+        expect(starting(plans[1]?.lines ?? [], 'propose')).toHaveLength(1);
+        expect(plans[1]?.notices.proposal).toBe(new Date(now + 2 * minute).toISOString());
+        expect(plans[3]?.notices.proposal).toBe(plans[1]?.notices.proposal);
       }
     });
 

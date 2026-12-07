@@ -2519,7 +2519,9 @@ function proposeCommand(command, { commonDir, config, dir }, args, usage) {
     const lists = proposalLists(JSON.parse(readFileSync(resolve(file), 'utf8')), facts?.issues ?? {});
     const at = new Date().toISOString();
     writeState(stateRoot, PROPOSAL, { at, spell, ...lists });
-    const reason = proposalParts(lists).join(' | ');
+    const proposed = readLog(stateRoot).findLast((logged) => logged.action === 'propose' && Date.parse(logged.time) >= Date.parse(spell));
+    const skips = proposed?.reason.includes(' | ') ? proposed.reason.slice(proposed.reason.indexOf(' | ')) : '';
+    const reason = `${proposalParts(lists).join(' | ')}${skips}`;
     appendLog(stateRoot, { time: at, action: 'proposal', issue: null, reason, evidence: `spell ${spell}` });
     return `proposal ${reason}`;
   });
