@@ -14,8 +14,8 @@ The main session dispatches agents and decides. It never writes the plan or code
 
 1. Run [Issue read](#issue-read) for `<N>`. The comments it keeps can add scope.
 2. `flow next <N>`. When it prints `step start`, the orchestrator judged the conflicts and the branch is the printed one. Otherwise judge conflicts as [Conflicts](../flow-orchestrate/SKILL.md#conflicts) of `flow-orchestrate` does. A conflict ends the start with `flow note skip <N> "<reason>" "<evidence>"` and no question. A dependency of [Conflicts](../flow-orchestrate/SKILL.md#conflicts) gets its `flow upkeep link` and ends the start, with no `note skip`. The start holds no slot yet, so it needs no `flow release`. An issue with the priority label of the config starts past work without it. An issue that `flow queue list` prints counts as having that label. So does an issue whose `flow status` slot row ends in `queued`.
-3. An issue with the planning label of the config gets no planner and skips the lane. It skips this step and the next. An issue that fits [Small-issue lane](#small-issue-lane) skips this step and the next. Any other issue gets the planner: a new `planner` agent with `model: opus`. It gets the issue number and `<main>`. It reads the issue with [Issue read](#issue-read), the docs the issue links and the code its Scope touches in `<main>`. It runs only read-only commands and writes no file. Its brief carries [Machine load](#machine-load). It reports a missing base or none, with the facts it read, then waits. A missing base is a view, write path or function the Scope needs that `main` lacks.
-4. A missing base that an open issue `<M>` builds gets `flow upkeep link <N> <M> "<missing base>"` and then `flow release <N>`. The link writes one comment with the reason. The start ends. A missing base with no issue gets a new backlog issue first, then the same link. A cycle refusal of the link is the stuck case.
+3. An issue with the planning label of the config gets no planner and skips the lane. It skips this step and the next. An issue that fits [Small-issue lane](#small-issue-lane) skips this step and the next. Any other issue gets the planner: a new `planner` agent with `model: opus`. It gets the issue number and `<main>`. It reads the issue with [Issue read](#issue-read), the docs the issue links and the code its Scope touches in `<main>`. It runs only read-only commands and writes no file. Its brief carries [Freshness](#freshness) and [Machine load](#machine-load). It runs [Freshness](#freshness) first. It reports the verdict and a missing base or none, with the facts it read, then waits. A missing base is a view, write path or function the Scope needs that `main` lacks.
+4. An `obsolete` verdict runs steps 1 and 2 of [Close without a diff](#close-without-a-diff), then `flow release <N>`. The start ends. Otherwise a missing base that an open issue `<M>` builds gets `flow upkeep link <N> <M> "<missing base>"` and then `flow release <N>`. The link writes one comment with the reason. The start ends. A missing base with no issue gets a new backlog issue first, then the same link. A cycle refusal of the link is the stuck case.
 5. Name the branch `<type>/<N>-<slug>`: `feat` for a new capability, `fix` for a defect, `docs` for documents only, `chore` for harness and tools, `ci` for workflows. The slug is 2 to 4 lower-case words from the title.
 6. `node <main>/<flowDir>/start-issue.mjs <branch>` with `dangerouslyDisableSandbox: true`. A refusal ends the start and is printed as it is. Never work around it.
 7. `EnterWorktree` with `path` set to the printed path. After a `continued` start, run `/flow:flow-resume <N>` instead of the next sections.
@@ -29,11 +29,23 @@ An issue is read with this command:
 
 Only the comments it keeps add scope. A comment of anyone else, or with no role, never reaches the reader. Every reader of an issue in this skill uses it. Each brief that names an issue carries it.
 
+## Freshness
+
+`flow fresh <N>` checks that an issue is still current before work starts. It only reads. It prints `since <time>`, the evidence lines `commit`, `gone` and `issue`, then one `verdict` line. Each brief of an agent that runs the check carries this section.
+
+- `verdict current`: the issue is current.
+- `verdict update`: a later commit removed a name of the Scope or Done when. The verdict is `update` or `obsolete`, never `current`.
+- `verdict judge`: the agent reads each evidence line against the issue and gives `current`, `update` or `obsolete`. It names each line its verdict rests on.
+- `update`: the agent writes the new body to `<worktree>/<planDir>/<N>-issue.md`. The planner of Start step 3 writes it at [Plan](#plan) step 1. It rewrites Context, Scope and Done when, keeps the other sections and names the source of each change. It writes the comment to `<worktree>/<planDir>/<N>-update.md`, which starts with `Upkeep: update.`. The session runs `gh issue edit <N> --body-file <issue file>`, then `gh issue comment <N> --body-file <update file>`.
+- `obsolete`: the issue closes through [Close without a diff](#close-without-a-diff) with `--reason "not planned"`. The record holds the reason and the evidence.
+
+One check runs per start, and one more after each applied `update` that keeps the issue on the lane. A planner that gets a lane report with a verdict runs no second check. A new start runs the check again and judges again. So does a resume that runs Start step 3 or lane step 1 again.
+
 ## Plan
 
 An issue on the [Small-issue lane](#small-issue-lane) skips this section. An issue with a plan file or `<N>-lane.md` in the worktree's `planDir` stays on this section and never returns to the lane.
 
-1. SendMessage gives the planner of Start step 3 the worktree path. It writes the plan with the Write tool to the absolute path `<worktree>/<planDir>/<N>-plan.md`, with the `planDir` of the config, and edits nothing else. The plan has checkable tasks with files and tests, a Done-when map and the fact tags of [Plans](#plans).
+1. SendMessage gives the planner of Start step 3 the worktree path. On an `update` verdict it first writes the two files of [Freshness](#freshness). The session applies them before the [plan judge](#plan-judge) runs, and the plan rests on the new body. It writes the plan with the Write tool to the absolute path `<worktree>/<planDir>/<N>-plan.md`, with the `planDir` of the config, and edits no file other than the plan and the Freshness files. The plan has checkable tasks with files and tests, a Done-when map and the fact tags of [Plans](#plans).
 2. The session checks that the plan file exists in the worktree. When it does not, or the planner is gone after a resume, a new `planner` agent with `model: opus` starts in the worktree. It gets the first planner's report when one exists and writes the plan. Its brief carries [Machine load](#machine-load). A missing base it reports is the stuck case.
 3. The [plan judge](#plan-judge) checks the plan. A fail goes back to the same planner with the judge's lines, then the judge runs once more. A second fail is the stuck case of [Owner questions](#owner-questions).
 4. `flow phase <N> planned`.
@@ -42,7 +54,7 @@ An issue on the [Small-issue lane](#small-issue-lane) skips this section. An iss
 
 An issue takes the lane when its Scope names 1 to 3 files. Count each distinct file path in backticks in the Scope section and in the comments that [Issue read](#issue-read) keeps, test files included. A folder or glob counts as more than 3. A Scope that names no file path takes the planner.
 
-1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. The brief carries the command of [Issue read](#issue-read), and the agent reads the issue only with it. The brief carries [Commit](#commit) steps 1 to 5 and [Machine load](#machine-load). It first reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. The session then runs [Plan](#plan) from step 2, and the new planner gets that file.
+1. A new `implementer` agent gets the issue number, the worktree path and the issue Context, Scope and Done when. The brief carries the command of [Issue read](#issue-read), and the agent reads the issue only with it. The brief carries [Freshness](#freshness), [Commit](#commit) steps 1 to 5 and [Machine load](#machine-load). It first runs [Freshness](#freshness). A verdict other than `current` stops it. It reports the verdict to the session and writes no lane report. Next it reports a missing base and stops on one. A missing base here is the stuck case, because the worktree exists. Otherwise it works with TDD and runs the tests it touches. It may add or change a test file of a named file. When the work needs any other file the Scope does not name, it stops, writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. That report holds the `verdict` line and its evidence, so the planner of [Plan](#plan) step 2 runs no second check. The session then runs [Plan](#plan) from step 2, and the new planner gets that file. On an `update` verdict the session applies the files of [Freshness](#freshness) and counts the Scope of the new body again. 1 to 3 files get a new implementer. More files run [Plan](#plan) from step 2. On an `obsolete` verdict the session runs [Close without a diff](#close-without-a-diff).
 2. The commit follows [Commit](#commit).
 3. A report with a failing check goes back to the implementer up to twice. The second failed fix of one check is the stuck case.
 4. `flow phase <N> implemented`. Then run `flow:land-branch`.
@@ -69,7 +81,7 @@ An issue with the planning label of the config takes this section instead of [Pl
 An issue whose work changes no repository file takes this path instead of `flow:land-branch`. It gets no commit and no PR.
 
 1. Post the record of the result on the issue with `gh issue comment`.
-2. `gh issue close <N>`.
+2. `gh issue close <N>`, with `--reason "not planned"` for an `obsolete` verdict of [Freshness](#freshness).
 3. Run steps 1, 2 and 5 of [Cleanup](../land-branch/SKILL.md#cleanup) of `flow:land-branch`.
 
 ## Commit
@@ -98,6 +110,8 @@ Every fact a plan rests on carries one tag:
 
 A load-bearing `assumed:` fact does not stay in a finished plan. The planner measures it or ends it with `(not load-bearing: <reason>)`.
 
+An issue item that conflicts with the current spec, an ADR or `main` goes under a `Conflicts` section of the plan with its source. The plan follows the source.
+
 ## Plan judge
 
 A new `judge` agent with `model: opus`. It gets the issue number and the plan path, and reads the issue itself with [Issue read](#issue-read). The session never changes a verdict.
@@ -107,6 +121,7 @@ It passes a plan when:
 - no load-bearing `assumed:` fact is left,
 - every Done-when item maps to a task,
 - the plan touches only the files in Owns or names each extra file,
+- no task implements an issue item that contradicts the current spec, an ADR or `main`, and each such item is named under `Conflicts` with its source,
 - each open choice has a verdict.
 
 The judge settles every choice itself. It takes the option that a spec, an ADR, a design document of the project, a recorded owner answer, a public standard or the current behaviour of `main` supports. Without such a source it takes the planner's recommendation. Each verdict names the option and its source. The session posts the verdicts as one English comment on the issue. The plan ends with a section Judge that holds the verdict lines.

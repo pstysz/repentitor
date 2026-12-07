@@ -8,6 +8,7 @@ import { collaboratorRoles } from './flow/adapters/github.mjs';
 import { loadLayers, projectStrings } from './flow/config.mjs';
 import { usageText } from './flow/flow.mjs';
 import { MANAGERS } from './flow/init.mjs';
+import { UPKEEP_PREFIX } from './flow/upkeep.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
 
@@ -304,6 +305,11 @@ function literalWords(command) {
   return stop === -1 ? words : words.slice(0, stop);
 }
 
+const alternatives = usageText()
+  .replace(/^usage: node \S+ /, '')
+  .split(' | ')
+  .map((alternative) => alternative.split(' '));
+
 describe('flow skill requests', () => {
   const skillPath = join(root, '.claude/skills/flow/skills/flow/SKILL.md');
   const requests = section(existsSync(skillPath) ? readFileSync(skillPath, 'utf8') : '', '## Requests');
@@ -311,10 +317,6 @@ describe('flow skill requests', () => {
     .split('\n')
     .filter((line) => line.startsWith('|'))
     .flatMap((line) => [...line.matchAll(/`(flow [^`]+)`/g)].map((match) => match[1] ?? ''));
-  const alternatives = usageText()
-    .replace(/^usage: node \S+ /, '')
-    .split(' | ')
-    .map((alternative) => alternative.split(' '));
 
   it('reads the commands of the Requests table', () => {
     expect(commands).toContain('flow stop --wait');
@@ -352,6 +354,56 @@ describe('flow skill config reads', () => {
   it('config leaves the baseRef branch check of a project key to the CLI', () => {
     expect(skill('config')).toContain(
       'When the `flow.config.json` of the worktree sets `baseRef`, the CLI refuses it on the branch of that `baseRef`.',
+    );
+  });
+});
+
+describe('start-issue freshness', () => {
+  const text = readFileSync(join(root, '.claude/skills/flow/skills/start-issue/SKILL.md'), 'utf8');
+  const freshness = section(text, '## Freshness');
+  /** @type {(heading: string, number: number) => string} */
+  const step = (heading, number) =>
+    section(text, heading)
+      .split('\n')
+      .find((line) => line.startsWith(`${number}. `)) ?? '';
+
+  it('runs the check from Start step 3 and Small-issue lane step 1', () => {
+    expect(step('## Start', 3)).toContain('[Freshness](#freshness)');
+    expect(step('## Small-issue lane', 1)).toContain('[Freshness](#freshness)');
+  });
+
+  it('holds the command, the verdicts, the close reason and the body file', () => {
+    for (const part of ['`flow fresh <N>`', '`verdict update`', '`verdict judge`', '--reason "not planned"', '`<worktree>/<planDir>/<N>-issue.md`']) {
+      expect(freshness).toContain(part);
+    }
+  });
+
+  it('runs only flow commands that a usage alternative names', () => {
+    const commands = [...freshness.matchAll(/`(flow [^`]+)`/g)].map((match) => match[1] ?? '');
+    expect(commands).toContain('flow fresh <N>');
+    const unmatched = commands.filter((command) => {
+      const words = literalWords(command);
+      return !alternatives.some((alternative) => words.every((word, index) => alternative[index] === word));
+    });
+    expect(unmatched).toEqual([]);
+  });
+
+  it('starts the update comment with the prefix of the code', () => {
+    expect(freshness).toContain(`\`${UPKEEP_PREFIX}update.\``);
+  });
+
+  it('names conflicts with the current spec in the plan and fails a plan that follows the issue', () => {
+    expect(section(text, '## Plans')).toContain(
+      'An issue item that conflicts with the current spec, an ADR or `main` goes under a `Conflicts` section of the plan with its source. The plan follows the source.',
+    );
+    expect(section(text, '## Plan judge')).toContain(
+      '- no task implements an issue item that contradicts the current spec, an ADR or `main`, and each such item is named under `Conflicts` with its source,',
+    );
+  });
+
+  it('keeps the verdict in the lane report so the planner runs no second check', () => {
+    expect(step('## Small-issue lane', 1)).toContain(
+      'writes its report with the files it edited to `<worktree>/<planDir>/<N>-lane.md` and reports. That report holds the `verdict` line and its evidence, so the planner of [Plan](#plan) step 2 runs no second check.',
     );
   });
 });

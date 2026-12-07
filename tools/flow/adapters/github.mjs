@@ -82,6 +82,46 @@ export function createGithubTracker(exec, board) {
       ]);
       return { ...issue, group: groupOf({ number, title, parent }) };
     },
+    history: (number) => {
+      const { createdAt, milestone, labels, body, comments } = readJson([
+        'gh',
+        'issue',
+        'view',
+        String(number),
+        '--json',
+        'createdAt,milestone,labels,body,comments',
+      ]);
+      return {
+        createdAt,
+        milestone: milestone?.title ?? null,
+        labels: labels.map((/** @type {{ name: string }} */ label) => label.name),
+        body,
+        comments: comments
+          .filter(
+            (/** @type {{ authorAssociation?: string }} */ comment) =>
+              comment.authorAssociation !== undefined && collaboratorRoles.includes(comment.authorAssociation),
+          )
+          .map((/** @type {{ body: string, createdAt: string }} */ comment) => ({ body: comment.body, createdAt: comment.createdAt })),
+      };
+    },
+    laterIssues: (milestone, since) =>
+      readJson([
+        'gh',
+        'issue',
+        'list',
+        '--state',
+        'all',
+        '--limit',
+        '500',
+        ...(milestone === null ? ['--search', `created:>${since} no:milestone`] : ['--milestone', milestone, '--search', `created:>${since}`]),
+        '--json',
+        'number,title,state,labels',
+      ]).map((/** @type {{ number: number, title: string, state: string, labels: { name: string }[] }} */ issue) => ({
+        number: issue.number,
+        title: issue.title,
+        state: issue.state,
+        labels: issue.labels.map((label) => label.name),
+      })),
     authorRole: (number) => exec.read(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}`, '--jq', '.author_association']),
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
