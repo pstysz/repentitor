@@ -246,6 +246,29 @@ describe('Study reminder job: a daily push', () => {
     const nextAts = [(await accountOf('first'))?.reminders.nextAt, (await accountOf('second'))?.reminders.nextAt].sort();
     expect(nextAts).toStrictEqual([DUE_AT, nextOf(remindersOf())]);
   });
+
+  test('a learner write that breaks the schedule after a fresh nextAt sends once and removes nextAt', async () => {
+    await seed('broken');
+    await db.doc(accountPath('broken')).update({ 'reminders.time': 'xx' });
+    const send = vi.fn<Send>(delivered);
+    expect(await runWith({ send })).toStrictEqual({ sent: 1, skipped: 0, failed: 0 });
+    expect(await runWith({ send })).toStrictEqual({ sent: 0, skipped: 0, failed: 0 });
+    expect(send).toHaveBeenCalledOnce();
+    expect((await accountOf('broken'))?.reminders.nextAt).toBeUndefined();
+  });
+
+  test.each([
+    ['an invalid timezone', { timezone: 'Not/AZone' }],
+    ['a non-list days', { 'reminders.days': 'x' }],
+  ])('a stale nextAt with %s is skipped once and nextAt is removed', async (_name, change) => {
+    await seed('broken', { reminders: remindersOf({ nextAt: T - HOUR - 1 }) });
+    await db.doc(accountPath('broken')).update(change);
+    const send = vi.fn<Send>(delivered);
+    expect(await runWith({ send })).toStrictEqual({ sent: 0, skipped: 1, failed: 0 });
+    expect(await runWith({ send })).toStrictEqual({ sent: 0, skipped: 0, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect((await accountOf('broken'))?.reminders.nextAt).toBeUndefined();
+  });
 });
 
 describe('Reminder status', () => {

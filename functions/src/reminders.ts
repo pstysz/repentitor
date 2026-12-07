@@ -54,6 +54,14 @@ const dueOf = (summary: StatsSummary | undefined, today: string, timezone: strin
 const sameSchedule = (a: ReminderSchedule, b: ReminderSchedule): boolean =>
   a.on === b.on && a.time === b.time && a.days.length === b.days.length && a.days.every((day, index) => b.days[index] === day);
 
+const nextOf = (queried: Account, account: Account, at: number): number | undefined | false => {
+  try {
+    return sameSchedule(queried.reminders, account.reminders) && nextReminderAt(account.reminders, account.timezone, at);
+  } catch {
+    return account.reminders.nextAt === queried.reminders.nextAt ? undefined : false;
+  }
+};
+
 export const createReminders = ({ db, send, now, log }: { db: Firestore; send: Send; now: () => number; log: LogWrite }): (() => Promise<Counts>) => {
   const monthOf = async (uid: string, month: string): Promise<StatsMonth | undefined> =>
     (await db.doc(statsMonthPath(uid, month)).get()).data() as StatsMonth | undefined;
@@ -100,11 +108,12 @@ export const createReminders = ({ db, send, now, log }: { db: Firestore; send: S
       const queried = snapshot.data() as Account;
       const account = current.data() as Account;
       const removal = rejected.length > 0 ? { pushTokens: FieldValue.arrayRemove(...rejected) } : {};
-      if (!sameSchedule(queried.reminders, account.reminders)) {
+      const next = nextOf(queried, account, at);
+      if (next === false) {
         if (rejected.length > 0) tx.update(snapshot.ref, removal);
         return;
       }
-      tx.update(snapshot.ref, { 'reminders.nextAt': nextReminderAt(account.reminders, account.timezone, at) ?? FieldValue.delete(), ...removal });
+      tx.update(snapshot.ref, { 'reminders.nextAt': next ?? FieldValue.delete(), ...removal });
     });
 
   const remind = async (snapshot: QueryDocumentSnapshot, at: number, maintenance: boolean): Promise<Outcome> => {
