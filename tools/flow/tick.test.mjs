@@ -27,7 +27,7 @@ import { planTick, quiet, stalledSince } from './tick.mjs';
 const fixture = {
   slotCap: 5,
   stateDir: 'state',
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'upstream/trunk',
   worktreeSetup: 'make setup',
@@ -1022,9 +1022,9 @@ describe('planTick', () => {
       expect(tick({ scopes, assigned: [11] }).owner).toEqual([{ issue: 11, title: 'Issue 11', blocks: [12, 13, 14] }]);
     });
 
-    it('counts the waiting and needsOwner labels and leaves out a slot issue and an issue that blocks nothing', () => {
-      const { waiting, needsOwner } = config.labels;
-      const scopes = open({ 3: [], 11: [], 12: [], 13: [], 21: [11], 22: [12], 23: [3] }, { 11: [waiting], 12: [needsOwner] });
+    it('counts the parked and question labels and leaves out a slot issue and an issue that blocks nothing', () => {
+      const { parked, question } = config.labels;
+      const scopes = open({ 3: [], 11: [], 12: [], 13: [], 21: [11], 22: [12], 23: [3] }, { 11: [parked], 12: [question] });
       const plan = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], scopes, assigned: [3, 13] });
       expect(plan.owner).toEqual([
         { issue: 11, title: 'Issue 11', blocks: [21] },

@@ -57,7 +57,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ issues: number[], at?: string }} Queue
  * @typedef {Record<string, import('./groups.mjs').GroupEntry>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
- * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
+ * @typedef {{ status: 'claimed' | 'rerun' | 'continued', reaped?: number[] } | { status: 'refused', reason: string, full?: true, reaped?: number[] }} Decision
  */
 
 /**
@@ -712,16 +712,21 @@ function refusal(issue, held) {
 /**
  * @param {string} dir
  * @param {Slot[]} stale
+ * @returns {number[]}
  */
 function reap(dir, stale) {
+  /** @type {number[]} */
+  const reaped = [];
   for (const old of stale) {
     const current = findSlot(dir, old.issue);
     if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) {
       recordTab(dir, current);
       remove(slotPath(dir, old.issue));
       if (current.group !== undefined) startWait(dir, current.group);
+      reaped.push(old.issue);
     }
   }
+  return reaped;
 }
 
 /**
@@ -826,7 +831,7 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
   if (refused) return refused;
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
-    reap(dir, stale);
+    const reaped = reap(dir, stale);
     const slots = listSlots(dir);
     const result = decide(slots, issue, branch, slotCap, reserved, worktree);
     if (result.status !== 'refused') {
@@ -844,8 +849,17 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
       if (group && group.key === key) writeHome(dir, { groups, group, slots, held, issue, number });
       if (!held) remove(join(dirname(dir), `${PROPOSAL}.json`));
     }
-    return result;
+    return withReaped(result, reaped);
   });
+}
+
+/**
+ * @param {Decision} result
+ * @param {number[]} reaped
+ * @returns {Decision}
+ */
+function withReaped(result, reaped) {
+  return reaped.length > 0 ? { ...result, reaped } : result;
 }
 
 /**
@@ -1754,7 +1768,7 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
       issue !== undefined &&
       !slots.some((slot) => slot.issue === number) &&
       !ordered.includes(number) &&
-      ![config.labels.waiting, config.labels.needsOwner].some((label) => issue.labels.includes(label)) &&
+      ![config.labels.parked, config.labels.question].some((label) => issue.labels.includes(label)) &&
       blockerProblem(tracker.blockers(number)) !== null
     );
   });
@@ -1822,7 +1836,7 @@ function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader 
     issues,
     slotted: slots.map((slot) => slot.issue),
     stored: readJson(join(stateRoot, `${UPKEEP}.json`)) ?? null,
-    waitingLabel: context.config.labels.waiting,
+    parkedLabel: context.config.labels.parked,
     time,
   });
   if (result.fixes.length === 0) return result;
@@ -1879,14 +1893,14 @@ function collapsed(text) {
  * @param {UpkeepIssue[]} issues
  * @param {number} number
  * @param {number} blocker
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {string | null}
  */
-function cycleRefusal(issues, number, blocker, waitingLabel) {
+function cycleRefusal(issues, number, blocker, parkedLabel) {
   if (!closesCycle(issues, number, blocker)) return null;
   if (number === blocker) return `cycle #${number}`;
   const linked = issues.map((issue) => (issue.number === number ? { ...issue, blockedBy: [...issue.blockedBy, blocker] } : issue));
-  const { state } = planUpkeep({ issues: linked, slotted: [], stored: null, waitingLabel, time: '' });
+  const { state } = planUpkeep({ issues: linked, slotted: [], stored: null, parkedLabel, time: '' });
   const findings = state.issues[String(number)]?.findings ?? [];
   return /** @type {import('./upkeep.mjs').UpkeepFinding} */ (findings.find((finding) => finding.rule === 'cycle')).evidence;
 }
@@ -1936,7 +1950,7 @@ function linkCommand(context, args, usage) {
   if (closed !== undefined) throw new PrintedError(`#${closed} not open`);
   const issue = /** @type {UpkeepIssue} */ (issues.find((candidate) => candidate.number === number));
   if (issue.blockedBy.includes(blocker)) return `#${number} already blocked by #${blocker}`;
-  const cycle = cycleRefusal(issues, number, blocker, context.config.labels.waiting);
+  const cycle = cycleRefusal(issues, number, blocker, context.config.labels.parked);
   if (cycle !== null) throw new PrintedError(cycle);
   return linkBlocker(context, issue, blocker, reason);
 }
@@ -1979,7 +1993,7 @@ function linkAction(context, issue, target, evidence, issues) {
   if (!collapsed(issue.body).includes(collapsed(evidence))) return { refusal: 'quote not in body' };
   if (!new RegExp(`#${target}(?!\\d)`).test(evidence)) return { refusal: `quote does not name #${target}` };
   if (issue.blockedBy.includes(target)) return { line: noChange(context, issue.number, `already blocked by #${target}`) };
-  const cycle = cycleRefusal(issues, issue.number, target, context.config.labels.waiting);
+  const cycle = cycleRefusal(issues, issue.number, target, context.config.labels.parked);
   if (cycle !== null) return { refusal: cycle };
   return { line: linkBlocker(context, issue, target, `"${evidence}"`) };
 }
@@ -1992,16 +2006,16 @@ function linkAction(context, issue, target, evidence, issues) {
  * @returns {{ refusal: string } | { line: string }}
  */
 function verdictAction(context, issue, { action, blocker, evidence }, issues) {
-  const waiting = context.config.labels.waiting;
+  const parked = context.config.labels.parked;
   if (action === 'link') return linkAction(context, issue, /** @type {number} */ (blocker), evidence, issues);
   if (action === 'keep') {
     if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, undefined);
     return { line: `#${issue.number} keep` };
   }
-  const add = action === 'wait';
-  if (issue.labels.includes(waiting) === add) return { line: noChange(context, issue.number, `${action} unchanged`) };
-  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, waiting, add));
-  issue.labels = add ? [...issue.labels, waiting] : issue.labels.filter((label) => label !== waiting);
+  const add = action === 'park';
+  if (issue.labels.includes(parked) === add) return { line: noChange(context, issue.number, `${action} unchanged`) };
+  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, parked, add));
+  issue.labels = add ? [...issue.labels, parked] : issue.labels.filter((label) => label !== parked);
   return { line: `#${issue.number} ${action}` };
 }
 
@@ -2608,6 +2622,55 @@ function issueless(command, context) {
 }
 
 /**
+ * @param {string | undefined} label
+ * @param {number} issue
+ * @param {import('./adapters/index.mjs').Tracker} readTracker
+ * @param {() => import('./adapters/index.mjs').Tracker} writeTracker
+ * @param {boolean} [closedOnly]
+ * @returns {string | undefined}
+ */
+function clearQuestionLabel(label, issue, readTracker, writeTracker, closedOnly = false) {
+  if (!label) return undefined;
+  try {
+    const { state, labels } = readTracker.issue(issue);
+    if ((!closedOnly || state !== 'OPEN') && labels.some(({ name }) => name === label)) writeTracker().label(issue, label, false);
+    return undefined;
+  } catch (error) {
+    return `label failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/**
+ * @param {Decision} result
+ * @param {string | undefined} label
+ * @param {import('./adapters/index.mjs').Tracker} readTracker
+ * @param {() => import('./adapters/index.mjs').Tracker} writeTracker
+ */
+export function clearReapedLabels({ reaped = [] }, label, readTracker, writeTracker) {
+  for (const issue of reaped) clearQuestionLabel(label, issue, readTracker, writeTracker, true);
+}
+
+/**
+ * @param {Context} context
+ * @param {number} issue
+ * @returns {string}
+ */
+function releaseCommand(context, issue) {
+  const { config, commonDir, dir } = context;
+  const phase = findSlot(dir, issue)?.phase;
+  if (!release(dir, issue)) return 'not held';
+  const labelFailure = clearQuestionLabel(config.labels.question, issue, context.adapters().tracker, context.writeTracker);
+  appendLog(join(commonDir, config.stateDir), {
+    time: new Date().toISOString(),
+    action: 'release',
+    issue,
+    reason: phase === 'merged' ? 'merged' : 'without a merge',
+    evidence: `phase ${phase ?? '-'}${labelFailure ? `, ${labelFailure}` : ''}`,
+  });
+  return 'released';
+}
+
+/**
  * @param {string | undefined} command
  * @param {number} issue
  * @param {string | undefined} arg
@@ -2617,25 +2680,15 @@ function issueless(command, context) {
 function withIssue(command, issue, arg, context) {
   const { config, commonDir, dir, read, env } = context;
   if (command === 'claim' && arg) {
-    const result = claim(dir, issue, arg, staleLookup(read, context.adapters().tracker.issueState), config.slotCap, true);
+    const { tracker } = context.adapters();
+    const result = claim(dir, issue, arg, staleLookup(read, tracker.issueState), config.slotCap, true);
+    clearReapedLabels(result, config.labels.question, tracker, context.writeTracker);
     if (result.status === 'refused')
       throw new Error(refusalText(result, listSlots(dir), commonDir, context.adapters().sessions, env.CLAUDE_CODE_SESSION_ID));
     return result.status;
   }
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
-  if (command === 'release') {
-    const phase = findSlot(dir, issue)?.phase;
-    if (!release(dir, issue)) return 'not held';
-    const reason = phase === 'merged' ? 'merged' : 'without a merge';
-    appendLog(join(commonDir, config.stateDir), {
-      time: new Date().toISOString(),
-      action: 'release',
-      issue,
-      reason,
-      evidence: `phase ${phase ?? '-'}`,
-    });
-    return 'released';
-  }
+  if (command === 'release') return releaseCommand(context, issue);
   if (command === 'next') return next(context, issue);
   if (command === 'fresh') return freshness({ number: issue, baseRef: config.baseRef, read, tracker: context.adapters().tracker }).join('\n');
   if (command === 'question') return storedQuestion(dir, issue);

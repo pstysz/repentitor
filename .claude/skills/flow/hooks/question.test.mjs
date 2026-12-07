@@ -14,7 +14,7 @@ const hooksDir = fileURLToPath(new URL('.', import.meta.url));
 function freshRepo() {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'flow-question-')));
   execFileSync('git', ['init', '-q', '-b', 'feat/7-pick'], { cwd: repo });
-  writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state', labels: { needsOwner: 'owner-wait' } }));
+  writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ stateDir: 'state', labels: { question: 'owner-wait' } }));
   const root = join(repo, '.git', 'state');
   mkdirSync(join(root, 'slots'), { recursive: true });
   writeFileSync(join(root, 'slots', '7.json'), JSON.stringify({ issue: 7, branch: 'feat/7-pick', sessionId: 's1', phase: 'planned' }));

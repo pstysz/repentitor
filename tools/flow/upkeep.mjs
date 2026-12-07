@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 
 export const UPKEEP_PREFIX = 'Upkeep: ';
 export const VERDICT_SHAPE =
-  'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
-const ACTIONS = ['link', 'wait', 'unwait', 'keep'];
+  'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "park" | "unpark" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
+const ACTIONS = ['link', 'park', 'unpark', 'keep'];
 
 /** @typedef {{ number: number, state: string }} UpkeepParent */
 /** @typedef {{ number: number, scope: string, labels: string[], body: string, parent: UpkeepParent | null, blockedBy: number[] }} UpkeepIssue */
@@ -191,16 +191,16 @@ export function verdictList(input, issues) {
 /**
  * @param {UpkeepRecord} record
  * @param {UpkeepEntry | undefined} old
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @param {number[] | null} cycle
  * @param {boolean} seeded
  * @returns {UpkeepFinding[]}
  */
-function findingsOf({ issue, union }, old, waitingLabel, cycle, seeded) {
+function findingsOf({ issue, union }, old, parkedLabel, cycle, seeded) {
   /** @type {UpkeepFinding[]} */
   const findings = [];
-  if (issue.labels.includes(waitingLabel) && union.length === 0) {
-    findings.push({ rule: 'stale-wait', evidence: `label ${waitingLabel}, no open blocker` });
+  if (issue.labels.includes(parkedLabel) && union.length === 0) {
+    findings.push({ rule: 'stale-park', evidence: `label ${parkedLabel}, no open blocker` });
   }
   if (old && old.scope !== issue.scope) findings.push({ rule: 'scope', evidence: 'scope changed' });
   if (seeded && !old) findings.push({ rule: 'new', evidence: 'no stored entry' });
@@ -210,10 +210,10 @@ function findingsOf({ issue, union }, old, waitingLabel, cycle, seeded) {
 }
 
 /**
- * @param {{ issues: UpkeepIssue[], slotted: number[], stored: UpkeepState | null, waitingLabel: string, time: string }} input
+ * @param {{ issues: UpkeepIssue[], slotted: number[], stored: UpkeepState | null, parkedLabel: string, time: string }} input
  * @returns {{ fixes: UpkeepFix[], state: UpkeepState, changed: boolean, count: number }}
  */
-export function planUpkeep({ issues, slotted, stored, waitingLabel, time }) {
+export function planUpkeep({ issues, slotted, stored, parkedLabel, time }) {
   const all = records(issues);
   const cycle = cycleOf(all);
   const before = stored?.issues ?? {};
@@ -239,7 +239,7 @@ export function planUpkeep({ issues, slotted, stored, waitingLabel, time }) {
     next[String(issue.number)] = {
       key,
       scope: issue.scope,
-      findings: findingsOf(record, old, waitingLabel, members, stored !== null),
+      findings: findingsOf(record, old, parkedLabel, members, stored !== null),
       ...(old?.judged === key ? { judged: key } : {}),
     };
   }

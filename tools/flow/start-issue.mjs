@@ -9,6 +9,7 @@ import {
   changeSlot,
   claim,
   claimGroup,
+  clearReapedLabels,
   decide,
   gitCommonDir,
   listSlots,
@@ -70,11 +71,11 @@ export function blockerProblem(blockers) {
 
 /**
  * @param {{ name: string }[]} labels
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {string | null}
  */
-export function waitingProblem(labels, waitingLabel) {
-  return labels.some((label) => label.name === waitingLabel) ? `issue waits: label ${waitingLabel}` : null;
+export function parkedProblem(labels, parkedLabel) {
+  return labels.some((label) => label.name === parkedLabel) ? `issue is parked: label ${parkedLabel}` : null;
 }
 
 /**
@@ -155,15 +156,15 @@ function write(io, dryRun, command, cwd) {
 /**
  * @param {import('./adapters/index.mjs').Tracker} tracker
  * @param {number} issue
- * @param {string} waitingLabel
+ * @param {string} parkedLabel
  * @returns {ReturnType<import('./adapters/index.mjs').Tracker['issue']>}
  */
-function readIssue(tracker, issue, waitingLabel) {
+function readIssue(tracker, issue, parkedLabel) {
   const state = tracker.issue(issue);
   const problem = claimProblem(state, tracker.login());
   if (problem) throw new Error(`${state.url}: ${problem}`);
-  const waiting = waitingProblem(state.labels, waitingLabel);
-  if (waiting) throw new Error(`${state.url}: ${waiting}`);
+  const parked = parkedProblem(state.labels, parkedLabel);
+  if (parked) throw new Error(`${state.url}: ${parked}`);
   const blockers = blockerProblem(tracker.blockers(issue));
   if (blockers) throw new Error(`${state.url}: ${blockers}`);
   return state;
@@ -197,6 +198,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  *   path: string,
  *   url: string,
  *   slotCap: number,
+ *   questionLabel: string | undefined,
  *   ownId: string | undefined,
  *   group: import('./adapters/index.mjs').Group | undefined,
  * }} ClaimOptions
@@ -206,7 +208,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  * @param {ClaimOptions} options
  * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined, number: number }}
  */
-function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId, group }) {
+function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, questionLabel, ownId, group }) {
   const isStale = staleLookup(io.read, tracker.issueState);
   const live = () => listSlots(dir).filter((slot) => !isStale(slot));
   const worktree = io.exists(path) && io.read(['git', 'worktree', 'list', '--porcelain']).split('\n').includes(`branch refs/heads/${branch}`);
@@ -219,6 +221,7 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(live(), issue, branch, slotCap, false, worktree))
     : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree, group);
+  clearReapedLabels(result, questionLabel, tracker, () => tracker);
   if (result.status === 'refused') {
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
   }
@@ -288,7 +291,7 @@ export function start(argv, io, env = process.env) {
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
   const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const { issue, path } = parseBranch(branch, dirname(commonDir));
-  const state = readIssue(tracker, issue, config.labels.waiting);
+  const state = readIssue(tracker, issue, config.labels.parked);
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const { status, held, number } = claimSlot({
@@ -303,6 +306,7 @@ export function start(argv, io, env = process.env) {
     path,
     url: state.url,
     slotCap,
+    questionLabel: config.labels.question,
     ownId,
     group: claimGroup(dir, issue, state.labels, state.group, config.labels.priority),
   });

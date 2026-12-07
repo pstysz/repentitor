@@ -389,8 +389,8 @@ describe('createGithubTracker', () => {
 
   it('creates a label', () => {
     const { tracker, writes } = fake({});
-    tracker.createLabel('asks');
-    expect(writes).toEqual([['gh', 'label', 'create', 'asks']]);
+    tracker.createLabel('asks', 'd');
+    expect(writes).toEqual([['gh', 'label', 'create', 'asks', '--description', 'd']]);
   });
 
   describe('checkBoard', () => {

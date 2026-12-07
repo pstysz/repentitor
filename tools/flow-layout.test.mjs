@@ -18,7 +18,10 @@ import { UPKEEP_PREFIX } from './flow/upkeep.mjs';
  */
 function scannedStrings(strings) {
   const exempt = MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]);
-  return strings.filter((value) => !exempt.includes(value));
+  const commands = usageText()
+    .split('|')
+    .map((alternative) => alternative.trim().split(' ')[0]);
+  return strings.filter((value) => !exempt.includes(value) && !commands.includes(value));
 }
 
 /**
@@ -32,7 +35,7 @@ function constantFindings(files, strings, packageName) {
   return files
     .filter(({ path }) => path.startsWith('tools/flow/') || path.startsWith('.claude/skills/flow/'))
     .flatMap(({ path, text }) => {
-      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '').replaceAll("? 'ready' : 'starting'", '');
+      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '');
       const found = strings
         .filter((value) => {
           const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -79,10 +82,9 @@ function hookCommandFindings(json) {
 const root = fileURLToPath(new URL('..', import.meta.url));
 const strings = [
   'herdr.space',
-  'waiting',
-  'needs-owner',
+  'parked',
+  'question',
   'priority',
-  'ready',
   'planning',
   'Status',
   'In Progress',
@@ -119,16 +121,17 @@ describe('constantFindings', () => {
   });
 
   it('accepts the session status waiting in a comparison and in a fixture', () => {
-    expect(find('tools/flow/a.mjs', "return session.status === 'waiting';")).toEqual([]);
-    expect(find('tools/flow/a.test.mjs', "const s = { pid: 1, status: 'waiting' };")).toEqual([]);
+    const waiting = (/** @type {string} */ path, /** @type {string} */ text) => constantFindings(one(path, text), ['waiting'], 'repentitor');
+    expect(waiting('tools/flow/a.mjs', "return session.status === 'waiting';")).toEqual([]);
+    expect(waiting('tools/flow/a.test.mjs', "const s = { pid: 1, status: 'waiting' };")).toEqual([]);
   });
 
-  it('flags a bare waiting literal', () => {
-    expect(find('tools/flow/a.mjs', "const x = 'waiting';")).toHaveLength(1);
+  it('flags a bare parked literal', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'parked';")).toHaveLength(1);
   });
 
   it('flags a hyphenated project value anywhere', () => {
-    expect(find('tools/flow/a.mjs', "const x = 'needs-owner';")).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', "const x = 'origin/main';")).toHaveLength(1);
   });
 
   it('flags a slash command value only when it starts a word', () => {
@@ -175,6 +178,10 @@ describe('constantFindings', () => {
 
   it('ignores a file outside both folders', () => {
     expect(find('tools/other.mjs', "'priority' tools/ #7 Repentitor")).toEqual([]);
+  });
+
+  it('does not scan a value that equals a CLI command and still scans parked', () => {
+    expect(scannedStrings(['question', 'parked'])).toEqual(['parked']);
   });
 
   it('accepts a package manager lockfile only when the managers table exempts it', () => {
@@ -249,7 +256,7 @@ describe('tracked files', () => {
   const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the twenty project values of the repository config', () => {
+  it('holds the nineteen project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 
@@ -413,7 +420,7 @@ describe('flow-resume stored question file', () => {
 
   it('asks the question file again only with the owner label and no recorded answer', () => {
     expect(text).toContain(
-      'When none exists, the issue carries `labels.needsOwner` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
+      'When none exists, the issue carries `labels.question` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
     );
   });
 });

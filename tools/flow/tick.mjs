@@ -309,7 +309,7 @@ function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt, log, sl
 function openQueue(queue, slots, labels, queued) {
   const open = queue.filter(
     (issue) =>
-      !slots.some((slot) => slot.issue === issue.number) && !issue.labels.some((label) => label === labels.needsOwner || label === labels.waiting),
+      !slots.some((slot) => slot.issue === issue.number) && !issue.labels.some((label) => label === labels.question || label === labels.parked),
   );
   const entries = queued.flatMap((number) => open.filter((issue) => issue.number === number));
   const rest = open.filter((issue) => !queued.includes(issue.number));
@@ -345,7 +345,7 @@ function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free
     if (
       slots.some((slot) => slot.issue === issue) ||
       liveSession(undefined, branch, path, list) ||
-      scope?.labels.includes(labels.waiting) ||
+      scope?.labels.includes(labels.parked) ||
       (scope?.blockedBy ?? []).length > 0
     )
       continue;
@@ -355,7 +355,7 @@ function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free
       due.push({ number: issue, title: scope?.title ?? '', labels: scope?.labels ?? [] });
   }
   const asking = slots.some((slot) => slot.resumedClaim === true && slot.question !== undefined);
-  const owner = due.filter((claim) => claim.labels.includes(labels.needsOwner));
+  const owner = due.filter((claim) => claim.labels.includes(labels.question));
   const allowed = asking ? [] : owner.slice(0, 1);
   const resumes = due.filter((claim) => !owner.includes(claim) || allowed.includes(claim)).slice(0, Math.max(0, free));
   return { lost, resumes };
@@ -400,7 +400,7 @@ function holdRules({ hold, scopes, slots, log, queue, queued, blocked, notices }
   const stuck = hold.issues.filter((number) => !closed(number) && !slotted(number) && !startable.includes(number) && !pushed.includes(number));
   for (const number of stuck) {
     const issueLabels = scopes[number]?.labels ?? [];
-    const label = [labels.waiting, labels.needsOwner].find((name) => issueLabels.includes(name));
+    const label = [labels.parked, labels.question].find((name) => issueLabels.includes(name));
     const cause = label !== undefined ? `label ${label}` : blocked.includes(number) ? 'blocked' : (problems.get(number) ?? 'not in the queue');
     push(out, number, `held #${number} cannot start: ${cause}`, `hold at ${hold.at}`);
   }
@@ -606,7 +606,7 @@ function queueRules({ slots, scopes, queued, queueProblems, queue }, { labels },
     queued
       .filter((number) => !dequeue.includes(number))
       .flatMap((number) => {
-        const label = [labels.waiting, labels.needsOwner].find((name) => scopes[number]?.labels.includes(name));
+        const label = [labels.parked, labels.question].find((name) => scopes[number]?.labels.includes(name));
         const reason = queueProblems[number]?.startsWith('author ') || label === undefined ? queueProblems[number] : `label ${label}`;
         return reason === undefined ? [] : [/** @type {[number, string]} */ ([number, reason])];
       }),
@@ -736,7 +736,7 @@ function ownerBlockers({ scopes, slots, assigned }, labels) {
     for (const blocker of scopes[number]?.blockedBy ?? []) blocked.set(blocker, [...(blocked.get(blocker) ?? []), number]);
   const owned = (/** @type {number} */ number) =>
     !slots.some((slot) => slot.issue === number) &&
-    (assigned.includes(number) || (scopes[number]?.labels ?? []).some((label) => label === labels.waiting || label === labels.needsOwner));
+    (assigned.includes(number) || (scopes[number]?.labels ?? []).some((label) => label === labels.parked || label === labels.question));
   return numbers
     .filter(owned)
     .map((issue) => {

@@ -133,7 +133,7 @@ export function createGithubTracker(exec, board) {
     addBlocker: (number, blocker) => exec.write(['gh', 'issue', 'edit', String(number), '--add-blocked-by', String(blocker)]),
     comment: (number, body) => exec.write(['gh', 'issue', 'comment', String(number), '--body', body]),
     labels: () => readJson(['gh', 'label', 'list', '--limit', '1000', '--json', 'name']).map((/** @type {{ name: string }} */ label) => label.name),
-    createLabel: (name) => exec.write(['gh', 'label', 'create', name]),
+    createLabel: (name, description) => exec.write(['gh', 'label', 'create', name, '--description', description]),
     checkBoard() {
       const { nameWithOwner, owner, projectsV2 } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner,projectsV2']);
       const open = projectsV2.Nodes.filter((/** @type {{ closed: boolean }} */ project) => !project.closed);

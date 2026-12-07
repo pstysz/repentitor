@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { keyDescription } from './config.mjs';
 import {
   appendLog,
   calendarDay,
   changeSlot,
   claim,
   claimGroup,
+  clearReapedLabels,
   clearStop,
   decide,
   findSlot,
@@ -143,6 +145,7 @@ function start([issueArg, branch], deps) {
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true, undefined, false, group);
+  clearReapedLabels(result, config.labels.question, tracker, () => tracker);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   /** @type {string | undefined} */
@@ -189,6 +192,7 @@ function resumeClaim([issueArg], deps) {
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, false, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, false, undefined, true);
+  clearReapedLabels(result, config.labels.question, tracker, () => tracker);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'continued') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   if (dryRun) return `would resume #${issue} ${branch}`;
@@ -221,9 +225,9 @@ function nudge([issueArg], deps) {
  * @returns {string | undefined}
  */
 function ownerLabel({ config, tracker }, issue, add) {
-  if (!config.labels.needsOwner) return undefined;
+  if (!config.labels.question) return undefined;
   try {
-    tracker.label(issue, config.labels.needsOwner, add);
+    tracker.label(issue, config.labels.question, add);
     return undefined;
   } catch (error) {
     return `label failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -355,7 +359,7 @@ function plan([step, ...words], deps) {
   const title = `Draft the ${step} of ${milestone}`;
   const open = tracker.openIssues().find((issue) => issue.title === title && issue.labels.includes(label) && issue.milestone === milestone);
   if (open) return finish(deps, 'plan', open.number, 'exists', title);
-  if (!tracker.labels().includes(label)) tracker.createLabel(label);
+  if (!tracker.labels().includes(label)) tracker.createLabel(label, keyDescription('labels.planning'));
   const issue = dryRun ? null : tracker.createIssue({ title, body: planBody(step, milestone), milestone, labels: [label] });
   return finish(deps, 'plan', issue, step, milestone);
 }

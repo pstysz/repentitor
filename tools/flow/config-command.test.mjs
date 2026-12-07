@@ -8,7 +8,7 @@ import { baseRemote } from './config-command.mjs';
 import { cli } from './flow.mjs';
 
 const project = {
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'trunk',
   worktreeSetup: 'make setup',
