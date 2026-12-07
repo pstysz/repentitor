@@ -2650,14 +2650,14 @@ function issueless(command, context) {
  * @param {number} issue
  * @param {import('./adapters/index.mjs').Tracker} readTracker
  * @param {() => import('./adapters/index.mjs').Tracker} writeTracker
- * @param {boolean} [closedOnly]
+ * @param {() => boolean} [keepOpen]
  * @returns {string | undefined}
  */
-function clearQuestionLabel(label, issue, readTracker, writeTracker, closedOnly = false) {
+function clearQuestionLabel(label, issue, readTracker, writeTracker, keepOpen = () => false) {
   if (!label) return undefined;
   try {
     const { state, labels } = readTracker.issue(issue);
-    if ((!closedOnly || state !== 'OPEN') && labels.some(({ name }) => name === label)) writeTracker().label(issue, label, false);
+    if (labels.some(({ name }) => name === label) && !(state === 'OPEN' && keepOpen())) writeTracker().label(issue, label, false);
     return undefined;
   } catch (error) {
     return `label failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -2671,7 +2671,7 @@ function clearQuestionLabel(label, issue, readTracker, writeTracker, closedOnly 
  * @param {() => import('./adapters/index.mjs').Tracker} writeTracker
  */
 export function clearReapedLabels({ reaped = [] }, label, readTracker, writeTracker) {
-  for (const issue of reaped) clearQuestionLabel(label, issue, readTracker, writeTracker, true);
+  for (const issue of reaped) clearQuestionLabel(label, issue, readTracker, writeTracker, () => true);
 }
 
 /**
@@ -2680,16 +2680,17 @@ export function clearReapedLabels({ reaped = [] }, label, readTracker, writeTrac
  * @returns {string}
  */
 function releaseCommand(context, issue) {
-  const { config, commonDir, dir } = context;
+  const { config, commonDir, dir, read } = context;
   const held = findSlot(dir, issue);
   const phase = held?.phase;
+  const asks = held?.question !== undefined || held?.resumedClaim === true;
   if (!release(dir, issue)) return 'not held';
   const labelFailure = clearQuestionLabel(
     config.labels.question,
     issue,
     context.adapters().tracker,
     context.writeTracker,
-    held?.question !== undefined,
+    () => asks && issueWorktrees(read(['git', 'worktree', 'list', '--porcelain'])).some((tree) => tree.issue === issue && existsSync(tree.path)),
   );
   appendLog(join(commonDir, config.stateDir), {
     time: new Date().toISOString(),

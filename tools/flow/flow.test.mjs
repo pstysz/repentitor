@@ -3467,17 +3467,50 @@ describe('cli', () => {
       expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 8, evidence: 'phase -' }]);
     });
 
+    const listedRepo = (/** @type {string[]} */ writes) => {
+      let tree = '';
+      const repo = statusRepo(
+        { ...releaseView(7, ['asks']), 'git worktree list --porcelain': () => `worktree ${tree}\nHEAD abc\nbranch refs/heads/chore/7-x\n` },
+        (command) => {
+          writes.push(command.join(' '));
+          return '';
+        },
+      );
+      tree = repo.worktree;
+      return repo;
+    };
+
     it('release keeps the question label of an open issue whose slot stores a question', () => {
       /** @type {string[]} */
       const writes = [];
-      const { commonDir, dir, flow } = statusRepo(releaseView(7, ['asks']), (command) => {
-        writes.push(command.join(' '));
-        return '';
-      });
+      const { commonDir, dir, flow } = listedRepo(writes);
       expect(flow(['release', '7'])).toBe('released');
       expect(writes).toEqual([]);
       expect(findSlot(dir, 7)).toBeUndefined();
       expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7 }]);
+    });
+
+    it('release removes the question label of an open issue whose slot stores a question and that has no worktree', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { flow } = statusRepo({ ...releaseView(7, ['asks']), 'git worktree list --porcelain': '' }, (command) => {
+        writes.push(command.join(' '));
+        return '';
+      });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+    });
+
+    it('release keeps the question label of an open issue whose resumed claim stores no question yet', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { dir, flow } = listedRepo(writes);
+      writeFileSync(
+        join(dir, '7.json'),
+        JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt: new Date().toISOString(), ready: true, resumedClaim: true }),
+      );
+      expect(flow(['release', '7'])).toBe('released');
+      expect(writes).toEqual([]);
     });
 
     it('release removes the question label of a closed issue whose slot stores a question', () => {
@@ -3487,6 +3520,21 @@ describe('cli', () => {
         writes.push(command.join(' '));
         return '';
       });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+    });
+
+    it('release removes the question label of a closed issue whose resumed claim stores no question', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { dir, flow } = statusRepo(releaseView(7, ['asks'], 'CLOSED'), (command) => {
+        writes.push(command.join(' '));
+        return '';
+      });
+      writeFileSync(
+        join(dir, '7.json'),
+        JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt: new Date().toISOString(), ready: true, resumedClaim: true }),
+      );
       expect(flow(['release', '7'])).toBe('released');
       expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
     });
