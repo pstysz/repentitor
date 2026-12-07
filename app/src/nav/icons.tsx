@@ -1,12 +1,12 @@
 import type { JSX, ReactNode } from 'react';
 
-function Icon({ children }: { children: ReactNode }): JSX.Element {
+function Icon({ children, size = 24 }: { children: ReactNode; size?: number }): JSX.Element {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="24"
-      height="24"
+      width={size}
+      height={size}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -164,6 +164,16 @@ export function ClipIcon(): JSX.Element {
   return (
     <Icon>
       <path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.2 3.2 0 0 1 4.5 4.5L9.5 17a1.4 1.4 0 0 1-2-2L15 7.5" />
+    </Icon>
+  );
+}
+
+export function NewTabIcon(): JSX.Element {
+  return (
+    <Icon size={16}>
+      <path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+      <path d="M14 4h6v6" />
+      <path d="M20 4l-9 9" />
     </Icon>
   );
 }
