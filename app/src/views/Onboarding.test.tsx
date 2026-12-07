@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
+import { RECORD_CONSENT_TIMEOUT_MS } from '../consent/record-consent.ts';
+import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import type { ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
-import { fakeProfile } from '../test-profile.ts';
+import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 
 let port: ProfilePort;
 
@@ -16,6 +19,30 @@ beforeEach(() => {
   port = fakeProfile({ status: 'absent' });
   render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={port} />);
 });
+
+const versions = { policyVersion: '2026-12-07', termsVersion: '2026-12-07' };
+
+function remount(profile: ProfilePort, model?: ModelPort): void {
+  cleanup();
+  port = profile;
+  render(
+    <LanguageProvider>
+      <App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} model={model} />
+    </LanguageProvider>,
+  );
+}
+
+function fakeModel(record: (data: unknown) => Promise<{ data: unknown }>): ModelPort {
+  return { callable: vi.fn(() => record) };
+}
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -33,6 +60,11 @@ function fillForm(): void {
   choose('CEFR level', 'B1');
   fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'travel, music' } });
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
+  fireEvent.click(consentBox());
+}
+
+function consentBox(): HTMLInputElement {
+  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'I accept the terms of service and I have read the privacy policy.' });
 }
 
 test('the age box is required', () => {
@@ -41,6 +73,7 @@ test('the age box is required', () => {
 
 test('Start stays disabled until the age box is checked', () => {
   choose('CEFR level', 'B1');
+  fireEvent.click(consentBox());
   expect(start().disabled).toBe(true);
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
   expect(start().disabled).toBe(false);
@@ -48,6 +81,7 @@ test('Start stays disabled until the age box is checked', () => {
 
 test('Start stays disabled without a level or a name', () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
+  fireEvent.click(consentBox());
   expect(start().disabled).toBe(true);
   choose('CEFR level', 'B1');
   choose('Display name', '   ');
@@ -104,4 +138,110 @@ test('a rejected save shows the error and enables Start again', async () => {
   await act(async () => fireEvent.click(start()));
   expect(screen.getByRole('alert').textContent).toBe('Your profile was not saved. Try again.');
   expect(start().disabled).toBe(false);
+});
+
+test('the consent box is required', () => {
+  expect(consentBox().required).toBe(true);
+});
+
+test('Start stays disabled until the consent box is checked', () => {
+  choose('CEFR level', 'B1');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
+  expect(start().disabled).toBe(true);
+  fireEvent.click(consentBox());
+  expect(start().disabled).toBe(false);
+});
+
+function consentLinks(box: HTMLElement): { text: string | null; href: string | null }[] {
+  const label = box.closest('label');
+  if (label === null) throw new Error('the consent box has no label');
+  return within(label)
+    .getAllByRole('link')
+    .map((link) => ({ text: link.textContent, href: link.getAttribute('href') }));
+}
+
+test('the consent label links the English terms and privacy pages in a new tab', () => {
+  expect(consentLinks(consentBox())).toEqual([
+    { text: 'terms of service (opens in a new tab)', href: '/terms/' },
+    { text: 'privacy policy (opens in a new tab)', href: '/privacy/' },
+  ]);
+  for (const link of screen.getAllByRole('link')) {
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  }
+});
+
+test('a Polish browser links the Polish terms and privacy pages', () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pl']);
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('pl');
+  remount(fakeProfile({ status: 'absent' }));
+  expect(consentLinks(screen.getByRole('checkbox', { name: 'Akceptuję regulamin i potwierdzam zapoznanie się z polityką prywatności.' }))).toEqual([
+    { text: 'regulamin (otwiera się w nowej karcie)', href: '/terms/pl/' },
+    { text: 'polityką prywatności (otwiera się w nowej karcie)', href: '/privacy/pl/' },
+  ]);
+});
+
+test('Start records the consent to the current versions after the onboarding batch commits', async () => {
+  const record = vi.fn(async () => ({ data: null }));
+  const model = fakeModel(record);
+  const onboarded = deferred();
+  const profile = fakeProfile({ status: 'absent' });
+  vi.mocked(profile.onboard).mockReturnValue(onboarded.promise);
+  vi.mocked(profile.legalVersions).mockResolvedValue(versions);
+  remount(profile, model);
+  fillForm();
+  await act(async () => fireEvent.click(start()));
+  expect(profile.legalVersions).not.toHaveBeenCalled();
+  expect(record).not.toHaveBeenCalled();
+  await act(async () => onboarded.resolve());
+  expect(model.callable).toHaveBeenCalledWith('recordConsent', RECORD_CONSENT_TIMEOUT_MS);
+  expect(RECORD_CONSENT_TIMEOUT_MS).toBe(20_000);
+  expect(record).toHaveBeenCalledExactlyOnceWith(versions);
+});
+
+test('the consent is recorded when the profile appears before the batch resolves', async () => {
+  const record = vi.fn(async () => ({ data: null }));
+  const onboarded = deferred();
+  const { port: profile, emit } = liveProfile({ status: 'absent' });
+  vi.mocked(profile.onboard).mockReturnValue(onboarded.promise);
+  vi.mocked(profile.legalVersions).mockResolvedValue(versions);
+  remount(profile, fakeModel(record));
+  fillForm();
+  await act(async () => fireEvent.click(start()));
+  act(() => emit({ status: 'present', data: presentData }));
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  await act(async () => onboarded.resolve());
+  expect(record).toHaveBeenCalledExactlyOnceWith(versions);
+});
+
+test('without legal versions Start records no consent', async () => {
+  const record = vi.fn(async () => ({ data: null }));
+  remount(fakeProfile({ status: 'absent' }), fakeModel(record));
+  fillForm();
+  await act(async () => fireEvent.click(start()));
+  expect(port.onboard).toHaveBeenCalledOnce();
+  expect(port.legalVersions).toHaveBeenCalledOnce();
+  expect(record).not.toHaveBeenCalled();
+});
+
+test('a failed versions read shows no error', async () => {
+  const record = vi.fn(async () => ({ data: null }));
+  const profile = fakeProfile({ status: 'absent' });
+  vi.mocked(profile.legalVersions).mockRejectedValue(new Error('unavailable'));
+  remount(profile, fakeModel(record));
+  fillForm();
+  await act(async () => fireEvent.click(start()));
+  expect(record).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toBe('');
+});
+
+test('a refused consent call shows no error', async () => {
+  const record = vi.fn(async () => Promise.reject(new Error('failed-precondition')));
+  const profile = fakeProfile({ status: 'absent' });
+  vi.mocked(profile.legalVersions).mockResolvedValue(versions);
+  remount(profile, fakeModel(record));
+  fillForm();
+  await act(async () => fireEvent.click(start()));
+  expect(record).toHaveBeenCalledOnce();
+  expect(screen.getByRole('alert').textContent).toBe('');
 });

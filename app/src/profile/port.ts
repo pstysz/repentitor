@@ -1,5 +1,6 @@
 import type { Account } from '@repentitor/core/store/account';
 import type { Learner } from '@repentitor/core/store/learner';
+import type { LegalVersions } from '@repentitor/core/store/platform-config';
 
 export type Reminders = Account['reminders'];
 
@@ -16,6 +17,7 @@ export type ProfileData = ProfileFields & {
   uiLanguage?: string;
   reminders: Reminders;
   levelSuggestion?: LevelSuggestion;
+  consents?: string[];
 };
 
 export type ProfileState = { status: 'loading' } | { status: 'absent' } | { status: 'present'; data: ProfileData } | { status: 'error' };
@@ -26,4 +28,5 @@ export type ProfilePort = {
   updateProfile(uid: string, fields: Partial<ProfileFields>): Promise<void>;
   setUiLanguage(uid: string, language: string | null, reminderLanguage?: string): Promise<void>;
   setReminders(uid: string, reminders: Reminders): Promise<void>;
+  legalVersions(): Promise<LegalVersions | undefined>;
 };

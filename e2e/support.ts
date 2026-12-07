@@ -44,6 +44,12 @@ export const expectAccessible = async (page: Page): Promise<void> => {
   expect(lines, 'axe violations').toEqual([]);
 };
 
+export const acceptOnboardingBoxes = async (page: Page): Promise<void> => {
+  const [before = '', after = ''] = en['onboarding.age'].split('{age}').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  await page.getByRole('checkbox', { name: new RegExp(`^${before}\\d+${after}$`) }).check();
+  await page.getByRole('checkbox', { name: en['consent.terms'] }).check();
+};
+
 export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
   execFileSync(process.execPath, ['tools/registration.ts', 'open', '--project', projectId]);
   await page.goto('/');
@@ -53,7 +59,7 @@ export const newLearner = async (page: Page, admin: App, email: string): Promise
   await popup.locator('#sign-in').click();
   await expect(page.getByRole('heading', { name: en['onboarding.title'] })).toBeVisible();
   await page.getByLabel(en['profile.displayName']).fill('New Learner');
-  await page.getByRole('checkbox').check();
+  await acceptOnboardingBoxes(page);
   await page.getByLabel(en['profile.nativeLanguage']).selectOption('pl');
   await page.getByLabel(en['profile.level']).selectOption('B1');
   await page.getByRole('button', { name: en['onboarding.submit'] }).click();
