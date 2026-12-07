@@ -39,6 +39,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | pause with a reason | `flow pause <reason>` | on |
 | end the pause | `flow unpause` | on |
 | let one issue start and merge during a pause | `flow allow <N>` | on |
+| return an issue to the pick after its owner steps | `flow unclaim <N>` | on |
 | put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group | on |
 | work with no issue | a new issue, per [Work with no issue](#work-with-no-issue) | on |
 | show the config | `flow config show` | on |
