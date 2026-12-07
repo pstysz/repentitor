@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Zdanie wymaga formy 'goes', bo podmiot 'she' jest w trzeciej osobie liczby pojedynczej w czasie Present Simple. Forma 'go' jest błędna, więc odpowiedź nie jest poprawna.",
+    "corrected": "She goes to work by bus."
+  }
+}

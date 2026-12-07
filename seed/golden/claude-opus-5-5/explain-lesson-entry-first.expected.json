@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Wyobraź sobie, że literka -s to mały syczący wąż, który zawsze idzie za „he”, „she” i „it”: ona pracuje, więc wąż syczy „workssss”. Gdy słyszysz „she”, od razu dopisz to „s” na końcu czasownika.",
+    "compare": "Po polsku końcówka czasownika zmienia się przy każdej osobie (pracuję, pracujesz, pracuje), a po angielsku zmienia się tylko przy he/she/it. Typowy błąd to „She work”, a poprawnie mówimy „She works”.",
+    "examples": [
+      "She works in an office near the station.",
+      "My brother works at a hospital on weekends.",
+      "He works from home when it rains."
+    ]
+  }
+}

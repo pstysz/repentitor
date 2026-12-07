@@ -1,0 +1,40 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "check",
+  "caseId": "translate-alt",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn4xwKdm4uuBkXKMyMaL",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"verdict\":\"correct\",\"explanation\":\"Odpowiedź „I get up at seven.” jest poprawnym i naturalnym angielskim zdaniem o tym samym znaczeniu. Jest to jeden z dopuszczalnych wariantów, więc nie trzeba niczego poprawiać.\",\"corrected\":\"I get up at seven.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1196,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 119,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

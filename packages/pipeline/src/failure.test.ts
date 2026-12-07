@@ -1,9 +1,10 @@
 import { cleanStructuredLesson } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
-import { describe, expect, expectTypeOf, test } from 'vitest';
+import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import type { CallOutcome } from './client.ts';
-import { apiFailure, type CallResult, checkResponse, classifyResponse, countChecks } from './failure.ts';
+import { apiFailure, type CallResult, checkResponse, checkTaskResponse, classifyResponse, countChecks } from './failure.ts';
+import { sentencesSchema } from './tasks/sentences.ts';
 
 const text = (value: unknown) => ({ type: 'text', text: JSON.stringify(value) });
 
@@ -181,6 +182,53 @@ describe('checkResponse', () => {
 
   test('checkResponse records the code fields the model changed', () => {
     expect(checkResponse(result({ content: [text({ ...lessonSeed, order: 0 })] }), { fields, previous }).differed).toStrictEqual(['order']);
+  });
+});
+
+describe('checkTaskResponse', () => {
+  const answer = {
+    items: [{ key: 'v01', sentence: 'I ___ tea.', answer: 'drink', accept: [], native: 'Pije herbatę.', explain: 'Present simple.' }],
+  };
+  const reply = (value: unknown, message: Partial<CallResult['message']> = {}) =>
+    result({ content: [{ type: 'thinking' }, text(value)], ...message });
+
+  test('checkTaskResponse returns the parsed answer of an end_turn JSON response', () => {
+    expect(checkTaskResponse(sentencesSchema, reply(answer))).toStrictEqual({ kind: 'ok', answer });
+  });
+
+  test('checkTaskResponse returns a stop failure before it parses', () => {
+    const safeParse = vi.fn();
+    expect(checkTaskResponse({ safeParse }, reply(answer, { stop_reason: 'refusal', stop_details: { category: 'cyber' } }))).toStrictEqual({
+      kind: 'refusal',
+      category: 'cyber',
+    });
+    expect(checkTaskResponse({ safeParse }, reply(answer, { stop_reason: 'max_tokens' }))).toStrictEqual({
+      kind: 'truncated',
+      outputTokens: 900,
+      thinkingTokens: 400,
+    });
+    expect(checkTaskResponse({ safeParse }, reply(answer, { stop_reason: 'pause_turn' }))).toStrictEqual({
+      kind: 'stopped',
+      stopReason: 'pause_turn',
+    });
+    expect(safeParse).not.toHaveBeenCalled();
+  });
+
+  test('checkTaskResponse reports the issue paths of a schema failure', () => {
+    expect(checkTaskResponse(sentencesSchema, reply({ items: [{ key: 'v01' }] }))).toStrictEqual({
+      kind: 'schema',
+      paths: ['items.0.sentence', 'items.0.answer', 'items.0.accept', 'items.0.native', 'items.0.explain'],
+    });
+  });
+
+  test('checkTaskResponse reports a parser failure without an error as a schema failure with no paths', () => {
+    expect(checkTaskResponse({ safeParse: () => ({ success: false }) }, reply(answer))).toStrictEqual({ kind: 'schema', paths: [] });
+  });
+
+  test('checkTaskResponse drops a sentences item without a blank', () => {
+    const [kept] = answer.items;
+    const dropped = { ...answer.items[0], key: 'v02', sentence: 'I drink tea.' };
+    expect(checkTaskResponse(sentencesSchema, reply({ items: [dropped, kept] }))).toStrictEqual({ kind: 'ok', answer });
   });
 });
 

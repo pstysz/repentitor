@@ -1,0 +1,40 @@
+{
+  "model": "claude-opus-5-5",
+  "promptVersion": 1,
+  "taskClass": "check",
+  "caseId": "cloze-typo",
+  "message": {
+    "model": "claude-opus-5-5",
+    "id": "msg_011Chn4wrwvvSu3tZhHUsAia",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"verdict\":\"wrong\",\"explanation\":\"Literówka: poprawna forma to \\\"works\\\", a nie \\\"wroks\\\". Po \\\"she\\\" w czasie Present Simple dodajemy końcówkę -s do czasownika.\",\"corrected\":\"works\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1166,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 88,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

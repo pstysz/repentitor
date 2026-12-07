@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Pomyśl o słowie 'post' jako o słupku na mecie, który mówi: zatrzymaj się i odłóż to na później. Post-pone to dosłownie 'położyć za słupkiem', czyli przesunąć na inny termin.",
+    "compare": "Po polsku mówimy 'odłożyć' albo 'przełożyć', a w angielskim nie ma tu czasownika typu 'delay' w tym samym znaczeniu co 'postpone' w formalnym kontekście. Częsty błąd to napisanie 'postponse' albo 'postpone to' z przyimkiem, którego nie potrzeba.",
+    "examples": [
+      "We had to postpone the football match because of the heavy rain.",
+      "My sister decided to postpone her wedding until next summer.",
+      "Can we postpone our meeting to Thursday afternoon?"
+    ]
+  }
+}

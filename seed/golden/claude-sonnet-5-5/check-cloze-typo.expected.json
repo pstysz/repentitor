@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Wpisano „wroks”, a to jest literówka – takie słowo nie istnieje w języku angielskim. Poprawna forma to „works” (trzecia osoba liczby pojedynczej w czasie Present Simple).",
+    "corrected": "works"
+  }
+}

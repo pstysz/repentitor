@@ -1,0 +1,11 @@
+{
+  "kind": "ok",
+  "answer": {
+    "en": "reliable",
+    "example": "My new laptop is very reliable, and it has never crashed.",
+    "note": "NATIVE: said about people and machines",
+    "accept": [
+      "dependable"
+    ]
+  }
+}

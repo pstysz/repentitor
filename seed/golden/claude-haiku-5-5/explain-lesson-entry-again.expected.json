@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Wyobraź sobie, że końcówka -s to mała naklejka, którą przyklejasz do czasownika, gdy mówisz o jednej osobie: he, she albo it. Bez tej naklejki zdanie jest jakby niedokończone.",
+    "compare": "Po polsku końcówka zmienia się przy każdej osobie (pracuję, pracujesz, pracuje), a po angielsku czasownik w Present Simple zmienia się tylko przy he, she i it, więc I work i she works różnią się jednym dodatkowym -s. Typowy błąd to she work, bo polski uczeń szuka zmiany przy każdej osobie.",
+    "examples": [
+      "My sister works at a hospital.",
+      "The shop works until nine in the evening.",
+      "This old laptop works fine after the update."
+    ]
+  }
+}

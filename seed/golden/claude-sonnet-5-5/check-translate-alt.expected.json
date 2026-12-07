@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "acceptable",
+    "explanation": "Zdanie jest poprawne i zostało zaakceptowane przez kartę. \"Get up\" oznacza wstawanie z łóżka, a \"wake up\" to samo przebudzenie się, więc znaczenie jest nieco inne niż w oryginale. Ćwiczona fraza to \"wake up\".",
+    "corrected": "I get up at seven."
+  }
+}

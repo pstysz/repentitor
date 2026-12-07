@@ -1,0 +1,13 @@
+{
+  "kind": "ok",
+  "answer": {
+    "en": "postpone",
+    "example": "We had to postpone the meeting because several people were sick.",
+    "note": "Po postpone zwykle używamy rzeczownika lub formy -ing (np. postpone the meeting, postpone going). Częsty błąd to użycie to + bezokolicznik: nie mówimy „postpone to go”.",
+    "accept": [
+      "put off",
+      "delay",
+      "reschedule"
+    ]
+  }
+}

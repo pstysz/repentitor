@@ -1,0 +1,13 @@
+{
+  "kind": "ok",
+  "answer": {
+    "en": "postpone",
+    "example": "We had to postpone the meeting until next Monday because the manager was ill.",
+    "note": "Po angielsku mówimy \"postpone something\" (coś odkładamy), a nie \"postpone to do something\". Częsty błąd to tłumaczenie dosłowne z polskiego \"odłożyć\" jako \"put off\" w niewłaściwym rejestrze; \"postpone\" jest neutralne i pasuje do formalnych sytuacji.",
+    "accept": [
+      "put off",
+      "delay",
+      "reschedule"
+    ]
+  }
+}

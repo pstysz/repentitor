@@ -1,0 +1,15 @@
+{
+  "kind": "ok",
+  "answer": {
+    "items": [
+      {
+        "key": "L01:L01-v01",
+        "sentence": "On weekdays I usually ___ at six o'clock, but on Sundays I sleep longer.",
+        "answer": "wake up",
+        "accept": [],
+        "native": "W dni powszednie zwykle budzę się o szóstej, ale w niedziele śpię dłużej.",
+        "explain": "„Wake up” to czasownik frazowy oznaczający „obudzić się”, a po „I usually” używamy jego podstawowej formy."
+      }
+    ]
+  }
+}

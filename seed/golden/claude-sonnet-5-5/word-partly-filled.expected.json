@@ -1,0 +1,11 @@
+{
+  "kind": "ok",
+  "answer": {
+    "en": "reliable",
+    "example": "She is a reliable colleague, so I know the work will be done on time.",
+    "note": "NATIVE: said about people and machines",
+    "accept": [
+      "dependable"
+    ]
+  }
+}

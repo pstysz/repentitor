@@ -1,0 +1,15 @@
+{
+  "kind": "ok",
+  "answer": {
+    "items": [
+      {
+        "key": "L01:L01-v01",
+        "sentence": "I need to ___ at six tomorrow, so I'm going to bed early.",
+        "answer": "wake up",
+        "accept": [],
+        "native": "Muszę jutro wstać o szóstej, więc kładę się spać wcześnie.",
+        "explain": "Czasownik frazowy 'wake up' znaczy obudzić się ze snu, a po 'need to' występuje w formie podstawowej."
+      }
+    ]
+  }
+}

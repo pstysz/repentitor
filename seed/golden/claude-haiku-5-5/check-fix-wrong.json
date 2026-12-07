@@ -1,0 +1,40 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "check",
+  "caseId": "fix-wrong",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn4x2Jk5ek82uRp4LSRQ",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"verdict\":\"wrong\",\"explanation\":\"Zdanie wymaga formy 'goes', bo podmiot 'she' jest w trzeciej osobie liczby pojedynczej w czasie Present Simple. Forma 'go' jest błędna, więc odpowiedź nie jest poprawna.\",\"corrected\":\"She goes to work by bus.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1186,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 120,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

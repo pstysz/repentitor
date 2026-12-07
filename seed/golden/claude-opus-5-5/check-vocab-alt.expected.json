@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "acceptable",
+    "explanation": "Karta akceptuje „get up”, ale oznacza ono raczej „wstać (z łóżka)”. „Wake up” to dokładnie „obudzić się”. Można się obudzić i jeszcze nie wstać.",
+    "corrected": "wake up"
+  }
+}

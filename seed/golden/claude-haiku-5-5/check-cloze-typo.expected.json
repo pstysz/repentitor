@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Pisownia 'wroks' jest błędna, poprawna forma to 'works'. Litery 'o' i 'r' są zamienione miejscami, więc odpowiedź nie jest poprawna mimo bliskiej formy.",
+    "corrected": "works"
+  }
+}

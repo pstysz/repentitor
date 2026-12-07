@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Odpowiedź jest taka sama jak błędne zdanie i nie została poprawiona. W czasie Present Simple z podmiotem „she” czasownik musi mieć końcówkę -es/-s. Poprawnie: „goes”.",
+    "corrected": "She goes to work by bus."
+  }
+}
