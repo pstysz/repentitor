@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { structuredSchemaIssues } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
+import type { CallResult } from '@repentitor/pipeline/failure';
 import { checkInputSchema } from '@repentitor/pipeline/tasks/check';
 import { explainInputSchema, profileSchema } from '@repentitor/pipeline/tasks/explain';
 import { hintInputSchema } from '@repentitor/pipeline/tasks/hint';
@@ -8,6 +10,7 @@ import { type LevelLesson, pickLevelLessons } from '@repentitor/pipeline/tasks/l
 import { sentencesInputSchema } from '@repentitor/pipeline/tasks/sentences';
 import { wordInputSchema } from '@repentitor/pipeline/tasks/word';
 import { describe, expect, it } from 'vitest';
+import { criteriaOf, judgeRequest, scoreOf } from './measure.ts';
 
 type Case = { id: string; input: unknown };
 
@@ -96,5 +99,105 @@ describe('measurement cases', () => {
       const ids = casesOf(taskClass).map(({ id }) => id);
       expect(new Set(ids).size, taskClass).toBe(ids.length);
     }
+  });
+});
+
+const CLASSES = ['hint', 'check', 'explain', 'word', 'sentences', 'level'];
+
+const rubricOf = (taskClass: string): string => readFileSync(join(import.meta.dirname, 'rubrics', `${taskClass}.md`), 'utf8');
+
+const okResult = (text: string): CallResult => ({
+  message: { stop_reason: 'end_turn', stop_details: null, content: [{ type: 'text', text }] },
+  usage: { output: 10, thinking: null },
+});
+
+describe('judge rubrics', () => {
+  it('lists the criteria of every class rubric', () => {
+    for (const taskClass of CLASSES) {
+      const criteria = criteriaOf(rubricOf(taskClass));
+      expect(criteria.length, taskClass).toBeGreaterThan(1);
+      expect(new Set(criteria).size, taskClass).toBe(criteria.length);
+      expect(criteria, taskClass).toContain('noPersonalContent');
+    }
+  });
+
+  it('holds nativeExplanations in every class rubric except hint', () => {
+    for (const taskClass of CLASSES) {
+      expect(criteriaOf(rubricOf(taskClass)).includes('nativeExplanations'), taskClass).toBe(taskClass !== 'hint');
+    }
+  });
+
+  it('reads only criterion headings and no Scale or Input section', () => {
+    expect(criteriaOf('## Input\n\n## Scale\n\n## alpha\n\ntext\n\n## beta\n')).toEqual(['alpha', 'beta']);
+  });
+
+  it('gives every criterion of every rubric a 5 anchor and a 1 anchor', () => {
+    for (const taskClass of CLASSES) {
+      const sections = rubricOf(taskClass).split(/^## /m).slice(1);
+      for (const section of sections.filter((entry) => /^[a-z]/.test(entry))) {
+        expect(section, `${taskClass}: ${section.split('\n')[0]}`).toMatch(/^- 5:/m);
+        expect(section, `${taskClass}: ${section.split('\n')[0]}`).toMatch(/^- 1:/m);
+      }
+    }
+  });
+});
+
+describe('judge request', () => {
+  const request = judgeRequest({ rubric: rubricOf('check'), nativeLanguage: 'pl', input: { card: { type: 'gap' } }, output: { verdict: 'wrong' } });
+
+  it('uses Opus 5.5 at effort medium with 16,000 tokens', () => {
+    expect(request.model).toBe('claude-opus-5-5');
+    expect(request.effort).toBe('medium');
+    expect(request.maxTokens).toBe(16000);
+  });
+
+  it('holds the rubric and the native language in the system', () => {
+    const system = JSON.stringify(request.system);
+    expect(system).toContain('nativeExplanations');
+    expect(system).toContain('Native language: pl');
+  });
+
+  it('holds the case input before the candidate output in the user message', () => {
+    const [message] = request.messages;
+    const blocks = (message?.content ?? []) as { text: string }[];
+    expect(request.messages).toHaveLength(1);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]?.text).toContain('"card"');
+    expect(blocks[1]?.text).toContain('"verdict"');
+  });
+
+  it('never holds the model id or the effort of the candidate', () => {
+    expect(JSON.stringify([request.system, request.messages])).not.toMatch(/claude-|haiku|sonnet|effort/i);
+  });
+
+  it('asks for the scores of the rubric criteria in a structured schema', () => {
+    const schema = JSON.stringify(request.format?.schema);
+    for (const criterion of criteriaOf(rubricOf('check'))) expect(schema).toContain(criterion);
+    expect(structuredSchemaIssues(request.format?.schema)).toEqual([]);
+  });
+});
+
+describe('judge score', () => {
+  const criteria = ['alpha', 'beta'];
+  const entry = (score: number) => ({ reason: 'Because.', score });
+
+  it('parses a valid score', () => {
+    const outcome = scoreOf(okResult(JSON.stringify({ scores: { alpha: entry(5), beta: entry(2) } })), criteria);
+    expect(outcome).toEqual({ kind: 'scores', scores: { alpha: entry(5), beta: entry(2) } });
+  });
+
+  it('returns schema for a missing criterion', () => {
+    const outcome = scoreOf(okResult(JSON.stringify({ scores: { alpha: entry(5) } })), criteria);
+    expect(outcome).toEqual({ kind: 'schema', paths: ['scores.beta'] });
+  });
+
+  it('returns schema for a score outside 1 to 5 and for an extra criterion', () => {
+    expect(scoreOf(okResult(JSON.stringify({ scores: { alpha: entry(6), beta: entry(2) } })), criteria).kind).toBe('schema');
+    expect(scoreOf(okResult(JSON.stringify({ scores: { alpha: entry(5), beta: entry(2), gamma: entry(1) } })), criteria).kind).toBe('schema');
+  });
+
+  it('returns the stop failure before the schema check', () => {
+    const truncated: CallResult = { ...okResult('{'), message: { stop_reason: 'max_tokens', stop_details: null, content: [] } };
+    expect(scoreOf(truncated, criteria)).toEqual({ kind: 'truncated', outputTokens: 10, thinkingTokens: null });
   });
 });
