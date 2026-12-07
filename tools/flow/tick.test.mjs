@@ -113,6 +113,7 @@ function state(fields = {}) {
     groups: {},
     assigned: [],
     trees: {},
+    claims: [],
     pick: undefined,
     hold: undefined,
     blocked: [],
@@ -1945,6 +1946,171 @@ describe('planTick', () => {
       });
     });
   });
+
+  describe('lost claim', () => {
+    /** @param {number} number */
+    function claim(number) {
+      return { issue: number, branch: `chore/${number}-x`, path: `${mainRoot}/.claude/worktrees/chore+${number}-x` };
+    }
+
+    /**
+     * @param {number[]} numbers
+     * @param {Record<number, string[]>} [labels]
+     */
+    function open(numbers, labels = {}) {
+      return Object.fromEntries(numbers.map((number) => [number, { title: `Issue ${number}`, scope: `s${number}`, labels: labels[number] ?? [] }]));
+    }
+
+    /**
+     * @param {number[]} numbers
+     * @param {number} minutes
+     */
+    function seen(numbers, minutes) {
+      return Object.fromEntries(numbers.map((number) => [String(number), ago(minutes)]));
+    }
+
+    /**
+     * @param {number[]} numbers
+     * @param {Partial<TickState>} [fields]
+     * @param {Record<number, string[]>} [labels]
+     */
+    function lost(numbers, fields = {}, labels = {}) {
+      return tick({ claims: numbers.map(claim), scopes: open(numbers, labels), assigned: numbers, notices: { lost: seen(numbers, 31) }, ...fields });
+    }
+
+    /** @param {Partial<Slot>} [fields] */
+    function resumed(fields = {}) {
+      return { ...slot(5, fields), resumedClaim: true };
+    }
+
+    const asking = { slots: [resumed({ question: '{}', questionAt: ago(2) })], sessions: [own, session(5, 'busy')] };
+
+    it('prints no line for a claim first seen now and stores the tick time', () => {
+      const plan = tick({ claims: [claim(9)], scopes: open([9]), assigned: [9] });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(plan.notices.lost).toEqual({ 9: new Date(now).toISOString() });
+    });
+
+    it('prints the resume line for a claim first seen 31 minutes ago and keeps its time', () => {
+      const plan = lost([9]);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9']);
+      expect(plan.notices.lost).toEqual(seen([9], 31));
+    });
+
+    it('prints no line for a claim first seen 30 minutes ago', () => {
+      const plan = lost([9], { notices: { lost: seen([9], 30) } });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(plan.notices.lost).toEqual(seen([9], 30));
+    });
+
+    it('prints no line for a claim with a live session in its worktree and drops its entry', () => {
+      const plan = lost([9], { sessions: [own, session(9, 'busy')] });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(plan.notices.lost).toBeUndefined();
+    });
+
+    it('drops the entry of a claim whose issue now holds a slot record', () => {
+      const plan = lost([9], { slots: [slot(9)] });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(plan.notices.lost).toBeUndefined();
+    });
+
+    it('holds back a due claim with the owner label while a resumed claim stores a question', () => {
+      const plan = lost([9], asking, { 9: ['asks'] });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(plan.notices.lost).toEqual(seen([9], 31));
+    });
+
+    it('does not hold back a due claim without the owner label while a resumed claim stores a question', () => {
+      expect(starting(lost([9], asking).lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9']);
+    });
+
+    it('prints one line of two due claims with the owner label and the line of a due claim without it', () => {
+      const plan = lost([8, 9, 10], {}, { 8: ['asks'], 9: ['asks'] });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 8 resume [asks] Issue 8', 'candidate 10 resume [] Issue 10']);
+      expect(plan.notices.lost).toEqual(seen([8, 9, 10], 31));
+    });
+
+    it('holds back no claim for a stored question of an ordinary slot record', () => {
+      const plan = lost([9], { slots: [slot(5, { question: '{}', questionAt: ago(2) })], sessions: [own, session(5, 'busy')] }, { 9: ['asks'] });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [asks] Issue 9']);
+    });
+
+    it('holds back no claim for a resumed claim without a question', () => {
+      const plan = lost([9], { slots: [resumed()], sessions: [own, session(5, 'busy')] }, { 9: ['asks'] });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [asks] Issue 9']);
+    });
+
+    it('prints no line under STOP, a full cap, a pause for another issue or a hold without the issue and keeps the entry', () => {
+      const cases = [
+        { stop: { at: ago(5) } },
+        busySlots(5),
+        { pause: { at: ago(5), reason: 'main red', allow: 8 } },
+        { hold: { at: ago(10), issues: [8] }, scopes: { ...open([9]), 8: { scope: 's8', labels: [] } } },
+      ];
+      for (const fields of cases) {
+        const plan = lost([9], fields);
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.notices.lost).toEqual(seen([9], 31));
+      }
+    });
+
+    it('prints the line of the issue a pause allows', () => {
+      expect(starting(lost([9], { pause: { at: ago(5), reason: 'main red', allow: 9 } }).lines, 'candidate')).toEqual([
+        'candidate 9 resume [] Issue 9',
+      ]);
+    });
+
+    it('prints one line of two due claims with one free slot', () => {
+      expect(starting(lost([8, 9], busySlots(4)).lines, 'candidate')).toEqual(['candidate 8 resume [] Issue 8']);
+    });
+
+    it('prints the line of a held due claim and pushes no cannot-start line for it', () => {
+      const plan = lost([9], { hold: { at: ago(10), issues: [9] } });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9']);
+      expect(starting(plan.lines, 'push')).toEqual([]);
+    });
+
+    it('keeps a hold and pushes a cannot-start line for a held claim that deferred its question', () => {
+      const deferred = { time: ago(1), action: 'ask-deferred', issue: 9, reason: 'resumed claim question', evidence: '#5' };
+      const { lines, lift } = lost([9], { ...asking, hold: { at: ago(10), issues: [9] }, log: [deferred] }, { 9: ['asks'] });
+      expect(lift).toBe(false);
+      expect(lines).toContain('wait hold 9');
+      expect(starting(lines, 'candidate')).toEqual([]);
+      expect(starting(lines, 'push')).toEqual(['push held #9 cannot start: label asks']);
+    });
+
+    it('prints one line per issue for two worktrees of one claim', () => {
+      const second = { issue: 9, branch: 'chore/9-y', path: `${mainRoot}/.claude/worktrees/chore+9-y` };
+      const plan = tick({
+        ...busySlots(3),
+        claims: [claim(9), second, claim(10)],
+        scopes: open([9, 10]),
+        assigned: [9, 10],
+        notices: { lost: seen([9, 10], 31) },
+      });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9', 'candidate 10 resume [] Issue 10']);
+    });
+
+    it('keeps the entries unchanged in the unknown and the block returns', () => {
+      const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
+      for (const fields of [{ sessions: undefined }, { log: [block] }]) expect(lost([9], fields).notices).toEqual({ lost: seen([9], 31) });
+    });
+
+    it('prints no line for a waiting label or an open blocker and drops the entry', () => {
+      const blocked = { ...open([9]), 9: { title: 'Issue 9', scope: 's9', labels: [], blockedBy: [4] } };
+      for (const plan of [lost([9], {}, { 9: ['paused'] }), lost([9], { scopes: blocked })]) {
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.notices.lost).toBeUndefined();
+      }
+    });
+
+    it('prints the resume line before the candidates and names it in next', () => {
+      const plan = lost([9], { queue: [issue(8)], scopes: { ...open([9]), 8: { scope: 's8', labels: [] } } });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9', 'candidate 8 home #8 [] Issue 8']);
+      expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['resume'] });
+    });
+  });
 });
 
 /**
@@ -2170,6 +2336,62 @@ describe('cli tick', () => {
     expect(flow()).toBe('unknown');
     expect(reads).toEqual(['git rev-parse --path-format=absolute --git-common-dir', 'claude agents --json']);
     expect(existsSync(join(stateRoot, 'watch-facts.json'))).toBe(false);
+  });
+
+  it('stores a lost claim between ticks and prints its resume line 31 minutes later', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      const { repo, stateRoot, table, flow } = tickRepo();
+      const claimed = join(repo, '.claude/worktrees/chore+12-x');
+      const unassigned = join(repo, '.claude/worktrees/chore+9-x');
+      const missing = join(repo, '.claude/worktrees/chore+7-x');
+      for (const path of [claimed, unassigned]) {
+        mkdirSync(path, { recursive: true });
+        table[`git --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
+        table[`git --no-optional-locks -C ${path} status --porcelain`] = '';
+        table[`git --no-optional-locks -C ${path} diff-index -p HEAD`] = '';
+      }
+      table['git worktree list --porcelain'] = [
+        `worktree ${repo}`,
+        'HEAD abc',
+        'branch refs/heads/trunk',
+        '',
+        `worktree ${claimed}`,
+        'HEAD abc',
+        'branch refs/heads/chore/12-x',
+        '',
+        `worktree ${unassigned}`,
+        'HEAD abc',
+        'branch refs/heads/chore/9-x',
+        '',
+        `worktree ${missing}`,
+        'HEAD abc',
+        'branch refs/heads/chore/7-x',
+        '',
+      ].join('\n');
+      const open = (/** @type {number} */ number, /** @type {string} */ title, /** @type {string[]} */ labels, assigned = true) => ({
+        number,
+        title,
+        body: `${title} body`,
+        comments: [],
+        assignees: assigned ? [{ login: 'a' }] : [],
+        labels: labels.map((name) => ({ name })),
+        parent: null,
+        blockedBy: { nodes: [] },
+      });
+      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
+        open(7, 'Seven', []),
+        open(9, 'Nine', [], false),
+        open(12, 'Twelve', ['urgent']),
+      ]);
+      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
+      expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
+      vi.setSystemTime(now + 31 * minute);
+      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 9 home #9 [] Nine']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('hold', () => {

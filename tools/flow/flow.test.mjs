@@ -30,6 +30,7 @@ import {
   holdPath,
   inboxLines,
   isRunning,
+  issueWorktrees,
   listNamedLocks,
   listSlots,
   listTabs,
@@ -234,6 +235,30 @@ describe('runChildren', () => {
   it('returns the first line of each child after all have reported', async () => {
     const script = 'console.log(process.argv[1]); console.log("extra"); process.stdin.resume();';
     expect(await runChildren(script, [{ args: ['a'] }, { args: ['b'] }])).toEqual(['a', 'b']);
+  });
+});
+
+describe('issueWorktrees', () => {
+  it('maps each worktree of an issue branch to its issue, branch and path', () => {
+    const porcelain = [
+      'worktree /repo',
+      'HEAD 1111111111111111111111111111111111111111',
+      'branch refs/heads/main',
+      '',
+      'worktree /repo/.claude/worktrees/detached',
+      'HEAD 2222222222222222222222222222222222222222',
+      'detached',
+      '',
+      'worktree /repo/.claude/worktrees/feat+417-a-b',
+      'HEAD 3333333333333333333333333333333333333333',
+      'branch refs/heads/feat/417-a-b',
+      '',
+      'worktree /repo/.claude/worktrees/chore+x',
+      'HEAD 4444444444444444444444444444444444444444',
+      'branch refs/heads/chore/x',
+      '',
+    ].join('\n');
+    expect(issueWorktrees(porcelain)).toEqual([{ issue: 417, branch: 'feat/417-a-b', path: '/repo/.claude/worktrees/feat+417-a-b' }]);
   });
 });
 
@@ -1243,7 +1268,7 @@ describe('cli', () => {
           { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
           { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
         ]),
-        ...answers,
+        ...Object.fromEntries(Object.entries(answers).map(([key, answer]) => [key.replace('<worktree>', worktree), answer])),
       };
       const read = (/** @type {string[]} */ command) => {
         const key = command.join(' ');
@@ -3397,6 +3422,33 @@ describe('cli', () => {
     it('prints the next step, the worktree, the branch, the pull request and the question', () => {
       const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
       expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'branch chore/7-x', 'pr none', 'question Which name?']);
+    });
+
+    it('prints implement for a ready slot without a phase whose branch has commits beyond the base', () => {
+      const { dir, worktree, reads, flow } = statusRepo({
+        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
+        'git -C <worktree> rev-list --count trunk..HEAD': '3',
+      });
+      const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
+      writeFileSync(join(dir, '7.json'), JSON.stringify(withoutPhase));
+      expect(flow(['next', '7']).split('\n')[0]).toBe('step implement');
+      expect(reads).toContain(`git -C ${worktree} rev-list --count trunk..HEAD`);
+    });
+
+    it('prints plan for a ready slot without a phase whose branch has no commit beyond the base', () => {
+      const { dir, flow } = statusRepo({
+        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
+        'git -C <worktree> rev-list --count trunk..HEAD': '0',
+      });
+      const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
+      writeFileSync(join(dir, '7.json'), JSON.stringify(withoutPhase));
+      expect(flow(['next', '7']).split('\n')[0]).toBe('step plan');
+    });
+
+    it('reads no commit count for a slot with a phase', () => {
+      const { reads, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
+      flow(['next', '7']);
+      expect(reads.some((read) => read.includes('rev-list'))).toBe(false);
     });
 
     it('prints owner and no worktree for a ready slot without one', () => {

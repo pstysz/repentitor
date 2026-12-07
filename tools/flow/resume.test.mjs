@@ -78,6 +78,22 @@ describe('nextStep', () => {
   it('plans a slot without a phase', () => {
     expect(nextStep(slot, facts)).toBe('plan');
   });
+
+  it('plans a slot without a phase when the branch has no commit beyond the base', () => {
+    expect(nextStep(slot, { ...facts, ahead: 0 })).toBe('plan');
+  });
+
+  it('implements a slot without a phase when the branch has commits beyond the base', () => {
+    expect(nextStep(slot, { ...facts, ahead: 3 })).toBe('implement');
+  });
+
+  it('follows an open pull request over the commits of a slot without a phase', () => {
+    expect(nextStep(slot, { ...facts, pr: 'OPEN', ahead: 3 })).toBe('checks');
+  });
+
+  it('keeps the phase step over the commits', () => {
+    expect(nextStep({ ...slot, phase: 'started' }, { ...facts, ahead: 3 })).toBe('plan');
+  });
 });
 
 describe('slotState', () => {

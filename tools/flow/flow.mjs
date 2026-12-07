@@ -11,7 +11,7 @@ import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { init } from './init.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
+import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch } from './start-issue.mjs';
 import { openBlock, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
@@ -48,6 +48,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   askedAt?: string | undefined,
  *   askedFor?: string | undefined,
  *   queued?: boolean,
+ *   resumedClaim?: boolean,
  * }} Slot
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
@@ -1376,13 +1377,14 @@ function inbox({ commonDir, dir, env, adapters }) {
  * @param {number} issue
  * @returns {string}
  */
-function next({ commonDir, dir, read, adapters }, issue) {
+function next({ commonDir, dir, read, adapters, config }, issue) {
   const slot = findSlot(dir, issue);
   if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   const worktree = worktreePath(dirname(commonDir), slot.branch);
   const facts = collectFacts(slot, worktree, read, adapters().tracker);
+  const ahead = slot.phase === undefined && facts.worktree && Number(read(['git', '-C', worktree, 'rev-list', '--count', `${config.baseRef}..HEAD`]));
   return [
-    `step ${nextStep(slot, facts)}`,
+    `step ${nextStep(slot, { ...facts, ...(ahead && { ahead }) })}`,
     `worktree ${facts.worktree ? worktree : '-'}`,
     `branch ${slot.branch}`,
     `pr ${facts.pr}`,
@@ -1694,11 +1696,30 @@ function readLoginExpiry(sessions) {
 const TREE_READ_BUFFER = 256 * 1024 * 1024;
 
 /**
+ * @param {string} porcelain
+ * @returns {{ issue: number, branch: string, path: string }[]}
+ */
+export function issueWorktrees(porcelain) {
+  return porcelain.split('\n\n').flatMap((block) => {
+    const lines = block.split('\n');
+    const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
+    const branch = lines.find((line) => line.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
+    if (path === undefined || branch === undefined) return [];
+    try {
+      return [{ issue: parseBranch(branch, '').issue, branch, path }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
  * @param {(command: string[], maxBuffer?: number) => string} read
+ * @param {string} porcelain
  * @returns {Record<string, string>}
  */
-function worktreeTrees(read) {
-  const paths = read(['git', 'worktree', 'list', '--porcelain'])
+function worktreeTrees(read, porcelain) {
+  const paths = porcelain
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice('worktree '.length));
@@ -1761,6 +1782,8 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
       (parents.some((parent) => parent.number === number) ? 'has sub-issues' : null);
     if (problem !== null) queueProblems[number] = problem;
   }
+  const assigned = scopes.filter((issue) => issue.assigned).map((issue) => issue.number);
+  const worktrees = read(['git', 'worktree', 'list', '--porcelain']);
   return {
     blocked,
     queue: order.issues,
@@ -1778,8 +1801,9 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
         { title: issue.title, scope: issue.scope, labels: issue.labels, group: issue.group, blockedBy: issue.blockedBy },
       ]),
     ),
-    assigned: scopes.filter((issue) => issue.assigned).map((issue) => issue.number),
-    trees: worktreeTrees(read),
+    assigned,
+    trees: worktreeTrees(read, worktrees),
+    claims: issueWorktrees(worktrees).filter((claim) => assigned.includes(claim.issue) && existsSync(claim.path)),
     issues: scopes,
   };
 }
@@ -2187,6 +2211,7 @@ function tick(context) {
         scopes: {},
         assigned: [],
         trees: {},
+        claims: [],
         issues: [],
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
@@ -2673,7 +2698,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | phase <issue> [phase] | next <issue> | question <issue> | status | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**
