@@ -31,7 +31,12 @@ function draft(overrides) {
   };
 }
 
-const known = { labels: ['app', 'docs', 'priority', 'waiting'], milestones: ['Stage 4: App MVP', 'Stage 3: Pipeline'], issues: [193] };
+const known = {
+  labels: ['app', 'docs', 'urgent', 'on-hold'],
+  milestones: ['Stage 4: App MVP', 'Stage 3: Pipeline'],
+  issues: [193],
+  parentForbidden: ['urgent', 'on-hold'],
+};
 
 /**
  * @param {Partial<import('./create-issues.mjs').Parent>} overrides
@@ -88,9 +93,13 @@ describe('validateDrafts', () => {
     expect(validateDrafts(file(issues), known)).toEqual(['two: title Add the app shell is not unique']);
   });
 
-  it('rejects a missing label and an empty label list', () => {
+  it('rejects a missing label and accepts an empty label list', () => {
     const issues = [draft({ key: 'one', title: 'One', labels: ['app', 'ui'] }), draft({ key: 'two', title: 'Two', labels: [] })];
-    expect(validateDrafts(file(issues), known)).toEqual(['one: label ui does not exist', 'two: labels must hold at least one label']);
+    expect(validateDrafts(file(issues), known)).toEqual(['one: label ui does not exist']);
+  });
+
+  it('rejects labels that are not an array', () => {
+    expect(validateDrafts(file([draft({ labels: /** @type {any} */ ('app') })]), known)).toEqual(['shell: labels must be an array']);
   });
 
   it('rejects an empty context', () => {
@@ -213,19 +222,20 @@ describe('validateDrafts parents', () => {
     ]);
   });
 
-  it('rejects a parent label that does not exist and an empty label list', () => {
+  it('rejects a parent label that does not exist and accepts an empty label list', () => {
     const parents = [parent({ labels: ['ui'] }), parent({ key: 'other', title: 'Other', labels: [] })];
     const issues = [draft({ parent: 'shellwork' }), draft({ key: 'nav', title: 'Nav', parent: 'other' })];
-    expect(validateDrafts(file(issues, parents), known)).toEqual([
-      'shellwork: label ui does not exist',
-      'other: labels must hold at least one label',
-    ]);
+    expect(validateDrafts(file(issues, parents), known)).toEqual(['shellwork: label ui does not exist']);
   });
 
-  it.each(['priority', 'waiting'])('rejects the label %s on a parent', (label) => {
+  it.each(['urgent', 'on-hold'])('rejects the label %s on a parent', (label) => {
     expect(validateDrafts(file([draft({ parent: 'shellwork' })], [parent({ labels: ['app', label] })]), known)).toEqual([
       `shellwork: label ${label} is not allowed on a parent`,
     ]);
+  });
+
+  it('accepts a parent label that is not forbidden', () => {
+    expect(validateDrafts(file([draft({ parent: 'shellwork' })], [parent({ labels: ['docs'] })]), known)).toEqual([]);
   });
 });
 
@@ -391,6 +401,11 @@ describe('renderPreview', () => {
     expect(preview).toContain('# new nav: Add the nav\n');
     expect(preview).toContain('## Depends on\n- #301\n- #193\n');
     expect(preview).toContain('## Depends on\n- shell (new)\n');
+  });
+
+  it('prints none for a draft with no label', () => {
+    const preview = renderPreview(planRun(file([draft({ labels: [] })]), []));
+    expect(preview).toContain('# new shell: Add the app shell\n\nLabels: none\n\n## Context\n');
   });
 
   it('lists a parent first with its body', () => {
