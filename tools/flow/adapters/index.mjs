@@ -10,6 +10,8 @@ import { createTmuxRunner } from './tmux.mjs';
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
  *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[], group: Group },
+ *   history: (number: number) => { createdAt: string, milestone: string | null, labels: string[], body: string, comments: { body: string, createdAt: string }[] },
+ *   laterIssues: (milestone: string | null, since: string) => { number: number, title: string, state: string, labels: string[] }[],
  *   authorRole: (number: number) => string,
  *   issueState: (number: number) => string,
  *   login: () => string,
