@@ -582,11 +582,11 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 - Hook matchers accept `name` and `plugin:name`.
 - #396 measures two facts before code rests on them. First, whether `.claude/skills/flow/` loads its skills and hooks in a main checkout session and in a worktree session. If not, the hook entries go into `.claude/settings.json` and call the hook scripts of that folder by path. Second, whether `claude --resume <id>` restores the dialog of a waiting question. If not, `flow-resume` asks the stored question again.
 
-#677 and #383 move both folders into one plugin repository, per [Extraction](#extraction).
+#677 and #732 move both folders into one plugin repository, per [Extraction](#extraction).
 
 ## Extraction
 
-This section holds the target layout of #677 and #383. Until the steps of [Cutover](#cutover) land, [Tool layout](#tool-layout) and the sections it links describe `main`. Each Cutover step names the text it changes. The owner chose the CLI as the plugin's `bin/` on 2026-11-30, per #383. The owner named the plugin `yaao` on 2026-12-07, per #677.
+This section holds the target layout of the issues of [Cutover](#cutover). Until the steps of [Cutover](#cutover) land, [Tool layout](#tool-layout) and the sections it links describe `main`. Each Cutover step names the text it changes. The owner chose the CLI as the plugin's `bin/` on 2026-11-30, per #383. The owner named the plugin `yaao` on 2026-12-07, per #677.
 
 ### Plugin repository
 
@@ -619,7 +619,7 @@ Project code reaches the flow only through CLI commands and their JSON views. It
 - The tick applies the start checks of [Pick](#pick) step 3 to every open issue, as it does for queued issues. The order command keeps the project rules: the order, the Exit checks rule, `planning` and `closable`. The tick adds a `skipped` cause of the order command only for an issue it did not skip itself.
 - `emulatorPortStep` stays a project key that `tools/worktree-ports.mjs` reads from `yaao.config.json`.
 
-| Caller | After #383 | Without the CLI |
+| Caller | After #730 | Without the CLI |
 |---|---|---|
 | `tools/next-issues.mjs` | `yaao config show --json` and `yaao status --json` | exits 1 |
 | `tools/worktree-ports.mjs` | `yaao config show --json` and `yaao locked emulator - <command>` | runs with no lock. A slot file still moves the ports |
@@ -812,7 +812,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 
 ### Setup
 
-`flow init` writes or completes `flow.config.json`. The `/flow:setup` skill wraps it. It replaces the copy of `flow.config.json` from the template of #383.
+`flow init` writes or completes `flow.config.json`. The `/flow:setup` skill wraps it. It replaces the copy of `flow.config.json` from the template of #733.
 
 | Key | Detection |
 |---|---|
