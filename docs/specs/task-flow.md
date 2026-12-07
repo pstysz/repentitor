@@ -586,61 +586,62 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 ## Extraction
 
-This section holds the target layout of #677 and #383. Until the steps of [Cutover](#cutover) land, [Tool layout](#tool-layout) and the sections it links describe `main`. Each Cutover step names the text it changes. The owner chose the CLI as the plugin's `bin/` on 2026-11-30, per #383.
+This section holds the target layout of #677 and #383. Until the steps of [Cutover](#cutover) land, [Tool layout](#tool-layout) and the sections it links describe `main`. Each Cutover step names the text it changes. The owner chose the CLI as the plugin's `bin/` on 2026-11-30, per #383. The owner named the plugin `yaao` on 2026-12-07, per #677.
 
 ### Plugin repository
 
 - #677 creates it as a private repository.
-- `plugin/` is the plugin. It holds `.claude-plugin/plugin.json` with the name `flow`, `bin/`, `lib/`, `skills/`, `hooks/` and `agents/`.
+- `plugin/` is the plugin. It holds `.claude-plugin/plugin.json` with the name `yaao`, `bin/`, `lib/`, `skills/`, `hooks/` and `agents/`.
 - `lib/` holds the CLI and the adapters of `tools/flow/`. They import only `node:` modules and files of `lib/`, so the copied plugin needs no package install. The schema generator `schema.mjs` imports `tools/main-module.mjs` today. #677 copies that file into the plugin repository, because other tools of this repository keep it.
 - `agents/` holds the implementer, reviewer, planner and judge agents. They set neither `hooks` nor `permissionMode`, which a plugin agent ignores, per [Evidence](#evidence).
 - `template/` holds the template of [Template](#template). `copier.yml` at the root sets `_subdirectory: template`.
 - The root holds `package.json`, the tests, CI and the secret scan.
 - One tag marks one version of the plugin and the template.
 - This repository pins the plugin in `.claude/marketplace` as a `git-subdir` source with the path `plugin`, a tag and its SHA, as it pins `impeccable`.
+- The CLI and the hooks read the project config from `yaao.config.json`.
 
 ### CLI lookup
 
-- `bin/flow` runs the CLI. `bin/flow-start-issue` runs the start script.
-- A plugin's `bin/` is on the PATH of the Bash tool, per [Evidence](#evidence). Plugin skills and agents call `flow` and `flow-start-issue` by name.
+- `bin/yaao` runs the CLI. `bin/yaao-start-issue` runs the start script.
+- A plugin's `bin/` is on the PATH of the Bash tool, per [Evidence](#evidence). Plugin skills and agents call `yaao` and `yaao-start-issue` by name.
 - The commands the CLI runs, such as the order command, `worktreeSetup` and `gateCommand`, inherit its PATH.
-- Project code and project skills call `tools/flow-cli.mjs`. It runs `flow` from the PATH. Otherwise it runs `bin/flow` under the `installPath` that `claude plugin list --json` prints for the enabled `flow` install of the project. Otherwise it prints `flow CLI not found` and exits 1.
+- Project code and project skills call `tools/flow-cli.mjs`. It runs `yaao` from the PATH. Otherwise it runs `bin/yaao` under the `installPath` that `claude plugin list --json` prints for the enabled `yaao` install of the project. Otherwise it prints `yaao CLI not found` and exits 1.
 - The npm scripts `flow` and `orchestrate` run through `tools/flow-cli.mjs`, so `npm run orchestrate` of [Stop and resume](#stop-and-resume) keeps working in a terminal.
-- `flowDir` leaves the schema and `flow init`. `/flow:setup` no longer searches for the CLI.
-- `flow init` writes no `$schema` while the repository is private, because no path or URL of `config.schema.json` resolves for an editor. `flow doctor` checks the file.
+- `flowDir` leaves the schema and `yaao init`. `/yaao:setup` no longer searches for the CLI.
+- `yaao init` writes no `$schema` while the repository is private, because no path or URL of `config.schema.json` resolves for an editor. `yaao doctor` checks the file.
 - A session runs the plugin version it loaded, whatever its branch. So a branch cut before a CLI change still runs the installed CLI. A session that started before an update keeps the earlier version until it restarts, per [Evidence](#evidence).
 - Reason: the owner chose `bin/`. A path in the plugin cache changes with each version.
 
 ### Project interface
 
-Project code reaches the flow only through CLI commands and their JSON views. It imports no flow module. An npm git dependency would need a read token in each of the six workflows that run `npm ci`, because the plugin repository is private. It would also add a second pin. [Readers](#readers) already sends processes outside the CLI to `flow config show --json`.
+Project code reaches the flow only through CLI commands and their JSON views. It imports no flow module. An npm git dependency would need a read token in each of the six workflows that run `npm ci`, because the plugin repository is private. It would also add a second pin. [Readers](#readers) already sends processes outside the CLI to `yaao config show --json`.
 
 - The tick applies the start checks of [Pick](#pick) step 3 to every open issue, as it does for queued issues. The order command keeps the project rules: the order, the Exit checks rule, `planning` and `closable`. The tick adds a `skipped` cause of the order command only for an issue it did not skip itself.
-- `emulatorPortStep` stays a project key that `tools/worktree-ports.mjs` reads from `flow.config.json`.
+- `emulatorPortStep` stays a project key that `tools/worktree-ports.mjs` reads from `yaao.config.json`.
 
 | Caller | After #383 | Without the CLI |
 |---|---|---|
-| `tools/next-issues.mjs` | `flow config show --json` and `flow status --json` | exits 1 |
-| `tools/worktree-ports.mjs` | `flow config show --json` and `flow locked emulator - <command>` | runs with no lock. A slot file still moves the ports |
-| the cost check of `tools/pipeline/cli.ts` | `flow cost` | the error is the verdict, so the paid command exits 3. `--owner-approved` skips the check |
-| the `create-issues` skill | `flow config show --json` | the skill stops and names the missing CLI |
-| `tools/create-issues.mjs` | `flow config show --json` | exits 1 |
+| `tools/next-issues.mjs` | `yaao config show --json` and `yaao status --json` | exits 1 |
+| `tools/worktree-ports.mjs` | `yaao config show --json` and `yaao locked emulator - <command>` | runs with no lock. A slot file still moves the ports |
+| the cost check of `tools/pipeline/cli.ts` | `yaao cost` | the error is the verdict, so the paid command exits 3. `--owner-approved` skips the check |
+| the `create-issues` skill | `yaao config show --json` | the skill stops and names the missing CLI |
+| `tools/create-issues.mjs` | `yaao config show --json` | exits 1 |
 | `npm run flow` and `npm run orchestrate` | the CLI | exit 1 |
 
-Each caller reaches the CLI through `tools/flow-cli.mjs`. Without the CLI means that script finds neither `flow` on the PATH nor an enabled install, as in CI.
+Each caller reaches the CLI through `tools/flow-cli.mjs`. Without the CLI means that script finds neither `yaao` on the PATH nor an enabled install, as in CI.
 
 ### Guard split
 
 - The project guard keeps the checks that protect any clone: `--no-verify`, `commit -n`, a `core.hooksPath=` override, the `GIT_CONFIG_` variables and the `gh api` ask. It stays in `.claude/hooks/guard-bash.mjs` and blocks on failure. The template carries it.
-- A plugin PreToolUse hook on `Bash|Monitor` takes the flow checks: the deny under `STOP` and the history deny for the implementer and reviewer agents. It matches `flow-start-issue` in place of `start-issue.mjs`. Its agent match accepts `name` and `flow:name`.
+- A plugin PreToolUse hook on `Bash|Monitor` takes the flow checks: the deny under `STOP` and the history deny for the implementer and reviewer agents. It matches `yaao-start-issue` in place of `start-issue.mjs`. Its agent match accepts `name` and `yaao:name`.
 - Reason: a plugin that project settings enable loads only after an install, per [Evidence](#evidence). The flow checks matter only where the flow runs. The security checks hold for any clone, per the [harness rules](../../.claude/rules/harness.md).
 
 ### Template
 
 The Copier template carries the files a plugin cannot carry. `copier update` applies a newer tag through `.copier-answers.yml`. This repository applies no template.
 
-- `.claude/settings.json`: permissions, sandbox, the project guard hook, the local marketplace and `enabledPlugins` with `flow`
-- `.claude/marketplace/` with `flow` pinned to the template's tag. Copier fills in its SHA when it renders the file, through `_copier_conf.vcs_ref_hash`, per [Evidence](#evidence)
+- `.claude/settings.json`: permissions, sandbox, the project guard hook, the local marketplace and `enabledPlugins` with `yaao`
+- `.claude/marketplace/` with `yaao` pinned to the template's tag. Copier fills in its SHA when it renders the file, through `_copier_conf.vcs_ref_hash`, per [Evidence](#evidence)
 - `{{ _copier_conf.answers_file }}.jinja`, which renders `.copier-answers.yml`. Without it `copier update` has no answers file, per [Evidence](#evidence)
 - `.claude/hooks/guard-bash.mjs`, as [Guard split](#guard-split) says
 - `.githooks/` and `.gitleaks.toml`
@@ -652,19 +653,19 @@ The Copier template carries the files a plugin cannot carry. `copier update` app
 - CI: `npm run check`, the history secret scan, and the PR text and commit checks
 - the script of [Bootstrap](#bootstrap)
 
-It carries no `flow.config.json`, because `/flow:setup` writes it, per [Setup](#setup). It carries no `autoMode`, because Claude Code reads it only from the user and managed settings, per [Evidence](#evidence).
+It carries no `yaao.config.json`, because `/yaao:setup` writes it, per [Setup](#setup). It carries no `autoMode`, because Claude Code reads it only from the user and managed settings, per [Evidence](#evidence).
 
 ### Bootstrap
 
 An idempotent POSIX shell script of the template. A Copier task runs it on the first copy, which needs `--trust`. It also runs by hand.
 
 1. `git config core.hooksPath .githooks`.
-2. `claude plugin marketplace add` of `.claude/marketplace`, then `claude plugin install` of `flow` with `--scope project`.
-3. Copier asks one question per label role: parked, question, priority, planning and owner steps. Each offers the role name as the default. The script passes the answers to `flow init`. The plugin holds no label name.
+2. `claude plugin marketplace add` of `.claude/marketplace`, then `claude plugin install` of `yaao` with `--scope project`.
+3. Copier asks one question per label role: parked, question, priority, planning and owner steps. Each offers the role name as the default. The script passes the answers to `yaao init`. The plugin holds no label name.
 4. Branch protection where the GitHub plan allows it. A refusal, such as the 403 of [Evidence](#evidence), prints one skip line.
 5. It prints the `autoMode` rules for the user settings.
 
-- Labels and the board come from `flow doctor --fix` after `/flow:setup`. The `labels` fix exists, per [Doctor](#doctor). #383 adds a `board` fix. So the config stays the one home of their names.
+- Labels and the board come from `yaao doctor --fix` after `/yaao:setup`. The `labels` fix exists, per [Doctor](#doctor). #383 adds a `board` fix. So the config stays the one home of their names.
 - Milestones come from [Interview](#interview), which owns the roadmap.
 
 ### Interview
@@ -672,7 +673,7 @@ An idempotent POSIX shell script of the template. A Copier task runs it on the f
 - `interview` is a project skill of the template, not a plugin skill. It writes the roadmap in the stage format that `create-issues` and the order command read. That format is a project part, per [Tool layout](#tool-layout).
 - It runs in the owner's own session, which holds no slot. It asks under the `questionSkill` of the config.
 - It drafts `README.md`, `docs/architecture.md`, `docs/glossary.md` and `docs/roadmap.md` in a worktree. Then it asks one approval question.
-- On approval the drafts land as one docs PR through `flow:land-branch`. Then it creates a milestone for each stage heading of the roadmap that has none, and runs `create-issues` for the first stage.
+- On approval the drafts land as one docs PR through `yaao:land-branch`. Then it creates a milestone for each stage heading of the roadmap that has none, and runs `create-issues` for the first stage.
 - Changes or a rejection revise the drafts, and the question runs again.
 
 ### Cutover
@@ -683,18 +684,19 @@ The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs
 |---|---|---|---|
 | 1 | plugin | #677: the moved code in the layout of [Plugin repository](#plugin-repository) and [CLI lookup](#cli-lookup), then a tag | none |
 | 2 | plugin | #383: the start checks move into the tick, per [Project interface](#project-interface) | none |
-| 3 | plugin | #383: the plugin guard hook and the agents. Agent text links skills through `${CLAUDE_PLUGIN_ROOT}`. The `agents.*` defaults become `flow:<name>`. Then a tag | none |
-| 4 | this | #383: the `flow` entry in `.claude/marketplace`, pinned to the tag of step 3, and `enabledPlugins` | `.claude/settings.json` |
+| 3 | plugin | #383: the plugin guard hook and the agents. Agent text links skills through `${CLAUDE_PLUGIN_ROOT}`. The `agents.*` defaults become `yaao:<name>`. Then a tag | none |
+| 4 | this | #383: the `yaao` entry in `.claude/marketplace`, pinned to the tag of step 3, and `enabledPlugins` | `.claude/settings.json` |
 | 5 | this | #383: `tools/flow-cli.mjs` and the callers of [Project interface](#project-interface) | `package.json`, `.claude/skills/create-issues/SKILL.md`, `tools/next-issues.test.mjs`, `tools/worktree-ports.test.mjs`, `tools/pipeline/cli.test.ts`, [ADR 0021](../adr/0021-flow-config-layers.md), [Readers](#readers), [Layers](#layers), [Merge gate](#merge-gate), [Pick](#pick) step 3 |
 | 6 | this | #383: the flow checks leave `.claude/hooks/guard-bash.mjs` | `test/hooks/guard-bash.test.ts`, the agent history row of `.claude/rules/harness.md`, the `STOP` deny of [Stop and resume](#stop-and-resume) |
 | 7 | this | #383: `tools/flow/`, `.claude/skills/flow/`, `.claude/agents/`, `tools/flow-layout.test.mjs` and `tools/flow-slot-format.test.mjs` go | `flow.config.json`, `package.json`, `.github/workflows/gates.yml`, `biome.json`, `knip.json`, `tsconfig.tools.json`, `vitest.config.ts`, the flow skill links of `AGENTS.md` and `.claude/rules/harness.md`, [Quality gates](quality-gates.md), [Publish repository](publish-repository.md), an amendment of [ADR 0018](../adr/0018-task-flow-runner-state-and-questions.md), [Tool layout](#tool-layout), [Flow skill](#flow-skill), [Schema](#schema), [Keys](#keys), [Setup](#setup), [Tests](#tests), every link of this spec into `.claude/skills/flow/` |
 | 8 | plugin | #383: [Template](#template), [Bootstrap](#bootstrap) with the `board` fix, and [Interview](#interview), one PR each. Then a tag | the `board` row of [Doctor](#doctor) in this file, with the `board` fix |
 
-- After step 4 merges, `claude plugin install flow@repentitor --scope project` runs in the main checkout outside the sandbox. Then every open session restarts. The installed plugin then shadows `.claude/skills/flow/`, per [Evidence](#evidence).
-- Step 7 runs in a session of the installed plugin. Its Cleanup pull removes `tools/flow/`. `flow paused` and `flow release` after the pull still run from the plugin cache.
+- After step 4 merges, `claude plugin install yaao@repentitor --scope project` runs in the main checkout outside the sandbox. Then every open session restarts. The installed `yaao` plugin does not shadow the skills-directory plugin `flow` of `.claude/skills/flow/`, because the names differ. Both load until step 7 removes the folder.
+- Step 7 runs in a session of the installed plugin. Its Cleanup pull removes `tools/flow/`. `yaao paused` and `yaao release` after the pull still run from the plugin cache.
 - From step 4 to step 7 `flow.config.json` still holds `flowDir`. The loader ignores a key outside the schema, per [Schema](#schema).
+- The `yaao` CLI and its hooks read `yaao.config.json`, and `tools/flow/` reads `flow.config.json`. #383 settles both files and the double load before step 4.
 - #383 measures three facts after the install and before a worker starts. A fact that fails runs its fallback before step 5.
-  - First, a worker started in the main checkout has `flow` on its PATH after EnterWorktree, also in a background or unsandboxed Bash. If not, a PR of the plugin repository makes plugin skills and agents call `"${CLAUDE_PLUGIN_ROOT}/bin/flow"`, then a tag. A PR of this repository then moves the pin of step 4 to that tag. Then the installed plugin moves to that tag and every open session restarts. Project code is not affected, because `tools/flow-cli.mjs` also reads `claude plugin list --json`.
+  - First, a worker started in the main checkout has `yaao` on its PATH after EnterWorktree, also in a background or unsandboxed Bash. If not, a PR of the plugin repository makes plugin skills and agents call `"${CLAUDE_PLUGIN_ROOT}/bin/yaao"`, then a tag. A PR of this repository then moves the pin of step 4 to that tag. Then the installed plugin moves to that tag and every open session restarts. Project code is not affected, because `tools/flow-cli.mjs` also reads `claude plugin list --json`.
   - Second, that worker loads the plugin. If not, the install runs again with `--scope user` and every open session restarts. This fallback has no PR.
   - Third, `git status` shows no change of `.claude/settings.json` after the install. If it shows one, a PR of this repository commits `.claude/settings.json` as the install wrote it.
 
