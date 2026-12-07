@@ -280,7 +280,10 @@ function flowPushes({ notices, stop, pause, hold, queue, loginExpiresAt, log, sl
     const last = log.findLast((entry) => entry.action === 'propose');
     return last === undefined || out.now - Date.parse(last.time) > out.stallMs;
   };
-  const claimed = spell !== undefined && slots.some((slot) => slot.claimedAt !== undefined && Date.parse(slot.claimedAt) >= Date.parse(spell));
+  const claimed =
+    spell !== undefined &&
+    (slots.some((slot) => slot.claimedAt !== undefined && Date.parse(slot.claimedAt) >= Date.parse(spell)) ||
+      log.some((entry) => (entry.action === 'start' || entry.action === 'resume-claim') && Date.parse(entry.time) >= Date.parse(spell)));
   if (ready > 0 || claimed) delete next.proposal;
   else if (!stop && !pause && !hold && free > 0 && unanswered()) {
     const reason = `${free} free slots${skips.map((skip) => ` | skipped #${skip.number} ${skip.reason}`).join('')}`;

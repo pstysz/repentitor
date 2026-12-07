@@ -946,8 +946,42 @@ describe('planTick', () => {
         expect(starting(empty.lines, 'propose')).toEqual(['propose 4 free slots']);
       });
 
+      for (const action of ['start', 'resume-claim']) {
+        const answered = [
+          skipOf(7, ago(36)),
+          { time: ago(35), action: 'propose', issue: null, reason: '4 free slots | skipped #7 same config file as #3', evidence: 'queue 1 issues' },
+          { time: ago(34), action: 'proposal', issue: null, reason: 'value #7 r', evidence: ago(35) },
+        ];
+        const idle = { ...busy, slots: [slot(3, { claimedAt: ago(40) })], notices: { proposal: ago(35) } };
+        const entry = (/** @type {string} */ time) => ({ time, action, issue: 7, reason: 'chore/7-x', evidence: '-' });
+
+        it(`ends the spell when a ${action} log entry follows the spell start and its slot is gone`, () => {
+          const log = [...answered, entry(ago(2))];
+          const ended = tick({ ...idle, log });
+          expect(starting(ended.lines, 'propose')).toEqual([]);
+          expect(ended.notices).toEqual({});
+          const next = tick({ ...idle, notices: ended.notices, log });
+          expect(starting(next.lines, 'propose')).toEqual(['propose 4 free slots']);
+          const kept = tick({ ...idle, notices: next.notices, log: [...log, ...next.log] });
+          expect(starting(kept.lines, 'propose')).toEqual([]);
+          expect(kept.notices).toEqual(next.notices);
+        });
+
+        it(`keeps the spell when a ${action} log entry precedes the spell start`, () => {
+          const plan = tick({ ...idle, log: [...answered, entry(ago(36))] });
+          expect(starting(plan.lines, 'propose')).toEqual([]);
+          expect(plan.notices).toEqual({ proposal: ago(35) });
+        });
+      }
+
       it('ends the spell when an unskipped issue is ready beside a skipped one', () => {
-        const plan = tick({ ...busy, queue: [issue(7), issue(8)], notices: { proposal: ago(5) }, log: [skipOf(7, ago(1))] });
+        const plan = tick({
+          ...busy,
+          slots: [slot(3, { claimedAt: ago(40) })],
+          queue: [issue(7), issue(8)],
+          notices: { proposal: ago(5) },
+          log: [skipOf(7, ago(1))],
+        });
         expect(starting(plan.lines, 'propose')).toEqual([]);
         expect(plan.notices).toEqual({});
       });
@@ -1184,7 +1218,7 @@ describe('planTick', () => {
         );
         return [first, second, third, fourth];
       }
-      for (const notices of [{ proposal: ago(30) }, {}]) {
+      for (const notices of [{ proposal: ago(4) }, {}]) {
         const plans = run(notices);
         expect(plans.map((plan) => plan.lines.find((line) => /^(candidate|kept) /.test(line))?.split(' ')[0])).toEqual([
           'candidate',
