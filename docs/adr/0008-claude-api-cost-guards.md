@@ -279,3 +279,17 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - 2026-12-06: The [Platform stage spec](../specs/platform.md#cost-accounting-items) designs each item of [Open until the Platform stage spec](#open-until-the-platform-stage-spec) and names its test.
   - The registration close reads the spent learner cost of the month. Open reservations do not count.
   - The spend cap evaluation records its result in a later amendment.
+- 2026-12-07: The [Claude integration stage](../specs/claude-integration.md#measurements) measured the six interactive task classes. Current values are in [Models and versions](../parameters.md#models-and-versions), [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits).
+  - `explain` and `level` run on Claude Sonnet 5.5 at effort `low`. `hint`, `check`, `word` and `sentences` stay on Claude Haiku 5.5.
+  - `explain` costs about 0.0049 USD a call and `level` about 0.019 USD a call. The `level` cost is a lower bound, measured at seed size with about 8,600 input tokens.
+  - The per-class costs in [Measured sizes](../parameters.md#measured-sizes) supersede the statement of [Model prices and provider limits](#model-prices-and-provider-limits) that an interactive call costs about 0.0004 USD on Haiku.
+  - A typical learner costs about 0.62 USD a month: about 0.10 USD of interactive calls plus 0.52 USD of sections. The interactive part counts `hint`, `check`, `word` and `sentences` at about 0.00033 USD a call. The 2026-11-30 amendment stated 0.64 USD.
+  - Explanations and level suggestions are rare and stay outside the reference learner, per [Budget arithmetic](../specs/data.md#budget-arithmetic) and [Explain](../specs/claude-integration.md#explain) of the Claude integration stage spec.
+  - [Week-one cap scope](#week-one-cap-scope) says 200 calls a day cost about 0.56 USD in 7 days. [Capacity](#capacity) says they cost about 2.4 USD in 30 days. The 200-call bullet of the 2026-11-20 amendment says the same. These no longer hold, because of the per-class costs.
+  - 200 `level` calls cost about 3.81 USD a day.
+  - The 1 USD week-one cap is reached after about 52 `level` calls or 203 `explain` calls.
+  - The 4 USD per-learner month limit is reached after about 210 `level` calls or 811 `explain` calls.
+  - `sentences` on Haiku also passes both limits at 200 calls a day: about 1.19 USD in 7 days and about 5.1 USD in 30.
+  - The week-one cap and the per-learner month limit now bind on interactive calls alone. That is their purpose. No limit value changes.
+  - The registration close stays the 32 USD spend threshold. Only the derived counts change. The design capacity is about 64 typical learners (40 / 0.622). Registration closes at about 51 typical learners (32 / 0.622).
+  - In the sign-up month about 2.67 USD remains after the first import and the interactive calls (4 - 1.23 - 0.10).

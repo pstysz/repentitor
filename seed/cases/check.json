@@ -1,0 +1,51 @@
+[
+  {
+    "id": "vocab-alt",
+    "input": {
+      "card": { "type": "vocab", "prompt": "NATIVE: to wake up", "answer": "wake up", "accept": ["wake up", "get up"], "given": "get up", "verdict": "alt" },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  },
+  {
+    "id": "cloze-typo",
+    "input": {
+      "card": { "type": "cloze", "prompt": "She ___ in an office.", "answer": "works", "accept": ["works"], "given": "wroks", "verdict": "typo" },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  },
+  {
+    "id": "fix-wrong",
+    "input": {
+      "card": {
+        "type": "fix",
+        "prompt": "She go to work by bus.",
+        "answer": "She goes to work by bus.",
+        "accept": ["She goes to work by bus."],
+        "given": "She go to work by bus.",
+        "verdict": "wrong"
+      },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  },
+  {
+    "id": "gap-wrong",
+    "input": {
+      "card": { "type": "gap", "prompt": "He ___ coffee every morning.", "answer": "drinks", "accept": ["drinks"], "given": "drink", "verdict": "wrong" },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  },
+  {
+    "id": "translate-alt",
+    "input": {
+      "card": {
+        "type": "translate",
+        "prompt": "NATIVE: I wake up at seven.",
+        "answer": "I wake up at seven.",
+        "accept": ["I wake up at seven.", "I get up at seven."],
+        "given": "I get up at seven.",
+        "verdict": "alt"
+      },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  }
+]

@@ -26,7 +26,7 @@ const firstImportSizeRow = 'First import size';
 const callTimeoutRow = 'Model call timeout';
 const pendingBatchLifetimeRow = 'Pending batch lifetime';
 const resultRetentionRow = 'Message Batch result retention';
-const modelPattern = /^(Claude [A-Za-z]+ \d+(?:\.\d+)?)(?:\.|$)/;
+export const modelPattern = /^(Claude [A-Za-z]+ \d+(?:\.\d+)?)(?:\.|$)/;
 const effortPattern = /^`(low|medium|high)`/;
 const maxTokensPattern = /^([\d,]+) tokens/;
 const firstImportSizePattern = /^the (\d+) most recent sections/;
@@ -49,7 +49,7 @@ const read = (name: string, value: string, pattern: RegExp): string => {
   return found;
 };
 
-const modelId = (name: string): string => {
+export const modelId = (name: string): string => {
   const id = MODEL_IDS[name];
   if (id === undefined) throw new Error(`no API id for the model "${name}"`);
   return id;

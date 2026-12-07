@@ -42,7 +42,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The guard implements the cost guard port of the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port) in Firestore. One reserve or one settle is one transaction.
 - The PR adds to the `platform/config` schema of core the model prices and, per task class, the model, the effort and the `max_tokens` cap.
 - A `tools/` script writes these values. Operator step: run it in production.
-- Until [Measurements](#measurements), every interactive task class holds the [interactive call model](../parameters.md#models-and-versions) and the [interim interactive effort and `max_tokens` cap](../parameters.md#project-limits).
+- Each interactive task class holds the model of its row "Interactive call model, `<class>`" in [Models and versions](../parameters.md#models-and-versions), and the effort and cap of its row "Interactive effort and `max_tokens`, `<class>`" in [Project limits](../parameters.md#project-limits). [Measurements](#measurements) set them.
 - The guard reads the day count, the month cost, the minute bucket and open reservations.
 - They sit in the `current` block of `usage/{uid}`.
 - The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
