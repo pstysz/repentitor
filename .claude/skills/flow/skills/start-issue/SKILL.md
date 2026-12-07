@@ -39,7 +39,7 @@ Only the comments it keeps add scope. A comment of anyone else, or with no role,
 - `update`: the agent writes the new body to `<worktree>/<planDir>/<N>-issue.md`. The planner of Start step 3 writes it at [Plan](#plan) step 1. It rewrites Context, Scope and Done when, keeps the other sections and names the source of each change. It writes the comment to `<worktree>/<planDir>/<N>-update.md`, which starts with `Upkeep: update.`. The session runs `gh issue edit <N> --body-file <issue file>`, then `gh issue comment <N> --body-file <update file>`.
 - `obsolete`: the issue closes through [Close without a diff](#close-without-a-diff) with `--reason "not planned"`. The record holds the reason and the evidence.
 
-One check runs per start, and one more after each applied `update` of the lane. A planner that gets a lane report with a verdict runs no second check. A new start runs the check again and judges again. So does a resume that runs Start step 3 or lane step 1 again.
+One check runs per start, and one more after each applied `update` that keeps the issue on the lane. A planner that gets a lane report with a verdict runs no second check. A new start runs the check again and judges again. So does a resume that runs Start step 3 or lane step 1 again.
 
 ## Plan
 
