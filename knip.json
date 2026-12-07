@@ -14,6 +14,7 @@
       "entry": [
         "cutover/due-count.ts",
         "import-legacy/cli.ts",
+        "legal-versions.ts",
         "pipeline/cli.ts",
         "platform-config.ts",
         "registration.ts",
