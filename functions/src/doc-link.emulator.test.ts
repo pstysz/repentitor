@@ -1,0 +1,206 @@
+import { docLinkKey } from '@repentitor/core/store/ids';
+import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createLinkDoc, writeDocLink } from './doc-link.ts';
+
+const A = 'doc-link-a';
+const B = 'doc-link-b';
+const EMAIL = 'doc-link-a@example.com';
+const DOC_ID = 'doc-link-Doc_1';
+const OTHER_DOC_ID = 'doc-link-Doc_2';
+const TOKEN = 'picker-token-doc-link-secret';
+const DOC_MIME = 'application/vnd.google-apps.document';
+const CALLER = { uid: A, token: { email: EMAIL, email_verified: true } };
+const INPUT = { docId: DOC_ID, token: TOKEN };
+const EDITOR = { type: 'user', role: 'writer', emailAddress: EMAIL };
+const SAVED = Timestamp.fromMillis(Date.parse('2026-11-30T08:00:00+01:00'));
+
+type Permission = { type?: string; role?: string; emailAddress?: string };
+type Stub = { mimeType?: string; writersCanShare?: boolean; permissions?: Permission[] | 'refused'; reads?: boolean };
+
+let app: App;
+let db: Firestore;
+let key: string;
+let otherKey: string;
+
+const linkDocWith = ({ mimeType = DOC_MIME, writersCanShare = true, permissions = [EDITOR], reads = true }: Stub = {}) =>
+  createLinkDoc({
+    db,
+    drive: {
+      fileOf: async () => ({ mimeType, writersCanShare }),
+      permissionsOf: async () => permissions,
+    },
+    docSync: async () => reads,
+  });
+
+const setConfig = (data: Record<string, unknown>): Promise<unknown> => db.doc(platformConfigPath()).set(data);
+const dataOf = async (path: string): Promise<Record<string, unknown> | undefined> => (await db.doc(path).get()).data();
+const sourceIdsOf = async (uid: string): Promise<string[]> =>
+  (await db.collection(`${learnerPath(uid)}/sources`).get()).docs.map((snapshot) => snapshot.id);
+
+const reset = async (): Promise<void> => {
+  await Promise.all([key, otherKey].map((k) => db.doc(docLinkPath(k)).delete()));
+  for (const uid of [A, B]) {
+    const sources = await db.collection(`${learnerPath(uid)}/sources`).get();
+    await Promise.all(sources.docs.map((snapshot) => snapshot.ref.delete()));
+  }
+};
+
+const expectNothingWritten = async (): Promise<void> => {
+  expect(await dataOf(docLinkPath(key))).toBeUndefined();
+  expect(await sourceIdsOf(A)).toStrictEqual([]);
+};
+
+beforeAll(async () => {
+  app = initializeApp({ projectId: 'demo-repentitor' }, 'link-doc-callable');
+  db = getFirestore(app);
+  key = await docLinkKey(DOC_ID);
+  otherKey = await docLinkKey(OTHER_DOC_ID);
+});
+
+beforeEach(async () => {
+  await reset();
+  await setConfig({ serviceState: 'normal' });
+});
+
+afterAll(async () => {
+  await reset();
+  await db.doc(platformConfigPath()).delete();
+  await deleteApp(app);
+});
+
+describe('the linkDoc callable on the emulator', () => {
+  test('links a Doc of a named editor', async () => {
+    const before = Date.now();
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    const { uid, sourceId, createdAt, ...rest } = (await dataOf(docLinkPath(key))) ?? {};
+    expect(rest).toStrictEqual({});
+    expect(uid).toBe(A);
+    expect(sourceId).toBe(key);
+    expect(createdAt).toBeInstanceOf(Timestamp);
+    expect(Math.abs((createdAt as Timestamp).toMillis() - before)).toBeLessThan(60_000);
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {} });
+  });
+
+  test('refuses link access only with NOT_EDITOR and writes nothing', async () => {
+    const linkDoc = linkDocWith({ permissions: [{ type: 'anyone', role: 'writer' }] });
+    await expect(linkDoc(CALLER, INPUT)).rejects.toMatchObject({ code: 'permission-denied', message: 'NOT_EDITOR' });
+    await expectNothingWritten();
+  });
+
+  test('refuses a Doc linked to another account with LINKED_ELSEWHERE and keeps the entry', async () => {
+    const entry = { uid: B, sourceId: key, createdAt: SAVED };
+    await db.doc(docLinkPath(key)).set(entry);
+    await expect(linkDocWith()(CALLER, INPUT)).rejects.toMatchObject({ code: 'already-exists', message: 'LINKED_ELSEWHERE' });
+    expect(await dataOf(docLinkPath(key))).toStrictEqual(entry);
+    expect(await sourceIdsOf(A)).toStrictEqual([]);
+  });
+
+  test('keeps the sections of an existing source and adds docId', async () => {
+    const sections = { L01: { hash: 'a'.repeat(64) }, L02: {} };
+    await db.doc(sourcePath(A, key)).set({ sections });
+    await linkDocWith()(CALLER, INPUT);
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections });
+  });
+
+  test('links in maintenance', async () => {
+    await setConfig({ serviceState: 'maintenance' });
+    await linkDocWith()(CALLER, INPUT);
+    expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
+  });
+
+  test.each([
+    ['hardStop', { serviceState: 'hardStop' }],
+    ['a config that fails to parse', { serviceState: 'off' }],
+  ])('refuses in %s with SERVICE_UNAVAILABLE', async (_name, config) => {
+    await setConfig(config);
+    await expect(linkDocWith()(CALLER, INPUT)).rejects.toMatchObject({ code: 'unavailable', message: 'SERVICE_UNAVAILABLE' });
+    await expectNothingWritten();
+  });
+
+  test.each([
+    ['TUTOR_SHARE', false],
+    ['SHARE_DOC_SYNC', true],
+  ])('refuses a failed read check with %s when writersCanShare is %s and writes nothing', async (message, writersCanShare) => {
+    await expect(linkDocWith({ reads: false, writersCanShare })(CALLER, INPUT)).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message,
+    });
+    await expectNothingWritten();
+  });
+
+  test.each([
+    ['TUTOR_SHARE', false, 'failed-precondition'],
+    ['NOT_EDITOR', true, 'permission-denied'],
+  ])('refuses a refused permissions list with %s when writersCanShare is %s and writes nothing', async (message, writersCanShare, code) => {
+    await expect(linkDocWith({ permissions: 'refused', writersCanShare })(CALLER, INPUT)).rejects.toMatchObject({ code, message });
+    await expectNothingWritten();
+  });
+
+  test('refuses a file that is not a Doc with NOT_A_DOC', async () => {
+    const linkDoc = linkDocWith({ mimeType: 'application/vnd.google-apps.spreadsheet' });
+    await expect(linkDoc(CALLER, INPUT)).rejects.toMatchObject({ code: 'invalid-argument', message: 'NOT_A_DOC' });
+    await expectNothingWritten();
+  });
+
+  test('writeDocLink writes the same documents as the callable', async () => {
+    await linkDocWith()(CALLER, INPUT);
+    const viaCallable = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
+    await reset();
+    await expect(writeDocLink(db, A, DOC_ID)).resolves.toBe(key);
+    const direct = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
+    expect(direct.source).toStrictEqual(viaCallable.source);
+    expect({ ...direct.link, createdAt: undefined }).toStrictEqual({ ...viaCallable.link, createdAt: undefined });
+    expect(direct.link?.createdAt).toBeInstanceOf(Timestamp);
+  });
+
+  test('refuses a second source of the account with OTHER_SOURCE', async () => {
+    await db.doc(sourcePath(A, otherKey)).set({ docId: OTHER_DOC_ID, sections: {} });
+    await expect(linkDocWith()(CALLER, INPUT)).rejects.toMatchObject({ code: 'failed-precondition', message: 'OTHER_SOURCE' });
+    expect(await dataOf(docLinkPath(key))).toBeUndefined();
+    expect(await sourceIdsOf(A)).toStrictEqual([otherKey]);
+  });
+
+  test('a re-link by the same account succeeds and keeps createdAt', async () => {
+    await linkDocWith()(CALLER, INPUT);
+    const first = await dataOf(docLinkPath(key));
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    expect(await dataOf(docLinkPath(key))).toStrictEqual(first);
+  });
+
+  test('stores no document with the token', async () => {
+    await linkDocWith()(CALLER, INPUT);
+    const stored = JSON.stringify([await dataOf(docLinkPath(key)), await dataOf(sourcePath(A, key)), await dataOf(learnerPath(A))]);
+    expect(stored).not.toContain(TOKEN);
+  });
+
+  test('refuses a call without a uid with UNAUTHENTICATED', async () => {
+    await expect(linkDocWith()(undefined, INPUT)).rejects.toMatchObject({ code: 'unauthenticated', message: 'UNAUTHENTICATED' });
+    await expectNothingWritten();
+  });
+
+  test.each([
+    ['no data', undefined],
+    ['null', null],
+    ['a string', DOC_ID],
+    ['a missing token', { docId: DOC_ID }],
+    ['an empty token', { docId: DOC_ID, token: '' }],
+    ['a token over 4096 characters', { docId: DOC_ID, token: 't'.repeat(4097) }],
+    ['a docId with a slash', { docId: 'doc/1', token: TOKEN }],
+    ['a docId over 200 characters', { docId: 'd'.repeat(201), token: TOKEN }],
+    ['an extra key', { ...INPUT, uid: B }],
+  ])('refuses %s with INVALID_PAYLOAD', async (_name, data) => {
+    await expect(linkDocWith()(CALLER, data)).rejects.toMatchObject({ code: 'invalid-argument', message: 'INVALID_PAYLOAD' });
+    await expectNothingWritten();
+  });
+
+  test.each([
+    ['no email', { email_verified: true }],
+    ['an unverified email', { email: EMAIL, email_verified: false }],
+  ])('refuses %s with NO_EMAIL', async (_name, token) => {
+    await expect(linkDocWith()({ uid: A, token }, INPUT)).rejects.toMatchObject({ code: 'failed-precondition', message: 'NO_EMAIL' });
+    await expectNothingWritten();
+  });
+});

@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { flattenDoc } from '@repentitor/core/lesson/flatten';
 import { hashSection } from '@repentitor/core/lesson/hash';
 import { splitSections } from '@repentitor/core/lesson/split';
+import { docLinkKey } from '@repentitor/core/store/ids';
 import { docLinkPath, sourcePath } from '@repentitor/core/store/paths';
 import type { SectionState, SourceState } from '@repentitor/pipeline/run';
 import { isMap, listOf, mapOf } from './map.ts';
@@ -36,9 +36,7 @@ export type ExitInput = {
   readonly refusal: string | null;
 };
 
-export const docKey = (docId: string): string => createHash('sha256').update(docId).digest('hex');
-
-export const seedInput = (doc: unknown, meta: unknown): SeedInput => {
+export const seedInput = async (doc: unknown, meta: unknown): Promise<SeedInput> => {
   const { documentId, body } = mapOf(doc);
   if (typeof documentId !== 'string' || documentId === '') throw new Error('--doc: no documentId string');
   if (!Array.isArray(mapOf(body).content)) throw new Error('--doc: no body.content list');
@@ -46,7 +44,7 @@ export const seedInput = (doc: unknown, meta: unknown): SeedInput => {
   const { id, modifiedTime } = meta;
   if (typeof modifiedTime !== 'string') throw new Error('--doc-meta: no modifiedTime string');
   if (id !== documentId) throw new Error(`--doc-meta id ${JSON.stringify(id)} differs from the --doc documentId ${JSON.stringify(documentId)}`);
-  return { docId: documentId, key: docKey(documentId), doc: doc as GoogleDoc, modifiedTime };
+  return { docId: documentId, key: await docLinkKey(documentId), doc: doc as GoogleDoc, modifiedTime };
 };
 
 export const seedCondition = (data: unknown, modifiedTime: string): SeedCondition => {

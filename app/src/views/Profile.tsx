@@ -1,4 +1,4 @@
-import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
+import { type FormEvent, type JSX, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
@@ -8,12 +8,13 @@ import { removalsOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
-import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
+import { type ModelAvailability, useCallable, useModel } from '../model/ModelCalls.tsx';
 import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
+import { docSyncAddress, type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
@@ -23,6 +24,79 @@ import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
 import * as styles from './profile.css.ts';
 
 export const LEVEL_INPUT_LESSONS = 5;
+
+const LINK_DOC_TIMEOUT_MS = 30_000;
+
+const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
+  ['NOT_EDITOR', 'profile.docLink.notEditor'],
+  ['SHARE_DOC_SYNC', 'profile.docLink.shareDocSync'],
+  ['TUTOR_SHARE', 'profile.docLink.tutorShare'],
+  ['LINKED_ELSEWHERE', 'profile.docLink.linkedElsewhere'],
+  ['OTHER_SOURCE', 'profile.docLink.otherSource'],
+  ['NOT_A_DOC', 'profile.docLink.notADoc'],
+  ['NO_ACCESS', 'profile.docLink.noAccess'],
+]);
+
+function docLinkFailure(error: unknown): MessageKey {
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  const refusal = typeof message === 'string' ? DOC_LINK_REFUSALS.get(message) : undefined;
+  if (refusal !== undefined) return refusal;
+  return code === 'functions/unavailable' ? 'profile.docLink.unavailable' : 'profile.docLink.failed';
+}
+
+function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (data: unknown) => Promise<unknown>; online: boolean }): JSX.Element {
+  const t = useT();
+  const offlineId = useId();
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<MessageKey | null>(null);
+
+  useEffect(() => {
+    preloadPicker().catch(() => undefined);
+  }, []);
+
+  async function link(): Promise<void> {
+    setBusy(true);
+    setOutcome(null);
+    try {
+      const picked = await pickDoc(config);
+      if (picked === null) return;
+      await call(picked);
+      setOutcome('profile.docLink.linked');
+    } catch (error) {
+      setOutcome(docLinkFailure(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={styles.docLink}>
+      <button
+        type="button"
+        className={`${secondary} ${styles.linkDoc}`}
+        disabled={!online || busy}
+        aria-busy={busy ? true : undefined}
+        aria-describedby={online ? undefined : offlineId}
+        onClick={link}
+      >
+        {busy && <span className={spinner} aria-hidden="true" />}
+        {t('profile.data.linkDoc')}
+      </button>
+      <div role="status">
+        {!online && (
+          <p id={offlineId} className={form.status}>
+            <span className={form.statusIcon}>
+              <OfflineIcon />
+            </span>
+            {t('profile.docLink.offline')}
+          </p>
+        )}
+        {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
+        {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome, { address: docSyncAddress(config.projectId) })}</p>}
+      </div>
+    </li>
+  );
+}
 
 type Run = 'idle' | 'busy' | 'failed';
 
@@ -124,6 +198,8 @@ export function Profile(): JSX.Element {
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
+  const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
+  const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
   const [edits, setEdits] = useState<Partial<ProfileValues>>({});
@@ -229,6 +305,7 @@ export function Profile(): JSX.Element {
               </span>
             </Link>
           </li>
+          {docLinkConfig !== null && linkDoc.call !== null && <DocLinkRow config={docLinkConfig} call={linkDoc.call} online={linkDoc.online} />}
         </ul>
         <div className={styles.legal}>
           <LegalLinks />

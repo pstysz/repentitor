@@ -70,6 +70,9 @@ The Firebase terms can be accepted only in the console.
 | `FIREBASE_WEB_CONFIG` | Firebase web app config JSON that the app build reads |
 | `REVIEW_SITE_ID` | Hosting site id of the review site |
 | `RECAPTCHA_SITE_KEY` | reCAPTCHA Enterprise site key that the preview and production builds read |
+| `PICKER_API_KEY` | Picker API key that the review site and production builds read |
+| `GOOGLE_OAUTH_CLIENT_ID` | OAuth client id of the Picker token |
+| `GOOGLE_PROJECT_NUMBER` | Project number, the Picker app id |
 | `LEGAL_CONTROLLER_NAME` | Controller name that the legal pages show |
 | `LEGAL_CONTACT_EMAIL` | Data contact email that the legal pages show |
 

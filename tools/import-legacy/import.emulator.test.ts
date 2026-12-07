@@ -178,7 +178,7 @@ describe('legacy import on the emulator', () => {
   });
 });
 
-const sourceFor = (docId: string): SeedInput => seedInput({ ...structuredClone(doc), documentId: docId }, { ...meta, id: docId });
+const sourceFor = (docId: string): Promise<SeedInput> => seedInput({ ...structuredClone(doc), documentId: docId }, { ...meta, id: docId });
 
 const synced = (lastResult = 'ok'): Record<string, unknown> => ({
   ...structuredClone(fixture as Record<string, unknown>),
@@ -194,7 +194,7 @@ const storedDocLink = async (source: SeedInput) => (await db.doc(docLinkPath(sou
 describe('Doc source seed on the emulator', () => {
   test('a write run on a settled Doc writes the seeded source with sections only', async () => {
     const uid = 'seed-write';
-    const source = sourceFor('import-seed-write');
+    const source = await sourceFor('import-seed-write');
     await seedAccount(uid);
     const { report, written } = await runImport(db, { uid, data: synced(), dryRun: false, source });
     expect(report.failures).toEqual({});
@@ -206,7 +206,7 @@ describe('Doc source seed on the emulator', () => {
 
   test('a Doc section without an export lesson is stored as an empty state', async () => {
     const uid = 'seed-without-hash';
-    const source = sourceFor('import-seed-without-hash');
+    const source = await sourceFor('import-seed-without-hash');
     const data = synced() as { lessons: { id: string }[]; srs: Record<string, unknown>; hard: Record<string, unknown> };
     data.lessons = data.lessons.filter(({ id }) => id !== 'H01');
     data.srs = Object.fromEntries(Object.entries(data.srs).filter(([entry]) => !entry.startsWith('H01:')));
@@ -220,7 +220,7 @@ describe('Doc source seed on the emulator', () => {
 
   test('a write run on an unsettled Doc writes no document', async () => {
     const uid = 'seed-unsettled';
-    const source = sourceFor('import-seed-unsettled');
+    const source = await sourceFor('import-seed-unsettled');
     await seedAccount(uid);
     const { report, written } = await runImport(db, { uid, data: synced('error'), dryRun: false, source });
     expect(written).toBe(0);
@@ -251,7 +251,7 @@ describe('Doc source seed on the emulator', () => {
     },
   ])('a write run refuses $name and leaves the stored documents as they were', async ({ slug, store, reason }) => {
     const uid = `seed-refuse-${slug}`;
-    const source = sourceFor(`import-seed-refuse-${slug}`);
+    const source = await sourceFor(`import-seed-refuse-${slug}`);
     await seedAccount(uid);
     await store(uid, source);
     const before = await learnerDocs(uid);
@@ -266,7 +266,7 @@ describe('Doc source seed on the emulator', () => {
 
   test('a second write run keeps a changed stored hash and re-adds a deleted section state', async () => {
     const uid = 'seed-rerun';
-    const source = sourceFor('import-seed-rerun');
+    const source = await sourceFor('import-seed-rerun');
     await seedAccount(uid);
     await runImport(db, { uid, data: synced(), dryRun: false, source });
     await db
@@ -280,7 +280,7 @@ describe('Doc source seed on the emulator', () => {
 
   test('a dry run on an unsettled Doc reports the seed and writes nothing', async () => {
     const uid = 'seed-dry-run';
-    const source = sourceFor('import-seed-dry-run');
+    const source = await sourceFor('import-seed-dry-run');
     const other = sourcePath(uid, 'other-source');
     await seedAccount(uid);
     await db.doc(other).set({ sections: {} });
@@ -301,7 +301,7 @@ describe('Doc source seed on the emulator', () => {
 
   test('a write run with a mapping failure reports the seed and writes nothing', async () => {
     const uid = 'seed-mapping-failure';
-    const source = sourceFor('import-seed-mapping-failure');
+    const source = await sourceFor('import-seed-mapping-failure');
     await seedAccount(uid);
     const { report, written } = await runImport(db, { uid, data: { ...synced(), days: { 'not-a-day': {} } }, dryRun: false, source });
     expect(report.failures).toEqual({ 'stats: not a day key': 1 });
