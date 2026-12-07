@@ -8,7 +8,7 @@
     },
     "packages/core": { "includeEntryExports": false, "project": ["src/**/*.ts!", "!src/test-support.ts!"] },
     "packages/pipeline": { "includeEntryExports": false, "project": ["src/**/*.ts!"] },
-    "app": { "ignoreDependencies": ["@testing-library/user-event"] },
+    "app": { "entry": ["src/main.tsx", "src/sw.ts"], "ignoreDependencies": ["@testing-library/user-event"] },
     "functions": { "entry": ["src/index.ts"], "includeEntryExports": false },
     "tools": {
       "entry": [

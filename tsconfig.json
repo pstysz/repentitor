@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "packages/pipeline" },
     { "path": "app" },
+    { "path": "app/tsconfig.sw.json" },
     { "path": "functions" },
     { "path": "tools" },
     { "path": "test" },

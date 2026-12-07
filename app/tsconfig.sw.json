@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": "../.tsbuild/app-sw",
+    "tsBuildInfoFile": "../.tsbuild/app-sw/tsconfig.tsbuildinfo",
+    "rootDir": "src",
+    "lib": ["es2024", "webworker"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": []
+  },
+  "include": ["src/sw.ts", "src/sw.test.ts"]
+}

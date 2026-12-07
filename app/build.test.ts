@@ -176,6 +176,14 @@ test('the service worker skips waiting on request', () => {
   expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).toContain('SKIP_WAITING');
 });
 
+test('the service worker opens the training view on a notification click', () => {
+  expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).toContain('/#/training');
+});
+
+test('the service worker leaves out the FCM worker SDK', () => {
+  expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).not.toContain('FCM_MSG');
+});
+
 const legalPagePaths = ['privacy/index.html', 'privacy/pl/index.html', 'terms/index.html', 'terms/pl/index.html'];
 
 function legalVersion(page: string): string | undefined {

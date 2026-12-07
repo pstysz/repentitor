@@ -73,6 +73,9 @@ export default defineConfig({
     tokensPlugin(),
     legalPagesPlugin(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'prompt',
       injectRegister: false,
       manifest: {
@@ -88,10 +91,9 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
         globIgnores: ['version.json', 'privacy/**', 'terms/**'],
-        navigateFallbackDenylist: [/^\/privacy/, /^\/terms/],
       },
     }),
   ],
