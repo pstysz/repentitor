@@ -2681,9 +2681,16 @@ export function clearReapedLabels({ reaped = [] }, label, readTracker, writeTrac
  */
 function releaseCommand(context, issue) {
   const { config, commonDir, dir } = context;
-  const phase = findSlot(dir, issue)?.phase;
+  const held = findSlot(dir, issue);
+  const phase = held?.phase;
   if (!release(dir, issue)) return 'not held';
-  const labelFailure = clearQuestionLabel(config.labels.question, issue, context.adapters().tracker, context.writeTracker);
+  const labelFailure = clearQuestionLabel(
+    config.labels.question,
+    issue,
+    context.adapters().tracker,
+    context.writeTracker,
+    held?.question !== undefined,
+  );
   appendLog(join(commonDir, config.stateDir), {
     time: new Date().toISOString(),
     action: 'release',

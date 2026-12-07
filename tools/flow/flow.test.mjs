@@ -3458,13 +3458,37 @@ describe('cli', () => {
     it('release removes the question label of the issue with one write', () => {
       /** @type {string[]} */
       const writes = [];
-      const { commonDir, flow } = statusRepo(releaseView(7, ['asks']), (command) => {
+      const { commonDir, flow } = statusRepo(releaseView(8, ['asks']), (command) => {
+        writes.push(command.join(' '));
+        return '';
+      });
+      expect(flow(['release', '8'])).toBe('released');
+      expect(writes).toEqual(['gh issue edit 8 --remove-label asks']);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 8, evidence: 'phase -' }]);
+    });
+
+    it('release keeps the question label of an open issue whose slot stores a question', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { commonDir, dir, flow } = statusRepo(releaseView(7, ['asks']), (command) => {
+        writes.push(command.join(' '));
+        return '';
+      });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(writes).toEqual([]);
+      expect(findSlot(dir, 7)).toBeUndefined();
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7 }]);
+    });
+
+    it('release removes the question label of a closed issue whose slot stores a question', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { flow } = statusRepo(releaseView(7, ['asks'], 'CLOSED'), (command) => {
         writes.push(command.join(' '));
         return '';
       });
       expect(flow(['release', '7'])).toBe('released');
       expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
-      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7, evidence: 'phase implemented' }]);
     });
 
     it('release of an issue without the question label writes nothing', () => {
