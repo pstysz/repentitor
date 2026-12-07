@@ -20,6 +20,18 @@ export const legal = style({ marginTop: vars.space['space-4'] });
 
 export const dataRow = style([libraryRow, { gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }]);
 
+export const docLink = style({
+  padding: `${vars.space['space-3']} ${vars.space['space-2']} ${vars.space['space-3']} ${vars.space['space-1']}`,
+  borderBottom: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const linkDoc = style({
+  columnGap: googleGap,
+  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
+});
+
+export const docLinkMessage = style([status, { maxWidth: ruleMeasure, overflowWrap: 'anywhere' }]);
+
 export const suggestion = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: vars.space['space-7'] });
 
 export const suggestionLead = style({

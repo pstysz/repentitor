@@ -8,6 +8,7 @@ import {
   type PickerConfig,
   pickDoc,
   pickerConfig,
+  preloadPicker,
 } from './picker.ts';
 
 afterEach(() => {
@@ -196,6 +197,30 @@ test('pickDoc loads the scripts again after a failed load', async () => {
   await expect(pickDoc(config, fake.load)).rejects.toThrow('offline');
   fake.load.mockImplementation(async (src: string) => real?.(src));
   await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+});
+
+test('preloadPicker loads the scripts and the picker library that pickDoc then reuses', async () => {
+  const fake = fakeGoogle({ access_token: 'token-1' }, [picked('doc-1')]);
+
+  await preloadPicker(fake.load);
+  expect(fake.load.mock.calls.map(([src]) => src).sort()).toEqual([GOOGLE_API_SCRIPT, GOOGLE_IDENTITY_SCRIPT].sort());
+  expect(fake.gapiLoads).toEqual(['picker']);
+  expect(fake.tokenConfigs).toEqual([]);
+
+  await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+  expect(fake.load).toHaveBeenCalledTimes(2);
+  expect(fake.gapiLoads).toEqual(['picker']);
+});
+
+test('pickDoc loads the scripts again after a failed preload', async () => {
+  const fake = fakeGoogle({ access_token: 'token-1' }, [picked('doc-1')]);
+  const real = fake.load.getMockImplementation();
+  fake.load.mockRejectedValueOnce(new Error('offline'));
+
+  await expect(preloadPicker(fake.load)).rejects.toThrow('offline');
+  fake.load.mockImplementation(async (src: string) => real?.(src));
+  await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+  expect(fake.load).toHaveBeenCalledTimes(4);
 });
 
 test('loadScript appends the script and resolves on load', async () => {

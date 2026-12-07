@@ -142,6 +142,10 @@ function showPicker(config: PickerConfig, token: string, win: GoogleWindow): Pro
   });
 }
 
+export function preloadPicker(load: ScriptLoader = loadScript, win: Window = window): Promise<void> {
+  return loadOnce(load, win as GoogleWindow);
+}
+
 export async function pickDoc(config: PickerConfig, load: ScriptLoader = loadScript, win: Window = window): Promise<PickedDoc | null> {
   const googleWindow = win as GoogleWindow;
   await loadOnce(load, googleWindow);
