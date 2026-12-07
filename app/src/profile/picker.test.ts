@@ -60,7 +60,7 @@ test('docSyncAddress builds the doc-sync service account address', () => {
   expect(docSyncAddress('p')).toBe(`doc-sync@${domain}`);
 });
 
-type TokenOutcome = { access_token: string } | { error: string } | 'popup-closed';
+type TokenOutcome = { access_token: string } | { error: string } | 'popup-closed' | 'popup-failed';
 type PickerData = Record<string, unknown>;
 
 const constants = {
@@ -119,6 +119,7 @@ function fakeGoogle(token: TokenOutcome, events: PickerData[]) {
           return {
             requestAccessToken: () => {
               if (token === 'popup-closed') options.error_callback({ type: 'popup_closed' });
+              else if (token === 'popup-failed') options.error_callback({ type: 'popup_failed_to_open' });
               else options.callback(token);
             },
           };
@@ -176,6 +177,13 @@ test('pickDoc resolves null when the token popup closes', async () => {
   const fake = fakeGoogle('popup-closed', [picked('doc-1')]);
 
   await expect(pickDoc(config, fake.load)).resolves.toBeNull();
+  expect(fake.builder.setOAuthToken).toBeUndefined();
+});
+
+test('pickDoc rejects when the token popup fails to open and opens no Picker', async () => {
+  const fake = fakeGoogle('popup-failed', [picked('doc-1')]);
+
+  await expect(pickDoc(config, fake.load)).rejects.toThrow('popup_failed_to_open');
   expect(fake.builder.setOAuthToken).toBeUndefined();
 });
 

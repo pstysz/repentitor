@@ -66,14 +66,14 @@ export const createDrive = (fetchImpl: typeof fetch): Drive => {
 
 let docsClient: docs_v1.Docs | undefined;
 
-const docSyncReads = async (docId: string): Promise<boolean> => {
+export const docSyncReads = async (docId: string): Promise<boolean> => {
   docsClient ??= docs({ version: 'v1', auth: new auth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/documents.readonly'] }) });
   try {
     await docsClient.documents.get({ documentId: docId, fields: 'documentId' });
     return true;
   } catch (error) {
     const status = (error as { status?: unknown }).status;
-    if (typeof status === 'number' && status >= 400 && status < 500) return false;
+    if (typeof status === 'number' && status >= 400 && status < 500 && status !== 429) return false;
     throw error;
   }
 };

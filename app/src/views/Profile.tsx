@@ -91,6 +91,7 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
             {t('profile.docLink.offline')}
           </p>
         )}
+        {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
         {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome, { address: docSyncAddress(config.projectId) })}</p>}
       </div>
     </li>

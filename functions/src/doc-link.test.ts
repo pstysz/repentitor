@@ -1,12 +1,19 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { onCall } from 'firebase-functions/v2/https';
 import { describe, expect, test, vi } from 'vitest';
-import { createDrive, editorOf } from './doc-link.ts';
+import { createDrive, docSyncReads, editorOf } from './doc-link.ts';
+
+const documentsGet = vi.hoisted(() => vi.fn());
 
 vi.mock('firebase-functions/v2/https', async (importOriginal) => {
   const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
   return { ...original, onCall: vi.fn(original.onCall) };
 });
+
+vi.mock('@googleapis/docs', () => ({
+  auth: { GoogleAuth: vi.fn() },
+  docs: vi.fn(() => ({ documents: { get: documentsGet } })),
+}));
 
 const onCallCalls = [...vi.mocked(onCall).mock.calls];
 
@@ -102,6 +109,27 @@ describe('the Drive adapter', () => {
 
   test('permissionsOf maps HTTP 404 to NO_ACCESS', async () => {
     await expect(createDrive(stubFetch({ status: 404 })).permissionsOf(DOC_ID, TOKEN)).rejects.toMatchObject({ message: 'NO_ACCESS' });
+  });
+});
+
+describe('docSyncReads', () => {
+  const failure = (status: number): Error => Object.assign(new Error(`HTTP ${status}`), { status });
+
+  test('is true when doc-sync reads the Doc', async () => {
+    documentsGet.mockResolvedValueOnce({ data: { documentId: DOC_ID } });
+    await expect(docSyncReads(DOC_ID)).resolves.toBe(true);
+    expect(documentsGet).toHaveBeenLastCalledWith({ documentId: DOC_ID, fields: 'documentId' });
+  });
+
+  test.each([403, 404])('is false for HTTP %i', async (status) => {
+    documentsGet.mockRejectedValueOnce(failure(status));
+    await expect(docSyncReads(DOC_ID)).resolves.toBe(false);
+  });
+
+  test.each([429, 500])('rethrows HTTP %i', async (status) => {
+    const error = failure(status);
+    documentsGet.mockRejectedValueOnce(error);
+    await expect(docSyncReads(DOC_ID)).rejects.toBe(error);
   });
 });
 

@@ -635,11 +635,12 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. Its first three rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
 - **Removed tasks**: the count, such as "3 tasks".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
+- **Link Doc**: the last row, shown only with the Picker config. It holds a Secondary "Link Doc" at content width. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
 

@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { googleGap, hairline, ruleMeasure } from '../theme/constants.ts';
+import { googleGap, hairline, listRowMin, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { status } from './form.css.ts';
 import { row as libraryRow } from './library.css.ts';
@@ -21,6 +21,12 @@ export const legal = style({ marginTop: vars.space['space-4'] });
 export const dataRow = style([libraryRow, { gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }]);
 
 export const docLink = style({
+  boxSizing: 'border-box',
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'center',
+  alignItems: 'flex-start',
+  minHeight: listRowMin,
   padding: `${vars.space['space-3']} ${vars.space['space-2']} ${vars.space['space-3']} ${vars.space['space-1']}`,
   borderBottom: `${hairline} solid ${vars.color.rule}`,
 });

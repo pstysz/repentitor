@@ -44,7 +44,7 @@ type GoogleWindow = Window & {
           client_id: string;
           scope: string;
           callback: (response: TokenResponse) => void;
-          error_callback: (error: unknown) => void;
+          error_callback: (error: { type?: string }) => void;
         }) => TokenClient;
       };
     };
@@ -109,13 +109,13 @@ function loadOnce(load: ScriptLoader, win: GoogleWindow): Promise<void> {
 }
 
 function requestToken(config: PickerConfig, win: GoogleWindow): Promise<string | null> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     win.google.accounts.oauth2
       .initTokenClient({
         client_id: config.clientId,
         scope: DRIVE_FILE_SCOPE,
         callback: (response) => resolve(response.error || !response.access_token ? null : response.access_token),
-        error_callback: () => resolve(null),
+        error_callback: ({ type }) => (type === 'popup_closed' ? resolve(null) : reject(new Error(`Token request failed: ${type}`))),
       })
       .requestAccessToken();
   });

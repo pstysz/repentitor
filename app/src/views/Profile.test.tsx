@@ -599,9 +599,11 @@ test('the Link Doc button is busy while the link runs', async () => {
   await act(async () => fireEvent.click(linkButton()));
   expect(linkButton().disabled).toBe(true);
   expect(linkButton().getAttribute('aria-busy')).toBe('true');
+  expect(linkStatus().textContent).toBe('Linking the Doc…');
   await act(async () => pending.resolve({ data: { sourceId: 'key-1' } }));
   expect(linkButton().disabled).toBe(false);
   expect(linkButton().getAttribute('aria-busy')).toBeNull();
+  expect(linkStatus().textContent).toBe('Doc linked.');
 });
 
 test.each([

@@ -191,6 +191,7 @@
   "profile.docLink.unavailable": "Linking a Doc is not available right now. Try again later.",
   "profile.docLink.failed": "The Doc was not linked. Try again.",
   "profile.docLink.offline": "Linking a Doc needs a connection.",
+  "profile.docLink.busy": "Linking the Doc…",
   "settings.reminders.title": "Reminders",
   "settings.reminders.label": "Remind me to study",
   "settings.reminders.hint": "A push with your streak, due cards and tricky tasks.",
