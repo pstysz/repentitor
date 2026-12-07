@@ -1988,6 +1988,67 @@ describe('planTick', () => {
       expect(plan.notices).toEqual({});
     });
 
+    describe('ready count of the spell', () => {
+      const wide = { ...config, slotCap: 3, activeGroups: 3 };
+      const queue = [7, 8, 9, 10].map((number) => issue(number));
+      const scopes = grouped({ 7: 'parent:60', 8: 'parent:70', 9: 'parent:80', 10: 'parent:90' });
+      const reason = (/** @type {number} */ number) => `same file as #${number - 6}`;
+      const skips = [7, 8, 9].map((number) => ({
+        time: new Date(now + minute).toISOString(),
+        action: 'skip',
+        issue: number,
+        reason: reason(number),
+        evidence: 'chore/3-x',
+      }));
+
+      /**
+       * @param {Partial<TickState>} fields
+       */
+      function twice(fields) {
+        const base = { queue, scopes, ...fields };
+        const first = planTick(state(base), wide, now);
+        return planTick(state({ ...base, groups: first.groups ?? {}, pick: first.pick, notices: first.notices, log: skips }), wide, now + 2 * minute);
+      }
+
+      it('prints the proposal line when every turn group has only skipped issues and a waiting group has an unskipped one', () => {
+        const second = twice({});
+        expect(starting(second.lines, 'kept')).toEqual([`kept 7 ${reason(7)}`, `kept 8 ${reason(8)}`, `kept 9 ${reason(9)}`]);
+        expect(starting(second.lines, 'candidate')).toEqual([]);
+        expect(starting(second.lines, 'wait')).toEqual(['wait group #90 Group parent:90']);
+        expect(starting(second.lines, 'propose')).toEqual([
+          `propose 3 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)} | skipped #9 ${reason(9)}`,
+        ]);
+        expect(second.notices).toEqual({ proposal: new Date(now + 2 * minute).toISOString() });
+      });
+
+      it('prints the proposal line when a turn group with a slot record has only skipped issues', () => {
+        const second = twice({
+          slots: [slot(3, { group: 'parent:60' })],
+          sessions: [own, session(3, 'busy')],
+          scopes: { ...scopes, ...grouped({ 3: 'parent:60' }) },
+        });
+        expect(starting(second.lines, 'candidate')).toEqual([]);
+        expect(starting(second.lines, 'propose')).toEqual([
+          `propose 2 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)} | skipped #9 ${reason(9)}`,
+        ]);
+      });
+
+      it("counts a waiting group's issue as ready while a turn group has no ready issue", () => {
+        const plan = planTick(
+          state({
+            slots: [slot(3, { group: 'parent:60' })],
+            sessions: [own, session(3, 'busy')],
+            queue: [issue(9)],
+            scopes: grouped({ 3: 'parent:60', 9: 'parent:61' }),
+          }),
+          one,
+          now,
+        );
+        expect(starting(plan.lines, 'propose')).toEqual([]);
+        expect(plan.notices).toEqual({});
+      });
+    });
+
     it('lists queued and priority candidates before the group candidates', () => {
       const queue = [issue(7), issue(8, ['urgent']), issue(9)];
       const plan = tick({ queue, queued: [9], scopes: { ...grouped({ 7: 'parent:60', 8: 'parent:60' }), 9: { scope: 's9', labels: [] } } });
