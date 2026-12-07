@@ -1,3 +1,6 @@
+import type { PerfOptIn } from '../perf/opt-in.ts';
+import type { Push } from '../push/register.ts';
+
 export const SIGN_OUT_WAIT_MS = 2000;
 export const CLOSE_WAIT_MS = 5000;
 const APP_KEY_PREFIX = 'repentitor.';
@@ -25,6 +28,27 @@ export function removeAppKeys(storage: Storage): void {
     if (key?.startsWith(APP_KEY_PREFIX)) keys.push(key);
   }
   for (const key of keys) storage.removeItem(key);
+}
+
+export function signedOutCleanup({
+  storage,
+  perf,
+  push,
+  clear,
+}: {
+  storage: Storage;
+  perf: Pick<PerfOptIn, 'set'>;
+  push: Pick<Push, 'release'>;
+  clear(): Promise<void>;
+}): () => Promise<void> {
+  return async () => {
+    push.release().catch(() => undefined);
+    try {
+      removeAppKeys(storage);
+    } catch {}
+    perf.set(false).catch(() => undefined);
+    await clear();
+  };
 }
 
 export const reloadTab = (): void => location.reload();

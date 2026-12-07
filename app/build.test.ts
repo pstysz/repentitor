@@ -39,12 +39,14 @@ function chunkCode(result: Rolldown.RolldownOutput): string {
   return result.output.flatMap((item) => (item.type === 'chunk' ? [item.code] : [])).join('\n');
 }
 
-const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL'] as const;
+const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL', 'VITE_FCM_VAPID_KEY'] as const;
+const testVapidKey = 'test-vapid-key-for-the-build';
 
 beforeAll(async () => {
   const saved = buildEnvNames.map((name) => [name, process.env[name]] as const);
   process.env.LEGAL_CONTROLLER_NAME = 'Test Controller';
   process.env.LEGAL_CONTACT_EMAIL = 'contact@example.com';
+  process.env.VITE_FCM_VAPID_KEY = testVapidKey;
   try {
     output = await buildTo(outDir);
   } finally {
@@ -65,6 +67,18 @@ test('the default build has the Performance SDK', () => {
 
 test('the default build has the reCAPTCHA Enterprise provider', () => {
   expect(chunkCode(output).includes('exchangeRecaptchaEnterpriseToken')).toBe(true);
+});
+
+test('the default build has the Messaging SDK', () => {
+  expect(chunkCode(output).includes('firebase-messaging-database')).toBe(true);
+});
+
+test('the build passes the VAPID key outside the env object', () => {
+  const code = chunkCode(output);
+  const envEntry = new RegExp(`VITE_FCM_VAPID_KEY:\\s*["'\`]${testVapidKey}["'\`]`, 'g');
+  const outsideEnv = code.replaceAll(envEntry, '');
+  expect(outsideEnv.length).toBeLessThan(code.length);
+  expect(outsideEnv.includes(testVapidKey)).toBe(true);
 });
 
 test('the build hides the reCAPTCHA badge', () => {

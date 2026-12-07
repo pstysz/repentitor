@@ -10,6 +10,7 @@ import { useProfile } from '../profile/ProfileGate.tsx';
 import type { Reminders } from '../profile/port.ts';
 import { remindersAvailable } from '../profile/reminders-available.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
+import { usePush } from '../push/PushContext.tsx';
 import { notificationPermission, requestNotificationPermission } from '../push/permission.ts';
 import { primary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
@@ -184,11 +185,12 @@ function RemindersEditor({ available, onGrant }: { available: boolean; onGrant?:
 export function Settings(): JSX.Element {
   const t = useT();
   const perf = usePerf();
+  const { grant } = usePush();
   return (
     <ViewFrame title={t('view.settings.title')} back="/profile">
       <section className={styles.section}>
         <h2 className={dataHeading}>{t('settings.reminders.title')}</h2>
-        <RemindersEditor available={remindersAvailable()} />
+        <RemindersEditor available={remindersAvailable()} onGrant={grant} />
       </section>
       {perf && (
         <section className={styles.section}>

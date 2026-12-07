@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin } from './sign-out.ts';
+import { createPush, type MessagingCalls, PUSH_KEY } from '../push/register.ts';
+import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin, signedOutCleanup } from './sign-out.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -84,4 +85,54 @@ test('leave signs out when storage throws', async () => {
   } as unknown as Storage;
   await leave({ close: async () => undefined, signOut, storage });
   expect(signOut).toHaveBeenCalledOnce();
+});
+
+function cleanupDeps(release: () => Promise<void> = async () => undefined) {
+  return {
+    storage: localStorage,
+    perf: { set: vi.fn(async (_on: boolean) => undefined) },
+    push: { release: vi.fn(release) },
+    clear: vi.fn(async () => undefined),
+  };
+}
+
+test('signedOutCleanup removes the app keys, turns perf off, clears the cache and calls release', async () => {
+  localStorage.setItem('repentitor.perf', '1');
+  localStorage.setItem('firestore_clients', '1');
+  const deps = cleanupDeps();
+  await signedOutCleanup(deps)();
+  expect(localStorage.getItem('repentitor.perf')).toBeNull();
+  expect(localStorage.getItem('firestore_clients')).toBe('1');
+  expect(deps.perf.set).toHaveBeenCalledExactlyOnceWith(false);
+  expect(deps.clear).toHaveBeenCalledOnce();
+  expect(deps.push.release).toHaveBeenCalledOnce();
+});
+
+test('signedOutCleanup still clears when release rejects', async () => {
+  const deps = cleanupDeps(() => Promise.reject(new Error('offline')));
+  await signedOutCleanup(deps)();
+  expect(deps.push.release).toHaveBeenCalledOnce();
+  expect(deps.clear).toHaveBeenCalledOnce();
+});
+
+test('signedOutCleanup still clears when storage throws', async () => {
+  const deps = {
+    ...cleanupDeps(),
+    storage: {
+      get length(): number {
+        throw new Error('denied');
+      },
+    } as unknown as Storage,
+  };
+  await signedOutCleanup(deps)();
+  expect(deps.clear).toHaveBeenCalledOnce();
+});
+
+test('signedOutCleanup unregisters a stored push id', async () => {
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'learner-1', id: 'id-1' }));
+  const unregister = vi.fn(async () => undefined);
+  const calls: MessagingCalls = { register: vi.fn(), onRegistered: vi.fn(), unregister, deleteInstallations: vi.fn() };
+  const push = createPush({ storage: localStorage, load: async () => calls, tokens: { add: vi.fn(), remove: vi.fn() } });
+  await signedOutCleanup({ ...cleanupDeps(), push })();
+  await vi.waitFor(() => expect(unregister).toHaveBeenCalledOnce());
 });

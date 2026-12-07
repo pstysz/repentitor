@@ -209,6 +209,7 @@
   "settings.reminders.time": "Godzina",
   "settings.reminders.next": "Twoja strefa czasowa: {zone}. Następne przypomnienie: {day}, {time}.",
   "settings.reminders.noDay": "Wybierz co najmniej jeden dzień.",
+  "settings.reminders.setupFailed": "Nie udało się włączyć przypomnień na tym urządzeniu. Spróbuj ponownie później.",
   "settings.save": "Zapisz",
   "settings.perf.title": "Dane o wydajności",
   "settings.perf.label": "Udostępniaj dane o wydajności",

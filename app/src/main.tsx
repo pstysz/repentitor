@@ -20,9 +20,10 @@ import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
 import type { ModelPort } from './model/ModelCalls.tsx';
-import { removeAppKeys } from './offline/sign-out.ts';
+import { signedOutCleanup } from './offline/sign-out.ts';
 import { createPerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
+import { createPush, firebaseMessaging, firestorePushTokens } from './push/register.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
 import { SessionProvider } from './session.tsx';
@@ -70,13 +71,12 @@ function startApp(): JSX.Element {
       load: () => import('firebase/performance').then((sdk) => sdk.initializePerformance(app)),
     });
     perf.start().catch(report);
-    const cleanup = async (): Promise<void> => {
-      try {
-        removeAppKeys(localStorage);
-      } catch {}
-      perf.set(false).catch(() => undefined);
-      await clearIndexedDbPersistence(getFirestore(app));
-    };
+    const push = createPush({
+      storage: localStorage,
+      load: firebaseMessaging(app, import.meta.env.VITE_FCM_VAPID_KEY ?? ''),
+      tokens: firestorePushTokens(getFirestore(app)),
+    });
+    const cleanup = signedOutCleanup({ storage: localStorage, perf, push, clear: () => clearIndexedDbPersistence(getFirestore(app)) });
     return withErrorReporting(
       report,
       <App
@@ -86,6 +86,7 @@ function startApp(): JSX.Element {
         learner={learner}
         perf={perf}
         model={model}
+        push={push}
         cleanup={cleanup}
       />,
     );
