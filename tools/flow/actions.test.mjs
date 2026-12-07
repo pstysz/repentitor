@@ -41,8 +41,9 @@ function deadPid() {
 
 /**
  * @param {Record<string, string | (() => string)>} [answers]
+ * @param {(command: string[]) => string} [write]
  */
-function flowRepo(answers = {}) {
+function flowRepo(answers = {}, write = undefined) {
   const repo = mkdtempSync(join(tmpdir(), 'flow-actions-'));
   const configPath = join(mkdtempSync(join(tmpdir(), 'flow-actions-config-')), 'flow.json');
   writeFileSync(configPath, JSON.stringify(fixture));
@@ -69,7 +70,7 @@ function flowRepo(answers = {}) {
     return typeof answer === 'function' ? answer() : answer;
   };
   const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
-    cli([...args, '--root', repo, '--config', configPath], env, read);
+    cli([...args, '--root', repo, '--config', configPath], env, read, undefined, write);
   /**
    * @param {number} issue
    * @param {Partial<Slot>} [fields]
@@ -562,7 +563,12 @@ describe('resume-claim', () => {
    * @param {string} [branch]
    */
   function lostClaim(path = mkdtempSync(join(tmpdir(), 'flow-lost-')), branch = 'feat/12-a-b') {
-    const repo = flowRepo();
+    /** @type {string[]} */
+    const cliWrites = [];
+    const repo = flowRepo({}, (command) => {
+      cliWrites.push(command.join(' '));
+      return '';
+    });
     repo.table['git worktree list --porcelain'] = [
       `worktree ${repo.repo}`,
       'HEAD 1111111',
@@ -588,8 +594,33 @@ describe('resume-claim', () => {
     const start = vi.fn((/** @type {unknown} */ _options) => 't-12');
     const now = Date.now();
     const run = () => actions['resume-claim']?.(['12'], deps(repo, { tracker, runner: fakeRunner({ start }), now }));
-    return { ...repo, path, tracker, writes, start, now, run };
+    return { ...repo, path, tracker, writes, cliWrites, start, now, run };
   }
+
+  it('asks the stored question again after a release and a resume', () => {
+    const lost = lostClaim();
+    const { table, path, hold, flow, slot, log, cliWrites, tracker, run } = lost;
+    hold(12, { branch: 'feat/12-a-b' });
+    const file = join(path, '.plans', '12-question.json');
+    mkdirSync(join(path, '.plans'), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [{ label: 'A', description: 'a' }], multiSelect: false }] }),
+    );
+    Object.assign(table, issueView(12, 'OPEN', ['asks']));
+    actions.ask?.(['12', file], deps(lost, { tracker }));
+    const stored = slot(12)?.question;
+    expect(stored).toBeDefined();
+    expect(flow(['release', '12'])).toBe('released');
+    expect(cliWrites.filter((command) => command.includes('--remove-label'))).toEqual([]);
+    expect(slot(12)).toBeUndefined();
+    run();
+    expect(slot(12)).toMatchObject({ resumedClaim: true });
+    expect(slot(12)).not.toHaveProperty('question');
+    actions.ask?.(['12', file], deps(lost, { tracker }));
+    expect(slot(12)?.question).toBe(stored);
+    expect(log().filter((entry) => entry.action === 'question' && entry.issue === 12)).toHaveLength(2);
+  });
 
   it('starts the claim with /flow:flow-resume, with no group and no resume id', () => {
     const { repo, start, run } = lostClaim();

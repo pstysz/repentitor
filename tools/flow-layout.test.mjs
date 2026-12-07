@@ -419,6 +419,12 @@ describe('start-issue freshness', () => {
 describe('flow-resume stored question file', () => {
   const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-resume/SKILL.md'), 'utf8');
 
+  it('writes the printed question to the file that step 5 reads', () => {
+    expect(text).toContain(
+      'When it printed a question, the slot shows it unanswered: write the printed JSON to `<planDir>/<N>-question.json`, run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
+    );
+  });
+
   it('asks the question file again only with the owner label and no recorded answer', () => {
     expect(text).toContain(
       'When none exists, the issue carries `labels.question` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
