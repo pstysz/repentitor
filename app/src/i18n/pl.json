@@ -196,6 +196,8 @@
   "settings.reminders.label": "Przypominaj mi o nauce",
   "settings.reminders.hint": "Powiadomienie z serią dni, kartami do powtórki i trudnymi zadaniami.",
   "settings.reminders.unavailable": "Przypomnienia nie są jeszcze dostępne.",
+  "settings.reminders.refused": "Przypomnienia wymagają powiadomień. Zezwól na powiadomienia dla RepENtitor w ustawieniach przeglądarki lub systemu, a potem ponownie włącz przypomnienia.",
+  "settings.reminders.unsupported": "Ta przeglądarka nie może pokazywać przypomnień. Na iPhonie włącz je w aplikacji z ekranu początkowego.",
   "settings.reminders.days": "Dni",
   "settings.reminders.day.1": "Pn",
   "settings.reminders.day.2": "Wt",

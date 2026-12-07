@@ -10,6 +10,7 @@ import { useProfile } from '../profile/ProfileGate.tsx';
 import type { Reminders } from '../profile/port.ts';
 import { remindersAvailable } from '../profile/reminders-available.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
+import { notificationPermission, requestNotificationPermission } from '../push/permission.ts';
 import { primary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import { dataHeading } from './profile.css.ts';
@@ -23,7 +24,12 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const localWeekday = (at: number, timezone: string): number =>
   SHORT_DAYS.indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timezone }).format(at)) + 1;
 
-function RemindersEditor({ available }: { available: boolean }): JSX.Element {
+type PermissionNote = 'settings.reminders.refused' | 'settings.reminders.unsupported';
+
+const noteFor = (permission: 'denied' | 'default' | 'unsupported'): PermissionNote =>
+  permission === 'unsupported' ? 'settings.reminders.unsupported' : 'settings.reminders.refused';
+
+function RemindersEditor({ available, onGrant }: { available: boolean; onGrant?: () => void }): JSX.Element {
   const t = useT();
   const toast = useToast();
   const language = useLanguage();
@@ -35,6 +41,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
   const base: Schedule = saved !== null && saved.base === stored ? saved.values : stored;
   const { on, days, time } = { ...base, ...edits };
   const [refused, setRefused] = useState(false);
+  const [note, setNote] = useState<PermissionNote | null>(null);
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -45,6 +52,35 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
     setEdits((current) => {
       const picked = current.days ?? base.days;
       return { ...current, days: picked.includes(day) ? picked.filter((entry) => entry !== day) : [...picked, day] };
+    });
+  }
+
+  function setOn(value: boolean): void {
+    setNote(null);
+    setEdits((current) => ({ ...current, on: value }));
+  }
+
+  function switchTo(value: boolean): void {
+    if (!value) {
+      setOn(false);
+      return;
+    }
+    const permission = notificationPermission();
+    if (permission === 'granted') {
+      setOn(true);
+      return;
+    }
+    if (permission !== 'default') {
+      setNote(noteFor(permission));
+      return;
+    }
+    void requestNotificationPermission().then((answer) => {
+      if (answer !== 'granted') {
+        setNote(noteFor(answer));
+        return;
+      }
+      setOn(true);
+      onGrant?.();
     });
   }
 
@@ -79,11 +115,11 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
             aria-describedby={hintId}
             checked={on}
             disabled={!available}
-            onChange={(event) => setEdits((current) => ({ ...current, on: event.target.checked }))}
+            onChange={(event) => switchTo(event.target.checked)}
           />
         </label>
-        <p id={hintId} className={form.help}>
-          {t(available ? 'settings.reminders.hint' : 'settings.reminders.unavailable')}
+        <p id={hintId} className={form.help} aria-live="polite">
+          {t(available ? (note ?? 'settings.reminders.hint') : 'settings.reminders.unavailable')}
         </p>
       </div>
       {available && on && (
