@@ -288,6 +288,87 @@ describe('createGithubTracker', () => {
     });
   });
 
+  it('reads the history of the issue with the comments of collaborators', () => {
+    const command = 'gh issue view 12 --json createdAt,milestone,labels,body,comments';
+    const update = `${UPKEEP_PREFIX}update. Scope rewritten.`;
+    const view = {
+      createdAt: '2026-12-01T09:00:00Z',
+      milestone: { number: 3, title: 'M1', description: '' },
+      labels: [{ name: 'area' }, { name: 'tools' }],
+      body: 'b',
+      comments: [
+        { body: 'kept', authorAssociation: 'COLLABORATOR', createdAt: '2026-12-02T09:00:00Z' },
+        { body: update, authorAssociation: 'OWNER', createdAt: '2026-12-03T09:00:00Z' },
+        { body: 'stranger', authorAssociation: 'NONE', createdAt: '2026-12-04T09:00:00Z' },
+        { body: 'no role', createdAt: '2026-12-05T09:00:00Z' },
+      ],
+    };
+    const { tracker, reads } = fake({ [command]: JSON.stringify(view) });
+    expect(tracker.history(12)).toEqual({
+      createdAt: '2026-12-01T09:00:00Z',
+      milestone: 'M1',
+      labels: ['area', 'tools'],
+      body: 'b',
+      comments: [
+        { body: 'kept', createdAt: '2026-12-02T09:00:00Z' },
+        { body: update, createdAt: '2026-12-03T09:00:00Z' },
+      ],
+    });
+    expect(reads).toEqual([['gh', 'issue', 'view', '12', '--json', 'createdAt,milestone,labels,body,comments']]);
+    const bare = fake({ [command]: JSON.stringify({ ...view, milestone: null, comments: [] }) });
+    expect(bare.tracker.history(12)).toMatchObject({ milestone: null, comments: [] });
+  });
+
+  describe('laterIssues', () => {
+    const time = '2026-12-07T08:31:43Z';
+    const list = JSON.stringify([{ number: 20, title: 'Later', state: 'CLOSED', labels: [{ name: 'area' }] }]);
+    const mapped = [{ number: 20, title: 'Later', state: 'CLOSED', labels: ['area'] }];
+
+    it('lists the issues of the milestone created after the time', () => {
+      const command = `gh issue list --state all --limit 500 --milestone M1 --search created:>${time} --json number,title,state,labels`;
+      const { tracker, reads } = fake({ [command]: list });
+      expect(tracker.laterIssues('M1', time)).toEqual(mapped);
+      expect(reads).toEqual([
+        [
+          'gh',
+          'issue',
+          'list',
+          '--state',
+          'all',
+          '--limit',
+          '500',
+          '--milestone',
+          'M1',
+          '--search',
+          `created:>${time}`,
+          '--json',
+          'number,title,state,labels',
+        ],
+      ]);
+    });
+
+    it('lists the issues without a milestone created after the time', () => {
+      const command = `gh issue list --state all --limit 500 --search created:>${time} no:milestone --json number,title,state,labels`;
+      const { tracker, reads } = fake({ [command]: list });
+      expect(tracker.laterIssues(null, time)).toEqual(mapped);
+      expect(reads).toEqual([
+        [
+          'gh',
+          'issue',
+          'list',
+          '--state',
+          'all',
+          '--limit',
+          '500',
+          '--search',
+          `created:>${time} no:milestone`,
+          '--json',
+          'number,title,state,labels',
+        ],
+      ]);
+    });
+  });
+
   it('adds a blocker link', () => {
     const { tracker, writes } = fake({});
     tracker.addBlocker(12, 5);

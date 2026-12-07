@@ -3482,6 +3482,37 @@ describe('cli', () => {
       expect(() => flow(['next', '9'])).toThrow('slot of issue 9 is not held');
     });
 
+    it('prints the freshness lines of the issue and writes nothing', () => {
+      /** @type {string[][]} */
+      const writes = [];
+      const since = '2026-12-01T09:00:00Z';
+      const { flow } = statusRepo(
+        {
+          'gh issue view 7 --json createdAt,milestone,labels,body,comments': JSON.stringify({
+            createdAt: since,
+            milestone: { title: 'M1' },
+            labels: [],
+            body: '### Scope\n- `src/a.mjs:3`\n',
+            comments: [],
+          }),
+          [`git log --format=%h %s --since=${since} trunk -- src/a.mjs`]: 'abc1234 fix: change a',
+          [`gh issue list --state all --limit 500 --milestone M1 --search created:>${since} --json number,title,state,labels`]: '[]',
+        },
+        (command) => {
+          writes.push(command);
+          return '';
+        },
+      );
+      expect(flow(['fresh', '7']).split('\n')).toEqual([`since ${since}`, 'commit abc1234 fix: change a', 'verdict judge']);
+      expect(writes).toEqual([]);
+    });
+
+    it('lists fresh in the usage and refuses an issue that is not a number', () => {
+      const { flow } = statusRepo();
+      expect(usageText()).toContain('| next <issue> | fresh <issue> |');
+      expect(() => flow(['fresh', 'x'])).toThrow(usageText());
+    });
+
     describe('inbox', () => {
       it('prints the waiting sessions of the repository', () => {
         const { repo, worktree, flow } = statusRepo({
