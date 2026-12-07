@@ -240,6 +240,29 @@ test('a snapshot that still holds the wrong answer shows the override', async ()
   expect(items.c01).toEqual(overridden);
 });
 
+test('a snapshot that still holds the flagged wrong answer shows the override', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let wrong: EntryState | undefined;
+  let overridden: EntryState | undefined;
+  act(() => {
+    wrong = trainer?.answer(vocab, 'wrong', false, 900)['L01:c01'];
+  });
+  act(() => {
+    trainer?.setHard('L01:c01', true);
+  });
+  const flag = items.c01?.hard ?? null;
+  expect(flag).not.toBeNull();
+  act(() => {
+    overridden = trainer?.override(vocab)['L01:c01'];
+  });
+  expect(overridden?.hard).toEqual(flag);
+  const flaggedWrong = { ...(wrong as EntryState), hard: flag };
+  expect(overridden).not.toEqual(flaggedWrong);
+  act(() => emit({ status: 'fresh', data: { ...empty, progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: flaggedWrong } } } } }));
+  expect(items.c01).toEqual(overridden);
+});
+
 test('a fresh emission keeps a pending hard toggle', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(9);

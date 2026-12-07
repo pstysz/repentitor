@@ -356,9 +356,12 @@ describe('withNewer', () => {
     expect(next.progress.L01?.items?.c01).toEqual(flagged(1, 200));
   });
 
-  it('keeps the data state with an equal review when its hard time is later or equal', () => {
+  it('keeps the data state with an equal review when its hard time is later', () => {
     expect(withNewer(tied(flagged(1, 300)), { 'L01:c01': flagged(2, 200) }).progress.L01?.items?.c01).toEqual(flagged(1, 300));
-    expect(withNewer(tied(flagged(1, 200)), { 'L01:c01': flagged(2, 200) }).progress.L01?.items?.c01).toEqual(flagged(1, 200));
+  });
+
+  it('takes a written state with an equal review and an equal hard time', () => {
+    expect(withNewer(tied(flagged(1, 200)), { 'L01:c01': flagged(2, 200) }).progress.L01?.items?.c01).toEqual(flagged(2, 200));
   });
 
   it('keeps the data state with an equal review when the written one has no hard flag', () => {
