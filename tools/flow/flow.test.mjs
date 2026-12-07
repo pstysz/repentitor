@@ -1916,16 +1916,16 @@ describe('cli', () => {
         expect(lines.some((line) => line.startsWith('upkeep'))).toBe(false);
       });
 
-      it('a paused issue whose only blocker is closed stores one stale-wait finding and flow upkeep prints it', () => {
+      it('a paused issue whose only blocker is closed stores one stale-park finding and flow upkeep prints it', () => {
         const { upkeepFile, flow } = upkeepRepo([
           { number: 9, title: 'Nine', labels: [fixture.labels.parked], blockedBy: [10], blockerState: 'CLOSED' },
         ]);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
         const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
         expect(Object.values(stored.issues).flatMap((/** @type {{ findings: unknown[] }} */ entry) => entry.findings)).toEqual([
-          { rule: 'stale-wait', evidence: 'label paused, no open blocker' },
+          { rule: 'stale-park', evidence: 'label paused, no open blocker' },
         ]);
-        expect(flow(['upkeep'])).toBe('#9 stale-wait label paused, no open blocker');
+        expect(flow(['upkeep'])).toBe('#9 stale-park label paused, no open blocker');
       });
 
       it('a tick with unchanged keys reads the same commands as the tick before it, writes nothing and keeps upkeep.json', () => {
@@ -2173,7 +2173,7 @@ describe('cli', () => {
       const batch = {
         verdicts: [
           { issue: 9, action: 'link', blocker: 10, evidence: quote },
-          { issue: 11, action: 'unwait', evidence: 'No blocker is open.' },
+          { issue: 11, action: 'unpark', evidence: 'No blocker is open.' },
           { issue: 12, action: 'keep', evidence: 'The parent closes later.' },
         ],
       };
@@ -2215,14 +2215,14 @@ describe('cli', () => {
       /** @param {string} path */
       const textOf = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
 
-      it('flow upkeep apply writes a link, an unwait and a keep, each write with one comment and one log entry', () => {
+      it('flow upkeep apply writes a link, an unpark and a keep, each write with one comment and one log entry', () => {
         const { stateRoot, writes, apply } = applyRepo(flagged);
-        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unwait', '#12 keep'].join('\n'));
+        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unpark', '#12 keep'].join('\n'));
         expect(writes).toEqual([
           'gh issue edit 9 --add-blocked-by 10',
           `gh issue comment 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
           'gh issue edit 11 --remove-label paused',
-          'gh issue comment 11 --body Upkeep: unwait. No blocker is open.',
+          'gh issue comment 11 --body Upkeep: unpark. No blocker is open.',
         ]);
         const entry = (/** @type {number} */ issue, /** @type {string} */ reason, /** @type {string} */ evidence) => ({
           time: expect.any(String),
@@ -2233,7 +2233,7 @@ describe('cli', () => {
         });
         expect(upkeepLog(stateRoot)).toEqual([
           entry(9, 'link', `Blocked by #10. "${quote}"`),
-          entry(11, 'unwait', 'No blocker is open.'),
+          entry(11, 'unpark', 'No blocker is open.'),
           entry(12, 'keep', 'The parent closes later.'),
         ]);
         expect(refusedLog(stateRoot)).toEqual([]);
@@ -2266,13 +2266,13 @@ describe('cli', () => {
         expect(flow(['upkeep'])).toBe('#10 closed-parent parent #60 closed');
       });
 
-      it('a wait add on an issue with no open dependency changes its stored key and is not flagged again', () => {
+      it('a park add on an issue with no open dependency changes its stored key and is not flagged again', () => {
         const { writes, flow, apply, entries } = applyRepo(flagged);
         const before = entries()['12']?.key;
-        expect(apply({ verdicts: [{ issue: 12, action: 'wait', evidence: 'The owner holds it.' }] })).toBe(
-          ['#12 wait', ...noVerdict(9, 11)].join('\n'),
+        expect(apply({ verdicts: [{ issue: 12, action: 'park', evidence: 'The owner holds it.' }] })).toBe(
+          ['#12 park', ...noVerdict(9, 11)].join('\n'),
         );
-        expect(writes).toEqual(['gh issue edit 12 --add-label paused', 'gh issue comment 12 --body Upkeep: wait. The owner holds it.']);
+        expect(writes).toEqual(['gh issue edit 12 --add-label paused', 'gh issue comment 12 --body Upkeep: park. The owner holds it.']);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
         expect(entries()['12']?.key).not.toBe(before);
         expect(flow(['upkeep'])).not.toContain('#12');
@@ -2319,11 +2319,11 @@ describe('cli', () => {
         const verdicts = {
           verdicts: [
             { issue: 9, action: 'link', blocker: 10, evidence: quote },
-            { issue: 11, action: 'wait', evidence: 'Still held.' },
-            { issue: 12, action: 'unwait', evidence: 'Not held.' },
+            { issue: 11, action: 'park', evidence: 'Still held.' },
+            { issue: 12, action: 'unpark', evidence: 'Not held.' },
           ],
         };
-        expect(apply(verdicts)).toBe(['#9 already blocked by #10', '#11 wait unchanged', '#12 unwait unchanged'].join('\n'));
+        expect(apply(verdicts)).toBe(['#9 already blocked by #10', '#11 park unchanged', '#12 unpark unchanged'].join('\n'));
         expect(writes).toEqual([]);
         const entry = (/** @type {number} */ issue, /** @type {string} */ evidence) => ({
           time: expect.any(String),
@@ -2332,7 +2332,7 @@ describe('cli', () => {
           reason: 'keep',
           evidence,
         });
-        expect(upkeepLog(stateRoot)).toEqual([entry(9, 'already blocked by #10'), entry(11, 'wait unchanged'), entry(12, 'unwait unchanged')]);
+        expect(upkeepLog(stateRoot)).toEqual([entry(9, 'already blocked by #10'), entry(11, 'park unchanged'), entry(12, 'unpark unchanged')]);
         expect(flow(['upkeep'])).toBe('');
       });
 
@@ -2414,7 +2414,7 @@ describe('cli', () => {
       it('a duplicate verdict for one issue is refused as judged', () => {
         const { writes, apply } = applyRepo(flagged);
         const keep = { issue: 12, action: 'keep', evidence: 'Fine.' };
-        expect(apply({ verdicts: [keep, { issue: 12, action: 'wait', evidence: 'Held.' }] })).toBe(
+        expect(apply({ verdicts: [keep, { issue: 12, action: 'park', evidence: 'Held.' }] })).toBe(
           ['#12 keep', '#12 refused judged', ...noVerdict(9, 11)].join('\n'),
         );
         expect(writes).toEqual([]);
@@ -2435,6 +2435,7 @@ describe('cli', () => {
       it.each([
         ['a bad shape', JSON.stringify({ verdicts: {} })],
         ['a verdict for an unlisted issue', JSON.stringify({ verdicts: [{ issue: 10, action: 'keep', evidence: 'Fine.' }] })],
+        ['the retired wait action', JSON.stringify({ verdicts: [{ issue: 12, action: 'wait', evidence: 'Held.' }] })],
         ['text that is no JSON', 'not json'],
       ])('%s throws the verdict shape and writes nothing', (_case, text) => {
         const { repo, stateRoot, upkeepFile, writes, flow } = applyRepo(flagged);
@@ -2453,9 +2454,9 @@ describe('cli', () => {
       it('--dry-run prints the lines and leaves the writes, log.jsonl and upkeep.json unchanged', () => {
         const { stateRoot, upkeepFile, writes, apply } = applyRepo(flagged);
         const before = { log: textOf(join(stateRoot, 'log.jsonl')), upkeep: textOf(upkeepFile) };
-        const duplicate = { issue: 12, action: 'wait', evidence: 'Held.' };
+        const duplicate = { issue: 12, action: 'park', evidence: 'Held.' };
         expect(apply({ ...batch, verdicts: [...batch.verdicts, duplicate] }, '--dry-run')).toBe(
-          ['#9 blocked by #10', '#11 unwait', '#12 keep', '#12 refused judged'].join('\n'),
+          ['#9 blocked by #10', '#11 unpark', '#12 keep', '#12 refused judged'].join('\n'),
         );
         expect(writes).toEqual([]);
         expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before.log);
@@ -2534,7 +2535,7 @@ describe('cli', () => {
         control.during = (line) => {
           if (line === 'gh issue edit 9 --add-blocked-by 10' && ticks.length === 0) ticks.push(flow(['tick']));
         };
-        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unwait', '#12 keep'].join('\n'));
+        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unpark', '#12 keep'].join('\n'));
         expect(ticks.map((text) => text.split('\n').at(-1))).toEqual(['upkeep 1']);
         expect(current.find((issue) => issue.number === 9)?.blockedBy).toEqual([10]);
         const nine = entries()['9'];
@@ -3351,21 +3352,69 @@ describe('cli', () => {
       expect(clearHold(path)).toBe(false);
     });
 
+    const releaseView = (/** @type {number} */ number, /** @type {string[]} */ labels = []) => ({
+      [`gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
+        title: 'Slot',
+        state: 'OPEN',
+        assignees: [],
+        labels: labels.map((name) => ({ name })),
+        url: '',
+        projectItems: [],
+        parent: null,
+      }),
+    });
+
     it('release logs merged for a merged slot', () => {
-      const { commonDir, dir, flow } = statusRepo();
+      const { commonDir, dir, flow } = statusRepo(releaseView(7));
       updateSlot(dir, 7, { phase: 'merged' });
       expect(flow(['release', '7'])).toBe('released');
       expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7, reason: 'merged', evidence: 'phase merged' }]);
     });
 
     it('release logs without a merge for another phase or none', () => {
-      const { commonDir, flow } = statusRepo();
+      const { commonDir, flow } = statusRepo({ ...releaseView(7), ...releaseView(8) });
       flow(['release', '7']);
       flow(['release', '8']);
       expect(readLog(join(commonDir, stateDir))).toMatchObject([
         { action: 'release', issue: 7, reason: 'without a merge', evidence: 'phase implemented' },
         { action: 'release', issue: 8, reason: 'without a merge', evidence: 'phase -' },
       ]);
+    });
+
+    it('release removes the question label of the issue with one write', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { commonDir, flow } = statusRepo(releaseView(7, ['asks']), (command) => {
+        writes.push(command.join(' '));
+        return '';
+      });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 7, evidence: 'phase implemented' }]);
+    });
+
+    it('release of an issue without the question label writes nothing', () => {
+      /** @type {string[]} */
+      const writes = [];
+      const { flow } = statusRepo(releaseView(7, ['other']), (command) => {
+        writes.push(command.join(' '));
+        return '';
+      });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(writes).toEqual([]);
+    });
+
+    it('release with a failing label read still releases and logs the failure', () => {
+      const { commonDir, dir, flow } = statusRepo({
+        'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+          throw new Error('gh down');
+        },
+      });
+      expect(flow(['release', '7'])).toBe('released');
+      expect(findSlot(dir, 7)).toBeUndefined();
+      const [entry] = readLog(join(commonDir, stateDir));
+      expect(entry).toMatchObject({ action: 'release', issue: 7 });
+      expect(entry?.evidence).toMatch(/^phase implemented.*label failed: gh down/);
     });
 
     it('release of a missing slot logs nothing', () => {

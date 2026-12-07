@@ -284,6 +284,16 @@ function defaultOf(key) {
 }
 
 /**
+ * @param {string} key
+ * @returns {string}
+ */
+export function keyDescription(key) {
+  const entry = SCHEMA.find((candidate) => candidate.key === key);
+  if (!entry) throw new Error(`unknown config key ${key}`);
+  return entry.description;
+}
+
+/**
  * @returns {Record<string, any>}
  */
 export function defaultValues() {

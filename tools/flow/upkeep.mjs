@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 
 export const UPKEEP_PREFIX = 'Upkeep: ';
 export const VERDICT_SHAPE =
-  'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
-const ACTIONS = ['link', 'wait', 'unwait', 'keep'];
+  'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "park" | "unpark" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
+const ACTIONS = ['link', 'park', 'unpark', 'keep'];
 
 /** @typedef {{ number: number, state: string }} UpkeepParent */
 /** @typedef {{ number: number, scope: string, labels: string[], body: string, parent: UpkeepParent | null, blockedBy: number[] }} UpkeepIssue */
@@ -200,7 +200,7 @@ function findingsOf({ issue, union }, old, parkedLabel, cycle, seeded) {
   /** @type {UpkeepFinding[]} */
   const findings = [];
   if (issue.labels.includes(parkedLabel) && union.length === 0) {
-    findings.push({ rule: 'stale-wait', evidence: `label ${parkedLabel}, no open blocker` });
+    findings.push({ rule: 'stale-park', evidence: `label ${parkedLabel}, no open blocker` });
   }
   if (old && old.scope !== issue.scope) findings.push({ rule: 'scope', evidence: 'scope changed' });
   if (seeded && !old) findings.push({ rule: 'new', evidence: 'no stored entry' });

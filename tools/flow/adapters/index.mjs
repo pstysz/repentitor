@@ -19,7 +19,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   setInProgress: (number: number, projectTitle: string) => void,
  *   label: (number: number, name: string, add: boolean) => void,
  *   labels: () => string[],
- *   createLabel: (name: string) => void,
+ *   createLabel: (name: string, description: string) => void,
  *   checkBoard: () => void,
  *   closeIssue: (number: number, comment: string) => void,
  *   createIssue: (issue: { title: string, body: string, milestone: string, labels: string[] }) => number,

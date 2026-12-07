@@ -1991,16 +1991,16 @@ function linkAction(context, issue, target, evidence, issues) {
  * @returns {{ refusal: string } | { line: string }}
  */
 function verdictAction(context, issue, { action, blocker, evidence }, issues) {
-  const waiting = context.config.labels.parked;
+  const parked = context.config.labels.parked;
   if (action === 'link') return linkAction(context, issue, /** @type {number} */ (blocker), evidence, issues);
   if (action === 'keep') {
     if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, undefined);
     return { line: `#${issue.number} keep` };
   }
-  const add = action === 'wait';
-  if (issue.labels.includes(waiting) === add) return { line: noChange(context, issue.number, `${action} unchanged`) };
-  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, waiting, add));
-  issue.labels = add ? [...issue.labels, waiting] : issue.labels.filter((label) => label !== waiting);
+  const add = action === 'park';
+  if (issue.labels.includes(parked) === add) return { line: noChange(context, issue.number, `${action} unchanged`) };
+  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, parked, add));
+  issue.labels = add ? [...issue.labels, parked] : issue.labels.filter((label) => label !== parked);
   return { line: `#${issue.number} ${action}` };
 }
 
@@ -2607,6 +2607,48 @@ function issueless(command, context) {
 }
 
 /**
+ * @param {Context} context
+ * @param {number} issue
+ * @returns {string | undefined}
+ */
+function clearQuestionLabel(context, issue) {
+  const label = context.config.labels.question;
+  if (!label) return undefined;
+  try {
+    if (
+      context
+        .adapters()
+        .tracker.issue(issue)
+        .labels.some(({ name }) => name === label)
+    )
+      context.writeTracker().label(issue, label, false);
+    return undefined;
+  } catch (error) {
+    return `label failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/**
+ * @param {Context} context
+ * @param {number} issue
+ * @returns {string}
+ */
+function releaseCommand(context, issue) {
+  const { config, commonDir, dir } = context;
+  const phase = findSlot(dir, issue)?.phase;
+  if (!release(dir, issue)) return 'not held';
+  const labelFailure = clearQuestionLabel(context, issue);
+  appendLog(join(commonDir, config.stateDir), {
+    time: new Date().toISOString(),
+    action: 'release',
+    issue,
+    reason: phase === 'merged' ? 'merged' : 'without a merge',
+    evidence: `phase ${phase ?? '-'}${labelFailure ? `, ${labelFailure}` : ''}`,
+  });
+  return 'released';
+}
+
+/**
  * @param {string | undefined} command
  * @param {number} issue
  * @param {string | undefined} arg
@@ -2622,19 +2664,7 @@ function withIssue(command, issue, arg, context) {
     return result.status;
   }
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
-  if (command === 'release') {
-    const phase = findSlot(dir, issue)?.phase;
-    if (!release(dir, issue)) return 'not held';
-    const reason = phase === 'merged' ? 'merged' : 'without a merge';
-    appendLog(join(commonDir, config.stateDir), {
-      time: new Date().toISOString(),
-      action: 'release',
-      issue,
-      reason,
-      evidence: `phase ${phase ?? '-'}`,
-    });
-    return 'released';
-  }
+  if (command === 'release') return releaseCommand(context, issue);
   if (command === 'next') return next(context, issue);
   if (command === 'question') return storedQuestion(dir, issue);
   if (command === 'allow') {

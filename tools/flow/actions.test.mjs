@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot.mjs';
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
-import { parseConfig } from './config.mjs';
+import { keyDescription, parseConfig } from './config.mjs';
 import { claim, cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -857,14 +857,14 @@ describe('plan', () => {
       ['gh', 'label', 'create'],
       ['gh', 'issue', 'create'],
     ]);
-    expect(repo.writes[0]).toEqual(['gh', 'label', 'create', 'plan-label']);
+    expect(repo.writes[0]).toEqual(['gh', 'label', 'create', 'plan-label', '--description', keyDescription('labels.planning')]);
   });
 
   it('skips the issue create and the log on a dry run', () => {
     const repo = planRepo({ labels: [], created: '' });
     const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker, dryRun: true }));
     expect(line).toMatch(/^would log: .* plan - spec Stage 3: Lessons$/);
-    expect(repo.writes).toEqual([['gh', 'label', 'create', 'plan-label']]);
+    expect(repo.writes).toEqual([['gh', 'label', 'create', 'plan-label', '--description', keyDescription('labels.planning')]]);
     expect(repo.log()).toEqual([]);
   });
 

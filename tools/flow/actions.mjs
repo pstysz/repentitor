@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { keyDescription } from './config.mjs';
 import {
   appendLog,
   calendarDay,
@@ -355,7 +356,7 @@ function plan([step, ...words], deps) {
   const title = `Draft the ${step} of ${milestone}`;
   const open = tracker.openIssues().find((issue) => issue.title === title && issue.labels.includes(label) && issue.milestone === milestone);
   if (open) return finish(deps, 'plan', open.number, 'exists', title);
-  if (!tracker.labels().includes(label)) tracker.createLabel(label);
+  if (!tracker.labels().includes(label)) tracker.createLabel(label, keyDescription('labels.planning'));
   const issue = dryRun ? null : tracker.createIssue({ title, body: planBody(step, milestone), milestone, labels: [label] });
   return finish(deps, 'plan', issue, step, milestone);
 }

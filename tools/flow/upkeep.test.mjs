@@ -126,7 +126,7 @@ describe('planUpkeep fixes', () => {
 describe('planUpkeep findings', () => {
   it('finds a labelled issue with no open blocker', () => {
     const result = plan([issue(5, { labels: ['paused'] })]);
-    expect(result.state.issues['5']?.findings).toEqual([{ rule: 'stale-wait', evidence: 'label paused, no open blocker' }]);
+    expect(result.state.issues['5']?.findings).toEqual([{ rule: 'stale-park', evidence: 'label paused, no open blocker' }]);
   });
 
   it('finds no stale label with an open blocker', () => {
@@ -196,7 +196,7 @@ describe('planUpkeep findings', () => {
 
   it('keeps the finding order stale label, closed parent, cycle', () => {
     const result = plan([issue(3, { labels: ['paused'], parent: { number: 2, state: 'CLOSED' } })]);
-    expect(result.state.issues['3']?.findings.map((finding) => finding.rule)).toEqual(['stale-wait', 'closed-parent']);
+    expect(result.state.issues['3']?.findings.map((finding) => finding.rule)).toEqual(['stale-park', 'closed-parent']);
   });
 });
 
@@ -207,7 +207,7 @@ describe('planUpkeep scope and seeding', () => {
     expect(result.count).toBe(2);
     expect(result.state.at).toBe(time);
     expect(result.state.issues['5']?.scope).toBe('scope-5');
-    expect(result.state.issues['5']?.findings.map((finding) => finding.rule)).toEqual(['stale-wait']);
+    expect(result.state.issues['5']?.findings.map((finding) => finding.rule)).toEqual(['stale-park']);
     expect(result.state.issues['6']?.findings).toEqual([]);
   });
 
@@ -390,13 +390,13 @@ describe('closesCycle', () => {
 });
 
 describe('verdictList', () => {
-  const good = { verdicts: [{ issue: 5, action: 'wait', evidence: 'text' }] };
+  const good = { verdicts: [{ issue: 5, action: 'park', evidence: 'text' }] };
 
   it('accepts each action', () => {
     const verdicts = [
       { issue: 5, action: 'link', blocker: 9, evidence: 'quote' },
-      { issue: 5, action: 'wait', evidence: 'text' },
-      { issue: 6, action: 'unwait', evidence: 'text' },
+      { issue: 5, action: 'park', evidence: 'text' },
+      { issue: 6, action: 'unpark', evidence: 'text' },
       { issue: 6, action: 'keep', evidence: 'text' },
     ];
     expect(verdictList({ verdicts }, [5, 6])).toEqual(verdicts);
@@ -412,6 +412,7 @@ describe('verdictList', () => {
     ['verdicts that are no list', { verdicts: {} }],
     ['an unlisted issue', { ...good, verdicts: [{ issue: 7, action: 'keep', evidence: 'text' }] }],
     ['an unknown action', { ...good, verdicts: [{ issue: 5, action: 'close', evidence: 'text' }] }],
+    ['the retired wait action', { ...good, verdicts: [{ issue: 5, action: 'wait', evidence: 'text' }] }],
     ['a link with no blocker', { ...good, verdicts: [{ issue: 5, action: 'link', evidence: 'text' }] }],
     ['a blocker on a keep', { ...good, verdicts: [{ issue: 5, action: 'keep', blocker: 9, evidence: 'text' }] }],
     ['an empty evidence', { ...good, verdicts: [{ issue: 5, action: 'keep', evidence: ' ' }] }],
@@ -419,11 +420,15 @@ describe('verdictList', () => {
   ])('rejects %s', (_name, input) => {
     expect(() => verdictList(input, [5, 6])).toThrow(VERDICT_SHAPE);
   });
+
+  it('names park and unpark in the shape', () => {
+    expect(VERDICT_SHAPE).toContain('"link" | "park" | "unpark" | "keep"');
+  });
 });
 
 describe('fixComment and upkeepLines', () => {
   it('builds the comment from the rule and the evidence', () => {
-    expect(upkeepComment('wait', 'text')).toBe('Upkeep: wait. text');
+    expect(upkeepComment('park', 'text')).toBe('Upkeep: park. text');
   });
 
   it('starts the comment with the prefix', () => {
@@ -436,7 +441,7 @@ describe('fixComment and upkeepLines', () => {
     const state = {
       at: time,
       issues: {
-        12: { key: 'k', scope: 's', findings: [{ rule: 'stale-wait', evidence: 'label paused, no open blocker' }] },
+        12: { key: 'k', scope: 's', findings: [{ rule: 'stale-park', evidence: 'label paused, no open blocker' }] },
         4: {
           key: 'k',
           scope: 's',
@@ -451,7 +456,7 @@ describe('fixComment and upkeepLines', () => {
     expect(upkeepLines(state)).toEqual([
       '#4 scope scope changed',
       '#4 closed-parent parent #2 closed',
-      '#12 stale-wait label paused, no open blocker',
+      '#12 stale-park label paused, no open blocker',
     ]);
   });
 
@@ -463,7 +468,7 @@ describe('fixComment and upkeepLines', () => {
     const state = {
       at: time,
       issues: {
-        12: { key: 'k12', scope: 's', findings: [{ rule: 'stale-wait', evidence: 'label paused, no open blocker' }] },
+        12: { key: 'k12', scope: 's', findings: [{ rule: 'stale-park', evidence: 'label paused, no open blocker' }] },
         4: { key: 'k4', scope: 's', findings: [{ rule: 'scope', evidence: 'scope changed' }] },
         5: { key: 'k5', scope: 's', findings: [{ rule: 'scope', evidence: 'scope changed' }], judged: 'k5' },
         9: { key: 'k9', scope: 's', findings: [] },
