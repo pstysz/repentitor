@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "explain",
+  "caseId": "lesson-entry-again",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn4zgRkJcGDwscHM2nN7",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"memo\":\"Wyobraź sobie, że „she/he/it” to jedna samotna osoba, a litera -s to jej mały plecak: tylko ona go nosi. „They work” to tłum, który plecaków nie potrzebuje, więc „she works”, ale „we work”.\",\"compare\":\"Po polsku końcówka zmienia się przy każdej osobie (pracuję, pracujesz, pracuje), więc łatwo zapomnieć o -s, bo po angielsku „I work, you work, we work” brzmią tak samo. Typowy błąd to „she work”, a poprawnie jest „she works”.\",\"examples\":[\"My sister works at a bank near the station.\",\"Tom works late every Friday, so he gets home after nine.\",\"The coffee machine works again, so we can finally have a drink.\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1151,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 269,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

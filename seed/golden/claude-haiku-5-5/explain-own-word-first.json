@@ -1,0 +1,40 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "explain",
+  "caseId": "own-word-first",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn51PnA3hJFLsP9WmaEc",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"memo\":\"Pomyśl o słowie 'post' jako o słupku na mecie, który mówi: zatrzymaj się i odłóż to na później. Post-pone to dosłownie 'położyć za słupkiem', czyli przesunąć na inny termin.\",\"compare\":\"Po polsku mówimy 'odłożyć' albo 'przełożyć', a w angielskim nie ma tu czasownika typu 'delay' w tym samym znaczeniu co 'postpone' w formalnym kontekście. Częsty błąd to napisanie 'postponse' albo 'postpone to' z przyimkiem, którego nie potrzeba.\",\"examples\":[\"We had to postpone the football match because of the heavy rain.\",\"My sister decided to postpone her wedding until next summer.\",\"Can we postpone our meeting to Thursday afternoon?\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1021,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 286,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

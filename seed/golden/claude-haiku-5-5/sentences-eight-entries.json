@@ -1,0 +1,45 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "sentences",
+  "caseId": "eight-entries",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn55WDUDKi3KQ2LnpBVv",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQSnSAKEAgUGAI4AUIIdGhpbmtpbmcSDD3Te5KAWMemMEubxhoMqb5QXwaPR5tUZMTPIjDBo6GuxvFgyMNKE0FfTrKctd1VD01xUk2LKvGfHbLjix3m/xkhYeeJ8mosNaNbfpoquh8h680l12YnGRz3bqmeJL3Bsua3OQ5wHx8uF6ZKwyyqUtis9l6VH8KzMigtW3EnqVuEY1zbkMun5UM64lJMHEssG9EKpTKVZ2bipyxk5XzFvmpZXewhO5U6Nqf0ke6rtXAZH3yYULCInsWeOiaa2EqCL35TzK/B9w3EMO+qfkIHKgDfLthKymmp87BrSABGZk4u2oPLT1E/z0LYeasunvmB2ZJWf9lpdOaafhvEixXWYGLJBOl+nCMcpAsW/Z8qp86baHElh66YEcW5amGEVHC/973vti/O8SDDWjl7kRwpn+Wv4E9dEgUWSH9Iq8K5xwE7VW4cPW9L6hZtqmn2Y9SMK7Ra0MJn007S68boAotKkefK9U3Z2ImtpvNsKfY38DVGBFgqR5cEgJFmNALdOwHd7cL8htLQKpnaMtbO0GeWRRkFZYBuBh9FhJErPF0Br2jGCul35rZVCbK8/VAoz6xJ8J+QA8slGrDgeo7mbVTDEtxjNdv87r1qhng5beKuB+XMzxwFG602N/OajD9ZAu1QeVSVQMc1/jXmH03zvwK6QelKPGgtPpkyUwGxgcARSTrWKJ0gMe14jEoICLNY5RYPLoZVW8WnuS5Ih1xV2v7l1clhd9VfAWdZf1gaLlEVvPG8Aj/21h2XrCs/Ajn0onEL3n5qtCAR8zdrOLEjtSfZ7irIaQGy+my5DXzFdAlEGC7kpMvx26uy5SEcIM25+fOfLLbQg/LbBUVQ+OUR0K+t0P71MgL2S3nWD44sOP686+DEMnONaX27iv/WKxve9auYz5cLPx76XQY5f2XZKb6IDu6KkYXAbzGUU+cmJyx7xrIxA0IR32GkDAxX0h0i/80uELwUjCE+qAhb2BQV+yIarAkJcyGZDwACs4kQcHB5hGx2DMFLE+zbqMBAwrFPy6Yiqchtk2cIRxMI4uwuxjYCB/afzCZUUzaAahvLuRvz7okryFnoj2ExasVKtHNq1lGB+mNVZJzpDgJxBUbCQ9lp9Hg8rQFjHTUID+ekivm8eFbd2RuMHabnRYa4bcRqGYjy3rp+LE505F3t2bh6bCtkMOVi7j22AaT8vUwgGnAxQIR04kaRbz5WWngNOKaol4a8Yml1e2wBmIKlYIsK9HOeB6ngBufvoYDSAhikHY6eeCy2dYIkXwCm+m7FUXM9h3qPs4aXR0F21Mxw7bjpkQnJXpyDBPPdch2kPnn1N4neyFvar4oLOJdf3vIV9xpRDn/eBlVw4pGYcPdXsa9OrL/jgauZQQzVPjRnlWUH4KDyPrEbuM8zwfag+3uBxXuFoHw8C2asXwF6WJTeM4LTBSs/i8bg1faUruv+nD3OPTTmocg7rhWLY1C9YMXj3I65GbFbiDc6Ct6xVpxUAIUUjVBKbyESDFOw0IraDOEV4SPSfQ5HaWNBfnS/JZRLjIiw8qB/Wk+JKAL/IC6950QVPA4NiXGWTgrsRjaKfmgrF0763uMvtnW6o+c21+y10qB4Myo5vkUVKhcVk+nbgoDOH+PsJHegPdTG/BIjAYcbAdkogwMaW1J65aCoeGEO4FIY6Aka79Ihpu/yfO1ZELXN8tPcukNCUzxOGu0O5EfmUmX+DFrBChCqROBez+dmzJSTRHkgkn1htSH3lYnRm0O0HKdq7tiVFBXyTHbPhURSEo3hHSbl823Ur7N0TKan0d8wNX0r6PcYIZItBHLBqdDWiK3BRV8D3baFS3z8KReMoyrWnvJh0H9FA6T851M/xEnl4TNtUuzjrJKT9kTatCaT63T7CrCbJ59E/5qf97MnIHIuCcuNcT51fr4Vo9IAqsCQMaYNqTrpsx3nzi4Ur9YVNSqr1mKwhrgTfygpFkrjvsZKdYSb0r3jycoutqZ2BRepDDQCv/lpph8ZYU87UhSdEGRru7dGnv+DG9tWqEIK5nbc+Gs+vCk7mZJCf0leiA6mgDTbiQKRCmGbOtYPK/C8uR+/58PJxXoYWiz8lzIxSK19aaNTLarfhLrF8w7UwpQqlG251tAQgUdSqxC/YWvI4My8FWU1xarcvBLqGM9uSSU0/OfOpQoYOPSqPE3JcEbu+I4nlQPXecQZOCw3aHq1zTiFmCi8fzngxwc+wk1XVhTg80xCIzGDfqjl2ntOXHEJwMyiOAeLtqnjtsznxheFZOEzSSlNaPIEJnHKP6nVqzAkaiDlgxXSiij6eF/Ky//2Tgm9AB7b0eiJRDc8VolOOse3O4rVa3q/TR3aDaD7j7KnYwquP//ZkjpQoE/2REn5MAGVbprrsM7iiezODSrOyd2oIpzhM63qmu9pFV1mnO/N7cqzKICslmpFT0pGPM1se6bzUxXjC74LjpgrLhUE0Xhgt7R+vXcJA4zEbJkvbQdh8fSQKKGEaOOBGlgXB7s9O2EcNu/DIzThgQ3Wp17n4EUwme0aRx++pCGP5f1pGIFjEfgWvSEJ5wcRzwkrkXb690nvM/AatPM829ynsA5Te0udo1Mcrzcxh0pCJE+US8evcdpFGa7XszsWPCkA6NZY1iveYVK6ZcJKyhP9ExjWE/UP1vbOpRYjobMNrduP8Qt3OvZlmDbZtK2iVusEZqUILz56xzGQPNHmiNE5YSoLyiv7Ag+sX0gDNtpIJttvBLYFRHUqnL66KjRSThpx8irOL0HhxphJPrfjckLouAQIpFtKUTr2jJF6yClpE3Ot+3TZFvOFWBxq6olWetg5rgTo/VB57mGZbS+R5MAvhFa27w8jBfdkwymAYxm4taKBOMODFEKoBIekRNbMkrG6CvrJq+jRZH7miH3GSggBPr4cpp9RIUUjRSnxkxNy6mvWP/TmXBV9nXj7JVvTNETWsG/8KXnhcdc9TizQvNUt8F1J2S39kPzdld7iAGR9S4Et4z8qD9NPhnEFZBIcRe4s7VW3eK6CpN/lmULgRYdJCIiuh2ezM/FVu9eTSFO2lYdIzNYRMPXetxKb9+GWhpipUfOOXEd8KyAs76/ySgw8J9UuJJg8qnbVJWoe2tteIfn1EKJ+ZvyEfqGNJ+FAD7LaQZSk6QBaYc3AnT5+VllfR7OWkIi1RTkz0dqtGMWznHZDjRBBVnfq5mnuXt44+bENU6RzeRkDK59gt4T4Evz2/YsJ2e4EoH23SdAff+n1aqbX5xh5NUcCmxdg8eVxyIh2O8aqq0QJMOXMo/mEhKKKETDMjcTRBORxNFt/ovKKxmu0Z0v1ijE7oQ5Aw4CTL9kRvPPrPNxmk9JEu02BPbvmhGNbyzXoYjzY5LQXRUF+62LePVKvIhCzGPO86Gm3EQIgq/xEqPzjnyzheudfdspZHb8vmntsK3JDbZWluYwc0+jjghpYwRf7G9StokEJg4dyOjjDZcGeigzCmE1L3hrp1+7ndmmNpadrlUyhfsg7jSOS7U7SuMRzPBhyfBHq3vuc0GUP18iMhoqvBr/+Jb/eaa5KZQLboP78c5h3Gs34UXP9Fu2fRnz5xfyWuQ+zKttJ7Ebf0VliBJtcNIRQvBfVRsU43PDrC13diLpBrN75JC4npOb+roB3FmruRB1OshKYQY0Levvv2Si31S31umTm5RfiH8ta7VBHQuUZ15sr/2eyEr8BuAIX5xJ+WvqeEUYIu3Nml1uQZrpYmMkpasALqnS4cGbEe8c+4c+sIUhDWRl3zFKVYgMOuVsJPXjVmR82FEyJu6sso/FVCNp7vuguNt1KE05IRzcw11Ysl+xcOsXUmdL+COIy+lFEnOzzYjzE2j9JPdpeupxx48jbJTf+TRIVWCdT3zc3cz1RnNIJ6RLCip52YZJkWBYT6hdb7GGQaQXPTQpQRMiYGYFssKfccV6V6ZoAPhWF6QnLDmFWWdNA2hxW0853grDPg6t3Qs4jivkSfZPvMu2d/J5SqpiiVM7koWc27OYPq6CNSgZlby6OirUVf1menUWC+lrCVrGTSHcPRe9akufp/jT3vv8kuYGQTLf1AZv+g36iNxxnMFvM7dO2DxE8KDGi1JGLW5/F5GuH4Mg0gs+xDeiR8EasT7J6b7H7PlrzxoRDjHNhfVwj5u16s8iiMw/AE9DSvL4g79o07iVBV0u7wHpXx8OM8zLl+LLwtuxGv8M7TFq7HeHJWv2/ZdNg5DfHDCJEau8UNkiSImj4cIgGyRUdWGW1suuLQRBVeUgiQwFXTjVDf3UrSZ7Ums0ZBheE6TlR+elsGacSTG8VZuQMWEXVfXPn61fS4RUBXsW02hKIRWSV495Ofg+pYLg5kfcilCHRDkLUCO4CN6/AQgKNZBDb8cGlgKv8JZvmk/xr2jCOV2yHo+tkEjszuKOdzuvLpl7uKADkJNrp8wNWfiJUTWU2QDkFMLIoLUfKIvZ3M9GeQg3zXUSoKNROdeON9isRQKwC0iTA0P9QqD2a+z0OxTiyLLqzym08GsPIesqFzOg8kKx16vQwGRIU5HTZzvAxORtdrBLk0L4zfJ+jJcOE6UbVDxy1mduM3ZjKS3/tYPieTycSLgIEEhXVNqfCNjWkWTyJMzn+3HhiRNL7V4/+nJMnbe5uiUznrkd0zCksTxukQKozd1daBzS1u+7nVmrUSLHKEZ8aMAruFlRrJwbG7rPaS08BqnPA2LIlgYFU3UmjmESc42znyFWZjR96QRVLfwTPvJ+7l7E1xoqv79QI5gGPuc+52OWSqlaWh9wHnaRRB8agTmQNOrGcCdZAc2U/6QteuIquMKVbev6aeKrhOIWZvAhPXs1XkAuO4iEdrXkk4p5eKFYUqNzLg3S1TwjSILfQ7wsisanNdl8oTnfGvBYbDaGDXRfOybOBd+2kwstqMH2ALLpNvzM8nbBNw+ktGrO9EIiGFdfmgXGPMgpZOB+XGTuXGIMoydiNfLjqAbkE85e68l2lsEYn5bFMPjK8AKHPsfxQn0xV+oPblZ2waTujNm38Kq5ftZYTgosv3yBerP052B9KgESN3+tAtxnHNDU+ozdMQiaq6ulPw+1jz8TytHErwufO4yCmiAB4vKJWz0Ui3ErEYkJ570xjZ98/H3bXxl3BlLQwjnc2xPU3jzi0nqvEK2Hcwv9uNSOQ6W6ScD+JLcbHomzYP0SrzodM1WWzk8w32SulpEOFrUazOon0QTulykcAcLZ/AUJq14UkCsp2PH8PAadZpt7ymrL7wSwg5pKVPnG5NtuFTwdBP8Yp32vIUYse2Pt67TjfMxNgOM9Gtpijht7atm5ls58Aqmi0Eh3lTH6w9ca1xiS2WVNQwWXFsi4pGPJKKlwaKtWsqBtWEeWQXbcBSz7KFZsBhTP5ScTn9E7imfADxHEI8PE+k8F9Fco/orczBuQQjBndhYOcRSOO9oyscS9Pt1dQgZIG9M1H27X3IxeIJ026QbFytjMnR1KULem0tMw2WNQesHTzSfcYAQ=="
+      },
+      {
+        "type": "text",
+        "text": "{\"items\":[{\"key\":\"L01:L01-v01\",\"sentence\":\"I usually ___ early on Sundays.\",\"answer\":\"wake up\",\"accept\":[],\"native\":\"Zwykle budzę się wcześnie w niedziele.\",\"explain\":\"Czasownik frazowy wake up znaczy obudzić się.\"},{\"key\":\"L01:L01-c01\",\"sentence\":\"My sister ___ in a hospital near our house.\",\"answer\":\"works\",\"accept\":[],\"native\":\"Moja siostra pracuje w szpitalu niedaleko naszego domu.\",\"explain\":\"W trzeciej osobie liczby pojedynczej dodajemy końcówkę -s.\"},{\"key\":\"L02:L02-v01\",\"sentence\":\"Can I ___ your pen for a minute?\",\"answer\":\"borrow\",\"accept\":[],\"native\":\"Czy mogę pożyczyć na chwilę twój długopis?\",\"explain\":\"Borrow oznacza wziąć coś na chwilę i oddać.\"},{\"key\":\"L02:L02-c01\",\"sentence\":\"Last summer we ___ London for a week.\",\"answer\":\"visited\",\"accept\":[],\"native\":\"W zeszłe lato odwiedziliśmy Londyn na tydzień.\",\"explain\":\"Czasownik regularny w czasie przeszłym dostaje końcówkę -ed.\"},{\"key\":\"L03:L03-v01\",\"sentence\":\"She has many years of ___ in teaching.\",\"answer\":\"experience\",\"accept\":[],\"native\":\"Ma wieloletnie doświadczenie w nauczaniu.\",\"explain\":\"Experience w znaczeniu wiedzy zdobytej w pracy jest niepoliczalne, więc nie używa się przy nim a ani liczby mnogiej.\"},{\"key\":\"L03:L03-c01\",\"sentence\":\"They ___ in Poland for ten years.\",\"answer\":\"have lived\",\"accept\":[\"have been living\"],\"native\":\"Mieszkają w Polsce od dziesięciu lat.\",\"explain\":\"Present Perfect z for opisuje czynność trwającą do teraz.\"},{\"key\":\"own:o1\",\"sentence\":\"We had to ___ the meeting until next week.\",\"answer\":\"postpone\",\"accept\":[\"delay\"],\"native\":\"Musieliśmy przełożyć spotkanie na przyszły tydzień.\",\"explain\":\"Postpone znaczy przełożyć coś na późniejszy termin.\"},{\"key\":\"own:o2\",\"sentence\":\"Our new car is very ___ and never breaks down.\",\"answer\":\"reliable\",\"accept\":[\"dependable\"],\"native\":\"Nasz nowy samochód jest bardzo niezawodny i nigdy się nie psuje.\",\"explain\":\"Reliable znaczy godny zaufania i niezawodny; można tak określić rzeczy i ludzi.\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1605,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 2390,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 1476
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

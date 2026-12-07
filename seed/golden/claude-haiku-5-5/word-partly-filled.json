@@ -1,0 +1,45 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "word",
+  "caseId": "partly-filled",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn54B7zLhUmeRq2icwDp",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQSvwsKEAgUGAI4AUIIdGhpbmtpbmcSDO/ZOtVLbbJ9FFlanBoMw1yfj54kYAgNb6HPIjDI5fWuxR5e0RFgWkVc/zbO04cqMi3ZeLrK6Yd7PZ23pPe1Ojfqv1LSu8KaKyT0wHMq3AqEN5UlZ1pdVXlROACMK0pqNBxRYI24KWxj75OS9fKK5buquWAInXEm6rF/DDhx7jD3zK5hyLm1ldqo/3qN01gNbCHLjFBFVEviQsEQgDhhLPT5v6xvWaWZjNfrvGubbjVygSMjv9uhE/Gj5MzhZobT/X3die+tvTFVj8RS5J4q43vaJ1lHIIkiVfxTOdgMQJnnpzJnFJ8+Mn5eE0d6L1aDy3oYlntL33K1BaLMmMQZ2KMP+C4M+5uFNSHK3TxqfdT3BcO6Y0VpTqm8lpV9hviWdHcUaGyB21beL5PmdO3Ot19g0bNhmEiNf2Dj6ezkTwiHOfG9g/C/JcHRc0zzzt0zhrMPWGr9yUbezXKS8Sx6Cb8np0BXnRrTtOoGw7dWXJIfF/ecRiFCFxBKIQ73xBwf/sdC7QYkHvuNr9JyKjpJTwA3X79IN4bMwSmV3SMQveMQ+J96wlLPBDtYU0x3Or5SqOtSW9wS9NvSCV9jWGoPfaxQXJcols1sIyGOGUJ7y9mw3m96ZOceUVCns/e3dVyv/9oQOCtPoJZbenoRCqyUv2HuX/den4Fp9Ta8WLDKLwWTCBjan5wej27qkpiP7OU8syCgpq5mbH+SRhMh3rYa2OpMMeyOSjWdv01Q2bVWvMvPmlb0Gmzi9jrM5Gu7ybjBJ3Gb/YAiCd0Xry2uDQX8jlMV3Zxbp/k8v43Tn3NMV1t1r3ytDhhf+ve+Gm45UZ6wuC9+qLQyczqiwSAWtpVoevft2bf4mwj1vgKzGuSkc1qblRbrsZ7AxZozRApXp2FGY6yc0pDW8bJM2jQputkPeVxId+2LEszSNzDIidFMTdkhGKc8wIPWK0XLXaauZnEu6znfmbO7mkiwRtufTwIQ/YXbZ1HdWGB+WmQyt2BQNhVkWu+bZceKfShb0sVafWyFTCQO4q4SSLa3L7+yvR8GQrPQduAost/x4ykIkQ5SrWT7+tY9WpqcIBOdfHyMdzz1dy9LTrHY1s+72TdN5SNJqJ5UiT0Y6b9WjMNL53UZgS4MFxnWZzRBNCmmrGsMn2xA6RBahvaDVjM7vvn59ujRg0lLqXMv782XP6HME54X2HzPSupRtKMgGMY2ZOOh5YfeLgGURnSTdJXLsOJGmUYAPkLYQqUwKUzogv+k0BIyD0GwlpqecpfE01/CvpCYxvwzAj+AjzDfPlKLXJnXgtVycLjAOA4rKpVnRyvw4PTufB83i/pFxBiIh7zhpxDWbAMKuhRSzv6exKcaz0y3ph7VXERiBnzob4RB/L8oOWY3WL1xgMXU4R+ZMxcnvt2LuEd+h1LzIu4rgTEBhU5KQPlwCVTmWqpIM1Ke8yLGAcfCUUDMa90F2zcg1GHQWTw7TUXhOdsxOn2XmudLgLofGCix+JAmP9tTnww0pFnJFCWMlWVcgKa/xDhZoxyeknLCujXWFrrwYkclJwKG+r6N24NORtu7O5pfDDURIHH+u+CvTjLanDDXpebXQYzd6uW9CinBai8/JS4UeZiPlcuyj5zLY8wZVZkRrEa2hBLtZJiz5RHjLF+YfWy+6LikUmNYVhyyRnzzjE0qeC9WbN9IqKYOAf3VWmGD6QsaWtMpXynlZMBqX2cWoNf420MzeXMl1Plcg9xpFVbB8Y6ySZkB+eBraQik96Xpw7Sn1LhakaLPA+EswmrpxUv7m4qBNOg0UJC8eTRXCEST5+snfxb6Hqx0j38MCGiuW/EcMzDqqf+UjkAxhtfQV+ynIw5BXfT6Y9j2US8kl3KPp5Y0tfo0VVm/llZwiGZGkZwtzBWuF7QZWFd4fzPFppHzWYR9x2kAG/ETaZhZOD/BRsJLUboAGAE="
+      },
+      {
+        "type": "text",
+        "text": "{\"en\":\"reliable\",\"example\":\"My new laptop is very reliable, and it has never crashed.\",\"note\":\"NATIVE: said about people and machines\",\"accept\":[\"dependable\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 880,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 366,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 306
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

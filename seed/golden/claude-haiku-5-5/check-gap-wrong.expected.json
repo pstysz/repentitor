@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Czasownik w zdaniu z podmiotem he w czasie Present Simple wymaga końcówki -s. Poprawną formą jest drinks.",
+    "corrected": "drinks"
+  }
+}

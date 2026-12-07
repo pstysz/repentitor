@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "hint",
+  "caseId": "vocab",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn4t5VdExsT7h1du9B51",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"hint\":\"What you do in the morning when you stop sleeping and open your eyes, often because an alarm rings.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 615,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 40,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "en": "postpone",
+    "example": "We had to postpone the meeting until next week because the manager was sick.",
+    "note": "Po „postpone” używamy formy -ing, np. „postpone making a decision”, a nie „postpone to make”. W luźnej rozmowie często mówi się „put off”.",
+    "accept": [
+      "put off",
+      "delay"
+    ]
+  }
+}

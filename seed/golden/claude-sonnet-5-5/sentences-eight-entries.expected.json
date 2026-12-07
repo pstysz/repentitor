@@ -1,0 +1,79 @@
+{
+  "kind": "ok",
+  "answer": {
+    "items": [
+      {
+        "key": "L01:L01-v01",
+        "sentence": "I usually ___ at six o'clock on weekdays.",
+        "answer": "wake up",
+        "accept": [
+          "get up"
+        ],
+        "native": "Zwykle budzę się o szóstej w dni robocze.",
+        "explain": "Czasownik frazowy „wake up” oznacza przestać spać."
+      },
+      {
+        "key": "L01:L01-c01",
+        "sentence": "My brother ___ in a bank in the city centre.",
+        "answer": "works",
+        "accept": [],
+        "native": "Mój brat pracuje w banku w centrum miasta.",
+        "explain": "W 3. osobie liczby pojedynczej w czasie Present Simple dodajemy -s."
+      },
+      {
+        "key": "L02:L02-v01",
+        "sentence": "Can I ___ your pen for a minute? I will give it back.",
+        "answer": "borrow",
+        "accept": [],
+        "native": "Czy mogę pożyczyć od ciebie długopis na chwilę? Oddam go.",
+        "explain": "„Borrow” znaczy wziąć coś od kogoś na pewien czas i oddać."
+      },
+      {
+        "key": "L02:L02-c01",
+        "sentence": "They ___ their grandparents last weekend.",
+        "answer": "visited",
+        "accept": [],
+        "native": "W zeszły weekend odwiedzili swoich dziadków.",
+        "explain": "Czasownik regularny w czasie przeszłym ma końcówkę -ed."
+      },
+      {
+        "key": "L03:L03-v01",
+        "sentence": "She has a lot of work ___ in teaching.",
+        "answer": "experience",
+        "accept": [],
+        "native": "Ona ma duże doświadczenie zawodowe w nauczaniu.",
+        "explain": "W znaczeniu wiedzy z pracy „experience” jest niepoliczalne, więc nie ma „a” ani liczby mnogiej."
+      },
+      {
+        "key": "L03:L03-c01",
+        "sentence": "We ___ this car for five years.",
+        "answer": "have had",
+        "accept": [
+          "have owned"
+        ],
+        "native": "Mamy ten samochód od pięciu lat.",
+        "explain": "Present Perfect z „for” opisuje stan trwający do teraz."
+      },
+      {
+        "key": "own:o1",
+        "sentence": "We had to ___ the meeting because the manager was ill.",
+        "answer": "postpone",
+        "accept": [
+          "put off"
+        ],
+        "native": "Musieliśmy przełożyć spotkanie, bo kierownik był chory.",
+        "explain": "„Postpone” znaczy przełożyć coś na późniejszy termin."
+      },
+      {
+        "key": "own:o2",
+        "sentence": "My old car is very ___, and it never breaks down.",
+        "answer": "reliable",
+        "accept": [
+          "dependable"
+        ],
+        "native": "Mój stary samochód jest bardzo niezawodny i nigdy się nie psuje.",
+        "explain": "„Reliable” opisuje osoby lub maszyny, na których można polegać."
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Rozbij słowo na części: „post” brzmi jak polskie „po” (czyli „potem”), a „pone” pochodzi od łacińskiego ponere, czyli „kłaść”. Razem to „odłożyć na potem”, czyli dokładnie to, co robisz z czymś, co przesuwasz na późniejszy termin.",
+    "compare": "Po polsku „odkładam na później” można powiedzieć bez dodatków, ale po angielsku po postpone trzeba użyć formy z -ing, a nie „to”: piszemy „postpone going”, a nie „postpone to go”. Ta różnica w budowie zdania jest częstym błędem.",
+    "examples": [
+      "The football match was postponed because of heavy snow.",
+      "I want to postpone buying a new phone until I get my salary.",
+      "The bank had to postpone the opening of the new branch."
+    ]
+  }
+}

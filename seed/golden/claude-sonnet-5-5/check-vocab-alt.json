@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "check",
+  "caseId": "vocab-alt",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn4voH959oCFyjtxv2xV",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"verdict\":\"acceptable\",\"explanation\":\"\\\"Get up\\\" to poprawny zwrot, ale oznacza \\\"wstać z łóżka\\\", a nie \\\"obudzić się\\\". Karta akceptuje go jako wariant, lecz ćwiczony zwrot to \\\"wake up\\\" (obudzić się).\",\"corrected\":\"get up\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1174,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 119,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

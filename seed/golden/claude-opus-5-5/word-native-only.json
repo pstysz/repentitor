@@ -1,0 +1,45 @@
+{
+  "model": "claude-opus-5-5",
+  "promptVersion": 1,
+  "taskClass": "word",
+  "caseId": "native-only",
+  "message": {
+    "model": "claude-opus-5-5",
+    "id": "msg_011Chn53rvrJP2LVacBqsg4K",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQSyAgKEAgUGAI4AUIIdGhpbmtpbmcSDNz9rWRyfKrxIO//XBoMIBILfbtdEnW9SE5OIjCBpwv4gow8i8/KWqi5CDni+3C40AeuG0V6uU0Yu45L/q2X7rNhdCX9mivDaspLEBEq5QcX3i8B37TyOkrwcPx8ftHPrxSZhrsNL44yi10Wwp29QvWcbDVLZ2FcNz9N9HFGFymVrf+BdUc59o0Tcvnd7KgOLmssPmZ9MY9w5PWARiHoye1ZE+ehl+ObDjEcpn0T/Tilac9ZeU3mNuQzX31g8yC6/vbluYVeCNQqxoTDy9KnmeYVHz+M1DXZF7z8EbOWkyRNBe2Hz3zCtRhHL7bCRycjoyvDHYs9twRvk7EM5td7sjsQdD9PHLEuiw+QuKEPJCA4B1ZoNtKRzWHWq7VW8wUZWjXZV9y4DyVVI4517FafFXOkH/lB9hZ5H84NgPvLe7yXaUn8Y8FYijoSDr6Vsr4uyAhcyzyyxAMQqLtsd1YPe3Obdh8iPN6DiCaJ3EjwjDTLu4TfQVZ050wtlBPF4XnGurVu2oFjKikiQtTiA9iTKdITq7Zvyu4L6mXImdVNjVqiVNnnp/s4FjFnbtw/tXqkw+O9jsNwEk7ojzpg2hZXpohugURYiW4vKBUC7Wh5R4+o30yqnYpTnmCBwFueAHMOQUhwL6Lo3p9p7cBTTuG26HA+VYYiL+l3nR7G3Q3eoDKw5VzeOE0AMtE222OVAlNmA+HuUSI3H7KKNuODI6+XhTE15Nk7Rbotg4c2P58lbOBfuXHy1QVFlfnxCGwS3rwAw4PcqihbYziSB+71c+DXIVfP9G2ebMfvdGIVoRf08XKEdfsWbp5AR2Xi4sLV4HUchUU0TergBJ8IKE9eXUyKb0tQEC25BvGahxmCaRWNeGds2Crzu9HT4uVC5ns/vUfcs1JFVXZR4DxALh5He28lal42pijGKRqJZqAslAjyWs4xkYDUypNM/6S2WXJvRM9UhqvbiIB33YkhVkh0NQTdl6y5v+U6LTQvly6+D2oKv5fGZw6RTGusrrsXmmd0mMIrr+aayG9eyVqS+E8kCbfpSykvfhpYdkZvXUjo3NMEQuR1JstMEHPCW36zmVt1Wsp9CVUt/7PY9wOISYlIB1KZaURMgfC8qdICcpNBj66y7m/fIVAuzKHZgYRWh0d5uoz4ijNQqaByGSkZVdewvwGOE6rWyD3OeeXjsqRElICa//RanRxUt4FmN922cGRZzpC+nSB47fL2BSH7biB/O74j0ddgw9oSx0LTp7vYtAppa/y7oys5SRhrrCsTWRttzC6rmEGjFdauzlz5mEqBGU7AffZDrmfZNxU6kX0iccf5Zn8wdHJS/sNe0GgAOjlz8UnhCABfFTO1GRa2rVyFevzTDt/X/aK4ZXHqRKqk6oy+BlWETVF4f6Q8ur0ccOO7tpF2/9+j7qHHQkxCnwQFLLyxsrGToWjgGAE="
+      },
+      {
+        "type": "text",
+        "text": "{\"en\":\"postpone\",\"example\":\"We had to postpone the meeting until next week because the manager was sick.\",\"note\":\"Po „postpone” używamy formy -ing, np. „postpone making a decision”, a nie „postpone to make”. W luźnej rozmowie często mówi się „put off”.\",\"accept\":[\"put off\",\"delay\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 862,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 308,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 197
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

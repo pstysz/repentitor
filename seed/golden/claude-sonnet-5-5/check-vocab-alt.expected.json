@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "acceptable",
+    "explanation": "\"Get up\" to poprawny zwrot, ale oznacza \"wstać z łóżka\", a nie \"obudzić się\". Karta akceptuje go jako wariant, lecz ćwiczony zwrot to \"wake up\" (obudzić się).",
+    "corrected": "get up"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "level",
+  "caseId": "five-lessons-five-homework",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn57da3Xp8WLTqxrAEpw",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQSxAsKEAgUGAI4AUIIdGhpbmtpbmcSDKv8Q/rIICNmZGZYiRoMlbo99SuZcTy0TJxGIjCokHYhiG6dsIT5HvgROlrFAnM3yub3t/bwtSPi6MD3y+Ii5/wZfw7yG7pWVHaH+Fsq4QrWzOVpM+aOmfCW7L19duMwtvfLek0X71ad1g3wGMQ/QkKUKuud+K+LYvBNYP4dkIscDBiU8kiRuvaoAOIXEEVAMNNsW8ZnIau8CzqFJW5tg4Py9e+ZIMksAKRooVbWf6tuaNhBagiinJJp1yLMYJes2PoKk0KF5gcfCghowZ1aaRPMhKXqYkGwiihzk1sS5eMy1affhwW10Ruo/lHqU4jS+Z3/L68gSIXhioB1csfKCtIXWSC6LqupX+T7qlgJy1etg0+RQk8ueidNZan2jqR40JGLgAMcxKJ8Ah4CEtLZT6VCXXYQ4fcbdRuDLzJCrtPto/yEIEutD2i8uYf8SoNFJoXhFcPJQZJXdktJDAa2HLR2Vab/5YA7j/FnztjGmm590Bpb+iRmFfeqUXwH01GXnV3F1XOwDhQy6ei2hXYsib2OLum3Pez6kPNygXf/rmwdX+QrOY/GgOs1Qv0Q/nQ6c0yeqfexnEFEjXCpquGLlR9jdZhxZu0QCmuRIUHPdTTBbIu+oFtpbsxL7kqiU8hbc0F7+SFjEtw5aFx1uwhkidShOGdADIsWCfd0fkBeIIR//Pr2KXIIGX6jMZlk3M+qbvoUs0TEYK+8M6waKTy2p+z0aa/H3xumR36m4SPJf/QMfR+KkaXp8XvUEczeJOocucW7wtLeU/8je+dIByDOS4M6LPe4Mr4lmFBdgd/jGbd4k7ihVR2dVHNUTTAQSmZpgkzJyj8aKpcP9CRvIYGEs/oaL/FUPblhYeb/23IwvHkTSPCFzvuQotrQVY+/hlYZtteFnhv0231aXWD+dQCRvK2NvKkyyQ1djEAfrtt+aRCYiWv01OC1LvDC6TliME5c8gU9QPbN0sthQIX8VeI9C/LHS2Cs4nuCbrOw/HmXLVn1wMaY/wD8M2ZGZb9pALFlG9G32oUwZrT7pi62lM/r1KrRXcbKWx++tH+q+Ykp4KftwwOkr7lqO64bHOgtWmLRuL3CfOZVdLQKEPo+xKtPNbrev3RefkYhGck2w7krH+q+cHdd/LdKaLOepyS9wYgfIZ6IKksC6Esy7XW09YeJEuFE/hKqW3xTDASM7HAr3LZYh2L1LAPyUTe3LIuOmm1Su+l5rOlqlEzkQDKCuMnlJsGI+hNGv+CtOoMppfqZhO6C/Rs1Wqv9xI9vD0NPESiy4rXfnF0arggeTvAh5E/5HEK3etg0fESOiPelYhvUBe3xSijmQB02gXPUCcCZ7CrzLREEzN1imBVLP2mPKyOQkbK0JtvKwSiMMf48sPdmNeg1bKfvFyTxJjQRR28XUl6cZlaIU9waHBnpeDybKtR9Dex4VUKy7jgSbO8G4OyPw07kZDat7OEiIwQvnVOC7s9eH1ufEIdxOxblJgq1ZOA41lO7QGy4z/X8V5Rm3kUAKXJtRDYm+ZP3uBcGpdoUvAy5WUjEHt47dtUwQsyWyNm/3QNElPymdW/z4usN9aXM+rKnpZQjPLJG+JAbJMUGYBQT3H9GNZqKFneMNchxcuDyvzhWNtJHT48wXQ6WwIpIiuEaVMLztTAL/khXFk2dfF2QEAEc7lyxia3+TpGBA/DfRCcXCHgLlo2gMwfZa1BePYf9MXG7hcUJw1UjoyQ6Yc7vDMhSDGVrrE18ibfyp9Q+wpoHOAoom8HQP00B+NWb1yF5PsZ+UTgl48BluXWnX+1m5tXdmd9oyeeFz73m60yERgk0S99LJ4DQgGyFN7fpssNgAHRYJ0hdzSLBE97ThbZzIuVG0vzrMFk8kbKC6hPfr25fNq+9ukd0jl5Rx1/JJNBgK23misbO0v7W3wuqWD4+88pzDgp0sjXZEXHx27OF+qIYAQ=="
+      },
+      {
+        "type": "text",
+        "text": "{\"level\":\"B1\",\"reason\":\"Uczeń poprawnie wykonuje ćwiczenia z Present Simple, Past Simple, pierwszego okresu warunkowego i Present Perfect z for i since, co odpowiada poziomowi B1. Popełnia jednak nadal podstawowe błędy w przyimkach czasu (on zamiast at), w rodzajnikach (a zamiast an), w stopniu najwyższym (goodest) i w rzeczownikach niepoliczalnych (many advices, cars zamiast traffic), dlatego nie jest jeszcze pewny na poziomie B2.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 8561,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 529,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 317
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

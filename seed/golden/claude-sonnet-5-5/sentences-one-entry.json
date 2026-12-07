@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "sentences",
+  "caseId": "one-entry",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn5563At9SMddmRtTGJ5",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"items\":[{\"key\":\"L01:L01-v01\",\"sentence\":\"I usually ___ at seven o'clock on weekdays.\",\"answer\":\"wake up\",\"accept\":[\"get up\"],\"native\":\"Zwykle budzę się o siódmej w dni powszednie.\",\"explain\":\"Czasownik frazowy „wake up” oznacza przestać spać, czyli obudzić się.\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1201,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 129,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

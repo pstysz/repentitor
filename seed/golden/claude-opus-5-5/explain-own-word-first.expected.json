@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Pomyśl: POST = „po” (jak post scriptum, P.S., czyli dopisek na końcu), a PONE przypomina „położyć”. Postpone to dosłownie „położyć na potem”, czyli przesunąć coś na później.",
+    "compare": "Po polsku mówimy „przełożyć na jutro”, więc kusi, żeby powiedzieć „translate” albo „move to tomorrow”, ale po angielsku mówimy „postpone something until/to tomorrow”. Pamiętaj też, że po „postpone” czasownik ma końcówkę -ing: „postpone meeting”, „postpone going”.",
+    "examples": [
+      "We had to postpone the picnic because of the rain.",
+      "Can we postpone our meeting until Friday?",
+      "She decided to postpone buying a new phone."
+    ]
+  }
+}

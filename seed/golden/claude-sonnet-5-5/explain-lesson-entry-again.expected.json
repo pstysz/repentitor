@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Wyobraź sobie, że „she/he/it” to jedna samotna osoba, a litera -s to jej mały plecak: tylko ona go nosi. „They work” to tłum, który plecaków nie potrzebuje, więc „she works”, ale „we work”.",
+    "compare": "Po polsku końcówka zmienia się przy każdej osobie (pracuję, pracujesz, pracuje), więc łatwo zapomnieć o -s, bo po angielsku „I work, you work, we work” brzmią tak samo. Typowy błąd to „she work”, a poprawnie jest „she works”.",
+    "examples": [
+      "My sister works at a bank near the station.",
+      "Tom works late every Friday, so he gets home after nine.",
+      "The coffee machine works again, so we can finally have a drink."
+    ]
+  }
+}

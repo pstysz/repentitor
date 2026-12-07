@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Wyobraź sobie, że „s” to mały ogonek, który dostaje czasownik tylko wtedy, gdy mówimy o jednej osobie z boku: on, ona, ono. „She works” – ona sama pracuje, więc czasownik też dostaje swoje „s”.",
+    "compare": "Polacy często mówią „She work”, bo po angielsku czasownik zwykle się nie zmienia, ale przy he/she/it trzeba dodać -s: „I work”, ale „she works”. To jak polskie „pracuję” i „pracuje” – mała końcówka, a duża różnica.",
+    "examples": [
+      "My sister works at a hospital at night.",
+      "Tom's dad works from home on Fridays.",
+      "This old phone still works very well."
+    ]
+  }
+}

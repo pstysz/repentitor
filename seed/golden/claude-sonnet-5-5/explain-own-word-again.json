@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "explain",
+  "caseId": "own-word-again",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn52iMtLKvRGjyAGTbe4",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"memo\":\"Pomyśl o słowie „post” jak o „po” (łac. post = po, później): postpone to dosłownie „położyć na potem”. Wyobraź sobie, że przyklejasz do wydarzenia karteczkę z napisem „PO…”, czyli na później.\",\"compare\":\"Polacy często mylą postpone z „put off” albo z „delay”, a czasem mówią „prolong” lub „przesunąć” w złym znaczeniu. Postpone to świadoma decyzja, że coś odbędzie się później, a delay często oznacza, że coś się opóźnia bez naszej decyzji.\",\"examples\":[\"The school postponed the concert until next month.\",\"I had to postpone my dentist appointment because I was sick.\",\"Let's postpone the party until everyone is free.\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1154,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 268,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "ok",
+  "answer": {
+    "en": "reliable",
+    "example": "My old car is still very reliable, so I use it every day.",
+    "note": "NATIVE: said about people and machines",
+    "accept": [
+      "dependable"
+    ]
+  }
+}

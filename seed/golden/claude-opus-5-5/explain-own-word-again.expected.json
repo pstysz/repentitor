@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Rozbij słowo na części: „post” to po łacinie „po”, jak w „post scriptum” (P.S.), a „pone” znaczy „położyć”, czyli postpone to dosłownie „położyć na potem”. Wyobraź sobie, że bierzesz kartkę z wydarzeniem i przekładasz ją na stos „na później”.",
+    "compare": "Polacy często mówią „delay” albo „move later” tam, gdzie chodzi o zaplanowane przełożenie terminu, ale „delay” to raczej niechciane opóźnienie, np. spóźniony pociąg. „Postpone” to świadoma decyzja o nowym, późniejszym terminie, a po nim używamy formy z -ing: „postpone going”, a nie „postpone to go”.",
+    "examples": [
+      "The doctor had to postpone my appointment to next week.",
+      "Let's postpone the party until everyone is back from holiday.",
+      "She postponed buying a new phone because she wanted to save money."
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "model": "claude-opus-5-5",
+  "promptVersion": 1,
+  "taskClass": "explain",
+  "caseId": "own-word-first",
+  "message": {
+    "model": "claude-opus-5-5",
+    "id": "msg_011Chn51xJzkFMmJLJiq8Puf",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"memo\":\"Pomyśl: POST = „po” (jak post scriptum, P.S., czyli dopisek na końcu), a PONE przypomina „położyć”. Postpone to dosłownie „położyć na potem”, czyli przesunąć coś na później.\",\"compare\":\"Po polsku mówimy „przełożyć na jutro”, więc kusi, żeby powiedzieć „translate” albo „move to tomorrow”, ale po angielsku mówimy „postpone something until/to tomorrow”. Pamiętaj też, że po „postpone” czasownik ma końcówkę -ing: „postpone meeting”, „postpone going”.\",\"examples\":[\"We had to postpone the picnic because of the rain.\",\"Can we postpone our meeting until Friday?\",\"She decided to postpone buying a new phone.\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1021,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 276,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

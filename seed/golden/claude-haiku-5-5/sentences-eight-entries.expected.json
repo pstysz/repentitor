@@ -1,0 +1,77 @@
+{
+  "kind": "ok",
+  "answer": {
+    "items": [
+      {
+        "key": "L01:L01-v01",
+        "sentence": "I usually ___ early on Sundays.",
+        "answer": "wake up",
+        "accept": [],
+        "native": "Zwykle budzę się wcześnie w niedziele.",
+        "explain": "Czasownik frazowy wake up znaczy obudzić się."
+      },
+      {
+        "key": "L01:L01-c01",
+        "sentence": "My sister ___ in a hospital near our house.",
+        "answer": "works",
+        "accept": [],
+        "native": "Moja siostra pracuje w szpitalu niedaleko naszego domu.",
+        "explain": "W trzeciej osobie liczby pojedynczej dodajemy końcówkę -s."
+      },
+      {
+        "key": "L02:L02-v01",
+        "sentence": "Can I ___ your pen for a minute?",
+        "answer": "borrow",
+        "accept": [],
+        "native": "Czy mogę pożyczyć na chwilę twój długopis?",
+        "explain": "Borrow oznacza wziąć coś na chwilę i oddać."
+      },
+      {
+        "key": "L02:L02-c01",
+        "sentence": "Last summer we ___ London for a week.",
+        "answer": "visited",
+        "accept": [],
+        "native": "W zeszłe lato odwiedziliśmy Londyn na tydzień.",
+        "explain": "Czasownik regularny w czasie przeszłym dostaje końcówkę -ed."
+      },
+      {
+        "key": "L03:L03-v01",
+        "sentence": "She has many years of ___ in teaching.",
+        "answer": "experience",
+        "accept": [],
+        "native": "Ma wieloletnie doświadczenie w nauczaniu.",
+        "explain": "Experience w znaczeniu wiedzy zdobytej w pracy jest niepoliczalne, więc nie używa się przy nim a ani liczby mnogiej."
+      },
+      {
+        "key": "L03:L03-c01",
+        "sentence": "They ___ in Poland for ten years.",
+        "answer": "have lived",
+        "accept": [
+          "have been living"
+        ],
+        "native": "Mieszkają w Polsce od dziesięciu lat.",
+        "explain": "Present Perfect z for opisuje czynność trwającą do teraz."
+      },
+      {
+        "key": "own:o1",
+        "sentence": "We had to ___ the meeting until next week.",
+        "answer": "postpone",
+        "accept": [
+          "delay"
+        ],
+        "native": "Musieliśmy przełożyć spotkanie na przyszły tydzień.",
+        "explain": "Postpone znaczy przełożyć coś na późniejszy termin."
+      },
+      {
+        "key": "own:o2",
+        "sentence": "Our new car is very ___ and never breaks down.",
+        "answer": "reliable",
+        "accept": [
+          "dependable"
+        ],
+        "native": "Nasz nowy samochód jest bardzo niezawodny i nigdy się nie psuje.",
+        "explain": "Reliable znaczy godny zaufania i niezawodny; można tak określić rzeczy i ludzi."
+      }
+    ]
+  }
+}

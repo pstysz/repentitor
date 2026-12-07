@@ -1,0 +1,40 @@
+{
+  "model": "claude-opus-5-5",
+  "promptVersion": 1,
+  "taskClass": "explain",
+  "caseId": "own-word-again",
+  "message": {
+    "model": "claude-opus-5-5",
+    "id": "msg_011Chn533WKFUosoVGfLja5m",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"memo\":\"Rozbij słowo na części: „post” to po łacinie „po”, jak w „post scriptum” (P.S.), a „pone” znaczy „położyć”, czyli postpone to dosłownie „położyć na potem”. Wyobraź sobie, że bierzesz kartkę z wydarzeniem i przekładasz ją na stos „na później”.\",\"compare\":\"Polacy często mówią „delay” albo „move later” tam, gdzie chodzi o zaplanowane przełożenie terminu, ale „delay” to raczej niechciane opóźnienie, np. spóźniony pociąg. „Postpone” to świadoma decyzja o nowym, późniejszym terminie, a po nim używamy formy z -ing: „postpone going”, a nie „postpone to go”.\",\"examples\":[\"The doctor had to postpone my appointment to next week.\",\"Let's postpone the party until everyone is back from holiday.\",\"She postponed buying a new phone because she wanted to save money.\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1154,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 336,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

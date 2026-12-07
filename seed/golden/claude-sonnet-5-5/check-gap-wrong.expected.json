@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "W czasie Present Simple z podmiotem w 3. osobie liczby pojedynczej (he, she, it) czasownik dostaje końcówkę -s. Poprawnie jest więc „He drinks coffee every morning”, a nie „drink”.",
+    "corrected": "drinks"
+  }
+}
