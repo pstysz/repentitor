@@ -38,13 +38,13 @@ export function App({
         <ToastProvider>
           <PerfProvider perf={perf}>
             <AuthGate auth={auth} cleanup={cleanup}>
-              <ProfileGate profile={profile}>
-                <LearnerDataProvider port={learner}>
-                  <ModelCallsProvider port={model}>
+              <ModelCallsProvider port={model}>
+                <ProfileGate profile={profile}>
+                  <LearnerDataProvider port={learner}>
                     <AppRoutes />
-                  </ModelCallsProvider>
-                </LearnerDataProvider>
-              </ProfileGate>
+                  </LearnerDataProvider>
+                </ProfileGate>
+              </ModelCallsProvider>
             </AuthGate>
           </PerfProvider>
         </ToastProvider>
