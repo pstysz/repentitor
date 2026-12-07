@@ -1,0 +1,7 @@
+[
+  { "id": "vocab", "input": { "card": { "type": "vocab", "prompt": "NATIVE: to wake up", "answer": "wake up" } } },
+  { "id": "cloze", "input": { "card": { "type": "cloze", "prompt": "She ___ in an office.", "answer": "works" } } },
+  { "id": "fix", "input": { "card": { "type": "fix", "prompt": "She go to work by bus.", "answer": "She goes to work by bus." } } },
+  { "id": "gap", "input": { "card": { "type": "gap", "prompt": "He ___ coffee every morning.", "answer": "drinks" } } },
+  { "id": "translate", "input": { "card": { "type": "translate", "prompt": "NATIVE: I wake up at seven.", "answer": "I wake up at seven." } } }
+]
