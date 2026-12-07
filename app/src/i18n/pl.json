@@ -104,6 +104,7 @@
   "removed.at": "Usunięto {date}",
   "removed.empty": "Brak usuniętych zadań.",
   "signIn.lead": "Ćwiczenia z Twoich własnych lekcji angielskiego.",
+  "signIn.description": "Połącz dokument Google z notatkami z lekcji. RepENtitor zamienia każdą lekcję w słownictwo, gramatykę i ćwiczenia oraz planuje powtórki.",
   "signIn.google": "Zaloguj się przez Google",
   "signIn.closed": "Rejestracja jest zamknięta. Zalogować się mogą tylko zaproszone konta.",
   "signIn.error.generic": "Logowanie nie powiodło się. Spróbuj ponownie.",

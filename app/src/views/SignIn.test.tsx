@@ -68,6 +68,25 @@ test('the button shows a spinner instead of the mark while a sign-in runs', asyn
   expect(button().querySelector('svg')).not.toBeNull();
 });
 
+test('the page describes what the service does with a linked Doc', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(
+    screen.getByText(
+      'Link a Google Doc with your lesson notes. RepENtitor turns each lesson into vocabulary, grammar and exercises, and schedules your reviews.',
+    ),
+  ).toBeDefined();
+});
+
+test('the page links the terms and the privacy policy in a new tab', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  const terms = screen.getByRole('link', { name: /^Terms of service/ });
+  const privacy = screen.getByRole('link', { name: /^Privacy policy/ });
+  expect(terms.getAttribute('href')).toBe('/terms/');
+  expect(privacy.getAttribute('href')).toBe('/privacy/');
+  expect(terms.getAttribute('target')).toBe('_blank');
+  expect(privacy.getAttribute('target')).toBe('_blank');
+});
+
 test('the page shows the reCAPTCHA branding text', () => {
   render(<SignIn signIn={async () => undefined} />);
   expect(screen.getByText('This site is protected by reCAPTCHA.')).toBeDefined();

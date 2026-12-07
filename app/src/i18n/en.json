@@ -104,6 +104,7 @@
   "removed.at": "Removed {date}",
   "removed.empty": "No removed tasks.",
   "signIn.lead": "Practice built from your own English lessons.",
+  "signIn.description": "Link a Google Doc with your lesson notes. RepENtitor turns each lesson into vocabulary, grammar and exercises, and schedules your reviews.",
   "signIn.google": "Sign in with Google",
   "signIn.closed": "Registration is closed. Only invited accounts can sign in.",
   "signIn.error.generic": "Sign-in failed. Try again.",

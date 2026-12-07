@@ -1,6 +1,7 @@
 import { type JSX, useState } from 'react';
 import { signInErrorKey } from '../auth/sign-in-error.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { primary, spinner } from '../theme/button.css.ts';
 import * as styles from './sign-in.css.ts';
 
@@ -54,6 +55,7 @@ export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element
         </div>
         <h1 className={styles.title}>RepENtitor</h1>
         <p className={styles.lead}>{t('signIn.lead')}</p>
+        <p className={styles.description}>{t('signIn.description')}</p>
         <p className={styles.help}>{t('signIn.closed')}</p>
         <button type="button" className={`${primary} ${styles.action}`} disabled={running} aria-busy={running || undefined} onClick={start}>
           {running ? (
@@ -69,6 +71,9 @@ export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element
         </button>
         <div role="status">{error && <p className={styles.error}>{t(error)}</p>}</div>
         <p className={styles.help}>{t('signIn.recaptcha')}</p>
+        <div className={styles.legal}>
+          <LegalLinks />
+        </div>
       </div>
     </main>
   );
