@@ -1,12 +1,14 @@
 import { type Account, accountSchema } from '@repentitor/core/store/account';
 import { cefrLevel, type Learner, learnerSchema } from '@repentitor/core/store/learner';
-import { accountPath, learnerPath } from '@repentitor/core/store/paths';
+import { accountPath, learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
+import { legalVersionsOf } from '@repentitor/core/store/platform-config';
 import type { FirebaseApp } from 'firebase/app';
 import {
   type DocumentData,
   type DocumentSnapshot,
   deleteField,
   doc,
+  getDoc,
   getFirestore,
   onSnapshot,
   Timestamp,
@@ -28,6 +30,7 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
   if (typeof timezone !== 'string') return { status: account.fromCache ? 'loading' : 'error' };
   const uiLanguage: unknown = account.data?.uiLanguage;
   const levelSuggestion = storedSuggestion(learner.data?.levelSuggestion);
+  const consents = storedConsents(account.data?.consents);
   return {
     status: 'present',
     data: {
@@ -41,6 +44,7 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
       ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}),
       reminders: storedReminders(account.data?.reminders),
       ...(levelSuggestion === undefined ? {} : { levelSuggestion }),
+      ...(consents.length === 0 ? {} : { consents }),
     },
   };
 }
@@ -50,6 +54,10 @@ function storedSuggestion(value: unknown): LevelSuggestion | undefined {
   const { level, reason, at } = value as Record<string, unknown>;
   const parsed = cefrLevel.safeParse(level);
   return parsed.success && typeof reason === 'string' && at instanceof Timestamp ? { level: parsed.data, reason, at: at.toMillis() } : undefined;
+}
+
+function storedConsents(value: unknown): string[] {
+  return typeof value === 'object' && value !== null ? Object.keys(value) : [];
 }
 
 function storedReminders(value: unknown): Reminders {
@@ -127,6 +135,13 @@ export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
     },
     setReminders: async (uid, reminders) => {
       await updateDoc(doc(db, accountPath(uid)), { reminders: accountSchema.shape.reminders.parse(reminders) });
+    },
+    legalVersions: async () => {
+      try {
+        return legalVersionsOf((await getDoc(doc(db, platformConfigPath()))).data());
+      } catch {
+        return undefined;
+      }
     },
   };
 }

@@ -7,7 +7,7 @@ import { secondary } from '../theme/button.css.ts';
 import { Onboarding } from '../views/Onboarding.tsx';
 import type { ProfileData, ProfilePort, ProfileState } from './port.ts';
 
-type Profile = { uid: string; data: ProfileData; port: ProfilePort };
+type Profile = { uid: string; data: ProfileData; port: ProfilePort; onboarded: boolean };
 
 const ProfileContext = createContext<Profile | null>(null);
 
@@ -22,10 +22,12 @@ export function ProfileGate({ profile, children }: { profile: ProfilePort; child
   const { uid, name } = useAuthUser();
   const setAccountLanguage = useSetAccountLanguage();
   const [state, setState] = useState<ProfileState>({ status: 'loading' });
+  const [onboarded, setOnboarded] = useState(false);
 
   useEffect(() => {
     const stop = profile.watch(uid, (next) => {
       setState(next);
+      if (next.status === 'absent') setOnboarded(true);
       if (next.status === 'present') setAccountLanguage(next.data.uiLanguage);
     });
     return () => {
@@ -35,7 +37,7 @@ export function ProfileGate({ profile, children }: { profile: ProfilePort; child
   }, [profile, uid, setAccountLanguage]);
 
   const data = state.status === 'present' ? state.data : null;
-  const value = useMemo(() => (data === null ? null : { uid, data, port: profile }), [uid, data, profile]);
+  const value = useMemo(() => (data === null ? null : { uid, data, port: profile, onboarded }), [uid, data, profile, onboarded]);
 
   if (state.status === 'loading') return <Loading />;
   if (state.status === 'absent') return <Onboarding uid={uid} name={name} port={profile} />;

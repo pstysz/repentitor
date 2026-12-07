@@ -1,5 +1,5 @@
 import type { FirebaseApp } from 'firebase/app';
-import { type DocumentData, deleteField, onSnapshot, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { type DocumentData, deleteField, getDoc, onSnapshot, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { DEFAULT_REMINDERS, newAccount, newLearner } from './fields.ts';
 import { firestoreProfilePort, profileState } from './firestore-profile.ts';
@@ -13,6 +13,7 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: vi.fn(() => batch),
   updateDoc: vi.fn(async () => undefined),
   setDoc: vi.fn(),
+  getDoc: vi.fn(),
   deleteField: vi.fn(() => 'DELETE_FIELD'),
   onSnapshot: vi.fn(() => () => undefined),
   Timestamp: class {
@@ -125,6 +126,19 @@ test.each([
   expect(state.status === 'present' && 'levelSuggestion' in state.data).toBe(false);
 });
 
+test('profileState carries the consent keys of the account', () => {
+  const consents = { a_b: { acceptedAt: new Timestamp(1, 0) } };
+  expect(profileState(server({ timezone: BERLIN, consents }), server(learnerData))).toEqual({
+    status: 'present',
+    data: { ...fields, ...counters, timezone: BERLIN, reminders: DEFAULT_REMINDERS, consents: ['a_b'] },
+  });
+});
+
+test('profileState has no consents field for an account without consents', () => {
+  const state = profileState(server({ timezone: BERLIN }), server(learnerData));
+  expect(state.status === 'present' && 'consents' in state.data).toBe(false);
+});
+
 test('a learner without an account document from the cache is loading', () => {
   expect(profileState(cache(), cache(learnerData))).toEqual({ status: 'loading' });
 });
@@ -153,6 +167,25 @@ test('onboard rejects a learner with a level suggestion before any write', async
   const learner = { ...newLearner(fields), levelSuggestion: { level: 'B2' as const, reason: 'r', at: 1 } };
   await expect(firestoreProfilePort(app).onboard('learner-1', newAccount('en', 'en', BERLIN), learner)).rejects.toThrow();
   expect(writeBatch).not.toHaveBeenCalled();
+});
+
+test('legalVersions reads both versions from the platform config', async () => {
+  vi.mocked(getDoc).mockResolvedValueOnce(snapshot({ policyVersion: '2026-12-07', termsVersion: '2026-12-08' }) as never);
+  await expect(firestoreProfilePort(app).legalVersions()).resolves.toEqual({ policyVersion: '2026-12-07', termsVersion: '2026-12-08' });
+  expect(getDoc).toHaveBeenCalledWith({ path: 'platform/config' });
+});
+
+test.each([
+  ['a missing document', undefined],
+  ['a missing terms version', { policyVersion: '2026-12-07' }],
+])('legalVersions is undefined for %s', async (_name, data) => {
+  vi.mocked(getDoc).mockResolvedValueOnce(snapshot(data) as never);
+  await expect(firestoreProfilePort(app).legalVersions()).resolves.toBeUndefined();
+});
+
+test('legalVersions is undefined when the read fails', async () => {
+  vi.mocked(getDoc).mockRejectedValueOnce(new Error('unavailable'));
+  await expect(firestoreProfilePort(app).legalVersions()).resolves.toBeUndefined();
 });
 
 test('updateProfile writes only the given keys', async () => {
