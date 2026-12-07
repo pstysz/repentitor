@@ -320,7 +320,8 @@ The training session needs one lesson in production. The PR adds the production 
    A write still queued in the browser could recreate a removed document.
 3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
    It also deletes every review log day, and the `days` and `activeDays` fields of every stats month.
-   Production holds no other progress before cutover, per the [Review site](delivery.md#review-site).
+   Production holds no imported progress before cutover, per the [Review site](delivery.md#review-site).
+   Step 0 of [Cutover](../migration.md#cutover) deletes any other progress of the operator's account.
 4. `--check --project <id> --uid <uid>` reports each document and field that remains, or that none remain.
 
 Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a `--check` never passes on the emulator.
@@ -363,7 +364,7 @@ In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`
 | IndexedDB | `firebaseLocalStorageDb` | `<APP_ORIGIN>` | Firebase Auth | signed-in user and tokens | yes | first load | database stays, user entry removed |
 | IndexedDB | `firestore/[DEFAULT]/<PROJECT_ID>/main` | `<APP_ORIGIN>` | Firestore persistent cache (`app/src/boot/boot.ts`) | offline lessons, progress and the write queue | yes | sign-in | removed |
 | IndexedDB | `firebase-app-check-database` | `<APP_ORIGIN>` | App Check | cached App Check token | yes, per ADR 0010 | first load | stays |
-| IndexedDB | `firebase-heartbeat-database` | `<APP_ORIGIN>` | Firebase SDK | dates of SDK use and the SDK version string, sent as a header with Firebase requests. No identifier. The app cannot turn it off. | Firebase SDK storage, part of the legal check of #15 | first load | stays |
+| IndexedDB | `firebase-heartbeat-database` | `<APP_ORIGIN>` | Firebase SDK | dates of SDK use and the SDK version string, sent as a header with Firebase requests. No identifier. The app cannot turn it off. | yes, treated as strictly necessary per ADR 0010. Issue #15 settles it. | first load | stays |
 | IndexedDB | `firebase-installations-database` | `<APP_ORIGIN>` | Firebase Installations, pulled in by Performance Monitoring | installation ID for Performance Monitoring | no, opt-in only | opt-in | stays. Issue #684 deletes it on opt-out and sign-out. |
 | Cache Storage | `workbox-precache-v2-<APP_ORIGIN>/` | `<APP_ORIGIN>` | Workbox service worker (`app/vite.config.ts`) | precached app shell | yes | first load | stays |
 | Service worker | `sw.js`, scope `/` | `<APP_ORIGIN>` | `app/src/pwa/` | offline shell and update prompt | yes | first load | stays |
