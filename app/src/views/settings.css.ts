@@ -90,6 +90,18 @@ export const day = style({
 
 export const time = style({ maxWidth: timeMaxWidth });
 
+export const permissionNote = style({
+  selectors: { '&:not(:empty)': { marginTop: vars.space['space-2'] } },
+});
+
+export const noticeText = style({ margin: 0 });
+
+export const steps = style({
+  margin: 0,
+  marginTop: vars.space['space-2'],
+  paddingInlineStart: vars.space['space-6'],
+});
+
 export const error = style({
   margin: 0,
   marginTop: vars.space['space-2'],

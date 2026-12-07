@@ -11,6 +11,8 @@ import type { PerfOptIn } from './perf/opt-in.ts';
 import { PerfProvider } from './perf/PerfContext.tsx';
 import { ProfileGate } from './profile/ProfileGate.tsx';
 import type { ProfilePort } from './profile/port.ts';
+import { PushProvider, PushStart } from './push/PushContext.tsx';
+import type { Push } from './push/register.ts';
 import { ReloadNotice, type ReloadNoticeProps } from './pwa/ReloadNotice.tsx';
 import { AppRoutes } from './routes.tsx';
 import { SessionProvider } from './session.tsx';
@@ -22,6 +24,7 @@ export function App({
   learner,
   perf,
   model,
+  push,
   cleanup,
 }: {
   update?: ReloadNoticeProps | undefined;
@@ -30,6 +33,7 @@ export function App({
   learner: LearnerPort;
   perf?: PerfOptIn | undefined;
   model?: ModelPort | undefined;
+  push?: Push | undefined;
   cleanup?: (() => Promise<void>) | undefined;
 }): JSX.Element {
   return (
@@ -38,16 +42,19 @@ export function App({
       <FlashProvider>
         <ToastProvider>
           <PerfProvider perf={perf}>
-            <AuthGate auth={auth} cleanup={cleanup}>
-              <ModelCallsProvider port={model}>
-                <ProfileGate profile={profile}>
-                  <LearnerDataProvider port={learner}>
-                    <AppRoutes />
-                    <ConsentDialog />
-                  </LearnerDataProvider>
-                </ProfileGate>
-              </ModelCallsProvider>
-            </AuthGate>
+            <PushProvider push={push}>
+              <AuthGate auth={auth} cleanup={cleanup}>
+                <ModelCallsProvider port={model}>
+                  <ProfileGate profile={profile}>
+                    <PushStart />
+                    <LearnerDataProvider port={learner}>
+                      <AppRoutes />
+                      <ConsentDialog />
+                    </LearnerDataProvider>
+                  </ProfileGate>
+                </ModelCallsProvider>
+              </AuthGate>
+            </PushProvider>
           </PerfProvider>
         </ToastProvider>
       </FlashProvider>

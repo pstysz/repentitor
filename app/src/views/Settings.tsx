@@ -3,6 +3,7 @@ import { type FormEvent, type JSX, useId, useState } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
+import { Notice } from '../notices/Notice.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { usePerf } from '../perf/PerfContext.tsx';
 import { PerfToggle } from '../perf/PerfToggle.tsx';
@@ -10,6 +11,8 @@ import { useProfile } from '../profile/ProfileGate.tsx';
 import type { Reminders } from '../profile/port.ts';
 import { remindersAvailable } from '../profile/reminders-available.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
+import { usePush } from '../push/PushContext.tsx';
+import { notificationPermission, requestNotificationPermission } from '../push/permission.ts';
 import { primary } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import { dataHeading } from './profile.css.ts';
@@ -23,7 +26,28 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const localWeekday = (at: number, timezone: string): number =>
   SHORT_DAYS.indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timezone }).format(at)) + 1;
 
-function RemindersEditor({ available }: { available: boolean }): JSX.Element {
+type PermissionNote = 'blocked' | 'unsupported';
+
+const noteFor = (permission: 'denied' | 'default' | 'unsupported'): PermissionNote => (permission === 'unsupported' ? 'unsupported' : 'blocked');
+
+function BlockedNotice(): JSX.Element {
+  const t = useT();
+  return (
+    <Notice tone="warn" title={t('settings.reminders.blocked.title')}>
+      <p className={styles.noticeText}>{t('settings.reminders.blocked.text')}</p>
+      <ul className={styles.steps}>
+        <li>
+          <strong>{t('settings.reminders.blocked.browser.lead')}</strong> {t('settings.reminders.blocked.browser.text')}
+        </li>
+        <li>
+          <strong>{t('settings.reminders.blocked.app.lead')}</strong> {t('settings.reminders.blocked.app.text')}
+        </li>
+      </ul>
+    </Notice>
+  );
+}
+
+function RemindersEditor({ available, onGrant }: { available: boolean; onGrant?: () => void }): JSX.Element {
   const t = useT();
   const toast = useToast();
   const language = useLanguage();
@@ -35,6 +59,7 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
   const base: Schedule = saved !== null && saved.base === stored ? saved.values : stored;
   const { on, days, time } = { ...base, ...edits };
   const [refused, setRefused] = useState(false);
+  const [note, setNote] = useState<PermissionNote | null>(null);
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -45,6 +70,35 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
     setEdits((current) => {
       const picked = current.days ?? base.days;
       return { ...current, days: picked.includes(day) ? picked.filter((entry) => entry !== day) : [...picked, day] };
+    });
+  }
+
+  function setOn(value: boolean): void {
+    setNote(null);
+    setEdits((current) => ({ ...current, on: value }));
+  }
+
+  function switchTo(value: boolean): void {
+    if (!value) {
+      setOn(false);
+      return;
+    }
+    const permission = notificationPermission();
+    if (permission === 'granted') {
+      setOn(true);
+      return;
+    }
+    if (permission !== 'default') {
+      setNote(noteFor(permission));
+      return;
+    }
+    void requestNotificationPermission().then((answer) => {
+      if (answer !== 'granted') {
+        setNote(noteFor(answer));
+        return;
+      }
+      setOn(true);
+      onGrant?.();
     });
   }
 
@@ -79,12 +133,18 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
             aria-describedby={hintId}
             checked={on}
             disabled={!available}
-            onChange={(event) => setEdits((current) => ({ ...current, on: event.target.checked }))}
+            onChange={(event) => switchTo(event.target.checked)}
           />
         </label>
-        <p id={hintId} className={form.help}>
-          {t(available ? 'settings.reminders.hint' : 'settings.reminders.unavailable')}
-        </p>
+        <div>
+          <p id={hintId} className={form.help}>
+            {t(available ? 'settings.reminders.hint' : 'settings.reminders.unavailable')}
+          </p>
+          <div className={styles.permissionNote} aria-live="polite">
+            {note === 'blocked' && <BlockedNotice />}
+            {note === 'unsupported' && <p className={form.help}>{t('settings.reminders.unsupported')}</p>}
+          </div>
+        </div>
       </div>
       {available && on && (
         <>
@@ -148,11 +208,12 @@ function RemindersEditor({ available }: { available: boolean }): JSX.Element {
 export function Settings(): JSX.Element {
   const t = useT();
   const perf = usePerf();
+  const { grant } = usePush();
   return (
     <ViewFrame title={t('view.settings.title')} back="/profile">
       <section className={styles.section}>
         <h2 className={dataHeading}>{t('settings.reminders.title')}</h2>
-        <RemindersEditor available={remindersAvailable()} />
+        <RemindersEditor available={remindersAvailable()} onGrant={grant} />
       </section>
       {perf && (
         <section className={styles.section}>

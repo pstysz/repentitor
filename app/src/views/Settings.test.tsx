@@ -6,21 +6,31 @@ import { createPerfOptIn, PERF_KEY, type PerfControl, type PerfOptIn } from '../
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import type { ProfilePort, Reminders } from '../profile/port.ts';
 import { remindersAvailable } from '../profile/reminders-available.ts';
+import { notificationPermission, requestNotificationPermission } from '../push/permission.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 
 vi.mock('../profile/reminders-available.ts', () => ({ remindersAvailable: vi.fn(() => true) }));
+vi.mock('../push/permission.ts', () => ({ notificationPermission: vi.fn(), requestNotificationPermission: vi.fn() }));
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 const WEDNESDAY_1830 = Date.UTC(2027, 0, 13, 17, 30);
 const storedOn: Reminders = { on: true, time: '18:30', days: [1, 3, 5], nextAt: WEDNESDAY_1830 };
 const hint = 'Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.';
+const remindersHint = 'A push with your streak, due cards and tricky tasks.';
+const blockedTitle = 'Notifications are blocked';
+const blockedText = 'Reminders stay off. Allow notifications, then turn reminders on again.';
+const browserStep = 'In a browser: open the site settings next to the address bar and set Notifications to Allow.';
+const appStep = 'In the Home Screen app on an iPhone: open Settings, then Notifications, then RepENtitor, and turn on Allow Notifications.';
+const unsupportedText = 'This browser cannot show reminders. On iPhone, turn them on in the Home Screen app.';
 
 let port: ProfilePort;
 
 beforeEach(() => {
   vi.mocked(remindersAvailable).mockReturnValue(true);
+  vi.mocked(notificationPermission).mockReset().mockReturnValue('granted');
+  vi.mocked(requestNotificationPermission).mockReset().mockResolvedValue('granted');
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -72,6 +82,32 @@ const setTime = (value: string): void => {
 
 async function clickSave(): Promise<void> {
   await act(async () => fireEvent.click(save()));
+}
+
+async function tapSwitch(): Promise<void> {
+  await act(async () => fireEvent.click(remindSwitch()));
+}
+
+function expectHint(): void {
+  const help = screen.getByText(remindersHint);
+  expect(help.id).not.toBe('');
+  expect(remindSwitch().getAttribute('aria-describedby')).toBe(help.id);
+}
+
+function expectBlockedNotice(): void {
+  const region = screen.getByText(blockedTitle).closest<HTMLElement>('[aria-live="polite"]');
+  if (region === null) throw new Error('the notice is outside a live region');
+  expect(within(region).getByText(blockedText)).toBeDefined();
+  expect(
+    within(region)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual([browserStep, appStep]);
+  expect(within(region).getByText('In a browser:').tagName).toBe('STRONG');
+  expect(within(region).getByText('In the Home Screen app on an iPhone:').tagName).toBe('STRONG');
+  expectHint();
+  expect(remindSwitch().checked).toBe(false);
+  expect(save()).toBeDefined();
 }
 
 describe('Reminders editor: on or off, weekdays, time, next check', () => {
@@ -242,6 +278,74 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     vi.mocked(remindersAvailable).mockReturnValue(false);
     mount(storedOn);
     expect(screen.queryByText(/Next reminder/)).toBeNull();
+  });
+
+  test('granted permission turns the switch on with no request', async () => {
+    mount();
+    await tapSwitch();
+    expect(remindSwitch().checked).toBe(true);
+    expect(requestNotificationPermission).not.toHaveBeenCalled();
+  });
+
+  test('a permission not yet asked is requested from the tap, then the switch turns on', async () => {
+    vi.mocked(notificationPermission).mockReturnValue('default');
+    mount();
+    await tapSwitch();
+    expect(requestNotificationPermission).toHaveBeenCalledOnce();
+    expect(remindSwitch().checked).toBe(true);
+    expect(daysGroup()).toBeDefined();
+  });
+
+  test.each(['denied', 'default'] as const)('a request answered %s keeps the switch off and says how to allow it', async (answer) => {
+    vi.mocked(notificationPermission).mockReturnValue('default');
+    vi.mocked(requestNotificationPermission).mockResolvedValue(answer);
+    mount();
+    await tapSwitch();
+    expect(remindSwitch().checked).toBe(false);
+    expect(screen.queryByRole('group', { name: 'Days' })).toBeNull();
+    expectBlockedNotice();
+  });
+
+  test('a denied permission shows how to allow it with no request', async () => {
+    vi.mocked(notificationPermission).mockReturnValue('denied');
+    mount();
+    await tapSwitch();
+    expect(requestNotificationPermission).not.toHaveBeenCalled();
+    expectBlockedNotice();
+  });
+
+  test('the note container is the live region and the hint is not', async () => {
+    vi.mocked(notificationPermission).mockReturnValue('denied');
+    mount();
+    const live = screen.getByRole('switch', { name: 'Remind me to study' }).closest('form')?.querySelectorAll('[aria-live]');
+    expect(live).toHaveLength(1);
+    const region = live?.[0];
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.textContent).toBe('');
+    expect(screen.getByText(remindersHint).hasAttribute('aria-live')).toBe(false);
+    await tapSwitch();
+    expect(region?.textContent).toContain(blockedTitle);
+    expect(region?.contains(screen.getByText(remindersHint))).toBe(false);
+  });
+
+  test('without the Notification API the tap points to the Home Screen app', async () => {
+    vi.mocked(notificationPermission).mockReturnValue('unsupported');
+    mount();
+    expect(remindSwitch().disabled).toBe(false);
+    await tapSwitch();
+    expect(requestNotificationPermission).not.toHaveBeenCalled();
+    expect(remindSwitch().checked).toBe(false);
+    expect(screen.getByText(unsupportedText).closest('[aria-live="polite"]')).not.toBeNull();
+    expect(screen.queryByText(blockedTitle)).toBeNull();
+    expectHint();
+  });
+
+  test('turning the switch off asks nothing', async () => {
+    vi.mocked(notificationPermission).mockReturnValue('default');
+    mount(storedOn);
+    await tapSwitch();
+    expect(requestNotificationPermission).not.toHaveBeenCalled();
+    expect(remindSwitch().checked).toBe(false);
   });
 
   test('without an opt-in the Performance data section is absent', () => {

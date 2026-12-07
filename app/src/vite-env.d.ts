@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_PICKER_API_KEY?: string;
   readonly VITE_GOOGLE_CLIENT_ID?: string;
   readonly VITE_PICKER_APP_ID?: string;
+  readonly VITE_FCM_VAPID_KEY?: string;
 }
 
 declare const __APP_VERSION__: string;

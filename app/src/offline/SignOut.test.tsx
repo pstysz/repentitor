@@ -4,6 +4,7 @@ import { App } from '../App.tsx';
 import type { AuthPort } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { LearnerPort } from '../learner/port.ts';
+import type { Push } from '../push/register.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -32,11 +33,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function mount(): void {
+function mount(push?: Push): void {
   history.replaceState(null, '', '#/profile');
   render(
     <LanguageProvider>
-      <App learner={learner} auth={auth} profile={fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } })} />
+      <App learner={learner} auth={auth} push={push} profile={fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } })} />
     </LanguageProvider>,
   );
 }
@@ -225,6 +226,113 @@ test('a failed sign-out reloads the tab', async () => {
   mount();
   await act(async () => fireEvent.click(signOutButton()));
   expect(reloadTab).toHaveBeenCalledOnce();
+});
+
+function fakePush(forget: () => Promise<void> = async () => undefined): Push {
+  return { enable: vi.fn(async () => undefined), forget: vi.fn(forget), restore: vi.fn(), release: vi.fn(async () => undefined) };
+}
+
+test('Stay restores the push id', async () => {
+  pendWrites('3');
+  const push = fakePush();
+  mount(push);
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  cleanup();
+  expect(push.restore).toHaveBeenCalledExactlyOnceWith('learner-1');
+});
+
+test('Escape restores the push id', async () => {
+  pendWrites('3');
+  const push = fakePush();
+  mount(push);
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  cleanup();
+  expect(push.restore).toHaveBeenCalledExactlyOnceWith('learner-1');
+});
+
+test('leaving Profile during the wait restores the push id once', async () => {
+  const pending = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  const push = fakePush();
+  mount(push);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await act(async () => fireEvent.click(signOutButton()));
+  await act(async () => goToTraining());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  await act(async () => pending.resolve());
+  expect(push.restore).toHaveBeenCalledExactlyOnceWith('learner-1');
+});
+
+test('leaving Profile with the warning open restores the push id once', async () => {
+  const pending = deferred();
+  vi.mocked(learner.pendingWrites).mockReturnValue(pending.promise);
+  const push = fakePush();
+  mount(push);
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  await act(async () => goToTraining());
+  await act(async () => pending.resolve());
+  expect(push.restore).toHaveBeenCalledExactlyOnceWith('learner-1');
+});
+
+test('Sign out anyway does not restore the push id', async () => {
+  pendWrites('3');
+  const push = fakePush();
+  mount(push);
+  await clickAndWait();
+  await screen.findByRole('alertdialog');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign out anyway' })));
+  expect(auth.signOut).toHaveBeenCalledOnce();
+  cleanup();
+  expect(push.restore).not.toHaveBeenCalled();
+});
+
+test('a settled sign-out does not restore the push id', async () => {
+  const push = fakePush();
+  mount(push);
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(auth.signOut).toHaveBeenCalledOnce();
+  cleanup();
+  expect(push.restore).not.toHaveBeenCalled();
+});
+
+test('sign-out forgets the push id before the pending-writes wait', async () => {
+  pendWrites('3');
+  const push = fakePush();
+  mount(push);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(push.forget).toHaveBeenCalledExactlyOnceWith('learner-1');
+  const forgotAt = vi.mocked(push.forget).mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
+  expect(forgotAt).toBeLessThan(vi.mocked(learner.pendingWrites).mock.invocationCallOrder.at(-1) ?? 0);
+  expect(auth.signOut).not.toHaveBeenCalled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+});
+
+test('sign-out releases the push registration', async () => {
+  const push = fakePush();
+  mount(push);
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(push.release).toHaveBeenCalledOnce();
+  expect(auth.signOut).toHaveBeenCalledOnce();
+});
+
+test('a failed forget still signs out', async () => {
+  const push = fakePush(() => Promise.reject(new Error('offline')));
+  mount(push);
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(push.forget).toHaveBeenCalledOnce();
+  expect(auth.signOut).toHaveBeenCalledOnce();
 });
 
 test('the sync note sits above Sign out', () => {
