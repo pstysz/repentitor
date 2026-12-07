@@ -73,6 +73,13 @@ describe('configValues', () => {
     expect(() => configValues(parameters.replace(row, changed))).toThrow(`cannot read the "${name}" row`);
   });
 
+  test('throws when a task class model is not in the allowlist', () => {
+    const row = '| Model allowlist | Claude Haiku 5.5, Claude Sonnet 5.5 and Claude Opus 5.5';
+    expect(parameters).toContain(row);
+    const narrowed = parameters.replace(row, '| Model allowlist | Claude Sonnet 5.5 and Claude Opus 5.5');
+    expect(() => configValues(narrowed)).toThrow('the model "Claude Haiku 5.5" of task class hint is not in the allowlist');
+  });
+
   test('the written values pass modelSettingsOf', () => {
     const values = configValues(parameters);
     expect(modelSettingsOf(values)).toEqual(values);

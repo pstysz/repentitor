@@ -7,9 +7,9 @@ import type { CallResult } from '@repentitor/pipeline/failure';
 import type { ActualCost, CostGuard, ReserveCall } from '@repentitor/pipeline/guard';
 import { MODEL_IDS } from '@repentitor/pipeline/models';
 import { SETTLE_MARGIN_MS } from '@repentitor/pipeline/single';
-import { checkInputSchema } from '@repentitor/pipeline/tasks/check';
+import { CHECK_CARD_TYPES, checkInputSchema } from '@repentitor/pipeline/tasks/check';
 import { explainInputSchema, profileSchema } from '@repentitor/pipeline/tasks/explain';
-import { hintInputSchema, hintJsonSchema, hintRequest, hintSchema } from '@repentitor/pipeline/tasks/hint';
+import { HINT_CARD_TYPES, hintInputSchema, hintJsonSchema, hintRequest, hintSchema } from '@repentitor/pipeline/tasks/hint';
 import { type LevelLesson, pickLevelLessons } from '@repentitor/pipeline/tasks/level';
 import { sentencesInputSchema } from '@repentitor/pipeline/tasks/sentences';
 import { wordInputSchema } from '@repentitor/pipeline/tasks/word';
@@ -47,9 +47,12 @@ describe('measurement cases', () => {
   }
 
   it('holds one hint case and one check case per card type', () => {
-    for (const taskClass of ['hint', 'check']) {
+    for (const [taskClass, cardTypes] of [
+      ['hint', HINT_CARD_TYPES],
+      ['check', CHECK_CARD_TYPES],
+    ] as const) {
       const types = casesOf(taskClass).map(({ input }) => (input as { card: { type: string } }).card.type);
-      expect(types.sort()).toEqual(['cloze', 'fix', 'gap', 'translate', 'vocab']);
+      expect(types.sort()).toEqual([...cardTypes].sort());
     }
   });
 

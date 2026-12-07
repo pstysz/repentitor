@@ -2,7 +2,7 @@
   {
     "id": "one-entry",
     "input": {
-      "entries": [{ "key": "L01:L01-v01", "prompt": "NATIVE: to wake up", "answer": "wake up", "note": "Phrasal verb: wake up." }],
+      "entries": [{ "key": "L01:L01-v01", "prompt": "NATIVE: to wake up", "answer": "wake up", "note": "NATIVE: Phrasal verb: wake up." }],
       "profile": { "nativeLanguage": "pl", "level": "B1" }
     }
   },
@@ -10,12 +10,12 @@
     "id": "eight-entries",
     "input": {
       "entries": [
-        { "key": "L01:L01-v01", "prompt": "NATIVE: to wake up", "answer": "wake up", "note": "Phrasal verb: wake up." },
-        { "key": "L01:L01-c01", "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "In the 3rd person singular we add -s." },
-        { "key": "L02:L02-v01", "prompt": "NATIVE: to borrow", "answer": "borrow", "note": "Borrow means to take something and give it back." },
-        { "key": "L02:L02-c01", "prompt": "NATIVE: We visited our friends yesterday.", "answer": "visited", "note": "Regular verbs take -ed in the past." },
-        { "key": "L03:L03-v01", "prompt": "NATIVE: experience", "answer": "experience", "note": "Uncountable when it means knowledge from doing a job." },
-        { "key": "L03:L03-c01", "prompt": "NATIVE: I have lived here for three years.", "answer": "have lived", "note": "Present Perfect with for." },
+        { "key": "L01:L01-v01", "prompt": "NATIVE: to wake up", "answer": "wake up", "note": "NATIVE: Phrasal verb: wake up." },
+        { "key": "L01:L01-c01", "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "NATIVE: In the 3rd person singular we add -s." },
+        { "key": "L02:L02-v01", "prompt": "NATIVE: to borrow", "answer": "borrow", "note": "NATIVE: Borrow means to take something and give it back." },
+        { "key": "L02:L02-c01", "prompt": "NATIVE: We visited our friends yesterday.", "answer": "visited", "note": "NATIVE: Regular verbs take -ed in the past." },
+        { "key": "L03:L03-v01", "prompt": "NATIVE: experience", "answer": "experience", "note": "NATIVE: Uncountable when it means knowledge from doing a job." },
+        { "key": "L03:L03-c01", "prompt": "NATIVE: I have lived here for three years.", "answer": "have lived", "note": "NATIVE: Present Perfect with for." },
         { "key": "own:o1", "prompt": "NATIVE: to postpone", "answer": "postpone", "note": "" },
         { "key": "own:o2", "prompt": "NATIVE: reliable", "answer": "reliable", "note": "NATIVE: said about people and machines" }
       ],

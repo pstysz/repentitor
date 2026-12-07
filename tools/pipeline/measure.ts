@@ -13,7 +13,7 @@ import {
 import { cost } from '@repentitor/pipeline/cost';
 import { type CallResult, type Outcome, readJson, stopFailure, timedOut } from '@repentitor/pipeline/failure';
 import { type CostGuard, type GuardEntry, guardEntry, reserveThen } from '@repentitor/pipeline/guard';
-import { MODEL_IDS } from '@repentitor/pipeline/models';
+import { modelId } from '@repentitor/pipeline/models';
 import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { failureOf, SETTLE_MARGIN_MS } from '@repentitor/pipeline/single';
 import { checkInputSchema, checkJsonSchema, checkRequest, checkSchema } from '@repentitor/pipeline/tasks/check';
@@ -32,7 +32,7 @@ export type JudgeOutcome =
 
 export type JudgeInput = { rubric: string; nativeLanguage: string; input: unknown; output: unknown };
 
-const JUDGE_MODEL = 'claude-opus-5-5';
+const JUDGE_MODEL = modelId('Claude Opus 5.5');
 const MAX_TOKENS = 16000;
 
 export const criteriaOf = (rubric: string): string[] => [...rubric.matchAll(/^## ([a-z][A-Za-z]*)\s*$/gm)].map((match) => match[1] ?? '');
@@ -72,12 +72,6 @@ export const scoreOf = (result: CallResult, criteria: readonly string[]): JudgeO
 };
 
 type Config = { model: string; effort: ModelCall['effort'] };
-
-const modelId = (name: string): string => {
-  const id = MODEL_IDS[name];
-  if (id === undefined) throw new Error(`no API id for the model "${name}"`);
-  return id;
-};
 
 export const CONFIGS: readonly Config[] = ['Claude Haiku 5.5', 'Claude Sonnet 5.5'].flatMap((name) =>
   (['low', 'medium'] as const).map((effort) => ({ model: modelId(name), effort })),

@@ -3,7 +3,7 @@
     "id": "lesson-entry-first",
     "input": {
       "target": { "key": "L01:L01-c01", "page": null },
-      "entry": { "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "In the 3rd person singular we add -s." },
+      "entry": { "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "NATIVE: In the 3rd person singular we add -s." },
       "profile": { "nativeLanguage": "pl", "level": "B1" },
       "previous": null
     }
@@ -12,7 +12,7 @@
     "id": "lesson-entry-again",
     "input": {
       "target": { "key": "L01:L01-c01", "page": null },
-      "entry": { "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "In the 3rd person singular we add -s." },
+      "entry": { "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "NATIVE: In the 3rd person singular we add -s." },
       "profile": { "nativeLanguage": "pl", "level": "B1" },
       "previous": {
         "memo": "NATIVE: Add -s to the verb after he, she and it.",
