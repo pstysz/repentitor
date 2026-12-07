@@ -516,7 +516,7 @@ describe('claim', () => {
   it('reaps closed issues', () => {
     const dir = freshDir();
     for (const issue of issues) claim(dir, issue, `chore/${issue}-x`, () => false, slotCap);
-    expect(claim(dir, extra, `chore/${extra}-x`, (slot) => slot.issue === 3, slotCap)).toEqual({ status: 'claimed' });
+    expect(claim(dir, extra, `chore/${extra}-x`, (slot) => slot.issue === 3, slotCap)).toEqual({ status: 'claimed', reaped: [3] });
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([...issues.filter((issue) => issue !== 3), extra]);
   });
 
@@ -524,7 +524,7 @@ describe('claim', () => {
     const dir = freshDir();
     claim(dir, 1, 'chore/1-x', () => false, slotCap);
     endStart(dir, 1);
-    expect(claim(dir, 2, 'chore/2-x', lookup(''), slotCap)).toEqual({ status: 'claimed' });
+    expect(claim(dir, 2, 'chore/2-x', lookup(''), slotCap)).toEqual({ status: 'claimed', reaped: [1] });
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2]);
   });
 
@@ -554,7 +554,7 @@ describe('claim', () => {
         lookup('', (issue) => (issue === 1 ? 'CLOSED' : 'OPEN')),
         slotCap,
       ),
-    ).toEqual({ status: 'claimed' });
+    ).toEqual({ status: 'claimed', reaped: [1] });
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2]);
   });
 
@@ -580,7 +580,7 @@ describe('claim', () => {
     claim(dir, 12, 'chore/12-x', () => false, slotCap);
     markReady(dir, 12);
     endStart(dir, 12);
-    expect(claim(dir, 12, 'chore/12-x', lookup(''), slotCap)).toEqual({ status: 'claimed' });
+    expect(claim(dir, 12, 'chore/12-x', lookup(''), slotCap)).toEqual({ status: 'claimed', reaped: [12] });
     expect(listSlots(dir)).toMatchObject([{ issue: 12, ready: false, pid: process.pid }]);
   });
 
@@ -3352,10 +3352,10 @@ describe('cli', () => {
       expect(clearHold(path)).toBe(false);
     });
 
-    const releaseView = (/** @type {number} */ number, /** @type {string[]} */ labels = []) => ({
+    const releaseView = (/** @type {number} */ number, /** @type {string[]} */ labels = [], state = 'OPEN') => ({
       [`gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
         title: 'Slot',
-        state: 'OPEN',
+        state,
         assignees: [],
         labels: labels.map((name) => ({ name })),
         url: '',
@@ -3421,6 +3421,53 @@ describe('cli', () => {
       const { commonDir, flow } = statusRepo();
       expect(flow(['release', '9'])).toBe('not held');
       expect(readLog(join(commonDir, stateDir))).toEqual([]);
+    });
+
+    describe('claim that reaps a slot', () => {
+      const unlisted = { 'git worktree list --porcelain': '' };
+
+      /**
+       * @param {Record<string, string | (() => string)>} answers
+       */
+      function reapingClaim(answers) {
+        /** @type {string[]} */
+        const writes = [];
+        const { dir, flow } = statusRepo({ ...unlisted, ...answers }, (command) => {
+          writes.push(command.join(' '));
+          return '';
+        });
+        return { dir, writes, result: flow(['claim', '9', 'chore/9-x']) };
+      }
+
+      it('removes the question label of a closed issue with one write', () => {
+        const { dir, writes, result } = reapingClaim({ ...releaseView(7, ['asks'], 'CLOSED'), ...releaseView(8) });
+        expect(result).toBe('claimed');
+        expect(findSlot(dir, 7)).toBeUndefined();
+        expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+      });
+
+      it('writes nothing for a closed issue without the label', () => {
+        const { writes, result } = reapingClaim({ ...releaseView(7, ['other'], 'CLOSED'), ...releaseView(8) });
+        expect(result).toBe('claimed');
+        expect(writes).toEqual([]);
+      });
+
+      it('keeps the question label of an open issue', () => {
+        const { dir, writes, result } = reapingClaim({ ...releaseView(7, ['asks']), ...releaseView(8, ['asks']) });
+        expect(result).toBe('claimed');
+        expect(findSlot(dir, 7)).toBeUndefined();
+        expect(writes).toEqual([]);
+      });
+
+      it('returns the claim result when the label read fails', () => {
+        const { result } = reapingClaim({
+          'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+            throw new Error('gh down');
+          },
+          ...releaseView(8),
+        });
+        expect(result).toBe('claimed');
+      });
     });
 
     it('shows ? on every row when the own session is not listed', () => {

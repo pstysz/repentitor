@@ -56,7 +56,7 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  * @typedef {{ issues: number[], at?: string }} Queue
  * @typedef {Record<string, import('./groups.mjs').GroupEntry>} Groups
  * @typedef {{ name: string, issue: number | null, branch: string, pid: number, at: string }} NamedLock
- * @typedef {{ status: 'claimed' | 'rerun' | 'continued' } | { status: 'refused', reason: string, full?: true }} Decision
+ * @typedef {{ status: 'claimed' | 'rerun' | 'continued', reaped?: number[] } | { status: 'refused', reason: string, full?: true, reaped?: number[] }} Decision
  */
 
 /**
@@ -711,16 +711,21 @@ function refusal(issue, held) {
 /**
  * @param {string} dir
  * @param {Slot[]} stale
+ * @returns {number[]}
  */
 function reap(dir, stale) {
+  /** @type {number[]} */
+  const reaped = [];
   for (const old of stale) {
     const current = findSlot(dir, old.issue);
     if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) {
       recordTab(dir, current);
       remove(slotPath(dir, old.issue));
       if (current.group !== undefined) startWait(dir, current.group);
+      reaped.push(old.issue);
     }
   }
+  return reaped;
 }
 
 /**
@@ -825,7 +830,7 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
   if (refused) return refused;
   const stale = listSlots(dir).filter((slot) => isStale(slot));
   return withLock(dir, () => {
-    reap(dir, stale);
+    const reaped = reap(dir, stale);
     const slots = listSlots(dir);
     const result = decide(slots, issue, branch, slotCap, reserved, worktree);
     if (result.status !== 'refused') {
@@ -843,8 +848,17 @@ export function claim(dir, issue, branch, isStale, slotCap, reserved = false, se
       if (group && group.key === key) writeHome(dir, { groups, group, slots, held, issue, number });
       if (!held) remove(join(dirname(dir), `${PROPOSAL}.json`));
     }
-    return result;
+    return withReaped(result, reaped);
   });
+}
+
+/**
+ * @param {Decision} result
+ * @param {number[]} reaped
+ * @returns {Decision}
+ */
+function withReaped(result, reaped) {
+  return reaped.length > 0 ? { ...result, reaped } : result;
 }
 
 /**
@@ -2607,25 +2621,32 @@ function issueless(command, context) {
 }
 
 /**
- * @param {Context} context
+ * @param {string | undefined} label
  * @param {number} issue
+ * @param {import('./adapters/index.mjs').Tracker} readTracker
+ * @param {() => import('./adapters/index.mjs').Tracker} writeTracker
+ * @param {boolean} [closedOnly]
  * @returns {string | undefined}
  */
-function clearQuestionLabel(context, issue) {
-  const label = context.config.labels.question;
+export function clearQuestionLabel(label, issue, readTracker, writeTracker, closedOnly = false) {
   if (!label) return undefined;
   try {
-    if (
-      context
-        .adapters()
-        .tracker.issue(issue)
-        .labels.some(({ name }) => name === label)
-    )
-      context.writeTracker().label(issue, label, false);
+    const { state, labels } = readTracker.issue(issue);
+    if ((!closedOnly || state !== 'OPEN') && labels.some(({ name }) => name === label)) writeTracker().label(issue, label, false);
     return undefined;
   } catch (error) {
     return `label failed: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/**
+ * @param {Decision} result
+ * @param {string | undefined} label
+ * @param {import('./adapters/index.mjs').Tracker} readTracker
+ * @param {() => import('./adapters/index.mjs').Tracker} writeTracker
+ */
+export function clearReapedLabels({ reaped = [] }, label, readTracker, writeTracker) {
+  for (const issue of reaped) clearQuestionLabel(label, issue, readTracker, writeTracker, true);
 }
 
 /**
@@ -2637,7 +2658,7 @@ function releaseCommand(context, issue) {
   const { config, commonDir, dir } = context;
   const phase = findSlot(dir, issue)?.phase;
   if (!release(dir, issue)) return 'not held';
-  const labelFailure = clearQuestionLabel(context, issue);
+  const labelFailure = clearQuestionLabel(config.labels.question, issue, context.adapters().tracker, context.writeTracker);
   appendLog(join(commonDir, config.stateDir), {
     time: new Date().toISOString(),
     action: 'release',
@@ -2658,7 +2679,9 @@ function releaseCommand(context, issue) {
 function withIssue(command, issue, arg, context) {
   const { config, commonDir, dir, read, env } = context;
   if (command === 'claim' && arg) {
-    const result = claim(dir, issue, arg, staleLookup(read, context.adapters().tracker.issueState), config.slotCap, true);
+    const { tracker } = context.adapters();
+    const result = claim(dir, issue, arg, staleLookup(read, tracker.issueState), config.slotCap, true);
+    clearReapedLabels(result, config.labels.question, tracker, context.writeTracker);
     if (result.status === 'refused')
       throw new Error(refusalText(result, listSlots(dir), commonDir, context.adapters().sessions, env.CLAUDE_CODE_SESSION_ID));
     return result.status;

@@ -545,6 +545,52 @@ describe('start', () => {
     });
   });
 
+  describe('reaped slot', () => {
+    /**
+     * @param {string} state
+     * @param {string[]} labels
+     * @param {boolean} [failRead]
+     */
+    function withReaped(state, labels, failRead = false) {
+      const found = fake();
+      claim(found.dir, 99, 'chore/99-x', () => false, slotCap);
+      endStart(found.dir, 99);
+      const read = found.io.read;
+      found.io.read = (command) => {
+        if (command.join(' ') !== 'gh issue view 99 --json title,state,assignees,labels,url,projectItems,parent') return read(command);
+        if (failRead) throw new Error('gh down');
+        return JSON.stringify({
+          title: 'Old',
+          state,
+          assignees: [],
+          labels: labels.map((name) => ({ name })),
+          url: '',
+          projectItems: [],
+          parent: null,
+        });
+      };
+      return found;
+    }
+
+    it('loses the question label of a closed issue with one write', () => {
+      const found = withReaped('CLOSED', ['asks']);
+      start(['--config', configPath, 'chore/12-x'], found.io, {});
+      expect(listSlots(found.dir).map((slot) => slot.issue)).toEqual([12]);
+      expect(found.writes.filter((command) => command.includes('99'))).toEqual([['gh', 'issue', 'edit', '99', '--remove-label', 'asks']]);
+    });
+
+    it('keeps the question label of an open issue', () => {
+      const found = withReaped('OPEN', ['asks']);
+      start(['--config', configPath, 'chore/12-x'], found.io, {});
+      expect(found.writes.filter((command) => command.includes('99'))).toEqual([]);
+    });
+
+    it('still starts when the label read fails', () => {
+      const found = withReaped('CLOSED', ['asks'], true);
+      expect(start(['--config', configPath, 'chore/12-x'], found.io, {})).toBe(found.path);
+    });
+  });
+
   it('refuses a dry run on an abandoned own slot Doing', () => {
     const { io, env, dir } = fake();
     env.failSetup = true;

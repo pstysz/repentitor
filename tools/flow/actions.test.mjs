@@ -102,6 +102,26 @@ function fallback(key) {
   return undefined;
 }
 
+/**
+ * @param {number} issue
+ * @param {string} state
+ * @param {string[]} labels
+ * @returns {Record<string, string>}
+ */
+function issueView(issue, state, labels) {
+  return {
+    [`gh issue view ${issue} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
+      title: 'Task',
+      state,
+      assignees: [],
+      labels: labels.map((name) => ({ name })),
+      url: '',
+      projectItems: [],
+      parent: null,
+    }),
+  };
+}
+
 /** @type {import('vitest').MockInstance<typeof console.log>} */
 let printed;
 beforeEach(() => {
@@ -299,6 +319,44 @@ describe('start', () => {
     const repo = flowRepo();
     actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner: fakeRunner({ start: () => 't-12' }) }));
     expect(repo.slot(12)?.terminal).toBe('t-12');
+  });
+
+  /**
+   * @param {string} state
+   * @returns {string[][]}
+   */
+  function startOverReaped(state) {
+    const repo = flowRepo(issueView(7, state, ['asks']));
+    repo.hold(7);
+    /** @type {string[][]} */
+    const writes = [];
+    const write = (/** @type {string[]} */ command) => {
+      writes.push(command);
+      return '';
+    };
+    const tracker = createGithubTracker({ read: repo.read, write }, config.board);
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, { tracker }));
+    expect(repo.slot(7)).toBeUndefined();
+    return writes;
+  }
+
+  it('removes the question label of a reaped closed issue', () => {
+    expect(startOverReaped('CLOSED')).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+  });
+
+  it('keeps the question label of a reaped open issue', () => {
+    expect(startOverReaped('OPEN')).toEqual([]);
+  });
+
+  it('starts although the label read of a reaped closed issue fails', () => {
+    const repo = flowRepo({
+      'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+        throw new Error('gh down');
+      },
+    });
+    repo.hold(7);
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, {}));
+    expect(repo.slot(12)).toMatchObject({ branch: 'feat/12-a-b' });
   });
 
   it('prints the start on a dry run and claims nothing', () => {
@@ -551,6 +609,22 @@ describe('resume-claim', () => {
     });
     expect(slot(12)).not.toHaveProperty('phase');
     expect(slot(12)).not.toHaveProperty('group');
+    expect(writes).toEqual([]);
+  });
+
+  it('removes the question label of a reaped closed issue', () => {
+    const { table, hold, writes, run } = lostClaim();
+    Object.assign(table, issueView(7, 'CLOSED', ['asks']));
+    hold(7);
+    run();
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+  });
+
+  it('keeps the question label of a reaped open issue', () => {
+    const { table, hold, writes, run } = lostClaim();
+    Object.assign(table, issueView(7, 'OPEN', ['asks']));
+    hold(7);
+    run();
     expect(writes).toEqual([]);
   });
 

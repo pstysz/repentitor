@@ -7,6 +7,7 @@ import {
   changeSlot,
   claim,
   claimGroup,
+  clearReapedLabels,
   clearStop,
   decide,
   findSlot,
@@ -144,6 +145,7 @@ function start([issueArg, branch], deps) {
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true, undefined, false, group);
+  clearReapedLabels(result, config.labels.question, tracker, () => tracker);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   /** @type {string | undefined} */
@@ -190,6 +192,7 @@ function resumeClaim([issueArg], deps) {
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, false, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, false, undefined, true);
+  clearReapedLabels(result, config.labels.question, tracker, () => tracker);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'continued') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   if (dryRun) return `would resume #${issue} ${branch}`;

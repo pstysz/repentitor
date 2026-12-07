@@ -9,6 +9,7 @@ import {
   changeSlot,
   claim,
   claimGroup,
+  clearReapedLabels,
   decide,
   gitCommonDir,
   listSlots,
@@ -197,6 +198,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  *   path: string,
  *   url: string,
  *   slotCap: number,
+ *   questionLabel: string | undefined,
  *   ownId: string | undefined,
  *   group: import('./adapters/index.mjs').Group | undefined,
  * }} ClaimOptions
@@ -206,7 +208,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
  * @param {ClaimOptions} options
  * @returns {{ status: 'claimed' | 'rerun' | 'continued', held: import('./flow.mjs').Slot | undefined, number: number }}
  */
-function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, ownId, group }) {
+function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, questionLabel, ownId, group }) {
   const isStale = staleLookup(io.read, tracker.issueState);
   const live = () => listSlots(dir).filter((slot) => !isStale(slot));
   const worktree = io.exists(path) && io.read(['git', 'worktree', 'list', '--porcelain']).split('\n').includes(`branch refs/heads/${branch}`);
@@ -219,6 +221,7 @@ function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branc
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(live(), issue, branch, slotCap, false, worktree))
     : claim(dir, issue, branch, isStale, slotCap, false, ownId, worktree, group);
+  clearReapedLabels(result, questionLabel, tracker, () => tracker);
   if (result.status === 'refused') {
     throw new Error(`${url}: ${refusalText(result, dryRun ? live() : listSlots(dir), commonDir, sessions, ownId)}`);
   }
@@ -303,6 +306,7 @@ export function start(argv, io, env = process.env) {
     path,
     url: state.url,
     slotCap,
+    questionLabel: config.labels.question,
     ownId,
     group: claimGroup(dir, issue, state.labels, state.group, config.labels.priority),
   });
