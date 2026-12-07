@@ -93,7 +93,7 @@ Each issue ships in its own PR, in this order.
 5. [#381](https://github.com/pstysz/repentitor/issues/381): Pick, Close and Watch.
 6. [#378](https://github.com/pstysz/repentitor/issues/378): the gate part of Merge gate.
 7. [#380](https://github.com/pstysz/repentitor/issues/380): Work and the merge part of Merge gate.
-8. [#677](https://github.com/pstysz/repentitor/issues/677) and [#383](https://github.com/pstysz/repentitor/issues/383): extraction to a plugin repository, in the order of [Cutover](#cutover). #383 ships as the PRs of Cutover steps 2 to 8.
+8. [#677](https://github.com/pstysz/repentitor/issues/677) and [#383](https://github.com/pstysz/repentitor/issues/383): extraction to a plugin repository, in the order of [Cutover](#cutover). #383 ships as the PRs of Cutover steps 2 to 8 and the fallback PRs that Cutover names.
 
 ## Pick
 
@@ -660,7 +660,7 @@ An idempotent POSIX shell script of the template. A Copier task runs it on the f
 
 ### Cutover
 
-The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs. A row waits for the rows above it, except the step 8 PRs. The Template PR waits for step 6, because it carries the files of steps 5 and 6 and relies on the plugin hook of step 3. The Bootstrap and Interview PRs wait only for step 1.
+The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs. A fallback of the measured facts below adds the PRs it names, after step 4 and before step 5. A row waits for the rows above it, except the step 8 PRs. The Template PR waits for step 6, because it carries the files of steps 5 and 6 and relies on the plugin hook of step 3. The Bootstrap and Interview PRs wait only for step 1.
 
 | Step | Repository | Work | Also changes |
 |---|---|---|---|
@@ -676,10 +676,10 @@ The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs
 - After step 4 merges, `claude plugin install flow@repentitor --scope project` runs in the main checkout outside the sandbox. Then every open session restarts. The installed plugin then shadows `.claude/skills/flow/`, per [Evidence](#evidence).
 - Step 7 runs in a session of the installed plugin. Its Cleanup pull removes `tools/flow/`. `flow paused` and `flow release` after the pull still run from the plugin cache.
 - From step 4 to step 7 `flow.config.json` still holds `flowDir`. The loader ignores a key outside the schema, per [Schema](#schema).
-- #383 measures three facts after the install and before a worker starts. A fallback lands as its own PR before step 5.
-  - First, a worker started in the main checkout has `flow` on its PATH after EnterWorktree, also in a background or unsandboxed Bash. If not, plugin skills and agents call `"${CLAUDE_PLUGIN_ROOT}/bin/flow"`. Project code is not affected, because `tools/flow-cli.mjs` also reads `claude plugin list --json`.
-  - Second, that worker loads the plugin. If not, the install uses `--scope user`.
-  - Third, `git status` shows no change of `.claude/settings.json` after the install. If it shows one, the fallback PR commits `.claude/settings.json` as the install wrote it.
+- #383 measures three facts after the install and before a worker starts. A fact that fails runs its fallback before step 5.
+  - First, a worker started in the main checkout has `flow` on its PATH after EnterWorktree, also in a background or unsandboxed Bash. If not, a PR of the plugin repository makes plugin skills and agents call `"${CLAUDE_PLUGIN_ROOT}/bin/flow"`, then a tag. A PR of this repository then moves the pin of step 4 to that tag. Then the installed plugin moves to that tag and every open session restarts. Project code is not affected, because `tools/flow-cli.mjs` also reads `claude plugin list --json`.
+  - Second, that worker loads the plugin. If not, the install runs again with `--scope user` and every open session restarts. This fallback has no PR.
+  - Third, `git status` shows no change of `.claude/settings.json` after the install. If it shows one, a PR of this repository commits `.claude/settings.json` as the install wrote it.
 
 ## Config
 
