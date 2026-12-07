@@ -40,7 +40,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
 | `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
-| `upkeep <count>` | no action. The tick rechecked `<count>` issues for drift and stored the findings |
+| `upkeep <count>` | [Upkeep](#upkeep). The tick rechecked `<count>` issues for drift and stored the findings |
 | `candidate <N> resume [<labels>] <title>` | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. This row also decides such a line beside a `wait pause` or `wait hold` line |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
@@ -64,6 +64,8 @@ Before a start, judge which candidates can start beside the work in progress. Th
   - No conflict: each adds one command to the command list of one CLI file, or own keys to one locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
 - Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
+- A candidate whose Scope extends what a work-in-progress issue `<M>` creates depends on it. That is no conflict. Run `flow upkeep link <N> <M> "<reason>"` instead of a skip. Its `blocked by` or `already blocked by` line links the candidate, and the candidate gets no `note skip` triple, because the link logs itself. A refusal keeps the skip with the refusal as evidence. Work without an issue keeps the skip.
+- A linked candidate counts as a skipped one in every other rule of Conflicts and [Start](#start). Its `home` or `borrow` line gets a stand-in. A queued or priority linked candidate counts as work in progress.
 - The `queued` mark of a `candidate` or `work` line counts as the priority label.
 - A queued or priority candidate held back by queued or priority work keeps its place in the order of the tick. Skip it as any other skip. Judge each later candidate as usual. A later candidate that conflicts with it is skipped.
 - All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
@@ -113,6 +115,32 @@ A `propose <n> free slots` line opens a free-slot spell: a slot is free and no i
 8. A validation refusal gets one corrected file and one rerun of `flow propose`. The validation refusals are `proposal needs value and unblock lists ...`, `proposal entry needs ...`, `#<N> is not open`, and the Node error of a file that cannot be read or holds invalid JSON.
 9. A second validation refusal gets `note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
 10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `note propose-refused - "<refusal>"` and no push.
+
+## Upkeep
+
+An `upkeep <count>` line runs these steps. Each `flow` command runs with `dangerouslyDisableSandbox: true` and logs its own writes and refusals.
+
+1. Run `flow upkeep`. Empty output ends the steps. Printed lines are the batch. `flow upkeep` records each issue of the batch with the key that the agent will see.
+2. Start one `general-purpose` agent with `model: haiku`. The Agent tool runs it in the background and returns at once. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`. Go on with the loop. Steps 6 to 9 run when its report arrives as a message.
+3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
+4. The brief holds the actions. The agent gives one verdict per issue, not per line:
+   - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
+   - `wait`: the issue waits on something that has no issue yet, and it lacks the waiting label of the config.
+   - `unwait`: the issue has the waiting label, and the reason of the wait is gone.
+   - `keep`: no change fits. The evidence says why. A `closed-parent` or `cycle` finding gets `keep`.
+5. The brief holds the report shape: `{ "verdicts": [ { "issue": <N>, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M>, "evidence": "<one line>" } ] }`. `blocker` is only for `link`. The evidence is one non-empty line.
+6. Write the report as it is to a file in the scratchpad with Write. Add no issue list and no key. `apply` reads the batch that step 1 recorded.
+7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
+8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.
+9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "verdicts": [] }`. So no batch is judged again on the same inputs.
+10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then run `flow watch moved`, only for a moved `flow watch`. Its output decides the stop:
+    - `running`: stop that `watch` with `TaskStop` and its ID. It starts no tick after `watch moved`.
+    - lines: that `watch` ended after its tick and gets no stop. Act on the lines as step 5 of [Loop](#loop) says for an exit 0 of `watch`.
+    - `unknown`: that `watch` exited 1 and gets no stop. Act as step 6 of [Loop](#loop) says.
+    - `failed <message>`: that `watch` exited otherwise and gets no stop. Act as step 7 of [Loop](#loop) says, with `<message>` as the output.
+    - empty: that `watch` ended with no tick and gets no stop.
+    Act only on the output of `watch moved`, never on the output of the moved `watch`. Then go on at step 4 of [Loop](#loop), except after `unknown` or `failed`, which follow step 6 or 7.
+11. While the agent runs, an `upkeep` line runs none of these steps. So step 1 never replaces the batch that the agent judges. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. Then step 1 runs once more, and non-empty output starts a new agent. A second loss in a row waits for the next `upkeep` line. A later report of an agent noted as lost gets no `apply`, because step 1 replaced its batch.
 
 ## Owner requests
 

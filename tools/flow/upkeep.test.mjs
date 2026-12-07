@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { dependsOn, fixComment, planUpkeep, UPKEEP_PREFIX, upkeepLines } from './upkeep.mjs';
+import {
+  closesCycle,
+  dependsOn,
+  fixComment,
+  keysOf,
+  planUpkeep,
+  UPKEEP_PREFIX,
+  upkeepBatch,
+  upkeepComment,
+  upkeepLines,
+  VERDICT_SHAPE,
+  verdictList,
+} from './upkeep.mjs';
 
 const time = '2026-12-06T10:00:00.000Z';
 
@@ -208,12 +220,30 @@ describe('planUpkeep scope and seeding', () => {
     expect(result.changed).toBe(true);
   });
 
-  it('seeds a new issue next to stored entries with no scope finding', () => {
+  it('finds a new issue next to stored entries', () => {
     const stored = plan([issue(5)]).state;
     const result = plan([issue(5), issue(8)], { stored });
-    expect(result.state.issues['8']?.findings).toEqual([]);
+    expect(result.state.issues['8']?.findings).toEqual([{ rule: 'new', evidence: 'no stored entry' }]);
+    expect(result.state.issues['5']?.findings).toEqual([]);
     expect(result.count).toBe(1);
     expect(result.changed).toBe(true);
+  });
+
+  it('finds no new issue on a first run', () => {
+    const result = plan([issue(5), issue(8)]);
+    expect(result.state.issues['5']?.findings).toEqual([]);
+    expect(result.state.issues['8']?.findings).toEqual([]);
+  });
+
+  it('finds a released issue as new once', () => {
+    const issues = [issue(5), issue(6)];
+    const stored = plan(issues).state;
+    const slotted = plan(issues, { stored, slotted: [5] });
+    const released = plan(issues, { stored: slotted.state });
+    expect(released.state.issues['5']?.findings).toEqual([{ rule: 'new', evidence: 'no stored entry' }]);
+    const after = plan(issues, { stored: released.state });
+    expect(after.state.issues['5']?.findings).toEqual([{ rule: 'new', evidence: 'no stored entry' }]);
+    expect(after.changed).toBe(false);
   });
 
   it('counts a recomputed issue with no finding', () => {
@@ -284,7 +314,118 @@ describe('planUpkeep unchanged keys', () => {
   });
 });
 
+describe('judged entries', () => {
+  it('keeps judged on an unchanged key', () => {
+    const issues = [issue(5)];
+    const entry = /** @type {import('./upkeep.mjs').UpkeepEntry} */ (plan(issues).state.issues['5']);
+    const stored = { at: time, issues: { 5: { ...entry, judged: 'any' } } };
+    const result = plan(issues, { stored });
+    expect(result.changed).toBe(false);
+    expect(result.state.issues['5']?.judged).toBe('any');
+  });
+
+  it('carries judged when it equals the new key', () => {
+    const next = /** @type {string} */ (plan([issue(5, { labels: ['x'] })]).state.issues['5']?.key);
+    const entry = /** @type {import('./upkeep.mjs').UpkeepEntry} */ (plan([issue(5)]).state.issues['5']);
+    const stored = { at: time, issues: { 5: { ...entry, judged: next } } };
+    const result = plan([issue(5, { labels: ['x'] })], { stored });
+    expect(result.state.issues['5']?.judged).toBe(next);
+  });
+
+  it('drops judged when it differs from the new key', () => {
+    const entry = /** @type {import('./upkeep.mjs').UpkeepEntry} */ (plan([issue(5)]).state.issues['5']);
+    const stored = { at: time, issues: { 5: { ...entry, judged: 'other' } } };
+    const result = plan([issue(5, { labels: ['x'] })], { stored });
+    expect(result.state.issues['5']).not.toHaveProperty('judged');
+  });
+
+  it('skips a judged entry in the lines', () => {
+    const findings = [{ rule: 'cycle', evidence: 'cycle #3 #4' }];
+    const state = {
+      at: time,
+      issues: { 3: { key: 'k', scope: 's', findings, judged: 'k' }, 4: { key: 'k', scope: 's', findings } },
+    };
+    expect(upkeepLines(state)).toEqual(['#4 cycle cycle #3 #4']);
+  });
+});
+
+describe('keysOf', () => {
+  it('equals the stored keys of planUpkeep', () => {
+    const issues = [
+      issue(3, { blockedBy: [4], labels: ['paused'] }),
+      issue(4, { blockedBy: [3] }),
+      issue(5, { body: '## Depends on\n- #3\n', parent: { number: 2, state: 'CLOSED' } }),
+    ];
+    const keys = keysOf(issues);
+    const stored = plan(issues).state.issues;
+    expect([...keys.keys()]).toEqual([3, 4, 5]);
+    for (const [number, key] of keys) expect(stored[String(number)]?.key).toBe(key);
+  });
+});
+
+describe('closesCycle', () => {
+  it('is true for a direct cycle', () => {
+    expect(closesCycle([issue(3), issue(4, { blockedBy: [3] })], 3, 4)).toBe(true);
+  });
+
+  it('is true for a cycle of three issues', () => {
+    const issues = [issue(3), issue(4, { blockedBy: [3] }), issue(5, { blockedBy: [4] })];
+    expect(closesCycle(issues, 3, 5)).toBe(true);
+  });
+
+  it('is true when the item of the body closes the cycle', () => {
+    const issues = [issue(3), issue(4, { body: '## Depends on\n- #3\n' })];
+    expect(closesCycle(issues, 3, 4)).toBe(true);
+  });
+
+  it('is false for a closed blocker', () => {
+    expect(closesCycle([issue(3)], 3, 9)).toBe(false);
+  });
+
+  it('is false for a chain with no cycle', () => {
+    const issues = [issue(3, { blockedBy: [4] }), issue(4, { blockedBy: [5] }), issue(5)];
+    expect(closesCycle(issues, 3, 5)).toBe(false);
+    expect(closesCycle(issues, 5, 3)).toBe(true);
+  });
+});
+
+describe('verdictList', () => {
+  const good = { verdicts: [{ issue: 5, action: 'wait', evidence: 'text' }] };
+
+  it('accepts each action', () => {
+    const verdicts = [
+      { issue: 5, action: 'link', blocker: 9, evidence: 'quote' },
+      { issue: 5, action: 'wait', evidence: 'text' },
+      { issue: 6, action: 'unwait', evidence: 'text' },
+      { issue: 6, action: 'keep', evidence: 'text' },
+    ];
+    expect(verdictList({ verdicts }, [5, 6])).toEqual(verdicts);
+  });
+
+  it('accepts an empty verdicts list', () => {
+    expect(verdictList({ verdicts: [] }, [5])).toEqual([]);
+  });
+
+  it.each([
+    ['null', null],
+    ['no verdicts', {}],
+    ['verdicts that are no list', { verdicts: {} }],
+    ['an unlisted issue', { ...good, verdicts: [{ issue: 7, action: 'keep', evidence: 'text' }] }],
+    ['an unknown action', { ...good, verdicts: [{ issue: 5, action: 'close', evidence: 'text' }] }],
+    ['a link with no blocker', { ...good, verdicts: [{ issue: 5, action: 'link', evidence: 'text' }] }],
+    ['a blocker on a keep', { ...good, verdicts: [{ issue: 5, action: 'keep', blocker: 9, evidence: 'text' }] }],
+    ['an empty evidence', { ...good, verdicts: [{ issue: 5, action: 'keep', evidence: ' ' }] }],
+    ['a line break', { ...good, verdicts: [{ issue: 5, action: 'keep', evidence: 'a\nb' }] }],
+  ])('rejects %s', (_name, input) => {
+    expect(() => verdictList(input, [5, 6])).toThrow(VERDICT_SHAPE);
+  });
+});
+
 describe('fixComment and upkeepLines', () => {
+  it('builds the comment from the rule and the evidence', () => {
+    expect(upkeepComment('wait', 'text')).toBe('Upkeep: wait. text');
+  });
+
   it('starts the comment with the prefix', () => {
     expect(UPKEEP_PREFIX).toBe('Upkeep: ');
     expect(fixComment(10)).toBe('Upkeep: link. Depends on #10 has no native link.');
@@ -316,5 +457,19 @@ describe('fixComment and upkeepLines', () => {
 
   it('prints nothing for an empty state', () => {
     expect(upkeepLines({ at: time, issues: {} })).toEqual([]);
+  });
+
+  it('holds the key of each entry that prints a line', () => {
+    const state = {
+      at: time,
+      issues: {
+        12: { key: 'k12', scope: 's', findings: [{ rule: 'stale-wait', evidence: 'label paused, no open blocker' }] },
+        4: { key: 'k4', scope: 's', findings: [{ rule: 'scope', evidence: 'scope changed' }] },
+        5: { key: 'k5', scope: 's', findings: [{ rule: 'scope', evidence: 'scope changed' }], judged: 'k5' },
+        9: { key: 'k9', scope: 's', findings: [] },
+      },
+    };
+    expect(upkeepBatch(state)).toEqual({ 4: 'k4', 12: 'k12' });
+    expect(upkeepLines(state).map((line) => line.split(' ')[0])).toEqual(['#4', '#12']);
   });
 });

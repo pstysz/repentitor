@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 
 export const UPKEEP_PREFIX = 'Upkeep: ';
+export const VERDICT_SHAPE =
+  'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
+const ACTIONS = ['link', 'wait', 'unwait', 'keep'];
 
 /** @typedef {{ number: number, state: string }} UpkeepParent */
 /** @typedef {{ number: number, scope: string, labels: string[], body: string, parent: UpkeepParent | null, blockedBy: number[] }} UpkeepIssue */
 /** @typedef {{ rule: string, evidence: string }} UpkeepFinding */
-/** @typedef {{ key: string, scope: string, findings: UpkeepFinding[] }} UpkeepEntry */
+/** @typedef {{ key: string, scope: string, findings: UpkeepFinding[], judged?: string }} UpkeepEntry */
 /** @typedef {{ at: string, issues: Record<string, UpkeepEntry> }} UpkeepState */
 /** @typedef {{ issue: number, blocker: number }} UpkeepFix */
 /** @typedef {{ issue: UpkeepIssue, items: number[], union: number[] }} UpkeepRecord */
@@ -34,7 +37,26 @@ export function dependsOn(body, open) {
  * @returns {string}
  */
 export function fixComment(blocker) {
-  return `${UPKEEP_PREFIX}link. Depends on #${blocker} has no native link.`;
+  return upkeepComment('link', `Depends on #${blocker} has no native link.`);
+}
+
+/**
+ * @param {string} rule
+ * @param {string} evidence
+ * @returns {string}
+ */
+export function upkeepComment(rule, evidence) {
+  return `${UPKEEP_PREFIX}${rule}. ${evidence}`;
+}
+
+/**
+ * @param {UpkeepState} state
+ * @returns {[string, UpkeepEntry][]}
+ */
+function unjudged(state) {
+  return Object.entries(state.issues)
+    .filter(([, entry]) => entry.judged === undefined && entry.findings.length > 0)
+    .sort(([a], [b]) => Number(a) - Number(b));
 }
 
 /**
@@ -42,9 +64,15 @@ export function fixComment(blocker) {
  * @returns {string[]}
  */
 export function upkeepLines(state) {
-  return Object.entries(state.issues)
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .flatMap(([number, entry]) => entry.findings.map(({ rule, evidence }) => `#${number} ${rule} ${evidence}`));
+  return unjudged(state).flatMap(([number, entry]) => entry.findings.map(({ rule, evidence }) => `#${number} ${rule} ${evidence}`));
+}
+
+/**
+ * @param {UpkeepState} state
+ * @returns {Record<string, string>}
+ */
+export function upkeepBatch(state) {
+  return Object.fromEntries(unjudged(state).map(([number, entry]) => [number, entry.key]));
 }
 
 /**
@@ -105,19 +133,77 @@ function keyOf({ issue, union }, cycle) {
 }
 
 /**
+ * @param {UpkeepIssue[]} issues
+ * @returns {Map<number, string>}
+ */
+export function keysOf(issues) {
+  const all = records(issues);
+  const cycle = cycleOf(all);
+  return new Map(all.map((record) => [record.issue.number, keyOf(record, cycle(record.issue.number))]));
+}
+
+/**
+ * @param {UpkeepIssue[]} issues
+ * @param {number} number
+ * @param {number} blocker
+ * @returns {boolean}
+ */
+export function closesCycle(issues, number, blocker) {
+  if (!issues.some((issue) => issue.number === blocker)) return false;
+  const all = records(issues).map((record) =>
+    record.issue.number === number ? { ...record, union: [...new Set([...record.union, blocker])] } : record,
+  );
+  return cycleOf(all)(number)?.includes(blocker) ?? false;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+function isNumber(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
+/**
+ * @param {unknown} input
+ * @param {number[]} issues
+ * @returns {{ issue: number, action: string, blocker?: number, evidence: string }[]}
+ */
+export function verdictList(input, issues) {
+  const { verdicts } = /** @type {{ verdicts?: unknown }} */ (input ?? {});
+  if (!Array.isArray(verdicts)) throw new Error(VERDICT_SHAPE);
+  for (const verdict of verdicts) {
+    const { issue, action, blocker, evidence } = /** @type {Record<string, unknown>} */ (verdict ?? {});
+    const valid =
+      isNumber(issue) &&
+      issues.includes(issue) &&
+      typeof action === 'string' &&
+      ACTIONS.includes(action) &&
+      (action === 'link' ? isNumber(blocker) : blocker === undefined) &&
+      typeof evidence === 'string' &&
+      evidence.trim() !== '' &&
+      !/[\r\n]/.test(evidence);
+    if (!valid) throw new Error(VERDICT_SHAPE);
+  }
+  return verdicts;
+}
+
+/**
  * @param {UpkeepRecord} record
  * @param {UpkeepEntry | undefined} old
  * @param {string} waitingLabel
  * @param {number[] | null} cycle
+ * @param {boolean} seeded
  * @returns {UpkeepFinding[]}
  */
-function findingsOf({ issue, union }, old, waitingLabel, cycle) {
+function findingsOf({ issue, union }, old, waitingLabel, cycle, seeded) {
   /** @type {UpkeepFinding[]} */
   const findings = [];
   if (issue.labels.includes(waitingLabel) && union.length === 0) {
     findings.push({ rule: 'stale-wait', evidence: `label ${waitingLabel}, no open blocker` });
   }
   if (old && old.scope !== issue.scope) findings.push({ rule: 'scope', evidence: 'scope changed' });
+  if (seeded && !old) findings.push({ rule: 'new', evidence: 'no stored entry' });
   if (issue.parent?.state === 'CLOSED') findings.push({ rule: 'closed-parent', evidence: `parent #${issue.parent.number} closed` });
   if (cycle) findings.push({ rule: 'cycle', evidence: `cycle ${cycle.map((member) => `#${member}`).join(' ')}` });
   return findings;
@@ -150,7 +236,12 @@ export function planUpkeep({ issues, slotted, stored, waitingLabel, time }) {
     for (const blocker of items) {
       if (!issue.blockedBy.includes(blocker) && !members?.includes(blocker)) fixes.push({ issue: issue.number, blocker });
     }
-    next[String(issue.number)] = { key, scope: issue.scope, findings: findingsOf(record, old, waitingLabel, members) };
+    next[String(issue.number)] = {
+      key,
+      scope: issue.scope,
+      findings: findingsOf(record, old, waitingLabel, members, stored !== null),
+      ...(old?.judged === key ? { judged: key } : {}),
+    };
   }
   return { fixes, state: { at: time, issues: next }, changed: JSON.stringify(next) !== JSON.stringify(before), count };
 }
