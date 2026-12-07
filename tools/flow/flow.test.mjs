@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
+  appendLog,
   chainOrder,
   claim,
   claimGroup,
@@ -2753,6 +2754,21 @@ describe('cli', () => {
           reason: 'value #11 Ships the stage exit. | unblock #12 Frees three issues.',
           evidence: `spell ${spell}`,
         });
+      });
+
+      it('ends the push line and the log reason with the skips of the last propose entry of the spell', () => {
+        const { stateRoot, spell, propose, proposalFile } = spellRepo();
+        appendLog(stateRoot, {
+          time: new Date().toISOString(),
+          action: 'propose',
+          issue: null,
+          reason: '3 free slots | skipped #11 same file as #3',
+          evidence: 'queue 1 issues',
+        });
+        const reason = 'value #11 Ships the stage exit. | unblock #12 Frees three issues. | skipped #11 same file as #3';
+        expect(propose(valid)).toBe(`proposal ${reason}`);
+        expect(readLog(stateRoot).at(-1)).toMatchObject({ action: 'proposal', reason, evidence: `spell ${spell}` });
+        expect(JSON.parse(readFileSync(proposalFile, 'utf8'))).toEqual({ at: expect.any(String), spell, ...valid });
       });
 
       it('prints none for an empty unblock list', () => {
