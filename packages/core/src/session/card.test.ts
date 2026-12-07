@@ -62,15 +62,37 @@ const inlineFix: Lesson = {
 };
 
 describe('lessonCards', () => {
-  test('lists items then exercises in lesson order without translate', () => {
+  test('lists items then exercises in lesson order', () => {
     expect(cards.map((card) => card.key)).toEqual([
       itemKey('L01', 'L01-v01'),
       itemKey('L01', 'L01-c01'),
       exerciseKey('L01', 'L01-e01'),
       exerciseKey('L01', 'L01-e02'),
       exerciseKey('L01', 'L01-e03'),
+      exerciseKey('L01', 'L01-e04'),
     ]);
-    expect(cards.map((card) => card.key)).not.toContain(exerciseKey('L01', 'L01-e04'));
+  });
+
+  test('builds a translate card from a translate exercise', () => {
+    const card = byKey('L01:ex:L01-e04');
+    expect(card).toMatchObject({
+      type: 'translate',
+      prompt: 'NATIVE: I wake up at seven.',
+      cue: 'Translate into English.',
+      answer: 'I wake up at seven.',
+      options: null,
+      reveal: null,
+      linkedKey: 'L01:L01-v01',
+      category: 'gram',
+      explain: 'Wake up is a phrasal verb.',
+    });
+    expect(card.target).toEqual({ accept: ['I wake up at seven.'], alt: [], strictPunct: false, strictSpelling: false });
+  });
+
+  test('grades a translate card locally like a typed card', () => {
+    const card = byKey('L01:ex:L01-e04');
+    expect(gradeCard(card, 'I wake up at seven.')).toBe('correct');
+    expect(gradeCard(card, 'I sleep.')).toBe('wrong');
   });
 
   test('builds a vocab card', () => {

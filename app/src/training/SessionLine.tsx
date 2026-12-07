@@ -1,5 +1,6 @@
 import type { Mark } from '@repentitor/core/session/run';
 import type { JSX } from 'react';
+import type { Line } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { compactLine, lineWindow } from './line.ts';
 import * as styles from './session-line.css.ts';
@@ -8,7 +9,7 @@ type Props = {
   marks: readonly (Mark | null)[];
   total: number;
   at: number | null;
-  line: 'items' | 'grammar';
+  line: Line;
 };
 
 export function SessionLine({ marks, total, at, line }: Props): JSX.Element {

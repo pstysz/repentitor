@@ -148,8 +148,10 @@ export const withNewer = (data: LearnerData, written: Readonly<Record<string, En
     if (seen === null) return true;
     if (state.lastReviewAt === null) return false;
     if (state.lastReviewAt > seen) return true;
+    if (state.lastReviewAt < seen) return false;
     const flagged = current[key]?.hard ?? null;
-    return state.lastReviewAt === seen && state.hard !== null && (flagged === null || state.hard.at > flagged.at);
+    if (state.hard === null) return flagged === null;
+    return flagged === null || state.hard.at >= flagged.at;
   });
   return withStates(data, Object.fromEntries(newer));
 };

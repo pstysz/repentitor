@@ -259,6 +259,14 @@ describe('Hard entries view: Practise tricky, the list by marked time, the mista
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Practise tricky' }).disabled).toBe(true);
   });
 
+  test('Practise tricky takes a hard translate card while model features are on', async () => {
+    const user = userEvent.setup();
+    open(dataOf({ exercises: { e1: reviewed(marked(NOW - DAY)) } }), { callable: vi.fn() });
+    await user.click(await enabled('Practise tricky'));
+    expect(screen.getByText('1 of 1')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Translate the sentence' })).toBeDefined();
+  });
+
   test('the view shows Loading while the learner state loads', () => {
     history.replaceState(null, '', '#/library/tricky');
     render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type CheckTarget, checkAnswer, type HintUse, outcomeOf, type Verdict } from './check.ts';
+import { type CheckTarget, checkAnswer, type HintUse, outcomeOf, sameAnswer, type Verdict } from './check.ts';
 
 const target = (accept: string[], patch: Partial<CheckTarget> = {}): CheckTarget => ({
   accept,
@@ -79,6 +79,19 @@ describe('checkAnswer', () => {
 
   test.each(twoFullForms)('contraction with two full forms: %s', (_name, input, accept, patch, verdict) => {
     expect(checkAnswer(input, target(accept, patch))).toBe(verdict);
+  });
+});
+
+describe('sameAnswer', () => {
+  test.each<[string, string, string, boolean, boolean]>([
+    ['case and spaces', 'Is  working', 'is working', false, true],
+    ['a contraction', "It's raining.", 'It is raining.', false, true],
+    ['a leading article', 'A cat sits on the mat.', 'Cat sits on the mat.', false, false],
+    ['a leading to', 'to wake up', 'wake up', false, false],
+    ['punctuation when not strict', 'Yes it is', 'Yes, it is.', false, true],
+    ['punctuation when strict', 'Yes it is', 'Yes, it is.', true, false],
+  ])('%s', (_name, a, b, strictPunct, same) => {
+    expect(sameAnswer(a, b, strictPunct)).toBe(same);
   });
 });
 

@@ -1,5 +1,5 @@
 import { type RatedOutcome, ratingOf } from '../srs/outcome.ts';
-import { addCounters, answerCounters, type DayCounters, emptyCounters } from '../stats/day.ts';
+import { addCounters, answerCounters, type DayCounters, emptyCounters, overrideCounters } from '../stats/day.ts';
 import type { SessionCard } from './card.ts';
 
 export type Mark = 'pass' | 'again';
@@ -58,4 +58,23 @@ export const redoWrong = (run: Run): SessionCard[] => {
     if (mark === 'again' && !run.skipped.includes(card.key) && !wrong.has(card.key)) wrong.set(card.key, card);
   });
   return [...wrong.values()];
+};
+
+export const dropModelCards = (run: Run, from: number): Run => ({
+  ...run,
+  queue: run.queue.filter((card, index) => index < from || card.type !== 'translate'),
+});
+
+export const overrideRun = (run: Run): Run => {
+  const index = run.at - 1;
+  const card = run.queue[index];
+  if (card === undefined || run.marks[index] !== 'again') return run;
+  const copy = run.queue.findIndex((entry, position) => position >= run.at && entry.key === card.key);
+  return {
+    ...run,
+    queue: copy === -1 ? run.queue : run.queue.filter((_, position) => position !== copy),
+    marks: run.marks.map((mark, position) => (position === index ? 'pass' : mark)),
+    relearned: run.relearned.filter((key) => key !== card.key),
+    tally: addCounters(run.tally, overrideCounters(card.category)),
+  };
 };

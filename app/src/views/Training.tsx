@@ -1,5 +1,6 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { withoutModelCards } from '@repentitor/core/session/mix';
 import { withoutRemoved } from '@repentitor/core/session/removed';
 import { lessonSet } from '@repentitor/core/session/sets';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
@@ -15,10 +16,14 @@ import type { LearnerData } from '../learner/port.ts';
 import { chip } from '../lessons/chip.css.ts';
 import { formatLessonDate, sortedLessons } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
+import { useModel } from '../model/ModelCalls.tsx';
 import { ChevronIcon } from '../nav/icons.tsx';
+import { Notice } from '../notices/Notice.tsx';
 import { HomeScreenCard } from '../offline/HomeScreenCard.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
 import { primary, secondary } from '../theme/button.css.ts';
+import { canAsk } from '../training/availability-note.ts';
+import { cardsOf } from '../training/cards.ts';
 import { countsOf } from '../training/counts.ts';
 import { quickCards } from '../training/quick.ts';
 import { hidden } from '../training/session.css.ts';
@@ -55,13 +60,13 @@ function Stats({ data }: { data: LearnerData }): JSX.Element {
   );
 }
 
-function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (started: Started) => void }): JSX.Element {
+function QuickTraining({ data, available, onStart }: { data: LearnerData; available: boolean; onStart: (started: Started) => void }): JSX.Element {
   const t = useT();
   const trainer = useTraining();
   const id = useId();
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [minutes, setMinutes] = useState<Length>(10);
-  const build = (length: Length): SessionCard[] => quickCards(data, length, Date.now(), mulberry32(seed));
+  const build = (length: Length): SessionCard[] => quickCards(data, length, Date.now(), mulberry32(seed), available);
   const lengths = LENGTHS.map((length) => ({ length, count: build(length).length }));
   const empty = lengths.find(({ length }) => length === minutes)?.count === 0;
   return (
@@ -87,6 +92,7 @@ function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (started
         {t('training.quick.start')}
       </button>
       <Stats data={data} />
+      {!available && cardsOf(data).some((card) => card.type === 'translate') && <Notice tone="info" title={t('training.translations.notice')} />}
     </section>
   );
 }
@@ -94,10 +100,12 @@ function QuickTraining({ data, onStart }: { data: LearnerData; onStart: (started
 function LatestLesson({
   lesson,
   removed,
+  available,
   onStart,
 }: {
   lesson: LessonDoc;
   removed: ReadonlySet<string>;
+  available: boolean;
   onStart: (started: Started) => void;
 }): JSX.Element {
   const t = useT();
@@ -105,7 +113,7 @@ function LatestLesson({
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const language = useLanguage();
   const date = formatLessonDate(lesson.date, lesson.dateApprox, language);
-  const cards = lessonSet(withoutRemoved(lessonCards(lesson), removed), 'all', mulberry32(seed));
+  const cards = lessonSet(withoutModelCards(withoutRemoved(lessonCards(lesson), removed), available), 'all', mulberry32(seed));
   const counts = [
     { key: 'corrections', count: lesson.items.filter((item) => item.kind === 'correction').length },
     { key: 'vocabulary', count: lesson.items.filter((item) => item.kind === 'vocab').length },
@@ -158,6 +166,7 @@ function LatestLesson({
 export function Training(): JSX.Element {
   const t = useT();
   const learner = useLearnerData();
+  const available = canAsk(useModel('check').availability);
   const [started, setStarted] = useState<Started | null>(null);
   const data = learner.status === 'loading' ? undefined : learner.data;
   const latest = sortedLessons(data?.lessons ?? {})[0];
@@ -171,8 +180,8 @@ export function Training(): JSX.Element {
         <TrainingEmpty />
       ) : (
         <>
-          <QuickTraining data={data} onStart={setStarted} />
-          <LatestLesson lesson={latest} removed={removedKeysOf(data)} onStart={setStarted} />
+          <QuickTraining data={data} available={available} onStart={setStarted} />
+          <LatestLesson lesson={latest} removed={removedKeysOf(data)} available={available} onStart={setStarted} />
         </>
       )}
       <SyncNote />

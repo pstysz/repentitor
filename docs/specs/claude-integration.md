@@ -137,7 +137,7 @@ Each model call writes one structured log line, per [Observability](../architect
 - "Ask Claude" shows on a typed card with a `wrong` or `alt` verdict, as in the [Parity table](../legacy-app.md#parity).
 - A `translate` card calls `check` by itself when the local verdict is not `correct`.
 - The model verdict never rates the answer. The local verdict rates it.
-- The override "count my answer" shows when the local verdict is `wrong` and the model verdict is not `wrong`. It calls `overrideAnswer`, per [Scheduler](core-logic.md#scheduler).
+- The override "count my answer" shows when the local verdict is `wrong` and the model verdict is not `wrong`. It calls `overrideAnswer`, per [Scheduler](core-logic.md#scheduler). The override does not show after a hinted answer, which keeps the rating of [ADR 0014](../adr/0014-repetition-algorithm.md), and the band says why.
 - `translate` cards join the session mix while model features are on, per [Cost guards](../architecture.md#cost-guards).
 - The app adds 1 to the `ask` counter per call.
 

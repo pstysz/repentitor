@@ -8,8 +8,9 @@ import { Fragment, type JSX, type RefObject, useId, useLayoutEffect, useRef } fr
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { capsOk } from '../lessons/task-row.css.ts';
-import { BadIcon, FlagIcon, MoreIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
-import { secondary } from '../theme/button.css.ts';
+import { BadIcon, FlagIcon, MoreIcon, OfflineIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
+import { secondary, spinner } from '../theme/button.css.ts';
+import { type Unavailable, useAvailabilityNote } from './availability-note.ts';
 import { revealOf } from './reveal.ts';
 import * as styles from './session.css.ts';
 
@@ -21,6 +22,51 @@ export const toneOf = (outcome: RatedOutcome): 'ok' | 'warn' | 'bad' => TONES[ou
 
 export function ToneIcon({ outcome }: { outcome: RatedOutcome }): JSX.Element {
   return toneOf(outcome) === 'bad' ? <BadIcon /> : <OkIcon />;
+}
+
+export type ModelCheck = { verdict: 'correct' | 'acceptable' | 'wrong'; explanation: string; corrected: string };
+
+export type Checked = { status: 'loading' } | { status: 'failed' } | { status: 'done'; check: ModelCheck; corrected: boolean };
+
+export type CheckBox = Checked | Unavailable;
+
+function CheckContent({ box, uncountable }: { box: CheckBox; uncountable: boolean }): JSX.Element {
+  const t = useT();
+  const note = useAvailabilityNote('check');
+  switch (box.status) {
+    case 'done':
+      return (
+        <>
+          <p className={styles.checkLabel}>{t(`session.check.verdict.${box.check.verdict}`)}</p>
+          {box.check.explanation && <p className={styles.explain}>{box.check.explanation}</p>}
+          {box.corrected && (
+            <p className={styles.checkFix}>
+              <span aria-hidden="true">→ </span>
+              <span>{box.check.corrected}</span>
+            </p>
+          )}
+          {uncountable && box.check.verdict !== 'wrong' && <p className={styles.checkLabel}>{t('session.check.hinted')}</p>}
+        </>
+      );
+    case 'loading':
+      return (
+        <p className={styles.checkRow}>
+          <span className={spinner} aria-hidden="true" />
+          {t('session.check.loading')}
+        </p>
+      );
+    case 'offline':
+      return (
+        <p className={styles.checkRow}>
+          <OfflineIcon />
+          {note(box)}
+        </p>
+      );
+    case 'failed':
+      return <p className={styles.checkRow}>{t('session.check.failed')}</p>;
+    default:
+      return <p className={styles.checkRow}>{note(box)}</p>;
+  }
 }
 
 type Suggestion = { row: RefObject<HTMLElement | null>; seen: RefObject<boolean>; onMark: () => void };
@@ -66,9 +112,16 @@ function HardSuggestion({ row, seen, onMark }: Suggestion): JSX.Element {
   );
 }
 
-type VerdictBandProps = { card: SessionCard; outcome: RatedOutcome; state: EntryState | undefined; suggestion: Suggestion };
+type VerdictBandProps = {
+  card: SessionCard;
+  outcome: RatedOutcome;
+  hinted: boolean;
+  check: CheckBox | undefined;
+  state: EntryState | undefined;
+  suggestion: Suggestion;
+};
 
-export function VerdictBand({ card, outcome, state, suggestion }: VerdictBandProps): JSX.Element {
+export function VerdictBand({ card, outcome, hinted, check, state, suggestion }: VerdictBandProps): JSX.Element {
   const t = useT();
   const id = useId();
   const reveal = revealOf(card);
@@ -101,6 +154,9 @@ export function VerdictBand({ card, outcome, state, suggestion }: VerdictBandPro
         )}
       </p>
       {card.explain && <p className={styles.explain}>{card.explain}</p>}
+      <div role="status" className={check === undefined ? styles.hidden : styles.checkBox}>
+        {check !== undefined && <CheckContent box={check} uncountable={hinted && outcome === 'wrong'} />}
+      </div>
     </section>
   );
 }

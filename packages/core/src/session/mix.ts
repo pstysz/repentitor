@@ -94,3 +94,6 @@ export const buildMix = (
   const { picked, total } = pickWithinBudget({ item, grammar, translate }, share, minutes * 60);
   return { cards: interleave(picked), seconds: total };
 };
+
+export const withoutModelCards = <T extends { readonly type: CardType }>(cards: readonly T[], available: boolean): T[] =>
+  available ? [...cards] : cards.filter((card) => card.type !== 'translate');

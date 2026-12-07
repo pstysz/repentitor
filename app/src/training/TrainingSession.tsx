@@ -2,13 +2,15 @@ import { outcomeOf } from '@repentitor/core/answer/check';
 import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
-import { answerRun, currentCard, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
+import { withoutModelCards } from '@repentitor/core/session/mix';
+import { answerRun, currentCard, overrideRun, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
 import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import { REPORT_TEXT_MAX } from '@repentitor/core/store/report';
 import {
+  type ChangeEvent,
   type Dispatch,
   type JSX,
   type KeyboardEvent,
@@ -21,7 +23,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ViewFrame } from '../frame/ViewFrame.tsx';
+import { type Line, ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
@@ -29,8 +31,11 @@ import type { LearnerData } from '../learner/port.ts';
 import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { ToastSlot, useToast } from '../notices/toast.tsx';
-import { type ReportAnswer, ReportForm } from '../reports/ReportForm.tsx';
+import { ReportForm } from '../reports/ReportForm.tsx';
 import { useSession } from '../session.tsx';
+import { help } from '../views/form.css.ts';
+import { type Answered, AnsweredActions, useAnswerCheck } from './AnswerCheck.tsx';
+import { canAsk } from './availability-note.ts';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
 import { isGenerated, shownCue } from './cards.ts';
@@ -43,39 +48,58 @@ import * as styles from './session.css.ts';
 import { MoreMenu, ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
 
 type TypedFieldProps = {
-  fieldRef: RefObject<HTMLInputElement | null>;
+  fieldRef: RefObject<HTMLElement | null>;
+  multiline: boolean;
   value: string;
   outcome: RatedOutcome | undefined;
   onChange: (value: string) => void;
   onEnter: () => void;
 };
 
-function TypedField({ fieldRef, value, outcome, onChange, onEnter }: TypedFieldProps): JSX.Element {
+function TypedField({ fieldRef, multiline, value, outcome, onChange, onEnter }: TypedFieldProps): JSX.Element {
   const t = useT();
-  const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
+  const helpId = useId();
+  const onKey = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     if (event.key !== 'Enter' || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return;
     event.preventDefault();
     onEnter();
   };
-  return (
+  const props = {
+    ref: (node: HTMLElement | null) => {
+      fieldRef.current = node;
+    },
+    'aria-label': t('session.answer'),
+    value,
+    readOnly: outcome !== undefined,
+    autoComplete: 'off',
+    autoCapitalize: 'off',
+    autoCorrect: 'off',
+    spellCheck: false,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
+    onKeyDown: onKey,
+  };
+  const box = (
     <div className={styles.fieldBox} data-tone={outcome === undefined ? undefined : toneOf(outcome)}>
-      <input
-        ref={fieldRef}
-        className={styles.field}
-        aria-label={t('session.answer')}
-        value={value}
-        readOnly={outcome !== undefined}
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKey}
-      />
+      {multiline ? (
+        <textarea {...props} className={`${styles.field} ${styles.area}`} aria-describedby={outcome === undefined ? helpId : undefined} />
+      ) : (
+        <input {...props} className={styles.field} />
+      )}
       {outcome !== undefined && (
         <span className={styles.fieldMark}>
           <ToneIcon outcome={outcome} />
         </span>
+      )}
+    </div>
+  );
+  if (!multiline) return box;
+  return (
+    <div className={styles.fieldWrap}>
+      {box}
+      {outcome === undefined && (
+        <p id={helpId} className={help}>
+          {t('session.answerHelp')}
+        </p>
       )}
     </div>
   );
@@ -123,14 +147,12 @@ function VerdictStatus({ outcome, state }: { outcome: RatedOutcome | undefined; 
   );
 }
 
-type Answered = { card: SessionCard; outcome: RatedOutcome; verdict: ReportAnswer['verdict']; given: string };
-
 const clip = (text: string, max: number): string => {
   const cut = text.slice(0, max);
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 };
 
-type CardReportProps = { answered: Answered | null; line: 'items' | 'grammar'; open: boolean; onClose: () => void };
+type CardReportProps = { answered: Answered | null; line: Line; open: boolean; onClose: () => void };
 
 function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Element | null {
   if (answered === null) return null;
@@ -138,12 +160,14 @@ function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Ele
     <ReportForm
       open={open}
       entryKey={answered.card.key}
-      line={line}
+      line={line === 'translations' ? 'grammar' : line}
       answer={{ userAnswer: clip(answered.given, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
       onClose={onClose}
     />
   );
 }
+
+const rowClass = (answered: Answered | null): string => (answered === null ? styles.actions : styles.stackedActions);
 
 type CardViewProps = {
   run: Run;
@@ -170,11 +194,12 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const [skipping, setSkipping] = useState(false);
   const [reporting, setReporting] = useState(false);
   const shownAt = useRef(0);
-  const fieldRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const seen = useRef(false);
+  const answerCheck = useAnswerCheck(answered, setRun);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
 
@@ -208,7 +233,13 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     pending.current = null;
     setEntry(answerCard(card.key, () => trainer?.answer(card, outcome, hinted, ms)));
     setRun(answerRun(run, { outcome, hinted, ms }));
-    setAnswered({ card, outcome, verdict, given });
+    setAnswered({ card, outcome, verdict, given, hinted });
+  };
+
+  const count = (done: Answered): void => {
+    setEntry(answerCard(done.card.key, () => trainer?.override(done.card)));
+    setRun(overrideRun);
+    setAnswered({ ...done, outcome: 'alt' });
   };
 
   const check = (): void => {
@@ -246,6 +277,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
 
   const reset = (): void => {
     pending.current = null;
+    answerCheck.clear();
     setDescription(undefined);
     setShown(0);
   };
@@ -298,10 +330,6 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     (nextRef.current as HTMLButtonElement).focus();
   };
 
-  const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.repeat) event.preventDefault();
-  };
-
   const { line, lesson } = useCardLesson(card);
   const spent = asked.has(card.key);
   return (
@@ -328,7 +356,14 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             </div>
           </div>
           {card.options === null ? (
-            <TypedField fieldRef={fieldRef} value={input} outcome={answered?.outcome} onChange={setInput} onEnter={check} />
+            <TypedField
+              fieldRef={fieldRef}
+              multiline={card.type === 'translate'}
+              value={input}
+              outcome={answered?.outcome}
+              onChange={setInput}
+              onEnter={check}
+            />
           ) : (
             <ChoiceOptions groupRef={optionsRef} card={card} picked={answered === null ? null : input} onPick={pick} />
           )}
@@ -344,9 +379,16 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           )}
         </div>
         {answered !== null && (
-          <VerdictBand card={answered.card} outcome={answered.outcome} state={entry} suggestion={{ row: actionsRef, seen, onMark: markSuggested }} />
+          <VerdictBand
+            card={answered.card}
+            outcome={answered.outcome}
+            hinted={answered.hinted}
+            check={answerCheck.box}
+            state={entry}
+            suggestion={{ row: actionsRef, seen, onMark: markSuggested }}
+          />
         )}
-        <div ref={actionsRef} className={styles.actions} data-line={line}>
+        <div ref={actionsRef} className={rowClass(answered)} data-line={line}>
           <ToastSlot />
           {answered === null ? (
             <>
@@ -375,9 +417,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           ) : (
             <>
               <MoreMenu key="more" state={entry} reportable={!isGenerated(answered.card)} onHard={setHard} onReport={() => setReporting(true)} />
-              <button key="next" ref={nextRef} type="button" className={styles.action} onClick={next} onKeyDown={onNextKey}>
-                {t('session.next')}
-              </button>
+              <AnsweredActions key="answered" answered={answered} check={answerCheck} nextRef={nextRef} onNext={next} onCount={count} />
             </>
           )}
         </div>
@@ -408,6 +448,7 @@ function Round({
   onRedo: (cards: SessionCard[]) => void;
 }): JSX.Element {
   const trainer = useTraining();
+  const available = canAsk(useModel('check').availability);
   const { setActive } = useSession();
   const [run, setRun] = useState(() => startRun(cards));
   const [asked, setAsked] = useState<Asked>(() => new Set());
@@ -453,7 +494,8 @@ function Round({
 
   if (finishedAt !== null) {
     const minutes = Math.max(1, Math.round((finishedAt - startedAt) / 60000));
-    return <Summary run={run} minutes={minutes} onRedo={() => onRedo(redoWrong(run))} onDone={end} />;
+    const redo = withoutModelCards(redoWrong(run), available);
+    return <Summary run={run} minutes={minutes} redo={redo.length} onRedo={() => onRedo(redo)} onDone={end} />;
   }
   return <CardView run={run} setRun={setRun} hints={hints} asked={asked} setAsked={setAsked} onEnd={end} onFinish={finishRound} />;
 }

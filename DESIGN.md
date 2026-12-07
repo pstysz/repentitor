@@ -330,7 +330,7 @@ The dark theme follows the system setting. The app has no theme toggle.
 
 **The Verdict Colour Rule.** Green means a correct answer or a success. Red means a wrong answer or an error. The only red fill is the wrong verdict plate. Tints of `ok-bg` and `bad-bg` mark an answered option, a chip or a notice.
 
-**The Amber Reserve Rule.** Translations amber is reserved for the translate cards of stage 7. Warn orange stays clearly apart from it.
+**The Amber Reserve Rule.** Translations amber is reserved for `translate` cards. Warn orange stays clearly apart from it.
 
 ### Neutral
 
@@ -362,11 +362,11 @@ Each line has a base accent, a text colour on its plate, a soft and a mid tint f
 | `line-grammar-soft` | #d8cde8 | #3d3160 | Upcoming track and selection on grammar screens. |
 | `line-grammar-mid` | #7d68a0 | #9a82cc | Rings of upcoming stations on grammar screens. |
 | `line-grammar-plate` | #5a2e8c | #4b3478 | Band fill on grammar screens. |
-| `line-translations` | #f2a900 | #f5c542 | Translations line accent. Reserved for stage 7. |
-| `line-translations-on` | #0b1626 | #eef2f8 | Text on the translations plate. Stage 7. |
-| `line-translations-soft` | #f7dfa6 | #4a3d14 | Upcoming track on translations screens. Stage 7. |
-| `line-translations-mid` | #9a6b00 | #c08a1e | Rings of upcoming stations. Stage 7. |
-| `line-translations-plate` | #f2a900 | #7d5c0f | Band fill on translations screens. Stage 7. |
+| `line-translations` | #f2a900 | #f5c542 | Translations line accent. |
+| `line-translations-on` | #0b1626 | #eef2f8 | Text on the translations plate. |
+| `line-translations-soft` | #f7dfa6 | #4a3d14 | Upcoming track on translations screens. |
+| `line-translations-mid` | #9a6b00 | #c08a1e | Rings of upcoming stations. |
+| `line-translations-plate` | #f2a900 | #7d5c0f | Band fill on translations screens. |
 
 ### Verdicts and states
 
@@ -400,8 +400,8 @@ The primary button is ink in light for every line. In dark it takes the plate of
 | `line-items-primary-hover` | #3a4658 | #1c3d68 | Primary button hover on items screens. |
 | `line-grammar-primary` | #0b1626 | #4b3478 | Primary button on grammar screens. |
 | `line-grammar-primary-hover` | #3a4658 | #3e2a64 | Primary button hover on grammar screens. |
-| `line-translations-primary` | #0b1626 | #7d5c0f | Primary button on translations screens. Stage 7. |
-| `line-translations-primary-hover` | #3a4658 | #684c0b | Primary button hover on translations screens. Stage 7. |
+| `line-translations-primary` | #0b1626 | #7d5c0f | Primary button on translations screens. |
+| `line-translations-primary-hover` | #3a4658 | #684c0b | Primary button hover on translations screens. |
 | `on-primary` | #ffffff | #eef2f8 | Text on a primary button. |
 | `current` | #0b1626 | #34445f | Selected segment of the view switch and the session length choice. |
 | `on-current` | #ffffff | #eef2f8 | Text on the selected segment. |
@@ -515,6 +515,8 @@ The prompt block has one fixed height on every card type: four lines of the prom
 
 Before the answer, a bottom action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 
+A `translate` card answers in a 112 px text area. Its help line reads "Enter checks. Shift+Enter adds a line." until the answer.
+
 ### Verdict band
 
 The verdict sits at the foot of the card. A full-width plate at 56 px holds an icon and the verdict label in Verdict type. It wipes in from the start edge.
@@ -537,9 +539,19 @@ The tricky suggestion sits directly under the plate, above the correct answer. I
 The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
 
 - **Next**: the full-width primary button.
-- **Is my version OK too?** (stage 7): an outlined secondary on a second row.
+- **Is my version OK too?**: an outlined secondary on a second row, per [Answer check](#answer-check).
 - **More**: a plain button, icon-only below 1024 px. It opens the popover with "Report an error" (flag icon) and "Mark as tricky" (star icon). On a hard entry the second item reads "Not tricky" with a struck-out star. "Mark as tricky" and "Not tricky" show only on an entry with at least one review.
-- **Count my answer** (stage 7): after an accepted answer check it is the primary, and Next becomes secondary.
+- **Count my answer**: after an accepted answer check it is the primary on the first row. Next becomes an outlined secondary on the second row and keeps the focus.
+
+### Answer check
+
+The check box ends the verdict band, with a 1 px `rule` border, 8 px corners, no verdict fill.
+
+- **Loading**: a spinner and "Claude is checking your answer…".
+- **Done**: the verdict label in Label type, then the explanation, both `ink-2`. A bold `ink` arrow line holds the corrected answer when it differs from the given one.
+- **Failed, offline, off and wait**: one quiet Label line. Offline leads with a struck-out cloud.
+
+A `translate` card checks by itself and shows its state in the box. A typed card offers "Is my version OK too?" after a wrong or alternative answer. Off and offline hide it with a note under Next. A wait disables it and notes the time. After "Count my answer" the plate turns to "Also correct" and the box stays. A hinted answer gets the Label line "An answer after a hint can't be counted." instead.
 
 ### Hint ladder
 
@@ -818,7 +830,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** add a theme toggle. The theme follows the system setting.
 - **Don't** hide part of a prompt, cover it, or shrink it below the shared prompt size.
 - **Don't** move the answer field between card types.
-- **Don't** use translations amber before stage 7, and don't let warn orange drift toward it.
+- **Don't** use translations amber outside `translate` cards, and don't let warn orange drift toward it.
 - **Don't** load fonts from a font CDN.
 - **Don't** write "hard" in the UI for a hard entry. Its UI label is "Tricky".
 - **Don't** put a shadow on a chart tooltip. It floats on `raised` with a 1 px `rule` border.

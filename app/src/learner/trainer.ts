@@ -1,14 +1,16 @@
 import { placeOf } from '@repentitor/core/entry/key';
+import type { ReviewLogRecord } from '@repentitor/core/log/record';
 import type { SessionCard } from '@repentitor/core/session/card';
-import { reviewAnswer, skipAnswer } from '@repentitor/core/srs/answer';
+import { overrideAnswer, reviewAnswer, skipAnswer } from '@repentitor/core/srs/answer';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { Scheduler } from '@repentitor/core/srs/scheduler';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { addCounters, answerCounters, type DayCounters, emptyCounters, hasCounts } from '@repentitor/core/stats/day';
+import { addCounters, answerCounters, type Category, type DayCounters, emptyCounters, hasCounts, overrideCounters } from '@repentitor/core/stats/day';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import { summaryOf } from '@repentitor/core/stats/summary';
 import {
+  ASK_TELEMETRY,
   addTelemetry,
   answerTelemetry,
   DESCRIBE_TELEMETRY,
@@ -27,9 +29,11 @@ export const FLUSH_EVERY = 20;
 
 export type Trainer = {
   answer(card: SessionCard, outcome: RatedOutcome, hinted: boolean, ms: number): Readonly<Record<string, EntryState>>;
+  override(card: SessionCard): Readonly<Record<string, EntryState>>;
   skip(card: SessionCard, ms: number): void;
   hint(card: SessionCard): void;
   describe(): void;
+  ask(): void;
   end(mode: SessionMode | null): void;
   hide(): void;
   start(): void;
@@ -54,6 +58,17 @@ type Deps = {
   update: (change: (data: LearnerData) => LearnerData) => void;
 };
 
+type Answered = {
+  key: string;
+  targets: Parameters<typeof reviewAnswer>[1]['targets'];
+  at: number;
+  ms: number;
+  day: string;
+  category: Category;
+  outcome: RatedOutcome;
+  hinted: boolean;
+};
+
 export function createTrainer(deps: Deps): Trainer {
   const { uid, timeZone, scheduler } = deps;
   const initial = deps.data();
@@ -68,6 +83,7 @@ export function createTrainer(deps: Deps): Trainer {
   let calls = 0;
   let unsummarised = false;
   let lastAnswerDay: string | null = null;
+  let answered: Answered | null = null;
 
   const send = (ops: readonly WriteOp[], tracked = false): void => {
     if (ops.length === 0) return;
@@ -80,6 +96,22 @@ export function createTrainer(deps: Deps): Trainer {
     const keys = card.linkedKey === null ? [card.key] : [card.key, card.linkedKey];
     const [own, ...linked] = keys.map((key) => ({ key, state: states[key] ?? null, reviewId: deps.newId() }));
     return [own as NonNullable<typeof own>, ...linked] as const;
+  };
+
+  const learn = (keys: readonly string[]): void => {
+    for (const key of keys) {
+      const place = placeOf(key);
+      if (place.collection === 'progress') known.progress.add(place.doc);
+      const pageId = place.collection === 'words' ? pageOfWord(deps.data(), place.id) : undefined;
+      if (pageId !== undefined) known.words.add(pageId);
+    }
+  };
+
+  const save = (day: string, states: Readonly<Record<string, EntryState>>, records: Readonly<Record<string, ReviewLogRecord>>): void => {
+    deps.update((data) => withStates(data, states));
+    send(answerOps({ uid, day, states, records, pages: deps.data().words, known }), true);
+    learn(Object.keys(states));
+    known.logDays.add(day);
   };
 
   const addToDay = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
@@ -137,15 +169,6 @@ export function createTrainer(deps: Deps): Trainer {
     return removals;
   };
 
-  const learn = (keys: readonly string[]): void => {
-    for (const key of keys) {
-      const place = placeOf(key);
-      if (place.collection === 'progress') known.progress.add(place.doc);
-      const pageId = place.collection === 'words' ? pageOfWord(deps.data(), place.id) : undefined;
-      if (pageId !== undefined) known.words.add(pageId);
-    }
-  };
-
   const put = (pageId: string, id: string, word: Word | null): void => {
     deps.update((data) => withWord(data, pageId, id, word));
     send([wordOps(uid, pageId, id, word, deps.data().words[pageId], known)], true);
@@ -157,17 +180,36 @@ export function createTrainer(deps: Deps): Trainer {
     answer(card, outcome, hinted, ms) {
       const now = deps.now();
       const day = dayKey(now, timeZone);
-      const { states, records } = reviewAnswer(scheduler, { targets: targetsOf(card), outcome, now, ms });
-      deps.update((data) => withStates(data, states));
-      send(answerOps({ uid, day, states, records, pages: deps.data().words, known }), true);
-      learn(Object.keys(states));
-      known.logDays.add(day);
+      const targets = targetsOf(card);
+      const { states, records } = reviewAnswer(scheduler, { targets, outcome, now, ms });
+      save(day, states, records);
+      answered = { key: card.key, targets, at: now, ms, day, category: card.category, outcome, hinted };
       buffered(day, answerCounters({ outcome, hinted, ms, category: card.category }), answerTelemetry(card.type, outcome));
+      return states;
+    },
+    override(card) {
+      const last = answered;
+      if (last === null || last.key !== card.key || last.outcome !== 'wrong' || last.hinted) return {};
+      answered = null;
+      const current = statesOf(deps.data());
+      const [own, ...linked] = last.targets.map(({ key, state, reviewId }) => ({
+        key,
+        before: state,
+        hard: current[key]?.hard ?? null,
+        corrects: reviewId,
+        reviewId: deps.newId(),
+      }));
+      const targets = [own as NonNullable<typeof own>, ...linked] as const;
+      const { states, records } = overrideAnswer(scheduler, { targets, answeredAt: last.at, ms: last.ms });
+      save(last.day, states, records);
+      addToDay(last.day, overrideCounters(last.category), {});
+      unsummarised = true;
       return states;
     },
     skip(card, ms) {
       const now = deps.now();
       const day = dayKey(now, timeZone);
+      answered = null;
       const { records } = skipAnswer({ targets: targetsOf(card), now, ms });
       send(answerOps({ uid, day, states: {}, records, pages: deps.data().words, known }), true);
       known.logDays.add(day);
@@ -179,7 +221,11 @@ export function createTrainer(deps: Deps): Trainer {
     describe() {
       addToDay(dayKey(deps.now(), timeZone), emptyCounters(), DESCRIBE_TELEMETRY);
     },
+    ask() {
+      addToDay(dayKey(deps.now(), timeZone), emptyCounters(), ASK_TELEMETRY);
+    },
     end(mode) {
+      answered = null;
       if (mode !== null) addToDay(lastAnswerDay ?? dayKey(deps.now(), timeZone), emptyCounters(), sessionTelemetry(mode));
       send([...flush(), summarise()]);
     },
@@ -191,6 +237,7 @@ export function createTrainer(deps: Deps): Trainer {
       send([...flush(), summarise()]);
     },
     remove(key) {
+      if (answered?.key === key) answered = null;
       return mark({ [key]: deps.now() });
     },
     restore(key) {

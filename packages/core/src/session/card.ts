@@ -6,7 +6,7 @@ import type { CardType } from './mix.ts';
 
 export type SessionCard = {
   readonly key: string;
-  readonly type: Exclude<CardType, 'translate'>;
+  readonly type: CardType;
   readonly prompt: string;
   readonly cue: string | null;
   readonly answer: string;
@@ -19,7 +19,7 @@ export type SessionCard = {
 };
 
 type Item = Lesson['items'][number];
-type Exercise = Exclude<Lesson['exercises'][number], { type: 'translate' }>;
+type Exercise = Lesson['exercises'][number];
 
 type Graded = {
   readonly accept?: readonly string[] | undefined;
@@ -74,7 +74,7 @@ const exerciseCard = (lessonId: string, exercise: Exercise): SessionCard => {
   return {
     key,
     type: exercise.type,
-    prompt: exercise.sentence,
+    prompt: exercise.type === 'translate' ? exercise.native : exercise.sentence,
     cue: exercise.prompt,
     answer: exercise.answer,
     target: targetOf(exercise, exercise.accept ?? [exercise.answer], exercise.strictSpelling ?? false),
@@ -88,7 +88,7 @@ const exerciseCard = (lessonId: string, exercise: Exercise): SessionCard => {
 
 export const lessonCards = (lesson: Lesson): SessionCard[] => [
   ...lesson.items.map((item) => itemCard(lesson.id, item)),
-  ...lesson.exercises.flatMap((exercise) => (exercise.type === 'translate' ? [] : [exerciseCard(lesson.id, exercise)])),
+  ...lesson.exercises.map((exercise) => exerciseCard(lesson.id, exercise)),
 ];
 
 export const gradeCard = (card: SessionCard, input: string): Verdict =>
