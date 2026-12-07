@@ -250,7 +250,7 @@ Record: the Processor terms issue records the Google result of step 2 with its d
 
 The consent screen moves to production with brand verification. The same screen serves Google sign-in and the Picker.
 Verification is not mandatory with non-sensitive scopes only, and `drive.file` is non-sensitive. Without it, Google shows only the app domain, with no name.
-The check uses the [test account](automation.md#test-account) of the Automation stage. The Consent screen issue carries the `waiting` label until that work has an issue. It then gets a native "blocked by" link to it.
+The check uses the [test account](automation.md#test-account) of the Automation stage. The Consent screen issue carries the `parked` label until that work has an issue. It then gets a native "blocked by" link to it.
 
 Branding:
 
