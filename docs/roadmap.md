@@ -219,7 +219,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
     The [stage spec](specs/public-launch.md) holds its mechanisms.
   - The consent record of [ADR 0011](adr/0011-privacy-and-data-rights.md#consent-record): the callable, the text versions, the onboarding checkbox and the consent dialog.
   - The auth domain on `<APP_DOMAIN>` with brand verification.
-  - The legal check of the reCAPTCHA cookie, issue #15.
+  - The legal check of the reCAPTCHA cookie and the Firebase heartbeat database, issue #15.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration, which removes the closed notice of the sign-in view.
   - Cost monitoring, with a monthly cost check.

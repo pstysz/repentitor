@@ -85,7 +85,7 @@ C4Container
     System_Boundary(rep, "RepENtitor") {
         Container(pwa, "PWA", "React, Vite, vite-plugin-pwa, packages/core, on Firebase Hosting", "Training, profile, progress and admin views. Performance Monitoring")
         Container(auth, "Firebase Auth", "Identity Platform", "Google sign-in, admin claim")
-        Container(appcheck, "App Check", "Firebase", "Attests requests from the app. Proposed in ADR 0010")
+        Container(appcheck, "App Check", "Firebase", "Attests requests from the app. ADR 0010")
         ContainerDb(db, "Firestore", "Document database", "Profiles, progress, content, usage, platform config, counters. Daily backups and PITR")
         Container(fn, "Cloud Functions", "TypeScript, packages/core", "Callable, scheduled, trigger and blocking functions")
         Container(budget, "Budget Pub/Sub topic", "Google Cloud Billing", "Budget threshold messages")
@@ -161,7 +161,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 
 - App: TypeScript, React with Vite and `vite-plugin-pwa` with `workbox-window`, wouter, vanilla-extract, Base UI, Archivo through `@fontsource/archivo`, ICU MessageFormat through `intl-messageformat`, zod.
 - Core: `ts-fsrs` for scheduling, per [ADR 0014](adr/0014-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
-- Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (proposed in [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
+- Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (per [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
 - APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
 - Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
@@ -411,7 +411,7 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 | Item | Kind | Home | Resolved by |
 |---|---|---|---|
 | The Doc link proof | unverified | [ADR 0009](adr/0009-google-doc-access.md#consequences) | [Stage 7](roadmap.md#stage-7-claude-integration) |
-| The cookie inventory and the `_GRECAPTCHA` legal question | open question | [ADR 0010](adr/0010-app-check-and-consent.md#consequences) | the inventory in [Stage 4](roadmap.md#stage-4-app-mvp), issue #15 in [Stage 11](roadmap.md#stage-11-public-launch) |
+| The `_GRECAPTCHA` and Firebase heartbeat database legal question | open question | [ADR 0010](adr/0010-app-check-and-consent.md#consequences) | issue #15 in [Stage 11](roadmap.md#stage-11-public-launch) |
 | Auth triggers and `onUserDeleted` | Preview release | [ADR 0011](adr/0011-privacy-and-data-rights.md#context) | none yet |
 | Google Cloud spend cap enforcement | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
 | The cost accounting items open for the Platform stage spec | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
@@ -455,7 +455,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0007. Data model](adr/0007-data-model.md) | Accepted | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
 | [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | Accepted | every model limit and budget, service state, budget handler, model per task class |
 | [0009. Google Doc access](adr/0009-google-doc-access.md) | Proposed | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
-| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Proposed | reCAPTCHA Enterprise, a strictly necessary cookie pending the cookie inventory in stage "App MVP", Performance Monitoring after opt-in |
+| [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Accepted | reCAPTCHA Enterprise, a strictly necessary cookie, Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | Accepted | data locations, retention, export, one deletion function, named processors |
 | [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Superseded by 0014 | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 | [0013. Platform: Firebase on Blaze](adr/0013-platform-firebase-on-blaze.md) | Accepted | Hosting, Firestore, Auth with Identity Platform and Functions 2nd gen on the Blaze plan |

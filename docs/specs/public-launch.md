@@ -222,9 +222,9 @@ Input:
 
 Output: the operator's position on #15, recorded as a comment.
 
-- A position that confirms [ADR 0010](../adr/0010-app-check-and-consent.md#the-recaptcha-cookie) closes #15.
-- A position that fails it makes a consent design for App Check an owner question. ADR 0010 then changes per the [lifecycle of ADR 0001](../adr/0001-record-architecture-decisions.md#lifecycle).
-- #473 owns the Performance Monitoring consent. #15 covers only `_GRECAPTCHA`.
+- A position that confirms [ADR 0010](../adr/0010-app-check-and-consent.md#decision) closes #15.
+- A position that fails it for `_GRECAPTCHA` or the Firebase heartbeat database makes a consent design for that storage an owner question. ADR 0010 then changes per the [lifecycle of ADR 0001](../adr/0001-record-architecture-decisions.md#lifecycle).
+- #473 owns the Performance Monitoring consent. #15 settles `_GRECAPTCHA` and the Firebase heartbeat database of the [Measured inventory](app-mvp.md#measured-inventory).
 
 ## Processor terms
 
