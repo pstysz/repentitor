@@ -681,7 +681,15 @@ function groupRules(state, config, { queue, hold, free }, out) {
     const skip = lastSkip(state.log, issue.number, since);
     return skip ? [{ number: issue.number, reason: skip.reason }] : [];
   });
-  const open = unheld.length - skips.length;
+  const hasTurn = (/** @type {string} */ key) => turns.groups[key]?.turnAt !== undefined;
+  const skipped = new Set(skips.map((skip) => skip.number));
+  const stalled = Object.keys(turns.groups)
+    .filter(hasTurn)
+    .every((key) => ready.some((entry) => entry.group.key === key));
+  const waits = stalled
+    ? unheld.filter((issue) => !isFront(issue) && issue.number !== pause?.allow && !hasTurn(groupOf(issue).key) && !skipped.has(issue.number)).length
+    : 0;
+  const open = unheld.length - skips.length - waits;
   if (out.stop || free <= 0) return { turns, waiting, ready: open, skips, candidates: [], grouped: undefined };
   if (pause)
     return {
@@ -704,7 +712,7 @@ function groupRules(state, config, { queue, hold, free }, out) {
     lines(pickGroups({ slots, groups, ready, kept, time: out.time, limit: room }, config));
   const first = lines(turns);
   const candidates = [...front.slice(0, free + 2), ...first.order];
-  const turnReady = readyIssues.filter((issue) => turns.groups[groupOf(issue).key]?.turnAt !== undefined);
+  const turnReady = readyIssues.filter((issue) => hasTurn(groupOf(issue).key));
   return {
     turns,
     waiting,
