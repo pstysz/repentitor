@@ -3573,7 +3573,7 @@ describe('cli', () => {
     describe('unclaim', () => {
       /**
        * @param {number} number
-       * @param {{ state?: string, assignees?: { login: string }[], projectItems?: { title: string, status: { name: string } | null }[], refs?: { worktrees?: string, local?: string, remote?: string } }} [shape]
+       * @param {{ state?: string, assignees?: { login: string }[], projectItems?: { title: string, status: { name: string } | null }[], refs?: { worktrees?: string, local?: string, remote?: string }, fields?: { id: string, name: string, options: { id: string, name: string }[] }[] }} [shape]
        * @param {boolean} [writable]
        */
       function unclaimRepo(number, shape = {}, writable = true) {
@@ -3617,7 +3617,7 @@ describe('cli', () => {
             ...Object.fromEntries(
               projects.map((project) => [
                 `gh project field-list ${project.number} --owner acme --format json`,
-                JSON.stringify({ fields: [{ id: 'F_phase', name: 'Phase', options: [{ id: 'o_doing', name: 'Doing' }] }] }),
+                JSON.stringify({ fields: shape.fields ?? [{ id: 'F_phase', name: 'Phase', options: [{ id: 'o_doing', name: 'Doing' }] }] }),
               ]),
             ),
           },
@@ -3635,8 +3635,8 @@ describe('cli', () => {
         expect(claimProblem(issue, '')).not.toBeNull();
         expect(flow(['unclaim', '9'])).toBe('unclaimed #9');
         expect(writes).toEqual([
-          'gh issue edit 9 --remove-assignee @me',
           'gh project item-edit --id I_1 --project-id PVT_1 --field-id F_phase --clear',
+          'gh issue edit 9 --remove-assignee @me',
         ]);
         expect(readLog(join(commonDir, stateDir)).filter(({ action }) => action === 'unclaim')).toEqual([
           {
@@ -3663,8 +3663,8 @@ describe('cli', () => {
         logRelease('merged');
         expect(flow(['unclaim', '9'])).toBe('unclaimed #9');
         expect(writes).toEqual([
-          'gh issue edit 9 --remove-assignee @me',
           'gh project item-edit --id I_2 --project-id PVT_2 --field-id F_phase --clear',
+          'gh issue edit 9 --remove-assignee @me',
         ]);
       });
 
@@ -3722,10 +3722,17 @@ describe('cli', () => {
         expectRefusal(repo, 9, '#9 has no merged release');
       });
 
+      it('unclaim with a failing board clear keeps the assignee and logs nothing', () => {
+        const repo = unclaimRepo(9, { fields: [] });
+        repo.logRelease('merged');
+        expectRefusal(repo, 9, 'project field Phase not found');
+        expect(repo.issue.assignees).toEqual([{ login: 'me' }]);
+      });
+
       it('unclaim without a write refuses with read-only:', () => {
         const { commonDir, flow, logRelease } = unclaimRepo(9, {}, false);
         logRelease('merged');
-        expect(() => flow(['unclaim', '9'])).toThrow('read-only: gh issue edit 9 --remove-assignee @me');
+        expect(() => flow(['unclaim', '9'])).toThrow('read-only: gh project item-edit --id I_1 --project-id PVT_1 --field-id F_phase --clear');
         expect(readLog(join(commonDir, stateDir)).filter(({ action }) => action === 'unclaim')).toEqual([]);
       });
     });
@@ -3735,16 +3742,49 @@ describe('cli', () => {
 
       /**
        * @param {Record<string, string | (() => string)>} answers
+       * @param {string} [phase]
        */
-      function reapingClaim(answers) {
+      function reapingClaim(answers, phase) {
         /** @type {string[]} */
         const writes = [];
-        const { dir, flow } = statusRepo({ ...unlisted, ...answers }, (command) => {
+        const { commonDir, dir, flow } = statusRepo({ ...unlisted, ...answers }, (command) => {
           writes.push(command.join(' '));
           return '';
         });
-        return { dir, writes, result: flow(['claim', '9', 'chore/9-x']) };
+        if (phase) updateSlot(dir, 7, { phase });
+        return { commonDir, dir, flow, writes, result: flow(['claim', '9', 'chore/9-x']) };
       }
+
+      const releases = (/** @type {string} */ commonDir) => readLog(join(commonDir, stateDir)).filter(({ action }) => action === 'release');
+
+      it('logs a merged release for a reaped slot record in merged', () => {
+        const { commonDir, result } = reapingClaim({ ...releaseView(7), ...releaseView(8) }, 'merged');
+        expect(result).toBe('claimed');
+        expect(releases(commonDir)).toMatchObject([{ action: 'release', issue: 7, reason: 'merged' }]);
+        expect(releases(commonDir)).toHaveLength(1);
+      });
+
+      it('lets unclaim return an issue whose merged slot record a claim reaped', () => {
+        const { flow, writes } = reapingClaim(
+          {
+            ...releaseView(7),
+            ...releaseView(8),
+            'gh api user --jq .login': 'me',
+            'git branch --format=%(refname:short)': '',
+            'git branch -r --format=%(refname:short)': '',
+          },
+          'merged',
+        );
+        expect(flow(['unclaim', '7'])).toBe('unclaimed #7');
+        expect(writes).toEqual([]);
+      });
+
+      it('logs no release for a reaped slot record in another phase', () => {
+        const { commonDir, dir, result } = reapingClaim({ ...releaseView(7), ...releaseView(8) });
+        expect(result).toBe('claimed');
+        expect(findSlot(dir, 7)).toBeUndefined();
+        expect(releases(commonDir)).toEqual([]);
+      });
 
       it('removes the question label of a closed issue with one write', () => {
         const { dir, writes, result } = reapingClaim({ ...releaseView(7, ['asks'], 'CLOSED'), ...releaseView(8) });

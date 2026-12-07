@@ -722,6 +722,14 @@ function reap(dir, stale) {
     if (current && current.pid === old.pid && current.claimedAt === old.claimedAt) {
       recordTab(dir, current);
       remove(slotPath(dir, old.issue));
+      if (current.phase === 'merged')
+        appendLog(dirname(dir), {
+          time: new Date().toISOString(),
+          action: 'release',
+          issue: old.issue,
+          reason: 'merged',
+          evidence: 'phase merged, reaped by a claim',
+        });
       if (current.group !== undefined) startWait(dir, current.group);
       reaped.push(old.issue);
     }
@@ -2726,8 +2734,8 @@ function unclaimCommand(context, issue) {
     .at(-1);
   if (released?.reason !== 'merged') throw new Error(`#${issue} has no merged release`);
   const writer = context.writeTracker();
-  if (state.assignees.length > 0) writer.unassign(issue);
   for (const item of state.projectItems) if (item.status?.name === config.board.inProgress) writer.clearStatus(issue, item.title);
+  if (state.assignees.length > 0) writer.unassign(issue);
   appendLog(stateRoot, {
     time: new Date().toISOString(),
     action: 'unclaim',
