@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { inspectConfig, SCHEMA, unknownKeys } from './config.mjs';
+import { inspectConfig, keyDescription, SCHEMA, unknownKeys } from './config.mjs';
 import { baseRemote } from './config-command.mjs';
 import { readSessions } from './flow.mjs';
 import { MANAGERS } from './init.mjs';
@@ -58,16 +58,18 @@ function need(context, key) {
 function checkLabels(context) {
   const wanted = SCHEMA.filter(({ key }) => key.startsWith('labels.')).flatMap((entry) => {
     if (entry.optional && configValue(context, entry.key) === undefined) return [];
-    return [need(context, entry.key)];
+    return [{ key: entry.key, name: need(context, entry.key) }];
   });
   const { tracker } = context.adapters();
   const existing = new Set(tracker.labels());
-  const missing = [...new Set(wanted.filter((name) => !existing.has(name)))];
-  if (missing.length === 0) return { causes: [] };
+  /** @type {Map<string, string>} */
+  const missing = new Map();
+  for (const { key, name } of wanted) if (!existing.has(name) && !missing.has(name)) missing.set(name, key);
+  if (missing.size === 0) return { causes: [] };
   return {
-    causes: [`missing ${missing.join(', ')}`],
+    causes: [`missing ${[...missing.keys()].join(', ')}`],
     repair: () => {
-      for (const name of missing) tracker.createLabel(name);
+      for (const [name, key] of missing) tracker.createLabel(name, keyDescription(key));
     },
   };
 }

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
+import { UPKEEP_PREFIX } from '../upkeep.mjs';
 
 export const collaboratorRoles = ['OWNER', 'COLLABORATOR'];
+
+export const BOARD_READ_BUFFER = 64 * 1024 * 1024;
 
 /**
  * @param {{ projects: { number: number, id: string, title: string }[] }} list
@@ -52,8 +55,11 @@ function groupOf({ number, title, parent }) {
  * @returns {import('./index.mjs').Tracker}
  */
 export function createGithubTracker(exec, board) {
-  /** @param {string[]} command */
-  const readJson = (command) => JSON.parse(exec.read(command));
+  /**
+   * @param {string[]} command
+   * @param {number} [maxBuffer]
+   */
+  const readJson = (command, maxBuffer) => JSON.parse(exec.read(command, maxBuffer));
   /** @type {{ nameWithOwner: string, owner: string } | undefined} */
   let cached;
   const repository = () => {
@@ -76,6 +82,46 @@ export function createGithubTracker(exec, board) {
       ]);
       return { ...issue, group: groupOf({ number, title, parent }) };
     },
+    history: (number) => {
+      const { createdAt, milestone, labels, body, comments } = readJson([
+        'gh',
+        'issue',
+        'view',
+        String(number),
+        '--json',
+        'createdAt,milestone,labels,body,comments',
+      ]);
+      return {
+        createdAt,
+        milestone: milestone?.title ?? null,
+        labels: labels.map((/** @type {{ name: string }} */ label) => label.name),
+        body,
+        comments: comments
+          .filter(
+            (/** @type {{ authorAssociation?: string }} */ comment) =>
+              comment.authorAssociation !== undefined && collaboratorRoles.includes(comment.authorAssociation),
+          )
+          .map((/** @type {{ body: string, createdAt: string }} */ comment) => ({ body: comment.body, createdAt: comment.createdAt })),
+      };
+    },
+    laterIssues: (milestone, since) =>
+      readJson([
+        'gh',
+        'issue',
+        'list',
+        '--state',
+        'all',
+        '--limit',
+        '500',
+        ...(milestone === null ? ['--search', `created:>${since} no:milestone`] : ['--milestone', milestone, '--search', `created:>${since}`]),
+        '--json',
+        'number,title,state,labels',
+      ]).map((/** @type {{ number: number, title: string, state: string, labels: { name: string }[] }} */ issue) => ({
+        number: issue.number,
+        title: issue.title,
+        state: issue.state,
+        labels: issue.labels.map((label) => label.name),
+      })),
     authorRole: (number) => exec.read(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}`, '--jq', '.author_association']),
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
@@ -84,8 +130,10 @@ export function createGithubTracker(exec, board) {
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
     assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
     label: (number, name, add) => exec.write(['gh', 'issue', 'edit', String(number), add ? '--add-label' : '--remove-label', name]),
+    addBlocker: (number, blocker) => exec.write(['gh', 'issue', 'edit', String(number), '--add-blocked-by', String(blocker)]),
+    comment: (number, body) => exec.write(['gh', 'issue', 'comment', String(number), '--body', body]),
     labels: () => readJson(['gh', 'label', 'list', '--limit', '1000', '--json', 'name']).map((/** @type {{ name: string }} */ label) => label.name),
-    createLabel: (name) => exec.write(['gh', 'label', 'create', name]),
+    createLabel: (name, description) => exec.write(['gh', 'label', 'create', name, '--description', description]),
     checkBoard() {
       const { nameWithOwner, owner, projectsV2 } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner,projectsV2']);
       const open = projectsV2.Nodes.filter((/** @type {{ closed: boolean }} */ project) => !project.closed);
@@ -95,6 +143,23 @@ export function createGithubTracker(exec, board) {
       }
     },
     closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
+    createIssue({ title, body, milestone, labels }) {
+      const output = exec.write([
+        'gh',
+        'issue',
+        'create',
+        '--title',
+        title,
+        '--body',
+        body,
+        '--milestone',
+        milestone,
+        ...labels.flatMap((label) => ['--label', label]),
+      ]);
+      const match = /\/issues\/(\d+)/.exec(output);
+      if (!match) throw new Error(`issue create printed no issue url: ${output.trim()}`);
+      return Number(match[1]);
+    },
     openParents: () =>
       readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,subIssuesSummary,subIssues'])
         .filter((/** @type {{ subIssuesSummary?: { total: number } }} */ issue) => (issue.subIssuesSummary?.total ?? 0) > 0)
@@ -109,6 +174,15 @@ export function createGithubTracker(exec, board) {
             subIssues: (issue.subIssues?.nodes ?? []).map(({ number, title, state }) => ({ number, title, state })),
           }),
         ),
+    openIssues: () =>
+      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,labels,milestone']).map(
+        (/** @type {{ number: number, title: string, labels: { name: string }[], milestone: { title: string } | null }} */ issue) => ({
+          number: issue.number,
+          title: issue.title,
+          labels: issue.labels.map((label) => label.name),
+          milestone: issue.milestone?.title ?? null,
+        }),
+      ),
     scopes: () =>
       readJson([
         'gh',
@@ -122,7 +196,7 @@ export function createGithubTracker(exec, board) {
         'number,title,body,comments,assignees,labels,parent,blockedBy',
       ]).map(
         (
-          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
+          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string, state: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
         ) => ({
           number: issue.number,
           title: issue.title,
@@ -131,7 +205,12 @@ export function createGithubTracker(exec, board) {
               [
                 issue.body,
                 ...issue.comments
-                  .filter((comment) => comment.authorAssociation !== undefined && collaboratorRoles.includes(comment.authorAssociation))
+                  .filter(
+                    (comment) =>
+                      comment.authorAssociation !== undefined &&
+                      collaboratorRoles.includes(comment.authorAssociation) &&
+                      !comment.body.startsWith(UPKEEP_PREFIX),
+                  )
                   .map((comment) => comment.body),
               ].join('\n'),
             )
@@ -139,6 +218,8 @@ export function createGithubTracker(exec, board) {
           assigned: issue.assignees.length > 0,
           labels: issue.labels.map((label) => label.name),
           group: groupOf(issue),
+          body: issue.body,
+          parent: issue.parent ? { number: issue.parent.number, state: issue.parent.state } : null,
           blockedBy: issue.blockedBy.nodes.filter((blocker) => blocker.state === 'OPEN').map((blocker) => blocker.number),
         }),
       ),
@@ -146,7 +227,10 @@ export function createGithubTracker(exec, board) {
       const { nameWithOwner, owner } = repository();
       const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), projectTitle);
       const projectNumber = String(project.number);
-      const items = readJson(['gh', 'project', 'item-list', projectNumber, '--owner', owner, '--format', 'json', '--limit', '1000']);
+      const items = readJson(
+        ['gh', 'project', 'item-list', projectNumber, '--owner', owner, '--format', 'json', '--limit', '1000'],
+        BOARD_READ_BUFFER,
+      );
       const { fieldId, optionId } = findStatusOption(
         readJson(['gh', 'project', 'field-list', projectNumber, '--owner', owner, '--format', 'json']),
         board,

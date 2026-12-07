@@ -330,7 +330,7 @@ The dark theme follows the system setting. The app has no theme toggle.
 
 **The Verdict Colour Rule.** Green means a correct answer or a success. Red means a wrong answer or an error. The only red fill is the wrong verdict plate. Tints of `ok-bg` and `bad-bg` mark an answered option, a chip or a notice.
 
-**The Amber Reserve Rule.** Translations amber is reserved for the translate cards of stage 7. Warn orange stays clearly apart from it.
+**The Amber Reserve Rule.** Translations amber is reserved for `translate` cards. Warn orange stays clearly apart from it.
 
 ### Neutral
 
@@ -362,11 +362,11 @@ Each line has a base accent, a text colour on its plate, a soft and a mid tint f
 | `line-grammar-soft` | #d8cde8 | #3d3160 | Upcoming track and selection on grammar screens. |
 | `line-grammar-mid` | #7d68a0 | #9a82cc | Rings of upcoming stations on grammar screens. |
 | `line-grammar-plate` | #5a2e8c | #4b3478 | Band fill on grammar screens. |
-| `line-translations` | #f2a900 | #f5c542 | Translations line accent. Reserved for stage 7. |
-| `line-translations-on` | #0b1626 | #eef2f8 | Text on the translations plate. Stage 7. |
-| `line-translations-soft` | #f7dfa6 | #4a3d14 | Upcoming track on translations screens. Stage 7. |
-| `line-translations-mid` | #9a6b00 | #c08a1e | Rings of upcoming stations. Stage 7. |
-| `line-translations-plate` | #f2a900 | #7d5c0f | Band fill on translations screens. Stage 7. |
+| `line-translations` | #f2a900 | #f5c542 | Translations line accent. |
+| `line-translations-on` | #0b1626 | #eef2f8 | Text on the translations plate. |
+| `line-translations-soft` | #f7dfa6 | #4a3d14 | Upcoming track on translations screens. |
+| `line-translations-mid` | #9a6b00 | #c08a1e | Rings of upcoming stations. |
+| `line-translations-plate` | #f2a900 | #7d5c0f | Band fill on translations screens. |
 
 ### Verdicts and states
 
@@ -400,8 +400,8 @@ The primary button is ink in light for every line. In dark it takes the plate of
 | `line-items-primary-hover` | #3a4658 | #1c3d68 | Primary button hover on items screens. |
 | `line-grammar-primary` | #0b1626 | #4b3478 | Primary button on grammar screens. |
 | `line-grammar-primary-hover` | #3a4658 | #3e2a64 | Primary button hover on grammar screens. |
-| `line-translations-primary` | #0b1626 | #7d5c0f | Primary button on translations screens. Stage 7. |
-| `line-translations-primary-hover` | #3a4658 | #684c0b | Primary button hover on translations screens. Stage 7. |
+| `line-translations-primary` | #0b1626 | #7d5c0f | Primary button on translations screens. |
+| `line-translations-primary-hover` | #3a4658 | #684c0b | Primary button hover on translations screens. |
 | `on-primary` | #ffffff | #eef2f8 | Text on a primary button. |
 | `current` | #0b1626 | #34445f | Selected segment of the view switch and the session length choice. |
 | `on-current` | #ffffff | #eef2f8 | Text on the selected segment. |
@@ -515,6 +515,8 @@ The prompt block has one fixed height on every card type: four lines of the prom
 
 Before the answer, a bottom action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 
+A `translate` card answers in a 112 px text area. Its help line reads "Enter checks. Shift+Enter adds a line." until the answer.
+
 ### Verdict band
 
 The verdict sits at the foot of the card. A full-width plate at 56 px holds an icon and the verdict label in Verdict type. It wipes in from the start edge.
@@ -537,9 +539,19 @@ The tricky suggestion sits directly under the plate, above the correct answer. I
 The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
 
 - **Next**: the full-width primary button.
-- **Is my version OK too?** (stage 7): an outlined secondary on a second row.
+- **Is my version OK too?**: an outlined secondary on a second row, per [Answer check](#answer-check).
 - **More**: a plain button, icon-only below 1024 px. It opens the popover with "Report an error" (flag icon) and "Mark as tricky" (star icon). On a hard entry the second item reads "Not tricky" with a struck-out star. "Mark as tricky" and "Not tricky" show only on an entry with at least one review.
-- **Count my answer** (stage 7): after an accepted answer check it is the primary, and Next becomes secondary.
+- **Count my answer**: after an accepted answer check it is the primary on the first row. Next becomes an outlined secondary on the second row and keeps the focus.
+
+### Answer check
+
+The check box ends the verdict band, with a 1 px `rule` border, 8 px corners, no verdict fill.
+
+- **Loading**: a spinner and "Claude is checking your answer…".
+- **Done**: the verdict label in Label type, then the explanation, both `ink-2`. A bold `ink` arrow line holds the corrected answer when it differs from the given one.
+- **Failed, offline, off and wait**: one quiet Label line. Offline leads with a struck-out cloud.
+
+A `translate` card checks by itself and shows its state in the box. A typed card offers "Is my version OK too?" after a wrong or alternative answer. Off and offline hide it with a note under Next. A wait disables it and notes the time. After "Count my answer" the plate turns to "Also correct" and the box stays. A hinted answer gets the Label line "An answer after a hint can't be counted." instead.
 
 ### Hint ladder
 
@@ -623,11 +635,12 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. Its rows are whole-row links with a title, a sub line in `ink-2` and a chevron. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. Its first three rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
 - **Removed tasks**: the count, such as "3 tasks".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
+- **Link Doc**: the last row, shown only with the Picker config. It holds a Secondary "Link Doc" at content width. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
 
@@ -739,9 +752,48 @@ The reminders section has four further states:
 A subview. The band holds Back to Profile and the title "Export". Two sections follow, 40 px apart.
 
 - **All my data**: the lead "A JSON file with every part of your account: lessons, progress, words, days and reports." "Download all my data" follows as the full-width Primary, and the plain "Show as text" under it.
-- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
+- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. Two Text buttons, "Select all" and "Select none", sit on one line between the legend and the first row. Neither is disabled. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
+
+### Legal links
+
+A link to the privacy policy or the terms opens the page in a new tab.
+
+- **Standalone**: Label type in `ink-2`, underlined, 44 px high, ending in a 16 px new-tab icon. "Terms of service" and "Privacy policy" sit in this order on one wrapping row with 24 px between them.
+- **In a label**: the link keeps the label's type and takes `ink` with an underline. It has no icon.
+
+### Sign-in view
+
+One centred column of at most 480 px, with no band and no navigation. The column stacks, in this order:
+
+- **Mark and title**: the short line mark in the items line colour, then "RepENtitor" at the prompt size.
+- **Lead**: "Practice built from your own English lessons." at 1.125rem in `ink-2`.
+- **Description**: one Body paragraph in `ink`, 16 px under the lead. It says what the service does with a linked Doc.
+- **Fixed notice**: "Registration is closed. Only invited accounts can sign in." in `ink-3` at 0.875rem, 16 px under the description. It shows only until Open registration.
+- **Google sign-in**: the full-width Google sign-in button, 40 px under the text.
+- **Refusal**: a refused sign-up shows bold `bad` text under the button. Until Open registration it repeats the fixed notice text. After it, the text is "Sign-up is paused. Please try again later."
+- **reCAPTCHA line**: "This site is protected by reCAPTCHA." in `ink-3` at 0.875rem.
+- **Legal row**: the standalone legal links, 32 px under the reCAPTCHA line, under a 1 px `rule`.
+
+### Onboarding consent
+
+The onboarding form ends with two required checkboxes, then Start.
+
+- **Age**: "I am 16 or older."
+- **Consent**: "I accept the terms of service and I have read the privacy policy." Both terms are legal links in the label.
+- **Alignment**: the box aligns to the first line of a label that wraps.
+- **Start**: the full-width Primary. It stays disabled until both boxes are checked.
+
+### Consent dialog
+
+A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, and its scrim covers the band and the navigation. It does not show on the Data section of Profile and returns on every other view.
+
+- **Text**: "Accept the terms of service to keep training. The privacy policy explains how RepENtitor uses your data."
+- **Links**: the standalone legal links.
+- **Checkbox**: "I accept the terms of service and I have read the privacy policy."
+- **Actions**: "Accept" as the Primary, disabled until the box is checked. "Sign out" as the Destructive under it. "Export or delete my data" with a chevron, as a centred Text link to the Data section of Profile.
+- **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Accepting needs a connection.", sits above the disabled "Accept". Sign out and the Data link stay enabled.
 
 ### Charts
 
@@ -764,7 +816,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** keep the position label as the only count on a training card.
 - **Do** hide a tab badge on its own destination.
 - **Do** hide the tab bar and the rail during a training session.
-- **Do** state next to a disabled or refused control why it is off.
+- **Do** state next to a disabled or refused control why it is off. A button gated by a required checkbox directly above it needs no extra line.
 - **Do** keep Next visible and tappable while a toast shows in a session.
 
 ### Don't:
@@ -779,7 +831,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** add a theme toggle. The theme follows the system setting.
 - **Don't** hide part of a prompt, cover it, or shrink it below the shared prompt size.
 - **Don't** move the answer field between card types.
-- **Don't** use translations amber before stage 7, and don't let warn orange drift toward it.
+- **Don't** use translations amber outside `translate` cards, and don't let warn orange drift toward it.
 - **Don't** load fonts from a font CDN.
 - **Don't** write "hard" in the UI for a hard entry. Its UI label is "Tricky".
 - **Don't** put a shadow on a chart tooltip. It floats on `raised` with a 1 px `rule` border.

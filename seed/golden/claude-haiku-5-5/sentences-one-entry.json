@@ -1,0 +1,45 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "sentences",
+  "caseId": "one-entry",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn54jAKAcaYmdNPVMJQ4",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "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"
+      },
+      {
+        "type": "text",
+        "text": "{\"items\":[{\"key\":\"L01:L01-v01\",\"sentence\":\"I need to ___ at six tomorrow, so I'm going to bed early.\",\"answer\":\"wake up\",\"accept\":[],\"native\":\"Muszę jutro wstać o szóstej, więc kładę się spać wcześnie.\",\"explain\":\"Czasownik frazowy 'wake up' znaczy obudzić się ze snu, a po 'need to' występuje w formie podstawowej.\"}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1201,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 617,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 463
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

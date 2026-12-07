@@ -3,9 +3,11 @@ import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FunctionsError } from 'firebase/functions';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -87,10 +89,20 @@ async function answerShownCard(user: ReturnType<typeof userEvent.setup>): Promis
   await user.click(screen.getByRole('button', { name: 'End' }));
 }
 
-function openTraining(learner: LearnerPort): void {
+const model: ModelPort = { callable: vi.fn() };
+
+function openTraining(learner: LearnerPort, port?: ModelPort): void {
   history.replaceState(null, '', '#/training');
-  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={port} />);
 }
+
+const notice = 'Translations need Claude, so training leaves them out for now.';
+
+const waiting = (): ModelPort => {
+  const retryAt = Date.now() + 3_600_000;
+  const request = vi.fn(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt })));
+  return { callable: vi.fn(() => request) };
+};
 
 test('Training shows the latest lesson card', () => {
   openTraining(fakeLearner({ status: 'fresh', data: data({ L02: older, L03: lesson }) }));
@@ -158,6 +170,30 @@ const vocabOnly: LessonDoc = {
   exercises: [],
 };
 
+const longVocab: Item = {
+  id: 'v7',
+  kind: 'vocab',
+  native: 'Native 7',
+  en: 'wake up early',
+  accept: ['wake up early'],
+  alt: [],
+  context: 'I wake up early.',
+  note: '',
+  tags: [],
+  source: 'tutor',
+};
+
+const waitLesson: LessonDoc = {
+  ...lesson,
+  id: 'L06',
+  number: 6,
+  title: 'Lesson 6',
+  order: 6,
+  items: [longVocab],
+  grammar: [],
+  exercises: [exercise(1)],
+};
+
 const translateOnly: LessonDoc = { ...lesson, id: 'L05', number: 5, title: 'Lesson 5', order: 5, items: [], exercises: [1, 2].map(exercise) };
 
 const startButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
@@ -189,7 +225,7 @@ test('Start opens the session and hides navigation', async () => {
   expect(sessionModes(learner)).toEqual(['quick']);
 });
 
-test('Quick training never offers translate cards', async () => {
+test('Quick training leaves out translate cards while model features are off', async () => {
   const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
   openTraining(learner);
   await waitFor(() => expect(learner.write).toHaveBeenCalled());
@@ -199,6 +235,83 @@ test('Quick training never offers translate cards', async () => {
     '15 min about 0 cards',
   ]);
   expect(startButton().disabled).toBe(true);
+});
+
+test('Quick training leaves out translate cards while the device is offline', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
+  openTraining(learner, model);
+  await waitFor(() => expect(learner.write).toHaveBeenCalled());
+  expect(screen.getByRole('radio', { name: '10 min about 0 cards' })).toBeDefined();
+  expect(screen.getByText(notice)).toBeDefined();
+});
+
+test('Quick training offers translate cards while model features are on', async () => {
+  const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
+  openTraining(learner, model);
+  await waitFor(() => expect(learner.write).toHaveBeenCalled());
+  expect(screen.getByRole('radio', { name: '10 min about 2 cards' })).toBeDefined();
+  await waitFor(() => expect(startButton().disabled).toBe(false));
+});
+
+test('Quick training offers translate cards and shows no notice while model features wait', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L06: waitLesson }) }), waiting());
+  const practise = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 6' });
+  await waitFor(() => expect(practise.disabled).toBe(false));
+  await user.click(practise);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Describe' }));
+  await screen.findByText(/^Describe is back at/);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  expect(screen.getByRole('radio', { name: '10 min about 2 cards' })).toBeDefined();
+  expect(screen.queryByText(notice)).toBeNull();
+});
+
+test('The latest lesson Practise adds translate cards while model features wait', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L06: waitLesson }) }), waiting());
+  const practise = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 6' });
+  await waitFor(() => expect(practise().disabled).toBe(false));
+  await user.click(practise());
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Describe' }));
+  await screen.findByText(/^Describe is back at/);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  await user.click(practise());
+  expect(screen.getByText('1 of 2')).toBeDefined();
+});
+
+test('Training shows no translations notice when the only translate exercise is removed', async () => {
+  const only: LessonDoc = { ...translateOnly, exercises: [exercise(1)] };
+  const marked: LearnerData = {
+    ...data({ L05: only }),
+    removed: { L05: { schemaVersion: 1, updatedAt: null, items: {}, exercises: { e1: 5 } } },
+  };
+  const learner = fakeLearner({ status: 'fresh', data: marked });
+  openTraining(learner);
+  await waitFor(() => expect(learner.write).toHaveBeenCalled());
+  expect(screen.queryByText(notice)).toBeNull();
+});
+
+test('Training shows the translations notice under the stats while model features are off', () => {
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }));
+  const stats = screen.getByText('0 tricky').closest('p') as HTMLElement;
+  expect(screen.getByText(notice).compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+});
+
+test('Training shows no translations notice while model features are on', () => {
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L03: lesson }) }), model);
+  expect(screen.queryByText(notice)).toBeNull();
+});
+
+test('Training shows no translations notice when no lesson holds a translate exercise', () => {
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) }));
+  expect(screen.queryByText(notice)).toBeNull();
 });
 
 test('Quick training is absent from the empty state', () => {

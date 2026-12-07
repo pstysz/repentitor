@@ -20,19 +20,64 @@ describe('configValues', () => {
       learnerShare: 40,
       callTimeoutMs: 300000,
     });
+    expect(values.taskClasses).toEqual({
+      hint: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
+      check: { model: 'claude-haiku-5-5', effort: 'low', maxTokens: 1000 },
+      explain: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
+      word: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
+      sentences: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 6000 },
+      level: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
+    });
     expect(Object.keys(values.taskClasses)).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level']);
-    for (const settings of Object.values(values.taskClasses)) {
-      expect(settings).toEqual({ model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 8000 });
-    }
     expect(values.prices['claude-haiku-5-5']?.input).toBe(0.1);
   });
 
-  test('throws on a missing row', () => {
-    expect(() => configValues(parameters.replace('| Burst limit |', '| Gone |'))).toThrow('docs/parameters.md has no "Burst limit" row');
+  test.each([
+    [
+      'hint',
+      '| Interactive call model, `hint` | Claude Haiku 5.5',
+      '| Interactive call model, `hint` | Claude Opus 5.5',
+      { model: 'claude-opus-5-5' },
+    ],
+    [
+      'word',
+      '| Interactive effort and `max_tokens`, `word` | effort `medium` and 1,000 tokens',
+      '| Interactive effort and `max_tokens`, `word` | effort `high` and 3,000 tokens',
+      { effort: 'high', maxTokens: 3000 },
+    ],
+  ] as const)('a changed row of %s changes only that task class', (name, row, changed, settings) => {
+    const before = configValues(parameters).taskClasses;
+    expect(parameters).toContain(row);
+    const after = configValues(parameters.replace(row, changed)).taskClasses;
+    expect(after).toEqual({ ...before, [name]: { ...before[name], ...settings } });
   });
 
-  test('throws on an unreadable row', () => {
-    expect(() => configValues(parameters.replace('10 model requests per learner per minute', 'ten'))).toThrow('cannot read the "Burst limit" row');
+  test.each([
+    ['| Burst limit |', 'Burst limit'],
+    ['| Interactive call model, `level` |', 'Interactive call model, `level`'],
+    ['| Interactive effort and `max_tokens`, `sentences` |', 'Interactive effort and `max_tokens`, `sentences`'],
+  ])('throws on a missing row %s', (row, name) => {
+    expect(() => configValues(parameters.replace(row, '| Gone |'))).toThrow(`docs/parameters.md has no "${name}" row`);
+  });
+
+  test.each([
+    ['10 model requests per learner per minute', 'ten', 'Burst limit'],
+    ['| Interactive call model, `explain` | Claude Sonnet 5.5', '| Interactive call model, `explain` | Sonnet', 'Interactive call model, `explain`'],
+    [
+      '| Interactive effort and `max_tokens`, `check` | effort `low`',
+      '| Interactive effort and `max_tokens`, `check` | effort `lowest`',
+      'Interactive effort and `max_tokens`, `check`',
+    ],
+  ])('throws on an unreadable row: %s', (row, changed, name) => {
+    expect(parameters).toContain(row);
+    expect(() => configValues(parameters.replace(row, changed))).toThrow(`cannot read the "${name}" row`);
+  });
+
+  test('throws when a task class model is not in the allowlist', () => {
+    const row = '| Model allowlist | Claude Haiku 5.5, Claude Sonnet 5.5 and Claude Opus 5.5';
+    expect(parameters).toContain(row);
+    const narrowed = parameters.replace(row, '| Model allowlist | Claude Sonnet 5.5 and Claude Opus 5.5');
+    expect(() => configValues(narrowed)).toThrow('the model "Claude Haiku 5.5" of task class hint is not in the allowlist');
   });
 
   test('the written values pass modelSettingsOf', () => {
@@ -42,14 +87,16 @@ describe('configValues', () => {
 
   test('a written price prices the maximum cost', () => {
     const values = configValues(parameters);
-    const prices = values.prices['claude-haiku-5-5'];
+    const { model, maxTokens } = values.taskClasses.hint;
+    expect(model).toBe('claude-haiku-5-5');
+    const prices = values.prices[model];
     expect(prices).toBeDefined();
     const entry = guardEntry(
-      { id: 'a', model: 'claude-haiku-5-5', batch: false, promptTokens: 1000, maxTokens: 8000 },
+      { id: 'a', model, batch: false, promptTokens: 1000, maxTokens },
       prices as NonNullable<typeof prices>,
       values.batchFactor,
     );
-    expect(entry.maxCost).toBeCloseTo((1000 * Math.max(0.1, 0.125) + 8000 * 0.5) / 1e6, 12);
+    expect(entry.maxCost).toBeCloseTo((1000 * Math.max(0.1, 0.125) + 1000 * 0.5) / 1e6, 12);
   });
 });
 

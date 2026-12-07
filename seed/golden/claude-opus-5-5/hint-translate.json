@@ -1,0 +1,45 @@
+{
+  "model": "claude-opus-5-5",
+  "promptVersion": 1,
+  "taskClass": "hint",
+  "caseId": "translate",
+  "message": {
+    "model": "claude-opus-5-5",
+    "id": "msg_011Chn4vJKbpHnMWtejxnKsz",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQSxQoKEAgUGAI4AUIIdGhpbmtpbmcSDPFsVzsOkQohLaui0RoMXrN99UcR2mu2NijWIjBWDfLXG65ojHMjIm2C0mB6eGgK88OiZz3XNylhIS/+EvsjkqmOFNi71sJt/J+grTQq4gnTkijfxYzNdwm5VOvN2vXy1flI4SEqKmTfdmTSVCnitsNdk12HUdq2bogekuqSXoAVsV/rHqX9A78XWmU6C14ivCVPKQUXPSg7wJw9W6IRZdhh4Rg9CJvBSDdNWi+UzXmMDs4na+XU/3MyIuQZ+HKpmOgiLgRbX1Y2C0XdvHv71CDv4FGlPD0KFQ75g7KAgK7aqudKTBPMb8189ObSOtkOx+Ts4e4ijGb9asH2P34+Eylyl9rI7XMgQjqv8n4JPy6M3NKBAMyI0d/pSe46Y+QcAT5yS3a3o8PX5NQEpSyRCsqwNHqLoQzXFZ7lZ8Zr+7mMPvNkj5o+5IdKf4QyymSkgdUeYfXwCbd3vbE/7eMPPLSABWj6ZqGrsFx27VcQmgsYzvFPkPAZ6aY6Sfg7Cz5HHPe/BibkQN09uUkDWI+31A7rXE3hbndyn3eKYZxBlxelIzcRAxRmAVim/SADYdKS00PPQp1blZv7Nz8T9rQhN1lXCre9EezllFSxGOcJw/9eaWEF7NKyvVEB/Dz99fS0A6jAr9/g+MJSJ16tAu2n20771knbhZx8mXMrD6oEjPIf70WIH1m4MZnpC/2nIX6ZZdA0b9WWNegsK7n2NfJZ3cKx/40Z89jK00Bt9/DLh8/7V4mybw5/ikvKBbVofADrhKbzJedaRAvlNFO2d5bv6WPFdRs0KSQd16Oydg0L0l61EQqEPmsdQN2R5P1PK6GdO0Ri7ZdPynj1iszlLr12GlYiATDplcy83825Mz4W189WXK80ZRel3JvxAq6+MrWd3aiBa++5Iu0IUn30OXakwSdDxqGiYw4ux515krsuzyHI5RCy86YZKHyOIRiaGbeYVqDsySlcUSiPIcAbNUUjjrHQH66s9x6Hj4Ib2khDkfIR2P1iK/WX1mAhCxhjfkZhqmCROD+7FxeMVpCYb0f/yRwtlMQfF2Di/lpyMEDDF0pVQAml+VnWKH2Co1Ba/9yF/4/ZGZfRaN9hiJaqTBPzjEjqqv2TszQbdA6gC2oQL9y70oeGIAJS8Z2rQKtJ5kStM8ILmaUG7sMDRsimUo57t+eJBVZcZZkZb8pu+51oXLAknxhmHnfyldX/7LypKNWJ1f37FWNSjghr8J7t6UGZJrviojFkYaZ688rKz/VL8lJw2DtWvLwLNuwFC7+ZucYZ3kfBH2Zwtc27BNFTO13fzosWQ2qmpod9nMBsG4Rt0cL9A5rZt3ky05mJlmOLptl9XilSmtjIOZmaMECatHLD3avZnx0pKc/L1MTObwEIsZCQ7S39Bix8PLMDYx58AQ9SPUoF+OEy/pqFN9icgYcqbrytwjIFBTaBhgwrsToy3pAwT7DJXadG4wb93hcp4rtbgdROJl3f2yi6OocM/9tWHruHYc6iL1AD1QcKJ+kWhSjeTjoVvk1STCdBVv+FVmamqMpxutmmnf/c4dnq7QQomDAfJ97Fhb635/+BR5CHIiP94PdZvqSEaMP/hQ8/kjzjl/wCs4MChk/JHx4iECocnipO+BywM7XRdUddJiwku4+e9MYAe21moZwuNCmweYzNZ9nBjZnisYuDJWfF4wz0AWc3habQ5tM99/GFkWYoAngvq8T0bc/YWkOfh0HZdNS89jLTbQ6LhTewIjnowgMnM2gPO1lajFaCcvp8m4xM+4UxthgB"
+      },
+      {
+        "type": "text",
+        "text": "{\"hint\":\"Talk about your daily morning habit: when your sleep ends. Use present simple and the usual preposition for clock times.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 622,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 353,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 307
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

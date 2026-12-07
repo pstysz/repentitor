@@ -1,0 +1,17 @@
+{
+  "kind": "ok",
+  "answer": {
+    "items": [
+      {
+        "key": "L01:L01-v01",
+        "sentence": "I usually ___ at seven o'clock on weekdays.",
+        "answer": "wake up",
+        "accept": [
+          "get up"
+        ],
+        "native": "Zwykle budzę się o siódmej w dni powszednie.",
+        "explain": "Czasownik frazowy „wake up” oznacza przestać spać, czyli obudzić się."
+      }
+    ]
+  }
+}

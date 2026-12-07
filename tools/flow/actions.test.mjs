@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot.mjs';
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
-import { parseConfig } from './config.mjs';
+import { keyDescription, parseConfig } from './config.mjs';
 import { claim, cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -16,7 +16,7 @@ const fixture = {
   slotCap: 4,
   stateDir: 'state',
   cost: { timeZone: 'Europe/Berlin' },
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'upstream/trunk',
   worktreeSetup: 'make setup',
@@ -41,8 +41,9 @@ function deadPid() {
 
 /**
  * @param {Record<string, string | (() => string)>} [answers]
+ * @param {(command: string[]) => string} [write]
  */
-function flowRepo(answers = {}) {
+function flowRepo(answers = {}, write = undefined) {
   const repo = mkdtempSync(join(tmpdir(), 'flow-actions-'));
   const configPath = join(mkdtempSync(join(tmpdir(), 'flow-actions-config-')), 'flow.json');
   writeFileSync(configPath, JSON.stringify(fixture));
@@ -69,7 +70,7 @@ function flowRepo(answers = {}) {
     return typeof answer === 'function' ? answer() : answer;
   };
   const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
-    cli([...args, '--root', repo, '--config', configPath], env, read);
+    cli([...args, '--root', repo, '--config', configPath], env, read, undefined, write);
   /**
    * @param {number} issue
    * @param {Partial<Slot>} [fields]
@@ -100,6 +101,26 @@ function fallback(key) {
     return JSON.stringify({ title: 'Task', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
   }
   return undefined;
+}
+
+/**
+ * @param {number} issue
+ * @param {string} state
+ * @param {string[]} labels
+ * @returns {Record<string, string>}
+ */
+function issueView(issue, state, labels) {
+  return {
+    [`gh issue view ${issue} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
+      title: 'Task',
+      state,
+      assignees: [],
+      labels: labels.map((name) => ({ name })),
+      url: '',
+      projectItems: [],
+      parent: null,
+    }),
+  };
 }
 
 /** @type {import('vitest').MockInstance<typeof console.log>} */
@@ -301,6 +322,45 @@ describe('start', () => {
     expect(repo.slot(12)?.terminal).toBe('t-12');
   });
 
+  /**
+   * @param {string} state
+   * @returns {string[][]}
+   */
+  function startOverReaped(state) {
+    const repo = flowRepo(issueView(7, state, ['asks']));
+    repo.hold(7);
+    /** @type {string[][]} */
+    const writes = [];
+    const write = (/** @type {string[]} */ command) => {
+      writes.push(command);
+      return '';
+    };
+    const tracker = createGithubTracker({ read: repo.read, write }, config.board);
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, { tracker }));
+    expect(repo.slot(7)).toBeUndefined();
+    return writes;
+  }
+
+  it('removes the question label of a reaped closed issue', () => {
+    expect(startOverReaped('CLOSED')).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+  });
+
+  it('keeps the question label of a reaped open issue', () => {
+    expect(startOverReaped('OPEN')).toEqual([]);
+  });
+
+  it('starts although the label read of a reaped closed issue fails', () => {
+    const repo = flowRepo({
+      'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+        throw new Error('gh down');
+      },
+    });
+    repo.hold(7);
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, {}));
+    expect(repo.slot(7)).toBeUndefined();
+    expect(repo.slot(12)).toMatchObject({ branch: 'feat/12-a-b' });
+  });
+
   it('prints the start on a dry run and claims nothing', () => {
     const { repo, flow, slot, log } = flowRepo();
     expect(flow(['start', '12', 'feat/12-a-b', '--dry-run'])).toContain(
@@ -497,6 +557,263 @@ describe('respawn', () => {
   });
 });
 
+describe('resume-claim', () => {
+  /**
+   * @param {string} [path]
+   * @param {string} [branch]
+   */
+  function lostClaim(path = mkdtempSync(join(tmpdir(), 'flow-lost-')), branch = 'feat/12-a-b') {
+    /** @type {string[]} */
+    const cliWrites = [];
+    const repo = flowRepo({}, (command) => {
+      cliWrites.push(command.join(' '));
+      return '';
+    });
+    repo.table['git worktree list --porcelain'] = [
+      `worktree ${repo.repo}`,
+      'HEAD 1111111',
+      'branch refs/heads/main',
+      '',
+      `worktree ${path}`,
+      'HEAD 2222222',
+      `branch refs/heads/${branch}`,
+      '',
+    ].join('\n');
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read: repo.read,
+        write: (command) => {
+          writes.push(command);
+          return '';
+        },
+      },
+      config.board,
+    );
+    const start = vi.fn((/** @type {unknown} */ _options) => 't-12');
+    const now = Date.now();
+    const run = () => actions['resume-claim']?.(['12'], deps(repo, { tracker, runner: fakeRunner({ start }), now }));
+    return { ...repo, path, tracker, writes, cliWrites, start, now, run };
+  }
+
+  it('asks the stored question again after a release and a resume', () => {
+    const lost = lostClaim();
+    const { table, path, hold, flow, slot, log, cliWrites, tracker, run } = lost;
+    hold(12, { branch: 'feat/12-a-b' });
+    const file = join(path, '.plans', '12-question.json');
+    mkdirSync(join(path, '.plans'), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [{ label: 'A', description: 'a' }], multiSelect: false }] }),
+    );
+    Object.assign(table, issueView(12, 'OPEN', ['asks']));
+    actions.ask?.(['12', file], deps(lost, { tracker }));
+    const stored = slot(12)?.question;
+    expect(stored).toBeDefined();
+    expect(flow(['release', '12'])).toBe('released');
+    expect(cliWrites.filter((command) => command.includes('--remove-label'))).toEqual([]);
+    expect(slot(12)).toBeUndefined();
+    run();
+    expect(slot(12)).toMatchObject({ resumedClaim: true });
+    expect(slot(12)).not.toHaveProperty('question');
+    actions.ask?.(['12', file], deps(lost, { tracker }));
+    expect(slot(12)?.question).toBe(stored);
+    expect(log().filter((entry) => entry.action === 'question' && entry.issue === 12)).toHaveLength(2);
+  });
+
+  it('starts the claim with /flow:flow-resume, with no group and no resume id', () => {
+    const { repo, start, run } = lostClaim();
+    run();
+    expect(start.mock.calls).toEqual([[{ name: '12-a-b', folder: repo, prompt: '/flow:flow-resume 12' }]]);
+  });
+
+  it('writes a ready resumed record with no phase and no group, and makes no tracker write', () => {
+    const { slot, writes, now, run } = lostClaim();
+    run();
+    expect(slot(12)).toMatchObject({
+      issue: 12,
+      branch: 'feat/12-a-b',
+      ready: true,
+      resumedClaim: true,
+      resumedAt: new Date(now).toISOString(),
+      terminal: 't-12',
+    });
+    expect(slot(12)).not.toHaveProperty('phase');
+    expect(slot(12)).not.toHaveProperty('group');
+    expect(writes).toEqual([]);
+  });
+
+  it('removes the question label of a reaped closed issue', () => {
+    const { table, hold, writes, run } = lostClaim();
+    Object.assign(table, issueView(7, 'CLOSED', ['asks']));
+    hold(7);
+    run();
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+  });
+
+  it('keeps the question label of a reaped open issue', () => {
+    const { table, hold, writes, run } = lostClaim();
+    Object.assign(table, issueView(7, 'OPEN', ['asks']));
+    hold(7);
+    run();
+    expect(writes).toEqual([]);
+  });
+
+  it('logs resume-claim with the branch and the terminal', () => {
+    const { log, run } = lostClaim();
+    expect(run()).toMatch(/ resume-claim #12 feat\/12-a-b t-12$/);
+    expect(log()).toMatchObject([{ action: 'resume-claim', issue: 12, reason: 'feat/12-a-b', evidence: 't-12' }]);
+  });
+
+  it('prints the resume tab through the CLI', () => {
+    const { repo, flow } = lostClaim();
+    flow(['resume-claim', '12']);
+    expect(lines()).toEqual([`cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 12'`]);
+  });
+
+  it('prints the resume on a dry run and claims nothing', () => {
+    const { flow, slot, log } = lostClaim();
+    expect(flow(['resume-claim', '12', '--dry-run'])).toBe('would resume #12 feat/12-a-b');
+    expect(slot(12)).toBeUndefined();
+    expect(log()).toEqual([]);
+  });
+
+  it('refuses an issue without a worktree', () => {
+    const { slot, start, run } = lostClaim(undefined, 'feat/13-a-b');
+    expect(run).toThrow('issue 12 has no worktree');
+    expect(start).not.toHaveBeenCalled();
+    expect(slot(12)).toBeUndefined();
+  });
+
+  it('refuses a worktree whose folder is missing', () => {
+    const missing = join(tmpdir(), 'flow-lost-gone');
+    const { slot, start, run } = lostClaim(missing);
+    expect(run).toThrow(`worktree ${missing} of issue 12 is missing`);
+    expect(start).not.toHaveBeenCalled();
+    expect(slot(12)).toBeUndefined();
+  });
+
+  it('refuses an issue that holds a slot record', () => {
+    const { hold, slot, start, run } = lostClaim();
+    hold(12, { branch: 'feat/12-a-b', ready: false });
+    expect(run).toThrow('issue 12 holds a slot record');
+    expect(start).not.toHaveBeenCalled();
+    expect(slot(12)).not.toHaveProperty('resumedClaim');
+  });
+
+  it('refuses a worktree with a live session', () => {
+    const { path, sessions, slot, start, run } = lostClaim();
+    sessions.push({ pid: 107, cwd: join(path, 'app'), status: 'idle' });
+    expect(run).toThrow(`issue 12 has a live session in ${path}`);
+    expect(start).not.toHaveBeenCalled();
+    expect(slot(12)).toBeUndefined();
+  });
+
+  it('refuses under STOP', () => {
+    const { stopFile, slot, start, run } = lostClaim();
+    writeStop(stopFile);
+    expect(run).toThrow('stopped since');
+    expect(start).not.toHaveBeenCalled();
+    expect(slot(12)).toBeUndefined();
+  });
+
+  it('refuses under a pause, also on a dry run', () => {
+    const { commonDir, flow, slot, start, run } = lostClaim();
+    const pause = writePause(pausePath(commonDir, fixture.stateDir), 'main red');
+    expect(run).toThrow(`paused since ${pause.at}: main red`);
+    expect(() => flow(['resume-claim', '12', '--dry-run'])).toThrow(`paused since ${pause.at}: main red`);
+    expect(start).not.toHaveBeenCalled();
+    expect(slot(12)).toBeUndefined();
+  });
+
+  it('leaves no slot record and no tab record when the runner fails', () => {
+    const repo = lostClaim();
+    const runner = fakeRunner({
+      start: () => {
+        throw new Error('no tab');
+      },
+    });
+    expect(() => actions['resume-claim']?.(['12'], deps(repo, { tracker: repo.tracker, runner }))).toThrow('no tab');
+    expect(repo.slot(12)).toBeUndefined();
+    expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
+    expect(repo.log()).toEqual([]);
+    expect(repo.writes).toEqual([]);
+  });
+});
+
+describe('ask of a resumed claim', () => {
+  const input = { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }], multiSelect: false }] };
+  const deferred = 'deferred #7: #5 stores the owner question of a resumed claim. The slot record is gone. End the turn.';
+
+  function asked(dryRun = false) {
+    const repo = flowRepo();
+    const file = join(mkdtempSync(join(tmpdir(), 'flow-ask-')), 'question.json');
+    writeFileSync(file, JSON.stringify(input));
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read: repo.read,
+        write: (command) => {
+          writes.push(command);
+          return '';
+        },
+      },
+      config.board,
+    );
+    const run = () => actions.ask?.(['7', file], deps(repo, { tracker, dryRun }));
+    return { ...repo, writes, run };
+  }
+
+  it('defers while another resumed claim stores a question', () => {
+    const { hold, slot, writes, log, run } = asked();
+    hold(5, { resumedClaim: true, question: '{}' });
+    hold(7, { resumedClaim: true });
+    expect(run()?.split('\n')[0]).toBe(deferred);
+    expect(slot(7)).toBeUndefined();
+    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--add-label', 'asks']]);
+    expect(log()).toMatchObject([{ action: 'ask-deferred', issue: 7, evidence: '#5' }]);
+  });
+
+  it('defers a later question of a resumed record with a phase and removes the slot record', () => {
+    const { hold, slot, writes, log, run } = asked();
+    hold(5, { resumedClaim: true, question: '{}' });
+    hold(7, { resumedClaim: true, phase: 'implemented' });
+    expect(run()?.split('\n')[0]).toBe(deferred);
+    expect(slot(7)).toBeUndefined();
+    expect(log().map((entry) => entry.action)).toEqual(['ask-deferred']);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('prints the deferral on a dry run and keeps the slot record', () => {
+    const { hold, slot, log, run } = asked(true);
+    hold(5, { resumedClaim: true, question: '{}' });
+    hold(7, { resumedClaim: true });
+    expect(run()?.split('\n')[0]).toBe('deferred #7: #5 stores the owner question of a resumed claim');
+    expect(slot(7)).toBeDefined();
+    expect(log()).toEqual([]);
+  });
+
+  it('stores the question when no other resumed claim stores one', () => {
+    const { hold, slot, log, run } = asked();
+    hold(5, { resumedClaim: true });
+    hold(7, { resumedClaim: true });
+    run();
+    expect(slot(7)?.question).toBe(JSON.stringify(input));
+    expect(log()).toMatchObject([{ action: 'question', issue: 7 }]);
+  });
+
+  it('stores the question of an ordinary record while a resumed claim stores one', () => {
+    const { hold, slot, log, run } = asked();
+    hold(5, { resumedClaim: true, question: '{}' });
+    hold(7);
+    run();
+    expect(slot(7)?.question).toBe(JSON.stringify(input));
+    expect(log()).toMatchObject([{ action: 'question', issue: 7 }]);
+  });
+});
+
 describe('close-parent', () => {
   it('closes the parent issue with a comment', () => {
     const repo = flowRepo();
@@ -538,6 +855,165 @@ describe('open-milestone', () => {
     expect(() => flow(['open-milestone', '3', 'Stage', 'three'])).toThrow(`paused since ${pause.at}: main red`);
     expect(lines()).toEqual([]);
     expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
+  });
+});
+
+describe('plan', () => {
+  const planConfig = parseConfig(JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }), 'fixture.json');
+  const openIssuesRead = 'gh issue list --state open --limit 500 --json number,title,labels,milestone';
+  const labelsRead = 'gh label list --limit 1000 --json name';
+
+  /**
+   * @param {{ title: string, labels?: string[], milestone?: string }[]} issues
+   */
+  const openIssues = (issues) =>
+    JSON.stringify(
+      issues.map(({ title, labels = [], milestone }, index) => ({
+        number: 40 + index,
+        title,
+        labels: labels.map((name) => ({ name })),
+        milestone: milestone ? { title: milestone } : null,
+      })),
+    );
+
+  /**
+   * @param {{ issues?: { title: string, labels?: string[], milestone?: string }[], labels?: string[], created?: string }} [options]
+   */
+  function planRepo({ issues = [], labels = ['plan-label'], created = 'https://example.test/o/r/issues/77\n' } = {}) {
+    const repo = flowRepo({ [openIssuesRead]: openIssues(issues), [labelsRead]: JSON.stringify(labels.map((name) => ({ name }))) });
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read: repo.read,
+        write: (command) => {
+          writes.push(command);
+          return command[1] === 'issue' ? created : '';
+        },
+      },
+      config.board,
+    );
+    return { ...repo, writes, tracker };
+  }
+
+  const body = [
+    '## Context',
+    'The spec of the milestone Stage 3: Lessons needs a draft. The planning session drafts it and asks the owner for the approval.',
+    '',
+    '## Done when',
+    '- [ ] The owner approves the draft.',
+    '- [ ] The approved draft lands.',
+  ].join('\n');
+
+  it('creates one planning issue in the milestone with the label', () => {
+    const repo = planRepo();
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes).toEqual([
+      [
+        'gh',
+        'issue',
+        'create',
+        '--title',
+        'Draft the spec of Stage 3: Lessons',
+        '--body',
+        body,
+        '--milestone',
+        'Stage 3: Lessons',
+        '--label',
+        'plan-label',
+      ],
+    ]);
+    expect(line).toMatch(/ plan #77 spec Stage 3: Lessons$/);
+    expect(repo.log().map((entry) => [entry.action, entry.issue, entry.reason, entry.evidence])).toEqual([['plan', 77, 'spec', 'Stage 3: Lessons']]);
+  });
+
+  it('creates nothing when the planning issue is already open', () => {
+    const repo = planRepo({
+      issues: [{ title: 'Other' }, { title: 'Draft the issues of Stage 3: Lessons', labels: ['plan-label'], milestone: 'Stage 3: Lessons' }],
+    });
+    const line = actions.plan?.(['issues', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes).toEqual([]);
+    expect(line).toMatch(/ plan #41 exists Draft the issues of Stage 3: Lessons$/);
+    expect(repo.log().map((entry) => [entry.action, entry.issue, entry.reason])).toEqual([['plan', 41, 'exists']]);
+  });
+
+  it('skips a same-title decoy before the planning issue', () => {
+    const title = 'Draft the issues of Stage 3: Lessons';
+    const repo = planRepo({ issues: [{ title }, { title, labels: ['plan-label'], milestone: 'Stage 3: Lessons' }] });
+    const line = actions.plan?.(['issues', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes).toEqual([]);
+    expect(line).toMatch(/ plan #41 exists /);
+  });
+
+  it.each([
+    ['no label', { labels: [], milestone: 'Stage 3: Lessons' }],
+    ['another milestone', { labels: ['plan-label'], milestone: 'Stage 4: Other' }],
+    ['no milestone', { labels: ['plan-label'] }],
+  ])('creates the planning issue beside a same-title decoy with %s', (_name, decoy) => {
+    const repo = planRepo({ issues: [{ title: 'Draft the spec of Stage 3: Lessons', ...decoy }] });
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes.map((command) => command.slice(0, 3))).toEqual([['gh', 'issue', 'create']]);
+    expect(line).toMatch(/ plan #77 spec Stage 3: Lessons$/);
+  });
+
+  it('creates a missing label first', () => {
+    const repo = planRepo({ labels: ['other'] });
+    actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }));
+    expect(repo.writes.map((command) => command.slice(0, 3))).toEqual([
+      ['gh', 'label', 'create'],
+      ['gh', 'issue', 'create'],
+    ]);
+    expect(repo.writes[0]).toEqual(['gh', 'label', 'create', 'plan-label', '--description', keyDescription('labels.planning')]);
+  });
+
+  it('skips the issue create and the log on a dry run', () => {
+    const repo = planRepo({ labels: [], created: '' });
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker, dryRun: true }));
+    expect(line).toMatch(/^would log: .* plan - spec Stage 3: Lessons$/);
+    expect(repo.writes).toEqual([['gh', 'label', 'create', 'plan-label', '--description', keyDescription('labels.planning')]]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses without the planning label key', () => {
+    const repo = planRepo();
+    expect(() => actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { tracker: repo.tracker }))).toThrow('labels.planning is not set');
+    expect(repo.writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses under STOP', () => {
+    const repo = planRepo();
+    writeStop(repo.stopFile);
+    expect(() => actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }))).toThrow(
+      'stopped since',
+    );
+    expect(repo.writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses while paused', () => {
+    const repo = planRepo();
+    const pause = writePause(pausePath(repo.commonDir, fixture.stateDir), 'main red');
+    expect(() => actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker }))).toThrow(
+      `paused since ${pause.at}: main red`,
+    );
+    expect(repo.writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('refuses a missing milestone title', () => {
+    const repo = planRepo();
+    expect(() => actions.plan?.(['spec'], deps(repo, { config: planConfig, tracker: repo.tracker }))).toThrow('usage');
+  });
+
+  it('lets a later start claim a slot for the planning issue', () => {
+    const repo = planRepo();
+    const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker })) ?? '';
+    const issue = /plan #(\d+) /.exec(line)?.[1] ?? '';
+    const start = vi.fn();
+    actions.start?.([issue, `chore/${issue}-plan`], deps(repo, { config: planConfig, runner: fakeRunner({ start }) }));
+    expect(repo.slot(77)).toMatchObject({ branch: 'chore/77-plan', reserved: true });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'make start 77' }));
   });
 });
 

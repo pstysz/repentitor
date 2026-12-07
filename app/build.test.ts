@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { legalPages } from './legal-pages.ts';
 import en from './src/i18n/en.json' with { type: 'json' };
 import pl from './src/i18n/pl.json' with { type: 'json' };
 import { tokens } from './src/theme/tokens.generated.ts';
@@ -25,9 +26,6 @@ function assetSource(result: Rolldown.RolldownOutput, fileName: string): string 
   return typeof asset.source === 'string' ? asset.source : new TextDecoder().decode(asset.source);
 }
 
-const productionDir = mkdtempSync(join(tmpdir(), 'app-build-production-'));
-let productionOutput: Rolldown.RolldownOutput;
-
 function buildTo(dir: string): Promise<Rolldown.RolldownOutput> {
   return build({
     configFile: `${appRoot}vite.config.ts`,
@@ -41,37 +39,32 @@ function chunkCode(result: Rolldown.RolldownOutput): string {
   return result.output.flatMap((item) => (item.type === 'chunk' ? [item.code] : [])).join('\n');
 }
 
+const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL'] as const;
+
 beforeAll(async () => {
-  output = await buildTo(outDir);
-  const target = process.env.VITE_TARGET;
-  process.env.VITE_TARGET = 'production';
+  const saved = buildEnvNames.map((name) => [name, process.env[name]] as const);
+  process.env.LEGAL_CONTROLLER_NAME = 'Test Controller';
+  process.env.LEGAL_CONTACT_EMAIL = 'contact@example.com';
   try {
-    productionOutput = await buildTo(productionDir);
+    output = await buildTo(outDir);
   } finally {
-    if (target === undefined) delete process.env.VITE_TARGET;
-    else process.env.VITE_TARGET = target;
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 }, 0);
 
 afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
-  rmSync(productionDir, { recursive: true, force: true });
 });
 
 test('the default build has the Performance SDK', () => {
   expect(chunkCode(output).includes('fireperf')).toBe(true);
 });
 
-test('a production build has no Performance SDK', () => {
-  expect(chunkCode(productionOutput).includes('fireperf')).toBe(false);
-});
-
 test('the default build has the reCAPTCHA Enterprise provider', () => {
   expect(chunkCode(output).includes('exchangeRecaptchaEnterpriseToken')).toBe(true);
-});
-
-test('a production build has no reCAPTCHA Enterprise provider', () => {
-  expect(chunkCode(productionOutput).includes('exchangeRecaptchaEnterpriseToken')).toBe(false);
 });
 
 test('the build hides the reCAPTCHA badge', () => {
@@ -181,4 +174,167 @@ test('the build emits one JavaScript chunk', () => {
 
 test('the service worker skips waiting on request', () => {
   expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).toContain('SKIP_WAITING');
+});
+
+const legalPagePaths = ['privacy/index.html', 'privacy/pl/index.html', 'terms/index.html', 'terms/pl/index.html'];
+
+function legalVersion(page: string): string | undefined {
+  return /<meta name="legal-version" content="([^"]*)">/.exec(page)?.[1];
+}
+
+test('the build emits the four legal pages', () => {
+  for (const path of legalPagePaths) {
+    expect(assetSource(output, path)).not.toBe('');
+    expect(existsSync(join(outDir, path))).toBe(true);
+  }
+});
+
+test('each legal page carries a YYYY-MM-DD legal-version meta', () => {
+  for (const path of legalPagePaths) expect(legalVersion(assetSource(output, path))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('no legal page holds a placeholder', () => {
+  for (const path of legalPagePaths) expect(assetSource(output, path)).not.toMatch(/%[A-Z0-9_]+%/);
+});
+
+test('the privacy pages hold the controller name and contact email of the build', () => {
+  for (const path of ['privacy/index.html', 'privacy/pl/index.html']) {
+    expect(assetSource(output, path)).toContain('Test Controller');
+    expect(assetSource(output, path)).toContain('contact@example.com');
+  }
+});
+
+test('the terms pages hold the contact email of the build', () => {
+  for (const path of ['terms/index.html', 'terms/pl/index.html']) expect(assetSource(output, path)).toContain('contact@example.com');
+});
+
+test('the en and pl pages of each text carry the same version', () => {
+  expect(legalVersion(assetSource(output, 'privacy/pl/index.html'))).toBe(legalVersion(assetSource(output, 'privacy/index.html')));
+  expect(legalVersion(assetSource(output, 'terms/pl/index.html'))).toBe(legalVersion(assetSource(output, 'terms/index.html')));
+});
+
+test('each legal page links the app and the page of the other language', () => {
+  const otherLanguage = {
+    'privacy/index.html': '/privacy/pl/',
+    'privacy/pl/index.html': '/privacy/',
+    'terms/index.html': '/terms/pl/',
+    'terms/pl/index.html': '/terms/',
+  };
+  for (const [path, href] of Object.entries(otherLanguage)) {
+    expect(assetSource(output, path)).toContain('href="/"');
+    expect(assetSource(output, path)).toContain(`href="${href}"`);
+  }
+});
+
+test('each legal page sets the lang of its language', () => {
+  expect(assetSource(output, 'privacy/index.html')).toContain('<html lang="en">');
+  expect(assetSource(output, 'privacy/pl/index.html')).toContain('<html lang="pl">');
+  expect(assetSource(output, 'terms/index.html')).toContain('<html lang="en">');
+  expect(assetSource(output, 'terms/pl/index.html')).toContain('<html lang="pl">');
+});
+
+test('the legal pages load no script and no font file', () => {
+  for (const path of legalPagePaths) {
+    expect(assetSource(output, path)).not.toContain('<script');
+    expect(assetSource(output, path)).not.toContain('@font-face');
+  }
+});
+
+test('each legal page shows a focus ring on links and follows the colour scheme', () => {
+  for (const path of legalPagePaths) {
+    expect(assetSource(output, path)).toContain('a:focus-visible');
+    expect(assetSource(output, path)).toContain('color-scheme: light dark');
+  }
+});
+
+test('the service worker navigation fallback skips the legal pages', () => {
+  const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
+  expect(sw).toContain('/^\\/privacy/');
+  expect(sw).toContain('/^\\/terms/');
+});
+
+test('the precache leaves out the legal pages', () => {
+  const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
+  for (const path of legalPagePaths) expect(sw).not.toContain(path);
+});
+
+const controllerEnv = { LEGAL_CONTROLLER_NAME: 'Test Controller', LEGAL_CONTACT_EMAIL: 'contact@example.com' };
+
+function fragment(version: string, body = '<p>%LEGAL_CONTROLLER_NAME% %LEGAL_CONTACT_EMAIL%</p>'): string {
+  return `<meta name="legal-version" content="${version}">\n${body}\n`;
+}
+
+function fakeFragments(overrides: Record<string, string> = {}): (fileName: string) => string {
+  const files: Record<string, string> = {
+    'privacy.en.html': fragment('2026-01-02'),
+    'privacy.pl.html': fragment('2026-01-02'),
+    'terms.en.html': fragment('2026-01-03'),
+    'terms.pl.html': fragment('2026-01-03'),
+    ...overrides,
+  };
+  return (fileName) => {
+    const source = files[fileName];
+    if (source === undefined) throw new Error(`no fake fragment ${fileName}`);
+    return source;
+  };
+}
+
+const missingValues = 'LEGAL_CONTROLLER_NAME and LEGAL_CONTACT_EMAIL must be set for the legal pages.';
+
+test('the generator fails without the controller values', () => {
+  expect(() => legalPages({}, fakeFragments())).toThrow(missingValues);
+});
+
+test('the generator fails on an empty controller value', () => {
+  expect(() => legalPages({ ...controllerEnv, LEGAL_CONTACT_EMAIL: '' }, fakeFragments())).toThrow(missingValues);
+});
+
+test('an emulator build fills the fixed test values', () => {
+  const pages = legalPages({ VITE_EMULATORS: '1' }, fakeFragments());
+  expect(pages.map((page) => page.fileName).sort()).toEqual(legalPagePaths.slice().sort());
+  for (const page of pages) {
+    expect(page.source).toContain('Emulator Controller');
+    expect(page.source).toContain('emulator@example.com');
+  }
+});
+
+test('an emulator build fills the fixed test values even when the controller values are set', () => {
+  const env = { VITE_EMULATORS: '1', LEGAL_CONTROLLER_NAME: 'Set Controller', LEGAL_CONTACT_EMAIL: 'set@example.com' };
+  for (const page of legalPages(env, fakeFragments())) {
+    expect(page.source).toContain('Emulator Controller');
+    expect(page.source).toContain('emulator@example.com');
+    expect(page.source).not.toContain('Set Controller');
+    expect(page.source).not.toContain('set@example.com');
+  }
+});
+
+test('the generator fails when the en and pl versions of a text differ', () => {
+  expect(() => legalPages(controllerEnv, fakeFragments({ 'terms.pl.html': fragment('2026-01-04') }))).toThrow(/terms/);
+});
+
+test('the generator fails on a version that is not a YYYY-MM-DD date', () => {
+  const read = fakeFragments({ 'privacy.en.html': fragment('2026-1-2'), 'privacy.pl.html': fragment('2026-1-2') });
+  expect(() => legalPages(controllerEnv, read)).toThrow(/YYYY-MM-DD/);
+});
+
+test('the generator fails on a fragment without the legal-version meta', () => {
+  expect(() => legalPages(controllerEnv, fakeFragments({ 'privacy.en.html': '<p>No version</p>\n' }))).toThrow(/legal-version/);
+});
+
+test('the generator fails on a placeholder left after filling', () => {
+  const read = fakeFragments({ 'privacy.en.html': fragment('2026-01-02', '<p>%LEGAL_POSTAL_ADDRESS%</p>') });
+  expect(() => legalPages(controllerEnv, read)).toThrow(/%LEGAL_POSTAL_ADDRESS%/);
+});
+
+test('the generator escapes the controller values', () => {
+  const pages = legalPages({ ...controllerEnv, LEGAL_CONTROLLER_NAME: 'A & B <C>' }, fakeFragments());
+  for (const page of pages) {
+    expect(page.source).toContain('A &amp; B &lt;C&gt;');
+    expect(page.source).not.toContain('<C>');
+  }
+});
+
+test('the generator fills a controller value with a dollar sign as written', () => {
+  const pages = legalPages({ ...controllerEnv, LEGAL_CONTROLLER_NAME: 'Pay $& Co' }, fakeFragments());
+  for (const page of pages) expect(page.source).toContain('Pay $&amp; Co');
 });

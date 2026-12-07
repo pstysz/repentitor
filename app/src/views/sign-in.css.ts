@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, googleGap, googleMarkSize, googleTileRadius, googleTileSize, googleTileWhite } from '../theme/constants.ts';
+import { controlBorder, googleGap, googleMarkSize, googleTileRadius, googleTileSize, googleTileWhite, hairline } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const stopSize = '10px';
@@ -52,6 +52,15 @@ export const lead = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
+export const description = style({
+  margin: 0,
+  marginTop: vars.space['space-4'],
+  color: vars.color.ink,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
 export const action = style({
   width: '100%',
   marginTop: vars.space['space-8'],
@@ -88,4 +97,10 @@ export const help = style({
   fontSize: vars.type.small.fontSize,
   fontWeight: vars.type.body.fontWeight,
   lineHeight: vars.type.body.lineHeight,
+});
+
+export const legal = style({
+  marginTop: vars.space['space-7'],
+  paddingTop: vars.space['space-7'],
+  borderTop: `${hairline} solid ${vars.color.rule}`,
 });

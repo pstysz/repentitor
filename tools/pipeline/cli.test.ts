@@ -13,6 +13,7 @@ import { loadPrompt } from '@repentitor/pipeline/request';
 import type { SourceState } from '@repentitor/pipeline/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flowCost, flowVerdict, main } from './cli.ts';
+import { criteriaOf } from './measure.ts';
 
 const seed = (name: string): unknown => JSON.parse(readFileSync(new URL(`../../seed/${name}`, import.meta.url), 'utf8'));
 
@@ -762,6 +763,295 @@ describe('pipeline cli', () => {
     it('record without --key prints the usage', async () => {
       expect(await main(['record', '--dir', dir, '--ceiling', '10'], { ...base, golden })).toBe(1);
       expect(lines.join('\n')).toContain('record --key');
+    });
+
+    describe('--task', () => {
+      type Params = { model: string; max_tokens: number; output_config: { effort: string; format: { schema: { properties: object } } } };
+
+      const ANSWERS: Record<string, unknown> = {
+        hint: { hint: 'h' },
+        check: { verdict: 'correct', explanation: 'e', corrected: 'c' },
+        explain: { memo: 'm', compare: 'c', examples: ['a', 'b', 'c'] },
+        en: { en: 'w', example: 'e', note: 'n', accept: [] },
+        items: { items: [{ key: 'k', sentence: 'a ___ b', answer: 'x', accept: [], native: 'n', explain: 'e' }] },
+        level: { level: 'B1', reason: 'r' },
+      };
+
+      const reply = (text: string): Recording['message'] =>
+        ({
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'text', text }],
+          stop_reason: 'end_turn',
+          stop_details: null,
+          usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, input_tokens: 1000, output_tokens: 500 },
+        }) as unknown as Recording['message'];
+
+      const stubTasks = (failing: number[] = []) => {
+        const seen: Params[] = [];
+        const stream = vi.fn((params: Params) => {
+          const index = seen.push(params) - 1;
+          const [first = ''] = Object.keys(params.output_config.format.schema.properties);
+          const listeners: ((finished: Recording['message']) => void)[] = [];
+          return {
+            on: (event: string, listener: (finished: Recording['message']) => void) => {
+              if (event === 'finalMessage') listeners.push(listener);
+            },
+            currentMessage: undefined,
+            finalMessage: async () => {
+              if (failing.includes(index)) throw new Error('x');
+              const finished = reply(JSON.stringify(ANSWERS[first]));
+              for (const listener of listeners) listener(finished);
+              return finished;
+            },
+          };
+        });
+        const countTokens = vi.fn(async () => ({ input_tokens: 1000 }));
+        return { seen, stream, countTokens, messages: () => ({ countTokens, stream }) as unknown as MessagesApi };
+      };
+
+      const taskArgs = (...extra: string[]) => recordArgs('10', '--task', ...extra);
+
+      it('record --task all writes a recording and an expected file per class, case and model', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('all'), { ...base, messages: stub.messages, golden })).toBe(0);
+        expect(files('.json')).toHaveLength(57);
+        expect(files('.expected.json')).toHaveLength(57);
+        expect(lines.at(-1)).toBe('recorded 57, missing 0');
+        expect(readLedger(join(dir, 'ledger.json'))).toHaveLength(57);
+      });
+
+      it('record --task writes the recording and the replayed expected file', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('hint', '--model', 'claude-sonnet-5-5'), { ...base, messages: stub.messages, golden })).toBe(0);
+        const version = loadPrompt(readFileSync(new URL('../../packages/pipeline/prompts/hint.md', import.meta.url), 'utf8')).version;
+        const file = join(golden, 'claude-sonnet-5-5/hint-vocab.json');
+        expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+          model: 'claude-sonnet-5-5',
+          promptVersion: version,
+          taskClass: 'hint',
+          caseId: 'vocab',
+          message: reply('{"hint":"h"}'),
+        });
+        expect(JSON.parse(readFileSync(join(golden, 'claude-sonnet-5-5/hint-vocab.expected.json'), 'utf8'))).toStrictEqual({
+          kind: 'ok',
+          answer: { hint: 'h' },
+        });
+      });
+
+      it('record --task hint --model claude-sonnet-5-5 writes 5 recordings', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('hint', '--model', 'claude-sonnet-5-5'), { ...base, messages: stub.messages, golden })).toBe(0);
+        expect(files('.json')).toStrictEqual(['cloze', 'fix', 'gap', 'translate', 'vocab'].map((id) => `claude-sonnet-5-5/hint-${id}.json`).sort());
+        expect(lines.at(-1)).toBe('recorded 5, missing 0');
+      });
+
+      it('record --task sends the effort and max_tokens of the parameters rows', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('sentences', '--model', 'claude-haiku-5-5'), { ...base, messages: stub.messages, golden })).toBe(0);
+        expect(stub.seen.map(({ model, max_tokens, output_config }) => [model, max_tokens, output_config.effort])).toStrictEqual([
+          ['claude-haiku-5-5', 6000, 'medium'],
+          ['claude-haiku-5-5', 6000, 'medium'],
+        ]);
+        const check = stubTasks();
+        expect(
+          await main(['record', '--key', keyPath, '--dir', join(root, 'other'), '--ceiling', '10', '--task', 'check'], {
+            ...base,
+            messages: check.messages,
+            golden,
+          }),
+        ).toBe(0);
+        expect(new Set(check.seen.map(({ max_tokens, output_config }) => `${max_tokens} ${output_config.effort}`))).toStrictEqual(
+          new Set(['1000 low']),
+        );
+      });
+
+      it('record --task other exits 1 and names the six classes', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('other'), { ...base, messages: stub.messages, golden })).toBe(1);
+        expect(lines.join('\n')).toContain('hint, check, explain, word, sentences, level');
+        expect(stub.stream).not.toHaveBeenCalled();
+      });
+
+      it('record --task with --source exits 1 before any model call', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('hint', '--source', 'doc-private'), { ...base, messages: stub.messages, golden })).toBe(1);
+        expect(lines.join('\n')).toContain('--task and --source cannot be used together');
+        expect(stub.stream).not.toHaveBeenCalled();
+      });
+
+      it('record --task writes no file for an api failure and counts it as missing', async () => {
+        const stub = stubTasks([1]);
+        expect(await main(taskArgs('hint', '--model', 'claude-haiku-5-5'), { ...base, messages: stub.messages, golden })).toBe(0);
+        expect(files('.json')).toHaveLength(4);
+        expect(lines.join('\n')).toMatch(/no recording for claude-haiku-5-5 hint \S+: api \S+/);
+        expect(lines.at(-1)).toBe('recorded 4, missing 1');
+      });
+
+      it('record --task stops on a refused reservation and keeps the finished files', async () => {
+        const prices = readPrices().models.get('Claude Haiku 5.5');
+        if (prices === undefined) throw new Error('no Haiku prices');
+        const stub = stubTasks();
+        const ceiling = String(maxCost(prices, 1000, 1000) * 1.1);
+        expect(
+          await main(['record', '--key', keyPath, '--dir', dir, '--ceiling', ceiling, '--task', 'all'], { ...base, messages: stub.messages, golden }),
+        ).toBe(2);
+        expect(lines.join('\n')).toMatch(/remaining budget: \d+\.\d{4} USD/);
+        expect(files('.json').length).toBeGreaterThanOrEqual(1);
+        expect(files('.json').length).toBeLessThan(57);
+        expect(files('.expected.json')).toHaveLength(files('.json').length);
+      });
+
+      it('record --task on an ask verdict makes no model call and exits 3', async () => {
+        const stub = stubTasks();
+        expect(await main(taskArgs('all'), { ...base, cost: () => 'ask: x', messages: stub.messages, golden })).toBe(3);
+        expect(stub.countTokens).not.toHaveBeenCalled();
+        expect(stub.stream).not.toHaveBeenCalled();
+        expect(existsSync(golden)).toBe(false);
+      });
+
+      it('record --task --owner-approved skips the cost check', async () => {
+        const check = vi.fn(() => 'ask: x');
+        const stub = stubTasks();
+        expect(await main(taskArgs('level', '--owner-approved'), { ...base, cost: check, messages: stub.messages, golden })).toBe(0);
+        expect(check).not.toHaveBeenCalled();
+        expect(lines.at(-1)).toBe('recorded 3, missing 0');
+      });
+    });
+  });
+
+  describe('measure', () => {
+    const measureArgs = (ceiling = '10', ...extra: string[]) => ['measure', '--key', keyPath, '--dir', dir, '--ceiling', ceiling, ...extra];
+
+    const hintCriteria = criteriaOf(readFileSync(new URL('./rubrics/hint.md', import.meta.url), 'utf8'));
+
+    const reply = (text: string) => ({
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text }],
+      stop_reason: 'end_turn',
+      stop_details: null,
+      usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, input_tokens: 1000, output_tokens: 500 },
+    });
+
+    const judged = (score: number) =>
+      JSON.stringify({ scores: Object.fromEntries(hintCriteria.map((criterion) => [criterion, { reason: 'r', score }])) });
+
+    const stubMeasure = (answer: (model: string) => string | Error) => {
+      const countTokens = vi.fn(async () => ({ input_tokens: 1000 }));
+      const stream = vi.fn((params: { model: string }) => ({
+        on: () => undefined,
+        currentMessage: undefined,
+        finalMessage: async () => {
+          const text = answer(params.model);
+          if (text instanceof Error) throw text;
+          return reply(text);
+        },
+      }));
+      return { countTokens, stream, messages: () => ({ countTokens, stream }) as unknown as MessagesApi };
+    };
+
+    const passing = (model: string) => (model === 'claude-opus-5-5' ? judged(5) : '{"hint":"h"}');
+
+    const resultOf = (taskClass: string): { rows: unknown[]; choice: unknown } =>
+      JSON.parse(readFileSync(join(dir, 'results', `${taskClass}.json`), 'utf8')) as { rows: unknown[]; choice: unknown };
+
+    it('measure without --key prints the usage', async () => {
+      expect(await main(['measure', '--dir', dir, '--ceiling', '10'], base)).toBe(1);
+      expect(lines.join('\n')).toContain('measure --key');
+    });
+
+    it('measure on an ask verdict logs it, makes no model call and exits 3', async () => {
+      const stub = stubMeasure(passing);
+      expect(await main(measureArgs(), { ...base, cost: () => 'ask: x', messages: stub.messages })).toBe(3);
+      expect(stub.countTokens).not.toHaveBeenCalled();
+      expect(stub.stream).not.toHaveBeenCalled();
+      expect(existsSync(join(dir, 'results'))).toBe(false);
+    });
+
+    it('measure on a locked folder exits 1 before any model call', async () => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'ledger.lock'), '');
+      const stub = stubMeasure(passing);
+      expect(await main(measureArgs(), { ...base, messages: stub.messages })).toBe(1);
+      expect(stub.stream).not.toHaveBeenCalled();
+    });
+
+    it('measure --task hint writes only results/hint.json and logs the choice', async () => {
+      const stub = stubMeasure(passing);
+      expect(await main(measureArgs('10', '--task', 'hint'), { ...base, messages: stub.messages })).toBe(0);
+      expect(readdirSync(join(dir, 'results'))).toEqual(['hint.json']);
+      const { rows, choice } = resultOf('hint');
+      expect(rows).toHaveLength(20);
+      expect(choice).toMatchObject({ model: MODEL_IDS['Claude Haiku 5.5'], effort: 'low', maxTokens: 1000 });
+      expect(lines.join('\n')).toMatch(/^hint: claude-haiku-5-5 low max_tokens 1000 mean cost \S+ USD mean input 1000 largest output 500$/m);
+      expect(readLedger(join(dir, 'ledger.json')).length).toBeGreaterThan(0);
+    });
+
+    it('measure without --task covers all six classes', async () => {
+      const stub = stubMeasure(() => '{}');
+      expect(await main(measureArgs(), { ...base, messages: stub.messages })).toBe(0);
+      expect(readdirSync(join(dir, 'results')).sort()).toEqual([
+        'check.json',
+        'explain.json',
+        'hint.json',
+        'level.json',
+        'sentences.json',
+        'word.json',
+      ]);
+    });
+
+    it('measure with an unknown --task prints the valid classes and exits 1', async () => {
+      const stub = stubMeasure(passing);
+      expect(await main(measureArgs('10', '--task', 'nope'), { ...base, messages: stub.messages })).toBe(1);
+      expect(lines.join('\n')).toContain('hint, check, explain, word, sentences, level');
+      expect(stub.stream).not.toHaveBeenCalled();
+    });
+
+    it('measure logs that no configuration passes when every output fails its schema', async () => {
+      const stub = stubMeasure(() => '{}');
+      expect(await main(measureArgs('10', '--task', 'hint'), { ...base, messages: stub.messages })).toBe(0);
+      expect(resultOf('hint').choice).toBeNull();
+      expect(lines.join('\n')).toContain('hint: no configuration passes');
+    });
+
+    it('measure logs an incomplete class when a call fails with an api error', async () => {
+      const stub = stubMeasure(() => new Error('reset'));
+      expect(await main(measureArgs('10', '--task', 'hint'), { ...base, messages: stub.messages })).toBe(0);
+      expect(resultOf('hint').choice).toBe('incomplete');
+      expect(lines.join('\n')).toContain('hint: incomplete, run again with --task hint');
+    });
+
+    it('measure on a refused reservation writes the collected rows, marks the class incomplete and exits 2', async () => {
+      const stub = stubMeasure(passing);
+      expect(await main(measureArgs('0.1', '--task', 'hint'), { ...base, messages: stub.messages })).toBe(2);
+      const { rows, choice } = resultOf('hint');
+      expect(rows).toHaveLength(1);
+      expect(choice).toBe('incomplete');
+      expect(lines.join('\n')).toContain('reservation refused, remaining budget:');
+    });
+
+    it('measure stops at the first refused class and runs no later class', async () => {
+      const stub = stubMeasure(passing);
+      expect(await main(measureArgs('0.1'), { ...base, messages: stub.messages })).toBe(2);
+      expect(readdirSync(join(dir, 'results'))).toEqual(['hint.json']);
+    });
+
+    it('measure calls cost with the ceiling minus the spend and the ledger path', async () => {
+      spend(0.25);
+      const check = vi.fn((_estimate: number, _ledger: string) => 'ask: x');
+      expect(await main(measureArgs('1'), { ...base, cost: check, messages: stubMeasure(passing).messages })).toBe(3);
+      expect(check.mock.calls[0]).toEqual([0.75, join(dir, 'ledger.json')]);
+    });
+
+    it('measure --owner-approved skips the cost check', async () => {
+      const check = vi.fn((_estimate: number, _ledger: string) => 'ask: x');
+      expect(
+        await main(measureArgs('10', '--task', 'hint', '--owner-approved'), { ...base, cost: check, messages: stubMeasure(passing).messages }),
+      ).toBe(0);
+      expect(check).not.toHaveBeenCalled();
     });
   });
 });

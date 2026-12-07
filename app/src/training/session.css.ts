@@ -36,6 +36,8 @@ const shadowNear = '10%';
 const scrimLight = '55%';
 const scrimDark = '62%';
 const wipeTime = '420ms';
+const areaHeight = '112px';
+const areaMarkTop = '14px';
 const menuWidth = '232px';
 
 export const lineColor = createVar();
@@ -55,6 +57,13 @@ const lines = {
         [lineColor]: vars.color['line-grammar'],
         [buttonFill]: vars.color['line-grammar-primary'],
         [buttonHover]: vars.color['line-grammar-primary-hover'],
+      },
+    },
+    '&[data-line="translations"]': {
+      vars: {
+        [lineColor]: vars.color['line-translations'],
+        [buttonFill]: vars.color['line-translations-primary'],
+        [buttonHover]: vars.color['line-translations-primary-hover'],
       },
     },
   },
@@ -183,6 +192,17 @@ export const fieldMark = style({
 
 globalStyle(`${fieldMark} path`, { stroke: vars.color.surface });
 
+export const fieldWrap = style({ display: 'grid', gap: vars.space['space-2'] });
+
+export const area = style({
+  display: 'block',
+  minHeight: areaHeight,
+  paddingBlock: vars.space['space-3'],
+  resize: 'none',
+});
+
+globalStyle(`${area} + ${fieldMark}`, { top: areaMarkTop, transform: 'none' });
+
 export const page = style({
   display: 'flex',
   flexDirection: 'column',
@@ -213,6 +233,8 @@ export const actions = style({
     pointerEvents: 'none',
   },
 });
+
+export const stackedActions = style([actions, { flexWrap: 'wrap' }]);
 
 export const action = style([
   primary,
@@ -248,6 +270,8 @@ export const plain = style({
 });
 
 export const more = style([plain, { gap: vars.space['space-2'], paddingInline: vars.space['space-3'] }]);
+
+globalStyle(`${stackedActions} > :not(${more}, ${action})`, { flexBasis: '100%' });
 
 export const moreLabel = style({
   position: 'absolute',
@@ -415,6 +439,39 @@ export const explain = style({
   fontWeight: vars.type['body-large'].fontWeight,
   lineHeight: vars.type['body-large'].lineHeight,
 });
+
+export const checkBox = style({
+  display: 'grid',
+  gap: vars.space['space-2'],
+  paddingBlock: vars.space['space-3'],
+  paddingInline: vars.space['space-4'],
+  border: `${hairline} solid ${vars.color.rule}`,
+  borderRadius: vars.radius.md,
+});
+
+const checkLabelType = {
+  margin: 0,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+} as const;
+
+export const checkLabel = style({ ...checkLabelType, color: vars.color['ink-2'] });
+
+export const checkFix = style({ ...checkLabelType, color: vars.color.ink });
+
+export const checkRow = style({
+  ...checkLabelType,
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.space['space-2'],
+  color: vars.color['ink-2'],
+});
+
+globalStyle(`${checkRow} svg`, { flexShrink: 0 });
+
+export const secondRow = style([secondary, { flex: '0 0 auto' }]);
 
 export const suggestion = style({
   display: 'grid',

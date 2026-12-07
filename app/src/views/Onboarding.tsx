@@ -1,4 +1,7 @@
 import { type FormEvent, type JSX, useState } from 'react';
+import { ConsentLabel } from '../consent/ConsentLabel.tsx';
+import * as consent from '../consent/consent.css.ts';
+import { useRecordConsent } from '../consent/record-consent.ts';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { cleanName, firstWord, MIN_AGE, newAccount, newLearner, parseInterests } from '../profile/fields.ts';
@@ -11,6 +14,7 @@ import * as styles from './sign-in.css.ts';
 
 export function Onboarding({ uid, name, port }: { uid: string; name: string | null; port: ProfilePort }): JSX.Element {
   const t = useT();
+  const { record } = useRecordConsent();
   const [browser] = useState(browserLanguage);
   const [values, setValues] = useState<ProfileValues>(() => ({
     displayName: firstWord(name),
@@ -20,12 +24,13 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
     uiLanguage: browser,
   }));
   const [adult, setAdult] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const { nativeLanguage, level, uiLanguage } = values;
   const cleanedName = cleanName(values.displayName);
-  const ready = adult && cleanedName !== null && nativeLanguage !== '' && level !== '' && !saving;
+  const ready = adult && accepted && cleanedName !== null && nativeLanguage !== '' && level !== '' && !saving;
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -39,7 +44,14 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
     } catch {
       setFailed(true);
       setSaving(false);
+      return;
     }
+    await recordConsent().catch(() => undefined);
+  }
+
+  async function recordConsent(): Promise<void> {
+    const versions = await port.legalVersions();
+    if (versions !== undefined) await record?.(versions);
   }
 
   return (
@@ -49,9 +61,20 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
         <p className={styles.lead}>{t('onboarding.lead')}</p>
         <form className={form.form} onSubmit={submit}>
           <ProfileFieldset values={values} onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
-          <label className={form.check}>
+          <label className={consent.check}>
             <input className={form.checkbox} type="checkbox" required checked={adult} onChange={(event) => setAdult(event.target.checked)} />
             {t('onboarding.age', { age: MIN_AGE })}
+          </label>
+          <label className={consent.check}>
+            <input
+              className={form.checkbox}
+              type="checkbox"
+              required
+              aria-label={t('consent.check')}
+              checked={accepted}
+              onChange={(event) => setAccepted(event.target.checked)}
+            />
+            <ConsentLabel />
           </label>
           <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready} aria-busy={saving || undefined}>
             {saving && <span className={spinner} data-testid="spinner" aria-hidden="true" />}

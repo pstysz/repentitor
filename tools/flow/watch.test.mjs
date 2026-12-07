@@ -16,7 +16,7 @@ const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
   slotCap: 5,
   stateDir: 'state',
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'upstream/trunk',
   worktreeSetup: 'make setup',
@@ -370,7 +370,15 @@ describe('cli watch', () => {
     mkdirSync(tabsDir(commonDir, fixture.stateDir), { recursive: true });
     writeFileSync(
       join(slotsDir(commonDir, fixture.stateDir), '4.json'),
-      JSON.stringify({ issue: 4, branch: 'chore/4-x', claimedAt: ago(5), ready: true, pid: 1, sessionId: 's4', heartbeat: new Date().toISOString() }),
+      JSON.stringify({
+        issue: 4,
+        branch: 'chore/4-x',
+        claimedAt: ago(40),
+        ready: true,
+        pid: 1,
+        sessionId: 's4',
+        heartbeat: new Date().toISOString(),
+      }),
     );
     const agents = statuses.map((status) =>
       JSON.stringify([

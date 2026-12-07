@@ -226,7 +226,7 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
   It also covers a failed or slow clear in sign-out.
 - The cleanup never runs while a learner is signed in.
-- In non-production builds the app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
+- The app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
   The cleanup then turns Performance Monitoring off again.
 - Persistent storage: at every app start of a signed-in learner the app calls `navigator.storage.persist()` if `navigator.storage.persisted()` is false.
 - iOS Home Screen: on iOS outside a Home Screen app, a card explains how to add the app and why.
@@ -282,8 +282,6 @@ The Performance Monitoring opt-in follows [ADR 0010](../adr/0010-app-check-and-c
 - The profile toggle is off by default. Its value is kept in local storage on the device.
 - Turning it on imports `firebase/performance` dynamically and calls `initializePerformance()` once.
 - Turning it off sets `instrumentationEnabled` and `dataCollectionEnabled` to false at once. The SDK stops loading at the next start.
-- Until the [Storage inventory](#storage-inventory) PR, a build with the `VITE_TARGET=production` switch of [App Check](#app-check) hides the toggle and never imports `firebase/performance`.
-  This PR sets the variable in the `production` job.
 
 ## App Check
 
@@ -302,13 +300,11 @@ The operator sets it up once:
 - The app loads the reCAPTCHA Enterprise script itself. When reCAPTCHA reports ready, it calls `initializeAppCheck` with `ReCaptchaEnterpriseProvider` and token auto-refresh.
 - A failed load retries on the next `online` event. Until then, requests go without an App Check token, which monitor mode accepts.
 - The app hides the reCAPTCHA badge. The sign-in view shows the branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
-- A preview build without the site key shows the boot error notice.
+- A preview or production build without the site key shows the boot error notice.
 - The App Check metrics in the Firebase console show the share of verified requests.
 - Enforcement is the "Full App Check" of the [Platform stage](../roadmap.md#stage-9-platform).
 - Emulator builds skip App Check.
-- The `production` job of the [Delivery stage spec](delivery.md#production-deploy) builds with `VITE_TARGET=production`.
-  Until the [Storage inventory](#storage-inventory) PR, such a build loads neither App Check nor Performance Monitoring and hides the opt-in.
-  Preview builds load both, so the inventory runs on the review site.
+- Preview and production builds load App Check and show the Performance Monitoring opt-in.
 
 ## Storage inventory
 
@@ -323,8 +319,12 @@ The training session needs one lesson in production. The PR adds the production 
 2. The operator runs the training session of the inventory, waits until the unsynced answers count is 0 and signs out.
    A write still queued in the browser could recreate a removed document.
 3. `--remove --project <id> --uid <uid>` deletes `lessons/L01`, `progress/L01` and `stats/summary`.
-   It also deletes the review log day of the session, and `days.{DD}` and its `activeDays` entry in `stats/{YYYY-MM}`.
-4. `--check` reports that none of these documents and fields remain.
+   It also deletes every review log day, and the `days` and `activeDays` fields of every stats month.
+   Production holds no imported progress before cutover, per the [Review site](delivery.md#review-site).
+   Step 0 of [Cutover](../migration.md#cutover) deletes any other progress of the operator's account.
+4. `--check --project <id> --uid <uid>` reports each document and field that remains, or that none remain.
+
+Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a `--check` never passes on the emulator.
 
 - `--check` is the gate. The verify step of [Cutover](../migration.md#cutover) is a second net for a leftover entry, review log record or day, because it compares their counts.
 - A cleanup issue in the stage milestone removes the three production flags after the clean `--check`.
@@ -332,8 +332,42 @@ The training session needs one lesson in production. The PR adds the production 
 - Each row names what sets it, its purpose and whether it is strictly necessary.
 - The table goes into this section. The same PR updates the status of ADR 0010, per its follow-up.
 - A comment on issue #15 links the table.
-- This PR deletes the `VITE_TARGET=production` switch of [App Check](#app-check). The next version then ships both to production.
+- This PR deletes the production switch of the build. Production builds then load [App Check](#app-check) and the Performance Monitoring opt-in.
+  The `production` job of the [Delivery stage spec](delivery.md#production-deploy) passes the site key.
+  The next version ships both to production.
   Release PRs merge as usual before it.
+
+### Measured inventory
+
+The inventory was measured on 2026-12-07 on the review site in a fresh Chrome profile over the DevTools protocol. It captured the first load, sign-in, the Performance Monitoring opt-in, one training session and sign-out.
+Rows marked transient were seen only in the browser's storage write log, not at a capture point.
+In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`.
+
+| Kind | Name | Domain | Set by | Purpose | Strictly necessary | First seen | After sign-out |
+|---|---|---|---|---|---|---|---|
+| Cookie | `_GRECAPTCHA` | `www.google.com`, path `/recaptcha`, Secure, HttpOnly, SameSite None | reCAPTCHA Enterprise script of App Check | bot risk analysis for App Check | yes, per ADR 0010 | first load. A headless first load with no address bar set only this cookie. | stays |
+| Cookie | Google account cookies: `SID`, `HSID`, `SSID`, `APISID`, `SAPISID`, `SIDCC`, `NID`, `LSID`, `OTZ`, `ACCOUNT_CHOOSER`, `__Host-GAPS`, `__Host-1PLSID`, `__Host-3PLSID` and the `__Secure-1P*` and `__Secure-3P*` variants | `accounts.google.com`, `.google.com`, a country Google domain, `.youtube.com` | Google sign-in page in the sign-in popup | Google account session | Google's own cookies on Google domains, not set by the app | sign-in | stay (Google session) |
+| Local storage | `_grecaptcha` | `<APP_ORIGIN>` | reCAPTCHA script | reCAPTCHA client state | yes, part of App Check | first load | stays |
+| Local storage | `firestore_clients_firestore/[DEFAULT]/<PROJECT_ID>/_<clientId>` | `<APP_ORIGIN>` | Firestore multi-tab manager (`app/src/boot/boot.ts`) | tab presence for offline sync | yes | sign-in | removed |
+| Local storage | `firestore_online_state_…`, `firestore_sequence_number_…`, `firestore_targets_…_<n>` | `<APP_ORIGIN>` | Firestore multi-tab manager | online state and query state shared across tabs | yes | sign-in | stay |
+| Local storage | `firestore_mutations_…_<n>_<uid>` | `<APP_ORIGIN>` | Firestore | pending writes shared across tabs | yes | transient during the session | removed |
+| Local storage | `firestore_zombie_…_<clientId>` | `<APP_ORIGIN>` | Firestore on page hide | marks a closed tab | yes | sign-out | stays |
+| Local storage | `repentitor.marks.<uid>` | `<APP_ORIGIN>` | `app/src/learner/marks.ts` | delta sync watermarks | yes | sign-in, from code. Not measured: the review site ran newer code than the production rules of v0.2.0, so one read was denied and the app skipped the write. | removed |
+| Local storage | `repentitor.unsynced` | `<APP_ORIGIN>` | `app/src/offline/unsynced.ts` | count of answers not uploaded yet | yes | transient during the session | removed at 0 |
+| Local storage | `repentitor.perf` | `<APP_ORIGIN>` | `app/src/perf/opt-in.ts` | the opt-in choice | yes, it records the choice | opt-in | removed |
+| Local storage | `@firebase/performance/config`, `@firebase/performance/configexpire` | `<APP_ORIGIN>` | Performance Monitoring SDK | cached sampling config | no, opt-in only | opt-in | stay. Issue #684 deletes them on opt-out and sign-out. |
+| Local storage | `__sak` | `<APP_ORIGIN>` | Firebase Auth | storage availability probe | yes | transient | removed at once |
+| Local and session storage | `rc::a` (local), `rc::b` and `rc::c` (session), `rc::d-<time>` and `rc::f` (transient) | `www.google.com` frame, partitioned under `<APP_ORIGIN>` | reCAPTCHA anchor frame | reCAPTCHA signals | yes, part of App Check | first load | `rc::a` stays |
+| Local storage | numeric event keys and `__sak` (transient) | `<PROJECT_ID>.firebaseapp.com` frame | Firebase Auth iframe | sign-in handshake | yes | sign-in | removed |
+| Session storage | `firebase:oauthHelperState`, `firebase:sessionId:<apiKey>:[DEFAULT]`, numeric keys | `<PROJECT_ID>.firebaseapp.com` in the popup | Firebase Auth handler | popup sign-in state | yes | sign-in | gone when the popup closes |
+| Session storage | `sessionPrivateKey`, `accessTest` | `accounts.google.com` in the popup | Google sign-in page | Google's own | Google's own | sign-in | gone when the popup closes |
+| IndexedDB | `firebaseLocalStorageDb` | `<APP_ORIGIN>` | Firebase Auth | signed-in user and tokens | yes | first load | database stays, user entry removed |
+| IndexedDB | `firestore/[DEFAULT]/<PROJECT_ID>/main` | `<APP_ORIGIN>` | Firestore persistent cache (`app/src/boot/boot.ts`) | offline lessons, progress and the write queue | yes | sign-in | removed |
+| IndexedDB | `firebase-app-check-database` | `<APP_ORIGIN>` | App Check | cached App Check token | yes, per ADR 0010 | first load | stays |
+| IndexedDB | `firebase-heartbeat-database` | `<APP_ORIGIN>` | Firebase SDK | dates of SDK use and the SDK version string, sent as a header with Firebase requests. No identifier. The app cannot turn it off. | yes, treated as strictly necessary per ADR 0010. Issue #15 settles it. | first load | stays |
+| IndexedDB | `firebase-installations-database` | `<APP_ORIGIN>` | Firebase Installations, pulled in by Performance Monitoring | installation ID for Performance Monitoring | no, opt-in only | opt-in | stays. Issue #684 deletes it on opt-out and sign-out. |
+| Cache Storage | `workbox-precache-v2-<APP_ORIGIN>/` | `<APP_ORIGIN>` | Workbox service worker (`app/vite.config.ts`) | precached app shell | yes | first load | stays |
+| Service worker | `sw.js`, scope `/` | `<APP_ORIGIN>` | `app/src/pwa/` | offline shell and update prompt | yes | first load | stays |
 
 ## Playwright paths
 

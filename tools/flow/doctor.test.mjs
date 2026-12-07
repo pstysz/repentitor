@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createClaudeAgentsSessions } from './adapters/claude-agents.mjs';
-import { layerPaths, readLayers } from './config.mjs';
+import { keyDescription, layerPaths, readLayers } from './config.mjs';
 import { doctor } from './doctor.mjs';
 
 const FLOW_PATH = 'lib/flow/flow.mjs';
@@ -12,7 +12,7 @@ const USAGE = 'usage: node lib/flow/flow.mjs doctor [--fix <check>]';
 const SANDBOX_CAUSE = 'session state unknown: run outside the sandbox';
 
 const project = {
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   adapters: { runner: 'herdr' },
   herdr: { spaceLabel: 'space-x' },
@@ -107,6 +107,8 @@ function setup({
   const writes = [];
   /** @type {string[]} */
   const created = [];
+  /** @type {string[]} */
+  const descriptions = [];
   /** @type {boolean[]} */
   const writeFlags = [];
   const read = (/** @type {string[]} */ words) => {
@@ -127,8 +129,9 @@ function setup({
       return { nameWithOwner: 'acme/widgets', owner: 'acme' };
     },
     labels: () => [...known],
-    createLabel: (/** @type {string} */ name) => {
+    createLabel: (/** @type {string} */ name, /** @type {string} */ description) => {
       created.push(name);
+      descriptions.push(description);
       known.push(name);
     },
     checkBoard: () => undefined,
@@ -157,7 +160,7 @@ function setup({
       },
       adapters,
     );
-  return { root, git, projectPath, userPath: join(configHome, 'flow', 'config.json'), reads, writes, created, writeFlags, run };
+  return { root, git, projectPath, userPath: join(configHome, 'flow', 'config.json'), reads, writes, created, descriptions, writeFlags, run };
 }
 
 /**
@@ -237,8 +240,18 @@ describe('doctor on a broken fixture', () => {
     const fixture = brokenFixture();
     const result = fixture.run('labels');
     expect(fixture.created).toEqual(['urgent']);
+    expect(fixture.descriptions).toEqual([keyDescription('labels.priority')]);
     expect(fixture.writeFlags).toEqual([true]);
     expect(result).toEqual({ lines: ['ok labels'], failed: false });
+  });
+
+  it('creates a missing parked label with the description of labels.parked', () => {
+    const fixture = setup({ labels: ['asks', 'urgent'] });
+    const result = fixture.run('labels');
+    expect(fixture.created).toEqual(['paused']);
+    expect(fixture.descriptions).toEqual([keyDescription('labels.parked')]);
+    expect(fixture.descriptions[0]).toBe('Tracker label of an issue parked on work with no issue');
+    expect(result.lines).toContain('ok labels');
   });
 });
 

@@ -1,0 +1,146 @@
+<meta name="legal-version" content="2026-12-07">
+<h2>Controller and contact</h2>
+<p>The controller of your personal data is %LEGAL_CONTROLLER_NAME%, who runs RepENtitor. This policy calls the controller the operator.</p>
+<p>Contact the operator about your data at %LEGAL_CONTACT_EMAIL%.</p>
+
+<h2>Purposes and legal bases</h2>
+<p>The service processes your data for these purposes. Each purpose names its legal basis under the GDPR.</p>
+<ul>
+<li>Account: your Google sign-in identity, your email and your profile, which holds your display name, native language, CEFR level, interests and UI language. Basis: Art. 6(1)(b), the performance of the agreement under the terms.</li>
+<li>Training data: your answers, progress, review log, own words, removed tasks, tricky tasks and settings. Basis: Art. 6(1)(b).</li>
+<li>Lesson generation: the text of your Doc and your profile fields go to the model, which turns each lesson into vocabulary, grammar and exercises. The model features, such as Check, Explain and Level suggestion, work the same way. Basis: Art. 6(1)(b).</li>
+<li>Doc sync: the service reads your linked Doc on a schedule and when you ask for a refresh. Basis: Art. 6(1)(b).</li>
+<li>Reminders: when you turn them on in Settings, the service stores a push token of your device and sends a push at the days and time you pick. Basis: Art. 6(1)(b).</li>
+<li>Error reports: a report you send on a task, with its reason, your comment and your answer, goes to the model to correct the task. Basis: Art. 6(1)(b).</li>
+<li>Technical error reports: when the app fails, it sends the error name, the code location, the screen and the app version. It drops the error message, because a message can quote your text. Basis: Art. 6(1)(f), the operator's legitimate interest in a working service.</li>
+<li>Abuse protection: App Check with reCAPTCHA Enterprise checks that requests come from the app. Usage limits per account guard the service and its budget. Basis: Art. 6(1)(f), the operator's legitimate interest in a secure service that stays within its budget.</li>
+<li>Logs: the functions log account ids, code locations and the size and cost of each model call. Logs never hold your email, profile values or lesson text. Basis: Art. 6(1)(f), the operator's legitimate interest in running and fixing the service.</li>
+<li>Performance data: only when you turn it on, per Performance Monitoring below. Basis: Art. 6(1)(a), your consent.</li>
+</ul>
+
+<h2>Processors and transfers outside the EU</h2>
+<p>Two processors handle your data on behalf of the operator.</p>
+<ul>
+<li>Google, through Google Cloud and Firebase: hosting, sign-in, the database, functions, logs, push messages, App Check with reCAPTCHA Enterprise and Performance Monitoring. The Cloud Data Processing Addendum and the Firebase Data Processing and Security Terms apply.</li>
+<li>Anthropic, through the Claude API: lesson generation and the model features. The Anthropic Data Processing Addendum, part of its Commercial Terms, applies. It includes the standard contractual clauses, modules 2 and 3.</li>
+</ul>
+<p>Some data leaves the EU.</p>
+<ul>
+<li>Firebase Authentication stores your email and sign-in identifiers in the United States.</li>
+<li>Hosting, push messages, App Check and Performance Monitoring run on global Google infrastructure.</li>
+<li>Anthropic stores the text sent to the model in the United States. The model may process it in any geography where Anthropic runs it.</li>
+</ul>
+<p>The text sent to the model holds the Doc section text and your display name, native language, CEFR level and interests. The model features also send the fields of the card or task you see, your answers and your own words. Level suggestion sends your stored lessons with their homework. An error report sends its fields and the reported task. The text never holds your email or your account id.</p>
+<p>These transfers rely on the processor agreements above.</p>
+
+<h2>Data locations</h2>
+<ul>
+<li>Lessons, progress, profile, settings and reports: a Firestore database in the Netherlands, Google Cloud region europe-west4. Its backups stay in the same region.</li>
+<li>Functions: the same region, europe-west4.</li>
+<li>Email and sign-in identifiers: Firebase Authentication in the United States.</li>
+<li>Logs: a Cloud Logging bucket in the EU.</li>
+<li>Hosting, push messages, App Check and Performance Monitoring: global Google infrastructure.</li>
+<li>Text sent to the model: Anthropic in the United States.</li>
+<li>Your device: the app keeps a copy of the data it loads, such as your lessons, progress and settings, in browser storage, with the answers not yet uploaded, so it works offline. Firebase Authentication keeps your sign-in session there.</li>
+</ul>
+
+<h2>Retention</h2>
+<ul>
+<li>Database data: until you delete your account.</li>
+<li>Database backups: 30 days.</li>
+<li>Database point-in-time recovery versions: 7 days.</li>
+<li>Text sent to the model: Anthropic deletes it within 30 days. It keeps it longer when a usage policy check or the law requires it.</li>
+<li>Firebase Authentication account data: until deletion, then out of live and backup systems within 180 days.</li>
+<li>IP addresses that Firebase Authentication logs: a few weeks.</li>
+<li>Logs: 30 days.</li>
+<li>Performance Monitoring: 30 days for events linked to an IP address, 60 days for installation data.</li>
+</ul>
+
+<h2>Your rights</h2>
+<p>Under Art. 15 to 21 of the GDPR you have these rights.</p>
+<ul>
+<li>Access to your data, Art. 15.</li>
+<li>Correction of your data, Art. 16. You can edit your profile in Profile.</li>
+<li>Erasure, Art. 17. Account deletion in Profile deletes your data first and your account last.</li>
+<li>Restriction of processing, Art. 18.</li>
+<li>Data portability, Art. 20. Export in Profile downloads all your data as one JSON file: lessons, progress, words, days and reports.</li>
+<li>Objection, Art. 21, to the processing based on the operator's legitimate interest.</li>
+<li>Withdrawal of your consent at any time. It does not affect processing before the withdrawal.</li>
+</ul>
+<p>Account deletion needs a sign-in within the last 5 minutes. Deleted data stays in database backups for up to 30 days. Firebase Authentication removes it from its backups within 180 days. An admin audit entry about your account stays, without any link to you. Totals for the whole service hold no account id and stay.</p>
+<p>For any other request, write to %LEGAL_CONTACT_EMAIL%.</p>
+
+<h2>Complaint to the supervisory authority</h2>
+<p>You may lodge a complaint with the President of the Personal Data Protection Office (UODO) in Poland, at https://uodo.gov.pl. You may also lodge it with the authority of the EU country where you live or work.</p>
+
+<h2>Whether you must give data</h2>
+<p>No law requires you to give data. The agreement needs some of it.</p>
+<ul>
+<li>Without a Google account you cannot sign in.</li>
+<li>Without the profile fields of onboarding the service cannot tailor lessons to you.</li>
+<li>Without a linked Doc the service has no lessons from your notes.</li>
+<li>Reminders and performance data are optional.</li>
+</ul>
+
+<h2>Automated decisions</h2>
+<ul>
+<li>Check: the model compares your typed answer with the task and returns a verdict with a note. The model verdict never rates your answer. The app rates it with its own rules. When the app marks an answer wrong and the model does not, you decide whether the answer counts.</li>
+<li>Level suggestion: the model estimates your CEFR level from your recent lessons and their homework. The suggestion never changes your level. Only you set it, with Use this level.</li>
+<li>Review schedule: a spaced repetition algorithm sets when each task comes back, from your answers.</li>
+</ul>
+<p>None of these has a legal effect on you or affects you in a similarly significant way. The service makes no decision under Art. 22 of the GDPR.</p>
+
+<h2>People named in the notes</h2>
+<p>This section is for the tutor and other people named in the notes, per Art. 14 of the GDPR.</p>
+<ul>
+<li>Source: the Doc that a learner links. The tutor writes it and shares it with the learner.</li>
+<li>Data: names and other details of people that appear in the notes.</li>
+<li>Purpose: English lessons for the learner. Basis: Art. 6(1)(f), the legitimate interest of the learner and the operator in processing the notes as the learner asks.</li>
+<li>The database stores section hashes and generated lessons, not the full note text.</li>
+<li>The lesson prompt tells the model to leave out private stories, gossip and offensive content. The model keeps only the language points.</li>
+<li>An example sentence from the notes stays word for word in a lesson, because it shows the language point in use. So it can still hold a name.</li>
+<li>The note text goes to Anthropic, per Processors and transfers outside the EU. Logs never quote a name.</li>
+<li>Retention: until the learner deletes the account, and per Retention above.</li>
+</ul>
+<p>The service does not know who these people are, so it cannot inform them one by one. They have the rights of Your rights and may write to %LEGAL_CONTACT_EMAIL%.</p>
+
+<h2>Minimum age</h2>
+<p>You must be at least 16 years old to use the service. Onboarding asks you to confirm your age. The service does not store the confirmation.</p>
+
+<h2>The _GRECAPTCHA cookie and reCAPTCHA</h2>
+<p>The only cookie of the app is _GRECAPTCHA. reCAPTCHA Enterprise sets it as part of App Check, which protects the service from automated abuse.</p>
+<ul>
+<li>reCAPTCHA Enterprise reads signals of your browser and device to tell the app from a script.</li>
+<li>Google processes this data as a processor of the operator.</li>
+<li>The cookie is strictly necessary for the security of the service, so the app asks no consent for it.</li>
+<li>The sign-in view shows the reCAPTCHA notice.</li>
+</ul>
+<p>The app uses no third-party analytics and no advertising.</p>
+
+<h2>Performance Monitoring</h2>
+<p>Firebase Performance Monitoring measures how fast the app loads and how long network requests take.</p>
+<ul>
+<li>It is off by default. It loads only after you turn on Share performance data in Settings.</li>
+<li>The choice applies only to the device where you make it.</li>
+<li>When on, it sends load and network times to Google Firebase, with a device installation id and your IP address.</li>
+<li>Basis: your consent. You withdraw it by turning the setting off.</li>
+<li>Google keeps events linked to an IP address for 30 days and installation data for 60 days.</li>
+</ul>
+
+<h2>Google user data</h2>
+<ul>
+<li>Sign-in with Google gives the service your email and your Google account identifier.</li>
+<li>To link a Doc, you pick it once in the Google Picker. The app asks only for the drive.file scope, so it sees only the Doc you pick.</li>
+<li>A function then reads the sharing permissions of that Doc. It checks that your Google account may edit or owns the Doc.</li>
+<li>The function discards the Picker access token after the check. The service stores no Google token of yours.</li>
+<li>You share the Doc as a viewer with the sync account of the service. That account reads the Doc text with read-only access to make lessons.</li>
+<li>Removing that share stops the sync.</li>
+<li>The service uses Google user data only to provide its features. The Doc text goes only to Anthropic, to generate lessons.</li>
+<li>The service does not sell Google user data and does not use it for advertising.</li>
+<li>The use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements.</li>
+</ul>
+
+<h2>Version and governing language</h2>
+<p>The version of this policy is the date of its last change. The page shows it.</p>
+<p>When the policy changes, the app shows the new version at your next start.</p>
+<p>This policy exists in English and Polish. The Polish version governs.</p>

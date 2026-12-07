@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
+import { tmpdir } from 'node:os';
+import { describe, expect, it, vi } from 'vitest';
+import { rootIo } from '../start-issue.mjs';
+import { UPKEEP_PREFIX } from '../upkeep.mjs';
+import { BOARD_READ_BUFFER, createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
 
 const board = { statusField: 'Stage', inProgress: 'Doing' };
 
@@ -49,11 +52,14 @@ describe('createGithubTracker', () => {
   function fake(answers) {
     /** @type {string[][]} */
     const reads = [];
+    /** @type {Record<string, number | undefined>} */
+    const buffers = {};
     /** @type {string[][]} */
     const writes = [];
     const exec = {
-      read: (/** @type {string[]} */ command) => {
+      read: (/** @type {string[]} */ command, /** @type {number | undefined} */ maxBuffer) => {
         reads.push(command);
+        buffers[command.join(' ')] = maxBuffer;
         const answer = answers[command.join(' ')];
         if (answer === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
         return answer;
@@ -63,7 +69,7 @@ describe('createGithubTracker', () => {
         return '';
       },
     };
-    return { tracker: createGithubTracker(exec, board), reads, writes };
+    return { tracker: createGithubTracker(exec, board), reads, buffers, writes };
   }
 
   const repository = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
@@ -126,6 +132,48 @@ describe('createGithubTracker', () => {
     const { tracker, writes } = fake({});
     tracker.closeIssue(7, 'x');
     expect(writes).toEqual([['gh', 'issue', 'close', '7', '--comment', 'x']]);
+  });
+
+  describe('createIssue', () => {
+    /** @param {string} output */
+    function creating(output) {
+      /** @type {string[][]} */
+      const writes = [];
+      const exec = {
+        read: () => '',
+        write: (/** @type {string[]} */ command) => {
+          writes.push(command);
+          return output;
+        },
+      };
+      return { tracker: createGithubTracker(exec, board), writes };
+    }
+
+    it('creates the issue with its milestone and one flag per label and returns its number', () => {
+      const { tracker, writes } = creating('https://github.com/acme/widgets/issues/57\n');
+      expect(tracker.createIssue({ title: 'T', body: 'B', milestone: 'Stage 1', labels: ['a', 'b'] })).toBe(57);
+      expect(writes).toEqual([['gh', 'issue', 'create', '--title', 'T', '--body', 'B', '--milestone', 'Stage 1', '--label', 'a', '--label', 'b']]);
+    });
+
+    it('throws when the output holds no issue url', () => {
+      const { tracker } = creating('created');
+      expect(() => tracker.createIssue({ title: 'T', body: 'B', milestone: 'Stage 1', labels: [] })).toThrow(
+        'issue create printed no issue url: created',
+      );
+    });
+  });
+
+  it('lists the open issues with their labels and milestone title', () => {
+    const list = [
+      { number: 7, title: 'planned', labels: [{ name: 'draft' }, { name: 'tools' }], milestone: { number: 13, title: 'Stage 11: Public launch' } },
+      { number: 8, title: 'bare', labels: [], milestone: null },
+    ];
+    const { tracker, reads } = fake({ 'gh issue list --state open --limit 500 --json number,title,labels,milestone': JSON.stringify(list) });
+    expect(tracker.openIssues()).toEqual([
+      { number: 7, title: 'planned', labels: ['draft', 'tools'], milestone: 'Stage 11: Public launch' },
+      { number: 8, title: 'bare', labels: [], milestone: null },
+    ]);
+    expect(reads).toHaveLength(1);
   });
 
   it('lists the open issues that have sub-issues with their titles and sub-issues', () => {
@@ -191,9 +239,21 @@ describe('createGithubTracker', () => {
         assigned: true,
         labels: ['tools', 'urgent'],
         group: { key: 'parent:9', name: 'Parent' },
+        body: 'a',
+        parent: { number: 9, state: 'OPEN' },
         blockedBy: [5],
       },
-      { number: 2, title: 'Second', scope: sha256('b'), assigned: false, labels: [], group: { key: 'issue:2', name: 'Second' }, blockedBy: [] },
+      {
+        number: 2,
+        title: 'Second',
+        scope: sha256('b'),
+        assigned: false,
+        labels: [],
+        group: { key: 'issue:2', name: 'Second' },
+        body: 'b',
+        parent: null,
+        blockedBy: [],
+      },
     ]);
     const after = fake({ [command]: JSON.stringify(list('y')) }).tracker.scopes();
     expect(after[0]?.scope).not.toBe(before[0]?.scope);
@@ -216,6 +276,109 @@ describe('createGithubTracker', () => {
     it('hashes the comment of a collaborator', () => {
       expect(scopeOf([{ body: 'x', authorAssociation: 'COLLABORATOR' }])).toBe(sha256('a\nx'));
     });
+
+    it('skips an upkeep comment of a collaborator', () => {
+      const upkeep = { body: `${UPKEEP_PREFIX}link. Depends on #5 has no native link.`, authorAssociation: 'OWNER' };
+      expect(scopeOf([upkeep])).toBe(sha256('a'));
+      expect(scopeOf([{ body: 'x', authorAssociation: 'OWNER' }, upkeep])).toBe(sha256('a\nx'));
+    });
+
+    it('hashes a collaborator comment that holds the upkeep text but does not start with it', () => {
+      expect(scopeOf([{ body: `see ${UPKEEP_PREFIX}link`, authorAssociation: 'OWNER' }])).toBe(sha256(`a\nsee ${UPKEEP_PREFIX}link`));
+    });
+  });
+
+  it('reads the history of the issue with the comments of collaborators', () => {
+    const command = 'gh issue view 12 --json createdAt,milestone,labels,body,comments';
+    const update = `${UPKEEP_PREFIX}update. Scope rewritten.`;
+    const view = {
+      createdAt: '2026-12-01T09:00:00Z',
+      milestone: { number: 3, title: 'M1', description: '' },
+      labels: [{ name: 'area' }, { name: 'tools' }],
+      body: 'b',
+      comments: [
+        { body: 'kept', authorAssociation: 'COLLABORATOR', createdAt: '2026-12-02T09:00:00Z' },
+        { body: update, authorAssociation: 'OWNER', createdAt: '2026-12-03T09:00:00Z' },
+        { body: 'stranger', authorAssociation: 'NONE', createdAt: '2026-12-04T09:00:00Z' },
+        { body: 'no role', createdAt: '2026-12-05T09:00:00Z' },
+      ],
+    };
+    const { tracker, reads } = fake({ [command]: JSON.stringify(view) });
+    expect(tracker.history(12)).toEqual({
+      createdAt: '2026-12-01T09:00:00Z',
+      milestone: 'M1',
+      labels: ['area', 'tools'],
+      body: 'b',
+      comments: [
+        { body: 'kept', createdAt: '2026-12-02T09:00:00Z' },
+        { body: update, createdAt: '2026-12-03T09:00:00Z' },
+      ],
+    });
+    expect(reads).toEqual([['gh', 'issue', 'view', '12', '--json', 'createdAt,milestone,labels,body,comments']]);
+    const bare = fake({ [command]: JSON.stringify({ ...view, milestone: null, comments: [] }) });
+    expect(bare.tracker.history(12)).toMatchObject({ milestone: null, comments: [] });
+  });
+
+  describe('laterIssues', () => {
+    const time = '2026-12-07T08:31:43Z';
+    const list = JSON.stringify([{ number: 20, title: 'Later', state: 'CLOSED', labels: [{ name: 'area' }] }]);
+    const mapped = [{ number: 20, title: 'Later', state: 'CLOSED', labels: ['area'] }];
+
+    it('lists the issues of the milestone created after the time', () => {
+      const command = `gh issue list --state all --limit 500 --milestone M1 --search created:>${time} --json number,title,state,labels`;
+      const { tracker, reads } = fake({ [command]: list });
+      expect(tracker.laterIssues('M1', time)).toEqual(mapped);
+      expect(reads).toEqual([
+        [
+          'gh',
+          'issue',
+          'list',
+          '--state',
+          'all',
+          '--limit',
+          '500',
+          '--milestone',
+          'M1',
+          '--search',
+          `created:>${time}`,
+          '--json',
+          'number,title,state,labels',
+        ],
+      ]);
+    });
+
+    it('lists the issues without a milestone created after the time', () => {
+      const command = `gh issue list --state all --limit 500 --search created:>${time} no:milestone --json number,title,state,labels`;
+      const { tracker, reads } = fake({ [command]: list });
+      expect(tracker.laterIssues(null, time)).toEqual(mapped);
+      expect(reads).toEqual([
+        [
+          'gh',
+          'issue',
+          'list',
+          '--state',
+          'all',
+          '--limit',
+          '500',
+          '--search',
+          `created:>${time} no:milestone`,
+          '--json',
+          'number,title,state,labels',
+        ],
+      ]);
+    });
+  });
+
+  it('adds a blocker link', () => {
+    const { tracker, writes } = fake({});
+    tracker.addBlocker(12, 5);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-blocked-by', '5']]);
+  });
+
+  it('comments on the issue', () => {
+    const { tracker, writes } = fake({});
+    tracker.comment(12, 'text');
+    expect(writes).toEqual([['gh', 'issue', 'comment', '12', '--body', 'text']]);
   });
 
   it('lists the label names', () => {
@@ -226,8 +389,8 @@ describe('createGithubTracker', () => {
 
   it('creates a label', () => {
     const { tracker, writes } = fake({});
-    tracker.createLabel('asks');
-    expect(writes).toEqual([['gh', 'label', 'create', 'asks']]);
+    tracker.createLabel('asks', 'd');
+    expect(writes).toEqual([['gh', 'label', 'create', 'asks', '--description', 'd']]);
   });
 
   describe('checkBoard', () => {
@@ -277,7 +440,7 @@ describe('createGithubTracker', () => {
   });
 
   it('sets the issue in progress on the named board', () => {
-    const { tracker, writes } = fake({
+    const { tracker, buffers, writes } = fake({
       ...repository,
       'gh project list --owner acme --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] }),
       'gh project item-list 1 --owner acme --format json --limit 1000': JSON.stringify({
@@ -291,5 +454,26 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([
       ['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--single-select-option-id', 'o_doing'],
     ]);
+    expect(buffers['gh project item-list 1 --owner acme --format json --limit 1000']).toBeGreaterThan(1024 * 1024);
+    expect(buffers).toEqual({
+      'gh repo view --json nameWithOwner,owner': undefined,
+      'gh project list --owner acme --format json': undefined,
+      'gh project item-list 1 --owner acme --format json --limit 1000': BOARD_READ_BUFFER,
+      'gh project field-list 1 --owner acme --format json': undefined,
+    });
+  });
+
+  it('reads a board item list larger than the default buffer of a command read', () => {
+    const size = 2 * 1024 * 1024;
+    const command = [process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`];
+    const io = rootIo(tmpdir());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(BOARD_READ_BUFFER).toBeGreaterThan(size);
+      expect(io.read(command, BOARD_READ_BUFFER)).toHaveLength(size);
+      expect(() => io.read(command)).toThrow();
+    } finally {
+      error.mockRestore();
+    }
   });
 });

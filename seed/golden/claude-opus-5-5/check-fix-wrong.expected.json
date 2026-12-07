@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Zdanie nie zostało poprawione. W czasie Present Simple w trzeciej osobie liczby pojedynczej (she) dodajemy końcówkę -es do czasownika „go”: „goes”.",
+    "corrected": "She goes to work by bus."
+  }
+}

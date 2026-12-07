@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { admitsSignUp, modelSettingsOf, platformConfigSchema, REGISTRATION_CLOSED, serviceStateOf, TASK_CLASSES } from './platform-config.ts';
+import { CONSENT_KEY } from './ids.ts';
+import {
+  admitsSignUp,
+  consentKeyOf,
+  legalVersionsOf,
+  modelSettingsOf,
+  platformConfigSchema,
+  REGISTRATION_CLOSED,
+  serviceStateOf,
+  TASK_CLASSES,
+} from './platform-config.ts';
 
 const open = { switches: { registration: 'open' } };
 
@@ -93,6 +103,9 @@ describe('platformConfigSchema', () => {
     ['an empty config', {}],
     ['maintenance', { serviceState: 'maintenance' }],
     ['registration closed', { switches: { registration: 'closed' } }],
+    ['both legal versions', { policyVersion: '2026-12-07', termsVersion: '2026-12-01' }],
+    ['only a policy version', { policyVersion: '2026-12-07' }],
+    ['only a terms version', { termsVersion: '2026-12-01' }],
   ])('accepts %s', (_name, input) => {
     expect(platformConfigSchema.parse(input)).toEqual(input);
   });
@@ -105,8 +118,44 @@ describe('platformConfigSchema', () => {
     ['an unknown service state', { serviceState: 'open' }],
     ['a boolean registration switch', { switches: { registration: true } }],
     ['a string switches field', { switches: 'open' }],
+    ['a numeric policy version', { policyVersion: 20261207 }],
+    ['a numeric terms version', { termsVersion: 20261201 }],
   ])('rejects %s', (_name, input) => {
     expect(platformConfigSchema.safeParse(input).success).toBe(false);
+  });
+
+  test('a numeric policy version gives a hard stop', () => {
+    expect(serviceStateOf({ policyVersion: 20261207 })).toBe('hardStop');
+  });
+});
+
+describe('legalVersionsOf', () => {
+  const versions = { policyVersion: '2026-12-07', termsVersion: '2026-12-01' };
+
+  test('returns both versions', () => {
+    expect(legalVersionsOf({ ...open, ...versions })).toEqual(versions);
+  });
+
+  test.each([
+    ['a missing terms version', { policyVersion: '2026-12-07' }],
+    ['a missing policy version', { termsVersion: '2026-12-01' }],
+    ['no versions', open],
+    ['an undefined document', undefined],
+    ['an unparseable config', { ...versions, serviceState: 'x' }],
+  ])('returns undefined for %s', (_name, input) => {
+    expect(legalVersionsOf(input)).toBeUndefined();
+  });
+});
+
+describe('consentKeyOf', () => {
+  const key = consentKeyOf({ policyVersion: '2026-12-07', termsVersion: '2026-12-01' });
+
+  test('joins the policy and the terms version', () => {
+    expect(key).toBe('2026-12-07_2026-12-01');
+  });
+
+  test('matches the consent key pattern', () => {
+    expect(key).toMatch(CONSENT_KEY);
   });
 });
 

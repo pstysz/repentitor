@@ -12,7 +12,7 @@ import {
   type TokenUsage,
 } from '@repentitor/pipeline/client';
 import { cost } from '@repentitor/pipeline/cost';
-import { readJson, stopFailure } from '@repentitor/pipeline/failure';
+import { checkTaskResponse, type TaskParser } from '@repentitor/pipeline/failure';
 import { guardEntry, reserveThen } from '@repentitor/pipeline/guard';
 import { parsePipelineSettings } from '@repentitor/pipeline/models';
 import type { ModelPrices } from '@repentitor/pipeline/prices';
@@ -24,12 +24,10 @@ import parameters from '../../../docs/parameters.md?raw';
 import { firestoreGuard } from './guard.ts';
 import { type FailureClass, type LogWrite, logModelCall, logModelCallRejected, type RejectReason } from './log.ts';
 
-type Parser<T> = { safeParse(data: unknown): { success: true; data: T } | { success: false } };
-
 export type TaskClassDefinition<I, O> = {
   taskClass: TaskClass;
-  input: Parser<I>;
-  output: Parser<O>;
+  input: TaskParser<I>;
+  output: TaskParser<O>;
   format: NonNullable<ModelCall['format']>;
   promptVersion: number;
   request(input: I, uid: string, db: Firestore): Promise<Pick<ModelCall, 'system' | 'messages'>>;
@@ -109,14 +107,12 @@ const timedStream = (api: MessagesApi, call: ModelCall, deadline: number, now: (
   }
 };
 
-const settleOf = <O>(output: Parser<O>, result: CallOutcome, prices: ModelPrices, reserved: number): { outcome: Outcome<O>; actual: number } => {
+const settleOf = <O>(output: TaskParser<O>, result: CallOutcome, prices: ModelPrices, reserved: number): { outcome: Outcome<O>; actual: number } => {
   if (!result.ok) return { outcome: { result: 'api' }, actual: result.usage === null ? 0 : reserved };
   const { input, output: outputTokens, cacheWrite, cacheRead } = result.usage;
   const actual = cost(prices, { inputTokens: input, outputTokens, cacheWriteTokens: cacheWrite, cacheReadTokens: cacheRead });
-  const stop = stopFailure(result);
-  if (stop !== null) return { outcome: { result: stop.kind }, actual };
-  const parsed = output.safeParse(readJson(result.message.content));
-  return { outcome: parsed.success ? { result: 'ok', answer: parsed.data } : { result: 'schema' }, actual };
+  const checked = checkTaskResponse(output, result);
+  return { outcome: checked.kind === 'ok' ? { result: 'ok', answer: checked.answer } : { result: checked.kind }, actual };
 };
 
 const finished = <I, O>(definition: TaskClassDefinition<I, O>, input: I, answer: O): O =>

@@ -1,0 +1,45 @@
+{
+  "model": "claude-opus-5-5",
+  "promptVersion": 1,
+  "taskClass": "check",
+  "caseId": "vocab-alt",
+  "message": {
+    "model": "claude-opus-5-5",
+    "id": "msg_011Chn4vxsLuE5ps242iLbvg",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQSzggKEAgUGAI4AUIIdGhpbmtpbmcSDKv0mk7/r5Yu/l1VbxoMlt1ATbSs6Rdh+lCRIjCqkzc4eKnomXl6snNIhNihqb11fAxC4culjuf0nvX9L6s/10eB6+PiqmtfVPVP/agq6wfJLdlLNkJfBK2QhQf7/+3MRyqmsguurBoE59sHjWKcfL4FNzjIyCxGKxREOG6DFpknFTmKm7Dg7pU1Ev0xnm4EyQCf0n6uHt9RgPrKp0z+XsYqNzPi0qeuGPotfvrGgBv0HaW9Ir9+HwU+hEDCvtvF0UrjFiuTDbKA3z1Ls6ULxCQx6B8/FeB/FuOWwZOPDLAWjZ1FxeVlGGAQ77im5EERVUp4OE7SvkyNmS10n3BhaQ8bkz8gJSJg9kYO50q8z73QBcdFUDLRgDRON3XJ+HRm7gIMkw0Fw8b7t0NsdCIEjwqpx0zzRln1s04PSFeDOUXawtjw7ZgIoFTvuIBbZd8QtN+INu/DV5DNxA6h4Xx5mhyNRTc5I5nKBNPEv89PMHdDvBRakZu7wvXCwcER2wT+D/R/u+ujXGJjUjYi5d6U/k+bNiIgl/eQtDkxv1cYM75sMhHMZoLRHP7rolK58RqFDNMOsxPFSv1q3qa4qq8geqo8g6DbIpIQ3AmYj1HuCBUBIy/8/bIxqfe2XwLBQPrUFrrB1yNCfMHpUA+BJI33naL/jOZjv6koY9NgVg5hMYqfeV8dVU8QzkfPXfevQlfeU84w062LZzfNjwb6dFcb3nVtGBLWSNuVSXs5n8vz5lSXkuqFL9vjWNDcux4dHdP48zZlXX0p19tYd6zzW07c4FVUJyG8epHskujKvFOGO1Jf6TkZL8JwOe3mQIZLrnEmwOcVlwxWW8iVVGPG+225wAXb8wgjclvfE53rW3MWz0vb04X6lHkmTgvwuP0VNL3MzC1tA1LnEYnG7+gIZKvnCTT7nQ3BOKUm0cLcYFj9T3MfhgnWofBGjLROLOSGhJLEX3iG4qFDRRuYTZ59MYo2S65MWMU2XaDVfUPUY18PeSOPpzlEPx7g38SSwzNs/Si+epgUYJGAfEkL4KtqNV7qY+mhw6EviAttLyMqudL9r2iluO883NPSn5KfSvaTPM8WZ8H5SJqCAyWT5kgIKl82wQ6uHqHP48fXlTv19IC0XGDI8Fr4onJAgkvLLmU9U/HFO7E2t7LCDQ+CzMv6VPMJ/vXOss+lJSlhRjmwUVGp/DwiZsrUACeTm5zlZsn2yoajUqzBwmTjmoeewvyrfKipiQHNUlaV+G85AjlAa5ojw5ESLu528KX67I0SUnZoj0aajjPx33tRKZv3AnejaSIh4+xYPBvOAWr+Sswi8TQ2k1P7jp54uBEk+Q+TTYJjqdQUBr8Xbh4bMMlSIFFsscZmcWpM6YJil2SRC2hnAdIwcl7c3Aw6jUpObXVFeGqwHS31Jnva4rezq7TWuMfUepNJkdo07VFASWHnpZBHGAE="
+      },
+      {
+        "type": "text",
+        "text": "{\"verdict\":\"acceptable\",\"explanation\":\"Karta akceptuje „get up”, ale oznacza ono raczej „wstać (z łóżka)”. „Wake up” to dokładnie „obudzić się”. Można się obudzić i jeszcze nie wstać.\",\"corrected\":\"wake up\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1174,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 296,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 190
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

@@ -13,8 +13,12 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 1. Run `flow next <N>`. It prints `step <step>`, `worktree <path>` or `worktree -`, `branch <branch>`, `pr <state>`, and `question <JSON>` when the slot holds one.
 2. When it prints a worktree path and the session works elsewhere, call `EnterWorktree` with that `path`.
 3. Run `flow phase <N>`. It records this session in the slot and keeps the phase.
-4. When it printed a question, the slot shows it unanswered: write the printed JSON to a file, run `flow ask <N> <file>` and end the turn.
-5. Continue at the printed step:
+4. When it printed a question, the slot shows it unanswered: write the printed JSON to `<planDir>/<N>-question.json`, run `flow ask <N> <planDir>/<N>-question.json` and end the turn.
+5. When `flow next` printed no question and the issue lacks the planning label of the config, read the issue with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`. An open owner question is a comment that asks the owner for an answer or an action, with no later comment that records the answer or the action. When one exists, write the latest one as AskUserQuestion input under the `questionSkill` of the config to `<planDir>/<N>-question.json`. Run `flow ask <N> <file>` and end the turn. When none exists, the issue carries `labels.question` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.
+
+In steps 4 and 5, when `flow ask` prints a line that starts with `deferred`, end the turn. `flow ask` already removed the slot record. The assignee, the board status and the worktree stay.
+
+6. Continue at the printed step:
 
 | Step | Continue with |
 |---|---|
@@ -27,4 +31,13 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 | `cleanup` | the Cleanup section of `flow:land-branch` |
 | `owner` | one owner question. It names the printed branch, the printed PR state and whether the printed worktree exists |
 
-6. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.
+An issue with the planning label of the config continues at the Stage planning section of `flow:start-issue` for the steps `plan` and `implement`. When `flow next` printed no question, read the issue with Issue read of `flow:start-issue` and continue at the step of that section that the facts give:
+
+- The latest record of an approval question on the issue is an approval: step 4, with the draft that `<planDir>/<N>-question.json` names. Post no second record. Draft nothing and ask nothing.
+- That record asks for changes or rejects the draft: step 5, with the answer of that record. Post no second record. A new `general-purpose` agent revises the draft when the first agent is gone.
+- No record, and `<planDir>/<N>-question.json` exists in the worktree: step 3, with the draft that the file names.
+- Otherwise: step 1.
+
+Step `start` reruns the Start section as for any issue.
+
+7. Never redo a step the facts show as done. When the facts and the conversation disagree, the facts win.

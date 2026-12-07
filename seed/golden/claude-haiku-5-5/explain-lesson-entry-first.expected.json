@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Pomyśl o trzeciej osobie jak o kimś, kto pracuje sam za wszystkich: 'she' i 'he' dostają na końcu czasownika dodatkowe 's', jak dodatkowy podpis na liście obowiązków. Końcówka -s to jego znak rozpoznawczy.",
+    "compare": "W polskim czasownik odmienia się przez końcówkę zależną od osoby, np. pracuję, pracujesz, pracuje, więc nie dodajesz osobnego słowa. W angielskim w czasie teraźniejszym prostym czasownik w formie dla she/he/it zawsze dostaje -s, a pozostałe osoby go nie dostają.",
+    "examples": [
+      "My sister works at a hospital near our house.",
+      "He works late on Thursdays, so we eat dinner without him.",
+      "The shop opens at nine, and the owner works there every day."
+    ]
+  }
+}

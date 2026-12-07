@@ -6,10 +6,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { dayKey } from '@repentitor/core/stats/flush';
+import { TASK_CLASSES, type TaskClass } from '@repentitor/core/store/platform-config';
 import { type BatchesApi, releaseBatch } from '@repentitor/pipeline/batch';
 import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
-import { GOLDEN_DIR, GOLDEN_SOURCES, type GoldenSource, goldenFile, goldenSections, type Recording, replay } from '@repentitor/pipeline/golden';
+import {
+  GOLDEN_DIR,
+  GOLDEN_SOURCES,
+  type GoldenSource,
+  goldenFile,
+  goldenSections,
+  type Recording,
+  replay,
+  replayTask,
+  type TaskRecording,
+  taskGoldenFile,
+} from '@repentitor/pipeline/golden';
 import { readLedger, spent, writeJson } from '@repentitor/pipeline/ledger';
 import { MODEL_IDS, type PipelineSettings, readPipelineSettings } from '@repentitor/pipeline/models';
 import { runPath } from '@repentitor/pipeline/path';
@@ -17,8 +29,10 @@ import { type ModelPrices, type Prices, readPrices } from '@repentitor/pipeline/
 import { lessonCall, loadPrompt, toProfile } from '@repentitor/pipeline/request';
 import type { BatchRecord, PlannedSection, RunResult, SendPort, SourceState, StoredLesson } from '@repentitor/pipeline/run';
 import { type SingleCallDeps, singleCalls } from '@repentitor/pipeline/single';
+import { configValues } from '../platform-config.ts';
 import { fileGuard } from './guard.ts';
 import { withLock } from './lock.ts';
+import { type Choice, choose, criteriaOf, measureClass, paidCall, requestOf } from './measure.ts';
 
 export type Deps = {
   log: (line: string) => void;
@@ -47,6 +61,7 @@ type Values = {
   wait?: boolean;
   'batch-id'?: string;
   trigger?: string;
+  task?: string;
   'owner-approved'?: boolean;
 };
 
@@ -58,7 +73,8 @@ const USAGE = [
   `usage: ${CLI} run --doc <documents.get JSON> --dir <state dir> --profile <profile JSON> --ceiling <USD> --trigger schedule|refresh --key <key file> [--wait] [--batch-id <id>] [--owner-approved]`,
   `       ${CLI} batches --key <key file>`,
   `       ${CLI} release --dir <dir>`,
-  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private] [--model <model id>] [--out <dir>] [--owner-approved]`,
+  `       ${CLI} record --key <key file> --dir <ledger dir> --ceiling <USD> [--source doc-flatten|doc-private|--task <class>|all] [--model <model id>] [--out <dir>] [--owner-approved]`,
+  `       ${CLI} measure --key <key file> --dir <ledger dir> --ceiling <USD> [--task <class>] [--owner-approved]`,
 ].join('\n');
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -329,16 +345,72 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   return result.ok ? 'recorded' : { error: result.error };
 };
 
+const readTaskClasses = (task: string): readonly TaskClass[] => {
+  if (task === 'all') return TASK_CLASSES;
+  const found = TASK_CLASSES.find((name) => name === task);
+  if (found === undefined) throw new Error(`--task must be one of ${TASK_CLASSES.join(', ')} or all`);
+  return [found];
+};
+
+const readText = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+type TaskPlan = { real: MessagesApi; dir: string; limit: number; settings: PipelineSettings; models: readonly string[]; golden: string };
+
+const recordTasks = async (deps: Deps, classes: readonly TaskClass[], { real, dir, limit, settings, models, golden }: TaskPlan): Promise<number> => {
+  const prices = readPrices();
+  const { taskClasses } = configValues(readText('../../docs/parameters.md'));
+  const paidDeps = {
+    messages: real,
+    guard: fileGuard(join(dir, 'ledger.json'), limit, settings.callTimeoutMs),
+    pricesOf: (model: string) => pricesOf(prices, model),
+    batchFactor: prices.batchFactor,
+    runId: (deps.now ?? (() => new Date()))().toISOString().replace(/[-:.]/g, ''),
+  };
+  let recorded = 0;
+  let missing = 0;
+  for (const taskClass of classes) {
+    const { version, body } = loadPrompt(readText(`../../packages/pipeline/prompts/${taskClass}.md`));
+    const { effort, maxTokens } = taskClasses[taskClass];
+    for (const { id: caseId, input } of JSON.parse(readText(`../../seed/cases/${taskClass}.json`)) as { id: string; input: unknown }[]) {
+      const { request } = requestOf(taskClass, body, input);
+      for (const model of models) {
+        const paid = await paidCall(paidDeps, `${taskClass}-${caseId}-${model}`, { ...request, model, effort, maxTokens });
+        if (paid.kind === 'refused') {
+          deps.log(`reservation refused, remaining budget: ${paid.remaining.toFixed(4)} USD`);
+          return 2;
+        }
+        if (paid.kind === 'failed') {
+          deps.log(`no recording for ${model} ${taskClass} ${caseId}: api ${paid.outcome.type}`);
+          missing += 1;
+          continue;
+        }
+        const recording: TaskRecording = { model, promptVersion: version, taskClass, caseId, message: paid.message };
+        writeGolden(golden, taskGoldenFile(model, taskClass, caseId, 'recording'), recording);
+        writeGolden(golden, taskGoldenFile(model, taskClass, caseId, 'expected'), replayTask(recording, { promptVersion: version }));
+        recorded += 1;
+      }
+    }
+  }
+  deps.log(`recorded ${recorded}, missing ${missing}`);
+  return 0;
+};
+
 async function record(values: Values, deps: Deps): Promise<number> {
-  const { key, dir, ceiling, source, model, out } = values;
+  const { key, dir, ceiling, source, model, out, task } = values;
   if (key === undefined || dir === undefined || ceiling === undefined) throw new Error(USAGE);
+  if (task !== undefined && source !== undefined) throw new Error('--task and --source cannot be used together');
   const limit = readCeiling(ceiling);
+  const classes = task === undefined ? undefined : readTaskClasses(task);
   const sources = readSources(source);
   const settings = readPipelineSettings();
   const models = readModels(model, settings.allowlist);
   const apiKey = readKey(key);
   const real = messagesOf(deps, apiKey);
   mkdirSync(dir, { recursive: true });
+  const golden = out ?? deps.golden ?? fileURLToPath(GOLDEN_DIR);
+  if (classes !== undefined) {
+    return withCostCheck(values, deps, dir, limit, () => recordTasks(deps, classes, { real, dir, limit, settings, models, golden }));
+  }
   return withCostCheck(values, deps, dir, limit, async () => {
     const { settings: profileSettings, learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
     const prices = readPrices();
@@ -356,7 +428,7 @@ async function record(values: Values, deps: Deps): Promise<number> {
       profile: toProfile(learner),
       date: dayKey(now.getTime(), profileSettings.timezone),
       runId: now.toISOString().replace(/[-:.]/g, ''),
-      golden: out ?? deps.golden ?? fileURLToPath(GOLDEN_DIR),
+      golden,
       log: deps.log,
     };
     let recorded = 0;
@@ -375,6 +447,61 @@ async function record(values: Values, deps: Deps): Promise<number> {
       else missing += 1;
     }
     deps.log(`recorded ${recorded}, missing ${missing}`);
+    return 0;
+  });
+}
+
+const readClasses = (task: string | undefined): readonly TaskClass[] => {
+  if (task === undefined) return TASK_CLASSES;
+  const found = TASK_CLASSES.find((name) => name === task);
+  if (found === undefined) throw new Error(`--task must be one of ${TASK_CLASSES.join(', ')}`);
+  return [found];
+};
+
+const summaryOf = (taskClass: TaskClass, choice: Choice | 'incomplete' | null): string => {
+  if (choice === 'incomplete') return `${taskClass}: incomplete, run again with --task ${taskClass}`;
+  if (choice === null) return `${taskClass}: no configuration passes`;
+  const { model, effort, maxTokens, meanCost, meanInputTokens, largestOutput } = choice;
+  return `${taskClass}: ${model} ${effort} max_tokens ${maxTokens} mean cost ${meanCost.toFixed(6)} USD mean input ${Math.round(meanInputTokens)} largest output ${largestOutput}`;
+};
+
+async function measure(values: Values, deps: Deps): Promise<number> {
+  const { key, dir, ceiling, task } = values;
+  if (key === undefined || dir === undefined || ceiling === undefined) throw new Error(USAGE);
+  const limit = readCeiling(ceiling);
+  const classes = readClasses(task);
+  const settings = readPipelineSettings();
+  const apiKey = readKey(key);
+  const messages = messagesOf(deps, apiKey);
+  mkdirSync(dir, { recursive: true });
+  return withCostCheck(values, deps, dir, limit, async () => {
+    const { learner } = readJson<Profile>(fileURLToPath(new URL('../../seed/profile.json', import.meta.url)));
+    const prices = readPrices();
+    const measureDeps = {
+      messages,
+      guard: fileGuard(join(dir, 'ledger.json'), limit, settings.callTimeoutMs),
+      pricesOf: (model: string) => pricesOf(prices, model),
+      batchFactor: prices.batchFactor,
+      runId: (deps.now ?? (() => new Date()))().toISOString().replace(/[-:.]/g, ''),
+    };
+    mkdirSync(join(dir, 'results'), { recursive: true });
+    for (const taskClass of classes) {
+      const rubric = readText(`./rubrics/${taskClass}.md`);
+      const { rows, remaining } = await measureClass(measureDeps, {
+        taskClass,
+        prompt: loadPrompt(readText(`../../packages/pipeline/prompts/${taskClass}.md`)).body,
+        cases: JSON.parse(readText(`../../seed/cases/${taskClass}.json`)) as { id: string; input: unknown }[],
+        rubric,
+        nativeLanguage: learner.nativeLanguage,
+      });
+      const choice = remaining === null ? choose(rows, criteriaOf(rubric)) : 'incomplete';
+      writeJson(join(dir, 'results', `${taskClass}.json`), { rows, choice });
+      if (remaining !== null) {
+        deps.log(`reservation refused, remaining budget: ${remaining.toFixed(4)} USD`);
+        return 2;
+      }
+      deps.log(summaryOf(taskClass, choice));
+    }
     return 0;
   });
 }
@@ -408,6 +535,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         'batch-id': { type: 'string' },
         out: { type: 'string' },
         trigger: { type: 'string' },
+        task: { type: 'string' },
         'owner-approved': { type: 'boolean' },
       },
     });
@@ -415,6 +543,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     if (positionals.length === 1 && positionals[0] === 'batches') return await listBatches(values, deps);
     if (positionals.length === 1 && positionals[0] === 'release') return await release(values, deps);
     if (positionals.length === 1 && positionals[0] === 'record') return await record(values, deps);
+    if (positionals.length === 1 && positionals[0] === 'measure') return await measure(values, deps);
     throw new Error(USAGE);
   } catch (error) {
     deps.log(messageOf(error));

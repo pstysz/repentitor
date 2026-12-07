@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "answer": {
+    "verdict": "wrong",
+    "explanation": "Literówka: poprawna forma to \"works\", a nie \"wroks\". Po \"she\" w czasie Present Simple dodajemy końcówkę -s do czasownika.",
+    "corrected": "works"
+  }
+}

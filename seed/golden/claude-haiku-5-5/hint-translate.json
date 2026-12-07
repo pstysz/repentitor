@@ -1,0 +1,45 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "hint",
+  "caseId": "translate",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn4ukK1s6GTvgcbzn2wS",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQS0QoKEAgUGAI4AUIIdGhpbmtpbmcSDBO1kiplux94wGIL1RoMW25BU3Fs+z0UWE3UIjBWpFzbwKH+gh5CBKr0dF7Ofk2sJluk4i51LaXK/asc2SQ8hoXgpe1TpMU1FV2GNI8q7gmA9S3/pxAnT2+WhHE2g7ZY9fv2fHRBfi9X3/pfV4mFyXvJlYqmDqj4P5rVVjJjHms8acdiF30/MldUzQWemYMrLNxDeABm4S5PrAmuzVAizY/phsO4QGliTovbT3L5o5nDd5NuZ7+e6YQ0NvCoIe3Ql7Z4oqceSpMJO66rblArlKbSFD3x3IQQ+T0xCwRywZ1Xe75feReeIhycmoVRdL9pNIVT2MACHgl9xRvlglDT5Zdwzxh1O4tcv+9j7UnhhnBPpLv1QQY/g9zzxUF6q8PjmVG/y1z3d6Aci1vE1HR382VWGwkL+QHJ7faCg9pRp+cJBbPZZklSNpixOjeeigYeAfhw6c82p2Q0J9gqvvK38P2QH3blrKzu+WR5sZtbhWXgW+jkMeIMZKZrlWKgH3YmOJwgsafzoCU72N19AlREm04K+gYOM+GT1INwn+QtUC2n8nKcnumVjuHJUpuHAZAuCicr+dWpMgnMDHqSQ8wVf2oabH7FgGDly0a+Y6QgORJ0laE5UZ6+J9UUQhCOGLQgvdcb00WqRgyCwurvesGikX+Ibyib8qOl0a6yk/R+sLPAoEuijb0F9aW9GTP9cwDaoDuTTIyL/WSTerdkNasbyd6Zcl9XEd50UaQAeW1CDZrXGxwiVGRGfBrPWNLlDg7MZ5UobUYRzcd1pkPC0HkDRBo4vqsdpWC67desj4eMGAXpIpIfNrYQlZGDDYeCaDWSWuffO0ArRfYa0l2/YFKqaVmrSSu5QKlsGCyqZGP+iMdnbpXK4aPqIi7SCyP01EthbB/qNN66vWsyzzFFI88bRwfsdCR14jB7QHNh9vqPf4Z6HjtF4RP2qopYUonQu1Rgi3p6yTvB0DDX7bouwRvi9C+OjRjoeM7t8zj0efOeq4ud5KKSNk8C49oMuRLuRl+278DRK/0aXZkoDxtzAQJu57ctaAvLJFFkAzafP8y8Vk5j4qOK8fRQd56BMpuTlHT1FJfVINU7UNVSlbG8GsxrmuXziToMH4q8KSSSekJZLgCMdI0XfpVUfx/TVfIFIuM4hwwy46mfQiDIsRTjVRQqR6iwh4tDbbujxoFo4iB5g7slVE9nkvwckY5Peerf5T0PQoYj+hHkAhFoLwjy0PvSQFppbGuXxsnJ9U8a9Tv7BSkM1aN8+ZWN3yeVjE60PvaGzOp26Kb9OXK+3sL4EnVaCDeR/bB6Qjs73KyeWpioVmh6Xm2+NglL7iAJu1t8Rt9h4cwucly+1qjpMt/g1wqrDCkMDYJGEzL1xdaANKJ+vzTY3EQVp0vprOqd63x38V8jAO9KpgtRdsJOyWbzy6BtdU1yuAigYScBvVzZ7OU1VSx1cvTnwxoI9aexBTquTfVe96rkoq9dizp3GIE2YGQMRgB5QMsx4UxAjQd+J7EVNFr8ixz535xOVxEZll8Zu72l8yYZCl26g1w2tQdS1vgOX8Rh3byIFF9p/1sAqMBUP+sKBcDUiRSv88bcxaxleGUolJPTAeLzxor5h4h71Mc+7sHddkzVNin426gOIhfSOXV1glocVvZ6fUOOAfSzD/05tsBCW2juEv9vO7aLscSMe2++/0yIwb2nm8XVi/mST5U0bBqGRCUnahMK+IoGsi0yfXIrYplaoWmKQJ4OHiF+bZ5y9kqURXmmxICEH2Vs7bvGuttVX0A/qYIQVl48uBgB"
+      },
+      {
+        "type": "text",
+        "text": "{\"hint\":\"Say when you get out of bed each morning, giving the time as a number, using a simple present-tense sentence.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 622,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 315,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 273
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

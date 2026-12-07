@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cli } from './flow/flow.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /**
@@ -31,8 +32,6 @@ import { isMainModule } from './main-module.mjs';
  * }} Actions
  */
 
-const parentForbiddenLabels = ['priority', 'waiting'];
-
 const listSections = /** @type {const} */ ([
   ['scope', 'Scope'],
   ['outOfScope', 'Out of scope'],
@@ -55,7 +54,7 @@ function isText(value) {
  * @returns {string[]}
  */
 function labelProblems(issue, name, labels) {
-  if (!Array.isArray(issue.labels) || issue.labels.length === 0) return [`${name}: labels must hold at least one label`];
+  if (!Array.isArray(issue.labels)) return [`${name}: labels must be an array`];
   return issue.labels
     .filter((/** @type {unknown} */ label) => !labels.includes(String(label)))
     .map((/** @type {unknown} */ label) => `${name}: label ${label} does not exist`);
@@ -175,12 +174,13 @@ function parentLinkProblems(issue, name, parentKeys, numbers) {
  * @param {any} parent
  * @param {string} name
  * @param {string[]} labels
+ * @param {string[]} forbidden
  * @returns {string[]}
  */
-function parentProblems(parent, name, labels) {
+function parentProblems(parent, name, labels, forbidden) {
   const problems = labelProblems(parent, name, labels);
   if (Array.isArray(parent.labels)) {
-    for (const label of parentForbiddenLabels) {
+    for (const label of forbidden) {
       if (parent.labels.includes(label)) problems.push(`${name}: label ${label} is not allowed on a parent`);
     }
   }
@@ -190,10 +190,10 @@ function parentProblems(parent, name, labels) {
 
 /**
  * @param {any} file
- * @param {{ labels: string[], milestones: string[], issues: number[] }} known
+ * @param {{ labels: string[], milestones: string[], issues: number[], parentForbidden: string[] }} known
  * @returns {string[]}
  */
-export function validateDrafts(file, { labels, milestones, issues: numbers }) {
+export function validateDrafts(file, { labels, milestones, issues: numbers, parentForbidden }) {
   if (!Array.isArray(file?.issues)) return ['issues must be an array'];
   if (file.parents !== undefined && !Array.isArray(file.parents)) return ['parents must be an array'];
   /** @type {any[]} */
@@ -207,7 +207,7 @@ export function validateDrafts(file, { labels, milestones, issues: numbers }) {
   const usedTitles = new Set();
   problems.push(...identityProblems(parents, 'parent', usedKeys, usedTitles), ...identityProblems(issues, 'issue', usedKeys, usedTitles));
   parents.forEach((parent, index) => {
-    problems.push(...parentProblems(parent, isText(parent.key) ? parent.key : `parent ${index + 1}`, labels));
+    problems.push(...parentProblems(parent, isText(parent.key) ? parent.key : `parent ${index + 1}`, labels, parentForbidden));
   });
   issues.forEach((issue, index) => {
     const name = isText(issue.key) ? issue.key : `issue ${index + 1}`;
@@ -371,7 +371,7 @@ export function renderPreview(plan) {
       const item = isDraftEntry(entry) ? entry.draft : entry.parent;
       const body = isDraftEntry(entry) ? renderBody(entry.draft, numbers, true) : renderParentBody(entry.parent);
       const heading = `# ${entry.number === null ? 'new' : `#${entry.number}`} ${item.key}: ${item.title}`;
-      return `${heading}\n\nLabels: ${item.labels.join(', ')}\n\n${body}`;
+      return `${heading}\n\nLabels: ${item.labels.join(', ') || 'none'}\n\n${body}`;
     })
     .join('\n');
 }
@@ -535,7 +535,10 @@ function main(argv) {
   );
   /** @type {{ number: number, title: string, state: string, milestone: { title: string } | null, parent: { number: number } | null, blockedBy: { nodes: { number: number }[] } }[]} */
   const all = runJson(['gh', 'issue', 'list', '--state', 'all', '--json', 'number,title,state,milestone,parent,blockedBy', '--limit', '1000']);
-  const problems = validateDrafts(file, { labels, milestones, issues: all.map((issue) => issue.number) });
+  /** @type {import('./flow/config.mjs').FlowConfig} */
+  const config = JSON.parse(cli(['config', 'show', '--json'], process.env)).values;
+  const parentForbidden = [config.labels.priority, config.labels.parked];
+  const problems = validateDrafts(file, { labels, milestones, issues: all.map((issue) => issue.number), parentForbidden });
   if (problems.length > 0) throw new Error(problems.join('\n'));
   const existing = all
     .filter((issue) => issue.milestone?.title === file.milestone)

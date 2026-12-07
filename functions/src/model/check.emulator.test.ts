@@ -1,0 +1,136 @@
+import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import type { MessagesApi } from '@repentitor/pipeline/client';
+import { type Check, checkSchema } from '@repentitor/pipeline/tasks/check';
+import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { modelCall } from './call.ts';
+import { checkDefinition } from './check.ts';
+
+const LIMITS: Limits = {
+  dailyRequests: 200,
+  monthCost: 4,
+  burstPerMinute: 10,
+  weekOneCost: 1,
+  weekOneDays: 7,
+  learnerShare: 40,
+  callTimeoutMs: 300_000,
+};
+const T = Date.parse('2026-11-30T10:15:20+01:00');
+const CREATED = T - 86_400_000;
+const UID = 'learner-1';
+const MODEL = 'claude-haiku-5-5';
+const PRICES = { input: 1, output: 5, cacheWrite5m: 1.25, cacheRead: 0.1 };
+const USAGE = {
+  input_tokens: 1000,
+  output_tokens: 200,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 0,
+  output_tokens_details: { thinking_tokens: 50 },
+};
+const ANSWER: Check = { verdict: 'acceptable', explanation: 'Both sentences are correct.', corrected: 'She works in an office.' };
+
+let app: App;
+let db: Firestore;
+
+const settings = (): ModelSettings => ({
+  prices: { [MODEL]: PRICES },
+  batchFactor: 0.5,
+  limits: LIMITS,
+  taskClasses: Object.fromEntries(
+    TASK_CLASSES.map((name) => [name, { model: MODEL, effort: 'low', maxTokens: 2048 }]),
+  ) as ModelSettings['taskClasses'],
+});
+
+const setConfig = (serviceState: string) => db.doc(platformConfigPath()).set({ serviceState, ...settings() });
+
+const message = (answer: unknown) => ({
+  id: 'msg_1',
+  type: 'message',
+  role: 'assistant',
+  content: [{ type: 'text', text: JSON.stringify(answer) }],
+  stop_reason: 'end_turn',
+  stop_details: null,
+  usage: USAGE,
+});
+
+const harness = (answer: unknown = ANSWER) => {
+  const countTokens = vi.fn(async (_params: unknown) => ({ input_tokens: 1234 }));
+  const stream = vi.fn((_params: unknown, _options?: unknown) => ({
+    finalMessage: async () => message(answer),
+    on: () => undefined,
+    currentMessage: undefined,
+  }));
+  const handler = modelCall(checkDefinition, {
+    db,
+    messages: () => ({ stream, countTokens }) as unknown as MessagesApi,
+    allowlist: [MODEL],
+    timeoutMs: 300_000,
+    now: () => T,
+    creationTime: async () => CREATED,
+    write: () => undefined,
+  });
+  return { handler, countTokens, stream };
+};
+
+const request = (type = 'gap') => ({
+  card: { type, prompt: 'She ___ in an office.', answer: 'works', accept: [], given: 'work', verdict: 'wrong' },
+  profile: { nativeLanguage: 'pl', level: 'B1' },
+});
+
+beforeAll(() => {
+  app = initializeApp({ projectId: 'demo-repentitor' }, 'check-callable');
+  db = getFirestore(app);
+});
+
+afterAll(async () => {
+  await db.doc(platformConfigPath()).delete();
+  await deleteApp(app);
+});
+
+beforeEach(async () => {
+  await db.recursiveDelete(db.collection('usage'));
+  await db.recursiveDelete(db.doc(platformUsagePath()));
+  await db.recursiveDelete(db.collection('learners'));
+  await setConfig('normal');
+});
+
+describe('the check callable on the emulator', () => {
+  test('returns a schema-valid answer', async () => {
+    const answer = await harness().handler(UID, request());
+    expect(checkSchema.safeParse(answer).success).toBe(true);
+  });
+
+  test.each(['maintenance', 'hardStop'])('maintenance and hardStop refuse with unavailable: %s', async (state) => {
+    await setConfig(state);
+    const h = harness();
+    await expect(h.handler(UID, request())).rejects.toMatchObject({ code: 'unavailable' });
+    expect(h.countTokens).not.toHaveBeenCalled();
+    expect(h.stream).not.toHaveBeenCalled();
+  });
+
+  test('writes no learner document', async () => {
+    const h = harness();
+    await h.handler(UID, request());
+    const learner = db.collection('learners').doc(UID);
+    expect((await learner.get()).exists).toBe(false);
+    expect(await learner.listCollections()).toEqual([]);
+    expect(JSON.stringify(h.stream.mock.calls[0]?.[0])).not.toContain(UID);
+  });
+
+  test('a choice card refuses with invalid-argument', async () => {
+    const h = harness();
+    await expect(h.handler(UID, request('choice'))).rejects.toMatchObject({
+      code: 'invalid-argument',
+      message: 'INVALID_INPUT',
+    });
+    expect(h.countTokens).not.toHaveBeenCalled();
+    expect(h.stream).not.toHaveBeenCalled();
+  });
+
+  test('a model answer without verdict fails with internal schema', async () => {
+    const h = harness({ explanation: 'e', corrected: 'c' });
+    await expect(h.handler(UID, request())).rejects.toMatchObject({ code: 'internal', message: 'schema' });
+  });
+});

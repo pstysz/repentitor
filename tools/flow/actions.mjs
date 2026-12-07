@@ -1,15 +1,20 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { keyDescription } from './config.mjs';
 import {
   appendLog,
   calendarDay,
   changeSlot,
   claim,
   claimGroup,
+  clearReapedLabels,
   clearStop,
   decide,
+  findSlot,
+  issueWorktrees,
   listSlots,
   listTabs,
+  markReady,
   pauseLine,
   pausePath,
   pauseRefusal,
@@ -25,7 +30,7 @@ import {
   tabsDir,
   writeTab,
 } from './flow.mjs';
-import { openTab, sessionsKnown, tabName } from './resume.mjs';
+import { liveSession, openTab, sessionsKnown, tabName } from './resume.mjs';
 import { recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
@@ -140,6 +145,7 @@ function start([issueArg, branch], deps) {
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, true))
     : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, true, undefined, false, group);
+  clearReapedLabels(result, config.labels.question, tracker, () => tracker);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'claimed') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   /** @type {string | undefined} */
@@ -173,6 +179,34 @@ function respawn([issueArg], deps) {
 }
 
 /** @type {Action} */
+function resumeClaim([issueArg], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  const { config, commonDir, dir, read, env, runner, tracker, sessions, now, dryRun } = deps;
+  refuseStopped(deps);
+  const tree = issueWorktrees(read(['git', 'worktree', 'list', '--porcelain'])).find((entry) => entry.issue === issue);
+  if (!tree) throw new Error(`issue ${issue} has no worktree`);
+  const { branch, path } = tree;
+  if (!existsSync(path)) throw new Error(`worktree ${path} of issue ${issue} is missing`);
+  if (findSlot(dir, issue)) throw new Error(`issue ${issue} holds a slot record`);
+  if (liveSession(undefined, branch, path, knownSessions(deps))) throw new Error(`issue ${issue} has a live session in ${path}`);
+  const result = dryRun
+    ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, false, true))
+    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, false, undefined, true);
+  clearReapedLabels(result, config.labels.question, tracker, () => tracker);
+  if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
+  if (result.status !== 'continued') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
+  if (dryRun) return `would resume #${issue} ${branch}`;
+  markReady(dir, issue, { resumedClaim: true });
+  try {
+    openTab({ dir, mainRoot: dirname(commonDir), runner, now }, heldSlot(dir, issue));
+  } catch (error) {
+    release(dir, issue, false);
+    throw error;
+  }
+  return finish(deps, 'resume-claim', issue, branch, findSlot(dir, issue)?.terminal ?? '-');
+}
+
+/** @type {Action} */
 function nudge([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir, runner, now, dryRun } = deps;
@@ -191,9 +225,9 @@ function nudge([issueArg], deps) {
  * @returns {string | undefined}
  */
 function ownerLabel({ config, tracker }, issue, add) {
-  if (!config.labels.needsOwner) return undefined;
+  if (!config.labels.question) return undefined;
   try {
-    tracker.label(issue, config.labels.needsOwner, add);
+    tracker.label(issue, config.labels.question, add);
     return undefined;
   } catch (error) {
     return `label failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -205,12 +239,26 @@ function ask([issueArg, file], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   if (!file) throw new Error(deps.usage);
   const { dir, now, dryRun } = deps;
-  heldSlot(dir, issue);
+  const held = heldSlot(dir, issue);
   const input = JSON.parse(readFileSync(resolve(file), 'utf8'));
   if (!Array.isArray(input?.questions) || input.questions.length === 0) throw new Error(`${file} holds no questions`);
   const question = JSON.stringify(input);
   const questionAt = new Date(now).toISOString();
-  if (!dryRun) changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => ({ ...slot, question, questionAt }));
+  const asking = (/** @type {import('./flow.mjs').Slot} */ slot) =>
+    slot.resumedClaim === true
+      ? listSlots(dir).find((other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined)?.issue
+      : undefined;
+  let deferredBy = dryRun ? asking(held) : undefined;
+  if (!dryRun)
+    changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => {
+      deferredBy = asking(slot);
+      return deferredBy === undefined ? { ...slot, question, questionAt } : undefined;
+    });
+  if (deferredBy !== undefined) {
+    if (!dryRun) release(dir, issue);
+    const deferred = `deferred #${issue}: #${deferredBy} stores the owner question of a resumed claim${dryRun ? '' : '. The slot record is gone. End the turn.'}`;
+    return [deferred, finish(deps, 'ask-deferred', issue, 'resumed claim question', ownerLabel(deps, issue, true) ?? `#${deferredBy}`)].join('\n');
+  }
   const texts = input.questions.map((/** @type {{ question: string }} */ item) => item.question).join('\n\n');
   return finish(deps, 'question', issue, 'owner asked', ownerLabel(deps, issue, true) ?? texts);
 }
@@ -282,6 +330,40 @@ function openMilestone([argument, ...words], deps) {
   return finish(deps, 'open-milestone', null, title, terminal ?? '-');
 }
 
+/**
+ * @param {string} step
+ * @param {string} milestone
+ * @returns {string}
+ */
+function planBody(step, milestone) {
+  return [
+    '## Context',
+    `The ${step} of the milestone ${milestone} needs a draft. The planning session drafts it and asks the owner for the approval.`,
+    '',
+    '## Done when',
+    '- [ ] The owner approves the draft.',
+    '- [ ] The approved draft lands.',
+  ].join('\n');
+}
+
+/** @type {Action} */
+function plan([step, ...words], deps) {
+  const milestone = words.join(' ');
+  if (!step || milestone === '') throw new Error(deps.usage);
+  const { config, commonDir, tracker, dryRun } = deps;
+  refuseStopped(deps);
+  const paused = readPause(pausePath(commonDir, config.stateDir));
+  if (paused) throw new Error(pauseLine(paused));
+  const label = config.labels.planning;
+  if (!label) throw new Error('labels.planning is not set');
+  const title = `Draft the ${step} of ${milestone}`;
+  const open = tracker.openIssues().find((issue) => issue.title === title && issue.labels.includes(label) && issue.milestone === milestone);
+  if (open) return finish(deps, 'plan', open.number, 'exists', title);
+  if (!tracker.labels().includes(label)) tracker.createLabel(label, keyDescription('labels.planning'));
+  const issue = dryRun ? null : tracker.createIssue({ title, body: planBody(step, milestone), milestone, labels: [label] });
+  return finish(deps, 'plan', issue, step, milestone);
+}
+
 /** @type {Action} */
 function note([action, ...rest], deps) {
   const fields = rest.length === 2 ? [...rest, '-'] : rest;
@@ -328,12 +410,14 @@ function orchestrate(_args, deps) {
 export const actions = {
   start,
   respawn,
+  'resume-claim': resumeClaim,
   nudge,
   ask,
   answer,
   'close-tab': closeTab,
   'close-parent': closeParent,
   'open-milestone': openMilestone,
+  plan,
   note,
   log,
   orchestrate,

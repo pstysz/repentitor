@@ -150,30 +150,35 @@
     "labels": {
       "type": "object",
       "properties": {
-        "waiting": {
+        "parked": {
           "type": "string",
           "minLength": 1,
-          "description": "Tracker label of an issue that waits on a missing blocker"
+          "description": "Tracker label of an issue parked on work with no issue"
         },
-        "needsOwner": {
+        "question": {
           "type": "string",
           "minLength": 1,
-          "description": "Tracker label of an issue that waits on the owner"
+          "description": "Tracker label of an issue with an open owner question"
         },
         "priority": {
           "type": "string",
           "minLength": 1,
           "description": "Tracker label of an issue that goes first"
         },
-        "ready": {
+        "planning": {
           "type": "string",
           "minLength": 1,
-          "description": "Tracker label of a backlog issue that starts before the other backlog issues"
+          "description": "Tracker label of a stage planning issue"
+        },
+        "ownerSteps": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tracker label of an issue with steps that only the owner does by hand"
         }
       },
       "required": [
-        "waiting",
-        "needsOwner",
+        "parked",
+        "question",
         "priority"
       ]
     },

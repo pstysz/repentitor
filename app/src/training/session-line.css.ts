@@ -31,6 +31,9 @@ export const line = style({
     '&[data-line="grammar"]': {
       vars: { [accent]: vars.color['line-grammar'], [soft]: vars.color['line-grammar-soft'], [mid]: vars.color['line-grammar-mid'] },
     },
+    '&[data-line="translations"]': {
+      vars: { [accent]: vars.color['line-translations'], [soft]: vars.color['line-translations-soft'], [mid]: vars.color['line-translations-mid'] },
+    },
     '&[data-fade~="start"]::before, &[data-fade~="end"]::after': {
       content: '""',
       position: 'absolute',

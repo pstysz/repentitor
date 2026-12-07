@@ -19,7 +19,7 @@ import {
 } from './config.mjs';
 
 const project = {
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'trunk',
   worktreeSetup: 'make setup',
@@ -116,10 +116,11 @@ describe('SCHEMA', () => {
       'agents.implementer',
       'agents.reviewer',
       'agents.planJudge',
-      'labels.waiting',
-      'labels.needsOwner',
+      'labels.parked',
+      'labels.question',
       'labels.priority',
-      'labels.ready',
+      'labels.planning',
+      'labels.ownerSteps',
       'board.statusField',
       'board.inProgress',
       'baseRef',
@@ -142,6 +143,16 @@ describe('SCHEMA', () => {
       expect(['project', 'user']).toContain(entry.scope);
       expect(entry.description).toMatch(/^[^\n]+$/);
     }
+  });
+
+  it('keeps each label description within the 100 characters of the tracker limit', () => {
+    const labels = SCHEMA.filter((entry) => entry.key.startsWith('labels.'));
+    expect(labels.map((entry) => entry.key)).toEqual(['labels.parked', 'labels.question', 'labels.priority', 'labels.planning', 'labels.ownerSteps']);
+    for (const entry of labels) expect(entry.description.length).toBeLessThanOrEqual(100);
+  });
+
+  it('rejects a file without labels.parked', () => {
+    expect(() => parseConfig(JSON.stringify(without(project, 'labels.parked')), 'fixture.json')).toThrow('fixture.json: labels.parked is required');
   });
 
   it('gives user scope to the capacity, wait, spend and runner keys only', () => {
@@ -204,7 +215,7 @@ describe('resolveConfig', () => {
 
   it('names the layer of each project key and of a derived activeGroups', () => {
     const { sources } = resolveConfig(layers({ user: { slotCap: 4 } }));
-    expect(sources).toMatchObject({ baseRef: 'project', 'labels.waiting': 'project', activeGroups: 'defaults' });
+    expect(sources).toMatchObject({ baseRef: 'project', 'labels.parked': 'project', activeGroups: 'defaults' });
     expect(resolveConfig(layers({ user: { slotCap: 4 } })).config.activeGroups).toBe(4);
   });
 
@@ -237,8 +248,8 @@ describe('configErrors', () => {
     ['user', 'user.json'],
     ['local', 'local.json'],
   ])('rejects a project-scope key in the %s file', (name, file) => {
-    expect(configErrors(layers({ [name]: { labels: { needsOwner: 'x' } } }))).toEqual([
-      `${file}: labels.needsOwner has project scope: use flow config set --project`,
+    expect(configErrors(layers({ [name]: { labels: { question: 'x' } } }))).toEqual([
+      `${file}: labels.question has project scope: use flow config set --project`,
     ]);
   });
 
@@ -633,6 +644,26 @@ describe('parseConfig', () => {
     expect(config.adapters.runner).toBe('print');
     expect(config.herdr).toEqual({ spaceLabel: 'space-fixture' });
     expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
+  });
+
+  it('loads without labels.planning', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').labels).toEqual(project.labels);
+  });
+
+  it('gives labels.planning from the project file', () => {
+    const labels = { ...project.labels, planning: 'plan-label' };
+    expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.planning).toBe('plan-label');
+    expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.planning).toBe('plan-label');
+  });
+
+  it('loads without labels.ownerSteps', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').labels.ownerSteps).toBeUndefined();
+  });
+
+  it('gives labels.ownerSteps from the project file', () => {
+    const labels = { ...project.labels, ownerSteps: 'by-hand' };
+    expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.ownerSteps).toBe('by-hand');
+    expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.ownerSteps).toBe('by-hand');
   });
 
   it('omits herdr when it is not set', () => {

@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Wyobraź sobie, że „he/she/it” to trzy osoby, które zawsze zabierają ze sobą małe „s” jak plecak – bez niego nie wejdą do zdania w czasie Present Simple: she work-s.",
+    "compare": "W polskim czasownik zmienia końcówkę przy każdej osobie (ja pracuję, ty pracujesz, ona pracuje), a w angielskim zmienia się tylko w 3. osobie liczby pojedynczej, więc błąd „she work” bierze się z zapominania o tym jednym -s.",
+    "examples": [
+      "My sister works at a small bank near the station.",
+      "He works late every Thursday, so he eats dinner at nine.",
+      "It works well when you press the button twice."
+    ]
+  }
+}

@@ -10,7 +10,7 @@ const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
   slotCap: 5,
   stateDir: 'state',
-  labels: { waiting: 'paused', needsOwner: 'asks', priority: 'urgent' },
+  labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
   baseRef: 'trunk',
   worktreeSetup: 'make setup',

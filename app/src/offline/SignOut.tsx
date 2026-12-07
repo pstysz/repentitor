@@ -8,7 +8,7 @@ import { SyncNote } from './SyncNote.tsx';
 import * as styles from './sign-out.css.ts';
 import { leave, reloadTab, SIGN_OUT_WAIT_MS, settlesWithin } from './sign-out.ts';
 
-export function SignOut(): JSX.Element {
+export function SignOut({ className = styles.wrapper }: { className?: string }): JSX.Element {
   const t = useT();
   const auth = useAuthPort();
   const learner = useLearnerPort();
@@ -63,7 +63,7 @@ export function SignOut(): JSX.Element {
   }
 
   return (
-    <div className={styles.wrapper}>
+    <div className={className}>
       <SyncNote />
       <button type="button" className={styles.trigger} disabled={busy} aria-busy={busy || undefined} onClick={start}>
         {busy && <span className={spinner} data-testid="spinner" aria-hidden="true" />}

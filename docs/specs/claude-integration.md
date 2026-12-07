@@ -42,7 +42,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The guard implements the cost guard port of the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port) in Firestore. One reserve or one settle is one transaction.
 - The PR adds to the `platform/config` schema of core the model prices and, per task class, the model, the effort and the `max_tokens` cap.
 - A `tools/` script writes these values. Operator step: run it in production.
-- Until [Measurements](#measurements), every interactive task class holds the [interactive call model](../parameters.md#models-and-versions) and the [interim interactive effort and `max_tokens` cap](../parameters.md#project-limits).
+- Each interactive task class holds the model of its row "Interactive call model, `<class>`" in [Models and versions](../parameters.md#models-and-versions), and the effort and cap of its row "Interactive effort and `max_tokens`, `<class>`" in [Project limits](../parameters.md#project-limits). [Measurements](#measurements) set them.
 - The guard reads the day count, the month cost, the minute bucket and open reservations.
 - They sit in the `current` block of `usage/{uid}`.
 - The maximum cost is the prompt tokens plus the `max_tokens` cap, at the model's prices in `platform/config`.
@@ -137,7 +137,7 @@ Each model call writes one structured log line, per [Observability](../architect
 - "Ask Claude" shows on a typed card with a `wrong` or `alt` verdict, as in the [Parity table](../legacy-app.md#parity).
 - A `translate` card calls `check` by itself when the local verdict is not `correct`.
 - The model verdict never rates the answer. The local verdict rates it.
-- The override "count my answer" shows when the local verdict is `wrong` and the model verdict is not `wrong`. It calls `overrideAnswer`, per [Scheduler](core-logic.md#scheduler).
+- The override "count my answer" shows when the local verdict is `wrong` and the model verdict is not `wrong`. It calls `overrideAnswer`, per [Scheduler](core-logic.md#scheduler). The override does not show after a hinted answer, which keeps the rating of [ADR 0014](../adr/0014-repetition-algorithm.md), and the band says why.
 - `translate` cards join the session mix while model features are on, per [Cost guards](../architecture.md#cost-guards).
 - The app adds 1 to the `ask` counter per call.
 
@@ -203,19 +203,22 @@ The main session runs these on synthetic cases in `seed/`. Each run has a ceilin
 The Picker step is in [Link check](../adr/0009-google-doc-access.md#link-check) in ADR 0009.
 The rules every link passes are in [Link invariants](../adr/0009-google-doc-access.md#link-invariants).
 
-1. After the Picker step, the client sends the Doc id and the short-lived Picker access token to a callable function.
-2. The function calls `permissions.list` with that token.
+1. After the Picker step, the client sends the Doc id and the short-lived Picker access token to the callable `linkDoc`.
+2. The function calls `files.get` and `permissions.list` with that token. `files.get` reads `mimeType` and `writersCanShare`.
 3. It applies the permission rules of the link invariants to the result.
 4. It runs the `doc-sync` read check of the link invariants.
 5. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
 
 - The same transaction creates the source at `sources/{sha256(docId)}`, per [Paths](data.md#paths), or adds the link to an existing one there. An existing source keeps its `sections`, as the legacy import of the [Cutover stage spec](cutover.md#source-seed) needs.
 - An existing `docLinks` entry for another account rejects the link.
-- The `writersCanShare` failure of ADR 0009 shows a message that asks the tutor to share the Doc with `doc-sync`.
+- A second source of the account is refused, per [ADR 0007](../adr/0007-data-model.md). A re-link of the same Doc by the same account succeeds and keeps `createdAt`.
+- A failed read check or a refused `permissions.list` with `writersCanShare` `false` shows a message that asks the tutor to share the Doc with `doc-sync`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port).
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
 - The "Link Doc" button sits in the Data section of Profile. Stage 8 adds the sync status there, per [Sync view](automation.md#sync-view).
 - Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
+  Then set the variables `PICKER_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_PROJECT_NUMBER` of [Workload Identity Federation](delivery.md#workload-identity-federation).
+- `linkDoc` has the limits of [Project limits](../parameters.md#project-limits).
 
 ## Doc link proof
 

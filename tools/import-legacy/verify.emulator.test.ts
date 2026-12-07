@@ -126,7 +126,7 @@ describe('legacy import verify on the emulator', () => {
 
 describe('legacy import verify of the Doc source on the emulator', () => {
   const seeded = async (uid: string): Promise<SeedInput> => {
-    const source = seedInput({ ...structuredClone(doc), documentId: `doc-${uid}` }, { ...meta, id: `doc-${uid}` });
+    const source = await seedInput({ ...structuredClone(doc), documentId: `doc-${uid}` }, { ...meta, id: `doc-${uid}` });
     await db.doc(accountPath(uid)).set({ timezone: 'Europe/Berlin', reminders: { on: false, time: '18:00', days: [] }, pushTokens: [] });
     const { report } = await runImport(db, { uid, data: synced, dryRun: false, source });
     expect(report.source).toMatchObject({ refusal: null, written: true });
@@ -157,7 +157,7 @@ describe('legacy import verify of the Doc source on the emulator', () => {
 
   test('a rerun keeps a stored empty state whose lesson is now in the export, and verify reports the missing hash', async () => {
     const uid = 'verify-source-empty';
-    const source = seedInput({ ...structuredClone(doc), documentId: `doc-${uid}` }, { ...meta, id: `doc-${uid}` });
+    const source = await seedInput({ ...structuredClone(doc), documentId: `doc-${uid}` }, { ...meta, id: `doc-${uid}` });
     const withoutH01 = structuredClone(synced) as { lessons: { id: string }[]; srs: Record<string, unknown>; hard: Record<string, unknown> };
     withoutH01.lessons = withoutH01.lessons.filter(({ id }) => id !== 'H01');
     withoutH01.srs = Object.fromEntries(Object.entries(withoutH01.srs).filter(([entry]) => !entry.startsWith('H01:')));
@@ -172,7 +172,7 @@ describe('legacy import verify of the Doc source on the emulator', () => {
   });
 
   test('an account with no source reports every section state missing', async () => {
-    const source = seedInput({ ...structuredClone(doc), documentId: 'doc-verify-source-none' }, { ...meta, id: 'doc-verify-source-none' });
+    const source = await seedInput({ ...structuredClone(doc), documentId: 'doc-verify-source-none' }, { ...meta, id: 'doc-verify-source-none' });
     expect(await verifyDoc('verify-source-none', source)).toEqual([
       'source L01 state: export hash "ea7cfd12c8f941e5", stored missing',
       'source H01 state: export hash "3fb1af3d232d3224", stored missing',

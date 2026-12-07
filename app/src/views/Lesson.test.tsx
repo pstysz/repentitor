@@ -3,9 +3,11 @@ import { removedPath, reportPath } from '@repentitor/core/store/paths';
 import type { Progress } from '@repentitor/core/store/progress';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FunctionsError } from 'firebase/functions';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
+import type { ModelPort } from '../model/ModelCalls.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -128,10 +130,18 @@ const progress: Record<string, Progress> = {
 
 const data = (lessons: Record<string, LessonDoc>): LearnerData => ({ lessons, progress, words: {}, removed: {}, stats: {} });
 
-function openAt(hash: string, learner: LearnerPort): void {
+function openAt(hash: string, learner: LearnerPort, model?: ModelPort): void {
   history.replaceState(null, '', hash);
-  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={model} />);
 }
+
+const model: ModelPort = { callable: vi.fn() };
+
+const waiting = (): ModelPort => {
+  const retryAt = Date.now() + 3_600_000;
+  const request = vi.fn(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt })));
+  return { callable: vi.fn(() => request) };
+};
 
 const fresh = () => fakeLearner({ status: 'fresh', data: data({ L01: lesson, H01: homework }) });
 
@@ -307,6 +317,41 @@ test('starts the whole lesson with every card', async () => {
   await practise('Practise whole lesson');
   expect(screen.getByText('1 of 5')).toBeDefined();
   expect(screen.getByRole('button', { name: 'End' })).toBeDefined();
+});
+
+test('Practise whole lesson adds the translate exercise while model features are on', async () => {
+  openAt('#/lesson/L01', fresh(), model);
+  await practise('Practise whole lesson');
+  expect(screen.getByText('1 of 6')).toBeDefined();
+});
+
+test('Practise exercises adds the translate exercise while model features wait', async () => {
+  openAt('#/lesson/L01', fresh(), waiting());
+  const user = await practise('Practise whole lesson');
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Describe' }));
+  await screen.findByText(/^Describe is back at/);
+  await user.click(screen.getByRole('button', { name: 'End' }));
+  await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+  await practise('Practise exercises');
+  expect(screen.getByText('1 of 2')).toBeDefined();
+});
+
+test('Practise exercises adds the translate exercise while model features are on', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh(), model);
+  await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+  await practise('Practise exercises');
+  expect(screen.getByText('1 of 2')).toBeDefined();
+});
+
+test('Practise exercises leaves out the translate exercise while model features are off', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+  await practise('Practise exercises');
+  expect(screen.getByText('1 of 1')).toBeDefined();
 });
 
 test('Practise whole lesson leaves out a removed task and the tab count keeps it', async () => {

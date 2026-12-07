@@ -2,6 +2,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { exerciseKey, itemKey } from '@repentitor/core/entry/key';
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { withoutModelCards } from '@repentitor/core/session/mix';
 import { withoutRemoved } from '@repentitor/core/session/removed';
 import { isNew, type LessonPart, lessonSet } from '@repentitor/core/session/sets';
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
@@ -19,9 +20,11 @@ import { CorrectionRow, ExerciseRow, VocabRow } from '../lessons/LessonRows.tsx'
 import { formatLessonDate, lastResult } from '../lessons/lessons.ts';
 import type { RowProps } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
+import { useModel } from '../model/ModelCalls.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { ReportForm } from '../reports/ReportForm.tsx';
 import { secondary } from '../theme/button.css.ts';
+import { canAsk } from '../training/availability-note.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
 import * as styles from './lesson.css.ts';
 
@@ -35,6 +38,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const [chosen, setChosen] = useState<Tab | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const trainer = useTraining();
+  const available = canAsk(useModel('check').availability);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [started, setStarted] = useState<SessionCard[] | null>(null);
   const [reported, setReported] = useState<string | null>(null);
@@ -78,7 +82,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
     );
   }
 
-  const cards = withoutRemoved(lessonCards(lesson), removedKeysOf(data));
+  const cards = withoutModelCards(withoutRemoved(lessonCards(lesson), removedKeysOf(data)), available);
   const practise = (part: LessonPart, className: string): JSX.Element => {
     const set = lessonSet(cards, part, mulberry32(seed));
     return (

@@ -3,6 +3,7 @@ import {
   CONSENT_KEY,
   DAY_OF_MONTH,
   DOC_LINK_KEY,
+  docLinkKey,
   entryKey,
   epochMs,
   isCalendarDate,
@@ -30,6 +31,18 @@ describe.each(cases)('%s', (_name, pattern, valid, invalid) => {
 
   test.each(invalid)('rejects %j', (value) => {
     expect(pattern.test(value)).toBe(false);
+  });
+});
+
+describe('docLinkKey', () => {
+  const expected = 'c3ac661a9350538045cdd5f0b93263722e0241403e7426f9da5a3dd29bfa6a24';
+
+  test('is the lowercase hex SHA-256 of the Doc id', async () => {
+    await expect(docLinkKey('synthetic-doc')).resolves.toBe(expected);
+  });
+
+  test('matches DOC_LINK_KEY', async () => {
+    expect(DOC_LINK_KEY.test(await docLinkKey('synthetic-doc'))).toBe(true);
   });
 });
 

@@ -1,0 +1,40 @@
+{
+  "model": "claude-haiku-5-5",
+  "promptVersion": 1,
+  "taskClass": "check",
+  "caseId": "vocab-alt",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011Chn4vg4ofhuBLtwG9K4ET",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"verdict\":\"correct\",\"explanation\":\"\\\"Get up\\\" to wyraz poprawny i naturalny w tym znaczeniu, czyli obudzić się i wstać z łóżka. Jest to jeden z akceptowanych wariantów tego hasła.\",\"corrected\":\"get up\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1174,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 100,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

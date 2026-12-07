@@ -40,7 +40,7 @@ Read a file when the task touches its subject.
 
 ## Rules
 - Never commit secrets or private links. This covers Google Doc IDs (`<GOOGLE_DOC_ID>`), artifact URLs (`<ARTIFACT_URL>`), the app domain (`<APP_DOMAIN>`), API keys, service accounts and `.env*`.
-- Write code, comments, docs, tests, fixtures, commits and PRs in English. Only UI locale catalogs and the recorded model responses in `seed/golden/` hold other languages.
+- Write code, comments, docs, tests, fixtures, commits and PRs in English. Only UI locale catalogs, the legal texts in `app/legal/` and the recorded model responses in `seed/golden/` hold other languages.
 - Docs and comments describe the system factually. Use no promotional or author-referential language.
 - Docs, commits and PRs: short sentences with one idea each, no em-dashes, no semicolons. A prose section of a doc has at most 150 words.
 - Never add AI attribution anywhere: commits, PRs, issues, docs, code or comments.
@@ -55,7 +55,7 @@ Read a file when the task touches its subject.
 
 ## Main session
 - Skills hold the workflow steps: `create-issues` and `close-stage` in `.claude/skills/`, [flow:start-issue](.claude/skills/flow/skills/start-issue/SKILL.md) and [flow:land-branch](.claude/skills/flow/skills/land-branch/SKILL.md) in the flow plugin `.claude/skills/flow/`. Commit and PR text follows `commit-changes`.
-- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases of a worker. The stage-planning approvals of [Flow steps](#flow-steps) are separate. Every question to the owner follows `ask-owner`.
+- The owner gets a question only in the cases of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. That section is the only list of cases of a worker. A flow planning session asks for the stage planning approval of [Flow steps](#flow-steps) through that path. Every question to the owner follows `ask-owner`.
 - Merge gate: a PR merges without an owner approval once the conditions of `flow:land-branch` hold. The owner chose this on 2026-12-02 and 2026-12-03.
 - The main session commits branch work in a worktree without asking.
 - The judge of `flow:land-branch` gives the verdict on each review finding. The main session never rejects one.
@@ -66,9 +66,10 @@ Read a file when the task touches its subject.
 - A `create-issues` session changes no tracked file, so it needs no worktree.
 - Branches: `<type>/<issue>-<slug>`, or `<type>/<slug>` for a PR without an issue.
 - Every "Depends on" item of a new or edited issue also gets a native "blocked by" link. Add it with `gh issue create --blocked-by` or `gh issue edit --add-blocked-by`. Read blockers, the parent and sub-issues with `gh issue view N --json blockedBy,parent,subIssues`. The lists are under `.nodes`. Never use `gh api graphql` for them.
-- A "Depends on" item with no issue yet gets the `waiting` label on the issue instead of a link. The label goes when the link is added.
+- A "Depends on" item with no issue yet gets the parked label of the flow config instead of a link. The label goes when the link is added.
+- Each "Depends on" item that names an open issue has a native link. A native link without an item is valid. The start reads the native link. The tick adds a missing link, per [Upkeep](docs/specs/task-flow.md#upkeep).
 - A one-time artifact gets a cleanup issue in the milestone that triggers its removal.
-- A finding outside the stage's spec, such as a review or audit finding, becomes an issue only when it is actionable and no document covers it. That issue gets the stage milestone only when it blocks an exit criterion of that stage in `docs/roadmap.md`. Otherwise it has no milestone and goes to the backlog. Backlog issues come last in the order of [Pick](docs/specs/task-flow.md#pick) step 2. The `ready` or `priority` label or a queue place moves one earlier.
+- A finding outside the stage's spec, such as a review or audit finding, becomes an issue only when it is actionable and no document covers it. That issue gets the stage milestone only when it blocks an exit criterion of that stage in `docs/roadmap.md`. Otherwise it has no milestone and goes to the backlog. Backlog issues come last in the order of [Pick](docs/specs/task-flow.md#pick) step 2. The priority label of the flow config or a queue place moves one earlier.
 - A finding with a fix of up to about 20 lines in a file the branch already changes is fixed in that branch. It gets no issue.
 - A whole-repository audit runs at a stage close, in `close-stage`, not during a stage.
 - A review finding reaches the owner only in a case of [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions) of `flow:start-issue`. Otherwise the judge of [flow:land-branch](.claude/skills/flow/skills/land-branch/SKILL.md#judge) decides.
@@ -79,4 +80,8 @@ Read a file when the task touches its subject.
 ## Flow steps
 - Extra reviewers of the Review of `flow:land-branch`: `/security-review` in a `general-purpose` agent when `firestore.rules`, `functions/` or sign-in change. `/impeccable critique` in a `general-purpose` agent when files under `app/src/` that render UI change.
 - The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
-- A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. They belong to stage planning, not to a worker.
+- A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. A flow planning session drafts them and asks only for the approval.
+- The skills of the [Stage planning](.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) of `flow:start-issue`, by step:
+  - `spec` drafts the stage spec of the [Stage rules](docs/roadmap.md#stage-rules). It lands with a line `Status: Approved by the owner on <date>.` that links the stage heading as `roadmap.md#stage-<N>-<name>`. It lands with an `## Order of work` section whose numbered list names each section that holds work by its heading, as in `docs/specs/app-mvp.md`. Without both, the order command prints the `spec` step again.
+  - `issues` runs `create-issues <stage>` steps 1 to 16, then steps 17 to 20 after the approval. In step 16 the drafting agent asks nothing. It reports the table, the lists, the open points and the path of the preview file. The session sends them as the one approval question of step 3 of Stage planning.
+  - The design step makes the mockups as the Design section or subsection of the stage spec says. It lands its Done when.

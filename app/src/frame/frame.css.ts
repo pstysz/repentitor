@@ -25,6 +25,7 @@ export const band = style({
   color: bandOn,
   selectors: {
     '&[data-line="grammar"]': { vars: { [bandPlate]: vars.color['line-grammar-plate'], [bandOn]: vars.color['line-grammar-on'] } },
+    '&[data-line="translations"]': { vars: { [bandPlate]: vars.color['line-translations-plate'], [bandOn]: vars.color['line-translations-on'] } },
   },
 });
 

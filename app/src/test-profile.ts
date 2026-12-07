@@ -15,6 +15,7 @@ export function fakeProfile(state: ProfileState): ProfilePort {
     updateProfile: vi.fn(async () => undefined),
     setUiLanguage: vi.fn(async () => undefined),
     setReminders: vi.fn(async () => undefined),
+    legalVersions: vi.fn(async () => undefined),
   };
 }
 

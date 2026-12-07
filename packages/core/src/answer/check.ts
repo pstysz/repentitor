@@ -127,6 +127,8 @@ const sameText = (mine: string, target: string): boolean => {
   return a.length === b.length && a.every((word, i) => sameWord(word, b[i] as string));
 };
 
+export const sameAnswer = (a: string, b: string, strictPunct: boolean): boolean => sameText(norm(a, strictPunct), norm(b, strictPunct));
+
 const isTypo = (mine: string, target: string): boolean => {
   const a = mine.split(' ');
   const b = target.split(' ');

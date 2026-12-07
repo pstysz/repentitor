@@ -150,6 +150,7 @@ let progress: string[] = [];
 let docs: LearnerData['progress'] = {};
 let removed: LearnerData['removed'] = {};
 let words: LearnerData['words'] = {};
+let items: NonNullable<LearnerData['progress'][string]['items']> = {};
 
 function Trained(): string {
   const state = useLearnerData();
@@ -158,6 +159,7 @@ function Trained(): string {
     trainer = current;
   }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
+  items = state.status === 'loading' ? {} : (state.data.progress.L01?.items ?? {});
   docs = state.status === 'loading' ? {} : state.data.progress;
   removed = state.status === 'loading' ? {} : state.data.removed;
   words = state.status === 'loading' ? {} : state.data.words;
@@ -218,6 +220,47 @@ test('a fresh emission keeps the answered state', async () => {
   answer();
   act(() => emit({ status: 'fresh', data: empty }));
   expect(progress).toEqual(['L01']);
+});
+
+test('a snapshot that still holds the wrong answer shows the override', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let wrong: EntryState | undefined;
+  let overridden: EntryState | undefined;
+  act(() => {
+    wrong = trainer?.answer(vocab, 'wrong', false, 900)['L01:c01'];
+  });
+  act(() => {
+    overridden = trainer?.override(vocab)['L01:c01'];
+  });
+  expect(overridden).not.toEqual(wrong);
+  act(() =>
+    emit({ status: 'fresh', data: { ...empty, progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: wrong as EntryState } } } } }),
+  );
+  expect(items.c01).toEqual(overridden);
+});
+
+test('a snapshot that still holds the flagged wrong answer shows the override', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  let wrong: EntryState | undefined;
+  let overridden: EntryState | undefined;
+  act(() => {
+    wrong = trainer?.answer(vocab, 'wrong', false, 900)['L01:c01'];
+  });
+  act(() => {
+    trainer?.setHard('L01:c01', true);
+  });
+  const flag = items.c01?.hard ?? null;
+  expect(flag).not.toBeNull();
+  act(() => {
+    overridden = trainer?.override(vocab)['L01:c01'];
+  });
+  expect(overridden?.hard).toEqual(flag);
+  const flaggedWrong = { ...(wrong as EntryState), hard: flag };
+  expect(overridden).not.toEqual(flaggedWrong);
+  act(() => emit({ status: 'fresh', data: { ...empty, progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: flaggedWrong } } } } }));
+  expect(items.c01).toEqual(overridden);
 });
 
 test('a fresh emission keeps a pending hard toggle', async () => {

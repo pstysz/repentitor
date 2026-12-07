@@ -1,0 +1,46 @@
+[
+  {
+    "id": "lesson-entry-first",
+    "input": {
+      "target": { "key": "L01:L01-c01", "page": null },
+      "entry": { "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "NATIVE: In the 3rd person singular we add -s." },
+      "profile": { "nativeLanguage": "pl", "level": "B1" },
+      "previous": null
+    }
+  },
+  {
+    "id": "lesson-entry-again",
+    "input": {
+      "target": { "key": "L01:L01-c01", "page": null },
+      "entry": { "prompt": "NATIVE: She works in an office.", "answer": "works", "note": "NATIVE: In the 3rd person singular we add -s." },
+      "profile": { "nativeLanguage": "pl", "level": "B1" },
+      "previous": {
+        "memo": "NATIVE: Add -s to the verb after he, she and it.",
+        "compare": "NATIVE: Polish verbs change their ending for every person, English changes only in the 3rd person singular.",
+        "examples": ["She works in an office.", "He plays tennis.", "It rains a lot in autumn."]
+      }
+    }
+  },
+  {
+    "id": "own-word-first",
+    "input": {
+      "target": { "key": "own:o1", "page": "2026-01" },
+      "entry": { "prompt": "NATIVE: to postpone", "answer": "postpone", "note": "" },
+      "profile": { "nativeLanguage": "pl", "level": "B1" },
+      "previous": null
+    }
+  },
+  {
+    "id": "own-word-again",
+    "input": {
+      "target": { "key": "own:o1", "page": "2026-01" },
+      "entry": { "prompt": "NATIVE: to postpone", "answer": "postpone", "note": "NATIVE: used for a meeting or an event" },
+      "profile": { "nativeLanguage": "pl", "level": "B1" },
+      "previous": {
+        "memo": "NATIVE: Postpone means to move something to a later time.",
+        "compare": "NATIVE: Do not confuse it with cancel, which means the event does not happen at all.",
+        "examples": ["We postponed the meeting until Monday.", "They postponed the trip because of the rain.", "Can we postpone the deadline?"]
+      }
+    }
+  }
+]

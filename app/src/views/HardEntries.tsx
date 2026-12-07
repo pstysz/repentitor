@@ -1,5 +1,6 @@
 import { mulberry32 } from '@repentitor/core/hint/ladder';
 import type { SessionCard } from '@repentitor/core/session/card';
+import { withoutModelCards } from '@repentitor/core/session/mix';
 import { hardSet } from '@repentitor/core/session/sets';
 import { suggestHard } from '@repentitor/core/srs/hard';
 import { classOf } from '@repentitor/core/srs/outcome';
@@ -21,6 +22,7 @@ import { ArrowIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { localTime } from '../profile/reminders-text.ts';
 import { primary, secondary, spinner, textButton } from '../theme/button.css.ts';
+import { canAsk } from '../training/availability-note.ts';
 import { cardsOf, generatedCards, newSentenceEntries, type SentenceEntry, type SentenceItem } from '../training/cards.ts';
 import { hidden } from '../training/session.css.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -198,6 +200,7 @@ function NewSentences({
 function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: SessionCard[]) => void }): JSX.Element {
   const t = useT();
   const trainer = useTraining();
+  const available = canAsk(useModel('check').availability);
   const leadRef = useRef<HTMLParagraphElement>(null);
   const headingId = useId();
   const statusId = useId();
@@ -206,10 +209,10 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
   const marked = markedOf(rows);
   const confused = confusedOf(rows);
   const cards = cardsOf(data);
-  const set = hardSet(cards, statesOf(data), mulberry32(seed));
+  const set = hardSet(withoutModelCards(cards, available), statesOf(data), mulberry32(seed));
   const entries = newSentenceEntries(
     marked.map((row) => row.task.key),
-    cards,
+    cards.filter((card) => card.type !== 'translate'),
   );
   return (
     <>

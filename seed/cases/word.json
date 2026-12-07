@@ -1,0 +1,22 @@
+[
+  {
+    "id": "native-only",
+    "input": {
+      "word": { "native": "NATIVE: to postpone", "en": "", "example": "", "note": "", "accept": [] },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  },
+  {
+    "id": "partly-filled",
+    "input": {
+      "word": {
+        "native": "NATIVE: reliable",
+        "en": "reliable",
+        "example": "",
+        "note": "NATIVE: said about people and machines",
+        "accept": ["dependable"]
+      },
+      "profile": { "nativeLanguage": "pl", "level": "B1" }
+    }
+  }
+]

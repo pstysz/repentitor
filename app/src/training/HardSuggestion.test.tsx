@@ -29,7 +29,7 @@ beforeEach(() => {
   layout.rowTop = 600;
   rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.tagName === 'BUTTON' && this.textContent === 'Mark as tricky') return rectOf(layout.buttonTop, BUTTON_HEIGHT);
-    if (this.lastElementChild?.textContent === 'Next') return rectOf(layout.rowTop, BUTTON_HEIGHT);
+    if ([...this.children].some((child) => child.tagName === 'BUTTON' && child.textContent === 'Next')) return rectOf(layout.rowTop, BUTTON_HEIGHT);
     return rectOf(0, 0);
   });
 });

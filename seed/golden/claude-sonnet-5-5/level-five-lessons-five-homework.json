@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "level",
+  "caseId": "five-lessons-five-homework",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn57wVoWbGpGcPt6qiHm",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"level\":\"A2\",\"reason\":\"Błędy ucznia dotyczą podstaw: pominięcie końcówki -s w 3. osobie, \\\"goodest\\\" zamiast \\\"best\\\", \\\"at\\\" mylone z \\\"on\\\" oraz \\\"a\\\" zamiast \\\"an\\\", a także \\\"cars\\\" zamiast \\\"traffic\\\" i \\\"took up\\\" zamiast \\\"took off\\\". Ćwiczenia są krótkie i ograniczone do uzupełniania luk, wyboru i prostych tłumaczeń, bez dłuższych samodzielnych wypowiedzi. Widać opanowanie podstawowych czasów i struktur (Present Simple, Past Simple, first conditional), ale utrzymują się błędy poziomu A2, więc deklarowane B1 jest jeszcze za wysokie.\"}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 8561,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 280,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

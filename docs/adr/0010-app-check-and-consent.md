@@ -1,7 +1,7 @@
 # 0010. App Check provider and consent
 
 ## Status
-Proposed
+Accepted
 
 Date: 2026-11-05
 
@@ -95,6 +95,7 @@ Review the TTL if monthly assessments approach 100,000.
 
 Treat the `_GRECAPTCHA` cookie as strictly necessary security storage.
 The app's only cookie is the `_GRECAPTCHA` cookie of App Check.
+Treat the Firebase heartbeat database as strictly necessary SDK storage.
 The privacy policy names the cookie and reCAPTCHA. The UI shows the reCAPTCHA branding text.
 Load the Performance Monitoring SDK only after the learner opts in from the settings view. The default is off.
 Show no consent banner.
@@ -106,8 +107,8 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - Negative: a leaked App Check token stays valid for up to 1 hour.
 - Negative: the free assessments are shared with every other project of the same organization.
 - Negative: performance data covers only learners who opt in.
-- Negative: the position rests on treating `_GRECAPTCHA` as strictly necessary.
-  Whether EU regulators accept that for reCAPTCHA is a legal question. Issue #15 settles it with the privacy policy before the public launch.
+- Negative: the position rests on treating `_GRECAPTCHA` and the Firebase heartbeat database as strictly necessary.
+  Whether EU regulators accept that is a legal question. Issue #15 settles both with the privacy policy before the public launch.
 - Follow-up: the cookie inventory of [the App MVP stage](../roadmap.md#stage-4-app-mvp) uses a fresh browser profile.
   App Check runs in monitor mode in that stage, so the inventory records its cookie before enforcement.
   It records every cookie and storage key, with its domain.
@@ -124,3 +125,11 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - Data that Firebase services process: https://firebase.google.com/support/privacy
 - Performance Monitoring opt-in: https://firebase.google.com/docs/perf-mon/disable-sdk
 - ePrivacy Directive, Article 5(3): https://eur-lex.europa.eu/eli/dir/2002/58/oj
+
+## Amendments
+
+- 2026-12-07: The storage inventory of the follow-up ran. The table is in [Measured inventory](../specs/app-mvp.md#measured-inventory).
+  - The app's only cookie stays `_GRECAPTCHA`.
+  - The Google sign-in popup sets Google's own account cookies on Google domains. They are outside the app.
+  - Two entries of the Performance Monitoring opt-in stay after an opt-out: its cached config keys and the installations database. Issue #684 deletes them.
+  - The Firebase heartbeat database is SDK storage without an identifier. The app cannot turn it off.

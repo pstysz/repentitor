@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { platformConfigPath } from '@repentitor/core/store/paths';
-import { type ModelSettings, serviceStateOf, TASK_CLASSES } from '@repentitor/core/store/platform-config';
-import { MODEL_IDS, parameterCell, parsePipelineSettings } from '@repentitor/pipeline/models';
+import { type ModelSettings, serviceStateOf, TASK_CLASSES, type TaskClassSettings } from '@repentitor/core/store/platform-config';
+import { MODEL_IDS, modelId, modelPattern, parameterCell, parsePipelineSettings } from '@repentitor/pipeline/models';
 import { parsePrices } from '@repentitor/pipeline/prices';
 import { initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -16,16 +16,24 @@ interface Deps {
   log(line: string): void;
 }
 
-const groups = (markdown: string, name: string, pattern: RegExp): number[] => {
+const effortPattern = /^effort `(low|medium|high)` and ([\d,]+) tokens/;
+
+const read = (markdown: string, name: string, pattern: RegExp): string[] => {
   const found = pattern.exec(parameterCell(markdown, name));
   if (found === null) throw new Error(`cannot read the "${name}" row`);
-  return found.slice(1).map((value) => Number(value.replaceAll(',', '')));
+  return found.slice(1);
 };
 
-const modelId = (name: string): string => {
-  const id = MODEL_IDS[name];
-  if (id === undefined) throw new Error(`no API id for the model "${name}"`);
-  return id;
+const numberOf = (value: string): number => Number(value.replaceAll(',', ''));
+
+const groups = (markdown: string, name: string, pattern: RegExp): number[] => read(markdown, name, pattern).map(numberOf);
+
+const taskClassSettings = (markdown: string, taskClass: string, allowlist: readonly string[]): TaskClassSettings => {
+  const [name = ''] = read(markdown, `Interactive call model, \`${taskClass}\``, modelPattern);
+  const model = modelId(name);
+  if (!allowlist.includes(model)) throw new Error(`the model "${name}" of task class ${taskClass} is not in the allowlist`);
+  const [effort, maxTokens = ''] = read(markdown, `Interactive effort and \`max_tokens\`, \`${taskClass}\``, effortPattern);
+  return { model, effort: effort as TaskClassSettings['effort'], maxTokens: numberOf(maxTokens) };
 };
 
 export function configValues(markdown: string): ModelSettings {
@@ -43,16 +51,11 @@ export function configValues(markdown: string): ModelSettings {
   const [burstPerMinute = 0] = groups(markdown, 'Burst limit', /^(\d+) model requests per learner per minute/);
   const [weekOneCost = 0, weekOneDays = 0] = groups(markdown, 'Week-one cap', /^([\d.]+) USD of interactive calls in the first (\d+) days/);
   const [learnerShare = 0] = groups(markdown, 'Learner share', /^([\d.]+) USD a month/);
-  const effortName = 'Interim interactive effort and `max_tokens` cap';
-  const effort = /^effort `(\w+)`/.exec(parameterCell(markdown, effortName))?.[1];
-  const [maxTokens = 0] = groups(markdown, effortName, /^effort `\w+` and ([\d,]+) tokens/);
-  const model = modelId(parameterCell(markdown, 'Interactive call model'));
-  const taskClass = { model, effort: effort as ModelSettings['taskClasses']['hint']['effort'], maxTokens };
   return {
     prices,
     batchFactor,
     limits: { dailyRequests, monthCost, burstPerMinute, weekOneCost, weekOneDays, learnerShare, callTimeoutMs },
-    taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, { ...taskClass }])) as ModelSettings['taskClasses'],
+    taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as ModelSettings['taskClasses'],
   };
 }
 

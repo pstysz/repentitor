@@ -76,3 +76,8 @@ test('ViewFrame renders the band action', () => {
   render(<ViewFrame title="Missing word" action={<button type="button">End</button>} />);
   expect(within(screen.getByRole('banner')).getByRole('button', { name: 'End' })).toBeDefined();
 });
+
+test('SessionLine takes the translations line', () => {
+  render(<SessionLine marks={[]} total={3} at={0} line="translations" />);
+  expect(screen.getByRole('list').getAttribute('data-line')).toBe('translations');
+});

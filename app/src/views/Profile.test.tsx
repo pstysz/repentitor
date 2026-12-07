@@ -10,11 +10,19 @@ import { formatRemovalDate } from '../lessons/lessons.ts';
 import type { ModelPort } from '../model/ModelCalls.tsx';
 import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
+import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 import { LEVEL_INPUT_LESSONS } from './Profile.tsx';
+
+vi.mock('../profile/picker.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../profile/picker.ts')>()),
+  pickerConfig: vi.fn(),
+  pickDoc: vi.fn(),
+  preloadPicker: vi.fn(),
+}));
 
 let port: ProfilePort;
 
@@ -23,6 +31,9 @@ const withUi: ProfileData = { ...presentData, uiLanguage: 'en' };
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+  vi.mocked(pickerConfig).mockReset().mockReturnValue(null);
+  vi.mocked(pickDoc).mockReset().mockResolvedValue(null);
+  vi.mocked(preloadPicker).mockReset().mockResolvedValue();
 });
 
 afterEach(() => {
@@ -228,6 +239,8 @@ const learnerWith = (removed: LearnerData['removed']): LearnerState => ({
 
 const removedLink = (): HTMLElement => screen.getByRole('link', { name: /Removed tasks/ });
 
+const dataSection = (): HTMLElement => screen.getByRole('heading', { level: 2, name: 'Data' }).closest('section') as HTMLElement;
+
 test('the Data section links to Removed tasks with the count', () => {
   mount(
     fakeProfile({ status: 'present', data: withUi }),
@@ -241,10 +254,23 @@ test('the Data section links to Removed tasks with the count', () => {
 
 test('the Data section lists Removed tasks, Settings and Export in order', () => {
   open();
-  const dataLinks = within(screen.getByRole('heading', { level: 2, name: 'Data' }).closest('section') as HTMLElement).getAllByRole('link');
+  const dataLinks = within(within(dataSection()).getByRole('list')).getAllByRole('link');
   expect(dataLinks.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export']);
   expect(dataLinks[1]?.textContent).toBe('SettingsReminders off');
   expect(dataLinks[2]?.textContent).toBe('ExportAll data or Anki file');
+});
+
+test('the Data section ends with the legal links in a new tab before Sign out', () => {
+  open();
+  const links = within(dataSection()).getAllByRole('link');
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export', '/terms/', '/privacy/']);
+  const terms = screen.getByRole('link', { name: /^Terms of service/ });
+  const privacy = screen.getByRole('link', { name: /^Privacy policy/ });
+  expect(terms.getAttribute('target')).toBe('_blank');
+  expect(privacy.getAttribute('target')).toBe('_blank');
+  const signOut = screen.getByRole('button', { name: 'Sign out' });
+  expect(terms.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(privacy.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test('the count leaves out a mark of a tombstoned lesson and of an unknown entry id', () => {
@@ -505,4 +531,148 @@ test('homework alone enables the suggest button', () => {
   openWithModel(idleModel(), withUi, learnerOf({ H03: homework }));
   expect(suggestButton().disabled).toBe(false);
   expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
+});
+
+const linkConfig: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123', projectId: 'test-project' };
+
+// A literal address trips the personal-email rule of .gitleaks.toml.
+const docSyncDomain = 'test-project.iam.gserviceaccount.com';
+
+const docSync = `doc-sync@${docSyncDomain}`;
+
+const linkButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Link Doc' });
+
+const linkStatus = (): HTMLElement => within(linkButton().closest('li') as HTMLElement).getByRole('status');
+
+function openLink(model: ModelPort = idleModel(), config: PickerConfig | null = linkConfig): void {
+  vi.mocked(pickerConfig).mockReturnValue(config);
+  mount(fakeProfile({ status: 'present', data: withUi }), undefined, { status: 'loading' }, model);
+}
+
+test('the Link Doc button sits in the list of the Data section after Export', () => {
+  openLink();
+  const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
+  expect(items.at(-1)?.contains(linkButton())).toBe(true);
+  expect(linkButton().disabled).toBe(false);
+});
+
+test('the Link Doc button is hidden without the Picker config', () => {
+  openLink(idleModel(), null);
+  expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
+  expect(preloadPicker).not.toHaveBeenCalled();
+});
+
+test('the Link Doc button is hidden without a callable port', () => {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  open();
+  expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
+});
+
+test('Profile preloads the Picker scripts once when the button shows', () => {
+  openLink();
+  expect(preloadPicker).toHaveBeenCalledExactlyOnceWith();
+});
+
+test('a failed preload leaves the button enabled', async () => {
+  vi.mocked(preloadPicker).mockRejectedValue(new Error('offline'));
+  openLink();
+  await act(async () => undefined);
+  expect(linkButton().disabled).toBe(false);
+  expect(linkStatus().textContent).toBe('');
+});
+
+test('a pick calls linkDoc with the Doc id and the token and says the Doc is linked', async () => {
+  vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+  const model = fakeModel(() => Promise.resolve({ data: { sourceId: 'key-1' } }));
+  openLink(model.port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(pickDoc).toHaveBeenCalledExactlyOnceWith(linkConfig);
+  expect(model.port.callable).toHaveBeenCalledWith('linkDoc', 30_000);
+  expect(model.request).toHaveBeenCalledExactlyOnceWith({ docId: 'doc-1', token: 'token-1' });
+  expect(linkStatus().textContent).toBe('Doc linked.');
+});
+
+test('the Link Doc button is busy while the link runs', async () => {
+  vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+  const pending = deferred<{ data: unknown }>();
+  openLink(fakeModel(() => pending.promise).port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(linkButton().disabled).toBe(true);
+  expect(linkButton().getAttribute('aria-busy')).toBe('true');
+  expect(linkStatus().textContent).toBe('Linking the Doc…');
+  await act(async () => pending.resolve({ data: { sourceId: 'key-1' } }));
+  expect(linkButton().disabled).toBe(false);
+  expect(linkButton().getAttribute('aria-busy')).toBeNull();
+  expect(linkStatus().textContent).toBe('Doc linked.');
+});
+
+test.each([
+  ['permission-denied', 'NOT_EDITOR', 'Only an editor can link this Doc. Ask your tutor to add you as an editor.'],
+  ['failed-precondition', 'SHARE_DOC_SYNC', `Share the Doc with ${docSync} as a viewer, then link it again.`],
+  [
+    'failed-precondition',
+    'TUTOR_SHARE',
+    `Only your tutor can share this Doc. Ask your tutor to share it with ${docSync} as a viewer, then link it again.`,
+  ],
+  ['already-exists', 'LINKED_ELSEWHERE', 'This Doc is linked to another account.'],
+  ['failed-precondition', 'OTHER_SOURCE', 'Your account already has a linked Doc.'],
+  ['invalid-argument', 'NOT_A_DOC', 'This file is not a Google Doc. Pick a Google Doc.'],
+  ['permission-denied', 'NO_ACCESS', 'The app could not open this Doc. Pick it again.'],
+  ['unavailable', 'SERVICE_UNAVAILABLE', 'Linking a Doc is not available right now. Try again later.'],
+  ['unavailable', 'unavailable', 'Linking a Doc is not available right now. Try again later.'],
+  ['internal', 'DRIVE_FAILED', 'The Doc was not linked. Try again.'],
+  ['failed-precondition', 'NO_EMAIL', 'The Doc was not linked. Try again.'],
+  ['internal', 'constructor', 'The Doc was not linked. Try again.'],
+  ['deadline-exceeded', 'deadline-exceeded', 'The Doc was not linked. Try again.'],
+] as const)('a %s %s refusal shows its message', async (code, message, text) => {
+  vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+  openLink(fakeModel(() => Promise.reject(new FunctionsError(code, message))).port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(linkStatus().textContent).toBe(text);
+  expect(linkButton().disabled).toBe(false);
+});
+
+test('the tutor message names the doc-sync address of the project', async () => {
+  vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+  openLink(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'TUTOR_SHARE'))).port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(linkStatus().textContent).toContain(docSync);
+});
+
+test('a cancelled pick calls nothing and shows nothing', async () => {
+  const model = fakeModel(() => Promise.resolve({ data: {} }));
+  openLink(model.port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(pickDoc).toHaveBeenCalledOnce();
+  expect(model.request).not.toHaveBeenCalled();
+  expect(linkStatus().textContent).toBe('');
+});
+
+test('a cancel after a refusal clears the message', async () => {
+  vi.mocked(pickDoc).mockResolvedValueOnce({ docId: 'doc-1', token: 'token-1' });
+  openLink(fakeModel(() => Promise.reject(new FunctionsError('invalid-argument', 'NOT_A_DOC'))).port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(linkStatus().textContent).toBe('This file is not a Google Doc. Pick a Google Doc.');
+  await act(async () => fireEvent.click(linkButton()));
+  expect(linkStatus().textContent).toBe('');
+});
+
+test('a Picker load failure shows the failed message and calls nothing', async () => {
+  vi.mocked(pickDoc).mockRejectedValue(new Error('Failed to load'));
+  const model = fakeModel(() => Promise.resolve({ data: {} }));
+  openLink(model.port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(model.request).not.toHaveBeenCalled();
+  expect(linkStatus().textContent).toBe('The Doc was not linked. Try again.');
+});
+
+test('offline disables the Link Doc button and says why', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  openLink();
+  const line = screen.getByText('Linking a Doc needs a connection.');
+  expect(linkButton().disabled).toBe(true);
+  expect(linkButton().getAttribute('aria-describedby')).toBe(line.id);
+  expect(linkStatus().contains(line)).toBe(true);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(pickDoc).not.toHaveBeenCalled();
 });

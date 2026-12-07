@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -6,8 +6,9 @@ import { AuthGate } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
-import { fakeProfile, presentData } from '../test-profile.ts';
+import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 import { ProfileGate, useProfile } from './ProfileGate.tsx';
+import type { ProfilePort } from './port.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -17,6 +18,20 @@ afterEach(() => {
 function ProfileProbe(): JSX.Element {
   const { uid, data } = useProfile();
   return <p>{`${uid} ${data.displayName}`}</p>;
+}
+
+function OnboardedProbe(): JSX.Element {
+  return <p>{`onboarded ${useProfile().onboarded}`}</p>;
+}
+
+function gated(profile: ProfilePort): JSX.Element {
+  return (
+    <AuthGate auth={signedIn}>
+      <ProfileGate profile={profile}>
+        <OnboardedProbe />
+      </ProfileGate>
+    </AuthGate>
+  );
 }
 
 test('loading shows the status without navigation', () => {
@@ -80,4 +95,16 @@ test('the account language is cleared on unmount', () => {
   );
   rerender(<LanguageProvider />);
   expect(document.documentElement.lang).toBe('en');
+});
+
+test('a profile that was absent in this session is onboarded', () => {
+  const { port, emit } = liveProfile({ status: 'absent' });
+  render(gated(port));
+  act(() => emit({ status: 'present', data: presentData }));
+  expect(screen.getByText('onboarded true')).toBeDefined();
+});
+
+test('a profile present from the start is not onboarded', () => {
+  render(gated(fakeProfile({ status: 'present', data: presentData })));
+  expect(screen.getByText('onboarded false')).toBeDefined();
 });

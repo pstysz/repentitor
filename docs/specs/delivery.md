@@ -69,7 +69,12 @@ The Firebase terms can be accepted only in the console.
 | `GCP_PROJECT_ID` | Project id |
 | `FIREBASE_WEB_CONFIG` | Firebase web app config JSON that the app build reads |
 | `REVIEW_SITE_ID` | Hosting site id of the review site |
-| `RECAPTCHA_SITE_KEY` | reCAPTCHA Enterprise site key that the preview build reads |
+| `RECAPTCHA_SITE_KEY` | reCAPTCHA Enterprise site key that the preview and production builds read |
+| `PICKER_API_KEY` | Picker API key that the review site and production builds read |
+| `GOOGLE_OAUTH_CLIENT_ID` | OAuth client id of the Picker token |
+| `GOOGLE_PROJECT_NUMBER` | Project number, the Picker app id |
+| `LEGAL_CONTROLLER_NAME` | Controller name that the legal pages show |
+| `LEGAL_CONTACT_EMAIL` | Data contact email that the legal pages show |
 
 ## PR previews
 
@@ -103,7 +108,7 @@ The review site is the one preview where sign-in works.
 - CI maps each target with `firebase target:apply hosting <target> <site id> --project <project id>` before a deploy. A deploy of an unmapped target fails.
 - `preview` also runs on a push to `main` that changes `app/**`, `packages/**`, `firebase.json`, `package-lock.json`, `.nvmrc`, `tsconfig.base.json` or its own workflow file.
   Job `review` then builds `main` and deploys it to the review site. PR builds never reach it.
-  A guard first fails the job when `REVIEW_SITE_ID` is empty or equals the project id. Two more guards fail it when `FIREBASE_WEB_CONFIG` or `RECAPTCHA_SITE_KEY` is empty.
+  A guard first fails the job when `REVIEW_SITE_ID` is empty or equals the project id. Three more guards fail it when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty.
   The job then runs `firebase deploy --only hosting:review --non-interactive --project <project id>`.
 - The live channel of a site does not expire, so the domain stays fixed.
 - The operator adds the domain of the review site to the Auth authorized domains once, in the Firebase console.
@@ -142,6 +147,7 @@ Workflow `deploy` runs on every push to `main`.
 1. Job `release-please` makes an App token with `actions/create-github-app-token` and runs release-please.
 2. Job `production` runs only when `release_created` is `true`.
    It checks out the merge commit, which carries the tag, and runs `npm ci` and the build.
+   It fails when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty.
 3. It authenticates as the production account and maps target `app` to the default site.
    It runs `firebase deploy --only firestore,functions,hosting:app --non-interactive --project <project id>`.
 4. It fetches `https://<project id>.web.app/version.json` and fails unless its content equals the new version.

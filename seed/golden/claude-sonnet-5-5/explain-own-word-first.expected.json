@@ -1,0 +1,12 @@
+{
+  "kind": "ok",
+  "answer": {
+    "memo": "Rozbij słowo na części: post-pone, czyli „postaw na później”. Wyobraź sobie, że przesuwasz karteczkę z dzisiejszej daty na późniejszą, bo „post” przypomina „po” w „odłożyć na potem”.",
+    "compare": "Po polsku „odłożyć” znaczy też położyć coś gdzieś (np. telefon na stół), ale „postpone” dotyczy wyłącznie czasu, czyli przesunięcia wydarzenia na później. Typowy błąd to „put off” z złym znaczeniem lub „delay” zamiast „postpone”; „delay” oznacza opóźnienie, często niezamierzone, a „postpone” to świadoma decyzja o zmianie terminu.",
+    "examples": [
+      "We had to postpone the picnic because of the rain.",
+      "The doctor called to postpone my appointment until Friday.",
+      "Can we postpone the meeting to next week?"
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "promptVersion": 1,
+  "taskClass": "explain",
+  "caseId": "own-word-first",
+  "message": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011Chn51dqzoPdLxnNcA1PCr",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"memo\":\"Rozbij słowo na części: post-pone, czyli „postaw na później”. Wyobraź sobie, że przesuwasz karteczkę z dzisiejszej daty na późniejszą, bo „post” przypomina „po” w „odłożyć na potem”.\",\"compare\":\"Po polsku „odłożyć” znaczy też położyć coś gdzieś (np. telefon na stół), ale „postpone” dotyczy wyłącznie czasu, czyli przesunięcia wydarzenia na później. Typowy błąd to „put off” z złym znaczeniem lub „delay” zamiast „postpone”; „delay” oznacza opóźnienie, często niezamierzone, a „postpone” to świadoma decyzja o zmianie terminu.\",\"examples\":[\"We had to postpone the picnic because of the rain.\",\"The doctor called to postpone my appointment until Friday.\",\"Can we postpone the meeting to next week?\"]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 1021,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "output_tokens": 322,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard",
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      }
+    },
+    "diagnostics": null,
+    "parsed_output": null
+  }
+}

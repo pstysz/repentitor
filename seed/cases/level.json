@@ -1,0 +1,883 @@
+[
+  {
+    "id": "five-lessons-five-homework",
+    "input": {
+      "profile": { "nativeLanguage": "pl", "level": "B1" },
+      "lessons": [
+        {
+          "schemaVersion": 1,
+          "id": "H05",
+          "kind": "homework",
+          "number": 5,
+          "title": "Homework 5",
+          "topic": "Phrasal verbs for travel",
+          "date": "2026-02-11",
+          "dateApprox": true,
+          "order": 5.5,
+          "items": [
+            {
+              "id": "H05-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to check in",
+              "en": "check in",
+              "accept": ["check in"],
+              "alt": [],
+              "context": "We check in at the hotel at two.",
+              "note": "Check in means to register on arrival.",
+              "tags": ["vocab"],
+              "source": "homework"
+            },
+            {
+              "id": "H05-c01",
+              "kind": "correction",
+              "native": "NATIVE: The plane took off late.",
+              "cloze": "The plane ___ late.",
+              "answer": "took off",
+              "full": "The plane TOOK OFF late.",
+              "accept": ["took off"],
+              "alt": [],
+              "context": "The plane TOOK OFF late.",
+              "note": "Your answer was took up. Planes take off.",
+              "tags": ["grammar"],
+              "source": "homework"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "H05-g01",
+              "title": "Separable phrasal verbs",
+              "rule": "With a separable phrasal verb a pronoun goes between the verb and the particle.",
+              "examples": [
+                { "en": "Please pick me up at six.", "ok": true },
+                { "en": "Please pick up me at six.", "ok": false }
+              ],
+              "source": "homework"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "H05-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "We need to ___ in before noon.",
+              "answer": "check",
+              "accept": ["check"],
+              "alt": [],
+              "explain": "Check in means to register at a hotel or an airport.",
+              "itemId": "H05-v01"
+            },
+            {
+              "id": "H05-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "Can you pick ___ at the station?",
+              "options": ["up me", "me up"],
+              "answer": "me up",
+              "accept": ["me up"],
+              "alt": [],
+              "explain": "A pronoun goes between the verb and the particle."
+            },
+            {
+              "id": "H05-e03",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: The plane took off at nine.",
+              "answer": "The plane took off at nine.",
+              "accept": ["The plane took off at nine."],
+              "alt": [],
+              "explain": "Take off is used for planes."
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "L05",
+          "kind": "lesson",
+          "number": 5,
+          "title": "Lesson 5",
+          "topic": "First conditional",
+          "date": "2026-02-09",
+          "dateApprox": true,
+          "order": 5,
+          "items": [
+            {
+              "id": "L05-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to cancel",
+              "en": "cancel",
+              "accept": ["cancel"],
+              "alt": [],
+              "context": "If it rains, we will cancel the picnic.",
+              "note": "Cancel means to decide that something will not happen.",
+              "tags": ["vocab"],
+              "source": "tutor"
+            },
+            {
+              "id": "L05-c01",
+              "kind": "correction",
+              "native": "NATIVE: If she calls, I will tell her.",
+              "cloze": "If she calls, I ___ her.",
+              "answer": "will tell",
+              "full": "If she calls, I WILL TELL her.",
+              "accept": ["will tell"],
+              "alt": ["'ll tell"],
+              "context": "If she calls, I WILL TELL her.",
+              "note": "The result clause takes will.",
+              "tags": ["grammar"],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L05-g01",
+              "title": "First conditional",
+              "rule": "We use if with the Present Simple for the condition and will for the result.",
+              "examples": [
+                { "en": "If it rains, we will stay home.", "ok": true },
+                { "en": "If it will rain, we stay home.", "ok": false }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L05-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "If he ___ late, we will start without him.",
+              "answer": "is",
+              "accept": ["is"],
+              "alt": [],
+              "explain": "The condition clause takes the Present Simple.",
+              "itemId": "L05-c01"
+            },
+            {
+              "id": "L05-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "If you study, you ___ the exam.",
+              "options": ["pass", "will pass"],
+              "answer": "will pass",
+              "accept": ["will pass"],
+              "alt": [],
+              "explain": "The result clause takes will."
+            },
+            {
+              "id": "L05-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "If it will snow, we will cancel the trip.",
+              "answer": "If it snows, we will cancel the trip.",
+              "accept": ["If it snows, we will cancel the trip."],
+              "alt": [],
+              "explain": "No will after if in the condition clause."
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "H04",
+          "kind": "homework",
+          "number": 4,
+          "title": "Homework 4",
+          "topic": "Countable and uncountable nouns",
+          "date": "2026-02-04",
+          "dateApprox": true,
+          "order": 4.5,
+          "items": [
+            {
+              "id": "H04-v01",
+              "kind": "vocab",
+              "native": "NATIVE: advice",
+              "en": "advice",
+              "accept": ["advice"],
+              "alt": [],
+              "context": "She gave me some good advice.",
+              "note": "Advice is uncountable.",
+              "tags": ["vocab"],
+              "source": "homework"
+            },
+            {
+              "id": "H04-c01",
+              "kind": "correction",
+              "native": "NATIVE: There is a lot of traffic today.",
+              "cloze": "There is a lot of ___ today.",
+              "answer": "traffic",
+              "full": "There is a lot of TRAFFIC today.",
+              "accept": ["traffic"],
+              "alt": [],
+              "context": "There is a lot of TRAFFIC today.",
+              "note": "Your answer was cars. Traffic is uncountable.",
+              "tags": ["grammar"],
+              "source": "homework"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "H04-g01",
+              "title": "Much and many",
+              "rule": "We use many with countable nouns and much with uncountable nouns.",
+              "examples": [
+                { "en": "How many books do you have?", "ok": true },
+                { "en": "How much books do you have?", "ok": false }
+              ],
+              "source": "homework"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "H04-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "We do not have much ___ left.",
+              "answer": "time",
+              "accept": ["time"],
+              "alt": [],
+              "explain": "Time is uncountable here.",
+              "itemId": "H04-c01"
+            },
+            {
+              "id": "H04-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "How ___ people came to the party?",
+              "options": ["much", "many"],
+              "answer": "many",
+              "accept": ["many"],
+              "alt": [],
+              "explain": "People is countable."
+            },
+            {
+              "id": "H04-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She gave me many advices.",
+              "answer": "She gave me a lot of advice.",
+              "accept": ["She gave me a lot of advice."],
+              "alt": [],
+              "explain": "Advice is uncountable and has no plural."
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "L04",
+          "kind": "lesson",
+          "number": 4,
+          "title": "Lesson 4",
+          "topic": "Modal verbs of advice",
+          "date": "2026-02-02",
+          "dateApprox": true,
+          "order": 4,
+          "items": [
+            {
+              "id": "L04-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to recommend",
+              "en": "recommend",
+              "accept": ["recommend"],
+              "alt": [],
+              "context": "I recommend the fish soup.",
+              "note": "Recommend means to suggest that something is good.",
+              "tags": ["vocab"],
+              "source": "tutor"
+            },
+            {
+              "id": "L04-c01",
+              "kind": "correction",
+              "native": "NATIVE: You should see a doctor.",
+              "cloze": "You ___ see a doctor.",
+              "answer": "should",
+              "full": "You SHOULD see a doctor.",
+              "accept": ["should"],
+              "alt": ["ought to"],
+              "context": "You SHOULD see a doctor.",
+              "note": "Should is followed by the base form of the verb.",
+              "tags": ["grammar"],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L04-g01",
+              "title": "Should for advice",
+              "rule": "We use should and the base form of the verb to give advice.",
+              "examples": [
+                { "en": "You should sleep more.", "ok": true },
+                { "en": "You should to sleep more.", "ok": false }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L04-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "You ___ drink more water.",
+              "answer": "should",
+              "accept": ["should"],
+              "alt": [],
+              "explain": "Should gives advice.",
+              "itemId": "L04-c01"
+            },
+            {
+              "id": "L04-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "He should ___ earlier.",
+              "options": ["to leave", "leave"],
+              "answer": "leave",
+              "accept": ["leave"],
+              "alt": [],
+              "explain": "No to after should."
+            },
+            {
+              "id": "L04-e03",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: You should call your mother.",
+              "answer": "You should call your mother.",
+              "accept": ["You should call your mother."],
+              "alt": [],
+              "explain": "Should is followed by the base form."
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "H03",
+          "kind": "homework",
+          "number": 3,
+          "title": "Homework 3",
+          "topic": "Comparatives and superlatives",
+          "date": "2026-01-28",
+          "dateApprox": true,
+          "order": 3.5,
+          "items": [
+            {
+              "id": "H03-v01",
+              "kind": "vocab",
+              "native": "NATIVE: cheap",
+              "en": "cheap",
+              "accept": ["cheap"],
+              "alt": [],
+              "context": "This hotel is cheaper than that one.",
+              "note": "Cheap means low in price.",
+              "tags": ["vocab"],
+              "source": "homework"
+            },
+            {
+              "id": "H03-c01",
+              "kind": "correction",
+              "native": "NATIVE: This is the best pizza in town.",
+              "cloze": "This is the ___ pizza in town.",
+              "answer": "best",
+              "full": "This is the BEST pizza in town.",
+              "accept": ["best"],
+              "alt": [],
+              "context": "This is the BEST pizza in town.",
+              "note": "Your answer was goodest. Good has an irregular superlative.",
+              "tags": ["grammar"],
+              "source": "homework"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "H03-g01",
+              "title": "Comparatives",
+              "rule": "Short adjectives take -er than. Long adjectives take more than.",
+              "examples": [
+                { "en": "She is taller than me.", "ok": true },
+                { "en": "She is more tall than me.", "ok": false }
+              ],
+              "source": "homework"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "H03-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "Today is ___ than yesterday.",
+              "answer": "colder",
+              "accept": ["colder"],
+              "alt": [],
+              "explain": "Cold is a short adjective, so it takes -er."
+            },
+            {
+              "id": "H03-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "This book is ___ than the first one.",
+              "options": ["more interesting", "interestinger"],
+              "answer": "more interesting",
+              "accept": ["more interesting"],
+              "alt": [],
+              "explain": "Long adjectives take more."
+            },
+            {
+              "id": "H03-e03",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: This hotel is cheaper than that one.",
+              "answer": "This hotel is cheaper than that one.",
+              "accept": ["This hotel is cheaper than that one."],
+              "alt": [],
+              "explain": "Cheap takes -er.",
+              "itemId": "H03-v01"
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "L03",
+          "kind": "lesson",
+          "number": 3,
+          "title": "Lesson 3",
+          "topic": "Present Perfect with for and since",
+          "date": "2026-01-26",
+          "dateApprox": true,
+          "order": 3,
+          "items": [
+            {
+              "id": "L03-v01",
+              "kind": "vocab",
+              "native": "NATIVE: experience",
+              "en": "experience",
+              "accept": ["experience"],
+              "alt": [],
+              "context": "She has ten years of experience.",
+              "note": "Uncountable when it means knowledge from doing a job.",
+              "tags": ["vocab"],
+              "source": "tutor"
+            },
+            {
+              "id": "L03-c01",
+              "kind": "correction",
+              "native": "NATIVE: I have lived here for three years.",
+              "cloze": "I ___ here for three years.",
+              "answer": "have lived",
+              "full": "I HAVE LIVED here for three years.",
+              "accept": ["have lived"],
+              "alt": ["'ve lived"],
+              "context": "I HAVE LIVED here for three years.",
+              "note": "Use the Present Perfect with for.",
+              "tags": ["grammar"],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L03-g01",
+              "title": "For and since",
+              "rule": "We use for with a period of time and since with a point in time.",
+              "examples": [
+                { "en": "I have worked here since 2020.", "ok": true },
+                { "en": "I have worked here for 2020.", "ok": false }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L03-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "They have known each other ___ 2015.",
+              "answer": "since",
+              "accept": ["since"],
+              "alt": [],
+              "explain": "Since goes with a point in time.",
+              "itemId": "L03-c01"
+            },
+            {
+              "id": "L03-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "She has lived in Berlin ___ five years.",
+              "options": ["for", "since"],
+              "answer": "for",
+              "accept": ["for"],
+              "alt": [],
+              "explain": "For goes with a period of time."
+            },
+            {
+              "id": "L03-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "I live here since 2019.",
+              "answer": "I have lived here since 2019.",
+              "accept": ["I have lived here since 2019."],
+              "alt": [],
+              "explain": "Since needs the Present Perfect."
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "H02",
+          "kind": "homework",
+          "number": 2,
+          "title": "Homework 2",
+          "topic": "Articles: a, an and the",
+          "date": "2026-01-21",
+          "dateApprox": true,
+          "order": 2.5,
+          "items": [
+            {
+              "id": "H02-v01",
+              "kind": "vocab",
+              "native": "NATIVE: umbrella",
+              "en": "umbrella",
+              "accept": ["umbrella"],
+              "alt": [],
+              "context": "I forgot my umbrella.",
+              "note": "An umbrella starts with a vowel sound, so we say an umbrella.",
+              "tags": ["vocab"],
+              "source": "homework"
+            },
+            {
+              "id": "H02-c01",
+              "kind": "correction",
+              "native": "NATIVE: She is an engineer.",
+              "cloze": "She is ___ engineer.",
+              "answer": "an",
+              "full": "She is AN engineer.",
+              "accept": ["an"],
+              "alt": [],
+              "context": "She is AN engineer.",
+              "note": "Your answer was a. Engineer starts with a vowel sound.",
+              "tags": ["grammar"],
+              "source": "homework"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "H02-g01",
+              "title": "A and an",
+              "rule": "We use an before a vowel sound and a before a consonant sound.",
+              "examples": [
+                { "en": "an hour", "ok": true },
+                { "en": "a hour", "ok": false }
+              ],
+              "source": "homework"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "H02-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "I need ___ umbrella.",
+              "answer": "an",
+              "accept": ["an"],
+              "alt": [],
+              "explain": "Umbrella starts with a vowel sound.",
+              "itemId": "H02-v01"
+            },
+            {
+              "id": "H02-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "We saw ___ film last night. ___ film was long.",
+              "options": ["a, The", "the, A"],
+              "answer": "a, The",
+              "accept": ["a, The"],
+              "alt": [],
+              "explain": "A for the first mention, the for the second."
+            },
+            {
+              "id": "H02-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "He is a honest man.",
+              "answer": "He is an honest man.",
+              "accept": ["He is an honest man."],
+              "alt": [],
+              "explain": "Honest starts with a vowel sound."
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "L02",
+          "kind": "lesson",
+          "number": 2,
+          "title": "Lesson 2",
+          "topic": "Past Simple of regular and irregular verbs",
+          "date": "2026-01-19",
+          "dateApprox": true,
+          "order": 2,
+          "items": [
+            {
+              "id": "L02-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to borrow",
+              "en": "borrow",
+              "accept": ["borrow"],
+              "alt": [],
+              "context": "Can I borrow your pen?",
+              "note": "Borrow means to take something and give it back.",
+              "tags": ["vocab"],
+              "source": "tutor"
+            },
+            {
+              "id": "L02-c01",
+              "kind": "correction",
+              "native": "NATIVE: We visited our friends yesterday.",
+              "cloze": "We ___ our friends yesterday.",
+              "answer": "visited",
+              "full": "We VISITED our friends yesterday.",
+              "accept": ["visited"],
+              "alt": [],
+              "context": "We VISITED our friends yesterday.",
+              "note": "Regular verbs take -ed in the past.",
+              "tags": ["grammar"],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L02-g01",
+              "title": "Past Simple",
+              "rule": "Regular verbs take -ed in the Past Simple. Irregular verbs have their own form.",
+              "examples": [
+                { "en": "She went to the market.", "ok": true },
+                { "en": "She goed to the market.", "ok": false }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L02-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "They ___ a film last night.",
+              "answer": "watched",
+              "accept": ["watched"],
+              "alt": [],
+              "explain": "Watch is regular, so it takes -ed.",
+              "itemId": "L02-c01"
+            },
+            {
+              "id": "L02-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "He ___ to Paris last year.",
+              "options": ["goed", "went"],
+              "answer": "went",
+              "accept": ["went"],
+              "alt": [],
+              "explain": "Go is irregular. Its past form is went."
+            },
+            {
+              "id": "L02-e03",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I borrowed a book from the library.",
+              "answer": "I borrowed a book from the library.",
+              "accept": ["I borrowed a book from the library."],
+              "alt": [],
+              "explain": "Borrow is regular.",
+              "itemId": "L02-v01"
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "H01",
+          "kind": "homework",
+          "number": 1,
+          "title": "Homework 1",
+          "topic": "Time prepositions: in, on, at",
+          "date": "2026-01-13",
+          "dateApprox": true,
+          "order": 1.5,
+          "items": [
+            {
+              "id": "H01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: deadline",
+              "en": "deadline",
+              "accept": ["deadline"],
+              "alt": [],
+              "context": "The deadline is on Friday.",
+              "note": "Deadline means the final due date.",
+              "tags": ["vocab"],
+              "source": "homework"
+            },
+            {
+              "id": "H01-c01",
+              "kind": "correction",
+              "native": "NATIVE: The meeting is at three o'clock.",
+              "cloze": "The meeting is ___ three o'clock.",
+              "answer": "at",
+              "full": "The meeting is AT three o'clock.",
+              "accept": ["at"],
+              "alt": [],
+              "context": "The meeting is AT three o'clock.",
+              "note": "Your answer was on. We use at with clock times.",
+              "tags": ["grammar"],
+              "source": "homework"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "H01-g01",
+              "title": "Time prepositions",
+              "rule": "We use at for clock times, on for days, and in for months and years.",
+              "examples": [
+                { "en": "We meet on Monday.", "ok": true },
+                { "en": "We meet in Monday.", "ok": false }
+              ],
+              "source": "homework"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "H01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "The class starts ___ nine.",
+              "answer": "at",
+              "accept": ["at"],
+              "alt": [],
+              "explain": "We use at with clock times.",
+              "itemId": "H01-c01"
+            },
+            {
+              "id": "H01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "I was born ___ May.",
+              "options": ["on", "in", "at"],
+              "answer": "in",
+              "accept": ["in"],
+              "alt": [],
+              "explain": "We use in with months."
+            },
+            {
+              "id": "H01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "See you in Friday.",
+              "answer": "See you on Friday.",
+              "accept": ["See you on Friday."],
+              "alt": [],
+              "explain": "We use on with days of the week."
+            },
+            {
+              "id": "H01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: The deadline is on Friday.",
+              "answer": "The deadline is on Friday.",
+              "accept": ["The deadline is on Friday."],
+              "alt": [],
+              "explain": "Days of the week go with on.",
+              "itemId": "H01-v01"
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "wake up",
+              "accept": ["wake up"],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": ["vocab"],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": ["works"],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": ["grammar"],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                { "en": "He plays tennis.", "ok": true },
+                { "en": "He play tennis.", "ok": false }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": ["drinks"],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": ["live", "lives"],
+              "answer": "lives",
+              "accept": ["lives"],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": ["She goes to work by bus."],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": ["I wake up at seven."],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
