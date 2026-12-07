@@ -18,6 +18,8 @@
     "vitest.config.ts",
     "app/vite.config.ts",
     "app/build.test.ts",
+    "app/legal-pages.ts",
+    "app/src/legal/links.ts",
     "functions/vite.config.ts",
     "functions/build.test.ts",
     "app/src/theme/tokens.generated.ts",
