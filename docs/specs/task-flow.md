@@ -56,7 +56,7 @@ Measured on this machine with Claude Code 2.1.332:
 | 2026-12-06 | With Claude Code 2.1.337, `claude -p --plugin-dir <worktree>/.claude/skills/flow --permission-mode auto --permission-prompts none --output-format stream-json --verbose "/flow"` ran once with the main checkout as cwd and once with a worktree. In both, the bare `/flow` loaded the plugin skill `flow` of the branch plugin that `--plugin-dir` loaded. The transcript recorded the command as `/flow:flow` with the branch skill folder as its base directory. The result printed the status lines and the request list. The stream held no Skill tool call | #598 |
 | 2026-12-06 | With Claude Code 2.1.337, a background Bash (`run_in_background`) of a worker main session in a terminal ran `sleep 660` between two `date` lines. It printed `2026-12-06T12:03:59Z`, then `2026-12-06T12:14:59Z`, then `slept`, and exited 0 | #598 |
 | 2026-12-07 | `gh repo view pstysz/repentitor --json visibility` printed `PRIVATE`. Six workflows run `npm ci` | #676 |
-| 2026-12-07 | With Claude Code 2.1.337, `claude plugin list --json` printed `installPath`, `scope` and `enabled` per install. `installed_plugins.json` held records of one plugin installed with `--scope project` for the main checkout and for 6 worktree paths. A cached plugin kept the mode `-rwxr-xr-x` and the `#!/usr/bin/env node` line of its `bin/` file | #676 |
+| 2026-12-07 | With Claude Code 2.1.337, `claude plugin list --json` printed `installPath`, `scope` and `enabled` per install. `installed_plugins.json` held records of one plugin installed with `--scope project` for the main checkout and for 7 worktree paths. A cached plugin kept the mode `-rwxr-xr-x` and the `#!/usr/bin/env node` line of its `bin/` file | #676 |
 | 2026-12-07 | `autoMode` is set only in the user settings of this machine | #676 |
 
 From documentation, checked on 2026-11-30:
@@ -79,7 +79,8 @@ From documentation, checked on 2026-11-30:
 - A plugin that project settings enable loads only after an install on the machine. [loading](https://code.claude.com/docs/en/plugins/loading.md#enabled-in-project-settings-but-not-installed), checked on 2026-12-07.
 - An update keeps the previous version folder for 14 days, so a running session keeps working. [loading](https://code.claude.com/docs/en/plugins/loading.md#cleanup-of-previous-versions), checked on 2026-12-07.
 - Claude Code reads `autoMode` only from the user and managed settings. [settings](https://code.claude.com/docs/en/settings-reference.md#automode), checked on 2026-12-07.
-- A Copier task runs after a copy or an update and needs `--trust`. `copier update` reads the answers file. [Copier](https://copier.readthedocs.io/en/stable/configuring/), checked on 2026-12-07.
+- A Copier task runs after a copy or an update and needs `--trust`. `copier update` reads the answers file, which exists only when the template carries it. [Copier](https://copier.readthedocs.io/en/stable/configuring/), checked on 2026-12-07.
+- `_copier_conf.vcs_ref_hash` holds the commit hash of the template. [Copier](https://copier.readthedocs.io/en/stable/creating/), checked on 2026-12-07.
 
 ## Order of work
 
@@ -92,7 +93,7 @@ Each issue ships in its own PR, in this order.
 5. [#381](https://github.com/pstysz/repentitor/issues/381): Pick, Close and Watch.
 6. [#378](https://github.com/pstysz/repentitor/issues/378): the gate part of Merge gate.
 7. [#380](https://github.com/pstysz/repentitor/issues/380): Work and the merge part of Merge gate.
-8. [#677](https://github.com/pstysz/repentitor/issues/677) and [#383](https://github.com/pstysz/repentitor/issues/383): extraction to a plugin repository, in the order of [Cutover](#cutover).
+8. [#677](https://github.com/pstysz/repentitor/issues/677) and [#383](https://github.com/pstysz/repentitor/issues/383): extraction to a plugin repository, in the order of [Cutover](#cutover). #383 ships as the PRs of Cutover steps 2 to 8.
 
 ## Pick
 
@@ -576,7 +577,7 @@ This section holds the target layout of #677 and #383. Until the steps of [Cutov
 
 - #677 creates it as a private repository.
 - `plugin/` is the plugin. It holds `.claude-plugin/plugin.json` with the name `flow`, `bin/`, `lib/`, `skills/`, `hooks/` and `agents/`.
-- `lib/` holds the CLI and the adapters of `tools/flow/`. They import only `node:` modules, so the copied plugin needs no package install.
+- `lib/` holds the CLI and the adapters of `tools/flow/`. They import only `node:` modules and files of `lib/`, so the copied plugin needs no package install. The schema generator `schema.mjs` imports `tools/main-module.mjs` today. #677 copies that file into the plugin repository, because other tools of this repository keep it.
 - `agents/` holds the implementer, reviewer, planner and judge agents. They set neither `hooks` nor `permissionMode`, which a plugin agent ignores, per [Evidence](#evidence).
 - `template/` holds the template of [Template](#template). `copier.yml` at the root sets `_subdirectory: template`.
 - The root holds `package.json`, the tests, CI and the secret scan.
@@ -592,7 +593,7 @@ This section holds the target layout of #677 and #383. Until the steps of [Cutov
 - The npm scripts `flow` and `orchestrate` run through `tools/flow-cli.mjs`, so `npm run orchestrate` of [Stop and resume](#stop-and-resume) keeps working in a terminal.
 - `flowDir` leaves the schema and `flow init`. `/flow:setup` no longer searches for the CLI.
 - `flow init` writes no `$schema` while the repository is private, because no path or URL of `config.schema.json` resolves for an editor. `flow doctor` checks the file.
-- Every session runs the installed version. So a branch cut before a CLI change still runs the current CLI.
+- A session runs the plugin version it loaded, whatever its branch. So a branch cut before a CLI change still runs the installed CLI. A session that started before an update keeps the earlier version until it restarts, per [Evidence](#evidence).
 - Reason: the owner chose `bin/`. A path in the plugin cache changes with each version.
 
 ### Project interface
@@ -623,7 +624,8 @@ Each caller reaches the CLI through `tools/flow-cli.mjs`. Without the CLI means 
 The Copier template carries the files a plugin cannot carry. `copier update` applies a newer tag through `.copier-answers.yml`. This repository applies no template.
 
 - `.claude/settings.json`: permissions, sandbox, the project guard hook, the local marketplace and `enabledPlugins` with `flow`
-- `.claude/marketplace/` with `flow` pinned to the template's tag. Copier fills in its SHA when it renders the file, through `_copier_conf.vcs_ref_hash`
+- `.claude/marketplace/` with `flow` pinned to the template's tag. Copier fills in its SHA when it renders the file, through `_copier_conf.vcs_ref_hash`, per [Evidence](#evidence)
+- `{{ _copier_conf.answers_file }}.jinja`, which renders `.copier-answers.yml`. Without it `copier update` has no answers file, per [Evidence](#evidence)
 - `.claude/hooks/guard-bash.mjs`, as [Guard split](#guard-split) says
 - `.githooks/` and `.gitleaks.toml`
 - an `AGENTS.md` skeleton and `CLAUDE.md`
@@ -658,7 +660,7 @@ An idempotent POSIX shell script of the template. A Copier task runs it on the f
 
 ### Cutover
 
-The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs. A row waits for the rows above it, except the step 8 PRs, which wait only for step 1.
+The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs. A row waits for the rows above it, except the step 8 PRs. The Template PR waits for step 6, because it carries the files of steps 5 and 6 and relies on the plugin hook of step 3. The Bootstrap and Interview PRs wait only for step 1.
 
 | Step | Repository | Work | Also changes |
 |---|---|---|---|
@@ -666,18 +668,18 @@ The rows land in this order. Each of steps 1 to 7 is one PR. Step 8 is three PRs
 | 2 | plugin | #383: the start checks move into the tick, per [Project interface](#project-interface) | none |
 | 3 | plugin | #383: the plugin guard hook and the agents. Agent text links skills through `${CLAUDE_PLUGIN_ROOT}`. The `agents.*` defaults become `flow:<name>`. Then a tag | none |
 | 4 | this | #383: the `flow` entry in `.claude/marketplace`, pinned to the tag of step 3, and `enabledPlugins` | `.claude/settings.json` |
-| 5 | this | #383: `tools/flow-cli.mjs` and the callers of [Project interface](#project-interface) | `package.json`, `.claude/skills/create-issues/SKILL.md`, `tools/next-issues.test.mjs`, [ADR 0021](../adr/0021-flow-config-layers.md), [Readers](#readers), [Merge gate](#merge-gate), [Pick](#pick) step 3 |
+| 5 | this | #383: `tools/flow-cli.mjs` and the callers of [Project interface](#project-interface) | `package.json`, `.claude/skills/create-issues/SKILL.md`, `tools/next-issues.test.mjs`, `tools/worktree-ports.test.mjs`, `tools/pipeline/cli.test.ts`, [ADR 0021](../adr/0021-flow-config-layers.md), [Readers](#readers), [Layers](#layers), [Merge gate](#merge-gate), [Pick](#pick) step 3 |
 | 6 | this | #383: the flow checks leave `.claude/hooks/guard-bash.mjs` | `test/hooks/guard-bash.test.ts`, the agent history row of `.claude/rules/harness.md`, the `STOP` deny of [Stop and resume](#stop-and-resume) |
 | 7 | this | #383: `tools/flow/`, `.claude/skills/flow/`, `.claude/agents/`, `tools/flow-layout.test.mjs` and `tools/flow-slot-format.test.mjs` go | `flow.config.json`, `package.json`, `.github/workflows/gates.yml`, `biome.json`, `knip.json`, `tsconfig.tools.json`, `vitest.config.ts`, the flow skill links of `AGENTS.md` and `.claude/rules/harness.md`, [Quality gates](quality-gates.md), [Publish repository](publish-repository.md), an amendment of [ADR 0018](../adr/0018-task-flow-runner-state-and-questions.md), [Tool layout](#tool-layout), [Flow skill](#flow-skill), [Schema](#schema), [Keys](#keys), [Setup](#setup), [Tests](#tests), every link of this spec into `.claude/skills/flow/` |
-| 8 | plugin | #383: [Template](#template), [Bootstrap](#bootstrap) with the `board` fix, and [Interview](#interview), one PR each | the `board` row of [Doctor](#doctor) in this file, with the `board` fix |
+| 8 | plugin | #383: [Template](#template), [Bootstrap](#bootstrap) with the `board` fix, and [Interview](#interview), one PR each. Then a tag | the `board` row of [Doctor](#doctor) in this file, with the `board` fix |
 
 - After step 4 merges, `claude plugin install flow@repentitor --scope project` runs in the main checkout outside the sandbox. Then every open session restarts. The installed plugin then shadows `.claude/skills/flow/`, per [Evidence](#evidence).
 - Step 7 runs in a session of the installed plugin. Its Cleanup pull removes `tools/flow/`. `flow paused` and `flow release` after the pull still run from the plugin cache.
 - From step 4 to step 7 `flow.config.json` still holds `flowDir`. The loader ignores a key outside the schema, per [Schema](#schema).
-- Step 4 measures three facts after the install and before a worker starts.
+- #383 measures three facts after the install and before a worker starts. A fallback lands as its own PR before step 5.
   - First, a worker started in the main checkout has `flow` on its PATH after EnterWorktree, also in a background or unsandboxed Bash. If not, plugin skills and agents call `"${CLAUDE_PLUGIN_ROOT}/bin/flow"`. Project code is not affected, because `tools/flow-cli.mjs` also reads `claude plugin list --json`.
   - Second, that worker loads the plugin. If not, the install uses `--scope user`.
-  - Third, `git status` shows no change of `.claude/settings.json` after the install. If it shows one, step 4 leaves `enabledPlugins` to the install.
+  - Third, `git status` shows no change of `.claude/settings.json` after the install. If it shows one, the fallback PR commits `.claude/settings.json` as the install wrote it.
 
 ## Config
 
@@ -800,7 +802,7 @@ A key that names a command, a skill, an agent, a tracker label, a board field, a
 
 - `flow init --dry-run` prints the file it would write. Then it prints one `missing <key> <description>` line per required key without a value.
 - `flow init [<key>=<value>...]` writes the file. A given value wins over a detected one. It fails with the `missing` lines when a required key has no value.
-- It writes `$schema`, each required key and each other key whose value differs from its default. `$schema` holds the path of `config.schema.json` relative to the root. For a plugin install, #383 drops `$schema`, per [CLI lookup](#cli-lookup).
+- It writes `$schema`, each required key and each other key whose value differs from its default. `$schema` holds the path of `config.schema.json` relative to the root. For a plugin install, #677 drops `$schema`, per [CLI lookup](#cli-lookup).
 - It keeps every key of an existing `flow.config.json` and adds only the missing keys.
 - `/flow:setup` runs the dry run and asks the owner only for the `missing` keys. Then it runs `flow init` with the answers, then `flow doctor`.
 - `/flow:setup --yes [<key>=<value>...]` runs `flow init` with the detected and the given values and asks nothing. A `missing` line stops it. The labels, the board keys, `orderCommand`, `milestoneCommand`, `planDir`, `questionSkill` and `commitSkill` have no default and no detection. So on a new project `--yes` needs them as arguments.
