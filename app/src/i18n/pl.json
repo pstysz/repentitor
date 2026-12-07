@@ -423,5 +423,7 @@
   "report.cap.title": "{cap, plural, one {Masz # otwarte zgłoszenie} few {Masz # otwarte zgłoszenia} many {Masz # otwartych zgłoszeń} other {Masz # otwartego zgłoszenia}}",
   "report.cap.text": "To najwięcej naraz. Nowe zgłoszenie wyślesz, gdy któreś z nich zostanie zamknięte.",
   "report.failed": "Nie udało się wysłać zgłoszenia.",
-  "report.missing": "To własne słówko już nie istnieje, więc nie można go zgłosić."
+  "report.missing": "To własne słówko już nie istnieje, więc nie można go zgłosić.",
+  "push.reminder.title": "Czas na naukę",
+  "push.reminder.body": "{streak, plural, =0 {} one {Seria: # dzień.} few {Seria: # dni.} many {Seria: # dni.} other {Seria: # dnia.}} {due, plural, =0 {Brak kart do powtórki.} one {# karta do powtórki.} few {# karty do powtórki.} many {# kart do powtórki.} other {# karty do powtórki.}} {hard, plural, =0 {} one {# trudne zadanie.} few {# trudne zadania.} many {# trudnych zadań.} other {# trudnego zadania.}}"
 }
