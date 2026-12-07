@@ -279,3 +279,10 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
 - 2026-12-06: The [Platform stage spec](../specs/platform.md#cost-accounting-items) designs each item of [Open until the Platform stage spec](#open-until-the-platform-stage-spec) and names its test.
   - The registration close reads the spent learner cost of the month. Open reservations do not count.
   - The spend cap evaluation records its result in a later amendment.
+- 2026-12-07: The [Claude integration stage](../specs/claude-integration.md#measurements) measured the six interactive task classes. `explain` and `level` run on Claude Sonnet 5.5. The other four stay on Claude Haiku 5.5. Current values are in [Models and versions](../parameters.md#models-and-versions), [Measured sizes](../parameters.md#measured-sizes) and [Project limits](../parameters.md#project-limits).
+  - `explain` costs about 0.0049 USD a call on Sonnet at effort `low`.
+  - `level` costs about 0.019 USD a call on Sonnet at effort `low`. It was measured with about 8,600 input tokens: 5 synthetic lessons and their 5 homework of about the size of `seed/L01.json`.
+  - An interactive call costs about 0.0042 USD, the mean of the six task classes. This ADR stated about 0.0004 USD on Haiku.
+  - A typical learner costs about 1.79 USD a month: 1.27 USD of interactive calls (300 x 0.00422) plus 8 sections at the cold-cache Batch mean of 0.0653 USD. The 2026-11-30 amendment stated 0.64 USD.
+  - The design capacity is about 22 typical learners (40 / 1.789). Registration closes at about 18 typical learners (32 / 1.789).
+  - The global limit, the admin reserve, the learner share, the registration close and the per-learner model cost limit stay.

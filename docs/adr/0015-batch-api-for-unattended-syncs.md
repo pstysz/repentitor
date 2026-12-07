@@ -89,3 +89,7 @@ Reservation A keeps every bound of ADR 0008.
 ## Sources
 - https://platform.claude.com/docs/en/build-with-claude/batch-processing (24-hour expiry, result types)
 - https://platform.claude.com/docs/en/about-claude/pricing (Batch discount)
+
+## Amendments
+
+- 2026-12-07: Interactive calls of task classes `explain` and `level` run on Claude Sonnet 5.5, per the [ADR 0008 amendment of 2026-12-07](0008-claude-api-cost-guards.md#amendments). The 0.12 USD of interactive calls in [Context](#context) was the Haiku estimate. A typical learner now pays about 1.27 USD a month of interactive calls. Current values are in [Measured sizes](../parameters.md#measured-sizes).
