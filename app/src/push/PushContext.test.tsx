@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.mocked(requestNotificationPermission).mockReset().mockResolvedValue('granted');
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
-  push = { enable: vi.fn(async () => undefined), forget: vi.fn(async () => undefined), release: vi.fn(async () => undefined) };
+  push = { enable: vi.fn(async () => undefined), forget: vi.fn(async () => undefined), restore: vi.fn(), release: vi.fn(async () => undefined) };
 });
 
 afterEach(() => {
@@ -99,6 +99,22 @@ test('a grant signal with the stored value already on enables', async () => {
   await settle();
   expect(requestNotificationPermission).toHaveBeenCalledOnce();
   expect(push.enable).toHaveBeenCalledExactlyOnceWith('learner-1');
+});
+
+test('a failed enable after a grant signal with the stored value already on shows the toast', async () => {
+  vi.mocked(push.enable).mockRejectedValue(new Error('register failed'));
+  vi.mocked(notificationPermission).mockReturnValue('default');
+  vi.mocked(requestNotificationPermission).mockImplementation(async () => {
+    vi.mocked(notificationPermission).mockReturnValue('granted');
+    return 'granted';
+  });
+  mount(storedOn);
+  await settle();
+  await tapSwitch();
+  await tapSwitch();
+  await settle();
+  expect(push.enable).toHaveBeenCalledOnce();
+  expect(await screen.findByText(setupFailed)).toBeDefined();
 });
 
 test('an already granted permission sends no grant signal', async () => {

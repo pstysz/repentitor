@@ -18,8 +18,11 @@ const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 const WEDNESDAY_1830 = Date.UTC(2027, 0, 13, 17, 30);
 const storedOn: Reminders = { on: true, time: '18:30', days: [1, 3, 5], nextAt: WEDNESDAY_1830 };
 const hint = 'Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only.';
-const refusedText =
-  'Reminders need notifications. Allow notifications for RepENtitor in your browser or system settings, then turn reminders on again.';
+const remindersHint = 'A push with your streak, due cards and tricky tasks.';
+const blockedTitle = 'Notifications are blocked';
+const blockedText = 'Reminders stay off. Allow notifications, then turn reminders on again.';
+const browserStep = 'In a browser: open the site settings next to the address bar and set Notifications to Allow.';
+const appStep = 'In the Home Screen app on an iPhone: open Settings, then Notifications, then RepENtitor, and turn on Allow Notifications.';
 const unsupportedText = 'This browser cannot show reminders. On iPhone, turn them on in the Home Screen app.';
 
 let port: ProfilePort;
@@ -85,11 +88,26 @@ async function tapSwitch(): Promise<void> {
   await act(async () => fireEvent.click(remindSwitch()));
 }
 
-function expectSwitchNote(text: string): void {
-  const note = screen.getByText(text);
-  expect(note.id).not.toBe('');
-  expect(remindSwitch().getAttribute('aria-describedby')).toBe(note.id);
-  expect(note.getAttribute('aria-live')).toBe('polite');
+function expectHint(): void {
+  const help = screen.getByText(remindersHint);
+  expect(help.id).not.toBe('');
+  expect(remindSwitch().getAttribute('aria-describedby')).toBe(help.id);
+}
+
+function expectBlockedNotice(): void {
+  const region = screen.getByText(blockedTitle).closest<HTMLElement>('[aria-live="polite"]');
+  if (region === null) throw new Error('the notice is outside a live region');
+  expect(within(region).getByText(blockedText)).toBeDefined();
+  expect(
+    within(region)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual([browserStep, appStep]);
+  expect(within(region).getByText('In a browser:').tagName).toBe('STRONG');
+  expect(within(region).getByText('In the Home Screen app on an iPhone:').tagName).toBe('STRONG');
+  expectHint();
+  expect(remindSwitch().checked).toBe(false);
+  expect(save()).toBeDefined();
 }
 
 describe('Reminders editor: on or off, weekdays, time, next check', () => {
@@ -285,7 +303,7 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     await tapSwitch();
     expect(remindSwitch().checked).toBe(false);
     expect(screen.queryByRole('group', { name: 'Days' })).toBeNull();
-    expectSwitchNote(refusedText);
+    expectBlockedNotice();
   });
 
   test('a denied permission shows how to allow it with no request', async () => {
@@ -293,8 +311,21 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     mount();
     await tapSwitch();
     expect(requestNotificationPermission).not.toHaveBeenCalled();
-    expect(remindSwitch().checked).toBe(false);
-    expectSwitchNote(refusedText);
+    expectBlockedNotice();
+  });
+
+  test('the note container is the live region and the hint is not', async () => {
+    vi.mocked(notificationPermission).mockReturnValue('denied');
+    mount();
+    const live = screen.getByRole('switch', { name: 'Remind me to study' }).closest('form')?.querySelectorAll('[aria-live]');
+    expect(live).toHaveLength(1);
+    const region = live?.[0];
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.textContent).toBe('');
+    expect(screen.getByText(remindersHint).hasAttribute('aria-live')).toBe(false);
+    await tapSwitch();
+    expect(region?.textContent).toContain(blockedTitle);
+    expect(region?.contains(screen.getByText(remindersHint))).toBe(false);
   });
 
   test('without the Notification API the tap points to the Home Screen app', async () => {
@@ -304,7 +335,9 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     await tapSwitch();
     expect(requestNotificationPermission).not.toHaveBeenCalled();
     expect(remindSwitch().checked).toBe(false);
-    expectSwitchNote(unsupportedText);
+    expect(screen.getByText(unsupportedText).closest('[aria-live="polite"]')).not.toBeNull();
+    expect(screen.queryByText(blockedTitle)).toBeNull();
+    expectHint();
   });
 
   test('turning the switch off asks nothing', async () => {

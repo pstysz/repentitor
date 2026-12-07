@@ -13,7 +13,12 @@ export type MessagingCalls = {
 
 export type PushTokens = { add(uid: string, id: string): Promise<void>; remove(uid: string, id: string): Promise<void> };
 
-export type Push = { enable(uid: string): Promise<void>; forget(uid: string): Promise<void>; release(): Promise<void> };
+export type Push = {
+  enable(uid: string): Promise<void>;
+  forget(uid: string): Promise<void>;
+  restore(uid: string): void;
+  release(): Promise<void>;
+};
 
 type PushKey = { uid: string; id: string; removed?: true };
 
@@ -62,7 +67,6 @@ export function createPush({ storage, load, tokens }: { storage: Storage; load: 
   function apply(id: string): void {
     const uid = latestUid;
     const key = readKey();
-    if (key?.uid === uid && key.id === id && !key.removed) return;
     started(tokens.add(uid, id));
     if (key?.uid === uid && key.id !== id) started(tokens.remove(uid, key.id));
     writeKey({ uid, id });
@@ -92,6 +96,12 @@ export function createPush({ storage, load, tokens }: { storage: Storage; load: 
       writeKey({ uid, id: key.id, removed: true });
       return tokens.remove(uid, key.id);
     },
+    restore(uid) {
+      const key = readKey();
+      if (key?.uid !== uid || !key.removed) return;
+      writeKey({ uid, id: key.id });
+      started(tokens.add(uid, key.id));
+    },
     async release() {
       if (raw() === null) return;
       await (await messaging()).unregister();
@@ -116,6 +126,7 @@ export function firestorePushTokens(db: Firestore): PushTokens {
 export function firebaseMessaging(app: FirebaseApp, vapidKey: string): () => Promise<MessagingCalls> {
   return async () => {
     const [sdk, installations] = await Promise.all([import('firebase/messaging'), import('firebase/installations')]);
+    if (!(await sdk.isSupported())) throw new Error('messaging/unsupported-browser');
     const instance = sdk.getMessaging(app);
     return {
       register: async () => sdk.register(instance, { vapidKey, serviceWorkerRegistration: await navigator.serviceWorker.ready }),

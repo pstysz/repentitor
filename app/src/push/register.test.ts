@@ -1,7 +1,7 @@
 import type { FirebaseApp } from 'firebase/app';
 import { arrayRemove, arrayUnion, doc, updateDoc } from 'firebase/firestore';
 import { deleteInstallations, getInstallations } from 'firebase/installations';
-import { getMessaging, onRegistered, register, unregister } from 'firebase/messaging';
+import { getMessaging, isSupported, onRegistered, register, unregister } from 'firebase/messaging';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createPush, firebaseMessaging, firestorePushTokens, type MessagingCalls, PUSH_KEY, type PushTokens } from './register.ts';
 
@@ -14,6 +14,7 @@ vi.mock('firebase/firestore', () => ({
 
 vi.mock('firebase/messaging', () => ({
   getMessaging: vi.fn(() => ({ kind: 'messaging' })),
+  isSupported: vi.fn(async () => true),
   register: vi.fn(async () => undefined),
   onRegistered: vi.fn(),
   unregister: vi.fn(async () => undefined),
@@ -147,13 +148,13 @@ test('release resolves when the key removal throws after unregister', async () =
   expect(f.calls.unregister).toHaveBeenCalledTimes(1);
 });
 
-test('the same uid and id write nothing and delete no installation', async () => {
+test('the same uid and id add the id again and remove nothing', async () => {
   localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'uid-a', id: 'id-1' }));
   const f = fakes();
   await pushWith(f).enable('uid-a');
   expect(f.calls.deleteInstallations).not.toHaveBeenCalled();
   expect(f.calls.register).toHaveBeenCalledTimes(1);
-  expect(f.tokens.add).not.toHaveBeenCalled();
+  expect(f.tokens.add).toHaveBeenCalledExactlyOnceWith('uid-a', 'id-1');
   expect(f.tokens.remove).not.toHaveBeenCalled();
   expect(stored()).toEqual({ uid: 'uid-a', id: 'id-1' });
 });
@@ -310,6 +311,38 @@ test('an enable of the same uid after forget adds the id back and clears the mar
   expect(stored()).toEqual({ uid: 'uid-a', id: 'id-1' });
 });
 
+test('restore adds the id of a forgotten key back and clears the mark without loading messaging', () => {
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'uid-a', id: 'id-1', removed: true }));
+  const f = fakes();
+  pushWith(f).restore('uid-a');
+  expect(f.tokens.add).toHaveBeenCalledExactlyOnceWith('uid-a', 'id-1');
+  expect(f.tokens.remove).not.toHaveBeenCalled();
+  expect(f.load).not.toHaveBeenCalled();
+  expect(stored()).toEqual({ uid: 'uid-a', id: 'id-1' });
+});
+
+test('restore with a rejected token write still clears the mark', async () => {
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'uid-a', id: 'id-1', removed: true }));
+  const f = fakes();
+  f.tokens.add.mockRejectedValue(new Error('denied'));
+  pushWith(f).restore('uid-a');
+  await Promise.resolve();
+  expect(stored()).toEqual({ uid: 'uid-a', id: 'id-1' });
+});
+
+test.each([
+  ['no key', null],
+  ['a key of another uid', { uid: 'uid-b', id: 'id-1', removed: true }],
+  ['a key with no mark', { uid: 'uid-a', id: 'id-1' }],
+])('restore with %s writes nothing', (_name, key) => {
+  if (key !== null) localStorage.setItem(PUSH_KEY, JSON.stringify(key));
+  const f = fakes();
+  pushWith(f).restore('uid-a');
+  expect(f.tokens.add).not.toHaveBeenCalled();
+  expect(f.tokens.remove).not.toHaveBeenCalled();
+  expect(stored()).toEqual(key);
+});
+
 test('the Firestore adapter writes arrayUnion and arrayRemove to accounts/{uid}', async () => {
   const db = { kind: 'db' } as unknown as Parameters<typeof firestorePushTokens>[0];
   const tokens = firestorePushTokens(db);
@@ -340,6 +373,12 @@ test('the messaging adapter passes the handler and unregister to the messaging i
   await calls.unregister();
   expect(onRegistered).toHaveBeenCalledWith({ kind: 'messaging' }, handler);
   expect(unregister).toHaveBeenCalledWith({ kind: 'messaging' });
+});
+
+test('the messaging adapter rejects the load and gets no messaging instance in an unsupported browser', async () => {
+  vi.mocked(isSupported).mockResolvedValueOnce(false);
+  await expect(firebaseMessaging({} as FirebaseApp, 'vapid-key')()).rejects.toThrow('messaging/unsupported-browser');
+  expect(getMessaging).not.toHaveBeenCalled();
 });
 
 test('the messaging adapter deletes the installation of the app', async () => {

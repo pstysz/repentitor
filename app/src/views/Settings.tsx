@@ -3,6 +3,7 @@ import { type FormEvent, type JSX, useId, useState } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
+import { Notice } from '../notices/Notice.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { usePerf } from '../perf/PerfContext.tsx';
 import { PerfToggle } from '../perf/PerfToggle.tsx';
@@ -25,10 +26,26 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const localWeekday = (at: number, timezone: string): number =>
   SHORT_DAYS.indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timezone }).format(at)) + 1;
 
-type PermissionNote = 'settings.reminders.refused' | 'settings.reminders.unsupported';
+type PermissionNote = 'blocked' | 'unsupported';
 
-const noteFor = (permission: 'denied' | 'default' | 'unsupported'): PermissionNote =>
-  permission === 'unsupported' ? 'settings.reminders.unsupported' : 'settings.reminders.refused';
+const noteFor = (permission: 'denied' | 'default' | 'unsupported'): PermissionNote => (permission === 'unsupported' ? 'unsupported' : 'blocked');
+
+function BlockedNotice(): JSX.Element {
+  const t = useT();
+  return (
+    <Notice tone="warn" title={t('settings.reminders.blocked.title')}>
+      <p className={styles.noticeText}>{t('settings.reminders.blocked.text')}</p>
+      <ul className={styles.steps}>
+        <li>
+          <strong>{t('settings.reminders.blocked.browser.lead')}</strong> {t('settings.reminders.blocked.browser.text')}
+        </li>
+        <li>
+          <strong>{t('settings.reminders.blocked.app.lead')}</strong> {t('settings.reminders.blocked.app.text')}
+        </li>
+      </ul>
+    </Notice>
+  );
+}
 
 function RemindersEditor({ available, onGrant }: { available: boolean; onGrant?: () => void }): JSX.Element {
   const t = useT();
@@ -119,9 +136,15 @@ function RemindersEditor({ available, onGrant }: { available: boolean; onGrant?:
             onChange={(event) => switchTo(event.target.checked)}
           />
         </label>
-        <p id={hintId} className={form.help} aria-live="polite">
-          {t(available ? (note ?? 'settings.reminders.hint') : 'settings.reminders.unavailable')}
-        </p>
+        <div>
+          <p id={hintId} className={form.help}>
+            {t(available ? 'settings.reminders.hint' : 'settings.reminders.unavailable')}
+          </p>
+          <div className={styles.permissionNote} aria-live="polite">
+            {note === 'blocked' && <BlockedNotice />}
+            {note === 'unsupported' && <p className={form.help}>{t('settings.reminders.unsupported')}</p>}
+          </div>
+        </div>
       </div>
       {available && on && (
         <>

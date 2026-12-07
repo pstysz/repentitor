@@ -47,7 +47,7 @@ export function PushStart(): null {
     if (seenOff.current) toast(t('settings.reminders.setupFailed'));
   });
   const granted = useEffectEvent(() => {
-    if (on && ready(push)) push.enable(uid).catch(() => failed());
+    if (on && ready(push)) push.enable(uid).catch(() => toast(t('settings.reminders.setupFailed')));
   });
 
   useEffect(() => {
