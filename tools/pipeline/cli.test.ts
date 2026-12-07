@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type BatchesApi, POLL_MS } from '@repentitor/pipeline/batch';
@@ -770,7 +770,13 @@ describe('flowCost', () => {
   const repositoryConfig = JSON.parse(readFileSync(new URL('../../flow.config.json', import.meta.url), 'utf8')) as { cost: object };
   const flowConfig = { ...repositoryConfig, cost: { ...repositoryConfig.cost, ledgers: 'no-such-ledgers', timeZone: 'Europe/Berlin' } };
 
-  it('returns run under the run limit and an ask line above it', { timeout: 30_000 }, () => {
+  it('runs the flow CLI with XDG_CONFIG_HOME in a temp folder', () => {
+    const home = process.env.XDG_CONFIG_HOME ?? '';
+    expect(home).not.toBe('');
+    expect(realpathSync(home).startsWith(realpathSync(tmpdir()))).toBe(true);
+  });
+
+  it('returns run under the run limit and an ask line above it', () => {
     const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
     for (const [name] of saved) delete process.env[name];
     try {
@@ -783,6 +789,30 @@ describe('flowCost', () => {
       expect(flowCost(repo)(1.1, ledger)).toMatch(/^ask: /);
     } finally {
       Object.assign(process.env, Object.fromEntries(saved));
+    }
+  });
+
+  it('reads the cost limits of a user file under the XDG_CONFIG_HOME of the caller', () => {
+    const saved = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_'));
+    const xdg = process.env.XDG_CONFIG_HOME;
+    for (const [name] of saved) delete process.env[name];
+    try {
+      const repo = join(root, 'repo');
+      spawnSync('git', ['init', '--quiet', repo]);
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(flowConfig));
+      const ledger = join(repo, 'ledger.json');
+      const id = `${new Date().toISOString().replace(/[-:.]/g, '')}-run`;
+      writeFileSync(ledger, JSON.stringify([{ id, model: 'm', batch: false, reserved: 12, actual: 9.5 }]));
+      expect(flowCost(repo)(0.9, ledger)).toMatch(/^wait: /);
+      const home = join(root, 'home');
+      mkdirSync(join(home, 'flow'), { recursive: true });
+      writeFileSync(join(home, 'flow', 'config.json'), JSON.stringify({ cost: { dayLimit: 20 } }));
+      process.env.XDG_CONFIG_HOME = home;
+      expect(flowCost(repo)(0.9, ledger)).toBe('run');
+    } finally {
+      Object.assign(process.env, Object.fromEntries(saved));
+      if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = xdg;
     }
   });
 

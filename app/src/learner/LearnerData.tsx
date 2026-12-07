@@ -15,6 +15,7 @@ const LearnerContext = createContext<LearnerState | null>(null);
 const TrainingContext = createContext<Trainer | null>(null);
 const PortContext = createContext<LearnerPort | null>(null);
 const UnsyncedContext = createContext<Unsynced | null>(null);
+const LatestContext = createContext<(() => LearnerData | null) | null>(null);
 
 const unavailable = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } as unknown as Storage;
 
@@ -36,6 +37,12 @@ export function useLearnerPort(): LearnerPort {
   const port = useContext(PortContext);
   if (port === null) throw new Error('useLearnerPort outside LearnerDataProvider');
   return port;
+}
+
+export function useLatestLearnerData(): () => LearnerData | null {
+  const read = useContext(LatestContext);
+  if (read === null) throw new Error('useLatestLearnerData outside LearnerDataProvider');
+  return read;
 }
 
 export function useUnsyncedCount(): number {
@@ -105,6 +112,7 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [trainer, setTrainer] = useState<Trainer | null>(null);
   const latest = useRef<LearnerData | null>(null);
+  const [readLatest] = useState(() => () => latest.current);
   const [unsynced, setUnsynced] = useState(() => createUnsynced(deviceStorage(), report));
   const [owner, setOwner] = useState(uid);
   if (owner !== uid) {
@@ -173,6 +181,11 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
         Object.assign(written.current, states);
         return states;
       },
+      setHard: (key, on) => {
+        const states = created.setHard(key, on);
+        Object.assign(written.current, states);
+        return states;
+      },
       remove: (key) => {
         const marked = created.remove(key);
         Object.assign(removals.current, marked);
@@ -217,9 +230,11 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   return (
     <PortContext value={port}>
       <UnsyncedContext value={unsynced}>
-        <LearnerContext value={state}>
-          <TrainingContext value={trainer}>{children}</TrainingContext>
-        </LearnerContext>
+        <LatestContext value={readLatest}>
+          <LearnerContext value={state}>
+            <TrainingContext value={trainer}>{children}</TrainingContext>
+          </LearnerContext>
+        </LatestContext>
       </UnsyncedContext>
     </PortContext>
   );

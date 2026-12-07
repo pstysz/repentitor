@@ -177,7 +177,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - A Statistics tab: daily and weekly active learners, new accounts, model requests, and cost in total and per learner.
     The Statistics tab also shows the cost per day on the day boundary of the Anthropic console and the month cost, per the [Public launch stage spec](specs/public-launch.md#handoffs).
   - Health shows recent errors, failed syncs, model failures and the status of Anthropic, Docs API and FCM calls.
-  - A list of all reports with their outcome.
+  - A list of open reports, and per account its reports with their outcome.
   - Block an account, account deletion, per-learner limit override, a global switch for model features, model per task class.
   - Lesson regeneration after a prompt change, per [Prompt versions](architecture.md#prompt-versions).
   - The sync pause for inactive learners of [Inactive learners](specs/pipeline-spike.md#inactive-learners), with its resume on app start.

@@ -4,9 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadConfig, projectStrings } from './flow/config.mjs';
+import { collaboratorRoles } from './flow/adapters/github.mjs';
+import { loadLayers, projectStrings } from './flow/config.mjs';
+import { usageText } from './flow/flow.mjs';
+import { MANAGERS } from './flow/init.mjs';
 
 /** @typedef {{ path: string, text: string }} SourceFile */
+
+/**
+ * @param {string[]} strings
+ * @returns {string[]}
+ */
+function scannedStrings(strings) {
+  const exempt = MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]);
+  return strings.filter((value) => !exempt.includes(value));
+}
 
 /**
  * @param {SourceFile[]} files
@@ -19,12 +31,13 @@ function constantFindings(files, strings, packageName) {
   return files
     .filter(({ path }) => path.startsWith('tools/flow/') || path.startsWith('.claude/skills/flow/'))
     .flatMap(({ path, text }) => {
-      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '');
+      const literalText = text.replaceAll("status === 'waiting'", '').replaceAll("status: 'waiting'", '').replaceAll("? 'ready' : 'starting'", '');
       const found = strings
         .filter((value) => {
-          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text);
+          const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (value.startsWith('/')) return new RegExp(`(?<![./\\w-])${escaped}`).test(text);
           return /[ /.-]/.test(value)
-            ? text.includes(value)
+            ? new RegExp(`${escaped}(?!\\w)`).test(text)
             : [`'${value}'`, `"${value}"`, `\`${value}\``].some((literal) => literalText.includes(literal));
         })
         .map((value) => `${path}: project value ${value}`);
@@ -68,13 +81,15 @@ const strings = [
   'waiting',
   'needs-owner',
   'priority',
+  'ready',
+  'planning',
   'Status',
   'In Progress',
   'origin/main',
   '([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi',
   'node tools/next-issues.mjs',
   '/close-stage',
-  'npm run check && npm run test:emulator && npm run build -w app',
+  'npm run check && npm run test:emulator && VITE_EMULATORS=1 npm run build -w app',
   'npm ci',
   'npm run check',
   'package-lock.json',
@@ -123,6 +138,12 @@ describe('constantFindings', () => {
     expect(slash('tools/flow/begin.mjs')).toEqual([]);
   });
 
+  it('flags a dotted project value only when no word character follows it', () => {
+    expect(find('tools/flow/a.mjs', "const x = 'herdr.space';")).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', 'herdr.space')).toHaveLength(1);
+    expect(find('tools/flow/a.mjs', "const key = 'herdr.spaceLabel';")).toEqual([]);
+  });
+
   it('flags a project value with a space anywhere', () => {
     expect(find('tools/flow/a.mjs', 'already In Progress on board')).toHaveLength(1);
   });
@@ -153,6 +174,12 @@ describe('constantFindings', () => {
 
   it('ignores a file outside both folders', () => {
     expect(find('tools/other.mjs', "'priority' tools/ #7 Repentitor")).toEqual([]);
+  });
+
+  it('accepts a package manager lockfile only when the managers table exempts it', () => {
+    const file = one('tools/flow/a.mjs', "const lockfile = 'package-lock.json';");
+    expect(constantFindings(file, scannedStrings(strings), 'repentitor')).toEqual([]);
+    expect(constantFindings(file, strings, 'repentitor')).toEqual(['tools/flow/a.mjs: project value package-lock.json']);
   });
 });
 
@@ -218,17 +245,18 @@ describe('tracked files', () => {
     tracked
       .filter((path) => prefixes.some((prefix) => path.startsWith(prefix)))
       .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
-  const config = loadConfig(join(root, 'flow.config.json'));
+  const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the eighteen project values of the repository config', () => {
+  it('holds the twenty project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 
   it('keeps project values out of both flow folders', () => {
     const files = read(['tools/flow/', '.claude/skills/flow/']);
     expect(files.map((file) => file.path)).toContain('tools/flow/flow.mjs');
-    expect(constantFindings(files, projectStrings(config), packageName)).toEqual([]);
+    const handWritten = files.filter((file) => file.path !== 'tools/flow/config.schema.json');
+    expect(constantFindings(handWritten, scannedStrings(projectStrings(config)), packageName)).toEqual([]);
   });
 
   it('keeps hooks from reaching into tools', () => {
@@ -240,6 +268,111 @@ describe('tracked files', () => {
     const files = read(paths).filter((file) => paths.includes(file.path));
     expect(files.map((file) => file.path)).toContain('.claude/settings.json');
     expect(files.map((file) => hookCommandFindings(JSON.parse(file.text)))).toEqual(files.map(() => []));
+  });
+});
+
+describe('Issue read', () => {
+  it('lists the collaborator roles of the code in its jq filter', () => {
+    const text = readFileSync(join(root, '.claude/skills/flow/skills/start-issue/SKILL.md'), 'utf8');
+    const issueRead = text.split('\n## ').find((part) => part.startsWith('Issue read'));
+    const list = issueRead?.match(/IN\(([^)]*)\)/)?.[1] ?? '';
+    const roles = [...list.matchAll(/"([A-Z_]+)"/g)].map((match) => match[1]);
+    expect(roles).toEqual(collaboratorRoles);
+  });
+});
+
+/**
+ * @param {string} text
+ * @param {string} heading
+ * @returns {string}
+ */
+function section(text, heading) {
+  const start = text.indexOf(`\n${heading}\n`);
+  if (start === -1) return '';
+  const rest = text.slice(start + heading.length + 2);
+  const end = rest.search(/^## /m);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+/**
+ * @param {string} command
+ * @returns {string[]}
+ */
+function literalWords(command) {
+  const words = command.split(' ').slice(1);
+  const stop = words.findIndex((word) => word.startsWith('<') || word.startsWith('--'));
+  return stop === -1 ? words : words.slice(0, stop);
+}
+
+describe('flow skill requests', () => {
+  const skillPath = join(root, '.claude/skills/flow/skills/flow/SKILL.md');
+  const requests = section(existsSync(skillPath) ? readFileSync(skillPath, 'utf8') : '', '## Requests');
+  const commands = requests
+    .split('\n')
+    .filter((line) => line.startsWith('|'))
+    .flatMap((line) => [...line.matchAll(/`(flow [^`]+)`/g)].map((match) => match[1] ?? ''));
+  const alternatives = usageText()
+    .replace(/^usage: node \S+ /, '')
+    .split(' | ')
+    .map((alternative) => alternative.split(' '));
+
+  it('reads the commands of the Requests table', () => {
+    expect(commands).toContain('flow stop --wait');
+    expect(commands).toContain('flow queue add <N> --first');
+    expect(commands).toContain('flow hold rm <N>...');
+    expect(commands).toContain('flow config show');
+    expect(commands).toContain('flow config set <key> <value> --user');
+  });
+
+  it('reads questionSkill through flow config show --json', () => {
+    const text = existsSync(skillPath) ? readFileSync(skillPath, 'utf8') : '';
+    expect(text).toContain('`questionSkill` from the `values` of `flow config show --json`');
+  });
+
+  it('runs only commands that a usage alternative names with each flag', () => {
+    const unmatched = commands.filter((command) => {
+      const words = literalWords(command);
+      const flags = command.split(' ').filter((word) => word.startsWith('--'));
+      return !alternatives.some(
+        (alternative) => words.every((word, index) => alternative[index] === word) && flags.every((flag) => alternative.join(' ').includes(flag)),
+      );
+    });
+    expect(unmatched).toEqual([]);
+  });
+});
+
+describe('flow skill config reads', () => {
+  /** @param {string} name */
+  const skill = (name) => readFileSync(join(root, `.claude/skills/flow/skills/${name}/SKILL.md`), 'utf8');
+
+  it.each(['start-issue', 'land-branch', 'flow-orchestrate'])('%s reads other values through flow config show --json', (name) => {
+    expect(skill(name)).toContain('Every other value of the config is the effective value in the `values` of `flow config show --json`');
+  });
+
+  it('config leaves the baseRef branch check of a project key to the CLI', () => {
+    expect(skill('config')).toContain(
+      'When the `flow.config.json` of the worktree sets `baseRef`, the CLI refuses it on the branch of that `baseRef`.',
+    );
+  });
+});
+
+describe('flow-resume stored question file', () => {
+  const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-resume/SKILL.md'), 'utf8');
+
+  it('asks the question file again only with the owner label and no recorded answer', () => {
+    expect(text).toContain(
+      'When none exists, the issue carries `labels.needsOwner` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
+    );
+  });
+});
+
+describe('flow-orchestrate owner requests', () => {
+  const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-orchestrate/SKILL.md'), 'utf8');
+  const owner = section(text, '## Owner requests');
+
+  it('points to the requests of the flow skill and holds no table', () => {
+    expect(owner).toContain('](../flow/SKILL.md#requests)');
+    expect(owner.split('\n').filter((line) => line.startsWith('|'))).toEqual([]);
   });
 });
 

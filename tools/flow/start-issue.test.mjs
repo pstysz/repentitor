@@ -3,9 +3,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { loadConfig } from './config.mjs';
+import { loadLayers } from './config.mjs';
 import { claim, listSlots, listTabs, pausePath, slotsDir, updateSlot, writePause } from './flow.mjs';
-import { blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, rootIo, start, waitingProblem } from './start-issue.mjs';
+import {
+  authorProblem,
+  blockerProblem,
+  boardProblem,
+  branchProblem,
+  claimProblem,
+  parseBranch,
+  rootIo,
+  start,
+  waitingProblem,
+} from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
 writeFileSync(
@@ -30,7 +40,7 @@ writeFileSync(
     flowDir: 'lib/flow',
   }),
 );
-const { slotCap, stateDir } = loadConfig(configPath);
+const { slotCap, stateDir } = loadLayers({ project: configPath });
 
 /**
  * @param {string} dir
@@ -103,6 +113,20 @@ describe('waitingProblem', () => {
 
   it('matches the label name exactly', () => {
     expect(waitingProblem([{ name: 'paused-x' }, { name: 'Paused' }], 'paused')).toBeNull();
+  });
+});
+
+describe('authorProblem', () => {
+  it.each(['OWNER', 'COLLABORATOR'])('passes the role %s', (role) => {
+    expect(authorProblem(role)).toBeNull();
+  });
+
+  it.each(['NONE', 'CONTRIBUTOR', 'MEMBER'])('names the role %s', (role) => {
+    expect(authorProblem(role)).toBe(`author ${role}`);
+  });
+
+  it('names a missing role as unknown', () => {
+    expect(authorProblem(undefined)).toBe('author unknown');
   });
 });
 

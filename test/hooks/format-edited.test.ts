@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { type ExecFileSyncOptionsWithStringEncoding, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,16 +12,30 @@ const messy = 'const  a = {b:1,\n      c: "x"}\n';
 const formatted = "const a = { b: 1, c: 'x' };\n";
 
 type HookResult = { code: number | null; stdout: string; stderr: string };
+type Exec = (file: string, args: string[], options: ExecFileSyncOptionsWithStringEncoding) => string;
+type Call = { file: string; args: string[]; options: ExecFileSyncOptionsWithStringEncoding };
+type Hook = { formatEdited: (options: { input: string; env: NodeJS.ProcessEnv; exec: Exec }) => string };
+
+const { formatEdited } = (await import(hook)) as Hook;
 
 function cleanEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') && key !== 'CLAUDE_PROJECT_DIR'));
 }
 
-function runHook(input: unknown, { cwd, project }: { cwd: string; project?: string }): Promise<HookResult> {
+function format(input: unknown, project: string, calls: Call[] = []): string {
+  const exec: Exec = (file, args, options) => {
+    calls.push({ file, args, options });
+    return execFileSync(file, args, { ...options, timeout: undefined });
+  };
+  return formatEdited({ input: JSON.stringify(input), env: { ...cleanEnv(), CLAUDE_PROJECT_DIR: project }, exec });
+}
+
+function runHook(input: unknown, { cwd, project, env: extra }: { cwd: string; project?: string; env?: NodeJS.ProcessEnv }): Promise<HookResult> {
   const env = cleanEnv();
   if (project) env.CLAUDE_PROJECT_DIR = project;
+  Object.assign(env, extra);
   return new Promise((done) => {
-    const child = spawn('node', [hook], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [hook], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => {
@@ -69,24 +83,34 @@ describe('format-edited hook', () => {
     const file = join(repo.dir, 'src/a.ts');
     await mkdir(dirname(file));
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe(formatted);
+  });
+
+  it('gives each git call a 5000 ms timeout and Biome a 20 s timeout with no output', async () => {
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const calls: Call[] = [];
+    expect(format(edited(file), repo.dir, calls)).toBe('');
+    expect(await readFile(file, 'utf8')).toBe(formatted);
+    const git = calls.filter((call) => call.file === 'git');
+    const biome = calls.filter((call) => call.file !== 'git');
+    expect(git.map((call) => call.options.timeout)).toEqual([5000, 5000, 5000]);
+    expect(biome).toHaveLength(1);
+    expect(biome[0]?.options).toMatchObject({ timeout: 20_000, stdio: 'ignore' });
   });
 
   it('formats a .json file', async () => {
     const file = join(repo.dir, 'a.json');
     await writeFile(file, '{"a":1,\n   "b":[1,2]}');
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe('{ "a": 1, "b": [1, 2] }\n');
   });
 
   it('formats from the checkout of the file, not the working directory', async () => {
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.mainDir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe(formatted);
   });
 
@@ -94,8 +118,7 @@ describe('format-edited hook', () => {
     const file = join(repo.dir, 'seed/a.json');
     await mkdir(dirname(file));
     await writeFile(file, '{"a":1}');
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe('{"a":1}');
   });
 
@@ -117,8 +140,7 @@ describe('format-edited hook', () => {
     outside.push(dir);
     const file = join(dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
@@ -130,8 +152,7 @@ describe('format-edited hook', () => {
     await plantBiome(dir, marker);
     const file = join(dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await exists(marker)).toBe(false);
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
@@ -141,8 +162,7 @@ describe('format-edited hook', () => {
     await plantBiome(repo.dir, marker);
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await exists(marker)).toBe(false);
     expect(await readFile(file, 'utf8')).toBe(formatted);
   });
@@ -153,8 +173,7 @@ describe('format-edited hook', () => {
     await writeFile(join(dir, 'package.json'), '{"name":"@biomejs/biome","version":"0.0.1"}');
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
@@ -165,8 +184,7 @@ describe('format-edited hook', () => {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@biomejs/biome', version }));
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(format(edited(file), repo.dir)).toBe('');
     expect(await readFile(file, 'utf8')).toBe(formatted);
   });
 
@@ -178,10 +196,7 @@ describe('format-edited hook', () => {
     await chmod(bin, 0o755);
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toMatch(/^format-edited: .*biome.*\(SIG(KILL|TERM)\)\n$/);
+    expect(format(edited(file), repo.dir)).toMatch(/^format-edited: .*biome.*\(SIG(KILL|TERM)\)\n$/);
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
@@ -193,10 +208,7 @@ describe('format-edited hook', () => {
     await chmod(bin, 0o755);
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toMatch(/^format-edited: .*biome.*\((exit 137|SIGTERM)\)\n$/);
+    expect(format(edited(file), repo.dir)).toMatch(/^format-edited: .*biome.*\((exit 137|SIGTERM)\)\n$/);
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 
@@ -208,10 +220,19 @@ describe('format-edited hook', () => {
     await chmod(bin, 0o755);
     const file = join(repo.dir, 'a.ts');
     await writeFile(file, messy);
-    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir });
+    expect(format(edited(file), repo.dir)).toMatch(/^(format-edited: .*biome.*\(SIGTERM\)\n)?$/);
+    expect(await readFile(file, 'utf8')).toBe(messy);
+  });
+
+  it('exits 0 with one stderr line and no stdout when git cannot start', async () => {
+    const empty = await realpath(await mkdtemp(join(tmpdir(), 'repentitor-nogit-')));
+    outside.push(empty);
+    const file = join(repo.dir, 'a.ts');
+    await writeFile(file, messy);
+    const result = await runHook(edited(file), { cwd: repo.dir, project: repo.dir, env: { PATH: empty } });
     expect(result.code).toBe(0);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toMatch(/^(format-edited: .*biome.*\(SIGTERM\)\n)?$/);
+    expect(result.stderr).toMatch(/^format-edited: [^\n]+\n$/);
     expect(await readFile(file, 'utf8')).toBe(messy);
   });
 

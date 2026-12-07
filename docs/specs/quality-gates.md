@@ -32,7 +32,7 @@ Each section below that has repository files ships in one PR, in this order.
 The repository is private on GitHub Free, per [Workload Identity Federation](delivery.md#workload-identity-federation). Its GitHub Actions minutes have a monthly limit until publication. The gates run only on changes that can break the app.
 
 - Workflow `Gates` in `.github/workflows/gates.yml` holds job `e2e`.
-- It runs on a `pull_request` that changes `app/**`, `functions/**`, `packages/**`, `e2e/**`, `seed/**`, `tools/**` outside `tools/flow/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `playwright.config.ts` or `.github/workflows/gates.yml`.
+- It runs on a `pull_request` that changes `app/**`, `functions/**`, `packages/**`, `e2e/**`, `seed/**`, `tools/**` outside `tools/flow/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `.java-version`, `playwright.config.ts` or `.github/workflows/gates.yml`.
 - It also runs on `workflow_dispatch`, so a docs-only PR such as Exit checks can start it.
 - It skips the release PR, whose branch starts with `release-please--`.
 - A required check whose workflow a path filter skips stays pending and blocks the merge. #2 decides on the filter when it sets required checks.
@@ -41,7 +41,7 @@ The repository is private on GitHub Free, per [Workload Identity Federation](del
 
 Workflow `Gates` gets job `e2e`.
 
-1. It sets up Node and Java 25, runs `npm ci` and restores the emulator cache of job `check` of workflow `CI`.
+1. It sets up Node and Java from `.nvmrc` and `.java-version`, runs `npm ci` and restores the emulator cache of job `check` of workflow `CI`.
 2. It runs `npx playwright install --with-deps --no-shell chromium`. The browsers are not cached, per the Playwright CI guide.
 3. It runs `npm run test:e2e`.
 4. On failure it uploads `test-results/` as an artifact kept 7 days.

@@ -466,6 +466,8 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0018. Task flow runner, state and questions](adr/0018-task-flow-runner-state-and-questions.md) | Proposed | interactive worker tabs without Remote Control, state from `claude agents --json`, owner questions as picks relayed by the orchestrator, the CLI under `tools/` with skills and hooks under `.claude/skills/` |
 | [0019. Reminder schedule](adr/0019-reminder-schedule.md) | Proposed | a next reminder time in the account, advanced by a scheduled check |
 | [0020. Error report writers](adr/0020-error-report-writers.md) | Proposed | the report patch fixes a reported own word, functions count report answers, an admin script updates queued reports until the admin panel |
+| [0021. Task flow config layers](adr/0021-flow-config-layers.md) | Proposed | layered flow config modelled on git config, one schema with project and user scope, no Claude Code `userConfig` |
+| [0022. Listener on the learner document](adr/0022-learner-document-listener.md) | Accepted | the app listens to the learner document as well as the account document |
 
 ## Work plan
 

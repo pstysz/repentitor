@@ -10,7 +10,7 @@ import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import { LearnerDataProvider, useLearnerData, useLearnerPort, useTraining, useUnsyncedCount } from './LearnerData.tsx';
+import { LearnerDataProvider, useLatestLearnerData, useLearnerData, useLearnerPort, useTraining, useUnsyncedCount } from './LearnerData.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from './port.ts';
 
 afterEach(() => {
@@ -65,12 +65,71 @@ test('unmount stops the watch', () => {
   expect(stop).toHaveBeenCalled();
 });
 
+const reads: { latest: () => LearnerData | null; rendered: LearnerState | null } = { latest: () => null, rendered: null };
+
+function Reader(): null {
+  reads.latest = useLatestLearnerData();
+  reads.rendered = useLearnerData();
+  return null;
+}
+
+function Latest(): null {
+  useLatestLearnerData();
+  return null;
+}
+
+test('the latest learner data reads an emitted state before its render commits', () => {
+  const first = { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} };
+  const next = { ...first, stats: { summary: {} } } as unknown as LearnerData;
+  const learner = liveLearner({ status: 'fresh', data: first });
+  render(
+    <AuthGate auth={signedIn}>
+      <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
+        <LearnerDataProvider port={learner.port}>
+          <Reader />
+        </LearnerDataProvider>
+      </ProfileGate>
+    </AuthGate>,
+  );
+  const read = reads.latest;
+  expect(read()).toEqual(first);
+  act(() => {
+    learner.emit({ status: 'fresh', data: next });
+    expect(read()).toEqual(next);
+    expect(reads.rendered).toEqual({ status: 'fresh', data: first });
+  });
+  expect(reads.latest).toBe(read);
+  expect(reads.rendered).toEqual({ status: 'fresh', data: next });
+});
+
+test('useLatestLearnerData outside the provider throws', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(() => render(<Latest />)).toThrow('useLatestLearnerData outside LearnerDataProvider');
+});
+
 test('useLearnerData outside the provider throws', () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   expect(() => render(<Probe />)).toThrow('useLearnerData outside LearnerDataProvider');
 });
 
 const empty = { lessons: {}, progress: {}, words: {}, removed: {}, stats: {} };
+
+const unreviewed: EntryState = {
+  state: 2,
+  scheduleStatus: 'review',
+  stability: 3,
+  stabilityFast: 2,
+  difficulty: 5,
+  dueAt: 1_000,
+  lastReviewAt: null,
+  reps: 1,
+  lapses: 0,
+  scheduledDays: 3,
+  learningStep: 0,
+  v: 1,
+  recent: [],
+  hard: null,
+};
 
 const vocab: SessionCard = {
   key: 'L01:c01',
@@ -88,6 +147,7 @@ const vocab: SessionCard = {
 
 let trainer: ReturnType<typeof useTraining> = null;
 let progress: string[] = [];
+let docs: LearnerData['progress'] = {};
 let removed: LearnerData['removed'] = {};
 let words: LearnerData['words'] = {};
 let items: NonNullable<LearnerData['progress'][string]['items']> = {};
@@ -100,6 +160,7 @@ function Trained(): string {
   }, [current]);
   progress = state.status === 'loading' ? [] : Object.keys(state.data.progress);
   items = state.status === 'loading' ? {} : (state.data.progress.L01?.items ?? {});
+  docs = state.status === 'loading' ? {} : state.data.progress;
   removed = state.status === 'loading' ? {} : state.data.removed;
   words = state.status === 'loading' ? {} : state.data.words;
   return `${state.status}:${current === null ? 'no-trainer' : 'trainer'}`;
@@ -177,6 +238,20 @@ test('a snapshot that still holds the wrong answer shows the override', async ()
     emit({ status: 'fresh', data: { ...empty, progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: wrong as EntryState } } } } }),
   );
   expect(items.c01).toEqual(overridden);
+});
+
+test('a fresh emission keeps a pending hard toggle', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(9);
+  const reviewed = { ...unreviewed, lastReviewAt: 5 };
+  const stored = { ...empty, progress: { L01: { schemaVersion: 1 as const, updatedAt: 7, items: { c01: reviewed } } } };
+  const { port, emit } = liveLearner({ status: 'cached', data: stored });
+  await ready(port);
+  act(() => {
+    trainer?.setHard('L01:c01', true);
+  });
+  act(() => emit({ status: 'fresh', data: stored }));
+  expect(docs.L01?.items?.c01).toEqual({ ...reviewed, hard: { state: 'hard', at: 9, auto: false } });
 });
 
 test('a fresh emission keeps a pending removal and a pending restore', async () => {

@@ -340,6 +340,31 @@ describe('withNewer', () => {
     expect(withNewer(base, { 'L01:c01': state(8, null) }).progress.L01?.items?.c01).toEqual(state(1, 500));
   });
 
+  const flagged = (reps: number, at: number | null): EntryState => ({
+    ...state(reps, 500),
+    hard: at === null ? null : { state: 'hard', at, auto: false },
+  });
+  const tied = (data: EntryState): LearnerData => ({ ...empty(), progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: data } } } });
+
+  it('takes a written state with an equal review and a later hard time', () => {
+    const next = withNewer(tied(flagged(1, 100)), { 'L01:c01': flagged(1, 200) });
+    expect(next.progress.L01?.items?.c01).toEqual(flagged(1, 200));
+  });
+
+  it('takes a written state with an equal review and a hard flag where the data has none', () => {
+    const next = withNewer(tied(flagged(1, null)), { 'L01:c01': flagged(1, 200) });
+    expect(next.progress.L01?.items?.c01).toEqual(flagged(1, 200));
+  });
+
+  it('keeps the data state with an equal review when its hard time is later or equal', () => {
+    expect(withNewer(tied(flagged(1, 300)), { 'L01:c01': flagged(2, 200) }).progress.L01?.items?.c01).toEqual(flagged(1, 300));
+    expect(withNewer(tied(flagged(1, 200)), { 'L01:c01': flagged(2, 200) }).progress.L01?.items?.c01).toEqual(flagged(1, 200));
+  });
+
+  it('keeps the data state with an equal review when the written one has no hard flag', () => {
+    expect(withNewer(tied(flagged(1, 100)), { 'L01:c01': flagged(2, null) }).progress.L01?.items?.c01).toEqual(flagged(1, 100));
+  });
+
   it('never mutates its inputs', () => {
     const before = structuredClone(base);
     const written = { 'L01:c01': state(8, 600) };

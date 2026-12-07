@@ -2,7 +2,7 @@ import type { CardType } from '../session/mix.ts';
 import type { Outcome } from '../srs/outcome.ts';
 import type { FieldWrite } from './flush.ts';
 
-export type SessionMode = 'quick' | 'review' | 'random' | 'lesson' | 'redo' | 'own' | 'weak';
+export type SessionMode = 'quick' | 'review' | 'random' | 'lesson' | 'redo' | 'own' | 'weak' | 'hard';
 
 export type Telemetry = {
   readonly sessions?: Readonly<Partial<Record<string, number>>>;
@@ -35,6 +35,8 @@ export const HINT_TELEMETRY: Telemetry = { hints: { l1: 1 } };
 export const DESCRIBE_TELEMETRY: Telemetry = { hints: { l2: 1 } };
 
 export const ASK_TELEMETRY: Telemetry = { ask: 1 };
+
+export const REPORT_TELEMETRY: Telemetry = { reports: 1 };
 
 export const sessionTelemetry = (mode: SessionMode): Telemetry => ({ sessions: { [mode]: 1 } });
 

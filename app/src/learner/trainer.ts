@@ -15,6 +15,7 @@ import {
   answerTelemetry,
   DESCRIBE_TELEMETRY,
   HINT_TELEMETRY,
+  REPORT_TELEMETRY,
   type SessionMode,
   sessionTelemetry,
   type Telemetry,
@@ -22,7 +23,7 @@ import {
 import { newWordId, type Word, wordPageFor } from '@repentitor/core/store/words';
 import { entryKeysOf, itemKeysOf, pageOfWord, type Removals, statesOf, withDay, withRemovals, withStates, withWord } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
-import { answerOps, flushOps, removalOps, summaryOp, wordOps } from './writes.ts';
+import { answerOps, flushOps, hardOps, type ReportCounters, type ReportFields, removalOps, reportOps, summaryOp, wordOps } from './writes.ts';
 
 export const FLUSH_EVERY = 20;
 
@@ -40,6 +41,8 @@ export type Trainer = {
   restore(key: string): Removals;
   saveWord(id: string | null, fields: Omit<Word, 'at'>): string;
   deleteWord(id: string): void;
+  setHard(key: string, on: boolean): Readonly<Record<string, EntryState>>;
+  report(input: ReportFields, counters: ReportCounters): Promise<void>;
 };
 
 type Deps = {
@@ -95,21 +98,33 @@ export function createTrainer(deps: Deps): Trainer {
     return [own as NonNullable<typeof own>, ...linked] as const;
   };
 
-  const save = (day: string, states: Readonly<Record<string, EntryState>>, records: Readonly<Record<string, ReviewLogRecord>>): void => {
-    deps.update((data) => withStates(data, states));
-    send(answerOps({ uid, day, states, records, pages: deps.data().words, known }), true);
-    for (const key of Object.keys(states)) {
+  const learn = (keys: readonly string[]): void => {
+    for (const key of keys) {
       const place = placeOf(key);
       if (place.collection === 'progress') known.progress.add(place.doc);
       const pageId = place.collection === 'words' ? pageOfWord(deps.data(), place.id) : undefined;
       if (pageId !== undefined) known.words.add(pageId);
     }
+  };
+
+  const save = (day: string, states: Readonly<Record<string, EntryState>>, records: Readonly<Record<string, ReviewLogRecord>>): void => {
+    deps.update((data) => withStates(data, states));
+    send(answerOps({ uid, day, states, records, pages: deps.data().words, known }), true);
+    learn(Object.keys(states));
     known.logDays.add(day);
   };
 
   const addToDay = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
     const before = buffer.get(day) ?? { counters: emptyCounters(), telemetry: {} };
     buffer.set(day, { counters: addCounters(before.counters, counters), telemetry: addTelemetry(before.telemetry, telemetry) });
+  };
+
+  const unreport = (day: string): void => {
+    const { counters, telemetry } = buffer.get(day) ?? { counters: emptyCounters(), telemetry: {} };
+    const { reports = 0, ...rest } = telemetry;
+    const left = reports === 1 ? rest : { ...rest, reports: reports - 1 };
+    if (!hasCounts(counters) && Object.keys(left).length === 0) buffer.delete(day);
+    else buffer.set(day, { counters, telemetry: left });
   };
 
   const buffered = (day: string, counters: DayCounters, telemetry: Telemetry): void => {
@@ -239,6 +254,26 @@ export function createTrainer(deps: Deps): Trainer {
     deleteWord(id) {
       const pageId = pageOfWord(deps.data(), id);
       if (pageId !== undefined) put(pageId, id, null);
+    },
+    setHard(key, on) {
+      const state = statesOf(deps.data())[key];
+      if (state === undefined || state.lastReviewAt === null) return {};
+      const hard = { state: on ? ('hard' as const) : ('off' as const), at: deps.now(), auto: false };
+      const marked = { ...state, hard };
+      const states = { [key]: marked };
+      deps.update((data) => withStates(data, states));
+      send(hardOps(uid, key, marked, deps.data().words, known), true);
+      learn([key]);
+      unsummarised = true;
+      return states;
+    },
+    report(input, counters) {
+      const day = dayKey(deps.now(), timeZone);
+      addToDay(day, emptyCounters(), REPORT_TELEMETRY);
+      const write = deps.write(reportOps(uid, input, counters));
+      write.then(undefined, () => unreport(day));
+      deps.track(write);
+      return write;
     },
   };
 }

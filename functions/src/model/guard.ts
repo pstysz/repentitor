@@ -34,14 +34,15 @@ const assertNotOpen = (learner: LearnerUsage, call: ReserveCall): void => {
   }
 };
 
-const settleCosts = (learner: LearnerUsage, platform: PlatformUsage, costs: readonly ActualCost[]): boolean => {
+const settleCosts = (learner: LearnerUsage, platform: PlatformUsage, costs: readonly ActualCost[], admin: boolean): boolean => {
   let settled = false;
   for (const { id, actual } of costs) {
     const reservation = Object.hasOwn(learner.current.reservations, id) ? learner.current.reservations[id] : undefined;
     if (reservation === undefined) continue;
     learner.current.cost += actual;
     if (reservation.budget === 'interactive' && reservation.at < learner.weekOneEnd) learner.current.weekOneCost += actual;
-    platform.current.cost += actual;
+    if (admin) platform.current.adminCost = (platform.current.adminCost ?? 0) + actual;
+    else platform.current.cost += actual;
     delete learner.current.reservations[id];
     delete platform.current.reservations[reservation.key];
     settled = true;
@@ -55,12 +56,14 @@ export const firestoreGuard = ({
   now = Date.now,
   creationTime = authCreationTime,
   newKey = randomUUID,
+  admin = false,
 }: {
   db: Firestore;
   limits: Limits;
   now?: () => number;
   creationTime?: (uid: string) => Promise<number>;
   newKey?: () => string;
+  admin?: boolean;
 }): CostGuard => {
   const platformRef = db.doc(platformUsagePath());
 
@@ -74,11 +77,18 @@ export const firestoreGuard = ({
     };
   };
 
-  const rollMonth = (tx: Transaction, current: { month: string; cost: number }, month: string, closedPath: (month: string) => string): boolean => {
+  const rollMonth = (
+    tx: Transaction,
+    current: { month: string; cost: number; adminCost?: number | undefined },
+    month: string,
+    closedPath: (month: string) => string,
+  ): boolean => {
     if (month <= current.month) return false;
-    tx.set(db.doc(closedPath(current.month)), { cost: current.cost });
+    const { adminCost } = current;
+    tx.set(db.doc(closedPath(current.month)), adminCost === undefined ? { cost: current.cost } : { cost: current.cost, adminCost });
     current.month = month;
     current.cost = 0;
+    delete current.adminCost;
     return true;
   };
 
@@ -133,13 +143,24 @@ export const firestoreGuard = ({
     return undefined;
   };
 
+  const persist = (
+    tx: Transaction,
+    stored: Awaited<ReturnType<typeof load>>,
+    docs: { learner: LearnerUsage; platform: PlatformUsage },
+    changed: { learner: boolean; platform: boolean },
+    pass: boolean,
+  ): void => {
+    if (pass || stored.learner === undefined || changed.learner) tx.set(stored.learnerRef, docs.learner);
+    if ((pass && !admin) || stored.platform === undefined || changed.platform) tx.set(platformRef, docs.platform);
+  };
+
   const add = (call: ReserveCall, learner: LearnerUsage, platform: PlatformUsage, at: number): void => {
     learner.current.requests += call.counts.daily;
     learner.current.burst += call.counts.burst;
     for (const { id, maxCost, batch } of call.entries) {
       const key = newKey();
       learner.current.reservations[id] = { key, maxCost, at, budget: call.budget, batch };
-      platform.current.reservations[key] = { maxCost, at, batch };
+      if (!admin) platform.current.reservations[key] = { maxCost, at, batch };
     }
   };
 
@@ -159,11 +180,9 @@ export const firestoreGuard = ({
         const platform = stored.platform ?? newPlatform(at);
         const changed = rollAndRelease(tx, call.learner, learner, platform, at);
         assertNotOpen(learner, call);
-        const refused = check(call, learner, platform, at);
-        const pass = refused === undefined;
-        if (pass) add(call, learner, platform, at);
-        if (pass || stored.learner === undefined || changed.learner) tx.set(stored.learnerRef, learner);
-        if (pass || stored.platform === undefined || changed.platform) tx.set(platformRef, platform);
+        const refused = admin ? undefined : check(call, learner, platform, at);
+        if (refused === undefined) add(call, learner, platform, at);
+        persist(tx, stored, { learner, platform }, changed, refused === undefined);
         return refused ?? { ok: true };
       });
     },
@@ -175,7 +194,7 @@ export const firestoreGuard = ({
         if (learner === undefined) return;
         const learnerRolled = rollMonth(tx, learner.current, monthKey(at), (month) => usageMonthPath(uid, month));
         const platformRolled = rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath);
-        const settled = settleCosts(learner, platform, costs);
+        const settled = settleCosts(learner, platform, costs, admin);
         if (learnerRolled || settled) tx.set(learnerRef, learner);
         if (platformRolled || settled) tx.set(platformRef, platform);
       }),

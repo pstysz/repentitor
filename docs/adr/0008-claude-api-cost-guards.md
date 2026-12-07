@@ -273,3 +273,9 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - The first import pool of 5 USD a day still covers about 2 first imports a day. The measured first import reserved 3.38 USD before it settled at 1.22 USD on a warm cache.
   - The largest output is 19,731 tokens, thinking included. It is below the 24,000-token threshold of the 2026-11-23 amendment, so the cap stays 32,000 tokens with 38% headroom.
   - The global limit, the admin reserve, the learner share, the registration close, the per-learner model cost limit, the new account limit and the first import pool stay.
+- 2026-12-06: An admin call and an admin section follow [Admin calls](../specs/claude-integration.md#admin-calls) of the Claude integration stage spec.
+  - The "reserved in `platform/usage`" statements of [Cost recording](#cost-recording) and its invariants cover learner calls and learner sections.
+  - The global month cost is `cost` plus `adminCost` of `platform/usage`.
+- 2026-12-06: The [Platform stage spec](../specs/platform.md#cost-accounting-items) designs each item of [Open until the Platform stage spec](#open-until-the-platform-stage-spec) and names its test.
+  - The registration close reads the spent learner cost of the month. Open reservations do not count.
+  - The spend cap evaluation records its result in a later amendment.

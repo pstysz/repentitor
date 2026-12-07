@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { removedKeysOf } from './apply.ts';
 import type { LearnerData, WriteOp } from './port.ts';
 import { createTrainer, FLUSH_EVERY } from './trainer.ts';
+import type { ReportFields } from './writes.ts';
 
 const berlin = (iso: string): number => Date.parse(iso);
 
@@ -50,7 +51,7 @@ const hardState = (dueAt: number): EntryState => ({
   hard: { state: 'hard', at: berlin('2026-03-05T12:00:00+01:00'), auto: true },
 });
 
-const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
+const setup = async (initial: Partial<LearnerData> = {}, pending = false, reportWrite?: () => Promise<void>) => {
   let data: LearnerData = { lessons: { L01: lesson('L01', ['c01', 'c02']) }, progress: {}, words: {}, removed: {}, stats: {}, ...initial };
   let now = berlin('2026-03-10T12:00:00+01:00');
   let id = 0;
@@ -66,6 +67,7 @@ const setup = async (initial: Partial<LearnerData> = {}, pending = false) => {
     randomBytes: () => new Uint8Array(12).fill(++fill),
     write: (ops) => {
       writes.push(ops);
+      if (reportWrite !== undefined && ops.some((op) => op.path.includes('/reports/'))) return reportWrite();
       return pending ? new Promise<void>(() => {}) : Promise.resolve();
     },
     track: (write) => {
@@ -646,6 +648,100 @@ describe('own words', () => {
   });
 });
 
+describe('setHard', () => {
+  const now = berlin('2026-03-10T12:00:00+01:00');
+  const reviewed = { ...hardState(berlin('2026-03-20T12:00:00+01:00')), hard: null };
+  const progress = (c01: EntryState) => ({ L01: { schemaVersion: 1 as const, updatedAt: null, items: { c01 } } });
+  const fieldOf = (op: WriteOp | undefined) => op?.fields[0];
+
+  it('on marks a reviewed state hard by hand, applies it and keeps the other fields', async () => {
+    const { trainer, writes, data } = await setup({ progress: progress(reviewed) });
+    const marked = { ...reviewed, hard: { state: 'hard' as const, at: now, auto: false } };
+    expect(trainer.setHard('L01:c01', true)).toEqual({ 'L01:c01': marked });
+    expect(data().progress.L01?.items?.c01).toEqual(marked);
+    expect(writes).toEqual([
+      [
+        {
+          path: 'learners/u1/progress/L01',
+          mode: 'update',
+          fields: [
+            { path: ['items', 'c01', 'hard'], value: { kind: 'value', value: marked.hard } },
+            { path: ['updatedAt'], value: { kind: 'serverTime' } },
+          ],
+        },
+      ],
+    ]);
+  });
+
+  it('off turns an automatic hard flag off by hand', async () => {
+    const { trainer, writes } = await setup({ progress: progress(hardState(1)) });
+    expect(trainer.setHard('L01:c01', false)).toEqual({ 'L01:c01': { ...hardState(1), hard: { state: 'off', at: now, auto: false } } });
+    expect(fieldOf(writes[0]?.[0])).toEqual({
+      path: ['items', 'c01', 'hard'],
+      value: { kind: 'value', value: { state: 'off', at: now, auto: false } },
+    });
+  });
+
+  it('writes nothing for a key without a state or a never reviewed state', async () => {
+    const { trainer, writes, data } = await setup({ progress: progress({ ...reviewed, lastReviewAt: null }) });
+    const before = data();
+    trainer.start();
+    expect(trainer.setHard('L01:c02', true)).toEqual({});
+    expect(trainer.setHard('L01:c01', true)).toEqual({});
+    trainer.hide();
+    expect(writes.map(paths)).toEqual([['learners/u1/stats/summary']]);
+    expect(data().progress).toEqual(before.progress);
+  });
+
+  it('merges on a new document and updates on the next toggle', async () => {
+    const { trainer, writes, data, setData } = await setup();
+    setData({ ...data(), progress: progress(reviewed) });
+    trainer.setHard('L01:c01', true);
+    trainer.setHard('L01:c01', false);
+    expect(writes.map((ops) => ops[0]?.mode)).toEqual(['merge', 'update']);
+  });
+
+  it('writes the flag of an own word to its page and adds the page to the known pages', async () => {
+    const { trainer, writes, data, setData } = await setup();
+    const words = {
+      '2026-11': {
+        schemaVersion: 1 as const,
+        updatedAt: null,
+        words: { w1: { native: 'kot', en: 'cat', example: '', note: '', accept: [], at: 100 } },
+        items: { w1: reviewed },
+      },
+    };
+    setData({ ...data(), words });
+    trainer.setHard('own:w1', true);
+    trainer.setHard('own:w1', false);
+    expect(writes.map((ops) => [ops[0]?.path, ops[0]?.mode])).toEqual([
+      [wordPagePath('u1', '2026-11'), 'merge'],
+      [wordPagePath('u1', '2026-11'), 'update'],
+    ]);
+    expect(writes[1]?.[0]?.fields).toEqual([
+      { path: ['items', 'w1'], value: { kind: 'value', value: { ...reviewed, hard: { state: 'off', at: now, auto: false } } } },
+      { path: ['updatedAt'], value: { kind: 'serverTime' } },
+    ]);
+    expect(data().words['2026-11']?.items?.w1?.hard).toEqual({ state: 'off', at: now, auto: false });
+  });
+
+  it('the next hide writes a summary with the hard count', async () => {
+    const { trainer, writes } = await setup({ progress: progress(reviewed) });
+    trainer.start();
+    trainer.setHard('L01:c01', true);
+    trainer.hide();
+    const summary = writes[2]?.[0];
+    expect(summary?.path).toBe('learners/u1/stats/summary');
+    expect(summary?.fields).toContainEqual({ path: ['hard'], value: { kind: 'value', value: 1 } });
+  });
+
+  it('passes its write to track', async () => {
+    const { trainer, tracked } = await setup({ progress: progress(reviewed) });
+    trainer.setHard('L01:c01', true);
+    expect(tracked).toHaveLength(1);
+  });
+});
+
 describe('track', () => {
   it('answer passes its write to track', async () => {
     const { trainer, tracked } = await setup();
@@ -820,5 +916,83 @@ describe('override', () => {
       trainer.answer(vocab, 'wrong', false, 900);
       trainer.remove(vocab.key);
     });
+  });
+});
+
+describe('report', () => {
+  const fields: ReportFields = {
+    key: 'L01:c01',
+    lessonId: 'L01',
+    kind: 'item',
+    targetId: 'c01',
+    reason: 'accept',
+    comment: '',
+    userAnswer: 'went',
+    verdict: 'wrong',
+    snapshot: null,
+  };
+  const counters = { openReports: 1, reportSeq: 3 };
+
+  it('writes the counter update and the report in one call', async () => {
+    const { trainer, writes } = await setup();
+    await trainer.report(fields, counters);
+    expect(writes).toHaveLength(1);
+    expect(paths(writes[0] ?? [])).toEqual(['learners/u1', 'learners/u1/reports/r4']);
+  });
+
+  it('tracks the write and returns it', async () => {
+    const { trainer, tracked } = await setup({}, true);
+    const returned = trainer.report(fields, counters);
+    expect(tracked).toEqual([returned]);
+  });
+
+  it('rejects when the write rejects', async () => {
+    const { trainer } = await setup({}, false, () => Promise.reject(new Error('rules')));
+    await expect(trainer.report(fields, counters)).rejects.toThrow('rules');
+  });
+
+  it('counts no report for a rejected write before the next flush', async () => {
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } }, false, () =>
+      Promise.reject(new Error('rules')),
+    );
+    trainer.hint(vocab);
+    await expect(trainer.report(fields, counters)).rejects.toThrow('rules');
+    trainer.end(null);
+    expect(statsWrites(writes)[0]?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.hints.l1']);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { hints: { l1: 1 } } });
+  });
+
+  it('takes back a flushed report when its write rejects later', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const write = new Promise<void>((_, reject) => {
+      fail = reject;
+    });
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } }, false, () => write);
+    const sent = trainer.report(fields, counters);
+    trainer.end(null);
+    fail(new Error('rules'));
+    await expect(sent).rejects.toThrow('rules');
+    trainer.end(null);
+    const flushes = statsWrites(writes);
+    expect(flushes).toHaveLength(2);
+    expect(incrementOf(flushes[0], 'days.10.telemetry.reports')).toBe(1);
+    expect(flushes[1]?.fields.map((field) => field.path.join('.'))).toEqual(['days.10.telemetry.reports']);
+    expect(incrementOf(flushes[1], 'days.10.telemetry.reports')).toBe(-1);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { reports: 0 } });
+  });
+
+  it('adds one report to the day of the next flush into a day that exists', async () => {
+    const { trainer, writes, data } = await setup({ stats: { '2026-03': { schemaVersion: 1, days: { '10': { n: 2 } } } } });
+    await trainer.report(fields, counters);
+    trainer.end(null);
+    expect(incrementOf(statsWrites(writes)[0], 'days.10.telemetry.reports')).toBe(1);
+    expect(data().stats['2026-03']?.days?.['10']).toEqual({ n: 2, telemetry: { reports: 1 } });
+  });
+
+  it('writes no stats for a day with no stored day', async () => {
+    const { trainer, writes } = await setup();
+    await trainer.report(fields, counters);
+    trainer.end(null);
+    expect(statsWrites(writes)).toEqual([]);
   });
 });

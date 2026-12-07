@@ -66,7 +66,7 @@ Where each term is stored is in [ADR 0007](adr/0007-data-model.md). How sources 
   Avoid: phase, sprint.
 - **Release**: a set of stages that ends in a change for its learners. See [Releases](roadmap.md#releases).
   Avoid: release for a version that release-please tags. Call that a version.
-- **Backlog**: the open issues with no stage milestone and no `harness` label. A finding waits there unless it blocks an exit criterion of its stage, per [Main session](../AGENTS.md#main-session).
+- **Backlog**: the open issues with no stage milestone and no `harness` label. A finding goes there unless it blocks an exit criterion of its stage, per [Main session](../AGENTS.md#main-session).
   Avoid: icebox, parking lot.
 
 ## Task flow
@@ -81,3 +81,11 @@ The rules are in [Task flow](specs/task-flow.md#groups).
 - **Turn**: the right of a group to start its issues. At most `activeGroups` groups hold one.
   Avoid: turn alone for the turn end of a session or for the `turns` count.
 - **Home slot**: the first slot of a group with a turn. Each further slot is borrowed and returns at its release.
+- **Owner blocker**: an open issue that waits on the owner and blocks other open issues, per [Proposal](specs/task-flow.md#proposal).
+- **Free-slot spell**: the ticks from a free slot with no ready issue to the next ready issue.
+- **Proposal**: the ranked owner actions of one free-slot spell.
+- **Config layer**: one source of task flow config values: the defaults, the project file, the user file or the local file. See [Config](specs/task-flow.md#layers).
+  Avoid: level, tier.
+- **Config scope**: `project` or `user`. It says which config layers may set a key.
+  Avoid: scope alone, which names the Scope section of an issue.
+- **Effective config**: the values of all config layers merged and validated.

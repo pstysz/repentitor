@@ -4,13 +4,13 @@ import { mulberry32 } from '@repentitor/core/hint/ladder';
 import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
 import { withoutModelCards } from '@repentitor/core/session/mix';
 import { withoutRemoved } from '@repentitor/core/session/removed';
-import { type LessonPart, lessonSet } from '@repentitor/core/session/sets';
+import { isNew, type LessonPart, lessonSet } from '@repentitor/core/session/sets';
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { removalsOf, removedKeysOf } from '../learner/apply.ts';
+import { removalsOf, removedKeysOf, statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import { chip } from '../lessons/chip.css.ts';
 import { GrammarCard } from '../lessons/GrammarCard.tsx';
@@ -22,6 +22,7 @@ import type { RowProps } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
 import { useModel } from '../model/ModelCalls.tsx';
 import { Notice } from '../notices/Notice.tsx';
+import { ReportForm } from '../reports/ReportForm.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { canAsk } from '../training/availability-note.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -40,6 +41,8 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   const available = canAsk(useModel('check').availability);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const [started, setStarted] = useState<SessionCard[] | null>(null);
+  const [reported, setReported] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => setLastLesson(id), [id, setLastLesson]);
 
@@ -90,6 +93,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   };
   const progress = data?.progress[id];
   const removals = removalsOf(data);
+  const states = statesOf(data);
   const row = (key: string, entryKey: string): RowProps => ({
     expanded: expanded.has(key),
     onToggle: () =>
@@ -103,6 +107,15 @@ export function Lesson({ id }: { id: string }): JSX.Element {
       ready: trainer !== null,
       onRemove: () => trainer?.remove(entryKey),
       onRestore: () => trainer?.restore(entryKey),
+    },
+    hard: {
+      state: states[entryKey]?.hard?.state ?? null,
+      reviewed: !isNew(states[entryKey] ?? null),
+      onToggle: () => trainer?.setHard(entryKey, states[entryKey]?.hard?.state !== 'hard'),
+    },
+    onReport: () => {
+      setReported(entryKey);
+      setReporting(true);
     },
   });
 
@@ -180,9 +193,10 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   ];
   const shown = panels.filter((panel) => panel.count > 0);
   const selected = shown.find((panel) => panel.tab === chosen)?.tab ?? shown[0]?.tab;
+  const line = selected === 'grammar' ? 'grammar' : 'items';
 
   return (
-    <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={selected === 'grammar' ? 'grammar' : 'items'}>
+    <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={line}>
       <div className={styles.head}>
         <p className={styles.topic}>{lesson.topic}</p>
         <p className={styles.meta}>
@@ -207,6 +221,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
           ))}
         </Tabs.Root>
       )}
+      {reported !== null && <ReportForm open={reporting} entryKey={reported} answer={null} line={line} onClose={() => setReporting(false)} />}
     </ViewFrame>
   );
 }

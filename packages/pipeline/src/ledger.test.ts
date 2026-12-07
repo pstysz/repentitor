@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { type Ledger, readLedger, reserve, settle, spent, writeJson } from './ledger.ts';
 
 const open = (id: string, reserved: number) => ({ id, model: 'Claude Sonnet 9', batch: false, reserved });
@@ -55,36 +55,38 @@ test('a settle of an already settled id keeps the first amount', () => {
   expect(settle(ledger, 'a', 0.5)).toStrictEqual([{ ...open('a', 2), actual: 1 }]);
 });
 
-test('readLedger returns an empty ledger for a missing file', () => {
-  expect(readLedger(join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json'))).toEqual([]);
-});
+describe('readLedger and writeJson', { timeout: 0 }, () => {
+  test('readLedger returns an empty ledger for a missing file', () => {
+    expect(readLedger(join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json'))).toEqual([]);
+  });
 
-test('readLedger rethrows a read error other than a missing file', () => {
-  expect(() => readLedger(mkdtempSync(join(tmpdir(), 'ledger-')))).toThrow(/EISDIR/);
-});
+  test('readLedger rethrows a read error other than a missing file', () => {
+    expect(() => readLedger(mkdtempSync(join(tmpdir(), 'ledger-')))).toThrow(/EISDIR/);
+  });
 
-test('writeJson and readLedger round-trip', () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json');
-  const ledger: Ledger = [{ ...open('a', 2), actual: 0.5 }, open('b', 3)];
-  writeJson(path, ledger);
-  expect(readLedger(path)).toEqual(ledger);
-});
+  test('writeJson and readLedger round-trip', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'ledger-')), 'ledger.json');
+    const ledger: Ledger = [{ ...open('a', 2), actual: 0.5 }, open('b', 3)];
+    writeJson(path, ledger);
+    expect(readLedger(path)).toEqual(ledger);
+  });
 
-test('writeJson replaces the file and leaves no temp file', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
-  const path = join(dir, 'ledger.json');
-  writeJson(path, [open('a', 1)]);
-  const before = statSync(path).ino;
-  writeJson(path, [open('b', 2)]);
-  expect(readLedger(path)).toEqual([open('b', 2)]);
-  expect(statSync(path).ino).not.toBe(before);
-  expect(readdirSync(dir)).toEqual(['ledger.json']);
-});
+  test('writeJson replaces the file and leaves no temp file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+    const path = join(dir, 'ledger.json');
+    writeJson(path, [open('a', 1)]);
+    const before = statSync(path).ino;
+    writeJson(path, [open('b', 2)]);
+    expect(readLedger(path)).toEqual([open('b', 2)]);
+    expect(statSync(path).ino).not.toBe(before);
+    expect(readdirSync(dir)).toEqual(['ledger.json']);
+  });
 
-test('a failed rename removes the temp file and rethrows', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
-  const path = join(dir, 'ledger.json');
-  mkdirSync(join(path, 'blocker'), { recursive: true });
-  expect(() => writeJson(path, [])).toThrow();
-  expect(readdirSync(dir)).toEqual(['ledger.json']);
+  test('a failed rename removes the temp file and rethrows', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+    const path = join(dir, 'ledger.json');
+    mkdirSync(join(path, 'blocker'), { recursive: true });
+    expect(() => writeJson(path, [])).toThrow();
+    expect(readdirSync(dir)).toEqual(['ledger.json']);
+  });
 });

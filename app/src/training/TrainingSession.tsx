@@ -4,8 +4,11 @@ import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { withoutModelCards } from '@repentitor/core/session/mix';
 import { answerRun, currentCard, overrideRun, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
+import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
+import type { EntryState } from '@repentitor/core/srs/state';
 import type { SessionMode } from '@repentitor/core/stats/telemetry';
+import { REPORT_TEXT_MAX } from '@repentitor/core/store/report';
 import {
   type ChangeEvent,
   type Dispatch,
@@ -20,23 +23,29 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ViewFrame } from '../frame/ViewFrame.tsx';
+import { type Line, ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { useTraining } from '../learner/LearnerData.tsx';
+import { statesOf } from '../learner/apply.ts';
+import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
+import type { LearnerData } from '../learner/port.ts';
+import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
+import { ToastSlot, useToast } from '../notices/toast.tsx';
+import { ReportForm } from '../reports/ReportForm.tsx';
 import { useSession } from '../session.tsx';
 import { help } from '../views/form.css.ts';
 import { type Answered, AnsweredActions, useAnswerCheck } from './AnswerCheck.tsx';
 import { canAsk } from './availability-note.ts';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
+import { isGenerated, shownCue } from './cards.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
 import { Prompt } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
 import { Summary } from './Summary.tsx';
 import * as styles from './session.css.ts';
-import { ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
+import { MoreMenu, ToneIcon, toneOf, VerdictBand } from './VerdictBand.tsx';
 
 type TypedFieldProps = {
   fieldRef: RefObject<HTMLElement | null>;
@@ -110,6 +119,56 @@ const remember = (
   if (result.ok || result.reason !== 'failed') setAsked((asked) => without(asked, key));
 };
 
+const titleOf = (data: LearnerData, key: string): string | undefined =>
+  [...Object.values(data.lessons).flatMap(tasksOf), ...ownTasksOf(data.words)].find((task) => task.key === key)?.title;
+
+function useAnswer(): (key: string, answer: () => Record<string, EntryState> | undefined) => EntryState | undefined {
+  const t = useT();
+  const toast = useToast();
+  const learner = useLearnerData();
+  return (key, answer) => {
+    if (learner.status === 'loading') return answer()?.[key];
+    const before = statesOf(learner.data)[key];
+    const after = answer()?.[key];
+    const title = titleOf(learner.data, key);
+    if (before?.hard?.state === 'hard' && after?.hard?.state === 'off' && title !== undefined) toast(t('tricky.removed', { title }));
+    return after;
+  };
+}
+
+function VerdictStatus({ outcome, state }: { outcome: RatedOutcome | undefined; state: EntryState | undefined }): JSX.Element {
+  const t = useT();
+  const suggested = state !== undefined && suggestHard(state);
+  const parts = outcome === undefined ? [] : [t(`session.verdict.${outcome}`), ...(suggested ? [t('tricky.suggest')] : [])];
+  return (
+    <p role="status" className={styles.hidden}>
+      {parts.join(' ')}
+    </p>
+  );
+}
+
+const clip = (text: string, max: number): string => {
+  const cut = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+};
+
+type CardReportProps = { answered: Answered | null; line: Line; open: boolean; onClose: () => void };
+
+function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Element | null {
+  if (answered === null) return null;
+  return (
+    <ReportForm
+      open={open}
+      entryKey={answered.card.key}
+      line={line === 'translations' ? 'grammar' : line}
+      answer={{ userAnswer: clip(answered.given, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
+      onClose={onClose}
+    />
+  );
+}
+
+const rowClass = (answered: Answered | null): string => (answered === null ? styles.actions : styles.stackedActions);
+
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
@@ -123,18 +182,23 @@ type CardViewProps = {
 function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
   const trainer = useTraining();
+  const answerCard = useAnswer();
   const model = useModel('hint');
   const noteId = useId();
   const [answered, setAnswered] = useState<Answered | null>(null);
+  const [entry, setEntry] = useState<EntryState | undefined>();
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(0);
   const [description, setDescription] = useState<Description | undefined>();
   const pending = useRef<object | null>(null);
   const [skipping, setSkipping] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const shownAt = useRef(0);
   const fieldRef = useRef<HTMLElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const seen = useRef(false);
   const answerCheck = useAnswerCheck(answered, setRun);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
@@ -167,13 +231,13 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     const hinted = shown > 0 || described;
     const ms = Date.now() - shownAt.current;
     pending.current = null;
-    trainer?.answer(card, outcome, hinted, ms);
+    setEntry(answerCard(card.key, () => trainer?.answer(card, outcome, hinted, ms)));
     setRun(answerRun(run, { outcome, hinted, ms }));
     setAnswered({ card, outcome, verdict, given, hinted });
   };
 
   const count = (done: Answered): void => {
-    trainer?.override(done.card);
+    setEntry(answerCard(done.card.key, () => trainer?.override(done.card)));
     setRun(overrideRun);
     setAnswered({ ...done, outcome: 'alt' });
   };
@@ -225,6 +289,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   };
 
   const next = (): void => {
+    if (seen.current) trainer?.setHard(card.key, false);
     if (currentCard(run) === null) {
       onFinish();
       return;
@@ -256,6 +321,15 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     leave();
   };
 
+  const setHard = (on: boolean): void => {
+    setEntry(trainer?.setHard(card.key, on)[card.key]);
+  };
+
+  const markSuggested = (): void => {
+    setHard(true);
+    (nextRef.current as HTMLButtonElement).focus();
+  };
+
   const { line, lesson } = useCardLesson(card);
   const spent = asked.has(card.key);
   return (
@@ -270,15 +344,14 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
       }
     >
       <div className={styles.page}>
-        <p role="status" className={styles.hidden}>
-          {answered === null ? '' : t(`session.verdict.${answered.outcome}`)}
-        </p>
+        <VerdictStatus outcome={answered?.outcome} state={entry} />
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
           <div className={styles.promptFrame}>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
             <div className={styles.promptBlock} tabIndex={0}>
-              {card.cue && parseKey(card.key).kind !== 'exercise' && <p className={styles.cue}>{card.cue}</p>}
+              {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
+              {shownCue(card) && <p className={styles.cue}>{shownCue(card)}</p>}
               <Prompt text={card.prompt} />
             </div>
           </div>
@@ -305,34 +378,49 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             />
           )}
         </div>
-        {answered !== null && <VerdictBand card={answered.card} outcome={answered.outcome} hinted={answered.hinted} check={answerCheck.box} />}
-        {answered === null ? (
-          <div className={styles.actions} data-line={line}>
-            <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
-              {t('session.skip')}
-            </button>
-            {card.options === null && (
-              <>
-                <HintButton
-                  key="hint"
-                  shown={shown}
-                  total={steps.length}
-                  availability={model.availability}
-                  description={description}
-                  spent={spent}
-                  noteId={noteId}
-                  onTap={hint}
-                  onDescribe={describe}
-                />
-                <button key="check" type="button" className={styles.action} onClick={check}>
-                  {t('session.check')}
-                </button>
-              </>
-            )}
-          </div>
-        ) : (
-          <AnsweredActions answered={answered} line={line} check={answerCheck} nextRef={nextRef} onNext={next} onCount={count} />
+        {answered !== null && (
+          <VerdictBand
+            card={answered.card}
+            outcome={answered.outcome}
+            hinted={answered.hinted}
+            check={answerCheck.box}
+            state={entry}
+            suggestion={{ row: actionsRef, seen, onMark: markSuggested }}
+          />
         )}
+        <div ref={actionsRef} className={rowClass(answered)} data-line={line}>
+          <ToastSlot />
+          {answered === null ? (
+            <>
+              <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
+                {t('session.skip')}
+              </button>
+              {card.options === null && (
+                <>
+                  <HintButton
+                    key="hint"
+                    shown={shown}
+                    total={steps.length}
+                    availability={model.availability}
+                    description={description}
+                    spent={spent}
+                    noteId={noteId}
+                    onTap={hint}
+                    onDescribe={describe}
+                  />
+                  <button key="check" type="button" className={styles.action} onClick={check}>
+                    {t('session.check')}
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <MoreMenu key="more" state={entry} reportable={!isGenerated(answered.card)} onHard={setHard} onReport={() => setReporting(true)} />
+              <AnsweredActions key="answered" answered={answered} check={answerCheck} nextRef={nextRef} onNext={next} onCount={count} />
+            </>
+          )}
+        </div>
         <SkipDialog
           open={skipping}
           line={line}
@@ -340,6 +428,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           onRemove={trainer === null || parseKey(card.key).kind === 'own' ? undefined : remove}
           onCancel={() => setSkipping(false)}
         />
+        <CardReport answered={answered} line={line} open={reporting} onClose={() => setReporting(false)} />
       </div>
     </ViewFrame>
   );

@@ -115,6 +115,17 @@ const withSource = (entry: Json): Json => ({ ...entry, source: SOURCES.has(Strin
 
 const withAlt = (item: Json): Json => ('alt' in item ? item : { ...item, alt: [] });
 
+const withoutEmptyAccept = (exercise: Json): Json => {
+  if (!Array.isArray(exercise.accept) || exercise.accept.length > 0) return exercise;
+  const { accept: _accept, ...rest } = exercise;
+  return rest;
+};
+
+const legacyExercise = (exercise: Json): Json => {
+  if (exercise.type === 'translate') return withNative(exercise);
+  return exercise.type === 'choice' ? withoutEmptyAccept(exercise) : exercise;
+};
+
 const mapList = (list: unknown, mapEntry: (entry: Json) => Json): unknown =>
   Array.isArray(list) ? list.map((entry) => (isMap(entry) ? mapEntry(entry) : entry)) : list;
 
@@ -124,7 +135,7 @@ const legacyLesson = (raw: unknown): unknown =>
         ...raw,
         items: mapList(raw.items, (item) => withSource(withNative(withAlt(item)))),
         grammar: mapList(raw.grammar, withSource),
-        exercises: mapList(raw.exercises, (exercise) => (exercise.type === 'translate' ? withNative(exercise) : exercise)),
+        exercises: mapList(raw.exercises, legacyExercise),
       }
     : raw;
 

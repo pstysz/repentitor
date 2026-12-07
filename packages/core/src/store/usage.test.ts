@@ -67,7 +67,13 @@ describe('platformUsageSchema', () => {
     expect(platformUsageSchema.parse(input)).toEqual(input);
   });
 
+  test('keeps an admin cost in current', () => {
+    const input = { current: { ...platformUsage.current, adminCost: 2.5 } };
+    expect(platformUsageSchema.parse(input)).toEqual(input);
+  });
+
   test.each([
+    ['a negative admin cost', { current: { ...platformUsage.current, adminCost: -0.01 } }],
     ['a negative cost', { current: { ...platformUsage.current, cost: -1 } }],
     ['a month without a leading zero', { current: { ...platformUsage.current, month: '2026-1' } }],
     ['a reservation without a batch flag', { current: { ...platformUsage.current, reservations: { r1: { maxCost: 0.5, at: 1 } } } }],
@@ -81,7 +87,15 @@ describe('closedMonthSchema', () => {
     expect(closedMonthSchema.parse({ cost: 3.2 })).toEqual({ cost: 3.2 });
   });
 
+  test('keeps an admin cost', () => {
+    expect(closedMonthSchema.parse({ cost: 3.2, adminCost: 1.1 })).toEqual({ cost: 3.2, adminCost: 1.1 });
+  });
+
   test('rejects a negative cost', () => {
     expect(closedMonthSchema.safeParse({ cost: -3.2 }).success).toBe(false);
+  });
+
+  test('rejects a negative admin cost', () => {
+    expect(closedMonthSchema.safeParse({ cost: 3.2, adminCost: -1 }).success).toBe(false);
   });
 });

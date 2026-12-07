@@ -86,4 +86,18 @@ export const toastViewport = style({
 
 export const toastViewportBare = style([toastViewport, { bottom: vars.space['space-4'], '@media': { [wide]: { left: 0 } } }]);
 
+export const toastSlot = style({
+  position: 'absolute',
+  insetInline: 0,
+  bottom: '100%',
+  pointerEvents: 'none',
+});
+
+export const toastViewportInSlot = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space['space-2'],
+  pointerEvents: 'none',
+});
+
 export const toastRoot = style({ pointerEvents: 'auto' });

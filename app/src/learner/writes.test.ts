@@ -3,10 +3,12 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { emptyCounters } from '@repentitor/core/stats/day';
 import type { Buckets } from '@repentitor/core/stats/interval';
 import { wordPagePath } from '@repentitor/core/store/paths';
+import { type Report, reportSchema } from '@repentitor/core/store/report';
 import type { StatsSummary } from '@repentitor/core/store/stats';
 import type { Word, WordPage } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
-import { answerOps, flushOps, type Known, removalOps, summaryOp, wordOps } from './writes.ts';
+import type { WriteOp } from './port.ts';
+import { answerOps, flushOps, hardOps, type Known, type ReportFields, removalOps, reportOps, summaryOp, wordOps } from './writes.ts';
 
 const state = (reps: number): EntryState => ({
   state: 2,
@@ -356,6 +358,50 @@ describe('wordOps', () => {
   });
 });
 
+describe('hardOps', () => {
+  const hard = { state: 'hard' as const, at: Date.parse('2026-12-04T12:00:00+01:00'), auto: false };
+  const flag = (path: string[]) => ({ path, value: { kind: 'value', value: hard } });
+  const schemaVersion = { path: ['schemaVersion'], value: { kind: 'value', value: 1 } };
+  const marked = { ...state(1), hard };
+  const whole = { path: ['items', 'w1'], value: { kind: 'value', value: marked } };
+  const pages = { '2026-12': page({ w1: word('cat') }, { w1: state(1) }) };
+  const withOrphan = { '2026-12': page({ w1: word('cat') }, { w1: state(1), x: state(2) }) };
+
+  it('updates the hard field of a progress item on a known document', () => {
+    expect(hardOps('u1', 'L01:c01', marked, {}, everythingKnown)).toEqual([
+      { path: 'learners/u1/progress/L01', mode: 'update', fields: [flag(['items', 'c01', 'hard']), updatedAt] },
+    ]);
+  });
+
+  it('merges the hard field of an exercise on an unknown document with the schema version', () => {
+    expect(hardOps('u1', 'L01:ex:e01', marked, {}, nothingKnown)).toEqual([
+      { path: 'learners/u1/progress/L01', mode: 'merge', fields: [flag(['exercises', 'e01', 'hard']), updatedAt, schemaVersion] },
+    ]);
+  });
+
+  it('updates the whole state of an own word on its known page', () => {
+    expect(hardOps('u1', 'own:w1', marked, pages, everythingKnown)).toEqual([
+      { path: wordPagePath('u1', '2026-12'), mode: 'update', fields: [whole, updatedAt] },
+    ]);
+  });
+
+  it('merges the whole state of an own word on an unknown page with the schema version', () => {
+    expect(hardOps('u1', 'own:w1', marked, pages, nothingKnown)).toEqual([
+      { path: wordPagePath('u1', '2026-12'), mode: 'merge', fields: [whole, updatedAt, schemaVersion] },
+    ]);
+  });
+
+  it('deletes the orphan states of the page of an own word', () => {
+    expect(hardOps('u1', 'own:w1', marked, withOrphan, everythingKnown)).toEqual([
+      { path: wordPagePath('u1', '2026-12'), mode: 'update', fields: [whole, ...orphanDeletes, updatedAt] },
+    ]);
+  });
+
+  it('writes nothing for an own key without a word', () => {
+    expect(hardOps('u1', 'own:w2', marked, pages, everythingKnown)).toEqual([]);
+  });
+});
+
 describe('summaryOp', () => {
   it('sets the summary document with one field per key', () => {
     const summary: StatsSummary = { schemaVersion: 1, at: 1_000, streak: 4, lastDay: '2026-11-26', due: 7, hard: 2 };
@@ -371,5 +417,81 @@ describe('summaryOp', () => {
         { path: ['hard'], value: { kind: 'value', value: 2 } },
       ],
     });
+  });
+});
+
+describe('reportOps', () => {
+  const counters = { openReports: 2, reportSeq: 4 };
+  const base = { reason: 'accept', comment: 'Mine is right too.', userAnswer: 'went', verdict: 'wrong' } as const;
+  const item: ReportFields = { ...base, key: 'L01:L01-v1', lessonId: 'L01', kind: 'item', targetId: 'L01-v1', snapshot: { en: 'go' } };
+  const exercise: ReportFields = {
+    ...base,
+    key: 'L01:ex:L01-e01',
+    lessonId: 'L01',
+    kind: 'exercise',
+    targetId: 'L01-e01',
+    snapshot: { answer: 'went' },
+  };
+  const own: ReportFields = { ...base, key: 'own:w1', pageId: '2026-11-2', kind: 'own', targetId: 'w1', snapshot: { en: 'go' } };
+  const unanswered: ReportFields = { ...item, userAnswer: null, verdict: null, snapshot: null };
+  const at = 1_790_000_000;
+
+  const stored = (op: WriteOp | undefined): Report => {
+    const fields = Object.fromEntries(
+      (op?.fields ?? []).map(({ path, value }) => [path.join('.'), value.kind === 'serverTime' ? at : (value as { value: unknown }).value]),
+    );
+    return reportSchema.parse(fields);
+  };
+
+  it.each([
+    ['an item', item],
+    ['an exercise', exercise],
+    ['an own word', own],
+    ['a report without an answer', unanswered],
+  ])('returns the counter update and the report for %s', (_, fields) => {
+    const [update, set, ...rest] = reportOps('u1', fields, counters);
+    expect(rest).toEqual([]);
+    expect(update).toEqual({
+      path: 'learners/u1',
+      mode: 'update',
+      fields: [
+        { path: ['openReports'], value: { kind: 'value', value: 3 } },
+        { path: ['reportSeq'], value: { kind: 'value', value: 5 } },
+      ],
+    });
+    expect(set?.path).toBe('learners/u1/reports/r5');
+    expect(set?.mode).toBe('set');
+  });
+
+  it.each([
+    ['an item', item],
+    ['an exercise', exercise],
+    ['an own word', own],
+    ['a report without an answer', unanswered],
+  ])('writes fields of %s that parse under the report schema', (_, fields) => {
+    const set = reportOps('u1', fields, counters)[1];
+    expect(stored(set)).toEqual({ ...fields, status: 'open', createdAt: at });
+  });
+
+  it('writes null for the answer, the verdict and the snapshot of a report without an answer', () => {
+    const set = reportOps('u1', unanswered, counters)[1];
+    for (const name of ['userAnswer', 'verdict', 'snapshot']) {
+      expect(set?.fields).toContainEqual({ path: [name], value: { kind: 'value', value: null } });
+    }
+  });
+
+  it('stamps the creation time with the server time and opens the report', () => {
+    const set = reportOps('u1', item, counters)[1];
+    expect(set?.fields).toContainEqual({ path: ['createdAt'], value: { kind: 'serverTime' } });
+    expect(set?.fields).toContainEqual({ path: ['status'], value: { kind: 'value', value: 'open' } });
+  });
+
+  it('numbers the report after the first one from zero', () => {
+    const [update, set] = reportOps('u1', item, { openReports: 0, reportSeq: 0 });
+    expect(set?.path).toBe('learners/u1/reports/r1');
+    expect(update?.fields.map((field) => field.value)).toEqual([
+      { kind: 'value', value: 1 },
+      { kind: 'value', value: 1 },
+    ]);
   });
 });

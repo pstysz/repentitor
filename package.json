@@ -19,7 +19,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:emulator": "node tools/worktree-ports.mjs exec emulators:exec --only auth,firestore --project demo-repentitor \"vitest run --project emulator\"",
-    "test:e2e": "npm run functions:build && VITE_EMULATORS=1 npm run build -w app && firebase emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor \"playwright test\"",
+    "test:e2e": "npm run functions:build && VITE_EMULATORS=1 npm run build -w app && node tools/worktree-ports.mjs exec-default-ports emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor \"playwright test\"",
     "screenshots": "README_SCREENSHOTS=1 npm run test:e2e",
     "knip": "knip",
     "flow": "node tools/flow/flow.mjs",
@@ -27,13 +27,15 @@
     "docs:links": "node tools/check-docs-links.mjs",
     "rules:generate": "node tools/generate-rules.mjs",
     "rules:check": "node tools/generate-rules.mjs --check",
+    "flow:schema:generate": "node tools/flow/schema.mjs",
+    "flow:schema:check": "node tools/flow/schema.mjs --check",
     "tokens:generate": "node tools/generate-tokens.mjs",
     "tokens:check": "node tools/generate-tokens.mjs --check",
     "i18n:check": "node tools/check-i18n.mjs",
     "functions:lock": "node tools/generate-functions-lock.mjs",
     "functions:lock:check": "node tools/generate-functions-lock.mjs --check",
     "functions:build": "vite build --config functions/vite.config.ts",
-    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links && npm run rules:check && npm run tokens:check && npm run i18n:check && npm run functions:lock:check"
+    "check": "npm run lint && npm run typecheck && npm run test -- --coverage && npm run knip && npm run docs:links && npm run rules:check && npm run tokens:check && npm run i18n:check && npm run functions:lock:check && npm run flow:schema:check"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

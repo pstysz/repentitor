@@ -694,10 +694,16 @@ The Library band holds the title. The view switch follows with Tricky selected. 
 
 - **Lead**: "Tricky tasks come back at least every 7 days. The mark goes away after 3 correct answers in a row, each 3 days apart."
 - **Action**: "Practise tricky" as the full-width Primary with a trailing arrow.
+- **New sentences**: a full-width Secondary "New sentences with Claude" sits 12 px (`space-3`) under "Practise tricky". It sends up to 8 hard entries, newest mark first, and starts a session of the returned cards.
+- **New sentences states**: the status line is Label type `ink-2`, 8 px under the button. Busy keeps full opacity with the spinner and "Writing new sentences…". A failed call or no usable sentence keeps the button enabled with "No new sentences this time. Try again later." A burst wait disables it with "New sentences are back at 18:42." No tricky task with a session card disables it with "New sentences need a tricky task you can practise." Offline and model features off hide the button. Offline adds the struck-out cloud with "New sentences need a connection." Off shows "New sentences are off until you reopen the app."
+- **Generated card**: the label "New sentence by Claude" in Label type `ink-2` sits above the prompt, with the native sentence as the cue. The card lives only in the session and has no "Report an error".
 - **List**: hard entries, newest mark first. A row holds the task title in Title type, the native text as the sub line for vocabulary and own words, and two meta lines. The first names the source, such as "Lesson 1 · Vocabulary" or "My words". The second holds the mark date and the mistakes, such as "Marked Feb 4 · **5** of 8 wrong".
 - **Unmark**: the Text button "Not tricky" at the row end, centred on the row, with a screen-reader suffix of the task title. A long title wraps beside it.
+- **Explain**: a marked row gets the Text button "Explain differently" on a full-width line under its meta lines, with a screen-reader suffix of the task title. With an explanation it reads "Explain once more". Often confused rows have none.
+- **Explanation**: above the button, as the explanation text of Body. The memo and the comparison come as paragraphs in the native language. The 3 English examples come as a list. An empty part shows nothing.
+- **Explain lines**: offline, off and a burst wait show one Label line in `ink-2` under the lead, and the buttons hide or disable. In a burst wait each disabled button is described by that line. When the learner's press hides the buttons, focus moves to the lead. Busy, done and failed show a line under the row's button. The done line reads "The new explanation is above." The busy button also shows a spinner.
 - **Often confused**: a sub-heading 40 px below the list, the meta line "At least 3 mistakes since your last choice on this task." and rows of the same shape. Their second meta line holds only the mistakes, and their Text button reads "Mark as tricky".
-- **Empty list**: the lead stays. The line "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson." replaces the list, and "Practise tricky" hides.
+- **Empty list**: the lead stays. The line "No tricky tasks yet. Mark a task as tricky in More after an answer, or in a lesson." replaces the list. "Practise tricky" and "New sentences with Claude" hide.
 - **Empty Often confused**: the line "No task has 3 new mistakes." replaces its meta line and rows.
 
 ### Report form
@@ -745,9 +751,48 @@ The reminders section has four further states:
 A subview. The band holds Back to Profile and the title "Export". Two sections follow, 40 px apart.
 
 - **All my data**: the lead "A JSON file with every part of your account: lessons, progress, words, days and reports." "Download all my data" follows as the full-width Primary, and the plain "Show as text" under it.
-- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
+- **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. Two Text buttons, "Select all" and "Select none", sit on one line between the legend and the first row. Neither is disabled. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
+
+### Legal links
+
+A link to the privacy policy or the terms opens the page in a new tab.
+
+- **Standalone**: Label type in `ink-2`, underlined, 44 px high, ending in a 16 px new-tab icon. "Terms of service" and "Privacy policy" sit in this order on one wrapping row with 24 px between them.
+- **In a label**: the link keeps the label's type and takes `ink` with an underline. It has no icon.
+
+### Sign-in view
+
+One centred column of at most 480 px, with no band and no navigation. The column stacks, in this order:
+
+- **Mark and title**: the short line mark in the items line colour, then "RepENtitor" at the prompt size.
+- **Lead**: "Practice built from your own English lessons." at 1.125rem in `ink-2`.
+- **Description**: one Body paragraph in `ink`, 16 px under the lead. It says what the service does with a linked Doc.
+- **Fixed notice**: "Registration is closed. Only invited accounts can sign in." in `ink-3` at 0.875rem, 16 px under the description. It shows only until Open registration.
+- **Google sign-in**: the full-width Google sign-in button, 40 px under the text.
+- **Refusal**: a refused sign-up shows bold `bad` text under the button. Until Open registration it repeats the fixed notice text. After it, the text is "Sign-up is paused. Please try again later."
+- **reCAPTCHA line**: "This site is protected by reCAPTCHA." in `ink-3` at 0.875rem.
+- **Legal row**: the standalone legal links, 32 px under the reCAPTCHA line, under a 1 px `rule`.
+
+### Onboarding consent
+
+The onboarding form ends with two required checkboxes, then Start.
+
+- **Age**: "I am 16 or older."
+- **Consent**: "I accept the terms of service and I have read the privacy policy." Both terms are legal links in the label.
+- **Alignment**: the box aligns to the first line of a label that wraps.
+- **Start**: the full-width Primary. It stays disabled until both boxes are checked.
+
+### Consent dialog
+
+A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, and its scrim covers the band and the navigation. It does not show on the Data section of Profile and returns on every other view.
+
+- **Text**: "Accept the terms of service to keep training. The privacy policy explains how RepENtitor uses your data."
+- **Links**: the standalone legal links.
+- **Checkbox**: "I accept the terms of service and I have read the privacy policy."
+- **Actions**: "Accept" as the Primary, disabled until the box is checked. "Sign out" as the Destructive under it. "Export or delete my data" with a chevron, as a centred Text link to the Data section of Profile.
+- **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Accepting needs a connection.", sits above the disabled "Accept". Sign out and the Data link stay enabled.
 
 ### Charts
 
@@ -770,7 +815,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** keep the position label as the only count on a training card.
 - **Do** hide a tab badge on its own destination.
 - **Do** hide the tab bar and the rail during a training session.
-- **Do** state next to a disabled or refused control why it is off.
+- **Do** state next to a disabled or refused control why it is off. A button gated by a required checkbox directly above it needs no extra line.
 - **Do** keep Next visible and tappable while a toast shows in a session.
 
 ### Don't:

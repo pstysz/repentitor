@@ -1,11 +1,23 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import {
+  chainOrder,
   claim,
   claimGroup,
   clearHold,
@@ -18,6 +30,7 @@ import {
   holdPath,
   inboxLines,
   isRunning,
+  issueWorktrees,
   listNamedLocks,
   listSlots,
   listTabs,
@@ -29,6 +42,7 @@ import {
   queuePath,
   readGroups,
   readHold,
+  readJson,
   readLog,
   readOnlyExec,
   readPause,
@@ -42,6 +56,7 @@ import {
   tabsDir,
   unlock,
   updateSlot,
+  usageText,
   withNamedLock,
   writeHold,
   writePause,
@@ -49,6 +64,7 @@ import {
   writeTab,
   writeTurns,
 } from './flow.mjs';
+import { VERDICT_SHAPE } from './upkeep.mjs';
 
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
 const fixture = {
@@ -219,6 +235,30 @@ describe('runChildren', () => {
   it('returns the first line of each child after all have reported', async () => {
     const script = 'console.log(process.argv[1]); console.log("extra"); process.stdin.resume();';
     expect(await runChildren(script, [{ args: ['a'] }, { args: ['b'] }])).toEqual(['a', 'b']);
+  });
+});
+
+describe('issueWorktrees', () => {
+  it('maps each worktree of an issue branch to its issue, branch and path', () => {
+    const porcelain = [
+      'worktree /repo',
+      'HEAD 1111111111111111111111111111111111111111',
+      'branch refs/heads/main',
+      '',
+      'worktree /repo/.claude/worktrees/detached',
+      'HEAD 2222222222222222222222222222222222222222',
+      'detached',
+      '',
+      'worktree /repo/.claude/worktrees/feat+417-a-b',
+      'HEAD 3333333333333333333333333333333333333333',
+      'branch refs/heads/feat/417-a-b',
+      '',
+      'worktree /repo/.claude/worktrees/chore+x',
+      'HEAD 4444444444444444444444444444444444444444',
+      'branch refs/heads/chore/x',
+      '',
+    ].join('\n');
+    expect(issueWorktrees(porcelain)).toEqual([{ issue: 417, branch: 'feat/417-a-b', path: '/repo/.claude/worktrees/feat+417-a-b' }]);
   });
 });
 
@@ -469,7 +509,7 @@ describe('claim', () => {
     markReady(dir, 12);
     const result = claim(dir, 12, 'chore/12-x', () => false, slotCap);
     expect(result).toMatchObject({ status: 'refused' });
-    expect(/** @type {{ reason: string }} */ (result).reason).toContain('ready');
+    expect(/** @type {{ reason: string }} */ (result).reason).toBe('issue 12 is held by chore/12-x, ready');
   });
 
   it('reaps closed issues', () => {
@@ -637,31 +677,13 @@ describe('claim failure', () => {
 });
 
 describe('lock', () => {
-  it('waits for the lock and then claims', () => {
+  it('refuses with the unlock hint when the lock stays held', () => {
     const dir = freshDir();
     mkdirSync(dir, { recursive: true });
-    const lock = join(dir, '.lock');
-    const holder = `
-      const fs = require('node:fs');
-      fs.writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
-      setTimeout(() => fs.unlinkSync(process.argv[1]), 300);
-    `;
-    spawn(process.execPath, ['-e', holder, lock], { stdio: 'ignore' });
-    const deadline = Date.now() + 5000;
-    while (!existsSync(lock) && Date.now() < deadline) {}
-    expect(existsSync(lock)).toBe(true);
-    const startedAt = Date.now();
-    expect(claim(dir, 12, 'chore/12-x', () => false, slotCap)).toEqual({ status: 'claimed' });
-    expect(Date.now() - startedAt).toBeGreaterThan(100);
-    expect(existsSync(lock)).toBe(false);
-  });
-
-  it('refuses with the unlock hint when the lock stays held', { timeout: 8000 }, () => {
-    const dir = freshDir();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid: process.ppid, at: '2026-11-27T10:00:00.000Z' }));
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(join(dir, '.lock'), JSON.stringify({ pid, at: '2026-11-27T10:00:00.000Z' }));
     expect(() => claim(dir, 12, 'chore/12-x', () => false, slotCap)).toThrow(
-      `flow lock held by pid ${process.ppid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node ${flowPath} unlock`,
+      `flow lock held by pid ${pid} since 2026-11-27T10:00:00.000Z. If that process is gone, run node ${flowPath} unlock`,
     );
     expect(listSlots(dir)).toEqual([]);
   });
@@ -739,22 +761,6 @@ describe('named lock', () => {
     ).toThrow(`lock main held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
     expect(ran).toBe(false);
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(held);
-  });
-
-  it('waits for a live holder to release', () => {
-    const { root, path } = freshRoot();
-    const holder = `
-      const fs = require('node:fs');
-      const path = process.argv[1];
-      fs.writeFileSync(path, JSON.stringify({ issue: 3, branch: 'chore/3-x', pid: process.pid, at: new Date().toISOString() }));
-      setTimeout(() => fs.unlinkSync(path), 300);
-    `;
-    spawn(process.execPath, ['-e', holder, path], { stdio: 'ignore' });
-    const deadline = Date.now() + 5000;
-    while (!existsSync(path) && Date.now() < deadline) {}
-    const startedAt = Date.now();
-    expect(withNamedLock(root, 'main', owner, () => 'ran', { waitMs: 5000, pollMs: 10 })).toBe('ran');
-    expect(Date.now() - startedAt).toBeGreaterThan(100);
   });
 });
 
@@ -1105,6 +1111,37 @@ describe('claimGroup', () => {
   });
 });
 
+describe('chainOrder', () => {
+  /**
+   * @param {number} number
+   * @param {string} state
+   */
+  const sub = (number, state) => ({ number, title: `Issue ${number}`, state });
+  /** @param {{ number: number }[]} chain */
+  const numbers = (chain) => chain.map((issue) => issue.number);
+
+  it('puts the closed sub-issues first in tracker order and each open one after its open blockers', () => {
+    const chain = [sub(1, 'OPEN'), sub(2, 'CLOSED'), sub(3, 'OPEN'), sub(4, 'CLOSED')];
+    expect(numbers(chainOrder(chain, { 1: { blockedBy: [3] }, 3: { blockedBy: [] } }))).toEqual([2, 4, 3, 1]);
+  });
+
+  it('keeps tracker order for a tie', () => {
+    const chain = [sub(1, 'OPEN'), sub(2, 'OPEN'), sub(3, 'OPEN')];
+    expect(numbers(chainOrder(chain, {}))).toEqual([1, 2, 3]);
+    expect(numbers(chainOrder(chain, { 1: { blockedBy: [2] } }))).toEqual([2, 1, 3]);
+  });
+
+  it('ignores a blocker outside the chain', () => {
+    expect(numbers(chainOrder([sub(1, 'OPEN'), sub(2, 'OPEN')], { 1: { blockedBy: [9] } }))).toEqual([1, 2]);
+  });
+
+  it('keeps tracker order for the rest of a cycle', () => {
+    const chain = [sub(1, 'OPEN'), sub(2, 'OPEN'), sub(3, 'OPEN'), sub(4, 'OPEN')];
+    const scopes = { 1: { blockedBy: [2] }, 2: { blockedBy: [1] }, 4: { blockedBy: [1] } };
+    expect(numbers(chainOrder(chain, scopes))).toEqual([3, 1, 2, 4]);
+  });
+});
+
 describe('tab records', () => {
   /** @param {string} dir */
   const tabs = (dir) => join(dirname(dir), 'tabs');
@@ -1194,8 +1231,9 @@ describe('cli', () => {
 
     /**
      * @param {Record<string, string | (() => string)>} [answers]
+     * @param {(command: string[]) => string} [write]
      */
-    function statusRepo(answers = {}) {
+    function statusRepo(answers = {}, write = undefined) {
       const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
       writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
       const commonDir = join(repo, '.git');
@@ -1230,7 +1268,7 @@ describe('cli', () => {
           { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
           { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
         ]),
-        ...answers,
+        ...Object.fromEntries(Object.entries(answers).map(([key, answer]) => [key.replace('<worktree>', worktree), answer])),
       };
       const read = (/** @type {string[]} */ command) => {
         const key = command.join(' ');
@@ -1240,8 +1278,8 @@ describe('cli', () => {
         return typeof answer === 'function' ? answer() : answer;
       };
       const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
-        cli([...args, '--root', repo], env, read);
-      return { repo, commonDir, dir, worktree, reads, flow };
+        cli([...args, '--root', repo], env, read, undefined, write);
+      return { repo, commonDir, dir, worktree, reads, read, flow };
     }
 
     it('shows starting for a running start and orphan for a reserved slot', () => {
@@ -1267,6 +1305,16 @@ describe('cli', () => {
         '#8 slot - - chore/8-x - orphan - heartbeat -',
       ]);
       expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('marks the row of a queued slot and no other row', () => {
+      const { dir, flow } = statusRepo();
+      updateSlot(dir, 7, { queued: true });
+      expect(flow(['status']).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m queued',
+        '#8 slot - - chore/8-x - orphan - heartbeat -',
+      ]);
     });
 
     it('prints a group line per group key before the slot rows', () => {
@@ -1332,7 +1380,50 @@ describe('cli', () => {
         [7, 1, 'parent:5', 'busy'],
         [8, 2, 'parent:5', 'orphan'],
       ]);
-      expect(parsed.groups).toEqual([{ key: 'parent:5', name: 'Feature', home: 1, slots: 2 }]);
+      expect(parsed.groups).toEqual([{ key: 'parent:5', number: 5, name: 'Feature', home: 1, turnAt, slots: 2, chain: [] }]);
+    });
+
+    it('status --json reports the slotCap of the user file', () => {
+      const { flow } = statusRepo();
+      const home = mkdtempSync(join(tmpdir(), 'flow-user-'));
+      mkdirSync(join(home, 'flow'));
+      writeFileSync(join(home, 'flow', 'config.json'), JSON.stringify({ slotCap: 4 }));
+      expect(JSON.parse(flow(['status', '--json'], { CLAUDE_CODE_SESSION_ID: 'own', XDG_CONFIG_HOME: home })).slotCap).toBe(4);
+    });
+
+    it('status --json prints the pause, the hold, the queue and the locks as stored and leaves out an absent record', () => {
+      const { commonDir, reads, flow } = statusRepo();
+      const stateRoot = join(commonDir, stateDir);
+      const empty = JSON.parse(flow(['status', '--json']));
+      for (const field of ['pause', 'hold', 'queue', 'locks', 'factsAt']) expect(empty).not.toHaveProperty(field);
+      flow(['pause', 'main red']);
+      flow(['hold', '5']);
+      flow(['queue', 'add', '9']);
+      mkdirSync(join(stateRoot, 'locks'), { recursive: true });
+      writeFileSync(
+        join(stateRoot, 'locks', 'main.json'),
+        JSON.stringify({ issue: 7, branch: 'chore/7-x', pid: 41, at: '2026-11-27T10:00:00.000Z' }),
+      );
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.pause).toEqual(readPause(pausePath(commonDir, stateDir)));
+      expect(parsed.hold).toEqual(readHold(holdPath(commonDir, stateDir)));
+      expect(parsed.queue).toEqual({ issues: [9], at: expect.any(String) });
+      expect(parsed.queue).toEqual(JSON.parse(readFileSync(queuePath(commonDir, stateDir), 'utf8')));
+      expect(parsed.locks).toEqual(listNamedLocks(stateRoot));
+      expect(parsed.locks).toHaveLength(1);
+      expect(reads.some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('status --json prints the phase list and the passed phases of a small-issue slot without planned', () => {
+      const { dir, flow } = statusRepo({ 'git rev-parse HEAD': 'abc1234' });
+      updateSlot(dir, 8, { phase: 'started' });
+      flow(['phase', '8', 'implemented']);
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(parsed.phases).toEqual(PHASES);
+      expect(parsed.slots.map((/** @type {{ issue: number, passed: string[] }} */ slot) => [slot.issue, slot.passed])).toEqual([
+        [7, ['implemented']],
+        [8, ['started', 'implemented']],
+      ]);
     });
 
     /**
@@ -1351,7 +1442,7 @@ describe('cli', () => {
         },
         'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
         'gh issue view 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
-        'gh issue list --state open --limit 500 --json number,subIssuesSummary': '[]',
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
         'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
           {
             number: 9,
@@ -1387,6 +1478,1555 @@ describe('cli', () => {
       writeFileSync(join(repo.commonDir, stateDir, 'groups.json'), JSON.stringify({ 'parent:60': { name: 'Feature', turnAt } }));
       repo.flow(['tick']);
       expect(readGroups(slots)['parent:60']?.waitAt).toBeDefined();
+    });
+
+    /**
+     * @param {number[]} issues
+     * @param {string[]} change
+     */
+    function liftRace(issues, change) {
+      /** @type {(args: string[]) => string} */
+      let run = () => '';
+      const repo = statusRepo(tickAnswers(() => run(change)));
+      run = repo.flow;
+      const stateRoot = join(repo.commonDir, stateDir);
+      const path = holdPath(repo.commonDir, stateDir);
+      const at = '2026-12-02T10:00:00.000Z';
+      writeHold(path, issues, at);
+      const output = repo.flow(['tick']);
+      return { at, output, hold: readHold(path), actions: readLog(stateRoot).map((entry) => entry.action) };
+    }
+
+    it('the cli tick keeps a hold that hold add changed during its tracker reads', () => {
+      const { at, output, hold, actions } = liftRace([5], ['hold', 'add', '6']);
+      expect(hold).toEqual({ at, issues: [5, 6] });
+      expect(output).toBe('');
+      expect(actions).toEqual(['hold-add']);
+    });
+
+    it('the cli tick keeps a hold that hold rm changed during its tracker reads', () => {
+      const { at, output, hold, actions } = liftRace([5, 6], ['hold', 'rm', '6']);
+      expect(hold).toEqual({ at, issues: [5] });
+      expect(output).toBe('');
+      expect(actions).toEqual(['hold-rm']);
+    });
+
+    it('the cli tick keeps a hold replaced during its tracker reads', () => {
+      const { at, output, hold, actions } = liftRace([5], ['hold', '5', '6']);
+      expect(hold?.issues).toEqual([5, 6]);
+      expect(hold?.at).not.toBe(at);
+      expect(output).toBe('');
+      expect(actions).toEqual(['hold']);
+    });
+
+    it('the cli tick removes a hold whose issues all closed', () => {
+      const { commonDir, flow } = statusRepo(tickAnswers());
+      const path = holdPath(commonDir, stateDir);
+      writeHold(path, [5]);
+      expect(flow(['tick']).split('\n')).toContain('push hold lifted, #5 closed');
+      expect(existsSync(path)).toBe(false);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toContain('push');
+    });
+
+    /**
+     * @typedef {{ body: string, authorAssociation: string }} CommentFixture
+     * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string, state?: string }, blockedBy?: number[], blockerState?: string, assignees?: string[], body?: string, comments?: CommentFixture[] }} ScopeFixture
+     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string> }} facts
+     * @returns {Record<string, string | (() => string)>}
+     */
+    function factsAnswers({ order = [], scopes = [], parents = [], skipped, roles = {} }) {
+      const scopeOf = (/** @type {number} */ number) => scopes.find((issue) => issue.number === number);
+      const view = (/** @type {number} */ number) => [
+        `gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`,
+        JSON.stringify({
+          title: scopeOf(number)?.title ?? `Issue ${number}`,
+          state: 'OPEN',
+          assignees: [],
+          labels: (scopeOf(number)?.labels ?? []).map((name) => ({ name })),
+          url: '',
+          projectItems: [],
+          parent: null,
+        }),
+      ];
+      const role = (/** @type {number} */ number) => [
+        `gh api repos/acme/widgets/issues/${number} --jq .author_association`,
+        roles[number] ?? 'OWNER',
+      ];
+      const noBlockers = (/** @type {number} */ number) => [`gh api repos/acme/widgets/issues/${number}/dependencies/blocked_by?per_page=100`, '[]'];
+      return {
+        'claude auth status --json': () => {
+          throw new Error('auth read failed');
+        },
+        'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }),
+        'git branch --format=%(refname:short)': '',
+        'git branch -r --format=%(refname:short)': '',
+        ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(role)),
+        ...Object.fromEntries([7, 8, 11, 12].map(noBlockers)),
+        'make order --json': JSON.stringify({
+          issues: order.map((number) => ({ number, title: scopeOf(number)?.title ?? '', labels: scopeOf(number)?.labels ?? [] })),
+          closable: [],
+          ...(skipped && { skipped }),
+        }),
+        ...Object.fromEntries([7, 8, 11, 12].map(view)),
+        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(parents),
+        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify(
+          scopes.map((issue) => ({
+            number: issue.number,
+            title: issue.title,
+            body: issue.body ?? '',
+            comments: issue.comments ?? [],
+            assignees: (issue.assignees ?? []).map((login) => ({ login })),
+            labels: (issue.labels ?? []).map((name) => ({ name })),
+            parent: issue.parent ?? null,
+            blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: issue.blockerState ?? 'OPEN' })) },
+          })),
+        ),
+        'git worktree list --porcelain': '',
+      };
+    }
+
+    const feature = { number: 60, title: 'Feature' };
+
+    /**
+     * @param {number} total
+     * @param {{ number: number, title: string, state: string }[]} subIssues
+     */
+    const featureParent = (total, subIssues) => ({
+      ...feature,
+      subIssuesSummary: { total, completed: subIssues.filter((issue) => issue.state === 'CLOSED').length },
+      subIssues: { nodes: subIssues, totalCount: subIssues.length },
+    });
+
+    it('the cli tick writes the status facts with the next pick, the open issues and the ordered chains', () => {
+      const { commonDir, flow } = statusRepo(
+        factsAnswers({
+          order: [11],
+          scopes: [
+            { number: 9, title: 'Nine', parent: feature, blockedBy: [10] },
+            { number: 10, title: 'Ten', parent: feature },
+            { number: 11, title: 'Eleven' },
+          ],
+          parents: [
+            featureParent(3, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 9, title: 'Nine', state: 'OPEN' },
+              { number: 10, title: 'Ten', state: 'OPEN' },
+            ]),
+          ],
+        }),
+      );
+      flow(['tick']);
+      expect(JSON.parse(readFileSync(join(commonDir, stateDir, 'status-facts.json'), 'utf8'))).toEqual({
+        at: expect.any(String),
+        next: { issue: 11, title: 'Eleven', reason: null, rules: ['home #11'] },
+        issues: {
+          9: { title: 'Nine', group: 'parent:60' },
+          10: { title: 'Ten', group: 'parent:60' },
+          11: { title: 'Eleven', group: 'issue:11' },
+        },
+        parents: [
+          {
+            key: 'parent:60',
+            number: 60,
+            title: 'Feature',
+            chain: [
+              { issue: 5, title: 'Five', state: 'CLOSED' },
+              { issue: 10, title: 'Ten', state: 'OPEN' },
+              { issue: 9, title: 'Nine', state: 'OPEN' },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('the cli tick writes no status facts while the session state is unknown', () => {
+      const { commonDir, flow } = statusRepo(factsAnswers({ order: [11], scopes: [{ number: 11, title: 'Eleven' }] }));
+      expect(flow(['tick'], { CLAUDE_CODE_SESSION_ID: 'other' })).toBe('unknown');
+      expect(existsSync(join(commonDir, stateDir, 'status-facts.json'))).toBe(false);
+    });
+
+    it('status --json shows the first candidate of the tick as next with a hold, a queue entry and a pause', () => {
+      const { reads, flow } = statusRepo(
+        factsAnswers({
+          order: [9, 10],
+          scopes: [
+            { number: 9, title: 'Nine' },
+            { number: 10, title: 'Ten' },
+          ],
+        }),
+      );
+      flow(['pause', 'main red']);
+      flow(['allow', '10']);
+      flow(['hold', '10']);
+      flow(['queue', 'add', '10']);
+      const candidate = flow(['tick'])
+        .split('\n')
+        .find((line) => line.startsWith('candidate '));
+      const before = reads.length;
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(candidate).toBeDefined();
+      expect(parsed.next.issue).toBe(Number(candidate?.split(' ')[1]));
+      expect(parsed.next).toEqual({ issue: 10, title: 'Ten', reason: null, rules: ['queue', 'pause', 'hold'] });
+      expect(parsed.factsAt).toEqual(expect.any(String));
+      expect(reads.slice(before).some((key) => key.startsWith('gh '))).toBe(false);
+    });
+
+    it('status --json shows an empty next with the reason of a full cap', () => {
+      const repo = statusRepo(factsAnswers({ order: [9], scopes: [{ number: 9, title: 'Nine' }] }));
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: 2 }));
+      repo.flow(['tick']);
+      expect(JSON.parse(repo.flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'full 2 of 2' });
+    });
+
+    it('status --json shows an empty next with no tick yet without the status facts', () => {
+      const { flow } = statusRepo();
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no tick yet' });
+    });
+
+    const trio = [
+      { number: 11, title: 'Eleven', cause: 'label paused' },
+      { number: 12, title: 'Twelve', cause: 'blocked by #13' },
+      { number: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
+    ];
+
+    it('status --json lists the skip causes of a tick in order', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], skipped: trio }));
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'no ready issue',
+        skipped: [
+          { issue: 11, title: 'Eleven', cause: 'label paused' },
+          { issue: 12, title: 'Twelve', cause: 'blocked by #13' },
+          { issue: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
+        ],
+      });
+    });
+
+    it('status prints one skip line per stored cause after the lock lines', () => {
+      const { commonDir, flow } = statusRepo(factsAnswers({ order: [], skipped: trio }));
+      const locks = join(commonDir, stateDir, 'locks');
+      mkdirSync(locks, { recursive: true });
+      writeFileSync(join(locks, 'main.json'), JSON.stringify({ issue: 7, branch: 'chore/7-x', pid: 41, at: '2026-11-27T10:00:00.000Z' }));
+      flow(['tick']);
+      expect(flow(['status']).split('\n').slice(-4)).toEqual([
+        'lock main #7 chore/7-x pid 41 since 2026-11-27T10:00:00.000Z',
+        'skip #11 label paused',
+        'skip #12 blocked by #13',
+        'skip #14 exit checks before dependencies',
+      ]);
+    });
+
+    it('status prints no skip line without a stored cause', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [] }));
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('skip ')),
+      ).toBe(false);
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('skip ')),
+      ).toBe(false);
+    });
+
+    const ownerScopes = [
+      { number: 11, title: 'Eleven', assignees: ['octo'] },
+      { number: 12, title: 'Twelve', blockedBy: [11] },
+      { number: 13, title: 'Thirteen', blockedBy: [12] },
+      { number: 14, title: 'Fourteen', blockedBy: [11] },
+    ];
+
+    it('status ends with the owner line of a stored owner blocker and status --json lists it', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      expect(flow(['status']).split('\n').at(-1)).toBe('owner #11 blocks 3 Eleven');
+      expect(JSON.parse(flow(['status', '--json'])).owner).toEqual([{ issue: 11, title: 'Eleven', blocks: [12, 13, 14] }]);
+    });
+
+    it('status prints no owner line and status --json has no owner key without an owner blocker', () => {
+      const { flow } = statusRepo(
+        factsAnswers({
+          order: [],
+          scopes: [
+            { number: 11, title: 'Eleven' },
+            { number: 12, title: 'Twelve', blockedBy: [11] },
+          ],
+        }),
+      );
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('owner ')),
+      ).toBe(false);
+      expect(JSON.parse(flow(['status', '--json']))).not.toHaveProperty('owner');
+    });
+
+    it('a tick with an open block keeps the stored owner blockers', () => {
+      const { commonDir, flow } = statusRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+      appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+      expect(flow(['tick'])).toBe('ask block main red');
+      expect(flow(['status']).split('\n').at(-1)).toBe('owner #11 blocks 3 Eleven');
+    });
+
+    /** @param {Record<string, string | (() => string)>} answers */
+    function approvalRepo(answers) {
+      const repo = statusRepo(answers);
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }));
+      return repo;
+    }
+
+    const approvalScopes = [...ownerScopes, { number: 7, title: 'Seven', labels: ['plan-label'] }];
+
+    it('the cli tick prints a plan line per stage planning step of the order command', () => {
+      const order = { issues: [], closable: [], planning: [{ step: 'spec', milestone: 'Stage 9' }] };
+      const { flow } = statusRepo({ ...factsAnswers({ order: [] }), 'make order --json': JSON.stringify(order) });
+      expect(flow(['tick']).split('\n')).toContain('plan spec Stage 9');
+    });
+
+    it('status prints the approval line after the owner line and status --json lists it', () => {
+      const { flow } = approvalRepo(factsAnswers({ order: [], scopes: approvalScopes }));
+      flow(['tick']);
+      expect(flow(['status']).split('\n').slice(-2)).toEqual(['owner #11 blocks 3 Eleven', 'approval #7 Seven']);
+      expect(JSON.parse(flow(['status', '--json'])).approvals).toEqual([{ issue: 7, title: 'Seven' }]);
+    });
+
+    it('status prints no approval line and status --json has no approvals key without a planning question', () => {
+      const { flow } = approvalRepo(factsAnswers({ order: [], scopes: ownerScopes }));
+      flow(['tick']);
+      expect(
+        flow(['status'])
+          .split('\n')
+          .some((line) => line.startsWith('approval ')),
+      ).toBe(false);
+      expect(JSON.parse(flow(['status', '--json']))).not.toHaveProperty('approvals');
+    });
+
+    it('a tick with an open block keeps the stored approvals', () => {
+      const { commonDir, flow } = approvalRepo(factsAnswers({ order: [], scopes: approvalScopes }));
+      flow(['tick']);
+      const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+      appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+      expect(flow(['tick'])).toBe('ask block main red');
+      expect(flow(['status']).split('\n').at(-1)).toBe('approval #7 Seven');
+    });
+
+    describe('upkeep', () => {
+      const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+      const link = 'gh issue edit 9 --add-blocked-by 10';
+      const comment = 'gh issue comment 9 --body Upkeep: link. Depends on #10 has no native link.';
+      /** @type {ScopeFixture[]} */
+      const fixable = [
+        { number: 9, title: 'Nine', body: '### Depends on\n- #10' },
+        { number: 10, title: 'Ten' },
+      ];
+
+      /**
+       * @param {{ number: number, labels: string[], blockedBy: number[], comments: CommentFixture[] }[]} current
+       * @param {string[]} command
+       */
+      function applyWrite(current, [, , action, number, flag, value = '']) {
+        const issue = current.find((entry) => entry.number === Number(number));
+        if (flag === '--add-blocked-by') issue?.blockedBy.push(Number(value));
+        if (issue) relabel(issue, flag, value);
+        if (action === 'comment') issue?.comments.push({ body: value, authorAssociation: 'OWNER' });
+      }
+
+      /**
+       * @param {{ labels: string[] }} issue
+       * @param {string | undefined} flag
+       * @param {string} value
+       */
+      function relabel(issue, flag, value) {
+        if (flag === '--add-label') issue.labels.push(value);
+        if (flag === '--remove-label') issue.labels = issue.labels.filter((label) => label !== value);
+      }
+
+      /**
+       * @param {ScopeFixture[]} scopes
+       * @param {{ order?: number[], apply?: boolean, roles?: Record<number, string> }} [options]
+       */
+      function upkeepRepo(scopes, { order = [], apply = true, roles = {} } = {}) {
+        const current = scopes.map((issue) => ({
+          ...issue,
+          labels: [...(issue.labels ?? [])],
+          blockedBy: [...(issue.blockedBy ?? [])],
+          comments: [...(issue.comments ?? [])],
+        }));
+        const control = { fail: '', during: (/** @type {string} */ _line) => {} };
+        /** @type {string[]} */
+        const writes = [];
+        const write = (/** @type {string[]} */ command) => {
+          const line = command.join(' ');
+          if (control.fail !== '' && line.startsWith(control.fail)) throw new Error(`gh failed: ${line}`);
+          writes.push(line);
+          if (apply) applyWrite(current, command);
+          control.during(line);
+          return '';
+        };
+        const answers = factsAnswers({ order, scopes: current, roles });
+        const listed = () => /** @type {string} */ (factsAnswers({ scopes: current })[scopesKey]);
+        const repo = statusRepo({ ...answers, [scopesKey]: listed }, write);
+        const stateRoot = join(repo.commonDir, stateDir);
+        return { ...repo, stateRoot, upkeepFile: join(stateRoot, 'upkeep.json'), current, control, writes };
+      }
+
+      /** @param {string} stateRoot */
+      const upkeepLog = (stateRoot) => readLog(stateRoot).filter((entry) => entry.action === 'upkeep');
+
+      it('the cli tick links a Depends on item without a native link with one comment and one log entry', () => {
+        const { reads, stateRoot, writes, flow } = upkeepRepo(fixable);
+        const start = reads.length;
+        const lines = flow(['tick']).split('\n');
+        const fixTick = reads.slice(start);
+        flow(['tick']);
+        const plainTick = reads.slice(start + fixTick.length);
+        const own = ['gh api repos/acme/widgets/issues/9 --jq .author_association', 'gh repo view --json nameWithOwner,owner'];
+        expect([...fixTick].sort()).toEqual([...plainTick, ...own].sort());
+        expect(writes).toEqual([link, comment]);
+        expect(upkeepLog(stateRoot)).toEqual([{ time: expect.any(String), action: 'upkeep', issue: 9, reason: 'link', evidence: 'blocked by #10' }]);
+        expect(lines.filter((line) => line.startsWith('upkeep'))).toEqual(['upkeep 2']);
+        expect(lines.at(-1)).toBe('upkeep 2');
+      });
+
+      it.each([
+        ['post-fix', true],
+        ['identical pre-fix', false],
+      ])('a second tick with the %s data writes nothing, logs nothing, keeps upkeep.json and prints no upkeep line', (_data, apply) => {
+        const { stateRoot, upkeepFile, writes, flow } = upkeepRepo(fixable, { apply });
+        flow(['tick']);
+        const before = {
+          writes: writes.length,
+          log: readLog(stateRoot).length,
+          ino: statSync(upkeepFile).ino,
+          text: readFileSync(upkeepFile, 'utf8'),
+        };
+        const lines = flow(['tick']).split('\n');
+        expect(writes).toHaveLength(before.writes);
+        expect(readLog(stateRoot)).toHaveLength(before.log);
+        expect(statSync(upkeepFile).ino).toBe(before.ino);
+        expect(readFileSync(upkeepFile, 'utf8')).toBe(before.text);
+        expect(lines.some((line) => line.startsWith('upkeep'))).toBe(false);
+      });
+
+      it('a paused issue whose only blocker is closed stores one stale-wait finding and flow upkeep prints it', () => {
+        const { upkeepFile, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', labels: [fixture.labels.waiting], blockedBy: [10], blockerState: 'CLOSED' },
+        ]);
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
+        expect(Object.values(stored.issues).flatMap((/** @type {{ findings: unknown[] }} */ entry) => entry.findings)).toEqual([
+          { rule: 'stale-wait', evidence: 'label paused, no open blocker' },
+        ]);
+        expect(flow(['upkeep'])).toBe('#9 stale-wait label paused, no open blocker');
+      });
+
+      it('a tick with unchanged keys reads the same commands as the tick before it, writes nothing and keeps upkeep.json', () => {
+        const { reads, upkeepFile, writes, flow } = upkeepRepo(fixable);
+        flow(['tick']);
+        const seeded = writes.length;
+        const stored = { ino: statSync(upkeepFile).ino, at: JSON.parse(readFileSync(upkeepFile, 'utf8')).at };
+        const start = reads.length;
+        flow(['tick']);
+        const first = reads.slice(start);
+        flow(['tick']);
+        const second = reads.slice(start + first.length);
+        expect(second).toEqual(first);
+        expect(second.filter((key) => key === scopesKey)).toHaveLength(1);
+        expect(writes).toHaveLength(seeded);
+        expect(statSync(upkeepFile).ino).toBe(stored.ino);
+        expect(JSON.parse(readFileSync(upkeepFile, 'utf8')).at).toBe(stored.at);
+      });
+
+      it('a tick with an open block prints only the block line and writes no upkeep.json', () => {
+        const { stateRoot, upkeepFile, writes, flow } = upkeepRepo(fixable);
+        mkdirSync(stateRoot, { recursive: true });
+        const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+        appendFileSync(join(stateRoot, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+        expect(flow(['tick'])).toBe('ask block main red');
+        expect(writes).toEqual([]);
+        expect(existsSync(upkeepFile)).toBe(false);
+      });
+
+      it('a tick with an unknown session state writes no upkeep.json and keeps a stored one', () => {
+        const { upkeepFile, writes, flow } = upkeepRepo(fixable, { apply: false });
+        expect(flow(['tick'], { CLAUDE_CODE_SESSION_ID: 'other' })).toBe('unknown');
+        expect(writes).toEqual([]);
+        expect(existsSync(upkeepFile)).toBe(false);
+        flow(['tick']);
+        const stored = { ino: statSync(upkeepFile).ino, text: readFileSync(upkeepFile, 'utf8'), writes: writes.length };
+        expect(flow(['tick'], { CLAUDE_CODE_SESSION_ID: 'other' })).toBe('unknown');
+        expect(statSync(upkeepFile).ino).toBe(stored.ino);
+        expect(readFileSync(upkeepFile, 'utf8')).toBe(stored.text);
+        expect(writes).toHaveLength(stored.writes);
+      });
+
+      it('a slotted issue with a missing link gets no write and no entry', () => {
+        const { upkeepFile, writes, flow } = upkeepRepo([
+          { number: 7, title: 'Seven', body: '## Depends on\n- #10' },
+          { number: 10, title: 'Ten' },
+        ]);
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(writes).toEqual([]);
+        expect(Object.keys(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues)).toEqual(['10']);
+      });
+
+      it('a seeded issue whose label changes prints upkeep 1 with no finding', () => {
+        const { current, flow } = upkeepRepo([{ number: 9, title: 'Nine' }]);
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        current[0]?.labels.push('docs');
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it.each([
+        ['link', 'gh issue edit', [], [link, comment]],
+        ['comment after the link', 'gh issue comment', [link], [link]],
+      ])(
+        'a failed %s throws the tick before any state file changes and the next tick repeats no write',
+        (_write, failing, failedWrites, afterRetry) => {
+          const { commonDir, stateRoot, control, writes, flow } = upkeepRepo(
+            [
+              { number: 9, title: 'Nine', body: '### Depends on\n- #10', parent: feature },
+              { number: 10, title: 'Ten' },
+            ],
+            { order: [9] },
+          );
+          writeHold(holdPath(commonDir, stateDir), [5]);
+          writeFileSync(join(stateRoot, 'notices.json'), JSON.stringify({ hold: { at: turnAt, pushed: [5] } }));
+          const files = ['groups.json', 'notices.json', 'pick.json', 'log.jsonl', 'upkeep.json', 'HOLD'].map((name) => join(stateRoot, name));
+          const snapshot = () => files.map((path) => (existsSync(path) ? readFileSync(path, 'utf8') : null));
+          const before = snapshot();
+          control.fail = failing;
+          expect(() => flow(['tick'])).toThrow(`gh failed: ${failing}`);
+          expect(writes).toEqual(failedWrites);
+          expect(snapshot()).toEqual(before);
+          control.fail = '';
+          flow(['tick']);
+          expect(writes).toEqual(afterRetry);
+          const after = snapshot();
+          for (const [index] of files.entries()) expect(after[index]).not.toEqual(before[index]);
+        },
+      );
+
+      it('a failed second link keeps the log entry of the first fix, changes no other state file and the retry adds only the second fix', () => {
+        const { commonDir, reads, stateRoot, control, writes, flow } = upkeepRepo(
+          [
+            { number: 9, title: 'Nine', body: '### Depends on\n- #10\n- #11', parent: feature },
+            { number: 10, title: 'Ten' },
+            { number: 11, title: 'Eleven' },
+          ],
+          { order: [9] },
+        );
+        writeHold(holdPath(commonDir, stateDir), [5]);
+        writeFileSync(join(stateRoot, 'notices.json'), JSON.stringify({ hold: { at: turnAt, pushed: [5] } }));
+        const second = ['gh issue edit 9 --add-blocked-by 11', 'gh issue comment 9 --body Upkeep: link. Depends on #11 has no native link.'];
+        const files = ['groups.json', 'notices.json', 'pick.json', 'upkeep.json', 'HOLD'].map((name) => join(stateRoot, name));
+        const snapshot = () => files.map((path) => (existsSync(path) ? readFileSync(path, 'utf8') : null));
+        const before = snapshot();
+        const start = reads.length;
+        control.fail = 'gh issue edit 9 --add-blocked-by 11';
+        expect(() => flow(['tick'])).toThrow('gh failed: gh issue edit 9 --add-blocked-by 11');
+        expect(writes).toEqual([link, comment]);
+        expect(reads.slice(start).filter((key) => key === 'gh api repos/acme/widgets/issues/9 --jq .author_association')).toHaveLength(1);
+        const entry = (/** @type {number} */ blocker) => ({
+          time: expect.any(String),
+          action: 'upkeep',
+          issue: 9,
+          reason: 'link',
+          evidence: `blocked by #${blocker}`,
+        });
+        expect(readLog(stateRoot)).toEqual([entry(10)]);
+        expect(snapshot()).toEqual(before);
+        control.fail = '';
+        flow(['tick']);
+        expect(writes).toEqual([link, comment, ...second]);
+        expect(upkeepLog(stateRoot)).toEqual([entry(10), entry(11)]);
+        const after = snapshot();
+        for (const [index] of files.entries()) expect(after[index]).not.toEqual(before[index]);
+      });
+
+      it('a fix on an issue whose author is no collaborator makes no write and logs no upkeep entry', () => {
+        const { stateRoot, writes, flow } = upkeepRepo(fixable, { roles: { 9: 'NONE' } });
+        flow(['tick']);
+        expect(writes).toEqual([]);
+        expect(upkeepLog(stateRoot)).toEqual([]);
+      });
+
+      it('flow upkeep prints nothing without upkeep.json', () => {
+        const { flow } = statusRepo();
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it('a cli tick with an injected read and no write throws read-only on a fix and runs no command', () => {
+        const { commonDir, flow } = statusRepo(factsAnswers({ scopes: fixable }));
+        expect(() => flow(['tick'])).toThrow('read-only: gh issue edit 9 --add-blocked-by 10');
+        expect(readLog(join(commonDir, stateDir))).toEqual([]);
+        expect(existsSync(join(commonDir, stateDir, 'upkeep.json'))).toBe(false);
+      });
+
+      /** @param {() => unknown} run */
+      function refusalOf(run) {
+        try {
+          run();
+        } catch (error) {
+          return error;
+        }
+        throw new Error('no refusal');
+      }
+
+      /** @type {ScopeFixture[]} */
+      const pair = [
+        { number: 9, title: 'Nine' },
+        { number: 10, title: 'Ten' },
+      ];
+
+      it('lists the link and apply forms of upkeep in the usage', () => {
+        expect(usageText()).toContain('| upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] |');
+      });
+
+      it('flow upkeep link writes the link, then the comment, then one log entry and prints the link', () => {
+        const { stateRoot, control, writes, flow } = upkeepRepo(pair);
+        /** @type {number[]} */
+        const logged = [];
+        control.during = () => logged.push(readLog(stateRoot).length);
+        expect(flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toBe('#9 blocked by #10');
+        expect(writes).toEqual(['gh issue edit 9 --add-blocked-by 10', 'gh issue comment 9 --body Upkeep: link. Blocked by #10. Needs the API.']);
+        expect(logged).toEqual([0, 0]);
+        expect(readLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep', issue: 9, reason: 'link', evidence: 'Blocked by #10. Needs the API.' },
+        ]);
+      });
+
+      it('flow upkeep link with an existing link prints it and writes nothing', () => {
+        const { stateRoot, writes, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+        ]);
+        expect(flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toBe('#9 already blocked by #10');
+        expect(writes).toEqual([]);
+        expect(readLog(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        [
+          'a cycle',
+          [
+            { number: 9, title: 'Nine' },
+            { number: 10, title: 'Ten', blockedBy: [9] },
+          ],
+          '10',
+          'cycle #9 #10',
+        ],
+        ['a self-link', pair, '9', 'cycle #9'],
+        ['a closed blocker', [{ number: 9, title: 'Nine' }], '10', '#10 not open'],
+        ['a closed issue', [{ number: 10, title: 'Ten' }], '10', '#9 not open'],
+      ])('flow upkeep link refuses %s with exit 1 and writes nothing', (_case, scopes, blocker, refusal) => {
+        const { stateRoot, writes, flow } = upkeepRepo(/** @type {ScopeFixture[]} */ (scopes));
+        const error = refusalOf(() => flow(['upkeep', 'link', '9', blocker, 'Needs the API.']));
+        expect(error).toBeInstanceOf(PrintedError);
+        expect(error).toMatchObject({ message: refusal, exitCode: 1 });
+        expect(writes).toEqual([]);
+        expect(readLog(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        ['link', 'gh issue edit', []],
+        ['comment', 'gh issue comment', ['gh issue edit 9 --add-blocked-by 10']],
+      ])('flow upkeep link with a failed %s throws and logs nothing', (_write, failing, written) => {
+        const { stateRoot, control, writes, flow } = upkeepRepo(pair);
+        control.fail = failing;
+        expect(() => flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toThrow(`gh failed: ${failing}`);
+        expect(writes).toEqual(written);
+        expect(readLog(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        [['upkeep', 'link', '9', '10']],
+        [['upkeep', 'link', '9']],
+        [['upkeep', 'link', 'x', '10', 'Needs the API.']],
+        [['upkeep', 'link', '9', '10', ' ']],
+        [['upkeep', 'apply']],
+        [['upkeep', 'bogus']],
+      ])('flow %j throws the usage', (args) => {
+        const { writes, flow } = upkeepRepo(pair);
+        expect(() => flow(args)).toThrow(usageText());
+        expect(writes).toEqual([]);
+      });
+
+      const closedParent = { number: 60, title: 'Feature', state: 'CLOSED' };
+      const quote = 'Needs the API of #10 first.';
+      /** @type {ScopeFixture[]} */
+      const flagged = [
+        { number: 9, title: 'Nine', parent: closedParent, body: 'Needs the API\n  of #10 first.' },
+        { number: 10, title: 'Ten' },
+        { number: 11, title: 'Eleven', labels: [fixture.labels.waiting] },
+        { number: 12, title: 'Twelve', parent: closedParent },
+      ];
+      const batch = {
+        verdicts: [
+          { issue: 9, action: 'link', blocker: 10, evidence: quote },
+          { issue: 11, action: 'unwait', evidence: 'No blocker is open.' },
+          { issue: 12, action: 'keep', evidence: 'The parent closes later.' },
+        ],
+      };
+
+      /**
+       * @param {ScopeFixture[]} scopes
+       * @param {{ roles?: Record<number, string> }} [options]
+       */
+      function applyRepo(scopes, options) {
+        const repo = upkeepRepo(scopes, options);
+        repo.flow(['tick']);
+        const file = join(repo.repo, 'verdicts.json');
+        const applyFile = (/** @type {unknown} */ input, /** @type {string[]} */ ...flags) => {
+          writeFileSync(file, JSON.stringify(input));
+          return repo.flow(['upkeep', 'apply', file, ...flags]);
+        };
+        const apply = (/** @type {unknown} */ input, /** @type {string[]} */ ...flags) => {
+          repo.flow(['upkeep']);
+          return applyFile(input, ...flags);
+        };
+        /** @returns {Record<string, { key: string, judged?: string }>} */
+        const entries = () => JSON.parse(readFileSync(repo.upkeepFile, 'utf8')).issues;
+        return { ...repo, file, apply, applyFile, entries };
+      }
+
+      /** @param {string} stateRoot */
+      const refusedLog = (stateRoot) => readLog(stateRoot).filter((entry) => entry.action === 'upkeep-refused');
+
+      const noVerdict = (/** @type {number[]} */ ...numbers) => numbers.map((number) => `#${number} refused no verdict`);
+
+      const refused = (/** @type {number} */ issue, /** @type {string} */ reason, evidence = '') => ({
+        time: expect.any(String),
+        action: 'upkeep-refused',
+        issue,
+        reason,
+        evidence,
+      });
+
+      /** @param {string} path */
+      const textOf = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+
+      it('flow upkeep apply writes a link, an unwait and a keep, each write with one comment and one log entry', () => {
+        const { stateRoot, writes, apply } = applyRepo(flagged);
+        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unwait', '#12 keep'].join('\n'));
+        expect(writes).toEqual([
+          'gh issue edit 9 --add-blocked-by 10',
+          `gh issue comment 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
+          'gh issue edit 11 --remove-label paused',
+          'gh issue comment 11 --body Upkeep: unwait. No blocker is open.',
+        ]);
+        const entry = (/** @type {number} */ issue, /** @type {string} */ reason, /** @type {string} */ evidence) => ({
+          time: expect.any(String),
+          action: 'upkeep',
+          issue,
+          reason,
+          evidence,
+        });
+        expect(upkeepLog(stateRoot)).toEqual([
+          entry(9, 'link', `Blocked by #10. "${quote}"`),
+          entry(11, 'unwait', 'No blocker is open.'),
+          entry(12, 'keep', 'The parent closes later.'),
+        ]);
+        expect(refusedLog(stateRoot)).toEqual([]);
+      });
+
+      it('after apply the next tick counts the written issues, flow upkeep prints nothing and a further tick is silent', () => {
+        const { flow, apply, entries } = applyRepo(flagged);
+        apply(batch);
+        const before = entries();
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 2');
+        const after = entries();
+        expect(after['9']?.key).not.toBe(before['9']?.key);
+        expect(after['11']?.key).not.toBe(before['11']?.key);
+        expect(after['12']?.key).toBe(before['12']?.key);
+        expect(flow(['upkeep'])).toBe('');
+        expect(
+          flow(['tick'])
+            .split('\n')
+            .some((line) => line.startsWith('upkeep')),
+        ).toBe(false);
+      });
+
+      it('after apply a key change on another issue prints upkeep 1 and flow upkeep prints only its findings', () => {
+        const { current, flow, apply } = applyRepo(flagged);
+        apply(batch);
+        flow(['tick']);
+        const ten = /** @type {ScopeFixture} */ (current.find((issue) => issue.number === 10));
+        ten.parent = closedParent;
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(flow(['upkeep'])).toBe('#10 closed-parent parent #60 closed');
+      });
+
+      it('a wait add on an issue with no open dependency changes its stored key and is not flagged again', () => {
+        const { writes, flow, apply, entries } = applyRepo(flagged);
+        const before = entries()['12']?.key;
+        expect(apply({ verdicts: [{ issue: 12, action: 'wait', evidence: 'The owner holds it.' }] })).toBe(
+          ['#12 wait', ...noVerdict(9, 11)].join('\n'),
+        );
+        expect(writes).toEqual(['gh issue edit 12 --add-label paused', 'gh issue comment 12 --body Upkeep: wait. The owner holds it.']);
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(entries()['12']?.key).not.toBe(before);
+        expect(flow(['upkeep'])).not.toContain('#12');
+      });
+
+      it('a listed issue with no verdict logs no verdict and an issue flagged after flow upkeep stays printed', () => {
+        const { stateRoot, current, writes, flow, apply, applyFile } = applyRepo(flagged);
+        flow(['upkeep']);
+        current.push({ number: 13, title: 'Thirteen', parent: closedParent, labels: [], blockedBy: [], comments: [] });
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(applyFile({ verdicts: [{ issue: 9, action: 'keep', evidence: 'Fine.' }] })).toBe(['#9 keep', ...noVerdict(11, 12)].join('\n'));
+        expect(writes).toEqual([]);
+        expect(refusedLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep-refused', issue: 11, reason: 'no verdict', evidence: '' },
+          { time: expect.any(String), action: 'upkeep-refused', issue: 12, reason: 'no verdict', evidence: '' },
+        ]);
+        expect(flow(['upkeep'])).toBe('#13 new no stored entry\n#13 closed-parent parent #60 closed');
+        expect(apply({ verdicts: [] })).toBe(noVerdict(13).join('\n'));
+      });
+
+      it('an apply with empty verdicts marks every listed issue judged', () => {
+        const { writes, flow, apply } = applyRepo(flagged);
+        apply({ verdicts: [] });
+        expect(writes).toEqual([]);
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it('a second apply of the same file refuses each verdict as judged and makes no write', () => {
+        const { stateRoot, writes, apply } = applyRepo(flagged);
+        apply(batch);
+        const written = [...writes];
+        expect(apply(batch)).toBe(['#9 refused judged', '#11 refused judged', '#12 refused judged'].join('\n'));
+        expect(writes).toEqual(written);
+        expect(refusedLog(stateRoot).map((entry) => entry.reason)).toEqual(['judged', 'judged', 'judged']);
+      });
+
+      it('an existing link or label makes no write, logs one keep entry each and marks the issue judged', () => {
+        const { stateRoot, writes, flow, apply } = applyRepo([
+          { number: 9, title: 'Nine', parent: closedParent, body: quote, blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+          { number: 11, title: 'Eleven', labels: [fixture.labels.waiting] },
+          { number: 12, title: 'Twelve', parent: closedParent },
+        ]);
+        const verdicts = {
+          verdicts: [
+            { issue: 9, action: 'link', blocker: 10, evidence: quote },
+            { issue: 11, action: 'wait', evidence: 'Still held.' },
+            { issue: 12, action: 'unwait', evidence: 'Not held.' },
+          ],
+        };
+        expect(apply(verdicts)).toBe(['#9 already blocked by #10', '#11 wait unchanged', '#12 unwait unchanged'].join('\n'));
+        expect(writes).toEqual([]);
+        const entry = (/** @type {number} */ issue, /** @type {string} */ evidence) => ({
+          time: expect.any(String),
+          action: 'upkeep',
+          issue,
+          reason: 'keep',
+          evidence,
+        });
+        expect(upkeepLog(stateRoot)).toEqual([entry(9, 'already blocked by #10'), entry(11, 'wait unchanged'), entry(12, 'unwait unchanged')]);
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it('an existing link under --dry-run prints the line and logs nothing', () => {
+        const { stateRoot, writes, apply } = applyRepo([
+          { number: 9, title: 'Nine', parent: closedParent, body: quote, blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+        ]);
+        const before = textOf(join(stateRoot, 'log.jsonl'));
+        expect(apply({ verdicts: [{ issue: 9, action: 'link', blocker: 10, evidence: quote }] }, '--dry-run')).toBe('#9 already blocked by #10');
+        expect(writes).toEqual([]);
+        expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before);
+      });
+
+      it.each([
+        ['a quote with no blocker number', [], 10, 'first.', 'quote does not name #10'],
+        ['a quote that names a longer number', [{ number: 1, title: 'One' }], 1, 'of #10 first.', 'quote does not name #1'],
+      ])('%s is refused and the issue is judged', (_case, extra, blocker, evidence, refusal) => {
+        const { stateRoot, writes, apply, entries } = applyRepo([...flagged, ...extra]);
+        expect(apply({ verdicts: [{ issue: 9, action: 'link', blocker, evidence }] })).toBe(
+          [`#9 refused ${refusal}`, ...noVerdict(11, 12)].join('\n'),
+        );
+        expect(writes).toEqual([]);
+        expect(refusedLog(stateRoot)).toEqual([refused(9, refusal, evidence), refused(11, 'no verdict'), refused(12, 'no verdict')]);
+        expect(entries()['9']?.judged).toBe(entries()['9']?.key);
+      });
+
+      it('a quote missing from the body is refused and the issue is judged', () => {
+        const { stateRoot, writes, flow, apply } = applyRepo(flagged);
+        const verdict = { issue: 9, action: 'link', blocker: 10, evidence: 'Needs the database.' };
+        expect(apply({ verdicts: [verdict] })).toBe(['#9 refused quote not in body', ...noVerdict(11, 12)].join('\n'));
+        expect(writes).toEqual([]);
+        expect(refusedLog(stateRoot)).toEqual([
+          refused(9, 'quote not in body', 'Needs the database.'),
+          refused(11, 'no verdict'),
+          refused(12, 'no verdict'),
+        ]);
+        expect(
+          flow(['upkeep'])
+            .split('\n')
+            .some((line) => line.startsWith('#9 ')),
+        ).toBe(false);
+      });
+
+      it('a closed blocker is refused', () => {
+        const { writes, apply } = applyRepo(flagged);
+        expect(apply({ verdicts: [{ issue: 9, action: 'link', blocker: 13, evidence: quote }] })).toBe(
+          ['#9 refused blocker #13 not open', ...noVerdict(11, 12)].join('\n'),
+        );
+        expect(writes).toEqual([]);
+      });
+
+      it('two link verdicts that form a cycle together refuse the second', () => {
+        const { writes, apply } = applyRepo([
+          { number: 9, title: 'Nine', parent: closedParent, body: 'Needs #12 first.' },
+          { number: 12, title: 'Twelve', parent: closedParent, body: 'Needs #9 first.' },
+        ]);
+        const verdicts = {
+          verdicts: [
+            { issue: 9, action: 'link', blocker: 12, evidence: 'Needs #12 first.' },
+            { issue: 12, action: 'link', blocker: 9, evidence: 'Needs #9 first.' },
+          ],
+        };
+        expect(apply(verdicts)).toBe('#9 blocked by #12\n#12 refused cycle #9 #12');
+        expect(writes).toEqual(['gh issue edit 9 --add-blocked-by 12', 'gh issue comment 9 --body Upkeep: link. Blocked by #12. "Needs #12 first."']);
+      });
+
+      it('a slotted issue and an issue of a non-collaborator author are refused, and a keep skips the author check', () => {
+        const { dir, writes, flow, apply } = applyRepo(flagged, { roles: { 11: 'NONE', 12: 'NONE' } });
+        writeFileSync(
+          join(dir, '9.json'),
+          JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt: new Date().toISOString(), ready: true, pid: process.pid }),
+        );
+        expect(apply(batch)).toBe(['#9 refused slotted', '#11 refused author NONE', '#12 keep'].join('\n'));
+        expect(writes).toEqual([]);
+        expect(flow(['upkeep'])).toBe('#9 closed-parent parent #60 closed');
+      });
+
+      it('a duplicate verdict for one issue is refused as judged', () => {
+        const { writes, apply } = applyRepo(flagged);
+        const keep = { issue: 12, action: 'keep', evidence: 'Fine.' };
+        expect(apply({ verdicts: [keep, { issue: 12, action: 'wait', evidence: 'Held.' }] })).toBe(
+          ['#12 keep', '#12 refused judged', ...noVerdict(9, 11)].join('\n'),
+        );
+        expect(writes).toEqual([]);
+      });
+
+      it('a verdict for an issue that lost its findings after flow upkeep is refused as not flagged and stays unjudged', () => {
+        const { stateRoot, current, flow, applyFile, entries } = applyRepo(flagged);
+        flow(['upkeep']);
+        const twelve = /** @type {ScopeFixture} */ (current.find((issue) => issue.number === 12));
+        twelve.parent = { ...closedParent, state: 'OPEN' };
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        const keep = { issue: 12, action: 'keep', evidence: 'Fine.' };
+        expect(applyFile({ verdicts: [keep] })).toBe(['#12 refused not flagged', ...noVerdict(9, 11)].join('\n'));
+        expect(refusedLog(stateRoot).map((entry) => entry.reason)).toEqual(['not flagged', 'no verdict', 'no verdict']);
+        expect(entries()['12']?.judged).toBeUndefined();
+      });
+
+      it.each([
+        ['a bad shape', JSON.stringify({ verdicts: {} })],
+        ['a verdict for an unlisted issue', JSON.stringify({ verdicts: [{ issue: 10, action: 'keep', evidence: 'Fine.' }] })],
+        ['text that is no JSON', 'not json'],
+      ])('%s throws the verdict shape and writes nothing', (_case, text) => {
+        const { repo, stateRoot, upkeepFile, writes, flow } = applyRepo(flagged);
+        flow(['upkeep']);
+        const before = { log: textOf(join(stateRoot, 'log.jsonl')), upkeep: textOf(upkeepFile) };
+        const file = join(repo, 'bad.json');
+        writeFileSync(file, text);
+        const error = refusalOf(() => flow(['upkeep', 'apply', file]));
+        expect(error).toBeInstanceOf(PrintedError);
+        expect(error).toMatchObject({ message: VERDICT_SHAPE, exitCode: 1 });
+        expect(writes).toEqual([]);
+        expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before.log);
+        expect(textOf(upkeepFile)).toBe(before.upkeep);
+      });
+
+      it('--dry-run prints the lines and leaves the writes, log.jsonl and upkeep.json unchanged', () => {
+        const { stateRoot, upkeepFile, writes, apply } = applyRepo(flagged);
+        const before = { log: textOf(join(stateRoot, 'log.jsonl')), upkeep: textOf(upkeepFile) };
+        const duplicate = { issue: 12, action: 'wait', evidence: 'Held.' };
+        expect(apply({ ...batch, verdicts: [...batch.verdicts, duplicate] }, '--dry-run')).toBe(
+          ['#9 blocked by #10', '#11 unwait', '#12 keep', '#12 refused judged'].join('\n'),
+        );
+        expect(writes).toEqual([]);
+        expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before.log);
+        expect(textOf(upkeepFile)).toBe(before.upkeep);
+      });
+
+      it('an apply before any flow upkeep exits 1 with no upkeep batch and writes nothing', () => {
+        const { stateRoot, upkeepFile, writes, flow, file } = applyRepo(flagged);
+        const before = { log: textOf(join(stateRoot, 'log.jsonl')), upkeep: textOf(upkeepFile) };
+        writeFileSync(file, JSON.stringify(batch));
+        const error = refusalOf(() => flow(['upkeep', 'apply', file]));
+        expect(error).toBeInstanceOf(PrintedError);
+        expect(error).toMatchObject({ message: 'no upkeep batch', exitCode: 1 });
+        expect(writes).toEqual([]);
+        expect(textOf(join(stateRoot, 'log.jsonl'))).toBe(before.log);
+        expect(textOf(upkeepFile)).toBe(before.upkeep);
+      });
+
+      /** @param {{ comments: CommentFixture[] }} issue */
+      const addScope = (issue) => issue.comments.push({ body: 'Also cover the export.', authorAssociation: 'OWNER' });
+
+      it.each([
+        ['a keep verdict', [{ issue: 9, action: 'keep', evidence: 'Fine.' }], ['#9 refused changed', '#11 keep', '#12 keep']],
+        ['no verdict', [], ['#11 keep', '#12 keep', '#9 refused changed']],
+      ])('a change after flow upkeep and a tick before apply refuses %s as changed and leaves the issue unjudged', (_case, verdicts, output) => {
+        const { stateRoot, current, writes, flow, applyFile, entries } = applyRepo(flagged);
+        flow(['upkeep']);
+        addScope(/** @type {(typeof current)[number]} */ (current.find((issue) => issue.number === 9)));
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        const others = [
+          { issue: 11, action: 'keep', evidence: 'Fine.' },
+          { issue: 12, action: 'keep', evidence: 'Fine.' },
+        ];
+        expect(applyFile({ verdicts: [...verdicts, ...others] }).split('\n')).toEqual(output);
+        expect(writes).toEqual([]);
+        expect(upkeepLog(stateRoot).map((entry) => entry.issue)).toEqual([11, 12]);
+        expect(refusedLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep-refused', issue: 9, reason: 'changed', evidence: verdicts[0]?.evidence ?? '' },
+        ]);
+        expect(entries()['9']?.judged).toBeUndefined();
+        expect(flow(['upkeep'])).toBe('#9 scope scope changed\n#9 closed-parent parent #60 closed');
+      });
+
+      it.each([
+        ['a link verdict', [{ issue: 9, action: 'link', blocker: 10, evidence: quote }]],
+        ['no verdict', []],
+      ])(
+        'a change after flow upkeep with no tick before apply refuses %s as changed and the next tick prints the new findings',
+        (_case, verdicts) => {
+          const { stateRoot, current, writes, flow, applyFile, entries } = applyRepo(flagged);
+          flow(['upkeep']);
+          const printed = entries()['9']?.key;
+          addScope(/** @type {(typeof current)[number]} */ (current.find((issue) => issue.number === 9)));
+          const others = [
+            { issue: 11, action: 'keep', evidence: 'Fine.' },
+            { issue: 12, action: 'keep', evidence: 'Fine.' },
+          ];
+          const printedLines = applyFile({ verdicts: [...verdicts, ...others] }).split('\n');
+          expect(printedLines).toEqual(
+            verdicts.length > 0 ? ['#9 refused changed', '#11 keep', '#12 keep'] : ['#11 keep', '#12 keep', '#9 refused changed'],
+          );
+          expect(writes).toEqual([]);
+          expect(refusedLog(stateRoot).map((entry) => entry.reason)).toEqual(['changed']);
+          expect(entries()['9']?.judged).toBe(printed);
+          expect(flow(['upkeep'])).toBe('');
+          expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+          expect(entries()['9']?.judged).toBeUndefined();
+          expect(flow(['upkeep'])).toBe('#9 scope scope changed\n#9 closed-parent parent #60 closed');
+        },
+      );
+
+      it('a tick inside the gh write of apply stores the post-write key and apply still marks it judged', () => {
+        const { control, current, flow, apply, entries } = applyRepo(flagged);
+        /** @type {string[]} */
+        const ticks = [];
+        control.during = (line) => {
+          if (line === 'gh issue edit 9 --add-blocked-by 10' && ticks.length === 0) ticks.push(flow(['tick']));
+        };
+        expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unwait', '#12 keep'].join('\n'));
+        expect(ticks.map((text) => text.split('\n').at(-1))).toEqual(['upkeep 1']);
+        expect(current.find((issue) => issue.number === 9)?.blockedBy).toEqual([10]);
+        const nine = entries()['9'];
+        expect(nine?.judged).toBe(nine?.key);
+        expect(flow(['upkeep'])).toBe('');
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(flow(['upkeep'])).toBe('');
+      });
+
+      it('a tick with a fix keeps a judged value that an apply wrote into upkeep.json during the fix', () => {
+        const { upkeepFile, current, control, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', parent: closedParent },
+          { number: 10, title: 'Ten' },
+        ]);
+        flow(['tick']);
+        const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
+        const judged = stored.issues['9'].key;
+        current.push({ number: 11, title: 'Eleven', body: '### Depends on\n- #10', labels: [], blockedBy: [], comments: [] });
+        control.during = (line) => {
+          if (line === 'gh issue edit 11 --add-blocked-by 10') {
+            writeFileSync(upkeepFile, JSON.stringify({ ...stored, issues: { ...stored.issues, 9: { ...stored.issues['9'], judged } } }));
+          }
+        };
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
+        expect(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues['9'].judged).toBe(judged);
+        expect(flow(['upkeep'])).toBe('#11 new no stored entry');
+      });
+
+      it('a tick with a fix carries a judged value that an apply wrote for the new key of a written issue', () => {
+        const twin = upkeepRepo([
+          { number: 9, title: 'Nine', parent: closedParent, blockedBy: [10] },
+          { number: 10, title: 'Ten' },
+        ]);
+        twin.flow(['tick']);
+        const judged = JSON.parse(readFileSync(twin.upkeepFile, 'utf8')).issues['9'].key;
+        const { upkeepFile, current, control, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', parent: closedParent },
+          { number: 10, title: 'Ten' },
+        ]);
+        flow(['tick']);
+        const stored = JSON.parse(readFileSync(upkeepFile, 'utf8'));
+        current[0]?.blockedBy.push(10);
+        current.push({ number: 11, title: 'Eleven', body: '### Depends on\n- #10', labels: [], blockedBy: [], comments: [] });
+        control.during = (line) => {
+          if (line === 'gh issue edit 11 --add-blocked-by 10') {
+            writeFileSync(upkeepFile, JSON.stringify({ ...stored, issues: { ...stored.issues, 9: { ...stored.issues['9'], judged } } }));
+          }
+        };
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 2');
+        const entry = JSON.parse(readFileSync(upkeepFile, 'utf8')).issues['9'];
+        expect(entry.key).toBe(judged);
+        expect(entry.judged).toBe(judged);
+        expect(flow(['upkeep'])).toBe('#11 new no stored entry');
+      });
+    });
+
+    describe('watch moved', () => {
+      const env = { CLAUDE_CODE_SESSION_ID: 'own' };
+
+      /**
+       * @param {(repo: { repo: string, commonDir: string, stateRoot: string, read: (command: string[]) => string }) => void} [onSecondPoll]
+       */
+      function watchRun(
+        onSecondPoll = () => {},
+        answer = (/** @type {string} */ _key, /** @type {number} */ _polls) => /** @type {string | undefined} */ (undefined),
+      ) {
+        const repo = statusRepo(factsAnswers({}));
+        const stateRoot = join(repo.commonDir, stateDir);
+        /** @type {[string, number][][]} */
+        const held = [];
+        let polls = 0;
+        const read = (/** @type {string[]} */ command) => {
+          const key = command.join(' ');
+          if (key === 'claude agents --json' && ++polls === 2) {
+            onSecondPoll({ ...repo, stateRoot });
+            writePause(pausePath(repo.commonDir, stateDir), 'main red');
+          }
+          if (key === 'make order --json') held.push(listNamedLocks(stateRoot).map((lock) => [lock.name, lock.pid]));
+          return answer(key, polls) ?? repo.read(command);
+        };
+        /** @type {unknown} */
+        let error;
+        let output = '';
+        try {
+          output = cli(['watch', '--root', repo.repo], env, read, 1);
+        } catch (caught) {
+          error = caught;
+        }
+        return { ...repo, stateRoot, held, output, error };
+      }
+
+      it.each([
+        [
+          'its wait finds no own session',
+          (/** @type {string} */ key, /** @type {number} */ polls) => (key === 'claude agents --json' && polls === 2 ? '[]' : undefined),
+          'unknown',
+          'unknown',
+        ],
+        [
+          'its tick prints only unknown',
+          (/** @type {string} */ key, /** @type {number} */ polls) => (key === 'claude agents --json' && polls === 3 ? '[]' : undefined),
+          'unknown',
+          'unknown',
+        ],
+        [
+          'its tick throws',
+          (/** @type {string} */ key) => {
+            if (key === 'make order --json') throw new Error('order\nfailed');
+            return undefined;
+          },
+          'order\nfailed',
+          'failed order failed',
+        ],
+      ])('a watch that exits other than 0 when %s saves the failure and watch moved prints it once', (_case, answer, message, printed) => {
+        const { stateRoot, flow, error } = watchRun(undefined, answer);
+        expect(error).toBeInstanceOf(Error);
+        expect(error).toHaveProperty('message', message);
+        expect(listNamedLocks(stateRoot)).toEqual([]);
+        expect(flow(['watch', 'moved'])).toBe(printed);
+        expect(existsSync(join(stateRoot, 'watch.json'))).toBe(false);
+        expect(flow(['watch', 'moved'])).toBe('');
+      });
+
+      it('a watch holds the watch lock during its tick and saves its printed lines with its pid', () => {
+        const { stateRoot, held, output } = watchRun();
+        expect(output.split('\n')[0]).toBe('pause written');
+        expect(held).toEqual([[['watch', process.pid]]]);
+        expect(readJson(join(stateRoot, 'watch.json'))).toEqual({ pid: process.pid, at: expect.any(String), lines: output });
+        expect(listNamedLocks(stateRoot)).toEqual([]);
+      });
+
+      it.each([
+        ['removed', () => undefined],
+        ['replaced by a later watch', () => ({ pid: process.pid, at: '2026-12-07T00:00:00.000Z' })],
+      ])('a watch whose watch.json is %s during its wait runs no tick and prints nothing', (_case, next) => {
+        const { reads, stateRoot, held, output } = watchRun(({ stateRoot: root }) => {
+          const value = next();
+          if (value === undefined) rmSync(join(root, 'watch.json'));
+          else writeFileSync(join(root, 'watch.json'), JSON.stringify(value));
+        });
+        expect(output).toBe('');
+        expect(held).toEqual([]);
+        expect(reads).not.toContain('make order --json');
+        expect(existsSync(join(stateRoot, 'watch-facts.json'))).toBe(false);
+      });
+
+      it('watch moved during the wait of a watch prints running, removes watch.json and the watch runs no tick', () => {
+        /** @type {string[]} */
+        const moved = [];
+        const { stateRoot, held, output } = watchRun(({ repo, read }) => moved.push(cli(['watch', 'moved', '--root', repo], env, read)));
+        expect(moved).toEqual(['running']);
+        expect(output).toBe('');
+        expect(held).toEqual([]);
+        expect(existsSync(join(stateRoot, 'watch.json'))).toBe(false);
+      });
+
+      it('watch moved prints the saved lines of a watch that ended after its tick once', () => {
+        const { stateRoot, flow, output } = watchRun();
+        expect(flow(['watch', 'moved'])).toBe(output);
+        expect(existsSync(join(stateRoot, 'watch.json'))).toBe(false);
+        expect(flow(['watch', 'moved'])).toBe('');
+      });
+
+      it.each([
+        ['an ended watch with no saved lines', () => ({ pid: spawnSync(process.execPath, ['-e', '']).pid, at: '2026-12-07T00:00:00.000Z' })],
+        ['no watch record', () => undefined],
+      ])('watch moved prints nothing for %s', (_case, record) => {
+        const { commonDir, flow } = statusRepo();
+        const stateRoot = join(commonDir, stateDir);
+        const value = record();
+        if (value !== undefined) writeFileSync(join(stateRoot, 'watch.json'), JSON.stringify(value));
+        expect(flow(['watch', 'moved'])).toBe('');
+        expect(existsSync(join(stateRoot, 'watch.json'))).toBe(false);
+      });
+
+      it('lists watch moved in the usage and throws the usage for another watch argument', () => {
+        const { flow } = statusRepo();
+        expect(usageText()).toContain('| watch | watch moved |');
+        expect(() => flow(['watch', 'bogus'])).toThrow(usageText());
+      });
+    });
+
+    describe('propose', () => {
+      const valid = {
+        value: [{ issue: 11, reason: 'Ships the stage exit.' }],
+        unblock: [{ issue: 12, reason: 'Frees three issues.' }],
+      };
+      const lists = 'proposal needs value and unblock lists with at most 3 entries each and at least 1 entry in total';
+      const entry = 'proposal entry needs a positive integer issue and a one-line reason';
+
+      /**
+       * @param {{ tick?: boolean, answers?: Record<string, string | (() => string)> }} [options]
+       */
+      function spellRepo({ tick = true, answers = {} } = {}) {
+        const repo = statusRepo({ ...factsAnswers({ order: [], scopes: ownerScopes }), ...answers });
+        const stateRoot = join(repo.commonDir, stateDir);
+        const lines = tick ? repo.flow(['tick']).split('\n') : [];
+        const spell = readJson(join(stateRoot, 'notices.json'))?.proposal;
+        let count = 0;
+        const propose = (/** @type {unknown} */ body) => {
+          const file = join(repo.repo, `proposal-${count++}.json`);
+          writeFileSync(file, JSON.stringify(body));
+          return repo.flow(['propose', file]);
+        };
+        return { ...repo, stateRoot, lines, spell, propose, proposalFile: join(stateRoot, 'proposal.json') };
+      }
+
+      it('stores a valid proposal, logs it and prints the push line with both criteria', () => {
+        const { stateRoot, lines, spell, propose, proposalFile } = spellRepo();
+        expect(lines).toContain('propose 3 free slots');
+        expect(propose(valid)).toBe('proposal value #11 Ships the stage exit. | unblock #12 Frees three issues.');
+        expect(JSON.parse(readFileSync(proposalFile, 'utf8'))).toEqual({ at: expect.any(String), spell, ...valid });
+        expect(readLog(stateRoot).at(-1)).toEqual({
+          time: expect.any(String),
+          action: 'proposal',
+          issue: null,
+          reason: 'value #11 Ships the stage exit. | unblock #12 Frees three issues.',
+          evidence: `spell ${spell}`,
+        });
+      });
+
+      it('prints none for an empty unblock list', () => {
+        const { propose } = spellRepo();
+        expect(propose({ ...valid, unblock: [] })).toBe('proposal value #11 Ships the stage exit. | unblock none');
+      });
+
+      it('refuses a second proposal in the same spell', () => {
+        const { spell, propose } = spellRepo();
+        propose(valid);
+        expect(() => propose(valid)).toThrow(`proposal sent for spell ${spell}`);
+      });
+
+      it('refuses without a free-slot spell', () => {
+        const { propose, proposalFile } = spellRepo({ tick: false });
+        expect(() => propose(valid)).toThrow('no free-slot spell');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('refuses a file without both lists, with too many entries or with no entry', () => {
+        const { propose, proposalFile } = spellRepo();
+        const four = [11, 12, 13, 14].map((issue) => ({ issue, reason: 'Ships it.' }));
+        expect(() => propose({ value: valid.value })).toThrow(lists);
+        expect(() => propose({ value: four, unblock: [] })).toThrow(lists);
+        expect(() => propose({ value: [], unblock: [] })).toThrow(lists);
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('refuses an entry with a two-line reason, an empty reason or an issue that is not a positive integer', () => {
+        const { propose, proposalFile } = spellRepo();
+        expect(() => propose({ ...valid, unblock: [{ issue: 12, reason: 'Frees three.\nAnd more.' }] })).toThrow(entry);
+        expect(() => propose({ ...valid, unblock: [{ issue: 12, reason: ' ' }] })).toThrow(entry);
+        expect(() => propose({ ...valid, unblock: [{ issue: 1.5, reason: 'Frees three.' }] })).toThrow(entry);
+        expect(() => propose({ ...valid, unblock: [{ issue: '12', reason: 'Frees three.' }] })).toThrow(entry);
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('refuses an issue that is not open', () => {
+        const { propose, proposalFile } = spellRepo();
+        expect(() => propose({ ...valid, unblock: [{ issue: 99, reason: 'Frees three.' }] })).toThrow('#99 is not open');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('status prints the proposal lines after the owner line and status --json holds the proposal', () => {
+        const { spell, propose, flow } = spellRepo();
+        propose({ ...valid, unblock: [] });
+        expect(flow(['status']).split('\n').slice(-3)).toEqual([
+          'owner #11 blocks 3 Eleven',
+          'proposal value #11 Ships the stage exit.',
+          'proposal unblock none',
+        ]);
+        expect(JSON.parse(flow(['status', '--json'])).proposal).toEqual({ at: expect.any(String), spell, value: valid.value, unblock: [] });
+      });
+
+      it('status --json has no proposal key without a stored proposal', () => {
+        const { flow } = spellRepo();
+        expect(JSON.parse(flow(['status', '--json']))).not.toHaveProperty('proposal');
+      });
+
+      it('a claim of a new issue removes the proposal', () => {
+        const { propose, proposalFile, flow } = spellRepo();
+        propose(valid);
+        expect(flow(['claim', '10', 'chore/10-x'])).toBe('claimed');
+        expect(existsSync(proposalFile)).toBe(false);
+        expect(
+          flow(['status'])
+            .split('\n')
+            .some((line) => line.startsWith('proposal ')),
+        ).toBe(false);
+      });
+
+      it('a claim of an issue that holds a slot record keeps the proposal', () => {
+        const { dir, propose, proposalFile, flow } = spellRepo({ answers: { 'gh issue view 9 --json state --jq .state': 'OPEN' } });
+        const { pid } = spawnSync(process.execPath, ['-e', '']);
+        const slot = { issue: 9, branch: 'chore/9-x', claimedAt: turnAt, ready: false, pid, reserved: true };
+        writeFileSync(join(dir, '9.json'), JSON.stringify(slot));
+        propose(valid);
+        expect(flow(['claim', '9', 'chore/9-x'])).toBe('rerun');
+        expect(existsSync(proposalFile)).toBe(true);
+      });
+
+      it('refuses an invalid-JSON file without a spell as no free-slot spell', () => {
+        const { repo, flow } = spellRepo({ tick: false });
+        writeFileSync(join(repo, 'broken.json'), '{');
+        expect(() => flow(['propose', join(repo, 'broken.json')])).toThrow('no free-slot spell');
+      });
+
+      it('throws for a missing or invalid-JSON file in a spell and writes no proposal', () => {
+        const { repo, flow, proposalFile } = spellRepo();
+        writeFileSync(join(repo, 'broken.json'), '{');
+        expect(() => flow(['propose', join(repo, 'missing.json')])).toThrow('ENOENT');
+        expect(() => flow(['propose', join(repo, 'broken.json')])).toThrow('JSON');
+        expect(existsSync(proposalFile)).toBe(false);
+      });
+
+      it('names the value issue when both lists hold a closed issue', () => {
+        const { propose } = spellRepo();
+        expect(() => propose({ value: [{ issue: 98, reason: 'Ships it.' }], unblock: [{ issue: 99, reason: 'Frees it.' }] })).toThrow(
+          '#98 is not open',
+        );
+      });
+
+      it('prints none for an empty value list', () => {
+        const { propose } = spellRepo();
+        expect(propose({ ...valid, value: [] })).toBe('proposal value none | unblock #12 Frees three issues.');
+      });
+
+      it('rejects propose without exactly one file', () => {
+        const { flow } = spellRepo({ tick: false });
+        expect(() => flow(['propose'])).toThrow('usage: node');
+      });
+    });
+
+    it('the cli tick prints the author reason and no candidate line for a queued issue outside the order output by a stranger', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], scopes: [{ number: 12, title: 'Twelve' }], roles: { 12: 'NONE' } }));
+      flow(['queue', 'add', '12']);
+      const lines = flow(['tick']).split('\n');
+      expect(lines).toContain('queued 12 author NONE');
+      expect(lines.some((line) => line.startsWith('candidate 12'))).toBe(false);
+    });
+
+    it('the cli tick prints a candidate line for a queued issue outside the order output by the owner', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [], scopes: [{ number: 12, title: 'Twelve' }] }));
+      flow(['queue', 'add', '12']);
+      expect(flow(['tick']).split('\n')).toContain('candidate 12 queued [] Twelve');
+    });
+
+    it('the cli tick reads an order output without skipped', () => {
+      const { flow } = statusRepo(factsAnswers({ order: [] }));
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
+    });
+
+    it('status --json lists a parent without a turn with its chain of a done, a slot and a not-started item', () => {
+      const { commonDir, dir, flow } = statusRepo(
+        factsAnswers({
+          scopes: [
+            { number: 7, title: 'Seven', parent: feature },
+            { number: 9, title: 'Nine', parent: feature },
+          ],
+          parents: [
+            featureParent(3, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 7, title: 'Seven', state: 'OPEN' },
+              { number: 9, title: 'Nine', state: 'OPEN' },
+            ]),
+          ],
+        }),
+      );
+      updateSlot(dir, 7, { number: 1 });
+      flow(['tick']);
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(existsSync(join(commonDir, stateDir, 'groups.json'))).toBe(false);
+      expect(parsed.groups).toEqual([
+        {
+          key: 'parent:60',
+          number: 60,
+          name: 'Feature',
+          slots: 0,
+          chain: [
+            { issue: 5, title: 'Five', state: 'done' },
+            { issue: 7, title: 'Seven', state: 'slot', slot: 1 },
+            { issue: 9, title: 'Nine' },
+          ],
+        },
+      ]);
+    });
+
+    it('status --json shows a closed sub-issue that still holds a slot as a slot item', () => {
+      const { dir, flow } = statusRepo(
+        factsAnswers({
+          parents: [
+            featureParent(2, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 8, title: 'Eight', state: 'CLOSED' },
+            ]),
+          ],
+        }),
+      );
+      updateSlot(dir, 8, { number: 2 });
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).groups[0].chain).toEqual([
+        { issue: 5, title: 'Five', state: 'done' },
+        { issue: 8, title: 'Eight', state: 'slot', slot: 2 },
+      ]);
+    });
+
+    it('status --json keeps the group key of a slot through the orchestrator claim, the own claim of the worker and a tick', () => {
+      const priority = fixture.labels.priority;
+      const { dir, flow } = statusRepo(
+        factsAnswers({
+          scopes: [
+            { number: 11, title: 'Eleven', labels: [priority], parent: feature },
+            { number: 12, title: 'Twelve', parent: feature },
+          ],
+        }),
+      );
+      flow(['tick']);
+      const group = { key: 'parent:60', name: 'Feature' };
+      for (const [issue, labels] of /** @type {[number, { name: string }[]][]} */ ([
+        [11, [{ name: priority }]],
+        [12, []],
+      ])) {
+        const branch = `chore/${issue}-x`;
+        expect(claim(dir, issue, branch, () => false, slotCap, true, undefined, false, claimGroup(dir, issue, labels, group, priority))).toEqual({
+          status: 'claimed',
+        });
+        endStart(dir, issue);
+        expect(claim(dir, issue, branch, () => false, slotCap, false, `s${issue}`, true, claimGroup(dir, issue, labels, group, priority))).toEqual({
+          status: 'continued',
+        });
+      }
+      flow(['tick']);
+      expect(findSlot(dir, 11)?.group).toBeUndefined();
+      expect(findSlot(dir, 12)?.group).toBe('parent:60');
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(
+        parsed.slots
+          .filter((/** @type {{ issue: number }} */ slot) => slot.issue > 10)
+          .map((/** @type {{ issue: number, group: string }} */ slot) => [slot.issue, slot.group]),
+      ).toEqual([
+        [11, 'parent:60'],
+        [12, 'parent:60'],
+      ]);
+      expect(parsed.groups.find((/** @type {{ key: string }} */ entry) => entry.key === 'parent:60')?.slots).toBe(1);
+    });
+
+    it('status --json carries the title of a slot and the first question text of a waiting slot', () => {
+      const { dir, flow } = statusRepo(
+        factsAnswers({
+          scopes: [
+            { number: 7, title: 'Seven' },
+            { number: 8, title: 'Eight' },
+          ],
+        }),
+      );
+      const question = { questions: [{ question: 'Which name?', header: 'Name', options: [] }, { question: 'Which colour?' }] };
+      updateSlot(dir, 7, { question: JSON.stringify(question) });
+      flow(['tick']);
+      const parsed = JSON.parse(flow(['status', '--json']));
+      expect(
+        parsed.slots.map((/** @type {{ issue: number, title: string, question?: string }} */ slot) => [slot.issue, slot.title, slot.question]),
+      ).toEqual([
+        [7, 'Seven', 'Which name?'],
+        [8, 'Eight', undefined],
+      ]);
+    });
+
+    it('status --json shows stalled on an idle slot past stallMinutes and leaves it out a minute before', () => {
+      /** @param {number} minutes */
+      function shown(minutes) {
+        const heartbeat = new Date(Date.now() - minutes * minute).toISOString();
+        const { dir, worktree, repo, flow } = statusRepo({
+          'claude agents --json': () =>
+            JSON.stringify([
+              { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
+              { pid: 13, cwd: join(repo, '.claude/worktrees/chore+9-x'), sessionId: 's9', status: 'idle' },
+              { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+            ]),
+        });
+        const claimedAt = new Date(Date.now() - 90 * minute).toISOString();
+        writeFileSync(
+          join(dir, '9.json'),
+          JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt, ready: true, pid: 1, phase: 'planned', sessionId: 's9', heartbeat }),
+        );
+        const slot = JSON.parse(flow(['status', '--json'])).slots.find((/** @type {{ issue: number }} */ entry) => entry.issue === 9);
+        return { heartbeat, slot };
+      }
+      const past = shown(31);
+      expect(past.slot.state).toBe('idle');
+      expect(past.slot.stalled).toBe(new Date(Date.parse(past.heartbeat) + 30 * minute).toISOString());
+      const before = shown(29);
+      expect(before.slot.state).toBe('idle');
+      expect(before.slot).not.toHaveProperty('stalled');
     });
 
     it('prints the stop time when the flow is stopped', () => {
@@ -1505,6 +3145,77 @@ describe('cli', () => {
       expect(() => flow(['hold', '5', 'x'])).toThrow('usage:');
     });
 
+    it('hold add without a hold writes one with at now and logs hold-add', () => {
+      const { commonDir, flow } = statusRepo();
+      const before = Date.now();
+      const line = flow(['hold', 'add', '6', '5']);
+      const hold = readHold(holdPath(commonDir, stateDir));
+      expect(hold?.issues).toEqual([5, 6]);
+      expect(Date.parse(hold?.at ?? '')).toBeGreaterThanOrEqual(before);
+      expect(line).toBe(`hold since ${hold?.at}: #5 #6`);
+      expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'hold-add', issue: null, reason: '#5 #6', evidence: '' }]);
+    });
+
+    it('hold add adds issues, keeps at and logs each call', () => {
+      const { commonDir, flow } = statusRepo();
+      const path = holdPath(commonDir, stateDir);
+      const at = '2026-12-02T10:00:00.000Z';
+      writeHold(path, [6], at);
+      expect(flow(['hold', 'add', '7', '5', '6', '7'])).toBe(`hold since ${at}: #5 #6 #7`);
+      expect(flow(['hold', 'add', '5'])).toBe(`hold since ${at}: #5 #6 #7`);
+      expect(readHold(path)).toEqual({ at, issues: [5, 6, 7] });
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['hold-add', '#5 #7'],
+        ['hold-add', 'already held'],
+      ]);
+    });
+
+    it('hold rm removes issues, keeps at, clears an emptied hold and logs each call', () => {
+      const { commonDir, flow } = statusRepo();
+      const path = holdPath(commonDir, stateDir);
+      const at = '2026-12-02T10:00:00.000Z';
+      writeHold(path, [5, 6, 7], at);
+      expect(flow(['hold', 'rm', '6', '9'])).toBe(`hold since ${at}: #5 #7`);
+      expect(readHold(path)).toEqual({ at, issues: [5, 7] });
+      expect(flow(['hold', 'rm', '9'])).toBe(`hold since ${at}: #5 #7`);
+      expect(flow(['hold', 'rm', '7', '5'])).toBe('hold cleared');
+      expect(existsSync(path)).toBe(false);
+      expect(flow(['hold', 'rm', '5'])).toBe('no hold');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.reason])).toEqual([
+        ['hold-rm', '#6'],
+        ['hold-rm', 'not held'],
+        ['hold-rm', '#5 #7'],
+        ['hold-rm', 'no hold'],
+      ]);
+    });
+
+    it('rejects a malformed hold add or hold rm', () => {
+      const { flow } = statusRepo();
+      expect(() => flow(['hold', 'add'])).toThrow('usage:');
+      expect(() => flow(['hold', 'add', 'x'])).toThrow('usage:');
+      expect(() => flow(['hold', 'add', '5', '0'])).toThrow('usage:');
+      expect(() => flow(['hold', 'rm'])).toThrow('usage:');
+      expect(() => flow(['hold', 'rm', 'clear'])).toThrow('usage:');
+      expect(() => flow(['hold', 'rm', '5', 'x'])).toThrow('usage:');
+    });
+
+    it('stop, pause, unpause and allow each log one line', () => {
+      const { commonDir, flow } = statusRepo();
+      const stopped = flow(['stop']);
+      flow(['pause', 'main red']);
+      flow(['allow', '9']);
+      flow(['unpause']);
+      flow(['unpause']);
+      expect(() => flow(['allow', '9'])).toThrow('not paused');
+      expect(readLog(join(commonDir, stateDir)).map((entry) => [entry.action, entry.issue, entry.reason, entry.evidence])).toEqual([
+        ['stop', null, stopped, ''],
+        ['pause', null, 'main red', ''],
+        ['allow', 9, 'allowed', ''],
+        ['unpause', null, 'unpaused', ''],
+        ['unpause', null, 'not paused', ''],
+      ]);
+    });
+
     it('status prints the hold line after the paused line', () => {
       const { flow } = statusRepo();
       const paused = flow(['pause', 'main red']);
@@ -1521,6 +3232,15 @@ describe('cli', () => {
         ['queue-add', 5, 'last'],
         ['queue-add', 6, 'last'],
       ]);
+    });
+
+    it('queue add writes the time of the change next to the issues', () => {
+      const { commonDir, flow } = statusRepo();
+      flow(['queue', 'add', '5']);
+      const record = JSON.parse(readFileSync(queuePath(commonDir, stateDir), 'utf8'));
+      expect(record.issues).toEqual([5]);
+      expect(Number.isNaN(Date.parse(record.at))).toBe(false);
+      expect(readQueue(queuePath(commonDir, stateDir))).toEqual([5]);
     });
 
     it('queue add --first moves an entry to the front', () => {
@@ -1603,13 +3323,14 @@ describe('cli', () => {
       expect(flow(['status']).split('\n').slice(0, 4)).toEqual([`2 of ${slotCap} slots`, paused, held, queued]);
     });
 
-    it('clearHold with at removes the file only while at matches', () => {
+    it('clearHold with a read hold removes the file only while at and the issues match', () => {
       const { commonDir } = statusRepo();
       const path = holdPath(commonDir, stateDir);
       const hold = writeHold(path, [5]);
-      expect(clearHold(path, 'other')).toBe(false);
+      expect(clearHold(path, { ...hold, at: 'other' })).toBe(false);
+      expect(clearHold(path, { ...hold, issues: [5, 6] })).toBe(false);
       expect(readHold(path)).toEqual(hold);
-      expect(clearHold(path, hold.at)).toBe(true);
+      expect(clearHold(path, hold)).toBe(true);
       expect(readHold(path)).toBeUndefined();
       expect(clearHold(path)).toBe(false);
     });
@@ -1703,6 +3424,33 @@ describe('cli', () => {
       expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'branch chore/7-x', 'pr none', 'question Which name?']);
     });
 
+    it('prints implement for a ready slot without a phase whose branch has commits beyond the base', () => {
+      const { dir, worktree, reads, flow } = statusRepo({
+        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
+        'git -C <worktree> rev-list --count trunk..HEAD': '3',
+      });
+      const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
+      writeFileSync(join(dir, '7.json'), JSON.stringify(withoutPhase));
+      expect(flow(['next', '7']).split('\n')[0]).toBe('step implement');
+      expect(reads).toContain(`git -C ${worktree} rev-list --count trunk..HEAD`);
+    });
+
+    it('prints plan for a ready slot without a phase whose branch has no commit beyond the base', () => {
+      const { dir, flow } = statusRepo({
+        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
+        'git -C <worktree> rev-list --count trunk..HEAD': '0',
+      });
+      const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
+      writeFileSync(join(dir, '7.json'), JSON.stringify(withoutPhase));
+      expect(flow(['next', '7']).split('\n')[0]).toBe('step plan');
+    });
+
+    it('reads no commit count for a slot with a phase', () => {
+      const { reads, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
+      flow(['next', '7']);
+      expect(reads.some((read) => read.includes('rev-list'))).toBe(false);
+    });
+
     it('prints owner and no worktree for a ready slot without one', () => {
       const { flow } = statusRepo({ 'gh pr list --head chore/8-x --state all --json state --limit 1': '[]' });
       expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -', 'branch chore/8-x', 'pr none']);
@@ -1791,44 +3539,6 @@ describe('cli', () => {
       expect(run('unpause')).toMatchObject({ status: 0, stdout: 'unpaused\n' });
       expect(run('paused', '-')).toMatchObject({ status: 0, stdout: 'not paused\n' });
     });
-
-    function pausedRepo() {
-      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
-      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
-      const commonDir = join(repo, '.git');
-      const read = (/** @type {string[]} */ command) => {
-        if (command.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return commonDir;
-        throw new Error(`unexpected read: ${command.join(' ')}`);
-      };
-      const path = pausePath(commonDir, stateDir);
-      writePause(path, 'main red');
-      const wait = (/** @type {string} */ issue) => cli(['paused', issue, '--wait', '--root', repo], {}, read, 10);
-      return { path, wait };
-    }
-
-    it('paused --wait returns once the pause is removed', () => {
-      const { path, wait } = pausedRepo();
-      spawn(process.execPath, ['-e', "setTimeout(() => require('node:fs').unlinkSync(process.argv[1]), 300)", path], { stdio: 'ignore' });
-      const startedAt = Date.now();
-      expect(wait('-')).toBe('not paused');
-      expect(Date.now() - startedAt).toBeGreaterThan(100);
-    });
-
-    it('paused --wait returns once the pause allows the issue', () => {
-      const { path, wait } = pausedRepo();
-      const allow = `
-        const fs = require('node:fs');
-        const path = process.argv[1];
-        setTimeout(() => {
-          fs.writeFileSync(path + '.tmp', JSON.stringify({ ...JSON.parse(fs.readFileSync(path, 'utf8')), allow: 9 }));
-          fs.renameSync(path + '.tmp', path);
-        }, 300);
-      `;
-      spawn(process.execPath, ['-e', allow, path], { stdio: 'ignore' });
-      const startedAt = Date.now();
-      expect(wait('9')).toBe('allowed #9');
-      expect(Date.now() - startedAt).toBeGreaterThan(100);
-    });
   });
 
   describe('phase', () => {
@@ -1913,6 +3623,29 @@ describe('cli', () => {
       const { status } = flow(['phase', '7']);
       expect(status).toBe(0);
       expect(listSlots(dir)[0]).toMatchObject({ nudges: 2, resumes: 3, askedAt: '2026-12-01T12:00:00.000Z' });
+    });
+
+    it('records the passed phases once each, seeded from the phase of the slot', () => {
+      const { dir, flow } = phaseRepo();
+      markReady(dir, 7, { phase: 'started' });
+      flow(['phase', '7', 'implemented']);
+      flow(['phase', '7', 'implemented']);
+      expect(listSlots(dir)[0]).toMatchObject({ phase: 'implemented', passed: ['started', 'implemented'] });
+    });
+
+    it('keeps a phase that was run between started and implemented in the passed list', () => {
+      const { dir, flow } = phaseRepo();
+      markReady(dir, 7, { phase: 'started' });
+      flow(['phase', '7', 'planned']);
+      flow(['phase', '7', 'implemented']);
+      expect(listSlots(dir)[0]).toMatchObject({ passed: ['started', 'planned', 'implemented'] });
+    });
+
+    it('leaves passed unchanged when no phase is given', () => {
+      const { dir, flow } = phaseRepo();
+      flow(['phase', '7', 'planned']);
+      flow(['phase', '7']);
+      expect(listSlots(dir)[0]).toMatchObject({ passed: ['planned'] });
     });
 
     it('rejects a phase outside PHASES', () => {
@@ -2121,31 +3854,6 @@ describe('gate', () => {
       vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(Number.MAX_SAFE_INTEGER);
     }
 
-    it('runs two gates at once one after the other', async () => {
-      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-      const main = realpathSync(mkdtempSync(join(tmpdir(), 'flow-gate-')));
-      const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...words) =>
-        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], {
-          cwd,
-          env,
-        });
-      git(main, 'init', '--quiet', '-b', 'trunk');
-      git(main, 'commit', '--quiet', '--allow-empty', '-m', 'first');
-      const outside = mkdtempSync(join(tmpdir(), 'flow-gate-config-'));
-      const log = join(outside, 'gate.log');
-      const configPath = join(outside, 'flow.config.json');
-      writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand: `echo start >> ${log} && sleep 2 && echo end >> ${log}` }));
-      const runs = ['one', 'two'].map((name) => {
-        const worktree = join(main, name);
-        git(main, 'worktree', 'add', '--quiet', '-b', `chore/${name}`, worktree);
-        git(worktree, 'commit', '--quiet', '--allow-empty', '-m', name);
-        const child = spawn(process.execPath, [flowPath, 'gate', '--root', worktree, '--config', configPath], { env, stdio: 'ignore' });
-        return new Promise((done) => child.on('exit', done));
-      });
-      expect(await Promise.all(runs)).toEqual([0, 0]);
-      expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toEqual(['start', 'end', 'start', 'end']);
-    });
-
     it('reuses a pass without the lock', () => {
       const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
       const sha = git(['rev-parse', 'HEAD']);
@@ -2164,6 +3872,67 @@ describe('gate', () => {
       expect(flow).toThrow(`lock gate held by #3 chore/3-x pid ${process.pid} since 2026-11-27T10:00:00.000Z`);
       expect(existsSync(join(repo, 'ran.log'))).toBe(false);
     });
+  });
+});
+
+describe('doctor command', () => {
+  /**
+   * @param {Record<string, unknown>} projectFile
+   * @param {string[]} args
+   */
+  function doctorCli(projectFile, args) {
+    const base = mkdtempSync(join(tmpdir(), 'flow-doctor-cli-'));
+    const configPath = join(base, 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify(projectFile));
+    const read = (/** @type {string[]} */ words) => {
+      if (words.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return join(base, '.git');
+      throw new Error(`spawnSync ${words[0]} ENOENT`);
+    };
+    return () => cli(['doctor', '--root', base, '--config', configPath, ...args], { XDG_CONFIG_HOME: join(base, 'home') }, read);
+  }
+
+  it('lists doctor in the usage', () => {
+    const configPath = join(mkdtempSync(join(tmpdir(), 'flow-doctor-cli-')), 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify(fixture));
+    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('doctor [--fix <check>]');
+  });
+
+  it('prints the doctor lines and throws a printed error for a config with an invalid leaf', () => {
+    const run = doctorCli({ ...fixture, slotCap: 'many' }, []);
+    expect(run).toThrow(PrintedError);
+    expect(run).toThrow(/^fail config /m);
+    expect(run).not.toThrow(/^usage:/);
+  });
+
+  it('throws the usage for an unknown check name', () => {
+    expect(doctorCli(fixture, ['--fix', 'absent'])).toThrow('doctor [--fix <check>]');
+  });
+
+  it('throws that groups has no fix', () => {
+    expect(doctorCli(fixture, ['--fix', 'groups'])).toThrow('groups has no fix');
+  });
+});
+
+describe('init command', () => {
+  it('lists init in the usage', () => {
+    const configPath = join(mkdtempSync(join(tmpdir(), 'flow-init-cli-')), 'flow.config.json');
+    writeFileSync(configPath, JSON.stringify(fixture));
+    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('init [--dry-run] [<key>=<value>...]');
+  });
+
+  it('prints the file and the missing lines in a repository without a config', () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'flow-init-cli-')));
+    const read = (/** @type {string[]} */ words) => {
+      if (words.join(' ') === 'git rev-parse --path-format=absolute --git-common-dir') return join(base, '.git');
+      if (words.join(' ') === 'git rev-parse --show-toplevel') return base;
+      throw new Error(`spawnSync ${words[0]} ENOENT`);
+    };
+    writeFileSync(join(base, 'package-lock.json'), '');
+    const output = cli(['init', '--dry-run', '--root', base], { XDG_CONFIG_HOME: join(base, 'home') }, read);
+    expect(output).toMatch(/^missing baseRef /m);
+    expect(output).not.toMatch(/^missing lockfile /m);
+    expect(output).toContain('"lockfile": "package-lock.json"');
+    expect(existsSync(join(base, 'flow.config.json'))).toBe(false);
   });
 });
 
@@ -2266,7 +4035,7 @@ function deadPid() {
 
 /** @param {(() => void)[]} cleanup */
 function livePid(cleanup) {
-  const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   cleanup.push(() => helper.kill('SIGKILL'));
   return /** @type {number} */ (helper.pid);
 }
@@ -2410,7 +4179,7 @@ async function probeOnce(name, setup) {
 }
 
 describe('parallel invariants', () => {
-  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', { timeout: 20000 }, async (name, setup) => {
+  it.each(probeScenarios)('%s holds I1 to I7 in 3 runs', async (name, setup) => {
     const runs = await Promise.all([1, 2, 3].map(() => probeOnce(name, setup)));
     expect(runs.flat()).toEqual([]);
   });

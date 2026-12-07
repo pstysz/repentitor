@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS } from '../config.mjs';
+import { defaultValues } from '../config.mjs';
 import { createAdapters } from './index.mjs';
 
 const exec = { read: () => '', write: () => '' };
+const defaults = defaultValues();
 
 /** @param {Partial<{ tracker: string, runner: string, sessions: string }>} adapters */
 function config(adapters) {
   return /** @type {import('../config.mjs').FlowConfig} */ ({
-    ...DEFAULTS,
-    adapters: { ...DEFAULTS.adapters, ...adapters },
+    ...defaults,
+    adapters: { ...defaults.adapters, ...adapters },
     labels: { waiting: 'a', needsOwner: 'b', priority: 'c' },
     board: { statusField: 'Stage', inProgress: 'Doing' },
     baseRef: 'trunk',

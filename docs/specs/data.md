@@ -57,8 +57,8 @@ Neither check needs a lookup read.
 | `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
-| `platform/usage` | a global `current` block: cost, open reservations, import pool, sign-ups | none | |
-| `platform/usage/months/{YYYY-MM}` | closed months | none | |
+| `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, import pool, sign-ups | none | |
+| `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
@@ -241,7 +241,7 @@ Maps that no query filters are exempt from indexing.
 - An `online` event after an offline read cancels a pending retry, restarts the retries and reads at once.
 - An `online` event during a running read starts one more read when that read ends offline.
 - A re-read shows no loading state.
-- Listeners stay only on `accounts/{uid}`, the source document and `platform/config`.
+- Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the source document and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
 - The report list reads `reports` from the server when it opens. That read is outside the start.
 - A finished sync updates the source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
@@ -278,6 +278,7 @@ Reads:
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
 - The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).
 - Their reads and writes count here.
+- The listener on `learners/{uid}` bills at most one read per change after the start read. Its writers are the learner's profile edits and report batches, `suggestLevel`, per [Level suggestion](claude-integration.md#level-suggestion), and the report trigger, per [Report lifecycle](error-reports.md#report-lifecycle). Reports, profile edits and level suggestions are rare and stay outside the bounds.
 
 Daily writes of an active learner:
 
@@ -404,7 +405,7 @@ Verify mode:
 - A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
-- A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema, an item without `alt` and another format id.
+- A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema, an item without `alt`, a `choice` exercise with an empty `accept` and another format id.
 - The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator tests do not run it.
 - That test checks that the callable keeps an existing consent key.
 - The [lesson schema](core-logic.md#lesson-schema) holds the schema changes the "Pipeline spike" stage recorded.

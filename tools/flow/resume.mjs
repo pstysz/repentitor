@@ -66,7 +66,7 @@ export function slotState(slot, worktree, list, now, startRunning) {
 
 /**
  * @param {Slot} slot
- * @param {{ worktree: boolean, pr: string }} facts
+ * @param {{ worktree: boolean, pr: string, ahead?: number }} facts
  * @returns {Step}
  */
 export function nextStep(slot, facts) {
@@ -76,7 +76,7 @@ export function nextStep(slot, facts) {
   const cutOff = !slot.ready && slot.phase !== undefined && facts.worktree && !isRunning(slot.pid);
   if (slot.reserved || (!slot.ready && !cutOff)) return 'start';
   if (!facts.worktree) return 'owner';
-  return PHASE_STEPS[slot.phase ?? ''] ?? 'plan';
+  return PHASE_STEPS[slot.phase ?? ''] ?? ((facts.ahead ?? 0) > 0 ? 'implement' : 'plan');
 }
 
 /**
@@ -115,7 +115,7 @@ export function formatRow(slot, state, facts, now) {
   const [sha, time] = facts.commit.split(' ');
   const commit = sha && time ? `${sha} ${age(now - Number(time) * 1000)}` : '-';
   const heartbeat = slot.heartbeat ? age(now - Date.parse(slot.heartbeat)) : '-';
-  return `#${slot.issue} slot ${slot.number ?? '-'} ${slot.group ?? '-'} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}`;
+  return `#${slot.issue} slot ${slot.number ?? '-'} ${slot.group ?? '-'} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}${slot.queued ? ' queued' : ''}`;
 }
 
 /**

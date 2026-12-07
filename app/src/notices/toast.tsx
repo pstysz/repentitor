@@ -12,11 +12,13 @@ function PlainRoot({ role: _dialog, 'aria-modal': _dialogOnly, ...props }: Compo
 
 function Toasts(): JSX.Element {
   const { toasts } = Toast.useToastManager();
-  const { active } = useSession();
+  const { active, toastSlot } = useSession();
   const t = useT();
+  const slot = active ? toastSlot : null;
+  const viewport = slot ? styles.toastViewportInSlot : active ? styles.toastViewportBare : styles.toastViewport;
   return (
-    <Toast.Portal>
-      <Toast.Viewport className={active ? styles.toastViewportBare : styles.toastViewport} aria-label={t('toast.label')}>
+    <Toast.Portal container={slot ?? undefined}>
+      <Toast.Viewport className={viewport} aria-label={t('toast.label')}>
         {toasts.map((toast) => (
           <Toast.Root key={toast.id} toast={toast} render={<PlainRoot />} className={styles.toastRoot}>
             <Notice tone="info" title={String(toast.title)} />
@@ -34,6 +36,11 @@ export function ToastProvider({ children }: { children?: ReactNode }): JSX.Eleme
       <Toasts />
     </Toast.Provider>
   );
+}
+
+export function ToastSlot(): JSX.Element {
+  const { setToastSlot } = useSession();
+  return <div ref={setToastSlot} className={styles.toastSlot} />;
 }
 
 export function useToast(): (message: string) => void {

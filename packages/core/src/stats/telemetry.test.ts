@@ -34,6 +34,14 @@ describe('sessionTelemetry', () => {
   });
 });
 
+describe('sessionTelemetry hard', () => {
+  test('counts a hard entries session that the stored day accepts', () => {
+    const telemetry = sessionTelemetry('hard');
+    expect(telemetry).toEqual({ sessions: { hard: 1 } });
+    expect(storedDaySchema.parse({ telemetry })).toEqual({ telemetry: { sessions: { hard: 1 } } });
+  });
+});
+
 describe('telemetryIncrements', () => {
   test('writes one leaf per counter under the day', () => {
     const telemetry = addTelemetry(sessionTelemetry('quick'), answerTelemetry('fix', 'typo'));

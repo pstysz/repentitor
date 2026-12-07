@@ -122,14 +122,13 @@ function AskNote({ availability, id }: { availability: Unavailable; id: string }
 
 type AnsweredActionsProps = {
   answered: Answered;
-  line: string;
   check: AnswerCheck;
   nextRef: RefObject<HTMLButtonElement | null>;
   onNext: () => void;
   onCount: (done: Answered) => void;
 };
 
-export function AnsweredActions({ answered, line, check, nextRef, onNext, onCount }: AnsweredActionsProps): JSX.Element {
+export function AnsweredActions({ answered, check, nextRef, onNext, onCount }: AnsweredActionsProps): JSX.Element {
   const t = useT();
   const noteId = useId();
   const { availability, checked } = check;
@@ -146,7 +145,7 @@ export function AnsweredActions({ answered, line, check, nextRef, onNext, onCoun
     nextRef.current?.focus();
   };
   return (
-    <div className={styles.stackedActions} data-line={line}>
+    <>
       {countable && (
         <button type="button" className={styles.action} onClick={() => onCount(answered)}>
           {t('session.check.count')}
@@ -169,6 +168,6 @@ export function AnsweredActions({ answered, line, check, nextRef, onNext, onCoun
         </button>
       )}
       {askable && availability.status !== 'on' && <AskNote availability={availability} id={noteId} />}
-    </div>
+    </>
   );
 }

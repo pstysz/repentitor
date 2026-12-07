@@ -5,11 +5,12 @@ import { createPrintRunner } from './print.mjs';
 import { createTmuxRunner } from './tmux.mjs';
 
 /**
- * @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string }} Exec
+ * @typedef {{ read: (command: string[], maxBuffer?: number) => string, write: (command: string[], cwd?: string) => string }} Exec
  * @typedef {{ key: string, name: string }} Group
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
  *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[], group: Group },
+ *   authorRole: (number: number) => string,
  *   issueState: (number: number) => string,
  *   login: () => string,
  *   pullRequestState: (branch: string) => 'none' | 'OPEN' | 'MERGED' | 'CLOSED',
@@ -17,9 +18,16 @@ import { createTmuxRunner } from './tmux.mjs';
  *   assign: (number: number) => void,
  *   setInProgress: (number: number, projectTitle: string) => void,
  *   label: (number: number, name: string, add: boolean) => void,
+ *   labels: () => string[],
+ *   createLabel: (name: string) => void,
+ *   checkBoard: () => void,
  *   closeIssue: (number: number, comment: string) => void,
- *   openParents: () => { number: number, total: number, completed: number }[],
- *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, blockedBy: number[] }[],
+ *   createIssue: (issue: { title: string, body: string, milestone: string, labels: string[] }) => number,
+ *   openParents: () => { number: number, title: string, total: number, completed: number, subIssues: { number: number, title: string, state: string }[] }[],
+ *   openIssues: () => { number: number, title: string, labels: string[], milestone: string | null }[],
+ *   addBlocker: (number: number, blocker: number) => void,
+ *   comment: (number: number, body: string) => void,
+ *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, body: string, parent: { number: number, state: string } | null, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{
  *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean, group?: Group }) => string | undefined,

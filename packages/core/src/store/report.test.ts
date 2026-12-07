@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, test } from 'vitest';
 import type { z } from 'zod';
 import type { Verdict } from '../answer/check.ts';
 import { NOW } from '../test-support.ts';
-import { REPORT_TEXT_MAX, reportSchema } from './report.ts';
+import { REPORT_REASONS, REPORT_TEXT_MAX, reportSchema } from './report.ts';
 
 const unplaced = {
   key: 'L01:ex:L01-e01',
@@ -91,6 +91,15 @@ describe('reportSchema', () => {
         .error?.issues.filter((issue) => issue.code === 'too_big' && issue.path.join('.') === 'comment') ?? [];
     expect(tooBig(REPORT_TEXT_MAX.comment / 2)).toHaveLength(0);
     expect(tooBig(REPORT_TEXT_MAX.comment / 2 + 1)).toHaveLength(1);
+  });
+
+  test('the reasons of the Report form keep their order', () => {
+    expect(REPORT_REASONS).toEqual(['accept', 'wrong-answer', 'nonsense', 'explain', 'app', 'other']);
+  });
+
+  test.each(REPORT_REASONS)('reason %s fits its cap and passes the schema', (reason) => {
+    expect(reason.length).toBeLessThanOrEqual(REPORT_TEXT_MAX.reason);
+    expect(reportSchema.safeParse({ ...created, reason }).success).toBe(true);
   });
 
   test('every verdict fits its cap', () => {

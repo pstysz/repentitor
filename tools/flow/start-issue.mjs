@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collaboratorRoles } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
-import { cliOptions, loadConfig, resolveConfigPath } from './config.mjs';
+import { cliOptions, layerPaths, loadLayers } from './config.mjs';
 import {
   changeSlot,
   claim,
@@ -25,7 +26,7 @@ import {
 } from './flow.mjs';
 import { liveSession, sessionsKnown } from './resume.mjs';
 
-/** @typedef {{ read: (command: string[]) => string, write: (command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
+/** @typedef {{ read: (command: string[], maxBuffer?: number) => string, write:(command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
 
 /**
  * @param {string} branch
@@ -47,6 +48,15 @@ export function claimProblem(issue, login) {
   if (issue.state !== 'OPEN') return `issue is ${issue.state}`;
   const other = issue.assignees.find((assignee) => assignee.login !== login);
   return other ? `issue is assigned to ${other.login}` : null;
+}
+
+/**
+ * @param {string | undefined} role
+ * @returns {string | null}
+ */
+export function authorProblem(role) {
+  if (role !== undefined && collaboratorRoles.includes(role)) return null;
+  return `author ${role ?? 'unknown'}`;
 }
 
 /**
@@ -114,9 +124,9 @@ export function boardProblem(projectItems, inProgress) {
  */
 export function rootIo(root) {
   return {
-    read: (command) => {
+    read: (command, maxBuffer) => {
       console.error(`read: ${command.join(' ')}`);
-      return readCommand(command, root);
+      return readCommand(command, root, maxBuffer);
     },
     write: (command, cwd = root) => {
       const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
@@ -274,7 +284,7 @@ export function start(argv, io, env = process.env) {
   const [branch] = positionals;
   if (!branch) throw new Error(`usage: node ${fileURLToPath(import.meta.url)} <type>/<issue>-<slug> [--dry-run] [--root <dir>] [--config <file>]`);
   const commonDir = gitCommonDir(io.read);
-  const config = loadConfig(resolveConfigPath(configPath, commonDir));
+  const config = loadLayers(layerPaths({ configPath, commonDir, env }));
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
   const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
   const { issue, path } = parseBranch(branch, dirname(commonDir));

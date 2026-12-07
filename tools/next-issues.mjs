@@ -1,9 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { createAdapters } from './flow/adapters/index.mjs';
-import { loadConfig } from './flow/config.mjs';
-import { gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
-import { blockerProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
+import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
+import { authorProblem, boardProblem, branchProblem, claimProblem, waitingProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
 
 /**
@@ -14,28 +12,72 @@ import { isMainModule } from './main-module.mjs';
  *   milestone: { title: string } | null,
  *   assignees: { login: string }[],
  *   labels: { name: string }[],
- *   blockedBy: { nodes: { state: string, url: string }[] },
+ *   blockedBy: { nodes: { state: string, number: number, url: string }[] },
  *   projectItems: { title: string, status?: { name: string } | null }[],
  *   subIssuesSummary: { total: number },
+ *   authorAssociation?: string | undefined,
  * }} Issue
  */
 
 /**
  * @param {Issue[]} issues
+ * @param {string} lines
+ * @returns {Issue[]}
+ */
+export function withRoles(issues, lines) {
+  const roles = new Map(
+    lines
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const [number, role] = line.split('\t');
+        return [Number(number), role];
+      }),
+  );
+  return issues.map((issue) => ({ ...issue, authorAssociation: roles.get(issue.number) }));
+}
+
+/**
+ * @param {Issue} issue
  * @param {{ worktrees: string, local: string, remote: string }} refs
- * @param {{ waiting: string, inProgress: string }} names
+ * @param {{ waiting: string, needsOwner: string, inProgress: string }} names
+ * @returns {string | null}
+ */
+export function startProblem(issue, refs, names) {
+  const author = authorProblem(issue.authorAssociation);
+  if (author !== null) return author;
+  const label = [names.waiting, names.needsOwner].find((name) => issue.labels.some((item) => item.name === name));
+  if (label !== undefined) return `label ${label}`;
+  const open = issue.blockedBy.nodes.filter((node) => node.state === 'OPEN');
+  if (open.length > 0) return `blocked by ${open.map((node) => `#${node.number}`).join(' ')}`;
+  if (branchProblem(issue.number, refs) !== null || boardProblem(issue.projectItems, names.inProgress) !== null) return 'claimed';
+  return claimProblem(issue, '') === null ? null : 'assigned';
+}
+
+/**
+ * @param {Issue[]} issues
+ * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @param {{ waiting: string, needsOwner: string, inProgress: string }} names
  * @returns {Issue[]}
  */
 export function startable(issues, refs, names) {
-  return issues.filter(
-    (issue) =>
-      issue.subIssuesSummary.total === 0 &&
-      claimProblem(issue, '') === null &&
-      waitingProblem(issue.labels, names.waiting) === null &&
-      blockerProblem(issue.blockedBy.nodes.map((node) => ({ state: node.state.toLowerCase(), html_url: node.url }))) === null &&
-      branchProblem(issue.number, refs) === null &&
-      boardProblem(issue.projectItems, names.inProgress) === null,
-  );
+  return issues.filter((issue) => issue.subIssuesSummary.total === 0 && startProblem(issue, refs, names) === null);
+}
+
+/**
+ * @param {Issue[]} issues
+ * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @param {{ waiting: string, needsOwner: string, inProgress: string }} names
+ * @param {number[]} exitChecks
+ * @param {{ priority: string, ready?: string }} labels
+ * @returns {{ number: number, title: string, cause: string }[]}
+ */
+export function skippedOf(issues, refs, names, exitChecks, labels) {
+  const { stage, backlog } = byPlan(issues.filter((issue) => issue.subIssuesSummary.total === 0));
+  return queueOf(stage, backlog, labels).flatMap((issue) => {
+    const cause = startProblem(issue, refs, names) ?? (exitChecks.includes(issue.number) ? 'exit checks before dependencies' : null);
+    return cause === null ? [] : [{ number: issue.number, title: issue.title, cause }];
+  });
 }
 
 /**
@@ -63,15 +105,26 @@ export function byPlan(issues) {
 /**
  * @param {Issue[]} stage
  * @param {Issue[]} backlog
- * @param {string} priorityLabel
+ * @param {{ priority: string, ready?: string }} labels
  * @returns {Issue[]}
  */
-export function queueOf(stage, backlog, priorityLabel) {
-  const hasLabel = (/** @type {Issue} */ issue, /** @type {string} */ name) => issue.labels.some((label) => label.name === name);
+export function queueOf(stage, backlog, { priority, ready }) {
+  const hasLabel = (/** @type {Issue} */ issue, /** @type {string | undefined} */ name) => issue.labels.some((label) => label.name === name);
+  const labelled = (/** @type {Issue} */ issue) => hasLabel(issue, priority) || hasLabel(issue, ready);
   return [
-    ...stage.filter((issue) => !hasLabel(issue, 'harness') || hasLabel(issue, priorityLabel)),
-    ...backlog.filter((issue) => hasLabel(issue, priorityLabel)),
+    ...stage.filter((issue) => hasLabel(issue, 'harness')),
+    ...stage.filter((issue) => !hasLabel(issue, 'harness')),
+    ...backlog.filter(labelled),
+    ...backlog.filter((issue) => !labelled(issue)),
   ];
+}
+
+/**
+ * @param {Issue[]} issues
+ * @returns {{ number: number, title: string, labels: string[] }[]}
+ */
+export function orderEntries(issues) {
+  return issues.map(({ number, title, labels }) => ({ number, title, labels: labels.map((label) => label.name) }));
 }
 
 /**
@@ -101,7 +154,7 @@ export function heldSlots(dir, isStale) {
 }
 
 /**
- * @typedef {{ number: number, state: string, milestone: { title: string } | null, body: string }} StageIssue
+ * @typedef {{ number: number, state: string, milestone: { title: string } | null, labels: { name: string }[], body: string }} StageIssue
  * @typedef {{ title: string, state: string }} Milestone
  * @typedef {{ file: string, text: string }} Spec
  * @typedef {{ roadmap: string, specs: Spec[], milestones: Milestone[], issues: StageIssue[] }} StageData
@@ -228,6 +281,23 @@ export function stageSteps({ specs, milestones, issues }) {
 
 /**
  * @param {{ milestone: string, step: string }[]} steps
+ * @param {StageIssue[]} issues
+ * @param {string | undefined} label
+ * @returns {{ step: string, milestone: string }[]}
+ */
+export function planningOf(steps, issues, label) {
+  if (label === undefined) return [];
+  return steps.flatMap(({ milestone, step }) => {
+    if (step !== 'spec' && step !== 'issues') return [];
+    const planned = issues.some(
+      (issue) => issue.state === 'OPEN' && issue.milestone?.title === milestone && issue.labels.some((item) => item.name === label),
+    );
+    return planned ? [] : [{ step, milestone }];
+  });
+}
+
+/**
+ * @param {{ milestone: string, step: string }[]} steps
  * @returns {{ argument: string, title: string }[]}
  */
 export function closableOf(steps) {
@@ -269,7 +339,8 @@ export function fetchOrigin() {
 }
 
 function main() {
-  const config = loadConfig(fileURLToPath(new URL('../flow.config.json', import.meta.url)));
+  /** @type {import('./flow/config.mjs').FlowConfig} */
+  const config = JSON.parse(cli(['config', 'show', '--json'], process.env)).values;
   const { tracker } = createAdapters(config, readOnlyExec(read), process.env);
   const json = process.argv.includes('--json');
   if (!json) {
@@ -278,18 +349,21 @@ function main() {
     );
   }
   fetchOrigin();
-  const issues = JSON.parse(
-    read([
-      'gh',
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--limit',
-      '500',
-      '--json',
-      'number,title,state,milestone,assignees,labels,blockedBy,projectItems,subIssuesSummary',
-    ]),
+  const issues = withRoles(
+    JSON.parse(
+      read([
+        'gh',
+        'issue',
+        'list',
+        '--state',
+        'open',
+        '--limit',
+        '500',
+        '--json',
+        'number,title,state,milestone,assignees,labels,blockedBy,projectItems,subIssuesSummary',
+      ]),
+    ),
+    read(['gh', 'api', '--paginate', 'repos/{owner}/{repo}/issues?state=open&per_page=100', '--jq', '.[] | [.number, .author_association] | @tsv']),
   );
   const refs = {
     worktrees: read(['git', 'worktree', 'list', '--porcelain']),
@@ -300,26 +374,25 @@ function main() {
   const milestones = JSON.parse(read(['gh', 'api', 'repos/{owner}/{repo}/milestones?state=all&per_page=100']));
   if (milestones.length >= 100) throw new Error('next-issues: the milestone list holds 100 entries and may be cut off.');
   /** @type {StageIssue[]} */
-  const all = JSON.parse(read(['gh', 'issue', 'list', '--state', 'all', '--limit', '5000', '--json', 'number,state,milestone,body']));
+  const all = JSON.parse(read(['gh', 'issue', 'list', '--state', 'all', '--limit', '5000', '--json', 'number,state,milestone,labels,body']));
   if (all.length >= 5000) throw new Error('next-issues: the issue list holds 5000 entries and may be cut off.');
   const specs = read(['git', 'ls-tree', '--name-only', 'origin/main', 'docs/specs/'])
     .split('\n')
     .map((file) => ({ file, text: read(['git', 'show', `origin/main:${file}`]) }));
   const data = { roadmap: read(['git', 'show', 'origin/main:docs/roadmap.md']), specs, milestones, issues: all };
   const exitChecks = waitingExitChecks(data);
-  const { stage, backlog } = byPlan(
-    startable(issues, refs, { waiting: config.labels.waiting, inProgress: config.board.inProgress }).filter(
-      (issue) => !exitChecks.includes(issue.number),
-    ),
-  );
+  const startNames = { waiting: config.labels.waiting, needsOwner: config.labels.needsOwner, inProgress: config.board.inProgress };
+  const { stage, backlog } = byPlan(startable(issues, refs, startNames).filter((issue) => !exitChecks.includes(issue.number)));
   const steps = stageSteps(data);
   if (json) {
-    const queue = queueOf(stage, backlog, config.labels.priority).map(({ number, title, labels }) => ({
-      number,
-      title,
-      labels: labels.map((label) => label.name),
-    }));
-    console.log(JSON.stringify({ issues: queue, closable: closableOf(steps) }));
+    console.log(
+      JSON.stringify({
+        issues: orderEntries(queueOf(stage, backlog, config.labels)),
+        closable: closableOf(steps),
+        planning: planningOf(steps, all, config.labels.planning),
+        skipped: skippedOf(issues, refs, startNames, exitChecks, config.labels),
+      }),
+    );
     return;
   }
   for (const issue of stage) console.log(formatIssue(issue));

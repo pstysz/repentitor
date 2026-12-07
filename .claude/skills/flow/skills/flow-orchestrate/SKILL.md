@@ -5,7 +5,7 @@ description: Use in the orchestrator session, such as `/flow:flow-orchestrate` f
 
 # Orchestrate the flow
 
-The orchestrator holds no slot. Each wake acts on the lines of the tick, never on conversation memory. The orchestrator runs in the main checkout `<main>`. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config.
+The orchestrator holds no slot. Each wake acts on the lines of the tick, never on conversation memory. The orchestrator runs in the main checkout `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of `flow.config.json` in `<main>`. Every other value of the config is the effective value in the `values` of `flow config show --json`.
 
 ## Loop
 
@@ -31,18 +31,22 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `ask <N> <reason>` | [Questions](#questions) |
 | `question <N>` | [Worker questions](#worker-questions) |
 | `push <message>` | one PushNotification with the message |
+| `propose <n> free slots` | [Proposal](#proposal) |
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
+| `plan <step> <milestone title>` | `plan <step> <milestone title>` |
 | `wait stop`, `wait full <held> of <cap>`, `wait group #<P> <title>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
-| `kept <N> <reason>`, `kept <N> behind #<M>` | no judgment, no note, no start. The verdict stands from an earlier wake. `behind #<M>` follows the kept queued or priority candidate `<M>`. It prints for every later candidate, also one with its own skip note |
+| `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
+| `upkeep <count>` | [Upkeep](#upkeep). The tick rechecked `<count>` issues for drift and stored the findings |
+| `candidate <N> resume [<labels>] <title>` | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. This row also decides such a line beside a `wait pause` or `wait hold` line |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
 
-The tick logs its own `ask` and `push` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
+The tick logs its own `ask`, `push` and `propose` lines. The worker logged each `question` line with `flow ask`. They get no `note`.
 
 ## Conflicts
 
@@ -50,23 +54,32 @@ Before a start, judge which candidates can start beside the work in progress. Th
 
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
-- For each candidate, read its body, its comments and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
-- Two pieces of work conflict when both edit the same function or code block, the same document section, or the same config, manifest, lockfile, workflow or data file. Edits in different functions or sections of one file are no conflict. Independent entries added to one list or one locale catalog are no conflict either, such as one export line each in an index file or own keys each in a locale catalog.
+- Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
+- For each candidate, read its body and comments with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`, and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
+- Two pieces of work conflict when the change itself overlaps. A shared file alone is no conflict. Git merges independent edits of one file. [Conflict](../land-branch/SKILL.md#conflict) of `flow:land-branch` resolves the rest. One example of each kind:
+  - Same function: both change the body of one function.
+  - Same section of a spec: both rewrite one numbered step of one spec.
+  - Same test: both change the expectations of one `it` block.
+  - Same behaviour named by both Scopes: both change the order in which the tick prints `QUEUE` entries, in any files.
+  - No conflict: each adds one command to the command list of one CLI file, or own keys to one locale catalog.
 - Write one evidence line per candidate: the file and the function or section that makes it free or conflicting.
 - Skip a candidate that conflicts with work in progress. A conflict never holds back a candidate with the priority label of the config when the other work lacks that label. An owner session without a slot lacks it.
+- A candidate whose Scope extends what a work-in-progress issue `<M>` creates depends on it. That is no conflict. Run `flow upkeep link <N> <M> "<reason>"` instead of a skip. Its `blocked by` or `already blocked by` line links the candidate, and the candidate gets no `note skip` triple, because the link logs itself. A refusal keeps the skip with the refusal as evidence. Work without an issue keeps the skip.
+- A linked candidate counts as a skipped one in every other rule of Conflicts and [Start](#start). Its `home` or `borrow` line gets a stand-in. A queued or priority linked candidate counts as work in progress.
 - The `queued` mark of a `candidate` or `work` line counts as the priority label.
-- A queued or priority candidate held back by queued or priority work keeps its turn. Skip it and start no candidate after it in that wake. The candidates after it get no judgment and no note.
+- A queued or priority candidate held back by queued or priority work keeps its place in the order of the tick. Skip it as any other skip. Judge each later candidate as usual. A later candidate that conflicts with it is skipped.
 - All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
 
 ## Start
 
-1. The free slots are `slotCap` of the config minus the `work #<N>` lines.
-2. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots.
+1. The free slots are the effective `slotCap` of `flow config show --json` minus the `work #<N>` lines.
+2. Start the `candidate <N> resume` lines first, in the order of the tick. Run `resume-claim <N>` for each. It needs no branch name. Each start takes one free slot. A refusal gets `note start-refused <N> "<refusal>"`, as step 5 says.
+3. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots that are left.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. Judge it in [Conflicts](#conflicts). When it is free, start it in the place of the skipped line, before the later lines of other groups.
    - A `next #<P>` line starts only as such a stand-in. It is never an extra start.
    - When the stand-in of a skipped `home #<P>` line is skipped or absent, start no `borrow` line of another group in that wake. The `home` lines of other groups still start.
-3. Name the branch as `flow:start-issue` does.
-4. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
+4. Name the branch as `flow:start-issue` does.
+5. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
 
 ## Questions
 
@@ -88,28 +101,52 @@ A `question <N>` line is an owner question that the worker of issue `<N>` stored
 
 A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
 
+## Proposal
+
+A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. The owner gets one proposal per spell. Run these steps only for a `propose` line. The tick prints `propose` again `stallMinutes` after the last one until the spell logs `proposal` or `propose-refused`. Each such line runs these steps again.
+
+1. Run `flow status --json` with `dangerouslyDisableSandbox: true`. Read `owner` and `next.skipped`.
+2. Read the open issues with `gh issue list --state open --limit 500 --json number,title,milestone,labels,assignees`. Read each pick with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`.
+3. Value: up to 3 open issues that deliver the most. Order them by milestone, with the open milestones in natural title order, then by Scope.
+4. Unblock: up to 3 owner actions or approvals that let the most work run without the owner afterwards. They come from `owner` and `approvals` of the status output of step 1.
+5. Each entry is `{ "issue": <N>, "reason": "<one sentence>" }`. The reason holds no line break.
+6. Write `{ "value": [...], "unblock": [...] }` to a file in the scratchpad with Write. Both lists are required. Each holds at most 3 entries. Together they hold at least 1.
+7. Run `flow propose <file>` with `dangerouslyDisableSandbox: true`. Send its one output line as one PushNotification. The line names every entry with its criterion, issue and reason.
+8. A validation refusal gets one corrected file and one rerun of `flow propose`. The validation refusals are `proposal needs value and unblock lists ...`, `proposal entry needs ...`, `#<N> is not open`, and the Node error of a file that cannot be read or holds invalid JSON.
+9. A second validation refusal gets `note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
+10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `note propose-refused - "<refusal>"` and no push.
+
+## Upkeep
+
+An `upkeep <count>` line runs these steps. Each `flow` command runs with `dangerouslyDisableSandbox: true` and logs its own writes and refusals.
+
+1. Run `flow upkeep`. Empty output ends the steps. Printed lines are the batch. `flow upkeep` records each issue of the batch with the key that the agent will see.
+2. Start one `general-purpose` agent with `model: haiku`. The Agent tool runs it in the background and returns at once. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`. Go on with the loop. Steps 6 to 9 run when its report arrives as a message.
+3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
+4. The brief holds the actions. The agent gives one verdict per issue, not per line:
+   - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
+   - `wait`: the issue waits on something that has no issue yet, and it lacks the waiting label of the config.
+   - `unwait`: the issue has the waiting label, and the reason of the wait is gone.
+   - `keep`: no change fits. The evidence says why. A `closed-parent` or `cycle` finding gets `keep`.
+5. The brief holds the report shape: `{ "verdicts": [ { "issue": <N>, "action": "link" | "wait" | "unwait" | "keep", "blocker": <M>, "evidence": "<one line>" } ] }`. `blocker` is only for `link`. The evidence is one non-empty line.
+6. Write the report as it is to a file in the scratchpad with Write. Add no issue list and no key. `apply` reads the batch that step 1 recorded.
+7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
+8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.
+9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "verdicts": [] }`. So no batch is judged again on the same inputs.
+10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then run `flow watch moved`, only for a moved `flow watch`. Its output decides the stop:
+    - `running`: stop that `watch` with `TaskStop` and its ID. It starts no tick after `watch moved`.
+    - lines: that `watch` ended after its tick and gets no stop. Act on the lines as step 5 of [Loop](#loop) says for an exit 0 of `watch`.
+    - `unknown`: that `watch` exited 1 and gets no stop. Act as step 6 of [Loop](#loop) says.
+    - `failed <message>`: that `watch` exited otherwise and gets no stop. Act as step 7 of [Loop](#loop) says, with `<message>` as the output.
+    - empty: that `watch` ended with no tick and gets no stop.
+    Act only on the output of `watch moved`, never on the output of the moved `watch`. Then go on at step 4 of [Loop](#loop), except after `unknown` or `failed`, which follow step 6 or 7.
+11. While the agent runs, an `upkeep` line runs none of these steps. So step 1 never replaces the batch that the agent judges. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. Then step 1 runs once more, and non-empty output starts a new agent. A second loss in a row waits for the next `upkeep` line. A later report of an agent noted as lost gets no `apply`, because step 1 replaced its batch.
+
 ## Owner requests
 
-An owner sentence about the order of work maps to one command. A `flow` command runs as [Lines](#lines) says:
+An owner sentence maps to one row of [Requests](../flow/SKILL.md#requests) of the `flow` skill and follows its steps. The command runs as the Sandbox column of that table says. In this tab the resume row runs `flow resume`. Each `flow` command logs itself.
 
-| Request | Action |
-|---|---|
-| queue an issue | `queue add <N>` |
-| queue an issue before all others | `queue add <N> --first` |
-| take an issue out of the queue | `queue rm <N>` |
-| show the queue | `queue list` |
-| put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group |
-
-Each `flow` command logs itself. The reply is one line, the command output.
-
-A request for work with no issue gets a new issue with no question:
-
-1. Write a body file in the scratchpad with Write. It holds the sections Context, Scope, Out of scope and Done when, from the owner's words.
-2. Run `gh issue create --title "<title>" --body-file <file>` with no milestone.
-3. Run `queue add <N>` for the new issue.
-4. Reply with one line: the issue link and the command output.
-
-After a reply of either kind, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`.
+After any reply, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`.
 
 ## Block
 
