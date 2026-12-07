@@ -228,6 +228,8 @@ const learnerWith = (removed: LearnerData['removed']): LearnerState => ({
 
 const removedLink = (): HTMLElement => screen.getByRole('link', { name: /Removed tasks/ });
 
+const dataSection = (): HTMLElement => screen.getByRole('heading', { level: 2, name: 'Data' }).closest('section') as HTMLElement;
+
 test('the Data section links to Removed tasks with the count', () => {
   mount(
     fakeProfile({ status: 'present', data: withUi }),
@@ -241,10 +243,23 @@ test('the Data section links to Removed tasks with the count', () => {
 
 test('the Data section lists Removed tasks, Settings and Export in order', () => {
   open();
-  const dataLinks = within(screen.getByRole('heading', { level: 2, name: 'Data' }).closest('section') as HTMLElement).getAllByRole('link');
+  const dataLinks = within(within(dataSection()).getByRole('list')).getAllByRole('link');
   expect(dataLinks.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export']);
   expect(dataLinks[1]?.textContent).toBe('SettingsReminders off');
   expect(dataLinks[2]?.textContent).toBe('ExportAll data or Anki file');
+});
+
+test('the Data section ends with the legal links in a new tab before Sign out', () => {
+  open();
+  const links = within(dataSection()).getAllByRole('link');
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export', '/terms/', '/privacy/']);
+  const terms = screen.getByRole('link', { name: /^Terms of service/ });
+  const privacy = screen.getByRole('link', { name: /^Privacy policy/ });
+  expect(terms.getAttribute('target')).toBe('_blank');
+  expect(privacy.getAttribute('target')).toBe('_blank');
+  const signOut = screen.getByRole('button', { name: 'Sign out' });
+  expect(terms.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(privacy.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test('the count leaves out a mark of a tombstoned lesson and of an unknown entry id', () => {
