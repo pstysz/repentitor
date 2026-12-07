@@ -123,10 +123,26 @@ describe('freshness', () => {
       [grep('base1').join(' ')]: '',
       [grep('main').join(' ')]: exits(1),
       [pickaxe.join(' ')]: 'abc1234 refactor: drop fooBar (#12)\nold9876 feat: add fooBar',
+      [grep('abc1234^').join(' ')]: '',
+      [grep('abc1234').join(' ')]: exits(1),
     });
     const lines = freshness({ number: 7, baseRef: 'main', read, tracker });
     expect(lines).toEqual([`since ${createdAt}`, 'gone fooBar abc1234 refactor: drop fooBar (#12)', 'verdict update']);
-    expect(reads).toEqual([baseRead, grep('base1'), grep('main'), pickaxe]);
+    expect(reads).toEqual([baseRead, grep('base1'), grep('main'), pickaxe, grep('abc1234^'), grep('abc1234')]);
+  });
+
+  it('skips a later commit that changes a longer name and names the removing commit', () => {
+    const { tracker } = trackerOf({ body: doneWhen });
+    const { read } = tableReader({
+      [baseRead.join(' ')]: 'base1',
+      [grep('base1').join(' ')]: '',
+      [grep('main').join(' ')]: exits(1),
+      [pickaxe.join(' ')]: 'lck5678 fix: tune fooBarLock\nabc1234 refactor: drop fooBar (#12)',
+      [grep('lck5678^').join(' ')]: exits(1),
+      [grep('abc1234^').join(' ')]: '',
+      [grep('abc1234').join(' ')]: exits(1),
+    });
+    expect(freshness({ number: 7, baseRef: 'main', read, tracker })).toContain('gone fooBar abc1234 refactor: drop fooBar (#12)');
   });
 
   it('prints a dash when no commit of the range changed the name', () => {
@@ -136,6 +152,18 @@ describe('freshness', () => {
       [grep('base1').join(' ')]: '',
       [grep('main').join(' ')]: exits(1),
       [pickaxe.join(' ')]: '',
+    });
+    expect(freshness({ number: 7, baseRef: 'main', read, tracker })).toContain('gone fooBar -');
+  });
+
+  it('prints a dash when no commit of the pickaxe removed the name', () => {
+    const { tracker } = trackerOf({ body: doneWhen });
+    const { read } = tableReader({
+      [baseRead.join(' ')]: 'base1',
+      [grep('base1').join(' ')]: '',
+      [grep('main').join(' ')]: exits(1),
+      [pickaxe.join(' ')]: 'lck5678 fix: tune fooBarLock',
+      [grep('lck5678^').join(' ')]: exits(1),
     });
     expect(freshness({ number: 7, baseRef: 'main', read, tracker })).toContain('gone fooBar -');
   });
@@ -219,7 +247,7 @@ describe('freshness', () => {
       vi.unstubAllEnvs();
     });
 
-    it('names the commit that removed a function from the code', () => {
+    it('names the commit that removed a function from the code and skips a later change of a longer name', () => {
       const repo = mkdtempSync(join(tmpdir(), 'flow-fresh-'));
       const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
       for (const name of Object.keys(process.env).filter((key) => key.startsWith('GIT_'))) vi.stubEnv(name, undefined);
@@ -231,12 +259,15 @@ describe('freshness', () => {
       mkdirSync(join(repo, 'src'));
       mkdirSync(join(repo, 'docs'));
       writeFileSync(join(repo, 'src/a.mjs'), 'export function fooBar() {}\n');
+      writeFileSync(join(repo, 'src/b.mjs'), 'export const fooBarLock = 1;\n');
       writeFileSync(join(repo, 'docs/a.md'), 'Calls fooBar.\n');
       git(['add', '.']);
       commit('feat: add fooBar', '2026-11-01T10:00:00+01:00');
       writeFileSync(join(repo, 'src/a.mjs'), 'export function other() {}\n');
       commit('refactor: drop fooBar (#12)', '2026-11-03T10:00:00+01:00');
       const sha = git(['log', '-1', '--format=%h']);
+      writeFileSync(join(repo, 'src/b.mjs'), 'export const fooBarLock = 2;\n');
+      commit('fix: tune fooBarLock', '2026-11-04T10:00:00+01:00');
       const { tracker } = trackerOf({ body: '### Scope\n- `src/a.mjs:1`\n\n### Done when\n- `fooBar()` is called.\n' });
       const history = tracker.history(7);
       const lines = freshness({

@@ -91,7 +91,12 @@ export function freshness({ number, baseRef, read, tracker }) {
       : names
           .filter((name) => holds(read, base, name) && !holds(read, baseRef, name))
           .map((name) => {
-            const evidence = lines(read(['git', 'log', `-G${name}`, '--format=%h %s', `--since=${since}`, baseRef, '--', EXCLUDE_MARKDOWN]))[0];
+            const evidence = lines(read(['git', 'log', `-G${name}`, '--format=%h %s', `--since=${since}`, baseRef, '--', EXCLUDE_MARKDOWN])).find(
+              (line) => {
+                const sha = /** @type {string} */ (line.split(' ')[0]);
+                return holds(read, `${sha}^`, name) && !holds(read, sha, name);
+              },
+            );
             return `gone ${name} ${evidence ?? '-'}`;
           });
   const later = tracker
