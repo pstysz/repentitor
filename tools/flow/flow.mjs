@@ -1160,6 +1160,7 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     ...(facts?.next && 'skipped' in facts.next ? facts.next.skipped : []).map(({ issue, cause }) => `skip #${issue} ${cause}`),
     ...(facts?.owner ?? []).map(({ issue, title, blocks }) => `owner #${issue} blocks ${blocks.length} ${title}`.trimEnd()),
     ...(facts?.approvals ?? []).map(({ issue, title }) => `approval #${issue} ${title}`.trimEnd()),
+    ...(facts?.parked ?? []).map(({ issue, title }) => `parked #${issue} ${title}`.trimEnd()),
     ...(proposal ? proposalParts(proposal) : []).map((part) => `proposal ${part}`),
   ].join('\n');
 }
@@ -1224,6 +1225,7 @@ function statusJson({ config, commonDir, slots, states, stored, paused, hold, no
     next: facts?.next ?? { issue: null, title: null, reason: 'no tick yet' },
     ...(facts?.owner && { owner: facts.owner }),
     ...(facts?.approvals && { approvals: facts.approvals }),
+    ...(facts?.parked && { parked: facts.parked }),
     ...(proposal && { proposal }),
     slots: shown,
     groups,
@@ -1602,6 +1604,7 @@ const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-
  *   next: import('./tick.mjs').NextPick | undefined,
  *   owner?: import('./tick.mjs').OwnerBlocker[],
  *   approvals?: import('./tick.mjs').Approval[],
+ *   parked?: import('./tick.mjs').ParkedIssue[],
  *   issues: Record<string, { title: string | undefined, group: string }>,
  *   parents: { key: string, number: number, title: string | undefined, chain: { issue: number, title: string, state: string }[] }[],
  * }} StatusFacts
@@ -1676,14 +1679,16 @@ export function chainOrder(subIssues, scopes) {
  * @param {import('./tick.mjs').OwnerBlocker[]} owner
  * @param {number} now
  * @param {import('./tick.mjs').Approval[]} approvals
+ * @param {import('./tick.mjs').ParkedIssue[]} parked
  * @returns {StatusFacts}
  */
-function statusFacts({ scopes, parents }, next, owner, now, approvals) {
+function statusFacts({ scopes, parents }, next, owner, now, approvals, parked) {
   return {
     at: new Date(now).toISOString(),
     next,
     ...(owner.length > 0 && { owner }),
     ...(approvals.length > 0 && { approvals }),
+    ...(parked.length > 0 && { parked }),
     issues: Object.fromEntries(
       Object.entries(scopes).map(([number, issue]) => [number, { title: issue.title, group: issue.group?.key ?? `issue:${number}` }]),
     ),
@@ -2190,6 +2195,18 @@ function approvalFacts(stateRoot, approvals) {
 }
 
 /**
+ * @param {string} stateRoot
+ * @param {import('./tick.mjs').ParkedIssue[] | undefined} parked
+ * @returns {import('./tick.mjs').ParkedIssue[]}
+ */
+function parkedFacts(stateRoot, parked) {
+  if (parked !== undefined) return parked;
+  /** @type {StatusFacts | undefined} */
+  const stored = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+  return stored?.parked ?? [];
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -2265,7 +2282,14 @@ function tick(context) {
     writeState(
       stateRoot,
       STATUS_FACTS,
-      statusFacts(facts, plan.next, ownerFacts(stateRoot, plan.owner), now, approvalFacts(stateRoot, plan.approvals)),
+      statusFacts(
+        facts,
+        plan.next,
+        ownerFacts(stateRoot, plan.owner),
+        now,
+        approvalFacts(stateRoot, plan.approvals),
+        parkedFacts(stateRoot, plan.parked),
+      ),
     );
   }
   return storeUpkeep(stateRoot, dir, upkeep, plan.lines).join('\n');

@@ -86,6 +86,7 @@ const strings = [
   'question',
   'priority',
   'planning',
+  'owner-steps',
   'Status',
   'In Progress',
   'origin/main',
@@ -256,7 +257,7 @@ describe('tracked files', () => {
   const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the nineteen project values of the repository config', () => {
+  it('holds the twenty project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 

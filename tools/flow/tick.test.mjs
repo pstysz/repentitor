@@ -1022,13 +1022,42 @@ describe('planTick', () => {
       expect(tick({ scopes, assigned: [11] }).owner).toEqual([{ issue: 11, title: 'Issue 11', blocks: [12, 13, 14] }]);
     });
 
-    it('counts the parked and question labels and leaves out a slot issue and an issue that blocks nothing', () => {
-      const { parked, question } = config.labels;
-      const scopes = open({ 3: [], 11: [], 12: [], 13: [], 21: [11], 22: [12], 23: [3] }, { 11: [parked], 12: [question] });
-      const plan = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], scopes, assigned: [3, 13] });
+    const stepsConfig = { ...config, labels: { ...config.labels, ownerSteps: 'by-hand' } };
+
+    it('lists an owner steps issue with no open blocker and leaves out a blocked, a parked and a slot one', () => {
+      const scopes = open(
+        { 11: [], 12: [30], 13: [], 14: [], 30: [] },
+        { 11: ['by-hand'], 12: ['by-hand'], 13: ['by-hand', config.labels.parked], 14: ['by-hand'] },
+      );
+      const plan = planTick(state({ slots: [slot(14)], sessions: [own, session(14, 'busy')], scopes }), stepsConfig, now);
+      expect(plan.owner).toEqual([{ issue: 11, title: 'Issue 11', blocks: [] }]);
+    });
+
+    it('counts a question issue with and without a slot', () => {
+      const scopes = open({ 3: [], 12: [] }, { 3: [config.labels.question], 12: [config.labels.question] });
+      const plan = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], scopes });
       expect(plan.owner).toEqual([
-        { issue: 11, title: 'Issue 11', blocks: [21] },
-        { issue: 12, title: 'Issue 12', blocks: [22] },
+        { issue: 3, title: 'Issue 3', blocks: [] },
+        { issue: 12, title: 'Issue 12', blocks: [] },
+      ]);
+    });
+
+    it('counts an assigned issue with no slot that blocks nothing and leaves out an assigned slot issue', () => {
+      const plan = tick({ slots: [slot(3)], sessions: [own, session(3, 'busy')], scopes: open({ 3: [], 13: [] }), assigned: [3, 13] });
+      expect(plan.owner).toEqual([{ issue: 13, title: 'Issue 13', blocks: [] }]);
+    });
+
+    it('leaves out a parked issue also when it is assigned, asks a question or blocks others', () => {
+      const { parked, question } = config.labels;
+      const scopes = open({ 11: [], 12: [], 13: [], 21: [11] }, { 11: [parked], 12: [parked, question], 13: [parked] });
+      expect(tick({ scopes, assigned: [13] }).owner).toEqual([]);
+    });
+
+    it('adds no owner steps issue without the owner steps label key and keeps the owner actions', () => {
+      const scopes = open({ 11: [], 12: [], 13: [] }, { 11: ['by-hand'], 12: [config.labels.question] });
+      expect(tick({ scopes, assigned: [13] }).owner).toEqual([
+        { issue: 12, title: 'Issue 12', blocks: [] },
+        { issue: 13, title: 'Issue 13', blocks: [] },
       ]);
     });
 
@@ -1044,6 +1073,24 @@ describe('planTick', () => {
     it('gives no owner list under an open block', () => {
       const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
       expect(tick({ scopes: open({ 11: [], 12: [11] }), assigned: [11], log }).owner).toBeUndefined();
+    });
+
+    it('lists each open issue with the parked label by number', () => {
+      const { parked } = config.labels;
+      const scopes = open({ 14: [], 11: [], 12: [], 21: [11] }, { 14: [parked, 'by-hand'], 11: [parked], 12: [config.labels.question] });
+      expect(planTick(state({ scopes, assigned: [11] }), stepsConfig, now).parked).toEqual([
+        { issue: 11, title: 'Issue 11' },
+        { issue: 14, title: 'Issue 14' },
+      ]);
+    });
+
+    it('gives an empty parked list without a parked issue', () => {
+      expect(tick({ scopes: open({ 11: [] }, { 11: [config.labels.question] }) }).parked).toEqual([]);
+    });
+
+    it('gives no parked list under an open block', () => {
+      const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
+      expect(tick({ scopes: open({ 11: [] }, { 11: [config.labels.parked] }), log }).parked).toBeUndefined();
     });
   });
 
