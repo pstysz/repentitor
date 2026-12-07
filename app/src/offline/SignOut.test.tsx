@@ -4,6 +4,7 @@ import { App } from '../App.tsx';
 import type { AuthPort } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { LearnerPort } from '../learner/port.ts';
+import type { Push } from '../push/register.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -32,11 +33,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function mount(): void {
+function mount(push?: Push): void {
   history.replaceState(null, '', '#/profile');
   render(
     <LanguageProvider>
-      <App learner={learner} auth={auth} profile={fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } })} />
+      <App learner={learner} auth={auth} push={push} profile={fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } })} />
     </LanguageProvider>,
   );
 }
@@ -225,6 +226,41 @@ test('a failed sign-out reloads the tab', async () => {
   mount();
   await act(async () => fireEvent.click(signOutButton()));
   expect(reloadTab).toHaveBeenCalledOnce();
+});
+
+function fakePush(forget: () => Promise<void> = async () => undefined): Push {
+  return { enable: vi.fn(async () => undefined), forget: vi.fn(forget), release: vi.fn(async () => undefined) };
+}
+
+test('sign-out forgets the push id before the pending-writes wait', async () => {
+  pendWrites('3');
+  const push = fakePush();
+  mount(push);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(push.forget).toHaveBeenCalledExactlyOnceWith('learner-1');
+  const forgotAt = vi.mocked(push.forget).mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
+  expect(forgotAt).toBeLessThan(vi.mocked(learner.pendingWrites).mock.invocationCallOrder.at(-1) ?? 0);
+  expect(auth.signOut).not.toHaveBeenCalled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+});
+
+test('sign-out releases the push registration', async () => {
+  const push = fakePush();
+  mount(push);
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(push.release).toHaveBeenCalledOnce();
+  expect(auth.signOut).toHaveBeenCalledOnce();
+});
+
+test('a failed forget still signs out', async () => {
+  const push = fakePush(() => Promise.reject(new Error('offline')));
+  mount(push);
+  await act(async () => fireEvent.click(signOutButton()));
+  expect(push.forget).toHaveBeenCalledOnce();
+  expect(auth.signOut).toHaveBeenCalledOnce();
 });
 
 test('the sync note sits above Sign out', () => {

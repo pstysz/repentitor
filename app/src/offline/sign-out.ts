@@ -1,5 +1,5 @@
 import type { PerfOptIn } from '../perf/opt-in.ts';
-import type { Push } from '../push/register.ts';
+import { PUSH_KEY, type Push } from '../push/register.ts';
 
 export const SIGN_OUT_WAIT_MS = 2000;
 export const CLOSE_WAIT_MS = 5000;
@@ -25,7 +25,7 @@ export function removeAppKeys(storage: Storage): void {
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key?.startsWith(APP_KEY_PREFIX)) keys.push(key);
+    if (key?.startsWith(APP_KEY_PREFIX) && key !== PUSH_KEY) keys.push(key);
   }
   for (const key of keys) storage.removeItem(key);
 }
@@ -53,9 +53,15 @@ export function signedOutCleanup({
 
 export const reloadTab = (): void => location.reload();
 
-export async function leave(deps: { close(): Promise<void>; signOut(): Promise<void>; storage: Storage }): Promise<void> {
+export async function leave(deps: {
+  close(): Promise<void>;
+  release?: (() => Promise<void>) | undefined;
+  signOut(): Promise<void>;
+  storage: Storage;
+}): Promise<void> {
+  const settled = Promise.allSettled([Promise.resolve().then(() => deps.close()), Promise.resolve().then(() => deps.release?.())]);
   await settlesWithin(
-    Promise.resolve().then(() => deps.close()),
+    settled.then(() => undefined),
     CLOSE_WAIT_MS,
   );
   try {
