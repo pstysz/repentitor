@@ -272,10 +272,10 @@ The tab shows, for the last 24 hours:
 - The status of the Anthropic API, the Docs API and FCM: calls, failures and the time of the last failure.
 - The newest budget message, the queued first imports of [First import pool](#first-import-pool) and `dailySumAt`.
 
-- `retrySync {uid}` is an admin action. It removes `sync.paused` and sets `sync.failedRuns` to 0, so the next check runs the source, per [Sync runs](../architecture.md#sync-runs). The mirror stays until that run removes it.
+- `retrySync {uid, sourceId}` is an admin action. It removes `sync.paused` and sets `sync.failedRuns` to 0 on that source, so the next check runs it, per [Sync runs](../architecture.md#sync-runs). The mirror entry of that source stays until that run removes it.
 - The PR also adds to the [Daily sum](#daily-sum) the deletion of `platform/health/hours/*` older than the [health counter retention](../parameters.md#project-limits).
 - The sync counter needs the Sync run of the [Automation stage spec](automation.md#sync-run). The FCM counter needs #456.
-- Sync adds one write per run, so a linked learner adds 4 writes a day. Reminders add at most one write per run. The PR adds both to [Budget arithmetic](data.md#budget-arithmetic) and the writes row of [Measured sizes](../parameters.md#measured-sizes).
+- Sync adds one write per run, so a linked source adds 4 writes a day. Reminders add at most one write per run. The PR adds both to [Budget arithmetic](data.md#budget-arithmetic) and the writes row of [Measured sizes](../parameters.md#measured-sizes).
 - The counters hold no uid.
 
 ## Uptime check
@@ -318,17 +318,17 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 
 The account list comes from Firebase Auth through an admin function, per [Admin mirrors](data.md#admin-mirrors).
 
-- The read callable `listAccounts` pages through `listUsers()`. It adds `usage/{uid}` of each account with `getAll()` and the source id of each account from one read of `docLinks`.
+- The read callable `listAccounts` pages through `listUsers()`. It adds `usage/{uid}` of each account with `getAll()` and the source ids of each account from one read of `docLinks`.
 - `listAccounts` checks the `admin` claim and returns `permission-denied` without it.
 - A row shows the email, the creation and last sign-in times, blocked, the month cost and the day's requests.
-- The account view reads the source by path and shows its `sync` status, the [Report list](#report-list) account view and the limit override.
+- The account view reads each source of the account by path, with the ids from `listAccounts`, and shows the `sync` status of each, the [Report list](#report-list) account view and the limit override.
 - The email shows in the panel only. It never reaches a log line or an audit entry, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
 
 | Action | Effect |
 |---|---|
 | `blockAccount {uid}` | disables the Auth user, revokes its refresh tokens and sets `usage/{uid}.blocked` |
 | `unblockAccount {uid}` | enables the Auth user and removes `blocked` |
-| `unlinkSource {uid}` | deletes the `docLinks` entry and the source and releases the batch reservation, per [Doc link](claude-integration.md#doc-link) |
+| `unlinkSource {uid, sourceId}` | deletes the `docLinks` entry and that source, removes its entry from `platform/admin/syncFailures/{uid}` and releases the batch reservation, per [Doc link](claude-integration.md#doc-link) |
 
 - A writer that finds no `usage/{uid}` creates it with the full shape of the guard's first transaction, with the end of week one from Firebase Auth. [Limit override](#limit-override) follows the same rule.
 - Operator step: grant `functions-runtime` the role `roles/firebaseauth.admin` in place of `roles/firebaseauth.viewer`. Block and deletion change Auth users.
@@ -356,10 +356,10 @@ The per-learner limits are in [Per-learner and global limits](../adr/0008-claude
 
 Lessons hold no section text, per [Fields per document](data.md#fields-per-document). So regeneration is a sync run that reads the Doc.
 
-1. `regenerateLessons {uid, dryRun}` reads the lessons of the account with a `promptVersion` below the current lesson prompt version. It skips tombstones.
+1. `regenerateLessons {uid, dryRun}` reads the lessons of the account with a `promptVersion` below the current lesson prompt version. It skips tombstones and lessons whose id no source holds, per [Lesson write](automation.md#lesson-write).
 2. It takes the newest of them, up to the [lesson regeneration size](../parameters.md#project-limits).
 3. A dry run returns the count and the batch reservation at the prices of `platform/config`, and writes nothing.
-4. Otherwise one transaction sets `sections.{id}.regenerate` in the source and writes the audit entry.
+4. Otherwise one transaction sets `sections.{id}.regenerate` in the source that holds the lesson id and writes the audit entry. A lesson whose id no source holds by then gets no mark.
 5. The next `schedule` run treats a marked section as changed. It sends it on the Batch path with the stored lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests).
 6. The run removes the mark when it writes the lesson, or when the section is missing from the Doc.
 
@@ -419,9 +419,9 @@ The saving and the number of days are in [Inactive learners](pipeline-spike.md#i
 
 - `syncSchedule` reads the Auth records of the linked accounts with `getUsers()`, 100 per call.
 - It enqueues no `schedule` task for an account whose `metadata.lastRefreshTime` is older than the pause. `syncScheduled` gains the count of skipped accounts.
-- The app refreshes the ID token at start when it is older than its validity, so an app start sets `lastRefreshTime`. The next check after a start syncs the source. That is the resume.
+- The app refreshes the ID token at start when it is older than its validity, so an app start sets `lastRefreshTime`. The next check after a start syncs the sources. That is the resume.
 - "Refresh", a Doc link and a deferred first import never pause.
-- A pause writes nothing. The source keeps its status and its batch. An open batch is collected at the next run after the resume.
+- A pause writes nothing. The sources keep their status and their batches. An open batch is collected at the next run after the resume.
 - The pause needs no learner write, so the field rules and [Budget arithmetic](data.md#budget-arithmetic) stay.
 - It needs the Sync queue of the [Automation stage spec](automation.md#sync-queue).
 
@@ -590,7 +590,7 @@ Emulator tests prove the functions and the rules:
 - A blocked account has a disabled Auth user and a new `tokensValidAfterTime`. Its documents are unchanged and the guard refuses it with `blocked`.
 - Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`.
 - A self-service deletion with an old `auth_time` is refused.
-- `regenerateLessons` marks only older lessons, up to the size, and a dry run writes nothing. A marked section is sent although its hash matches.
+- `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
 - The daily sum releases a stale reservation, keeps a batch reservation and writes `active` and `weekActive`.
 

@@ -168,7 +168,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 ## Admin mirrors
 
 - The report trigger mirrors every report that is not final and removes the mirror at a final status.
-- Sync writes and removes `platform/admin/syncFailures/{uid}`, per [Run failures](automation.md#run-failures).
+- Sync writes and removes `platform/admin/syncFailures/{uid}`, per [Run failures](automation.md#run-failures). The admin unlink removes the entry of its source.
 - The admin account list comes from Firebase Auth through an admin function.
 
 ## Indexes
@@ -241,9 +241,9 @@ Maps that no query filters are exempt from indexing.
 - An `online` event after an offline read cancels a pending retry, restarts the retries and reads at once.
 - An `online` event during a running read starts one more read when that read ends offline.
 - A re-read shows no loading state.
-- Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the source document and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
+- Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the `sources` collection and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
 - The report list reads `reports` from the server when it opens. That read is outside the start.
-- A finished sync updates the source document, and the app then runs a delta read of lessons.
+- A finished sync updates a source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
 - A removal or a restore applies to local data at once and survives the next load.
 
@@ -273,7 +273,7 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 | Learners within the free egress a month | 217 | 43 |
 
 Reads:
-- A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
+- A start also reads the settings, the profile, `platform/config`, the sources, the stats month and the summary.
 - Functions add 58 reads per learner a day. The cost guard takes 40 of them, 4 per model call. The model call path takes 10, 1 `platform/config` read per call.
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
 - The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).
@@ -289,9 +289,9 @@ Daily writes of an active learner:
 | cost guard, 4 per model call | 40 |
 | sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
-| sync lease, 2 per run at 4 runs a day, from the 6-hour check of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
+| sync lease, 2 per run at 4 runs a day per source, from the 6-hour check of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
 
-A linked learner who does not train still causes the 8 lease writes.
+Each linked source causes the 8 lease writes, also when its learner does not train.
 
 [Cost at scale](../parameters.md#cost-at-scale) holds the write overage, backups, PITR and stored data at 20, 75 and 100 learners.
 It states that reads and egress stay in the free quota with delta starts.

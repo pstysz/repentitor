@@ -642,7 +642,7 @@ A section headed "Data" follows the Level suggestion section. Its first four row
 - **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
-- **Link Doc**: the last row, shown only with the Picker config. It holds a Secondary "Link Doc" at content width. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
+- **Link Doc**: the last row, shown only with the Picker config. It lists the title of each linked Doc above the button. It holds a Secondary "Link Doc" at content width. The button reads "Link another Doc" once a linked Doc exists. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
 

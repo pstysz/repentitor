@@ -119,3 +119,7 @@ The [Claude integration stage spec](../specs/claude-integration.md#doc-link-fall
 - Sharing roles and `writersCanShare`: https://developers.google.com/workspace/drive/api/guides/manage-sharing
 - Refresh token expiry in testing mode: https://developers.google.com/identity/protocols/oauth2#expiration
 - Test user cap in testing status: https://support.google.com/cloud/answer/15549945
+
+## Amendments
+
+- 2026-12-08: [ADR 0023](0023-several-sources-per-account.md) lets an account link several Docs. The [Link invariants](#link-invariants) stay. Each link passes them on its own.

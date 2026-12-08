@@ -171,7 +171,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 
 ## Data flow
 
-- Sync: a schedule, the "Refresh" button or a Doc link starts it per learner, per [Stage 8](roadmap.md#stage-8-automation).
+- Sync: a schedule, the "Refresh" button or a Doc link starts it per source, per [Stage 8](roadmap.md#stage-8-automation).
   Core code splits and hashes the source. Only new or changed sections reach the model, see [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md).
 - Training: the client checks answers with core code and writes its own progress.
 - Reports: the learner creates a report document. A trigger applies a model patch to the content, see [Error reports](#error-reports).
@@ -184,7 +184,7 @@ Pull adapters fetch on a schedule. Push adapters receive a file or text.
 Only the Google Docs adapter ships in the first version.
 Word upload and pasted text become new adapters with no pipeline change.
 Splitting is a strategy per source. The first one uses the headings `# Lesson N` and `# HOMEWORK N`.
-An account has at most one source.
+An account links several sources, up to the [sources per account](parameters.md#project-limits) limit, per [ADR 0023](adr/0023-several-sources-per-account.md).
 A Doc without those headings fails sync, as [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#decision) sets out.
 
 ### Sync runs
@@ -454,7 +454,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | Accepted | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
 | [0007. Data model](adr/0007-data-model.md) | Accepted | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
 | [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | Accepted | every model limit and budget, service state, budget handler, model per task class |
-| [0009. Google Doc access](adr/0009-google-doc-access.md) | Proposed | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission, one Doc per account |
+| [0009. Google Doc access](adr/0009-google-doc-access.md) | Proposed | sync and the link function as the `doc-sync` service account, a one-time Picker check of a named permission |
 | [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Accepted | reCAPTCHA Enterprise, a strictly necessary cookie, Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | Accepted | data locations, retention, export, one deletion function, named processors |
 | [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Superseded by 0014 | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
@@ -468,6 +468,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0020. Error report writers](adr/0020-error-report-writers.md) | Proposed | the report patch fixes a reported own word, functions count report answers, an admin script updates queued reports until the admin panel |
 | [0021. Task flow config layers](adr/0021-flow-config-layers.md) | Proposed | layered flow config modelled on git config, one schema with project and user scope, no Claude Code `userConfig` |
 | [0022. Listener on the learner document](adr/0022-learner-document-listener.md) | Accepted | the app listens to the learner document as well as the account document |
+| [0023. Several sources per account](adr/0023-several-sources-per-account.md) | Proposed | several Docs per account up to a limit, lesson ids per account held by one source |
 
 ## Work plan
 

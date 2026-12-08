@@ -43,7 +43,7 @@ Each section below that has repository files ships in one PR, in this order.
 The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups, as in the [App MVP Design](app-mvp.md#design).
 
 - Mockups cover the Sync row in the Data section of Profile and the sync view at `/sync`.
-- The sync view mockups show each state of [Sync view](#sync-view): a run in progress, a finished run, each failure cause, a paused source and the section chips.
+- The sync view mockups show each state of [Sync view](#sync-view): a run in progress, a finished run, each failure cause, a paused source and the section chips. They also show several sources.
 - Each mockup shows 375 px and desktop width, in the light and the dark theme.
 - The owner approves them before any view code of the stage.
 - Mockup files are not committed.
@@ -71,11 +71,11 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 ### Refresh
 
-1. Firebase Auth must hold the caller. App Check follows [Functions](../architecture.md#functions).
+1. Firebase Auth must hold the caller. App Check follows [Functions](../architecture.md#functions). The call carries a `sourceId`.
 2. In `maintenance` or `hardStop` the callable returns `unavailable`.
-3. It reads the account's source. Without a source or a Doc link it returns `failed-precondition`.
-4. A run in progress returns `already-exists`. A run is in progress while the lease is younger than the `syncSource` timeout, or while `sync.requestedAt` is newer than `sync.lastRunAt` and younger than that timeout.
-5. It writes `sync.requestedAt` with the server time and enqueues a `refresh` task.
+3. It reads the source of that `sourceId`. Without that source or its Doc link it returns `failed-precondition`.
+4. A run of that source in progress returns `already-exists`. A run is in progress while the lease of that source is younger than the `syncSource` timeout, or while its `sync.requestedAt` is newer than its `sync.lastRunAt` and younger than that timeout.
+5. It writes `sync.requestedAt` on that source with the server time and enqueues a `refresh` task for it.
 6. It returns at once. The sync view follows the run through the source document, per [Sync view](#sync-view).
 
 - "Refresh" runs a paused source. A run that does not fail returns it to the schedule, per [Run failures](#run-failures).
@@ -105,17 +105,28 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
 - The run reads the stored lessons for the previous JSON only after it takes the lease.
 - A changed section that the legacy import seeded sends its imported lesson as the previous JSON. An imported lesson carries no `promptVersion`.
-- The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while the source holds a lease or the batch record holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
+- The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while any source of the account holds a lease or a batch record of any source holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
 - The final transaction writes nothing when the source is gone or the lease does not hold its `runId`. A run that outlived its lease leaves the newer run's writes alone.
 - The pipeline's `save` port stores the section states and the batch record mid-run. It is a transaction with the check of the final transaction. On a failed check it writes nothing and throws.
 - When the source is gone or the lease does not hold its `runId`, the run writes nothing after the pipeline ends: no sync status, no `failed` record and no mirror. This covers the error path and step 8.
 - A section absent from the Doc keeps its lesson and its progress. Its section state gets `missing: true`, and the sync view shows it. The mark goes when the section returns. Sync writes no lesson tombstone.
+- The run reads the other sources of the account after it takes the lease. Lesson ids stay per account, per [ADR 0023](../adr/0023-several-sources-per-account.md).
+- A source holds a lesson id while its section state for that id exists without `missing` and without `inOtherSource`. A not imported state holds its id.
+- A section whose id another source holds gets `inOtherSource: true` and no request. It is outside the first import and never stored as not imported.
+- A section whose id another source has only as `missing` copies that section state, hash included, before the run compares hashes. The copy replaces the section's own old state of that id.
+  - Same text: the section is unchanged. It sends nothing, and its lesson and progress stay.
+  - Changed text: it is a changed section. It sends the stored lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests). So `keepEntryIds` keeps the ids of unchanged entries.
+- A source that copies at least one state has stored sections, so it is no first import, per [Run steps](lesson-pipeline.md#run-steps). Its new sections are all sent on the `sync` budget, within the per-learner limits and outside the first import size and the first import pool.
+- A run never writes another source's document. A source removes its own `missing` state of an id in its next run once another source holds that id. So one `missing` state is left to copy at the next move.
+- The final transaction reads the other sources again. A section whose id another source took meanwhile gets `inOtherSource` and no lesson write.
+- The `inOtherSource` mark goes when the id is free.
+- A source keeps its ids while its Doc read fails or it is paused, because only its own run marks a section `missing`. The admin unlink of that source frees them. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps).
 
 ### Doc read
 
 - The run calls `documents.get` through `@googleapis/docs` as `doc-sync` with the `documents.readonly` scope.
 - The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`. The cutover seed reads the Doc the same way, per step 1 of [Cutover day](cutover.md#cutover-day). So the sync hashes the text the seed hashed.
-- It stores the Doc title in `sync.title` for the sync view. The title never reaches a log line or the mirror.
+- It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
 - `flattenDoc` and `splitSections` of `packages/core` give the sections.
 
 | Case | Run failure cause | Silent failure alert |
@@ -149,6 +160,7 @@ A failed run counts toward the [sync failure limit](../parameters.md#project-lim
 | A batch create with an unclear outcome left a pending batch | `waiting` | no |
 | The guard refused a reservation | `limited` | no |
 | A section failed or is held | `ok` with the section state | no. The pipeline holds the section, per [Run steps](lesson-pipeline.md#run-steps) |
+| A section's lesson id is held by another source | `ok` with the section state | no |
 | A case of [Doc read](#doc-read) | `failed` with the cause | yes |
 | An unhandled error | `failed` with the cause `error` | yes |
 | The pipeline returned an error, such as a failed reserve, `save` or batch create | `failed` with the cause `pipeline` | no |
@@ -158,9 +170,10 @@ A failed run counts toward the [sync failure limit](../parameters.md#project-lim
 - A returned error writes one `syncError` line, so the Function errors alert sends an email. It leaves `sync.failedRuns`, `sync.paused` and the mirror as they are. This follows the owner's decision on [#438](https://github.com/pstysz/repentitor/issues/438).
 - A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and writes one `syncPaused` log line.
 - Any other run that does not count sets `sync.failedRuns` to 0 and removes `sync.paused`.
-- Every run that is not skipped writes or removes `platform/admin/syncFailures/{uid}`, except after a returned error.
-- It writes the mirror after a failed run or while a section is held, because a held section never gets its lesson. It removes the mirror otherwise.
-- The mirror holds `sourceId`, the cause of the last failed run, `failedRuns`, `paused`, the time and the held sections with their failure class.
+- The mirror `platform/admin/syncFailures/{uid}` holds one entry per failing source under `sources.{sourceId}`.
+- Every run that is not skipped sets or removes its own entry in a transaction, except after a returned error. It removes the document when no entry is left.
+- It sets its entry after a failed run or while a section is held, because a held section never gets its lesson. It removes its entry otherwise.
+- Each entry holds the cause of the last failed run, `failedRuns`, `paused`, the time and the held sections with their failure class.
 - The failure classes are those of the [Pipeline spike](pipeline-spike.md#failure-classes). The section state keeps the class of its last failure.
 - The mirror holds ids, causes and classes only.
 - That mirror is the dead-letter list. Stage 9 shows it in Health and adds the admin retry.
@@ -180,7 +193,7 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 | `paused` | `true` when the source left the schedule |
 | `sections` | the counts of the last run: sections in the Doc and sections with a lesson |
 
-- A section state gains `missing`, `short` and the failure class.
+- A section state gains `missing`, `short`, `inOtherSource` and the failure class.
 - The learner reads the source document, per [Read rules](data.md#read-rules). No learner write reaches it.
 - The operator reads `sync.lastRunAt` and the batch record on the source document, as step 4 of [Rollback](cutover.md#rollback) needs.
 
@@ -197,11 +210,11 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 
 The rows of the [Parity table](../legacy-app.md#parity) name the features. The mockups of [Design](#design) set the layout.
 
-- The app keeps one listener on the source document, per [Delta loading](data.md#delta-loading). A finished run changes `sync.lastRunAt`, and the app then runs a delta read of lessons.
-- The Data section of Profile holds a Sync row when a source exists. Its sub line holds the time of `sync.lastRunAt` and a failure mark when `result` is `failed` or the source is paused. It opens `/sync`.
-- `/sync` replaces its "coming later" notice. It shows the Doc title, the last run time, the result line, the sections with a lesson of the sections in the Doc and the section chips.
-- A section chip shows one state: has a lesson, not imported, waiting in a batch, short, held, failed or missing from the Doc.
-- "Refresh" calls `refreshSync`. While a run is in progress, as in [Refresh](#refresh), the button is disabled and the view shows "Sync in progress".
+- The app keeps one listener on the learner's `sources` collection, per [Delta loading](data.md#delta-loading). A finished run changes `sync.lastRunAt` of its source, and the app then runs a delta read of lessons.
+- The Data section of Profile holds a Sync row when a source exists. Its sub line holds the latest `sync.lastRunAt` of the sources. It adds a failure mark when any source has `result` `failed` or is paused. It opens `/sync`.
+- `/sync` replaces its "coming later" notice. It lists the sources. Each shows its Doc title, the last run time, the result line, the sections with a lesson of the sections in the Doc, the section chips and its own "Refresh".
+- A section chip shows one state: has a lesson, not imported, waiting in a batch, short, held, failed, missing from the Doc or in another Doc.
+- "Refresh" calls `refreshSync` with the `sourceId` of its source. While a run of that source is in progress, as in [Refresh](#refresh), the button is disabled and the source shows "Sync in progress".
 - `unavailable` shows the maintenance notice. `already-exists` shows the in-progress state.
 - A paused source shows the cause and says that "Refresh" returns it to the schedule.
 - `readError` asks the learner to check that the Doc is still shared with `doc-sync`, with the same address as the Doc link message.
@@ -306,6 +319,10 @@ Unit tests prove the mechanisms of the stage:
 - No single call starts after the deadline. Batch polling stops at it.
 - A thrown error records `failed` with the cause `error`, removes the lease and writes one `syncError` line without the error message.
 - A lesson write keeps the explanations of kept entry ids and drops the others.
+- A section whose id another source holds gets `inOtherSource` and no request.
+- A section whose id another source has as `missing` copies the state. The same text sends nothing. Changed text sends the stored lesson as the previous JSON.
+- A source removes its own `missing` state once another source holds the id.
+- Two sources with the same heading keep one holder across runs.
 - A log line holds no field outside its row of [Logs](#logs).
 - Each alert file parses. Each log filter names an event of the code constant. No file holds a channel id.
 - Each rule of [Restore tool](#restore-tool) holds on in-memory copies.
@@ -318,12 +335,16 @@ Emulator tests with a stubbed Docs client and model client prove the functions:
 - The final transaction writes nothing when the source is gone, or when the lease is absent or holds another `runId`.
 - 3 failed runs write the mirror and pause the source. The next `schedule` task of that source exits at step 4. A `refresh` run that succeeds removes the mirror and the pause.
 - `refreshSync` returns `unavailable`, `failed-precondition` and `already-exists` in their cases, and enqueues otherwise.
+- `refreshSync` returns `failed-precondition` for a `sourceId` without a source.
+- The final transaction marks a section that another source took meanwhile with `inOtherSource`.
+- Two failing sources share one mirror document. The last removal deletes it.
 - A first import writes the lessons and `levelSuggestion`, and leaves `level` unchanged. A refused reservation skips the suggestion.
 - A section absent from the Doc keeps its lesson and gets `missing`.
 - The restore tool merges a second emulator database into `(default)` and refuses an absent `learners/{uid}`.
 
 Component tests prove the views:
 - The sync view shows each state of [Sync view](#sync-view) from a source document fixture.
+- The sync view lists two sources.
 - The Profile row shows the failure mark for a failed and a paused source.
 
 ## Exit checks
