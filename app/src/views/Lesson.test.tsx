@@ -562,3 +562,68 @@ test('a new practice session shuffles again after End', async () => {
   await practise('Practise corrections');
   expect(screen.queryByText('Idę do domu.')).toBeNull();
 });
+
+const expectLang = (node: HTMLElement, lang: string, text: string): void => {
+  const holder = node.closest('[lang]') as HTMLElement;
+  expect(holder.getAttribute('lang')).toBe(lang);
+  expect(holder.textContent).toBe(text);
+};
+
+const titleLang = (row: HTMLElement): HTMLElement => row.querySelector('[lang]') as HTMLElement;
+
+test('an expanded correction row with a wrong sentence marks the language of its parts', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  const row = rowButton(/She WORKS in an office/);
+  await user.click(row);
+  expect(titleLang(row).getAttribute('lang')).toBe('en');
+  expect(titleLang(row).textContent).toBe('She WORKS in an office.');
+  expectLang(within(row).getByText('Ona pracuje w biurze.'), 'pl', 'Ona pracuje w biurze.');
+  expectLang(screen.getByText('She work in an office.'), 'en', 'She work in an office.');
+  expectLang(screen.getByText('Third person adds -s.'), 'pl', 'Third person adds -s.');
+});
+
+test('an expanded correction row with a context marks the example as English', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/I GO home/));
+  const example = screen.getByText('Example').nextElementSibling?.firstElementChild as HTMLElement;
+  expectLang(example, 'en', 'I GO home at five.');
+});
+
+test('an expanded vocabulary row marks the language of its parts', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+  const row = rowButton(/wake up/);
+  await user.click(row);
+  expect(titleLang(row).getAttribute('lang')).toBe('en');
+  expect(titleLang(row).textContent).toBe('wake up');
+  expectLang(within(row).getByText('obudzić się'), 'pl', 'obudzić się');
+  expectLang(screen.getByText('I wake up at six.'), 'en', 'I wake up at six.');
+});
+
+test('a vocabulary row with a note marks the note as native', async () => {
+  const user = userEvent.setup();
+  const noted: LessonDoc = { ...lesson, items: [{ ...(lesson.items[3] as LessonDoc['items'][number]), note: 'Phrasal verb.' }] };
+  openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: data({ L01: noted }) }));
+  await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+  await user.click(rowButton(/wake up/));
+  expectLang(screen.getByText('Phrasal verb.'), 'pl', 'Phrasal verb.');
+});
+
+test('an exercise row marks the title language by type and the task and note as native', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Exercises/ }));
+  const gap = rowButton(/She ___ at nine/);
+  const translate = rowButton(/Pracuję w domu/);
+  expect(titleLang(gap).getAttribute('lang')).toBe('en');
+  expect(titleLang(gap).textContent).toBe('She ___ at nine.');
+  expect(titleLang(translate).getAttribute('lang')).toBe('pl');
+  expect(titleLang(translate).textContent).toBe('Pracuję w domu.');
+  expect(within(gap).getByText('last wrong').closest('[lang]')).toBeNull();
+  await user.click(gap);
+  expectLang(screen.getByText('Fill the gap with the verb.'), 'pl', 'Fill the gap with the verb.');
+  expectLang(screen.getByText('Routines take the present simple.'), 'pl', 'Routines take the present simple.');
+});
