@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/pstysz/repentitor/compare/v0.5.0...v0.6.0) (2026-12-08)
+
+
+### Features
+
+* **app:** show the learner's reports and new answers in Profile ([#802](https://github.com/pstysz/repentitor/issues/802)) ([8016a3d](https://github.com/pstysz/repentitor/commit/8016a3d252dd559afe7e5092a07fc0f3a59a76a6)), closes [#720](https://github.com/pstysz/repentitor/issues/720)
+* **functions:** fix reported content with a model patch ([#804](https://github.com/pstysz/repentitor/issues/804)) ([2713fff](https://github.com/pstysz/repentitor/commit/2713fff90088656f3fb8f2f6176e139a4a16fd8d)), closes [#718](https://github.com/pstysz/repentitor/issues/718)
+* **functions:** retry open and limited reports once a day ([#815](https://github.com/pstysz/repentitor/issues/815)) ([0f12ee8](https://github.com/pstysz/repentitor/commit/0f12ee80ff635139daeec6cdc6462a8b87561f8b)), closes [#721](https://github.com/pstysz/repentitor/issues/721)
+* **tools:** approve or reject queued reports with a script ([#816](https://github.com/pstysz/repentitor/issues/816)) ([788f818](https://github.com/pstysz/repentitor/commit/788f8187c152c65af5259924f3ef239bd6dabfd1)), closes [#719](https://github.com/pstysz/repentitor/issues/719)
+
+
+### Bug Fixes
+
+* **app:** draw under the ios status bar and add a diagnostics view ([#814](https://github.com/pstysz/repentitor/issues/814)) ([cbe7f83](https://github.com/pstysz/repentitor/commit/cbe7f8322f1d0545c4491a42273d958c20fb396b)), closes [#797](https://github.com/pstysz/repentitor/issues/797)
+* **app:** make the selected reminder days distinct in both themes ([#813](https://github.com/pstysz/repentitor/issues/813)) ([e28ceb2](https://github.com/pstysz/repentitor/commit/e28ceb2c6f463c4eeffa1d3e01f4680ae266a375)), closes [#800](https://github.com/pstysz/repentitor/issues/800)
+
 ## [0.5.0](https://github.com/pstysz/repentitor/compare/v0.4.0...v0.5.0) (2026-12-08)
 
 
