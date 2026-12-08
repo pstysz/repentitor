@@ -12,6 +12,7 @@ import { useLearnerData, useTimeZone, useTraining } from '../learner/LearnerData
 import type { LearnerData } from '../learner/port.ts';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { ArrowIcon, ChevronIcon, PlusIcon, SearchIcon } from '../nav/icons.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary, secondary } from '../theme/button.css.ts';
 import { cardsOf } from '../training/cards.ts';
 import { TrainingSession } from '../training/TrainingSession.tsx';
@@ -36,13 +37,18 @@ function WordRow({ id, word }: Entry): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
+  const native = useProfile().data.nativeLanguage;
   const english = trainable(word);
   return (
     <li>
       <Link href={`/library/words/${id}`} className={styles.row}>
         <span>
-          <span className={english ? library.title : `${library.title} ${styles.missing}`}>{english ? word.en : t('words.noEnglish')}</span>
-          <span className={library.sub}>{word.native}</span>
+          <span className={english ? library.title : `${library.title} ${styles.missing}`} lang={english ? 'en' : undefined}>
+            {english ? word.en : t('words.noEnglish')}
+          </span>
+          <span className={library.sub} lang={native}>
+            {word.native}
+          </span>
           <span className={styles.metaLine}>
             {t('words.added', { date: formatRemovalDate(word.at, timeZone, language) })}
             {!english && <span className={styles.warnChip}>{t('words.outOfReview')}</span>}
