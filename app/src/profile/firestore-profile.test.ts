@@ -1,8 +1,23 @@
 import type { FirebaseApp } from 'firebase/app';
-import { type DocumentData, deleteField, getDoc, onSnapshot, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import {
+  collection,
+  type DocumentData,
+  deleteField,
+  getDoc,
+  getDocsFromServer,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import { beforeEach, expect, test, vi } from 'vitest';
+import parameters from '../../../docs/parameters.md?raw';
 import { DEFAULT_REMINDERS, newAccount, newLearner } from './fields.ts';
-import { firestoreProfilePort, profileState } from './firestore-profile.ts';
+import { firestoreProfilePort, profileState, REPORT_LIST_LENGTH } from './firestore-profile.ts';
 import type { ProfileFields, ProfileState } from './port.ts';
 
 const batch = vi.hoisted(() => ({ set: vi.fn(), commit: vi.fn(async () => undefined) }));
@@ -14,6 +29,11 @@ vi.mock('firebase/firestore', () => ({
   updateDoc: vi.fn(async () => undefined),
   setDoc: vi.fn(),
   getDoc: vi.fn(),
+  collection: vi.fn((_db: unknown, path: string) => ({ path })),
+  query: vi.fn((source: unknown, ...constraints: unknown[]) => ({ source, constraints })),
+  orderBy: vi.fn((field: string, direction: string) => ({ orderBy: [field, direction] })),
+  limit: vi.fn((count: number) => ({ limit: count })),
+  getDocsFromServer: vi.fn(),
   deleteField: vi.fn(() => 'DELETE_FIELD'),
   onSnapshot: vi.fn(() => () => undefined),
   Timestamp: class {
@@ -30,7 +50,7 @@ vi.mock('firebase/firestore', () => ({
 const app = {} as FirebaseApp;
 const BERLIN = 'Europe/Berlin';
 const fields: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
-const counters = { openReports: 0, reportSeq: 0 };
+const counters = { openReports: 0, reportSeq: 0, answeredReports: 0 };
 const learnerData = { ...fields, ...counters };
 const present = (data?: DocumentData) => (data === undefined ? {} : { data });
 const server = (data?: DocumentData) => ({ exists: data !== undefined, fromCache: false, ...present(data) });
@@ -76,6 +96,14 @@ test('a cached learner is present with the account language and timezone', () =>
 test('profileState carries the report counters of the learner', () => {
   const state = profileState(server({ timezone: BERLIN }), server({ ...learnerData, openReports: 2, reportSeq: 4 }));
   expect(state.status === 'present' && [state.data.openReports, state.data.reportSeq]).toEqual([2, 4]);
+});
+
+test.each([
+  ['a stored count', { answeredReports: 3 }, 3],
+  ['no stored field', {}, 0],
+])('profileState gives answeredReports from %s', (_name, stored, expected) => {
+  const state = profileState(server({ timezone: BERLIN }), server({ ...fields, openReports: 0, reportSeq: 0, ...stored }));
+  expect(state.status === 'present' && state.data.answeredReports).toBe(expected);
 });
 
 test('an account without a language has no uiLanguage', () => {
@@ -274,4 +302,61 @@ test('watch reports an account listener error and a later learner snapshot keeps
   expect(states.at(-1)).toEqual({ status: 'error' });
   learner[2](snapshot(learnerData));
   expect(states.at(-1)).toEqual({ status: 'error' });
+});
+
+const storedReport = (overrides: DocumentData = {}) => ({
+  key: 'L01:ex:L01-e01',
+  lessonId: 'L01',
+  kind: 'exercise',
+  targetId: 'L01-e01',
+  reason: 'wrong-answer',
+  comment: 'c',
+  userAnswer: null,
+  verdict: null,
+  snapshot: null,
+  createdAt: new Timestamp(1_764_000_000, 500_000_000),
+  status: 'open',
+  ...overrides,
+});
+
+const reportDocs = (...docs: [string, DocumentData][]) => ({ docs: docs.map(([id, data]) => ({ id, data: () => data })) }) as never;
+
+test('reports queries the newest reports from the server', async () => {
+  vi.mocked(getDocsFromServer).mockResolvedValueOnce(reportDocs(['r2', storedReport()]));
+  const rows = await firestoreProfilePort(app).reports('learner-1');
+  expect(collection).toHaveBeenCalledWith({ kind: 'db' }, 'learners/learner-1/reports');
+  expect(orderBy).toHaveBeenCalledWith('createdAt', 'desc');
+  expect(limit).toHaveBeenCalledWith(REPORT_LIST_LENGTH);
+  expect(query).toHaveBeenCalledWith({ path: 'learners/learner-1/reports' }, { orderBy: ['createdAt', 'desc'] }, { limit: REPORT_LIST_LENGTH });
+  expect(getDocsFromServer).toHaveBeenCalledTimes(1);
+  expect(rows).toEqual([{ id: 'r2', key: 'L01:ex:L01-e01', status: 'open', createdAt: 1_764_000_000_500, snapshot: null }]);
+});
+
+test('reports keeps the server order and carries the resolution', async () => {
+  const resolution = { at: 1_764_000_100_000, by: 'model', note: 'ok', code: 'rejected' };
+  vi.mocked(getDocsFromServer).mockResolvedValueOnce(
+    reportDocs(['r10', storedReport({ status: 'rejected', resolution })], ['r9', storedReport({ snapshot: { en: 'dog' } })]),
+  );
+  const rows = await firestoreProfilePort(app).reports('learner-1');
+  expect(rows.map((row) => row.id)).toEqual(['r10', 'r9']);
+  expect(rows[0]?.resolution).toEqual({ at: 1_764_000_100_000, note: 'ok', code: 'rejected' });
+  expect(rows[1]?.snapshot).toEqual({ en: 'dog' });
+});
+
+test.each([
+  ['a document that fails the report schema', storedReport({ status: 'bogus' })],
+  ['a createdAt that is not a timestamp', storedReport({ createdAt: 5 })],
+])('reports drops %s', async (_name, bad) => {
+  vi.mocked(getDocsFromServer).mockResolvedValueOnce(reportDocs(['r3', bad], ['r2', storedReport()]));
+  const rows = await firestoreProfilePort(app).reports('learner-1');
+  expect(rows.map((row) => row.id)).toEqual(['r2']);
+});
+
+test('reports rejects when the server read fails', async () => {
+  vi.mocked(getDocsFromServer).mockRejectedValueOnce(new Error('unavailable'));
+  await expect(firestoreProfilePort(app).reports('learner-1')).rejects.toThrow('unavailable');
+});
+
+test('REPORT_LIST_LENGTH is the report list length of the parameters', () => {
+  expect(parameters).toContain(`| Report list length | the ${REPORT_LIST_LENGTH} newest reports`);
 });
