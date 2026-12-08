@@ -113,13 +113,14 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - The run reads the other sources of the account after it takes the lease. Lesson ids stay per account, per [ADR 0023](../adr/0023-several-sources-per-account.md).
 - A source holds a lesson id while its section state for that id exists without `missing` and without `inOtherSource`. A not imported state holds its id.
 - A section whose id another source holds gets `inOtherSource: true` and no request. It is outside the first import and never stored as not imported.
-- A section whose id another source has only as `missing` copies that section state, hash included, before the run compares hashes.
+- A section whose id another source has only as `missing` copies that section state, hash included, before the run compares hashes. The copy replaces the section's own old state of that id.
   - Same text: the section is unchanged. It sends nothing, and its lesson and progress stay.
   - Changed text: it is a changed section. It sends the stored lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests). So `keepEntryIds` keeps the ids of unchanged entries.
-- A source that copies at least one state has stored sections, so it is no first import, per [Run steps](lesson-pipeline.md#run-steps).
-- A run never writes another source's document. The old `missing` state stays and holds no id.
+- A source that copies at least one state has stored sections, so it is no first import, per [Run steps](lesson-pipeline.md#run-steps). Its new sections are all sent on the `sync` budget, within the per-learner limits and outside the first import size and the first import pool.
+- A run never writes another source's document. A source removes its own `missing` state of an id in its next run once another source holds that id. So one `missing` state is left to copy at the next move.
 - The final transaction reads the other sources again. A section whose id another source took meanwhile gets `inOtherSource` and no lesson write.
 - The `inOtherSource` mark goes when the id is free.
+- A source keeps its ids while its Doc read fails or it is paused, because only its own run marks a section `missing`. The admin unlink of that source frees them. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps).
 
 ### Doc read
 
@@ -320,6 +321,7 @@ Unit tests prove the mechanisms of the stage:
 - A lesson write keeps the explanations of kept entry ids and drops the others.
 - A section whose id another source holds gets `inOtherSource` and no request.
 - A section whose id another source has as `missing` copies the state. The same text sends nothing. Changed text sends the stored lesson as the previous JSON.
+- A source removes its own `missing` state once another source holds the id.
 - Two sources with the same heading keep one holder across runs.
 - A log line holds no field outside its row of [Logs](#logs).
 - Each alert file parses. Each log filter names an event of the code constant. No file holds a channel id.
