@@ -16,6 +16,7 @@ import {
   SCHEMA,
   unknownKeys,
   userConfigPath,
+  workerArgs,
 } from './config.mjs';
 
 const project = {
@@ -110,6 +111,7 @@ describe('SCHEMA', () => {
       'stateDir',
       'maxTurns',
       'startCommand',
+      'workerModel',
       'cost.ledgers',
       'adapters.tracker',
       'adapters.sessions',
@@ -685,6 +687,24 @@ describe('parseConfig', () => {
   it('rejects ownerQueue.deployWorkflow in a user file as a project key', () => {
     expect(configErrors(layers({ user: { ownerQueue: { deployWorkflow: 'ship.yml' } } }))).toEqual([
       'user.json: ownerQueue.deployWorkflow has project scope: use flow config set --project',
+    ]);
+  });
+
+  it('loads without workerModel and gives no worker args', () => {
+    const config = parseConfig(JSON.stringify(project), 'c.json');
+    expect(config.workerModel).toBeUndefined();
+    expect(workerArgs(config)).toEqual([]);
+  });
+
+  it('gives workerModel from the project file as the model args', () => {
+    const config = parseConfig(JSON.stringify({ ...project, workerModel: 'm-1' }), 'c.json');
+    expect(config.workerModel).toBe('m-1');
+    expect(workerArgs(config)).toEqual(['--model', 'm-1']);
+  });
+
+  it('rejects workerModel in a user file as a project key', () => {
+    expect(configErrors(layers({ user: { workerModel: 'm-1' } }))).toEqual([
+      'user.json: workerModel has project scope: use flow config set --project',
     ]);
   });
 

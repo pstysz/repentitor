@@ -155,11 +155,11 @@ function releaseResume(dir, issue, now) {
 }
 
 /**
- * @param {{ dir: string, mainRoot: string, runner: import('./adapters/index.mjs').Runner, now: number }} options
+ * @param {{ dir: string, mainRoot: string, runner: import('./adapters/index.mjs').Runner, now: number, args?: string[] }} options
  * @param {Slot} slot
  * @returns {boolean}
  */
-export function openTab({ dir, mainRoot, runner, now }, slot) {
+export function openTab({ dir, mainRoot, runner, now, args }, slot) {
   if (!claimResume(dir, slot.issue, now)) return false;
   const name = tabName(slot.branch);
   /** @type {string | undefined} */
@@ -169,6 +169,7 @@ export function openTab({ dir, mainRoot, runner, now }, slot) {
       name,
       folder: mainRoot,
       prompt: `/flow:flow-resume ${slot.issue}`,
+      ...(args && { args }),
       ...(slot.sessionId && { resume: slot.sessionId }),
       ...(slot.group && { group: { key: slot.group, name: readGroups(dir)[slot.group]?.name ?? slot.group } }),
     });
@@ -189,6 +190,7 @@ export function openTab({ dir, mainRoot, runner, now }, slot) {
  *   sessions: import('./adapters/index.mjs').Sessions,
  *   ownId: string | undefined,
  *   now: number,
+ *   args?: string[],
  *   dryRun: boolean,
  *   print: (line: string) => void,
  * }} options

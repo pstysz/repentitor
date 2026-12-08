@@ -3,6 +3,7 @@
   "slotCap": 3,
   "stateDir": "flow",
   "maxTurns": 80,
+  "workerModel": "sonnet",
   "adapters": { "tracker": "github", "runner": "herdr", "sessions": "claude-agents" },
   "herdr": { "spaceLabel": "herdr.space" },
   "cost": { "runLimit": 1, "dayLimit": 10, "timeZone": "Europe/Berlin", "ledgers": "private/pipeline" },
