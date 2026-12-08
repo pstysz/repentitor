@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
 /** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | 'labelMap' | string[]} KeyType */
 /** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
 /** @typedef {'project' | 'user' | 'local'} LayerName */
@@ -53,6 +53,13 @@ export const SCHEMA = [
   { key: 'stateDir', type: 'relativePath', default: 'flow', scope: 'project', description: 'Flow state folder under the git common dir' },
   { key: 'maxTurns', type: 'integer', default: 200, min: 1, scope: 'project', description: 'Tool calls per phase before the stuck reminder' },
   { key: 'startCommand', type: 'string', default: '/flow:start-issue', scope: 'project', description: 'Command a worker session starts with' },
+  {
+    key: 'workerModel',
+    type: 'string',
+    optional: true,
+    scope: 'project',
+    description: 'Model of a worker main session, passed to the runner start as --model',
+  },
   { key: 'cost.ledgers', type: 'relativePath', default: 'ledgers', scope: 'project', description: 'Folder of the cost ledgers' },
   { key: 'adapters.tracker', type: ['github'], default: 'github', scope: 'project', description: 'Issue tracker backend' },
   { key: 'adapters.sessions', type: ['claude-agents'], default: 'claude-agents', scope: 'project', description: 'Session list backend' },
@@ -574,6 +581,14 @@ export function projectStrings(config) {
     const { value } = lookup(config, key);
     return type === 'labelMap' && isRecord(value) ? Object.keys(value) : stringLeaves(value);
   });
+}
+
+/**
+ * @param {FlowConfig} config
+ * @returns {string[]}
+ */
+export function workerArgs(config) {
+  return config.workerModel === undefined ? [] : ['--model', config.workerModel];
 }
 
 /**

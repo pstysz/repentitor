@@ -35,7 +35,7 @@ describe('createPrintRunner', () => {
 
   it('prints the resume argv quoted with the script as one part', () => {
     expect(printed({ name: 'w-1', folder: '/tmp/a', prompt: 'go', resume: 's-1' })).toEqual([
-      `cd /tmp/a && sh -c 'claude --resume "$1" -n "$2" "$4" "$5" "$3"; if [ $? -eq 1 ]; then exec claude -n "$2" "$4" "$5" "$3"; fi' sh s-1 w-1 go --settings '{"remoteControlAtStartup":false}'`,
+      `cd /tmp/a && sh -c 'id="$1"; shift; claude --resume "$id" "$@"; if [ $? -eq 1 ]; then exec claude "$@"; fi' sh s-1 -n w-1 --settings '{"remoteControlAtStartup":false}' go`,
     ]);
   });
 

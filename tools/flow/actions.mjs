@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { keyDescription } from './config.mjs';
+import { keyDescription, workerArgs } from './config.mjs';
 import {
   appendLog,
   calendarDay,
@@ -159,6 +159,7 @@ function start([issueArg, branch], deps) {
       name: tabName(branch),
       folder: dirname(commonDir),
       prompt: `${config.startCommand} ${issue}`,
+      args: workerArgs(config),
       ...(group && { group }),
     });
   } catch (error) {
@@ -172,10 +173,10 @@ function start([issueArg, branch], deps) {
 /** @type {Action} */
 function respawn([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
-  const { commonDir, dir, runner, now, dryRun } = deps;
+  const { config, commonDir, dir, runner, now, dryRun } = deps;
   const slot = heldSlot(dir, issue);
   if (dryRun) return `would open #${issue} ${dirname(commonDir)}`;
-  if (!openTab({ dir, mainRoot: dirname(commonDir), runner, now }, slot)) {
+  if (!openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, slot)) {
     return finish(deps, 'respawn-skipped', issue, 'resumed inside the grace time', `resumedAt ${slot.resumedAt}`);
   }
   const resumed = changeSlot(dir, issue, (held) => ({ ...held, resumes: (held.resumes ?? 0) + 1 }));
@@ -202,7 +203,7 @@ function resumeClaim([issueArg], deps) {
   if (dryRun) return `would resume #${issue} ${branch}`;
   markReady(dir, issue, { resumedClaim: true });
   try {
-    openTab({ dir, mainRoot: dirname(commonDir), runner, now }, heldSlot(dir, issue));
+    openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue));
   } catch (error) {
     release(dir, issue, false);
     throw error;

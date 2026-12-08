@@ -2,6 +2,7 @@
 name: planner
 description: Use for the planner of flow:start-issue. Reads the issue and the code, reports a missing base, then writes the plan file the brief names.
 tools: Read, Grep, Glob, Bash, Write, Edit, WebFetch, ToolSearch
+model: opus
 ---
 
 # Planner

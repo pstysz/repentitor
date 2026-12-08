@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
-import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers } from './config.mjs';
+import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers, workerArgs } from './config.mjs';
 import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { freshness } from './fresh.mjs';
@@ -1457,6 +1457,7 @@ function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
     sessions,
     ownId: env.CLAUDE_CODE_SESSION_ID,
     now: Date.now(),
+    args: workerArgs(config),
     dryRun,
     print: (/** @type {string} */ line) => lines.push(line),
   };

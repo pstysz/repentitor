@@ -9,7 +9,7 @@ description: Use as `flow:land-branch` when the work of a branch is committed an
 
 The main session dispatches and decides. It never edits a file. Each code change goes to one `implementer` agent with the finding lines, the worktree path and the check to pass. Its brief and its commit follow [Commit](../start-issue/SKILL.md#commit) of `flow:start-issue`, with `<issue>` as `<N>`. Its brief also carries [Machine load](../start-issue/SKILL.md#machine-load). Without an issue the message file is `<worktree>/<planDir>/commit.txt`. The session makes the merge commit and the empty commit itself.
 
-A merge needs no owner approval. Owner questions follow [Owner questions](../start-issue/SKILL.md#owner-questions).
+A merge needs no owner approval. Owner questions follow [Owner questions](../start-issue/SKILL.md#owner-questions). A step that only the owner does by hand, found outside the issue, becomes a new issue with the `labels.ownerSteps` label of the config. It never stays only in the final text of a report.
 
 ## Review
 

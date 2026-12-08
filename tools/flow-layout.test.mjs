@@ -103,6 +103,7 @@ const strings = [
   'tools/flow',
   'deploy.yml',
   'harness',
+  'sonnet',
 ];
 
 /**
@@ -259,7 +260,7 @@ describe('tracked files', () => {
   const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the twenty-two project values of the repository config', () => {
+  it('holds the twenty-three project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 
@@ -364,6 +365,15 @@ describe('flow skill config reads', () => {
   it('config leaves the baseRef branch check of a project key to the CLI', () => {
     expect(skill('config')).toContain(
       'When the `flow.config.json` of the worktree sets `baseRef`, the CLI refuses it on the branch of that `baseRef`.',
+    );
+  });
+});
+
+describe('owner steps issue', () => {
+  it.each(['start-issue', 'land-branch'])('%s files an owner step found outside the issue as an owner steps issue', (name) => {
+    const text = readFileSync(join(root, `.claude/skills/flow/skills/${name}/SKILL.md`), 'utf8');
+    expect(text).toContain(
+      'A step that only the owner does by hand, found outside the issue, becomes a new issue with the `labels.ownerSteps` label of the config. It never stays only in the final text of a report.',
     );
   });
 });

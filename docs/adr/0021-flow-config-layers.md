@@ -60,7 +60,6 @@ A is the only option where every reader gets the same values, inside and outside
 - Negative: the flow keeps a loader, a schema generator and a stale check.
 - Negative: a value can come from four files. `flow config show` names the layer of each key.
 - Negative: a key that a hook reads stays project scope. A user override of it would need a second loader in the hooks.
-- Follow-up: #733 ships the template without a project config file, because `/yaao:setup` writes `yaao.config.json`.
 
 ## Sources
 - https://code.claude.com/docs/en/plugins/manifest-reference.md#user-configuration (the `userConfig` fields and types, checked on 2026-12-04)

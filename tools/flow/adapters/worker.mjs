@@ -23,11 +23,13 @@ export function workerArgv(name, prompt, resume, args = [], remoteControl = fals
   return [
     'sh',
     '-c',
-    'claude --resume "$1" -n "$2" "$4" "$5" "$3"; if [ $? -eq 1 ]; then exec claude -n "$2" "$4" "$5" "$3"; fi',
+    'id="$1"; shift; claude --resume "$id" "$@"; if [ $? -eq 1 ]; then exec claude "$@"; fi',
     'sh',
     resume,
+    ...args,
+    '-n',
     name,
-    prompt,
     ...control,
+    prompt,
   ];
 }

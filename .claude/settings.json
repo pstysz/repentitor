@@ -65,8 +65,7 @@
   "enabledPlugins": {
     "context-mode@context-mode": false,
     "impeccable@repentitor": true,
-    "ponytail@repentitor": true,
-    "yaao@repentitor": true
+    "ponytail@repentitor": true
   },
   "env": {
     "PONYTAIL_DEFAULT_MODE": "off"
