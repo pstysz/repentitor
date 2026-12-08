@@ -4,6 +4,7 @@ import { admitsSignUp, REGISTRATION_CLOSED } from '@repentitor/core/store/platfo
 import { getFirestore } from 'firebase-admin/firestore';
 import { error } from 'firebase-functions/logger';
 import { HttpsError, beforeUserCreated as onBeforeUserCreated } from 'firebase-functions/v2/identity';
+import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
 export const guardSignUp = async (read: () => Promise<unknown>): Promise<void> => {
   const admitted = await read().then(admitsSignUp, (cause: unknown) => {
@@ -15,6 +16,6 @@ export const guardSignUp = async (read: () => Promise<unknown>): Promise<void> =
 };
 
 export const beforeUserCreated = onBeforeUserCreated(
-  { region: FUNCTIONS_REGION, timeoutSeconds: 7, maxInstances: 2, serviceAccount: 'functions-runtime@' },
+  { region: FUNCTIONS_REGION, timeoutSeconds: 7, maxInstances: 2, serviceAccount: RUNTIME_ACCOUNT },
   () => guardSignUp(async () => (await getFirestore().doc(platformConfigPath()).get()).data()),
 );

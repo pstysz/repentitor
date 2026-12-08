@@ -12,6 +12,7 @@ import { write } from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { IntlMessageFormat } from 'intl-messageformat';
 import type { LogWrite } from './model/log.ts';
+import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
 const PAGE_SIZE = 100;
 const STALE_MS = 3_600_000;
@@ -150,7 +151,7 @@ export const reminders = onSchedule(
     region: FUNCTIONS_REGION,
     timeoutSeconds: 60,
     maxInstances: 1,
-    serviceAccount: 'functions-runtime@',
+    serviceAccount: RUNTIME_ACCOUNT,
     retryCount: 0,
   },
   async () => {

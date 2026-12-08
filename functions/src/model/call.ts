@@ -18,9 +18,10 @@ import { parsePipelineSettings } from '@repentitor/pipeline/models';
 import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { SETTLE_MARGIN_MS } from '@repentitor/pipeline/single';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
-import { defineSecret, expr, projectID } from 'firebase-functions/params';
+import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../../docs/parameters.md?raw';
+import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { firestoreGuard } from './guard.ts';
 import { type FailureClass, type LogWrite, logModelCall, logModelCallRejected, type RejectReason } from './log.ts';
 
@@ -197,7 +198,7 @@ export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) => {
       region: FUNCTIONS_REGION,
       timeoutSeconds: CALL_TIMEOUT_MS / 1000,
       maxInstances: 2,
-      serviceAccount: expr`functions-runtime@${projectID}.iam.gserviceaccount.com`,
+      serviceAccount: RUNTIME_ACCOUNT,
       enforceAppCheck: false,
       secrets: [MODEL_KEY],
     },

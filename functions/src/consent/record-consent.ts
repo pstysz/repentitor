@@ -3,6 +3,7 @@ import { accountPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { consentKeyOf, type LegalVersions, legalVersionsOf, serviceStateOf } from '@repentitor/core/store/platform-config';
 import { FieldPath, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
 const versionsOf = (data: unknown): LegalVersions | undefined => {
   if (typeof data !== 'object' || data === null) return undefined;
@@ -45,7 +46,7 @@ export const recordConsent = onCall(
     region: FUNCTIONS_REGION,
     timeoutSeconds: 10,
     maxInstances: 2,
-    serviceAccount: 'functions-runtime@',
+    serviceAccount: RUNTIME_ACCOUNT,
     enforceAppCheck: false,
   },
   (request) => {

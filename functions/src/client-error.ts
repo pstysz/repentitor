@@ -4,6 +4,7 @@ import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { getFirestore } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
 const RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 3_600_000;
@@ -69,7 +70,7 @@ export const clientError = onCall(
     region: FUNCTIONS_REGION,
     timeoutSeconds: 10,
     maxInstances: 2,
-    serviceAccount: 'functions-runtime@',
+    serviceAccount: RUNTIME_ACCOUNT,
     enforceAppCheck: false,
   },
   (request) => sink(request.auth?.uid, request.data),
