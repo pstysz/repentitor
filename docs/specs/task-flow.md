@@ -208,24 +208,22 @@ Two skills run the steps of a worker in order. The owner chose this on 2026-12-0
 [flow:start-issue](../../.claude/skills/flow/skills/start-issue/SKILL.md) runs:
 
 1. start: conflicts, worktree and branch
-2. plan by a planner subagent on Opus. It runs the check of [Freshness](#freshness) and reports a missing base before the worktree exists. An issue whose Scope names 1 to 3 files takes the [small-issue lane](../../.claude/skills/flow/skills/start-issue/SKILL.md#small-issue-lane) instead of steps 2 and 3.
+2. plan by a planner subagent on Opus, pinned in its agent file. It runs the check of [Freshness](#freshness) and reports a missing base before the worktree exists. An issue whose Scope names 1 to 3 files takes the [small-issue lane](../../.claude/skills/flow/skills/start-issue/SKILL.md#small-issue-lane) instead of steps 2 and 3.
    - An issue with `labels.planning` runs [Stage planning](../../.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) instead of steps 2 to 4. A `general-purpose` agent drafts the step. The worker stores one approval question with `flow ask` and commits nothing before the answer.
    - A `create-issues` draft of a section whose only work is the mockups that the owner approves gets `labels.planning` and is the design step. A draft that only refers to mockups gets none. A design subsection inside a work spec section gets its own draft with `labels.planning`. The draft of the rest of the section depends on it.
 3. plan judge on Opus
-4. implementation by one implementer subagent per task with TDD
+4. implementation by one implementer subagent per task with TDD, on the model of the main session
 
 [flow:land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md) runs:
 
-5. review: one round on the branch diff, the judge on Fable and one verify round
+5. review: one round on the branch diff by a reviewer on the model of the main session, the judge on Fable and one verify round
 6. local gate
 7. push and PR
 8. CI wait and conflict merge
 9. merge
 10. cleanup, the check of `main` and release
 
-The main session of a worker dispatches agents and decides. It never writes the plan or code. A branch without an issue runs `flow:land-branch` alone. The owner chose the lane and the models on 2026-12-03.
-
-The worker main session runs on the model of `workerModel`. The owner chose Sonnet for this repository on 2026-12-08. The planner pins Opus in its agent file. The implementer and reviewer follow the main session.
+The main session of a worker dispatches agents and decides. Its model is [`workerModel`](#keys). It never writes the plan or code. A branch without an issue runs `flow:land-branch` alone. The owner chose the lane and the models on 2026-12-03.
 
 Each reader of an issue uses [Issue read](../../.claude/skills/flow/skills/start-issue/SKILL.md#issue-read). It keeps only collaborator comments.
 
@@ -820,7 +818,7 @@ One schema in `tools/flow/config.mjs` is the only list of keys. It replaces `DEF
 | `ownerQueue.digestHour` | 9 | 0 to 23 | user |
 | `ownerQueue.deployWorkflow` | none, no deploy entries | a string | project |
 
-A key that names a command, a skill, an agent, a model, a tracker label, a board field, a tracker workflow, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, an hour of the day, a spend limit, the time zone of the spend day or a runner setting has user scope.
+A key that names a command, a skill, an agent, a model, a tracker label, a board field, a tracker workflow, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. The owner chose Sonnet as `workerModel` of this repository on 2026-12-08. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, an hour of the day, a spend limit, the time zone of the spend day or a runner setting has user scope.
 
 ### Layers
 
