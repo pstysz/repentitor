@@ -197,7 +197,7 @@ describe('reportRequest', () => {
       verdict: report.verdict,
       snapshot: report.snapshot,
     });
-    expect(JSON.parse(String(targetText).replace('Target:\n', ''))).toEqual({ key: report.key, kind: report.kind, targetId: report.targetId });
+    expect(JSON.parse(String(targetText).replace('Target:\n', ''))).toEqual({ key: report.key });
     const lesson = JSON.parse(String(lessonText).replace('Lesson JSON:\n', '')) as Record<string, unknown>;
     expect(Object.keys(lesson).sort()).toEqual(Object.keys(lessonSeed).sort());
   });
@@ -208,10 +208,19 @@ describe('reportRequest', () => {
   });
 
   test('no other report field or id reaches the model', () => {
-    const noisy = { ...report, status: 'open', handling: { claimedAt: 1 }, createdAt: 2, uid: 'U1', email: 'a@b.c' };
+    const noisy = {
+      ...report,
+      kind: 'KIND-TEXT',
+      targetId: 'TARGET-TEXT',
+      status: 'open',
+      handling: { claimedAt: 1 },
+      createdAt: 2,
+      uid: 'U1',
+      email: 'a@b.c',
+    };
     const request = reportRequest('PROMPT', { profile, report: noisy, content: { lesson: doc } }, 4000);
     const all = [...texts(request.system), ...texts(request.messages[0]?.content)].join('\n');
-    for (const leaked of ['open', 'claimedAt', 'createdAt', 'U1', 'a@b.c']) expect(all).not.toContain(leaked);
+    for (const leaked of ['KIND-TEXT', 'TARGET-TEXT', 'open', 'claimedAt', 'createdAt', 'U1', 'a@b.c']) expect(all).not.toContain(leaked);
   });
 
   test('an own word is sent in place of the lesson', () => {
@@ -285,7 +294,26 @@ describe('applyLessonPatch', () => {
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
     expect(result.items[0]).toMatchObject({ id: 'L01-v01', kind: 'vocab', strictPunct: true, strictSpelling: true });
-    expect(result.exercises[0]).toMatchObject({ id: 'L01-e01', type: 'gap', itemId: 'L01-c01', strictPunct: true, strictSpelling: true });
+    expect(result.exercises[0]).toMatchObject({ id: 'L01-e01', type: 'gap', itemId: 'L01-c01', strictPunct: false, strictSpelling: true });
+  });
+
+  test('an exercise takes strictPunct false from the answer', () => {
+    const strict = { ...stored, exercises: stored.exercises.map((entry, index) => (index === 0 ? { ...entry, strictPunct: true } : entry)) };
+    const same = { ...gapFiller, sentence: 'He ___ coffee every morning.', strictPunct: false };
+    const result = patched(fixAnswer({ exercises: [same] }), 5, strict);
+    expect(result.kind).toBe('ok');
+    if (result.kind !== 'ok') return;
+    expect(result.changed).toEqual(['L01-e01']);
+    expect(result.exercises[0]?.strictPunct).toBe(false);
+  });
+
+  test('an exercise stored without strictPunct takes true from the answer', () => {
+    const same = { ...gapFiller, sentence: 'He ___ coffee every morning.', strictPunct: true };
+    const result = patched(fixAnswer({ exercises: [same] }));
+    expect(result.kind).toBe('ok');
+    if (result.kind !== 'ok') return;
+    expect(result.changed).toEqual(['L01-e01']);
+    expect(result.exercises[0]?.strictPunct).toBe(true);
   });
 
   test('an entry that the stored one lacks a key for gets no such key', () => {

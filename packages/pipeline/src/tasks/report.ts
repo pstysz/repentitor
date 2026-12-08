@@ -52,7 +52,7 @@ export const reportFailureLimit = (markdown: string): number => readRow(markdown
 
 export type ReportInput = {
   profile: { nativeLanguage: string; level: CefrLevel };
-  report: Pick<Report, 'key' | 'kind' | 'targetId' | 'reason' | 'comment' | 'userAnswer' | 'verdict' | 'snapshot'>;
+  report: Pick<Report, 'key' | 'reason' | 'comment' | 'userAnswer' | 'verdict' | 'snapshot'>;
   content: { lesson: Record<string, unknown> } | { word: Word };
 };
 
@@ -64,7 +64,7 @@ const lessonContent = (doc: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(contentKeys.map((key) => [key, doc[key]]).filter(([, value]) => value !== undefined));
 
 export const reportRequest = (prompt: string, { profile, report, content }: ReportInput, cap: number): Pick<ModelCall, 'system' | 'messages'> => {
-  const { key, kind, targetId, reason, comment, userAnswer, verdict, snapshot } = report;
+  const { key, reason, comment, userAnswer, verdict, snapshot } = report;
   const sent = { reason, comment, userAnswer, verdict, snapshot: snapshot !== null && JSON.stringify(snapshot).length > cap ? null : snapshot };
   return {
     system: [text(prompt), text(JSON.stringify({ nativeLanguage: profile.nativeLanguage, level: profile.level }))],
@@ -73,7 +73,7 @@ export const reportRequest = (prompt: string, { profile, report, content }: Repo
         role: 'user',
         content: [
           text(`Report:\n${JSON.stringify(sent)}`),
-          text(`Target:\n${JSON.stringify({ key, kind, targetId })}`),
+          text(`Target:\n${JSON.stringify({ key })}`),
           text(
             'lesson' in content ? `Lesson JSON:\n${JSON.stringify(lessonContent(content.lesson))}` : `Word JSON:\n${JSON.stringify(content.word)}`,
           ),
@@ -89,7 +89,7 @@ export type LessonApply = { kind: 'ok'; items: Entry[]; exercises: Entry[]; chan
 
 const LISTS = {
   items: { tag: 'kind', kept: ['id', 'kind', 'strictPunct', 'strictSpelling'] },
-  exercises: { tag: 'type', kept: ['id', 'type', 'itemId', 'strictPunct', 'strictSpelling'] },
+  exercises: { tag: 'type', kept: ['id', 'type', 'itemId', 'strictSpelling'] },
 } as const;
 
 type ListName = keyof typeof LISTS;
@@ -109,7 +109,9 @@ const cleaned = (name: ListName, entry: Entry): Entry => (cleanStructuredLesson(
 
 const replacement = (name: ListName, entry: Entry, old: Entry): Entry => {
   const { tag, kept } = LISTS[name];
-  const rest = Object.entries(cleaned(name, { ...entry, [tag]: old[tag] })).filter(([key]) => !(kept as readonly string[]).includes(key));
+  const rest = Object.entries(cleaned(name, { ...entry, [tag]: old[tag] })).filter(
+    ([key, value]) => !(kept as readonly string[]).includes(key) && !(key === 'strictPunct' && value === false && !Object.hasOwn(old, key)),
+  );
   const restored = kept.filter((key) => Object.hasOwn(old, key)).map((key) => [key, old[key]]);
   return Object.fromEntries([...rest, ...restored]);
 };

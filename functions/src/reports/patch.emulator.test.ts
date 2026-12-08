@@ -193,7 +193,9 @@ const during = (write: () => Promise<unknown>, value: ReportAnswer): Reply => ({
   },
 });
 
-const harness = (...replies: Reply[]) => {
+type Options = { timeoutMs?: number; now?: () => number; isAdmin?: (uid: string) => Promise<boolean> };
+
+const harnessWith = ({ timeoutMs = LIMITS.callTimeoutMs, now = () => T, isAdmin = async () => false }: Options, ...replies: Reply[]) => {
   const queue = [...replies];
   const entries: LogEntry[] = [];
   const countTokens = vi.fn(async (_params: unknown) => ({ input_tokens: 1234 }));
@@ -211,17 +213,19 @@ const harness = (...replies: Reply[]) => {
     db,
     messages: () => ({ stream, countTokens }) as unknown as MessagesApi,
     allowlist: [MODEL],
-    timeoutMs: LIMITS.callTimeoutMs,
-    now: () => T,
-    isAdmin: async () => false,
+    timeoutMs,
+    now,
+    isAdmin,
     creationTime: async () => CREATED,
     write: (entry) => entries.push(entry),
   });
   const trigger = createReportTrigger({ db, now: () => T, patch });
-  return { stream, trigger, entries };
+  return { stream, trigger, patch, entries };
 };
 
-type Harness = ReturnType<typeof harness>;
+const harness = (...replies: Reply[]) => harnessWith({}, ...replies);
+
+type Harness = ReturnType<typeof harnessWith>;
 
 const drain = async (h: Harness, from: DocumentSnapshot): Promise<void> => {
   let last = from;
@@ -273,6 +277,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all([
     db.recursiveDelete(db.collection('learners')),
     db.recursiveDelete(db.doc('platform/admin')),
@@ -341,6 +346,9 @@ describe('Report patch with a stubbed model client', () => {
     ['a lesson with deletedAt', () => seed({ lesson: { ...storedLesson(), deletedAt: SEEDED } })],
     ['a missing entry id', () => seed({ report: reportOf({ key: 'L01:ex:L01-e99', targetId: 'L01-e99' }) })],
     ['a missing own word', () => seed({ report: ownReport(), page: { other: word } })],
+    ['a key that is no entry key', () => seed({ report: reportOf({ key: 'x' }) })],
+    ['an own key without a page id', () => seed({ report: reportOf({ key: `own:${WORD_ID}` }) })],
+    ['a page id that is no page id', () => seed({ report: { ...ownReport(), pageId: 'abc' }, page: { [WORD_ID]: word } })],
   ])('%s gives rejected with missing and starts no model call', async (_name, arrange) => {
     await arrange();
     const h = harness();
@@ -442,6 +450,23 @@ describe('Report patch with a stubbed model client', () => {
     expect((await dataOf(lessonRef))?.exercises).toEqual(lessonSeed.exercises);
   });
 
+  test('a call that fails after its response started is a paid failure that gives needs-code with failed', async () => {
+    await seed();
+    const h = harness({
+      finalMessage: async () => {
+        throw new Error('connection reset');
+      },
+      current: { usage: USAGE },
+    });
+    await create(h);
+    expect(h.stream).toHaveBeenCalledTimes(1);
+    const current = await report();
+    expect(current).toMatchObject(failedResult('api'));
+    expect(current.handling).toMatchObject({ failures: 1 });
+    expect(current.handling?.claimedAt).toBeUndefined();
+    expect((await dataOf(lessonRef))?.exercises).toEqual(lessonSeed.exercises);
+  });
+
   test('a replaced entry rewritten during the call keeps the rewrite and drops the answer as a paid failure', async () => {
     await seed();
     const h = harness(during(() => lessonRef().update({ exercises: [rewrittenE01, ...otherExercises] }), FIX));
@@ -522,5 +547,40 @@ describe('Report patch with a stubbed model client', () => {
     await create(h);
     expect(h.stream).toHaveBeenCalledTimes(1);
     expect((await report()).status).toBe('fixed');
+  });
+
+  test('a report deleted after the claim ends the run with no model call', async () => {
+    await seed();
+    const h = harness();
+    const real = db.runTransaction.bind(db);
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((async (update: Parameters<typeof real>[0]) => {
+      const result = await real(update);
+      await reportRef().delete();
+      return result;
+    }) as typeof real);
+    await expect(h.patch(UID, REPORT_ID)).resolves.toBeUndefined();
+    expect(h.stream).not.toHaveBeenCalled();
+    expect((await reportRef().get()).exists).toBe(false);
+  });
+
+  test('the call deadline starts at the claim', async () => {
+    await seed();
+    let clock = T;
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const h = harnessWith(
+      {
+        timeoutMs: 15_025,
+        now: () => clock,
+        isAdmin: async () => {
+          clock = T + 5000;
+          return false;
+        },
+      },
+      answer(FIX),
+    );
+    await h.patch(UID, REPORT_ID);
+    expect(h.stream).toHaveBeenCalledTimes(1);
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 25);
+    expect(timers).not.toHaveBeenCalledWith(expect.any(Function), 5025);
   });
 });

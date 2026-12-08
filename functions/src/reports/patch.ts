@@ -46,14 +46,18 @@ type Read = { kind: 'ready'; profile: Learner; copy: Copy } | { kind: 'missing' 
 
 export type ReportPatchDeps = ModelCallDeps & { isAdmin: (uid: string) => Promise<boolean> };
 
-const targetOf = (uid: string, report: Report): Target => {
-  const entry = parseKey(report.key);
-  if (entry.kind !== 'own') {
-    const list = entry.kind === 'item' ? 'items' : 'exercises';
-    return { kind: 'lesson', path: lessonPath(uid, entry.lessonId), lessonId: entry.lessonId, list, id: entry.id };
+const targetOf = (uid: string, report: Report): Target | undefined => {
+  try {
+    const entry = parseKey(report.key);
+    if (entry.kind !== 'own') {
+      const list = entry.kind === 'item' ? 'items' : 'exercises';
+      return { kind: 'lesson', path: lessonPath(uid, entry.lessonId), lessonId: entry.lessonId, list, id: entry.id };
+    }
+    if (report.pageId === undefined) return undefined;
+    return { kind: 'own', path: wordPagePath(uid, report.pageId), id: entry.id };
+  } catch {
+    return undefined;
   }
-  if (report.pageId === undefined) throw new Error(`${report.key}: an own word needs a page`);
-  return { kind: 'own', path: wordPagePath(uid, report.pageId), id: entry.id };
 };
 
 const entryOf = (lesson: DocumentData, list: List, id: string): Entry | undefined => {
@@ -169,6 +173,7 @@ export const createReportPatch = (deps: ReportPatchDeps) => {
 
   const readTarget = async (uid: string, report: Report): Promise<Read> => {
     const target = targetOf(uid, report);
+    if (target === undefined) return { kind: 'missing' };
     const [learner, stored, found] = await Promise.all([
       db.doc(learnerPath(uid)).get(),
       db.doc(target.path).get(),
@@ -206,7 +211,8 @@ export const createReportPatch = (deps: ReportPatchDeps) => {
       return;
     }
 
-    const report = (await reportRef(uid, reportId).get()).data() as Report;
+    const report = (await reportRef(uid, reportId).get()).data() as Report | undefined;
+    if (report === undefined) return;
     const read = await readTarget(uid, report);
     if (read.kind !== 'ready') {
       if (read.kind === 'missing') {
@@ -235,6 +241,7 @@ export const createReportPatch = (deps: ReportPatchDeps) => {
         taskClass: 'report',
         admin: await isAdmin(uid),
         budget: 'sync',
+        begin: claimed,
       },
       deps,
     );
