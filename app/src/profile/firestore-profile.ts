@@ -2,21 +2,29 @@ import { type Account, accountSchema } from '@repentitor/core/store/account';
 import { cefrLevel, type Learner, learnerSchema } from '@repentitor/core/store/learner';
 import { accountPath, learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { legalVersionsOf } from '@repentitor/core/store/platform-config';
+import { reportSchema } from '@repentitor/core/store/report';
 import type { FirebaseApp } from 'firebase/app';
 import {
+  collection,
   type DocumentData,
   type DocumentSnapshot,
   deleteField,
   doc,
   getDoc,
+  getDocsFromServer,
   getFirestore,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   Timestamp,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { DEFAULT_REMINDERS } from './fields.ts';
-import type { LevelSuggestion, ProfileFields, ProfilePort, ProfileState, Reminders } from './port.ts';
+import type { LevelSuggestion, ProfileFields, ProfilePort, ProfileState, Reminders, ReportRow } from './port.ts';
+
+export const REPORT_LIST_LENGTH = 40;
 
 const PROFILE_KEYS = ['displayName', 'nativeLanguage', 'level', 'interests'] as const satisfies readonly (keyof ProfileFields)[];
 
@@ -25,7 +33,7 @@ type Snap = { exists: boolean; fromCache: boolean; data?: DocumentData } | undef
 export function profileState(account: Snap, learner: Snap): ProfileState {
   if (account === undefined || learner === undefined) return { status: 'loading' };
   if (!learner.exists) return { status: learner.fromCache ? 'loading' : 'absent' };
-  const { displayName, nativeLanguage, level, interests, openReports, reportSeq } = learner.data as Learner;
+  const { displayName, nativeLanguage, level, interests, openReports, reportSeq, answeredReports } = learner.data as Learner;
   const timezone: unknown = account.exists ? account.data?.timezone : undefined;
   if (typeof timezone !== 'string') return { status: account.fromCache ? 'loading' : 'error' };
   const uiLanguage: unknown = account.data?.uiLanguage;
@@ -40,6 +48,7 @@ export function profileState(account: Snap, learner: Snap): ProfileState {
       interests,
       openReports,
       reportSeq,
+      answeredReports: answeredReports ?? 0,
       timezone,
       ...(typeof uiLanguage === 'string' ? { uiLanguage } : {}),
       reminders: storedReminders(account.data?.reminders),
@@ -64,6 +73,28 @@ function storedReminders(value: unknown): Reminders {
   if (typeof value !== 'object' || value === null) return DEFAULT_REMINDERS;
   const { on, time, days } = value as Record<string, unknown>;
   return typeof on === 'boolean' && typeof time === 'string' && Array.isArray(days) ? (value as Reminders) : DEFAULT_REMINDERS;
+}
+
+function reportRow(id: string, data: DocumentData): ReportRow | undefined {
+  const parsed = reportSchema.safeParse(data);
+  if (!parsed.success || !(parsed.data.createdAt instanceof Timestamp)) return undefined;
+  const { key, status, snapshot, resolution } = parsed.data;
+  return {
+    id,
+    key,
+    status,
+    createdAt: parsed.data.createdAt.toMillis(),
+    snapshot,
+    ...(resolution === undefined
+      ? {}
+      : {
+          resolution: {
+            at: resolution.at,
+            ...(resolution.note === undefined ? {} : { note: resolution.note }),
+            ...(resolution.code === undefined ? {} : { code: resolution.code }),
+          },
+        }),
+  };
 }
 
 function toSnap(snapshot: DocumentSnapshot): Snap {
@@ -142,6 +173,12 @@ export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
       } catch {
         return undefined;
       }
+    },
+    reports: async (uid) => {
+      const found = await getDocsFromServer(
+        query(collection(db, `${learnerPath(uid)}/reports`), orderBy('createdAt', 'desc'), limit(REPORT_LIST_LENGTH)),
+      );
+      return found.docs.flatMap((each) => reportRow(each.id, each.data()) ?? []);
     },
   };
 }

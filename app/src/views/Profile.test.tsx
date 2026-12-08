@@ -1,7 +1,7 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { FunctionsError } from 'firebase/functions';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
@@ -12,6 +12,7 @@ import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-i
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
+import { writeSeen } from '../reports/seen.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
@@ -252,18 +253,25 @@ test('the Data section links to Removed tasks with the count', () => {
   expect(removedLink().textContent).toBe('Removed tasks3 tasks');
 });
 
-test('the Data section lists Removed tasks, Settings and Export in order', () => {
+test('the Data section lists Removed tasks, Reports, Settings and Export in order', () => {
   open();
   const dataLinks = within(within(dataSection()).getByRole('list')).getAllByRole('link');
-  expect(dataLinks.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export']);
-  expect(dataLinks[1]?.textContent).toBe('SettingsReminders off');
-  expect(dataLinks[2]?.textContent).toBe('ExportAll data or Anki file');
+  expect(dataLinks.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/profile/reports', '#/settings', '#/export']);
+  expect(dataLinks[2]?.textContent).toBe('SettingsReminders off');
+  expect(dataLinks[3]?.textContent).toBe('ExportAll data or Anki file');
 });
 
 test('the Data section ends with the legal links in a new tab before Sign out', () => {
   open();
   const links = within(dataSection()).getAllByRole('link');
-  expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/profile/removed', '#/settings', '#/export', '/terms/', '/privacy/']);
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([
+    '#/profile/removed',
+    '#/profile/reports',
+    '#/settings',
+    '#/export',
+    '/terms/',
+    '/privacy/',
+  ]);
   const terms = screen.getByRole('link', { name: /^Terms of service/ });
   const privacy = screen.getByRole('link', { name: /^Privacy policy/ });
   expect(terms.getAttribute('target')).toBe('_blank');
@@ -677,4 +685,31 @@ test('offline disables the Link Doc button and says why', async () => {
   expect(linkStatus().contains(line)).toBe(true);
   await act(async () => fireEvent.click(linkButton()));
   expect(pickDoc).not.toHaveBeenCalled();
+});
+
+describe('the Reports row', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  test('shows the open count and the new answer count', () => {
+    writeSeen(localStorage, 'learner-1', { count: 2, at: 1 });
+    open({ ...withUi, openReports: 2, answeredReports: 3 });
+    expect(screen.getByRole('link', { name: /^Reports/ }).textContent).toBe('Reports2 open · 1 new answer');
+  });
+
+  test('says there are no new answers on a device without a stored state', () => {
+    open();
+    expect(screen.getByRole('link', { name: /^Reports/ }).textContent).toBe('Reports0 open · no new answers');
+  });
+
+  test('uses the plural forms of the interface language', () => {
+    writeSeen(localStorage, 'learner-1', { count: 0, at: 1 });
+    open({ ...presentData, uiLanguage: 'pl', openReports: 5, answeredReports: 2 });
+    expect(screen.getByRole('link', { name: /^Zgłoszenia/ }).textContent).toBe('Zgłoszenia5 otwartych · 2 nowe odpowiedzi');
+  });
+
+  test('links to the reports view', () => {
+    open();
+    expect(screen.getByRole('link', { name: /^Reports/ }).getAttribute('href')).toBe('#/profile/reports');
+  });
 });

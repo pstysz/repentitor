@@ -19,6 +19,7 @@ import { OwnWordForm } from './views/OwnWordForm.tsx';
 import { Profile } from './views/Profile.tsx';
 import { Progress } from './views/Progress.tsx';
 import { RemovedTasks } from './views/RemovedTasks.tsx';
+import { Reports } from './views/Reports.tsx';
 import { Review } from './views/Review.tsx';
 import { Settings } from './views/Settings.tsx';
 import { Training } from './views/Training.tsx';
@@ -83,6 +84,9 @@ function Views(): JSX.Element {
         </Route>
         <Route path="/profile/removed">
           <RemovedTasks />
+        </Route>
+        <Route path="/profile/reports">
+          <Reports />
         </Route>
         <Route path="/settings">
           <Settings />

@@ -95,6 +95,9 @@ export const badgeHeight = '20px';
 export const badgePadding = '6px';
 export const badgeTop = '-6px';
 export const badgeLeft = '40px';
+export const dotSize = '10px';
+export const dotTop = '-2px';
+export const dotLeft = '38px';
 
 // DESIGN.md#charts, the interval histogram
 export const barMaxHeight = 160;

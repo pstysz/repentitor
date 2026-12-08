@@ -7,6 +7,9 @@ import {
   badgeTop,
   controlBorder,
   countWeight,
+  dotLeft,
+  dotSize,
+  dotTop,
   focusRing,
   hairline,
   railTabHeight,
@@ -95,6 +98,21 @@ export const badge = style({
   fontSize: vars.type.small.fontSize,
   fontWeight: countWeight,
   lineHeight: vars.type.small.lineHeight,
+  '@media': {
+    [wide]: { outlineColor: vars.color.surface },
+  },
+});
+
+export const dot = style({
+  position: 'absolute',
+  top: dotTop,
+  left: dotLeft,
+  boxSizing: 'border-box',
+  width: dotSize,
+  height: dotSize,
+  borderRadius: vars.radius.pill,
+  outline: `${controlBorder} solid ${vars.color.bg}`,
+  background: vars.color.ink,
   '@media': {
     [wide]: { outlineColor: vars.color.surface },
   },

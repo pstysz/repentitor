@@ -3,7 +3,14 @@ import { DEFAULT_REMINDERS } from './profile/fields.ts';
 import type { ProfileData, ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
 
 export const presentProfile: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
-export const presentData: ProfileData = { ...presentProfile, openReports: 0, reportSeq: 0, timezone: 'Europe/Berlin', reminders: DEFAULT_REMINDERS };
+export const presentData: ProfileData = {
+  ...presentProfile,
+  openReports: 0,
+  reportSeq: 0,
+  answeredReports: 0,
+  timezone: 'Europe/Berlin',
+  reminders: DEFAULT_REMINDERS,
+};
 
 export function fakeProfile(state: ProfileState): ProfilePort {
   return {
@@ -16,6 +23,7 @@ export function fakeProfile(state: ProfileState): ProfilePort {
     setUiLanguage: vi.fn(async () => undefined),
     setReminders: vi.fn(async () => undefined),
     legalVersions: vi.fn(async () => undefined),
+    reports: vi.fn(async () => []),
   };
 }
 

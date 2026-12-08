@@ -3,6 +3,8 @@ import { Link, useLocation } from 'wouter';
 import type { MessageKey } from '../i18n/catalogs.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
+import { newAnswers, useSeen } from '../reports/seen.ts';
 import { useSession } from '../session.tsx';
 import { countsOf } from '../training/counts.ts';
 import { hidden } from '../training/session.css.ts';
@@ -28,6 +30,8 @@ export function Nav(): JSX.Element | null {
   const t = useT();
   const learner = useLearnerData();
   const timeZone = useTimeZone();
+  const { uid, data: profile } = useProfile();
+  const fresh = newAnswers(profile.answeredReports, useSeen(uid, profile.answeredReports));
   if (active) return null;
   const due = learner.status === 'loading' ? 0 : countsOf(learner.data, Date.now(), timeZone).due;
   return (
@@ -44,6 +48,11 @@ export function Nav(): JSX.Element | null {
                     <span className={styles.badge}>
                       <span className={hidden}>{`${t('nav.due')} `}</span>
                       {due}
+                    </span>
+                  )}
+                  {path === '/profile' && fresh > 0 && (
+                    <span className={styles.dot}>
+                      <span className={hidden}>{t('nav.newAnswers')}</span>
                     </span>
                   )}
                 </span>
