@@ -749,6 +749,7 @@ describe('cliOptions', () => {
       user: false,
       local: false,
       project: false,
+      watch: false,
       positionals: ['status'],
     });
   });
@@ -765,6 +766,7 @@ describe('cliOptions', () => {
       user: false,
       local: false,
       project: false,
+      watch: false,
       positionals: ['status'],
     });
   });
@@ -779,6 +781,10 @@ describe('cliOptions', () => {
 
   it('cliOptions accepts --wait', () => {
     expect(cliOptions(['paused', '-', '--wait'])).toMatchObject({ wait: true, positionals: ['paused', '-'] });
+  });
+
+  it('cliOptions accepts --watch', () => {
+    expect(cliOptions(['owner', '--watch'])).toMatchObject({ watch: true, positionals: ['owner'] });
   });
 
   it('cliOptions accepts --timeout', () => {

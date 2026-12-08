@@ -39,8 +39,9 @@ import { createTmuxRunner } from './tmux.mjs';
  *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, body: string, parent: { number: number, state: string } | null, blockedBy: number[] }[],
  * }} Tracker
  * @typedef {{
- *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean, group?: Group }) => string | undefined,
+ *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean, group?: Group } | { name: string, folder: string, argv: string[] }) => string | undefined,
  *   send: (terminal: string, text: string) => void,
+ *   rename: (terminal: string, name: string) => void,
  *   kill: (terminal: string) => void,
  *   foreground: (terminal: string) => number | undefined,
  *   self: (env: Record<string, string | undefined>) => string | undefined,
