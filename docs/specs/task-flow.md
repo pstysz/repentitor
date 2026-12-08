@@ -719,7 +719,7 @@ An idempotent POSIX shell script of the template. A Copier task runs it on the f
 - `interview` is a project skill of the template, not a plugin skill. It writes the roadmap in the stage format that `create-issues` and the order command read. That format is a project part, per [Tool layout](#tool-layout).
 - It runs in the owner's own session, which holds no slot. It asks under the `questionSkill` of the config.
 - It drafts `README.md`, `docs/architecture.md`, `docs/glossary.md` and `docs/roadmap.md` in a worktree. Then it asks one approval question.
-- On approval the drafts land as one docs PR through `yaao:land-branch`. Then it creates a milestone for each stage heading of the roadmap that has none, and runs `create-issues` for the first stage.
+- On approval the drafts land as one docs PR through `yaao:land-branch`. Then it creates a milestone for each stage heading of the roadmap that has none. It runs `create-issues` for the first stage only when that stage links a stage spec. Otherwise the flow plans the `spec` step of that stage, per [Pick](#pick) step 7.
 - Changes or a rejection revise the drafts, and the question runs again.
 
 ### Cutover
