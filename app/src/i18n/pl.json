@@ -204,6 +204,7 @@
   "export.anki.download": "Pobierz plik Anki",
   "export.anki.none": "Wybierz co najmniej jedną lekcję lub Moje słowa.",
   "profile.data.exportSub": "Wszystkie dane lub plik Anki",
+  "profile.data.diagnosticsSub": "Bezpieczny obszar i rozmiary ekranu",
   "profile.data.linkDoc": "Połącz dokument Google",
   "profile.docLink.linked": "Połączono dokument Google.",
   "profile.docLink.notEditor": "Tylko edytor może połączyć ten dokument. Poproś lektora, aby dodał Cię jako edytora.",
