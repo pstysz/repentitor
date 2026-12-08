@@ -27,10 +27,13 @@ export function useAuthPort(): AuthPort {
   return port;
 }
 
-export function Loading(): JSX.Element {
+const space = vars.space['space-4'];
+const fullScreenPadding = `max(${space}, env(safe-area-inset-top, 0px)) max(${space}, env(safe-area-inset-right, 0px)) ${space} max(${space}, env(safe-area-inset-left, 0px))`;
+
+export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.Element {
   const t = useT();
   return (
-    <p role="status" style={{ margin: 0, padding: vars.space['space-4'] }}>
+    <p role="status" style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
       {t('loading.text')}
     </p>
   );
@@ -67,7 +70,7 @@ export function AuthGate({
       setUser(next);
     });
   }, [auth]);
-  if (user === undefined) return <Loading />;
+  if (user === undefined) return <Loading fullScreen />;
   if (user === null) return <SignIn signIn={() => auth.signIn()} />;
   return (
     <AuthPortContext value={auth}>

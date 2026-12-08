@@ -92,6 +92,10 @@ test('the build writes the root package version into the app-version meta', () =
   expect(html).not.toContain('%APP_VERSION%');
 });
 
+test('the viewport meta lays the page out to the full screen', () => {
+  expect(assetSource(output, 'index.html')).toContain('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"');
+});
+
 test('the page holds the loading placeholder before any script runs', () => {
   expect(assetSource(output, 'index.html')).toMatch(/<div id="root">\s*<[^>]+role="status"[^>]*>Loading…</);
 });

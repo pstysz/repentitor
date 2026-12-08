@@ -22,6 +22,9 @@ export const nav = style({
   bottom: 0,
   background: vars.color.bg,
   borderTop: `${hairline} solid ${vars.color.rule}`,
+  paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+  paddingLeft: `max(env(safe-area-inset-left, 0px), min(env(safe-area-inset-bottom, 0px), ${vars.space['space-3']}))`,
+  paddingRight: `max(env(safe-area-inset-right, 0px), min(env(safe-area-inset-bottom, 0px), ${vars.space['space-3']}))`,
   '@media': {
     [wide]: {
       order: 0,
@@ -30,7 +33,9 @@ export const nav = style({
       width: vars.layout['rail-w'],
       height: '100dvh',
       boxSizing: 'border-box',
-      padding: `${vars.space['space-4']} ${vars.space['space-2']}`,
+      paddingTop: `calc(${vars.space['space-4']} + env(safe-area-inset-top, 0px))`,
+      paddingBottom: vars.space['space-4'],
+      paddingInline: vars.space['space-2'],
       background: vars.color.surface,
       borderTop: 'none',
     },

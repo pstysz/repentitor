@@ -487,7 +487,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 64 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 64 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area.
 
 ### Roundel
 
@@ -603,7 +603,7 @@ An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px cor
 
 The toast is a notice with an info icon and one message, set as the notice title. It has no further text and no actions. It spans the content column.
 
-- **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge, beside the rail.
+- **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge or the bottom inset, beside the rail.
 - **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. This applies to every toast in a session.
 - **Auto-removal**: the toast names the task, as in `"{task title}" is no longer tricky.`
 
@@ -620,6 +620,7 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 ### Tabs and navigation
 
 - **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`.
+- **Safe area**: the tab bar pads its bottom by the bottom inset. Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
 - **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile dot for new report answers is stage 15.
 - **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs, as the long prompt fade. On a phone only 2 of the 4 lesson tabs fit.

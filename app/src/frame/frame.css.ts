@@ -21,6 +21,9 @@ export const bandOn = createVar();
 export const band = style({
   vars: { [bandPlate]: vars.color['line-items-plate'], [bandOn]: vars.color['line-items-on'] },
   height: vars.layout['band-h'],
+  paddingTop: 'env(safe-area-inset-top, 0px)',
+  paddingLeft: 'env(safe-area-inset-left, 0px)',
+  paddingRight: 'env(safe-area-inset-right, 0px)',
   background: bandPlate,
   color: bandOn,
   selectors: {

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="app-version" content="%APP_VERSION%">
     <title>RepENtitor</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -23,7 +23,7 @@
     </style>
   </head>
   <body>
-    <div id="root"><p role="status" style="margin: 0; padding: %TOKEN_SPACE_4%">%TEXT_LOADING%</p></div>
+    <div id="root"><p role="status" style="margin: 0; padding: max(%TOKEN_SPACE_4%, env(safe-area-inset-top, 0px)) max(%TOKEN_SPACE_4%, env(safe-area-inset-right, 0px)) %TOKEN_SPACE_4% max(%TOKEN_SPACE_4%, env(safe-area-inset-left, 0px))">%TEXT_LOADING%</p></div>
     <script>
       (() => {
         const texts = %LOADING_TEXTS%;

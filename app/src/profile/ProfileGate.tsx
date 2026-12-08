@@ -39,7 +39,7 @@ export function ProfileGate({ profile, children }: { profile: ProfilePort; child
   const data = state.status === 'present' ? state.data : null;
   const value = useMemo(() => (data === null ? null : { uid, data, port: profile, onboarded }), [uid, data, profile, onboarded]);
 
-  if (state.status === 'loading') return <Loading />;
+  if (state.status === 'loading') return <Loading fullScreen />;
   if (state.status === 'absent') return <Onboarding uid={uid} name={name} port={profile} />;
   if (state.status === 'error') {
     return (
