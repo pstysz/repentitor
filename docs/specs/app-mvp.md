@@ -111,8 +111,10 @@ The version that ships the first function adds what the [Delivery stage spec](de
 
 - `functions` joins `--only` in the `production` job.
 - The production account gets the functions role and `roles/iam.serviceAccountUser` on the runtime account.
+- It also gets `roles/iam.serviceAccountUser` on the App Engine default account `<project id>@appspot.gserviceaccount.com`. firebase-tools checks this permission before every functions deploy.
+  That account holds no project role and gets none, so the grant adds no access.
 - It also gets `roles/iam.serviceAccountUser` on the Compute Engine default service account `<project number>-compute`, because Cloud Build builds the functions as that account.
-- The other grants of the first function deploy are in the production account row of [Workload Identity Federation](delivery.md#workload-identity-federation).
+- The full grant list of the production account is in the production account row of [Workload Identity Federation](delivery.md#workload-identity-federation).
 - The operator runs that first function deploy by hand once, so the IAM policy of the service agents changes.
 
 ## Admin claim script

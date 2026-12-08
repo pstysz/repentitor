@@ -47,9 +47,10 @@ The Firebase terms can be accepted only in the console.
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
 | Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime and default compute accounts, `roles/secretmanager.viewer` on the model key secret |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, `roles/cloudscheduler.admin`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime, App Engine default and Compute Engine default accounts, `roles/secretmanager.viewer` on the model key secret |
 
 - `firebase deploy` checks that the Firestore API is enabled before it deploys. `roles/serviceusage.serviceUsageConsumer` allows that check.
+- The deploy creates the Cloud Scheduler job of `reminders` with `roles/cloudscheduler.admin`, per [Reminder function](app-complete.md#reminder-function).
 - `firebaseDeployExtras` holds `run.services.getIamPolicy`, `run.services.setIamPolicy`, `firebaseauth.configs.get` and `firebaseauth.configs.update`.
   The deploy needs them to set the invoker policy of the callables and to register the blocking trigger.
   The owner chose this custom role over Cloud Run Admin and Firebase Authentication Admin on 2026-12-08.
@@ -61,8 +62,8 @@ The Firebase terms can be accepted only in the console.
   The preview account uses the workflow name `preview`, the production account `deploy`.
 - CI impersonates the service account through `google-github-actions/auth`. Cloud Run, which runs functions 2nd gen, has no direct federated access.
 - No Hosting role allows preview channels without the live channel. Custom roles do not cover Hosting.
-- The stage that deploys the first function adds its grants to the production account. They include `roles/iam.serviceAccountUser` on the runtime account and on the Compute Engine default service account `<project number>-compute`.
-  Cloud Build builds the functions as the compute account.
+- The stage that deploys the first function adds its grants to the production account. They include `roles/iam.serviceAccountUser` on three accounts: the runtime account, the App Engine default account and the Compute Engine default service account `<project number>-compute`.
+  firebase-tools checks the grant on the App Engine default account before every functions deploy. Cloud Build builds the functions as the compute account.
 - The first function deploy changes the project IAM policy for the Pub/Sub and compute service agents. The operator runs it once by hand, or that stage grants the needed IAM role.
 - The repository variables below hold the values CI reads. The values never enter git, per [Rules](../../AGENTS.md#rules).
 
