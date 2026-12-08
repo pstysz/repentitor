@@ -4,6 +4,7 @@ import { adminReportPath, learnerPath } from '@repentitor/core/store/paths';
 import { FINAL_REPORT_STATUSES, type Report } from '@repentitor/core/store/report';
 import { type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
 const isFinal = (status: Report['status']): boolean => (FINAL_REPORT_STATUSES as readonly string[]).includes(status);
 
@@ -51,7 +52,7 @@ export const createReportTrigger = ({ db, now }: { db: Firestore; now: () => num
 let handler: ReturnType<typeof createReportTrigger> | undefined;
 
 export const reportTrigger = onDocumentWritten(
-  { document: 'learners/{uid}/reports/{reportId}', region: FUNCTIONS_REGION, serviceAccount: 'functions-runtime@' },
+  { document: 'learners/{uid}/reports/{reportId}', region: FUNCTIONS_REGION, serviceAccount: RUNTIME_ACCOUNT },
   async (event) => {
     handler ??= createReportTrigger({ db: getFirestore(), now: Date.now });
     await handler(event.params.uid, event.params.reportId, !event.data?.after.exists);

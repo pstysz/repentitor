@@ -3,6 +3,7 @@ import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/
 import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
 const RATE_LIMIT = 5;
 const RATE_WINDOW_MS = 3_600_000;
@@ -93,7 +94,7 @@ export const exportData = onCall(
     region: FUNCTIONS_REGION,
     timeoutSeconds: 60,
     maxInstances: 2,
-    serviceAccount: 'functions-runtime@',
+    serviceAccount: RUNTIME_ACCOUNT,
     enforceAppCheck: false,
   },
   (request) => {

@@ -5,6 +5,7 @@ import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repen
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { DOC_SYNC_ACCOUNT } from './service-accounts.ts';
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type PermissionPage = { nextPageToken?: string; permissions?: Permission[] };
@@ -159,7 +160,7 @@ export const linkDoc = onCall(
     region: FUNCTIONS_REGION,
     timeoutSeconds: 30,
     maxInstances: 2,
-    serviceAccount: 'doc-sync@',
+    serviceAccount: DOC_SYNC_ACCOUNT,
     enforceAppCheck: false,
   },
   (request) => {

@@ -1,4 +1,5 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import type { Expression } from 'firebase-functions/params';
 import { onCall } from 'firebase-functions/v2/https';
 import { describe, expect, test, vi } from 'vitest';
 import { createDrive, docSyncReads, editorOf } from './doc-link.ts';
@@ -139,9 +140,10 @@ test('the callable runs as doc-sync with its limits', () => {
       region: FUNCTIONS_REGION,
       timeoutSeconds: 30,
       maxInstances: 2,
-      serviceAccount: 'doc-sync@',
       enforceAppCheck: false,
     }),
     expect.any(Function),
   ]);
+  const options = onCallCalls.map(([options]) => options as { serviceAccount?: Expression<string> });
+  expect(options.map((option) => option.serviceAccount?.toCEL())).toContain('doc-sync@{{ params.PROJECT_ID }}.iam.gserviceaccount.com');
 });

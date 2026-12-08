@@ -17,3 +17,15 @@ test('every function with secrets sets a full service account email', () => {
     expect(value, name).toMatch(FULL_EMAIL);
   }
 });
+
+test('every function that sets a service account uses a full email', () => {
+  const withAccount = Object.entries(functions)
+    .map(([name, fn]) => [name, (fn as { __endpoint: Endpoint }).__endpoint] as const)
+    .filter(([, endpoint]) => endpoint.serviceAccountEmail !== undefined);
+  expect(withAccount.length).toBeGreaterThan(0);
+  for (const [name, endpoint] of withAccount) {
+    const email = endpoint.serviceAccountEmail;
+    const value = email instanceof Expression ? email.toCEL() : email;
+    expect(value, name).toMatch(FULL_EMAIL);
+  }
+});
