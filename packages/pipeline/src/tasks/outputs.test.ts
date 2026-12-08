@@ -5,6 +5,7 @@ import { explainJsonSchema, explanationSchema } from './explain.ts';
 import { hintJsonSchema, hintSchema } from './hint.ts';
 import { levelJsonSchema, levelSuggestionSchema } from './level.ts';
 import { TASK_OUTPUTS } from './outputs.ts';
+import { reportAnswerSchema, reportJsonSchema } from './report.ts';
 import { sentencesJsonSchema, sentencesSchema } from './sentences.ts';
 import { wordJsonSchema, wordSuggestionSchema } from './word.ts';
 
@@ -20,5 +21,6 @@ test('TASK_OUTPUTS maps each class to its output schema and JSON schema', () => 
     word: { output: wordSuggestionSchema, schema: wordJsonSchema },
     sentences: { output: sentencesSchema, schema: sentencesJsonSchema },
     level: { output: levelSuggestionSchema, schema: levelJsonSchema },
+    report: { output: reportAnswerSchema, schema: reportJsonSchema },
   });
 });

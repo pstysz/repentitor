@@ -3,6 +3,7 @@ import { CONSENT_KEY } from './ids.ts';
 import {
   admitsSignUp,
   consentKeyOf,
+  INTERACTIVE_TASK_CLASSES,
   legalVersionsOf,
   modelSettingsOf,
   platformConfigSchema,
@@ -43,9 +44,13 @@ const withTaskClass = (change: object) => ({
   taskClasses: { ...fullSettings.taskClasses, hint: { ...taskClass, ...change } },
 });
 
-describe('TASK_CLASSES', () => {
-  test('lists the six task classes', () => {
-    expect(TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level']);
+describe('task classes', () => {
+  test('INTERACTIVE_TASK_CLASSES lists the six callable classes', () => {
+    expect(INTERACTIVE_TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level']);
+  });
+
+  test('TASK_CLASSES lists them plus report', () => {
+    expect(TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']);
   });
 });
 
@@ -76,6 +81,7 @@ describe('modelSettingsOf', () => {
     ['missing limits', without('limits')],
     ['missing taskClasses', without('taskClasses')],
     ['a missing task class', { ...fullSettings, taskClasses: { hint: taskClass } }],
+    ['task classes without report', { ...fullSettings, taskClasses: Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClass])) }],
     [
       'a negative price',
       {

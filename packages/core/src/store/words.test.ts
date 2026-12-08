@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ENTRY_ID } from '../entry/key.ts';
 import { NOW, reviewState } from '../test-support.ts';
-import { newWordId, WORD_PAGE_CAP, type WordPage, wordPageFor, wordPageSchema } from './words.ts';
+import { newWordId, WORD_PAGE_CAP, type WordPage, wordPageFor, wordPageSchema, wordSchema } from './words.ts';
 
 const state = reviewState(3);
 
@@ -38,6 +38,20 @@ describe('wordPageSchema', () => {
     ['an explanation key with a space', { ...full, explanations: { 'w 1': {} } }],
   ])('rejects %s', (_name, input) => {
     expect(wordPageSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('wordSchema', () => {
+  test('accepts a word', () => {
+    expect(wordSchema.parse(word)).toEqual(word);
+  });
+
+  test.each([
+    ['an extra field', { ...word, extra: 1 }],
+    ['four accepted variants', { ...word, accept: ['a', 'b', 'c', 'd'] }],
+    ['a word without its time', { ...word, at: undefined }],
+  ])('rejects %s', (_name, input) => {
+    expect(wordSchema.safeParse(input).success).toBe(false);
   });
 });
 

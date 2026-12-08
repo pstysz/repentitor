@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { platformConfigPath } from '@repentitor/core/store/paths';
-import { type ModelSettings, serviceStateOf, TASK_CLASSES, type TaskClassSettings } from '@repentitor/core/store/platform-config';
+import {
+  INTERACTIVE_TASK_CLASSES,
+  type InteractiveTaskClass,
+  type ModelSettings,
+  serviceStateOf,
+  type TaskClassSettings,
+} from '@repentitor/core/store/platform-config';
 import { MODEL_IDS, modelId, modelPattern, parameterCell, parsePipelineSettings } from '@repentitor/pipeline/models';
 import { parsePrices } from '@repentitor/pipeline/prices';
 import { initializeApp } from 'firebase-admin/app';
@@ -36,9 +42,14 @@ const taskClassSettings = (markdown: string, taskClass: string, allowlist: reado
   return { model, effort: effort as TaskClassSettings['effort'], maxTokens: numberOf(maxTokens) };
 };
 
+const reportSettings = (markdown: string, model: string): TaskClassSettings => {
+  const [effort, maxTokens = ''] = read(markdown, 'Interim interactive effort and `max_tokens` cap', effortPattern);
+  return { model, effort: effort as TaskClassSettings['effort'], maxTokens: numberOf(maxTokens) };
+};
+
 export function configValues(markdown: string): ModelSettings {
   const { models, batchFactor } = parsePrices(markdown);
-  const { allowlist, callTimeoutMs } = parsePipelineSettings(markdown);
+  const { allowlist, callTimeoutMs, model: pipelineModel } = parsePipelineSettings(markdown);
   const prices: ModelSettings['prices'] = {};
   for (const [name, id] of Object.entries(MODEL_IDS)) {
     if (!allowlist.includes(id)) continue;
@@ -55,7 +66,13 @@ export function configValues(markdown: string): ModelSettings {
     prices,
     batchFactor,
     limits: { dailyRequests, monthCost, burstPerMinute, weekOneCost, weekOneDays, learnerShare, callTimeoutMs },
-    taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as ModelSettings['taskClasses'],
+    taskClasses: {
+      ...(Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as Record<
+        InteractiveTaskClass,
+        TaskClassSettings
+      >),
+      report: reportSettings(markdown, pipelineModel),
+    },
   };
 }
 

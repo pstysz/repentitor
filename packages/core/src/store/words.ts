@@ -7,7 +7,7 @@ import { fn, learner } from './writer.ts';
 
 const wordId = z.string().regex(ENTRY_ID);
 
-const word = z.strictObject({
+export const wordSchema = z.strictObject({
   native: z.string(),
   en: z.string(),
   example: z.string(),
@@ -19,12 +19,12 @@ const word = z.strictObject({
 export const wordPageSchema = z.strictObject({
   schemaVersion: learner(z.literal(SCHEMA_VERSION)),
   updatedAt: learner(serverTime),
-  words: learner(z.record(wordId, word).exactOptional()),
+  words: learner(z.record(wordId, wordSchema).exactOptional()),
   items: learner(z.record(wordId, entryStateSchema).exactOptional()),
   explanations: fn(z.record(wordId, z.unknown()).exactOptional()),
 });
 
-export type Word = z.infer<typeof word>;
+export type Word = z.infer<typeof wordSchema>;
 
 export type WordPage = z.infer<typeof wordPageSchema>;
 

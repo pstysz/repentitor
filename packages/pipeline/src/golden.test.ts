@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type Anthropic from '@anthropic-ai/sdk';
-import { TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import { INTERACTIVE_TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import {
@@ -193,17 +193,17 @@ test('the pipeline model gives a lesson on doc-private', () => {
 const readCaseIds = (taskClass: string): string[] =>
   (JSON.parse(readFileSync(new URL(`../../../seed/cases/${taskClass}.json`, import.meta.url), 'utf8')) as { id: string }[]).map(({ id }) => id);
 
-const casesOf = Object.fromEntries(TASK_CLASSES.map((taskClass) => [taskClass, readCaseIds(taskClass)]));
+const casesOf = Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((taskClass) => [taskClass, readCaseIds(taskClass)]));
 
 const taskVersionOf = (taskClass: string): number => loadPrompt(readFileSync(new URL(`../prompts/${taskClass}.md`, import.meta.url), 'utf8')).version;
 
-describe.each(TASK_CLASSES)('the %s cases', (taskClass) => {
+describe.each(INTERACTIVE_TASK_CLASSES)('the %s cases', (taskClass) => {
   test('the list is not empty', () => {
     expect(casesOf[taskClass]?.length).toBeGreaterThan(0);
   });
 });
 
-describe.each(settings.allowlist.flatMap((model) => TASK_CLASSES.map((taskClass) => ({ model, taskClass }))))(
+describe.each(settings.allowlist.flatMap((model) => INTERACTIVE_TASK_CLASSES.map((taskClass) => ({ model, taskClass }))))(
   'golden $model on $taskClass',
   ({ model, taskClass }) => {
     test.each((casesOf[taskClass] ?? []).map((id) => ({ id })))('case $id replays to its expected outcome', ({ id }) => {

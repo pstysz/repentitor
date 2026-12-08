@@ -27,8 +27,9 @@ describe('configValues', () => {
       word: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
       sentences: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 6000 },
       level: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
+      report: { model: 'claude-sonnet-5-5', effort: 'medium', maxTokens: 8000 },
     });
-    expect(Object.keys(values.taskClasses)).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level']);
+    expect(Object.keys(values.taskClasses)).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']);
     expect(values.prices['claude-haiku-5-5']?.input).toBe(0.1);
   });
 
@@ -52,8 +53,34 @@ describe('configValues', () => {
     expect(after).toEqual({ ...before, [name]: { ...before[name], ...settings } });
   });
 
+  test('a changed interim row changes only report', () => {
+    const row = '| Interim interactive effort and `max_tokens` cap | effort `medium` and 8,000 tokens';
+    expect(parameters).toContain(row);
+    const before = configValues(parameters).taskClasses;
+    const after = configValues(
+      parameters.replace(row, '| Interim interactive effort and `max_tokens` cap | effort `high` and 12,000 tokens'),
+    ).taskClasses;
+    expect(after).toEqual({ ...before, report: { ...before.report, effort: 'high', maxTokens: 12000 } });
+  });
+
+  test('a changed lesson pipeline model row changes the report model', () => {
+    const row = '| Lesson pipeline model | Claude Sonnet 5.5.';
+    expect(parameters).toContain(row);
+    const before = configValues(parameters).taskClasses;
+    const after = configValues(parameters.replace(row, '| Lesson pipeline model | Claude Opus 5.5.')).taskClasses;
+    expect(after).toEqual({ ...before, report: { ...before.report, model: 'claude-opus-5-5' } });
+  });
+
+  test('the interactive classes keep their own rows', () => {
+    const row = '| Interactive call model, `explain` | Claude Sonnet 5.5';
+    const before = configValues(parameters).taskClasses;
+    const after = configValues(parameters.replace(row, '| Interactive call model, `explain` | Claude Opus 5.5')).taskClasses;
+    expect(after).toEqual({ ...before, explain: { ...before.explain, model: 'claude-opus-5-5' } });
+  });
+
   test.each([
     ['| Burst limit |', 'Burst limit'],
+    ['| Interim interactive effort and `max_tokens` cap |', 'Interim interactive effort and `max_tokens` cap'],
     ['| Interactive call model, `level` |', 'Interactive call model, `level`'],
     ['| Interactive effort and `max_tokens`, `sentences` |', 'Interactive effort and `max_tokens`, `sentences`'],
   ])('throws on a missing row %s', (row, name) => {
@@ -62,6 +89,11 @@ describe('configValues', () => {
 
   test.each([
     ['10 model requests per learner per minute', 'ten', 'Burst limit'],
+    [
+      '| Interim interactive effort and `max_tokens` cap | effort `medium`',
+      '| Interim interactive effort and `max_tokens` cap | effort `lowest`',
+      'Interim interactive effort and `max_tokens` cap',
+    ],
     ['| Interactive call model, `explain` | Claude Sonnet 5.5', '| Interactive call model, `explain` | Sonnet', 'Interactive call model, `explain`'],
     [
       '| Interactive effort and `max_tokens`, `check` | effort `low`',

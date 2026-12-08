@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { toStructuredSchema } from '@repentitor/core/lesson/json-schema';
-import type { TaskClass } from '@repentitor/core/store/platform-config';
+import type { InteractiveTaskClass } from '@repentitor/core/store/platform-config';
 import {
   buildParams,
   type CallOutcome,
@@ -91,7 +91,7 @@ const levelBuild = (prompt: string, input: unknown) => {
   return levelRequest(prompt, profile, pickLevelLessons(lessons, levelInputLessons(parameters)).lessons);
 };
 
-const BUILDS: Record<TaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
+const BUILDS: Record<InteractiveTaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
   hint: (prompt, input) => hintRequest(prompt, hintInputSchema.parse(input)),
   check: (prompt, input) => checkRequest(prompt, checkInputSchema.parse(input)),
   explain: (prompt, input) => explainRequest(prompt, explainInputSchema.parse(input)),
@@ -100,7 +100,7 @@ const BUILDS: Record<TaskClass, (prompt: string, input: unknown) => Pick<ModelCa
   level: levelBuild,
 };
 
-export const requestOf = (taskClass: TaskClass, prompt: string, input: unknown): ClassRequest => {
+export const requestOf = (taskClass: InteractiveTaskClass, prompt: string, input: unknown): ClassRequest => {
   const { output, schema } = TASK_OUTPUTS[taskClass];
   return { request: { ...BUILDS[taskClass](prompt, input), format: { type: 'json_schema', schema } }, output };
 };
@@ -179,7 +179,7 @@ export type Row = Config & {
 
 type Case = { id: string; input: unknown };
 
-export type ClassPlan = { taskClass: TaskClass; prompt: string; cases: readonly Case[]; rubric: string; nativeLanguage: string };
+export type ClassPlan = { taskClass: InteractiveTaskClass; prompt: string; cases: readonly Case[]; rubric: string; nativeLanguage: string };
 
 type Measured = { rows: Row[]; remaining: number | null };
 
