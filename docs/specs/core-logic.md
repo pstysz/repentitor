@@ -150,7 +150,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 | `translate` exercise | `id`, `type`, `prompt`, `native`, `answer`, `accept`, `explain` | `alt`, `itemId`, `strictPunct`, `strictSpelling` |
 
 - `id` matches `^[LH]\d{2,}$`. `L` goes with kind `lesson` and `H` with `homework`. The digits equal `number`, zero-padded to 2 digits, as the split builds them.
-- The lesson id comes from its section heading. One [source](../architecture.md#lesson-sources) per account keeps it unique within the account.
+- The lesson id comes from its section heading. One [source](../architecture.md#lesson-sources) of the account holds it at a time, per [ADR 0023](../adr/0023-several-sources-per-account.md).
 - Item and exercise `id` match the id pattern of [Entry keys](data.md#entry-keys).
 - `date` is a calendar date `YYYY-MM-DD`. `order` is above 0.
 - `source` is `tutor`, `homework` or `claude`.

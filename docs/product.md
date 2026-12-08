@@ -8,7 +8,7 @@ The releases and their stages are defined in [Releases](roadmap.md#releases).
 - Release A: the operator only. The operator trains as a learner on the operator's own account, as [Roles](architecture.md#roles) sets out.
   Registration stays closed to anyone else.
 - Release B: anyone at or above the [minimum age](parameters.md#project-limits) who takes English lessons with a tutor.
-  The tutor keeps the notes in one Doc with `# Lesson N` and `# HOMEWORK N` headings, per [Lesson sources](architecture.md#lesson-sources).
+  The tutor keeps the notes in one or more Docs with `# Lesson N` and `# HOMEWORK N` headings, per [Lesson sources](architecture.md#lesson-sources).
   Explanations use the learner's native language, per [Content languages](architecture.md#content-languages).
   The UI is in `en` and `pl`, per the [App MVP stage](roadmap.md#stage-4-app-mvp).
 

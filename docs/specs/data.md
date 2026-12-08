@@ -241,9 +241,9 @@ Maps that no query filters are exempt from indexing.
 - An `online` event after an offline read cancels a pending retry, restarts the retries and reads at once.
 - An `online` event during a running read starts one more read when that read ends offline.
 - A re-read shows no loading state.
-- Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the source document and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
+- Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the `sources` collection and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
 - The report list reads `reports` from the server when it opens. That read is outside the start.
-- A finished sync updates the source document, and the app then runs a delta read of lessons.
+- A finished sync updates a source document, and the app then runs a delta read of lessons.
 - A delta read sees a removed lesson through its tombstone.
 - A removal or a restore applies to local data at once and survives the next load.
 
@@ -273,7 +273,7 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 | Learners within the free egress a month | 217 | 43 |
 
 Reads:
-- A start also reads the settings, the profile, `platform/config`, the source, the stats month and the summary.
+- A start also reads the settings, the profile, `platform/config`, the sources, the stats month and the summary.
 - Functions add 58 reads per learner a day. The cost guard takes 40 of them, 4 per model call. The model call path takes 10, 1 `platform/config` read per call.
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
 - The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).

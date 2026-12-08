@@ -104,9 +104,9 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 ### Patch and sync
 
 - A sync run builds its request from the stored lesson and later writes the model's whole lesson. So a lesson patch never commits while such a request may exist.
-- It may exist while the source holds a lease of any age, or while the batch record of the source holds the lesson id as a section id.
-- Step 3 reads the source. Such a lease or batch clears the claim and ends the run with no model call. The report stays `open` for the [Daily retry](#daily-retry).
-- The step 8 transaction reads the source again. Such a lease or batch drops the answer. It counts as a changed target at step 7.
+- It may exist while any source of the account holds a lease of any age, or while the batch record of any source holds the lesson id as a section id. A run of another source can copy the lesson's section state, per [Lesson write](automation.md#lesson-write).
+- Step 3 reads every source of the account. Such a lease or batch clears the claim and ends the run with no model call. The report stays `open` for the [Daily retry](#daily-retry).
+- The step 8 transaction reads every source of the account again. Such a lease or batch drops the answer. It counts as a changed target at step 7.
 - From the sync read to the sync write, the lease or the batch record stays in place. So a patch commits before the read or after the write.
 - A lease goes when its run ends. A lease of a stopped run goes when the next run takes it at step 3 of [Sync run](automation.md#sync-run).
 - Only a run that reaches the batch step collects or drops the batch record, per [Batch](lesson-pipeline.md#batch). A `schedule` run of a paused source exits before that step. A failed [Doc read](automation.md#doc-read) ends a run before it too.
@@ -194,7 +194,7 @@ Emulator tests with a stubbed model client prove the patch, the retry and the sc
 - With `learners/{uid}` absent, the trigger writes nothing.
 - A call that fails without a response leaves the report `open`. A paid failure turns it into `needs-code`.
 - A replaced entry rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure. A review state write during the call does not drop it.
-- A source lease or a batch record that holds the lesson id leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
+- A lease on any source, or a batch record of any source that holds the lesson id, leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
 - A `needs-code` answer and a later `approve` each raise `answeredReports` by 1.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - `approve` with a stubbed `gh` gives `issued` with the issue number. `reject` gives `rejected`. Both refuse a report that is not `needs-code`.
