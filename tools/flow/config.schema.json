@@ -187,6 +187,10 @@
         "priority"
       ]
     },
+    "labelCaps": {
+      "type": "object",
+      "description": "Most slots that the issues of a tracker label hold at once, per label"
+    },
     "board": {
       "type": "object",
       "properties": {

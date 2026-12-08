@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
-/** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | string[]} KeyType */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
+/** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | 'labelMap' | string[]} KeyType */
 /** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
 /** @typedef {'project' | 'user' | 'local'} LayerName */
 /** @typedef {{ name: LayerName, path: string, raw: string | undefined }} Layer */
@@ -76,6 +76,13 @@ export const SCHEMA = [
     optional: true,
     scope: 'project',
     description: 'Tracker label of an issue with steps that only the owner does by hand',
+  },
+  {
+    key: 'labelCaps',
+    type: 'labelMap',
+    optional: true,
+    scope: 'project',
+    description: 'Most slots that the issues of a tracker label hold at once, per label',
   },
   { key: 'board.statusField', type: 'string', scope: 'project', description: 'Board field that holds the issue state' },
   { key: 'board.inProgress', type: 'string', scope: 'project', description: 'Board field value of a started issue' },
@@ -178,6 +185,7 @@ function leafProblem(entry, value) {
   const { type } = entry;
   if (Array.isArray(type)) return type.includes(/** @type {string} */ (value)) ? undefined : `must be one of ${type.join(', ')}`;
   if (type === 'integer') return integerProblem(entry, value);
+  if (type === 'labelMap') return labelMapProblem(value);
   const text = typeof value === 'string' && value !== '';
   if (type === 'relativePath') return text && !isAbsolute(/** @type {string} */ (value)) ? undefined : 'must be a non-empty relative path';
   if (type === 'timeZone') return text && isTimeZone(/** @type {string} */ (value)) ? undefined : 'must be a time zone';
@@ -193,6 +201,15 @@ function integerProblem({ min = 1, max }, value) {
   const number = Number.isInteger(value) ? /** @type {number} */ (value) : Number.NaN;
   if (number >= min && (max === undefined || number <= max)) return undefined;
   return max === undefined ? `must be an integer of at least ${min}` : `must be an integer from ${min} to ${max}`;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {string | undefined}
+ */
+function labelMapProblem(value) {
+  const valid = isRecord(value) && Object.entries(value).every(([label, cap]) => label !== '' && Number.isInteger(cap) && cap >= 1);
+  return valid ? undefined : 'must map each label to an integer of at least 1';
 }
 
 const GROUPS = [...new Set(SCHEMA.filter(({ key }) => key.includes('.')).map(({ key }) => key.split('.')[0] ?? ''))];
@@ -356,7 +373,8 @@ function leafSchema({ type, default: value, defaultFrom, min, max, description }
     leaf.type = 'integer';
     if (min !== undefined) leaf.minimum = min;
     if (max !== undefined) leaf.maximum = max;
-  } else if (type === 'relativePath') Object.assign(leaf, { type: 'string', minLength: 1, pattern: '^[^/]' });
+  } else if (type === 'labelMap') leaf.type = 'object';
+  else if (type === 'relativePath') Object.assign(leaf, { type: 'string', minLength: 1, pattern: '^[^/]' });
   else if (type === 'string') Object.assign(leaf, { type: 'string', minLength: 1 });
   else leaf.type = 'string';
   if (value !== undefined) leaf.default = value;
@@ -559,9 +577,10 @@ function stringLeaves(value) {
  * @returns {string[]}
  */
 export function projectStrings(config) {
-  return SCHEMA.filter((entry) => entry.default === undefined && entry.defaultFrom === undefined).flatMap(({ key }) =>
-    stringLeaves(lookup(config, key).value),
-  );
+  return SCHEMA.filter((entry) => entry.default === undefined && entry.defaultFrom === undefined).flatMap(({ key, type }) => {
+    const { value } = lookup(config, key);
+    return type === 'labelMap' && isRecord(value) ? Object.keys(value) : stringLeaves(value);
+  });
 }
 
 /**

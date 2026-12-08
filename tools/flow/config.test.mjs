@@ -123,6 +123,7 @@ describe('SCHEMA', () => {
       'labels.priority',
       'labels.planning',
       'labels.ownerSteps',
+      'labelCaps',
       'board.statusField',
       'board.inProgress',
       'baseRef',
@@ -674,6 +675,32 @@ describe('parseConfig', () => {
     expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.ownerSteps).toBe('by-hand');
   });
 
+  it('gives labelCaps from the project file', () => {
+    const config = parseConfig(JSON.stringify({ ...project, labelCaps: { tooling: 1 } }), 'c.json');
+    expect(config.labelCaps).toEqual({ tooling: 1 });
+    expect(inspectConfig(layers({ project: { ...project, labelCaps: { tooling: 1 } } })).config.labelCaps).toEqual({ tooling: 1 });
+  });
+
+  it('loads without labelCaps', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').labelCaps).toBeUndefined();
+  });
+
+  it.each([{ a: 0 }, { a: 1.5 }, { a: '1' }, { '': 1 }, [1], 'tooling', null])('rejects labelCaps of %j', (labelCaps) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, labelCaps }), 'c.json')).toThrow(
+      'c.json: labelCaps must map each label to an integer of at least 1',
+    );
+  });
+
+  it('rejects labelCaps in a user file as a project key', () => {
+    expect(configErrors(layers({ user: { labelCaps: { a: 1 } } }))).toEqual([
+      'user.json: labelCaps has project scope: use flow config set --project',
+    ]);
+  });
+
+  it('lists no unknown key for labelCaps', () => {
+    expect(unknownKeys(layers({ project: { ...project, labelCaps: { a: 1 } } }))).toEqual([]);
+  });
+
   it('loads without ownerQueue.deployWorkflow and gives the owner queue defaults', () => {
     const config = parseConfig(JSON.stringify(project), 'c.json');
     expect(config.ownerQueue).toEqual({ pullRequestHours: 24, digestHour: 9 });
@@ -747,6 +774,11 @@ describe('projectStrings', () => {
   it('returns the project values and no default', () => {
     const config = parseConfig(JSON.stringify({ ...project, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space-fixture' } }), 'c.json');
     expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
+  });
+
+  it('returns the labels of labelCaps', () => {
+    const config = parseConfig(JSON.stringify({ ...project, labelCaps: { tooling: 1 } }), 'c.json');
+    expect(projectStrings(config)).toContain('tooling');
   });
 
   it('skips the cost group', () => {

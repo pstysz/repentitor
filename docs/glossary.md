@@ -76,6 +76,8 @@ The rules are in [Task flow](specs/task-flow.md#groups).
 - **Slot**: one of `slotCap` places for a live worker of the task flow, numbered from 1.
 - **Slot record**: the record of one claimed issue under the flow state.
   Avoid: slot for the record.
+- **Label cap**: the most slots that the issues of one tracker label hold at once, per `labelCaps`.
+  Avoid: cap alone, which is `slotCap`.
 - **Group**: the direct parent issue of an issue, named by its title. An issue without a parent is a group of one.
   Avoid: group for a stage or a milestone.
 - **Turn**: the right of a group to start its issues. At most `activeGroups` groups hold one.

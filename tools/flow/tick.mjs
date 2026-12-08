@@ -335,13 +335,78 @@ function queuedSlot(slot, queued) {
 
 /**
  * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig['labelCaps']} caps
+ * @returns {Map<string, number>}
+ */
+function labelRoom({ slots, labels }, caps = {}) {
+  return new Map(
+    Object.entries(caps).map(([label, cap]) => [label, cap - slots.filter((slot) => (labels[slot.issue] ?? []).includes(label)).length]),
+  );
+}
+
+/**
+ * @template {QueueIssue} T
+ * @param {Map<string, number>} room
+ * @param {QueueIssue | undefined} allowed
+ * @param {T[]} claims
+ * @param {T[]} candidates
+ * @param {(issue: QueueIssue) => boolean} [takes]
+ * @returns {{ claims: T[], candidates: T[], capped: { number: number, title: string, cause: string }[] }}
+ */
+function labelCap(room, allowed, claims, candidates, takes = () => true) {
+  const left = new Map(room);
+  const take = (/** @type {QueueIssue} */ issue) => {
+    for (const [label, rest] of left) if (issue.labels.includes(label)) left.set(label, rest - 1);
+  };
+  if (allowed !== undefined) take(allowed);
+  /** @type {{ number: number, title: string, cause: string }[]} */
+  const capped = [];
+  const fits = (/** @type {QueueIssue} */ issue) => {
+    if (issue.number === allowed?.number) return true;
+    const full = [...left].find(([label, rest]) => rest <= 0 && issue.labels.includes(label));
+    if (full === undefined) {
+      if (takes(issue)) take(issue);
+      return true;
+    }
+    capped.push({ number: issue.number, title: issue.title, cause: `cap ${full[0]}` });
+    return false;
+  };
+  return { claims: claims.filter(fits), candidates: candidates.filter(fits), capped };
+}
+
+/**
+ * @param {QueueIssue[]} queue
+ * @param {TickState} state
+ * @param {string} priority
+ * @param {Hold | undefined} hold
+ * @param {{ room: Map<string, number>, resumes: Candidate[], turn?: (issue: QueueIssue) => boolean }} cap
+ * @returns {{ isFront: (issue: QueueIssue) => boolean, front: QueueIssue[], readyIssues: QueueIssue[], capped: ReturnType<typeof labelCap>['capped'] }}
+ */
+function cappedWalk(queue, { queued, pause }, priority, hold, { room, resumes, turn = () => true }) {
+  const isFront = (/** @type {QueueIssue} */ issue) => queued.includes(issue.number) || issue.labels.includes(priority);
+  const front = queue.filter(isFront).filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number);
+  const rest = queue.filter((issue) => !isFront(issue) && (hold === undefined || hold.issues.includes(issue.number)));
+  const allowed = [...resumes, ...queue].find((issue) => issue.number === pause?.allow);
+  const takes = (/** @type {QueueIssue} */ issue) => !rest.includes(issue) || turn(issue);
+  const { candidates, capped } = labelCap(room, allowed, resumes, [...front, ...rest], takes);
+  return {
+    isFront,
+    front: front.filter((issue) => candidates.includes(issue)),
+    readyIssues: rest.filter((issue) => candidates.includes(issue)),
+    capped,
+  };
+}
+
+/**
+ * @param {TickState} state
  * @param {Session[]} list
  * @param {import('./config.mjs').FlowConfig['labels']} labels
  * @param {number} free
+ * @param {Map<string, number>} room
  * @param {Out} out
- * @returns {{ lost: Record<string, string>, resumes: Candidate[] }}
+ * @returns {{ lost: Record<string, string>, resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'] }}
  */
-function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free, out) {
+function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free, room, out) {
   /** @type {Record<string, string>} */
   const lost = {};
   /** @type {Candidate[]} */
@@ -364,8 +429,14 @@ function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free
   const asking = slots.some((slot) => slot.resumedClaim === true && slot.question !== undefined);
   const owner = due.filter((claim) => claim.labels.includes(labels.question));
   const allowed = asking ? [] : owner.slice(0, 1);
-  const resumes = due.filter((claim) => !owner.includes(claim) || allowed.includes(claim)).slice(0, Math.max(0, free));
-  return { lost, resumes };
+  const asked = due.filter((claim) => !owner.includes(claim) || allowed.includes(claim));
+  const cap = labelCap(
+    room,
+    asked.find((claim) => claim.number === out.pause?.allow),
+    asked,
+    [],
+  );
+  return { lost, resumes: cap.claims.slice(0, Math.max(0, free)), capped: cap.capped };
 }
 
 /**
@@ -381,11 +452,12 @@ function withLost({ lost: _stored, ...notices }, lost) {
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {Map<number, string>} problems
- * @param {number[]} resumes
+ * @param {{ resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'] }} cap
  * @param {Out} out
  * @returns {{ lift: boolean, hold: Hold | undefined, notices: Notices }}
  */
-function holdRules({ hold, scopes, slots, log, queue, queued, blocked, notices }, { labels }, problems, resumes, out) {
+function holdRules(state, { labels }, problems, { resumes, capped }, out) {
+  const { hold, scopes, slots, log, queue, queued, blocked, notices } = state;
   const next = { ...notices };
   delete next.hold;
   if (hold === undefined) return { lift: false, hold, notices: next };
@@ -403,12 +475,18 @@ function holdRules({ hold, scopes, slots, log, queue, queued, blocked, notices }
     return { lift: true, hold: undefined, notices: next };
   }
   const pushed = notices.hold?.at === hold.at ? notices.hold.pushed : [];
-  const startable = [...openQueue(queue, slots, labels, queued).map((issue) => issue.number), ...resumes];
+  const capOf = (/** @type {number} */ number) => capped.find((entry) => entry.number === number)?.cause;
+  const startable = [...openQueue(queue, slots, labels, queued).map((issue) => issue.number), ...resumes.map((claim) => claim.number)].filter(
+    (number) => capOf(number) === undefined,
+  );
   const stuck = hold.issues.filter((number) => !closed(number) && !slotted(number) && !startable.includes(number) && !pushed.includes(number));
   for (const number of stuck) {
     const issueLabels = scopes[number]?.labels ?? [];
     const label = [labels.parked, labels.question].find((name) => issueLabels.includes(name));
-    const cause = label !== undefined ? `label ${label}` : blocked.includes(number) ? 'blocked' : (problems.get(number) ?? 'not in the queue');
+    const cause =
+      label !== undefined
+        ? `label ${label}`
+        : (capOf(number) ?? (blocked.includes(number) ? 'blocked' : (problems.get(number) ?? 'not in the queue')));
     push(out, number, `held #${number} cannot start: ${cause}`, `hold at ${hold.at}`);
   }
   const all = [...pushed, ...stuck];
@@ -665,22 +743,53 @@ function allowedGroup({ pause, scopes, queued, slots, labels }, config, readyIss
 /**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
- * @param {{ queue: QueueIssue[], hold: Hold | undefined, free: number }} facts
+ * @param {{ queue: QueueIssue[], hold: Hold | undefined, free: number, room: Map<string, number>, resumes: Candidate[] }} facts
  * @param {Out} out
- * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, skips: Skip[], candidates: Candidate[], grouped: Parameters<typeof keptLines>[5] }}
  */
-function groupRules(state, config, { queue, hold, free }, out) {
-  const { pause, scopes, queued, groups } = state;
-  const isFront = (/** @type {QueueIssue} */ issue) => queued.includes(issue.number) || issue.labels.includes(config.labels.priority);
-  const front = queue.filter(isFront).filter((issue) => hold === undefined || hold.issues.includes(issue.number) || pause?.allow === issue.number);
-  const readyIssues = queue.filter((issue) => !isFront(issue) && (hold === undefined || hold.issues.includes(issue.number)));
+function turnWalk(state, config, { queue, hold, free, room, resumes }, out) {
+  const { pause, scopes } = state;
   const groupOf = (/** @type {QueueIssue} */ issue) => scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title };
-  const ready = readyIssues.filter((issue) => issue.number !== pause?.allow).map((issue) => ({ issue: issue.number, group: groupOf(issue) }));
   const slots = groupSlots(state, config, out);
-  const limit = Math.max(0, free + 2 - front.length);
-  const turns = pickGroups({ slots, groups, ready, kept: [], keep: allowedGroup(state, config, readyIssues), time: out.time, limit }, config);
-  for (const change of turns.turns)
+  const pick = (/** @type {ReturnType<typeof cappedWalk>} */ walk, /** @type {Record<string, import('./groups.mjs').GroupEntry>} */ groups) => {
+    const ready = walk.readyIssues.filter((issue) => issue.number !== pause?.allow).map((issue) => ({ issue: issue.number, group: groupOf(issue) }));
+    const limit = Math.max(0, free + 2 - walk.front.length);
+    const keep = allowedGroup(state, config, walk.readyIssues);
+    return { ready, turns: pickGroups({ slots, groups, ready, kept: [], keep, time: out.time, limit }, config) };
+  };
+  const first = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes });
+  const firstTurns = pick(first, state.groups).turns;
+  const hasTurn = (/** @type {QueueIssue} */ issue) => firstTurns.groups[groupOf(issue).key]?.turnAt !== undefined;
+  const walk = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes, turn: hasTurn });
+  const { ready, turns } = pick(walk, firstTurns.groups);
+  return { ...walk, groupOf, ready, slots, turns, changes: [...firstTurns.turns, ...turns.turns] };
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {{ queue: QueueIssue[], open: QueueIssue[], problems: Map<number, string>, free: number, room: Map<string, number>, resumes: Candidate[], lostCapped: ReturnType<typeof labelCap>['capped'] }} facts
+ * @param {Out} out
+ */
+function holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped }, out) {
+  const walkOf = (/** @type {Hold | undefined} */ held) => turnWalk(state, config, { queue: open, hold: held, free, room, resumes }, out);
+  const heldWalk = walkOf(state.hold);
+  const { lift, hold, notices } = holdRules({ ...state, queue }, config, problems, { resumes, capped: [...lostCapped, ...heldWalk.capped] }, out);
+  return { lift, hold, holdNotices: notices, walk: hold === state.hold ? heldWalk : walkOf(hold) };
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {{ queue: QueueIssue[], walk: ReturnType<typeof turnWalk>, free: number }} facts
+ * @param {Out} out
+ * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, skips: Skip[], candidates: Candidate[], grouped: Parameters<typeof keptLines>[5], capped: ReturnType<typeof labelCap>['capped'] }}
+ */
+function groupRules(state, config, { queue, walk, free }, out) {
+  const { pause } = state;
+  const { isFront, front, readyIssues, capped, groupOf, ready, slots, turns, changes } = walk;
+  for (const change of changes)
     out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
+  const groups = turns.groups;
   const waiting = turns.waiting.map((key) => `wait group #${groupNumber(key)} ${ready.find((entry) => entry.group.key === key)?.group.name}`);
   const since = Date.parse(state.notices.proposal ?? out.time) - out.stallMs;
   const unheld = [...front, ...readyIssues].filter((issue) => !held(out, issue.number));
@@ -697,7 +806,7 @@ function groupRules(state, config, { queue, hold, free }, out) {
     ? unheld.filter((issue) => !isFront(issue) && issue.number !== pause?.allow && !hasTurn(groupOf(issue).key) && !skipped.has(issue.number)).length
     : 0;
   const open = unheld.length - skips.length - waits;
-  if (out.stop || free <= 0) return { turns, waiting, ready: open, skips, candidates: [], grouped: undefined };
+  if (out.stop || free <= 0) return { turns, waiting, ready: open, skips, candidates: [], grouped: undefined, capped };
   if (pause)
     return {
       turns,
@@ -706,6 +815,7 @@ function groupRules(state, config, { queue, hold, free }, out) {
       skips,
       candidates: queue.filter((issue) => !held(out, issue.number)).slice(0, free + 2),
       grouped: undefined,
+      capped,
     };
   const tagged = (/** @type {import('./groups.mjs').NextEntry} */ entry, /** @type {string} */ tag) => ({
     .../** @type {QueueIssue} */ (readyIssues.find((issue) => issue.number === entry.issue)),
@@ -727,6 +837,7 @@ function groupRules(state, config, { queue, hold, free }, out) {
     skips,
     candidates,
     grouped: { front, window: free + 2, ready: turnReady, next: first.next, regroup },
+    capped,
   };
 }
 
@@ -1007,15 +1118,11 @@ export function planTick(state, config, now) {
   for (const { slot, status } of states) slotRules(slot, status, out);
   const { dequeue, problems, startable, queue } = queueRules(state, config, out);
   const free = config.slotCap - slots.length;
-  const { lost, resumes } = lostClaims(state, sessions, config.labels, free, out);
-  const resumed = resumes.map((claim) => claim.number);
-  const { lift, hold, notices: holdNotices } = holdRules({ ...state, queue }, config, problems, resumed, out);
-  const { turns, waiting, ready, skips, candidates, grouped } = groupRules(
-    state,
-    config,
-    { queue: openQueue(queue, slots, config.labels, startable), hold, free },
-    out,
-  );
+  const room = labelRoom(state, config.labelCaps);
+  const open = openQueue(queue, slots, config.labels, startable);
+  const { lost, resumes, capped: lostCapped } = lostClaims(state, sessions, config.labels, free, room, out);
+  const { lift, hold, holdNotices, walk } = holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped }, out);
+  const { turns, waiting, ready, skips, candidates, grouped, capped } = groupRules(state, config, { queue: open, walk, free }, out);
   const busy = states.some(({ status }) => status === 'busy');
   const ownerPlan = ownerQueue(state, config, now);
   const owned = withOwnerQueue(
@@ -1050,13 +1157,16 @@ export function planTick(state, config, now) {
     ...planning.map((entry) => `plan ${entry.step} ${entry.milestone}`),
     ...wait,
     ...[...problems].map(([number, reason]) => `queued ${number} ${reason}`),
+    ...capped.filter((entry) => state.queued.includes(entry.number)).map((entry) => `queued ${entry.number} ${entry.cause}`),
     ...resumes.map((claim) => `candidate ${claim.number} resume ${bracket(claim.labels)} ${claim.title}`),
     ...kept.lines,
     ...workLines(state, sessions),
     ...waiting,
   ];
   const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
-  const skipped = state.skipped
+  const unqueued = capped.filter((entry) => !state.queued.includes(entry.number));
+  const firstCaps = unqueued.filter((entry, index) => unqueued.findIndex((other) => other.cause === entry.cause) === index);
+  const skipped = [...firstCaps, ...state.skipped]
     .filter((entry) => !slots.some((slot) => slot.issue === entry.number) && !state.queued.includes(entry.number))
     .slice(0, config.slotCap + 2)
     .map(({ number, title, cause }) => ({ issue: number, title, cause }));

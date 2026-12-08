@@ -242,6 +242,25 @@ describe('config set', () => {
     expect(readFileSync(other, 'utf8')).toBe(text);
   });
 
+  it('writes labelCaps as an object with --project', () => {
+    const { flow, read, projectPath } = setup();
+    read(['git', 'symbolic-ref', 'HEAD', 'refs/heads/feature']);
+    expect(flow('set', 'labelCaps', '{"a":2}', '--project')).toBe('flow.config.json changed: the change needs a PR');
+    expect(readFileSync(projectPath, 'utf8')).toBe(formatted({ ...project, labelCaps: { a: 2 } }));
+    const line = flow('show')
+      .split('\n')
+      .find((text) => text.startsWith('labelCaps '));
+    expect(line).toBe('labelCaps {"a":2} project project Most slots that the issues of a tracker label hold at once, per label');
+  });
+
+  it('refuses a labelCaps value that is not JSON and leaves the file unchanged', () => {
+    const { flow, read, projectPath } = setup();
+    read(['git', 'symbolic-ref', 'HEAD', 'refs/heads/feature']);
+    const before = readFileSync(projectPath, 'utf8');
+    expect(() => flow('set', 'labelCaps', 'a=2', '--project')).toThrow('labelCaps must be a JSON object');
+    expect(readFileSync(projectPath, 'utf8')).toBe(before);
+  });
+
   it('refuses --user without a user config path', () => {
     const { read } = setup();
     expect(() => cli(['config', 'set', 'slotCap', '3', '--user'], {}, read)).toThrow('no user config path: set XDG_CONFIG_HOME or HOME');
@@ -329,6 +348,7 @@ describe('config', () => {
     expect(lines).toContain('adapters.runner herdr|tmux|print "print" - user Terminal runner that starts the sessions');
     expect(lines).toContain('herdr.spaceLabel string - - user Label of the Herdr space, required with the herdr runner');
     expect(lines).toContain('baseRef string required - project Ref that branches start from and merge into');
+    expect(lines).toContain('labelCaps labelMap - >=1 project Most slots that the issues of a tracker label hold at once, per label');
   });
 
   it('names config in the usage of the CLI', () => {
