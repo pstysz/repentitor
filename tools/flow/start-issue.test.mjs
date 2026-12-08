@@ -15,6 +15,7 @@ import {
   parseBranch,
   rootIo,
   start,
+  startProblem,
 } from './start-issue.mjs';
 
 const configPath = join(mkdtempSync(join(tmpdir(), 'start-issue-config-')), 'flow.config.json');
@@ -190,6 +191,72 @@ describe('boardProblem', () => {
     expect(boardProblem([{ title: 'Roadmap', status: { name: 'Todo' } }], 'Doing')).toBeNull();
     expect(boardProblem([{ title: 'Roadmap', status: null }, { title: 'Other' }], 'Doing')).toBeNull();
     expect(boardProblem([], 'Doing')).toBeNull();
+  });
+});
+
+describe('startProblem', () => {
+  const refs = { worktrees: '', local: '', remote: '' };
+  const names = { parked: 'paused', question: 'asks', inProgress: 'Doing' };
+  const clean = {
+    number: 12,
+    role: 'OWNER',
+    labels: ['tools'],
+    blockedBy: [],
+    assigned: false,
+    projectItems: [{ title: 'Board', status: { name: 'Todo' } }],
+  };
+
+  it('passes a clean issue', () => {
+    expect(startProblem(clean, refs, names)).toBeNull();
+  });
+
+  it('names the role of a foreign author', () => {
+    expect(startProblem({ ...clean, role: 'NONE' }, refs, names)).toBe('author NONE');
+  });
+
+  it('names a missing role as unknown', () => {
+    expect(startProblem({ ...clean, role: undefined }, refs, names)).toBe('author unknown');
+  });
+
+  it.each(['paused', 'asks'])('names the label %s', (label) => {
+    expect(startProblem({ ...clean, labels: ['tools', label] }, refs, names)).toBe(`label ${label}`);
+  });
+
+  it('names every open blocker', () => {
+    expect(startProblem({ ...clean, blockedBy: [7, 9] }, refs, names)).toBe('blocked by #7 #9');
+  });
+
+  it('names a branch of the issue as claimed', () => {
+    expect(startProblem(clean, { ...refs, local: 'feat/12-x' }, names)).toBe('claimed');
+  });
+
+  it('names the configured board status as claimed', () => {
+    expect(startProblem({ ...clean, projectItems: [{ title: 'Board', status: { name: 'Doing' } }] }, refs, names)).toBe('claimed');
+  });
+
+  it('treats missing board items as none', () => {
+    expect(startProblem({ ...clean, projectItems: undefined }, refs, names)).toBeNull();
+  });
+
+  it('names an assignee', () => {
+    expect(startProblem({ ...clean, assigned: true }, refs, names)).toBe('assigned');
+  });
+
+  it('puts the author before every other cause', () => {
+    const all = { ...clean, role: 'NONE', labels: ['paused'], blockedBy: [7], assigned: true };
+    expect(startProblem(all, { ...refs, local: 'feat/12-x' }, names)).toBe('author NONE');
+  });
+
+  it('puts the label before the blockers', () => {
+    expect(startProblem({ ...clean, labels: ['paused'], blockedBy: [7], assigned: true }, refs, names)).toBe('label paused');
+  });
+
+  it('puts the blockers before the claim', () => {
+    expect(startProblem({ ...clean, blockedBy: [7], assigned: true }, { ...refs, local: 'feat/12-x' }, names)).toBe('blocked by #7');
+  });
+
+  it('puts the claim before the assignee', () => {
+    expect(startProblem({ ...clean, assigned: true }, { ...refs, local: 'feat/12-x' }, names)).toBe('claimed');
   });
 });
 

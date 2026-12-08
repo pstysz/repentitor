@@ -142,6 +142,23 @@ export function createGithubTracker(exec, board) {
         labels: issue.labels.map((label) => label.name),
       })),
     authorRole: (number) => exec.read(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}`, '--jq', '.author_association']),
+    authorRoles() {
+      const lines = exec.read([
+        'gh',
+        'api',
+        '--paginate',
+        `repos/${repository().nameWithOwner}/issues?state=open&per_page=100`,
+        '--jq',
+        '.[] | [.number, .author_association, (.pull_request != null)] | @tsv',
+      ]);
+      /** @type {Record<number, string>} */
+      const roles = {};
+      for (const line of lines.split('\n')) {
+        const [number, role, pullRequest] = line.split('\t');
+        if (number && role && pullRequest === 'false') roles[Number(number)] = role;
+      }
+      return roles;
+    },
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>

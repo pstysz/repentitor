@@ -106,6 +106,26 @@ describe('createGithubTracker', () => {
     expect(tracker.authorRole(12)).toBe('NONE');
   });
 
+  describe('author roles of the open issues', () => {
+    const command =
+      'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv';
+
+    it('maps each open issue number to its author role', () => {
+      const { tracker, reads } = fake({ ...repository, [command]: '12\tOWNER\tfalse\n13\tNONE\tfalse\n' });
+      expect(tracker.authorRoles()).toEqual({ 12: 'OWNER', 13: 'NONE' });
+      expect(reads.filter((read) => read[0] === 'gh' && read[1] === 'api')).toHaveLength(1);
+    });
+
+    it('ignores a pull request line and a line without a role', () => {
+      const { tracker } = fake({ ...repository, [command]: '12\tOWNER\tfalse\n14\tOWNER\ttrue\n15\t\tfalse\n' });
+      expect(tracker.authorRoles()).toEqual({ 12: 'OWNER' });
+    });
+
+    it('returns an empty record when no issue is open', () => {
+      expect(fake({ ...repository, [command]: '' }).tracker.authorRoles()).toEqual({});
+    });
+  });
+
   it('reads the state of the newest pull request of the branch', () => {
     const command = 'gh pr list --head chore/7-x --state all --json state --limit 1';
     expect(fake({ [command]: '[]' }).tracker.pullRequestState('chore/7-x')).toBe('none');
