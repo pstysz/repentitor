@@ -627,3 +627,21 @@ test('an exercise row marks the title language by type and the task and note as 
   expectLang(screen.getByText('Fill the gap with the verb.'), 'pl', 'Fill the gap with the verb.');
   expectLang(screen.getByText('Routines take the present simple.'), 'pl', 'Routines take the present simple.');
 });
+
+test('a grammar card marks the title and rule as native and the examples as English', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/H01', fresh());
+  await user.click(screen.getByRole('tab', { name: /Grammar/ }));
+  const panel = within(screen.getByRole('tabpanel'));
+  expect(panel.getByRole('heading', { name: 'Third person singular' }).getAttribute('lang')).toBe('pl');
+  expectLang(panel.getByText('Add -s to the verb after he, she and it.'), 'pl', 'Add -s to the verb after he, she and it.');
+  expectLang(panel.getByText('WORKS'), 'en', 'She WORKS here.');
+  expectLang(panel.getByText('WORK'), 'en', 'She WORK here.');
+  expect(panel.getByText('Tutor').closest('section')?.contains(panel.getByText('Tutor').closest('[lang]'))).toBe(false);
+});
+
+test('the lesson topic is native and the lesson title has no language', () => {
+  openAt('#/lesson/L01', fresh());
+  expectLang(screen.getByText('Present simple'), 'pl', 'Present simple');
+  expect(screen.getByRole('heading', { level: 1, name: 'Lesson 1 daily routine' }).hasAttribute('lang')).toBe(false);
+});
