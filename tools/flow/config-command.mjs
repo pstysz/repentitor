@@ -87,6 +87,7 @@ function defaultText(entry) {
  * @returns {string}
  */
 function rangeText({ type, min = 1, max }) {
+  if (type === 'labelMap') return '>=1';
   if (type !== 'integer') return '-';
   return max === undefined ? `>=${min}` : `${min}..${max}`;
 }
@@ -196,15 +197,29 @@ function chosenLayer(context) {
 
 /**
  * @param {string} key
+ * @param {string} text
+ * @returns {Record<string, number>}
+ */
+function labelMapValue(key, text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${key} must be a JSON object`);
+  }
+}
+
+/**
+ * @param {string} key
  * @param {LayerName} layer
  * @param {string | undefined} text
- * @returns {number | string | undefined}
+ * @returns {number | string | Record<string, number> | undefined}
  */
 export function parsedValue(key, layer, text) {
   if (text === undefined) return undefined;
   const entry = SCHEMA.find((candidate) => candidate.key === key);
   if (entry === undefined) throw new Error(`unknown key ${key}`);
   if (layer !== 'project' && entry.scope === 'project') throw new Error(`${key} has project scope: use flow config set --project`);
+  if (entry.type === 'labelMap') return labelMapValue(key, text);
   return entry.type === 'integer' && /^-?\d+$/.test(text) ? Number(text) : text;
 }
 

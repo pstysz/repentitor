@@ -121,6 +121,7 @@ describe('SCHEMA', () => {
       'labels.priority',
       'labels.planning',
       'labels.ownerSteps',
+      'labelCaps',
       'board.statusField',
       'board.inProgress',
       'baseRef',
@@ -670,6 +671,32 @@ describe('parseConfig', () => {
     const labels = { ...project.labels, ownerSteps: 'by-hand' };
     expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.ownerSteps).toBe('by-hand');
     expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.ownerSteps).toBe('by-hand');
+  });
+
+  it('gives labelCaps from the project file', () => {
+    const config = parseConfig(JSON.stringify({ ...project, labelCaps: { tooling: 1 } }), 'c.json');
+    expect(config.labelCaps).toEqual({ tooling: 1 });
+    expect(inspectConfig(layers({ project: { ...project, labelCaps: { tooling: 1 } } })).config.labelCaps).toEqual({ tooling: 1 });
+  });
+
+  it('loads without labelCaps', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').labelCaps).toBeUndefined();
+  });
+
+  it.each([{ a: 0 }, { a: 1.5 }, { a: '1' }, { '': 1 }, [1], 'tooling', null])('rejects labelCaps of %j', (labelCaps) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, labelCaps }), 'c.json')).toThrow(
+      'c.json: labelCaps must map each label to an integer of at least 1',
+    );
+  });
+
+  it('rejects labelCaps in a user file as a project key', () => {
+    expect(configErrors(layers({ user: { labelCaps: { a: 1 } } }))).toEqual([
+      'user.json: labelCaps has project scope: use flow config set --project',
+    ]);
+  });
+
+  it('lists no unknown key for labelCaps', () => {
+    expect(unknownKeys(layers({ project: { ...project, labelCaps: { a: 1 } } }))).toEqual([]);
   });
 
   it('loads without ownerQueue.deployWorkflow and gives the owner queue defaults', () => {

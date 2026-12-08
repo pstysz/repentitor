@@ -97,6 +97,14 @@ describe('jsonSchema', () => {
     expect(leafAt(document, 'adapters.runner')).toMatchObject({ enum: ['herdr', 'tmux', 'print'] });
   });
 
+  it('types labelCaps as an optional object', () => {
+    expect(leafAt(document, 'labelCaps')).toEqual({
+      type: 'object',
+      description: 'Most slots that the issues of a tracker label hold at once, per label',
+    });
+    expect(document.required).not.toContain('labelCaps');
+  });
+
   it('says activeGroups defaults to slotCap', () => {
     const leaf = leafAt(document, 'activeGroups');
     expect(leaf?.description).toContain('slotCap');
