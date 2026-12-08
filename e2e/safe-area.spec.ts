@@ -97,6 +97,11 @@ test('the bars keep their content inside the safe area', async ({ page }) => {
   expect(band.y).toBe(0);
   expect(band.height).toBe(64);
 
+  await page.setViewportSize({ width: 1024, height });
+  expect(await boxOf(mainNav(page))).toEqual({ x: 0, y: 0, width: 104, height });
+  expect(await boxOf(links.first())).toEqual({ x: 8, y: 16, width: 88, height: 72 });
+  await page.setViewportSize({ width, height });
+
   await setInsets(page, { top: 62, bottom: 34, left: 0, right: 0 });
   await page.reload();
   const safe = { left: 0, top: 62, right: width, bottom: height - 34 };

@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { signedOut } from '../test-auth.ts';
-import { AuthGate, type AuthPort, type AuthUser } from './auth.tsx';
+import { AuthGate, type AuthPort, type AuthUser, Loading } from './auth.tsx';
 
 afterEach(cleanup);
 
@@ -93,6 +93,25 @@ test('a cleanup that throws still shows the sign-in view', () => {
   });
   act(() => emit(null));
   expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeDefined();
+});
+
+test('the gate pads its loading status by the safe-area insets', () => {
+  const { auth } = controlled();
+  mount(auth, vi.fn());
+  const padding = screen.getByRole('status').style.padding;
+  expect(padding).toContain('env(safe-area-inset-top, 0px)');
+  expect(padding).toContain('env(safe-area-inset-right, 0px)');
+  expect(padding).toContain('env(safe-area-inset-left, 0px)');
+  expect(padding).not.toContain('safe-area-inset-bottom');
+});
+
+test('a loading status inside a view pads by space only', () => {
+  render(
+    <LanguageProvider>
+      <Loading />
+    </LanguageProvider>,
+  );
+  expect(screen.getByRole('status').style.padding).not.toContain('safe-area');
 });
 
 test('a cleanup that rejects still shows the sign-in view', async () => {
