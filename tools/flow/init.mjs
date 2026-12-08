@@ -247,7 +247,6 @@ export function init({ root, read, flowPath, configPath, args, dryRun, usage }) 
   if (errors.length > 0) throw new Error(errors.join('\n'));
   const missing = absent.map(({ key, description }) => `missing ${key} ${description}`);
   if (dryRun) return [...text.split('\n'), ...missing];
-  if (missing.length > 0) throw new Error(missing.join('\n'));
   writeAtomic(path, `${text}\n`);
-  return [`flow.config.json written: ${path}`];
+  return [`flow.config.json written: ${path}`, ...missing];
 }
