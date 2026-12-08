@@ -82,6 +82,8 @@ The rules are in [Task flow](specs/task-flow.md#groups).
   Avoid: turn alone for the turn end of a session or for the `turns` count.
 - **Home slot**: the first slot of a group with a turn. Each further slot is borrowed and returns at its release.
 - **Owner action**: an open issue that the owner can act on now, per [Proposal](specs/task-flow.md#proposal). It may block no other issue.
+- **Owner queue**: the entries that only the owner can act on: a failed deploy job, an open approval, a stored question, an owner action and an unowned open PR. See [Owner queue](specs/task-flow.md#owner-queue).
+  Avoid: inbox, which is the `flow inbox` list of waiting sessions.
 - **Free-slot spell**: the ticks from a free slot with no ready issue to the next ready issue.
 - **Proposal**: the ranked owner actions of one free-slot spell.
 - **Config layer**: one source of task flow config values: the defaults, the project file, the user file or the local file. See [Config](specs/task-flow.md#layers).

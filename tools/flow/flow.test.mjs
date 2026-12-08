@@ -1457,6 +1457,7 @@ describe('cli', () => {
             blockedBy: { nodes: [] },
           },
         ]),
+        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1583,6 +1584,7 @@ describe('cli', () => {
             blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: issue.blockerState ?? 'OPEN' })) },
           })),
         ),
+        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1621,6 +1623,7 @@ describe('cli', () => {
       expect(JSON.parse(readFileSync(join(commonDir, stateDir, 'status-facts.json'), 'utf8'))).toEqual({
         at: expect.any(String),
         next: { issue: 11, title: 'Eleven', reason: null, rules: ['home #11'] },
+        ownerQueue: [{ kind: 'question', key: '#7', number: 7, since: expect.any(String), blocks: 0, action: 'answer the stored question' }],
         issues: {
           9: { title: 'Nine', group: 'parent:60' },
           10: { title: 'Ten', group: 'parent:60' },
@@ -1775,6 +1778,160 @@ describe('cli', () => {
       appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
       expect(flow(['tick'])).toBe('ask block main red');
       expect(flow(['status']).split('\n').at(-1)).toBe('owner #11 blocks 3 Eleven');
+    });
+
+    describe('owner queue', () => {
+      const hour = 60 * 60 * 1000;
+      const runsKey = 'gh run list --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
+      const pullsKey = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt';
+      const viewKey = (/** @type {number} */ id) => `gh run view ${id} --json attempt,jobs`;
+      const view = (/** @type {Record<string, string>} */ jobs, attempt = 1) =>
+        JSON.stringify({ attempt, jobs: Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })) });
+      const run = (/** @type {number} */ id, /** @type {number} */ hoursAgo, status = 'completed') => ({
+        databaseId: id,
+        attempt: 1,
+        status,
+        createdAt: new Date(Date.now() - hoursAgo * hour).toISOString(),
+        workflowName: 'Ship',
+      });
+
+      /**
+       * @param {Record<string, string | (() => string)>} answers
+       * @param {Record<string, unknown>} [config]
+       */
+      function queueRepo(answers, config = { ownerQueue: { deployWorkflow: 'ship-flow' } }) {
+        const repo = statusRepo({ ...factsAnswers({ order: [], scopes: [{ number: 11, title: 'Eleven', labels: ['by-hand'] }] }), ...answers });
+        writeFileSync(
+          join(repo.repo, 'flow.config.json'),
+          JSON.stringify({ ...fixture, labels: { ...fixture.labels, ownerSteps: 'by-hand' }, ...config }),
+        );
+        return repo;
+      }
+
+      /** @param {unknown[]} list */
+      const runsAnswer = (list) => ({ [runsKey]: JSON.stringify(list) });
+      /** @param {string[]} reads */
+      const viewed = (reads) => reads.filter((key) => key.startsWith('gh run view'));
+
+      it('reads at most five new runs per tick, newest first, and the rest on the next tick', () => {
+        const list = Array.from({ length: 8 }, (_, index) => run(100 + index, 10 - index));
+        const { reads, flow } = queueRepo({
+          ...runsAnswer(list),
+          ...Object.fromEntries(list.map((entry) => [viewKey(entry.databaseId), view({ ship: 'success' })])),
+        });
+        flow(['tick']);
+        expect(viewed(reads)).toEqual([107, 106, 105, 104, 103].map(viewKey));
+        reads.length = 0;
+        flow(['tick']);
+        expect(viewed(reads)).toEqual([102, 101, 100].map(viewKey));
+        reads.length = 0;
+        flow(['tick']);
+        expect(viewed(reads)).toEqual([]);
+      });
+
+      it('reads no unfinished run', () => {
+        const { reads, flow } = queueRepo(runsAnswer([run(100, 1, 'in_progress')]));
+        flow(['tick']);
+        expect(viewed(reads)).toEqual([]);
+      });
+
+      it('reads no run and no deploy notice without the workflow key', () => {
+        const { reads, commonDir, flow } = queueRepo({}, {});
+        flow(['tick']);
+        expect(reads.some((key) => key.startsWith('gh run'))).toBe(false);
+        expect(JSON.parse(readFileSync(join(commonDir, stateDir, 'notices.json'), 'utf8'))).not.toHaveProperty('runs');
+      });
+
+      it('reads a stored failure by its run id only after its run left the list', () => {
+        let list = [run(10, 3)];
+        const answers = {
+          [runsKey]: () => JSON.stringify(list),
+          [viewKey(10)]: view({ ship: 'failure' }, 1),
+          [viewKey(11)]: view({ ship: 'skipped' }),
+        };
+        const { reads, flow } = queueRepo(answers);
+        flow(['tick']);
+        flow(['tick']);
+        expect(viewed(reads)).toEqual([viewKey(10)]);
+        list = [run(11, 1)];
+        flow(['tick']);
+        expect(viewed(reads)).toEqual([viewKey(10), viewKey(11), viewKey(10)]);
+      });
+
+      it('a failing run read throws the tick and writes no state file', () => {
+        const { commonDir, flow } = queueRepo({
+          [runsKey]: () => {
+            throw new Error('gh failed: run list');
+          },
+        });
+        expect(() => flow(['tick'])).toThrow('gh failed: run list');
+        const root = join(commonDir, stateDir);
+        expect(['notices.json', 'status-facts.json', 'watch-facts.json'].filter((name) => existsSync(join(root, name)))).toEqual([]);
+      });
+
+      it('a failing pull request read throws the tick', () => {
+        const { flow } = queueRepo({
+          [pullsKey]: () => {
+            throw new Error('gh failed: pr list');
+          },
+        });
+        expect(() => flow(['tick'])).toThrow('gh failed: pr list');
+      });
+
+      it('stores the queue in the status facts and keeps it under an open block', () => {
+        const pull = {
+          number: 40,
+          title: 'Release',
+          headRefName: 'release-branch',
+          createdAt: new Date(Date.now() - 25 * hour).toISOString(),
+        };
+        const { commonDir, flow } = queueRepo({
+          ...runsAnswer([run(10, 2)]),
+          [viewKey(10)]: view({ ship: 'failure' }),
+          [pullsKey]: JSON.stringify([pull]),
+        });
+        flow(['tick']);
+        const facts = () => JSON.parse(readFileSync(join(commonDir, stateDir, 'status-facts.json'), 'utf8')).ownerQueue;
+        expect(facts().map((/** @type {{ key: string }} */ entry) => entry.key)).toEqual(['deploy:ship', '#40', '#11', '#7']);
+        const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+        appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+        const before = facts();
+        expect(flow(['tick'])).toBe('ask block main red');
+        expect(facts()).toEqual(before);
+      });
+
+      describe('owner command', () => {
+        it('prints one line per stored entry in order and reads no tracker', () => {
+          const pull = {
+            number: 40,
+            title: 'Release',
+            headRefName: 'release-branch',
+            createdAt: new Date(Date.now() - 25 * hour).toISOString(),
+          };
+          const { reads, flow } = queueRepo({
+            ...runsAnswer([run(10, 2)]),
+            [viewKey(10)]: view({ ship: 'failure' }),
+            [pullsKey]: JSON.stringify([pull]),
+          });
+          flow(['tick']);
+          const before = reads.length;
+          expect(flow(['owner']).split('\n')).toEqual([
+            'deploy - 2h blocks 0 job ship failed in run 10 of Ship',
+            'pr #40 25h blocks 0 merge or close the PR: Release',
+            'action #11 0m blocks 0 do the owner steps: Eleven',
+            'question #7 0m blocks 0 answer the stored question',
+          ]);
+          expect(reads.slice(before).filter((key) => key.startsWith('gh '))).toEqual([]);
+        });
+
+        it('prints owner queue empty before a tick and after a tick with no entry', () => {
+          const { dir, flow } = statusRepo(factsAnswers({ order: [] }));
+          expect(flow(['owner'])).toBe('owner queue empty');
+          rmSync(join(dir, '7.json'));
+          flow(['tick']);
+          expect(flow(['owner'])).toBe('owner queue empty');
+        });
+      });
     });
 
     /** @param {Record<string, string | (() => string)>} answers */

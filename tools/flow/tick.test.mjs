@@ -42,6 +42,8 @@ const fixture = {
   questionSkill: 'ask',
   commitSkill: 'commit',
   flowDir: 'lib/flow',
+  cost: { timeZone: 'Europe/Berlin' },
+  ownerQueue: { digestHour: 23 },
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -120,13 +122,17 @@ function state(fields = {}) {
     queued: [],
     queueProblems: {},
     skipped: [],
+    pullRequests: [],
+    deploy: undefined,
     ...fields,
   };
 }
 
 /** @param {Partial<TickState>} [fields] */
 function tick(fields) {
-  return planTick(state(fields), config, now);
+  const plan = planTick(state(fields), config, now);
+  const { ownerQueue: _queue, ...notices } = plan.notices;
+  return { ...plan, notices };
 }
 
 /**
@@ -886,7 +892,7 @@ describe('planTick', () => {
             evidence: 'queue 2 issues',
           },
         ]);
-        expect(plan.notices).toEqual({ proposal: iso(later) });
+        expect(plan.notices).toEqual({ proposal: iso(later), ownerQueue: {} });
       });
 
       it('keeps one proposal spell while each wake resets the pick of a skipped issue', () => {
@@ -908,7 +914,7 @@ describe('planTick', () => {
         expect(plans.map((plan) => starting(plan.lines, 'candidate'))).toEqual(plans.map(() => ['candidate 7 home #7 [] Issue 7']));
         expect(plans.flatMap((plan) => starting(plan.lines, 'propose'))).toEqual(['propose 4 free slots | skipped #7 same config file as #3']);
         expect(starting(second.lines, 'propose')).toHaveLength(1);
-        expect(second.notices).toEqual({ proposal: iso(now + 2 * minute) });
+        expect(second.notices).toEqual({ proposal: iso(now + 2 * minute), ownerQueue: {} });
         expect(third.notices).toEqual(second.notices);
       });
 
@@ -1160,6 +1166,361 @@ describe('planTick', () => {
       const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
       const plan = planTick(state({ slots: [slot(5, asked)], labels: { 5: ['plan-label'] }, scopes: titled([5]), log }), planConfig, now);
       expect(plan.approvals).toBeUndefined();
+    });
+  });
+
+  describe('owner queue', () => {
+    const queueConfig = parseConfig(
+      JSON.stringify({
+        ...fixture,
+        labels: { ...fixture.labels, planning: 'plan-label', ownerSteps: 'by-hand' },
+        ownerQueue: { deployWorkflow: 'ship-flow' },
+      }),
+      'fixture.json',
+    );
+    const hour = 60 * minute;
+    /** @param {number} hours */
+    const hoursAgo = (hours) => new Date(now - hours * hour).toISOString();
+    const asked = { question: '{"questions":[]}', questionAt: hoursAgo(3) };
+
+    /**
+     * @param {number} number
+     * @param {string} branch
+     * @param {number} hours
+     */
+    const pullRequest = (number, branch, hours) => ({
+      number,
+      title: `PR ${number}`,
+      headRefName: branch,
+      createdAt: hoursAgo(hours),
+    });
+
+    /**
+     * @param {number} id
+     * @param {number} hours
+     * @param {Partial<import('./adapters/index.mjs').WorkflowRun>} [fields]
+     */
+    const run = (id, hours, fields = {}) => ({
+      id,
+      attempt: 1,
+      status: 'completed',
+      createdAt: hoursAgo(hours),
+      workflowName: 'Ship',
+      ...fields,
+    });
+
+    /**
+     * @param {import('./adapters/index.mjs').WorkflowRun[]} runs
+     * @param {Record<string, Record<string, string>>} [fresh]
+     * @param {Record<number, { attempt: number, jobs: Record<string, string> }>} [recheck]
+     */
+    const deploy = (runs, fresh = {}, recheck = {}) => ({ runs, fresh, recheck });
+
+    /**
+     * @param {Partial<TickState>} fields
+     * @param {import('./config.mjs').FlowConfig} [used]
+     */
+    const queueTick = (fields, used = queueConfig) => planTick(state(fields), used, now);
+
+    /** @param {number[]} numbers */
+    function titled(numbers, labels = /** @type {Record<number, string[]>} */ ({})) {
+      return Object.fromEntries(numbers.map((number) => [number, { title: `Issue ${number}`, scope: `s${number}`, labels: labels[number] ?? [] }]));
+    }
+
+    const failing = deploy([run(10, 2)], { '10:1': { ship: 'failure', lint: 'success' } });
+
+    it('lists an owner steps issue, an old unowned pull request and a failed job in the queue order', () => {
+      const plan = queueTick({
+        scopes: titled([11], { 11: ['by-hand'] }),
+        pullRequests: [pullRequest(40, 'feat/lonely', 25)],
+        deploy: failing,
+      });
+      expect(plan.ownerQueue).toEqual([
+        { kind: 'deploy', key: 'deploy:ship', number: null, since: hoursAgo(2), blocks: 0, action: 'job ship failed in run 10 of Ship' },
+        { kind: 'pr', key: '#40', number: 40, since: hoursAgo(25), blocks: 0, action: 'merge or close the PR: PR 40' },
+        { kind: 'action', key: '#11', number: 11, since: new Date(now).toISOString(), blocks: 0, action: 'do the owner steps: Issue 11' },
+      ]);
+    });
+
+    it('words an owner action by its cause', () => {
+      const scopes = titled([11, 12, 13], { 11: ['by-hand'], 12: [queueConfig.labels.question] });
+      const plan = queueTick({ scopes, assigned: [13] });
+      expect(plan.ownerQueue?.map((entry) => entry.action)).toEqual([
+        'do the owner steps: Issue 11',
+        'answer the question: Issue 12',
+        'assigned with no slot: Issue 13',
+      ]);
+    });
+
+    it('leaves out a pull request younger than the wait and one on a slot branch', () => {
+      const plan = queueTick({
+        slots: [slot(5, { branch: 'chore/5-x' })],
+        sessions: [own, session(5, 'busy')],
+        pullRequests: [pullRequest(40, 'feat/new', 23), pullRequest(41, 'chore/5-x', 30), pullRequest(42, 'feat/old', 25)],
+      });
+      expect(plan.ownerQueue?.map((entry) => entry.number)).toEqual([42]);
+    });
+
+    it('keeps one entry for an issue that is an approval, a stored question and a question issue', () => {
+      const scopes = titled([5, 6], { 5: [queueConfig.labels.question], 6: [] });
+      const plan = queueTick({
+        slots: [slot(5, asked), slot(6, asked)],
+        sessions: [own, session(5, 'idle'), session(6, 'idle')],
+        labels: { 5: ['plan-label'], 6: [] },
+        scopes,
+      });
+      expect(plan.ownerQueue).toEqual([
+        { kind: 'approval', key: '#5', number: 5, since: asked.questionAt, blocks: 0, action: 'approve the draft: Issue 5' },
+        { kind: 'question', key: '#6', number: 6, since: asked.questionAt, blocks: 0, action: 'answer the stored question: Issue 6' },
+      ]);
+    });
+
+    it('takes the time of an unanswered question from the first sighting when the slot has no question time', () => {
+      const { questionAt: _questionAt, ...bare } = asked;
+      const seen = hoursAgo(4);
+      const plan = queueTick({
+        slots: [slot(6, bare)],
+        sessions: [own, session(6, 'idle')],
+        scopes: titled([6]),
+        notices: { ownerQueue: { '#6': seen } },
+      });
+      expect(plan.ownerQueue?.map((entry) => entry.since)).toEqual([seen]);
+    });
+
+    it('sorts by the count of blocked issues, then by the oldest time', () => {
+      const scopes = {
+        11: { title: 'Issue 11', scope: 's11', labels: [] },
+        12: { title: 'Issue 12', scope: 's12', labels: [], blockedBy: [11] },
+        13: { title: 'Issue 13', scope: 's13', labels: [] },
+        14: { title: 'Issue 14', scope: 's14', labels: [] },
+      };
+      const plan = queueTick({
+        scopes,
+        assigned: [11, 13, 14],
+        notices: { ownerQueue: { '#13': hoursAgo(5), '#14': hoursAgo(9) } },
+      });
+      expect(plan.ownerQueue?.map((entry) => [entry.number, entry.blocks])).toEqual([
+        [11, 1],
+        [14, 0],
+        [13, 0],
+      ]);
+    });
+
+    it('stores the first sighting of each entry and drops an entry that left the queue', () => {
+      const first = queueTick({ scopes: titled([11, 12]), assigned: [11, 12], notices: { ownerQueue: { '#12': hoursAgo(5), '#99': hoursAgo(7) } } });
+      expect(first.notices.ownerQueue).toEqual({ '#11': new Date(now).toISOString(), '#12': hoursAgo(5) });
+    });
+
+    it('stores an empty first sighting map for an empty queue', () => {
+      expect(queueTick({}).notices.ownerQueue).toEqual({});
+    });
+
+    it('keeps the stored queue under an open block and an unknown session state', () => {
+      const log = [{ time: ago(1), action: 'block', issue: null, reason: 'main red', evidence: '-' }];
+      const blocked = queueTick({ scopes: titled([11]), assigned: [11], log });
+      expect(blocked.ownerQueue).toBeUndefined();
+      expect(queueTick({ scopes: titled([11]), assigned: [11], sessions: undefined }).ownerQueue).toBeUndefined();
+    });
+
+    describe('deploy failures', () => {
+      /**
+       * @param {Partial<TickState>} fields
+       * @param {ReturnType<typeof deploy>} reads
+       */
+      const withRuns = (fields, reads) => queueTick({ ...fields, deploy: reads });
+      const failed = () => withRuns({}, failing);
+
+      it('stores the failed job and the cache of the read run', () => {
+        const plan = failed();
+        expect(plan.notices.runs).toEqual({ '10:1': { ship: 'failure', lint: 'success' } });
+        expect(plan.notices.deployFailures).toEqual({
+          ship: { id: 10, attempt: 1, createdAt: hoursAgo(2), workflowName: 'Ship' },
+        });
+      });
+
+      it('keeps the failure for a later run that skips the job and after the failed run left the window', () => {
+        const skipped = withRuns({ notices: failed().notices }, deploy([run(11, 1), run(10, 2)], { '11:1': { ship: 'skipped', lint: 'success' } }));
+        expect(skipped.ownerQueue?.map((entry) => entry.key)).toEqual(['deploy:ship']);
+        const left = withRuns({ notices: skipped.notices }, deploy([run(11, 1)]));
+        expect(left.ownerQueue?.map((entry) => entry.key)).toEqual(['deploy:ship']);
+        expect(left.notices.runs).toEqual({ '11:1': { ship: 'skipped', lint: 'success' } });
+      });
+
+      it('clears the failure when a later run completes the job with success', () => {
+        const plan = withRuns({ notices: failed().notices }, deploy([run(11, 1), run(10, 2)], { '11:1': { ship: 'success' } }));
+        expect(plan.ownerQueue).toEqual([]);
+        expect(plan.notices.deployFailures).toEqual({});
+      });
+
+      it('clears the failure when a second attempt of the failed run succeeds', () => {
+        const plan = withRuns({ notices: failed().notices }, deploy([run(10, 2, { attempt: 2 })], { '10:2': { ship: 'success', lint: 'success' } }));
+        expect(plan.ownerQueue).toEqual([]);
+        expect(plan.notices.runs).toEqual({ '10:2': { ship: 'success', lint: 'success' } });
+      });
+
+      it('keeps the failure when the second attempt fails again', () => {
+        const plan = withRuns({ notices: failed().notices }, deploy([run(10, 2, { attempt: 2 })], { '10:2': { ship: 'failure' } }));
+        expect(plan.ownerQueue?.map((entry) => entry.since)).toEqual([hoursAgo(2)]);
+      });
+
+      it('clears the failure of a run outside the window when its re-run now has success', () => {
+        const later = Array.from({ length: 20 }, (_, index) => run(100 + index, 1));
+        const plan = withRuns({ notices: failed().notices }, deploy(later, {}, { 10: { attempt: 2, jobs: { ship: 'success', lint: 'success' } } }));
+        expect(plan.ownerQueue).toEqual([]);
+      });
+
+      it('keeps the failure of a run outside the window while the re-read still shows it failed', () => {
+        const later = Array.from({ length: 20 }, (_, index) => run(100 + index, 1));
+        const plan = withRuns({ notices: failed().notices }, deploy(later, {}, { 10: { attempt: 2, jobs: { ship: 'failure' } } }));
+        expect(plan.ownerQueue?.map((entry) => entry.key)).toEqual(['deploy:ship']);
+      });
+
+      it('applies a success of a later cached run to a failure that was read afterwards', () => {
+        const runs = [run(12, 1), run(11, 2)];
+        const notices = { runs: { '12:1': { ship: 'success' } } };
+        const plan = withRuns({ notices }, deploy(runs, { '11:1': { ship: 'failure' } }));
+        expect(plan.ownerQueue).toEqual([]);
+      });
+
+      it('ignores an unfinished run and keeps no failure for it', () => {
+        const plan = withRuns({}, deploy([run(10, 0, { status: 'in_progress' })]));
+        expect(plan.ownerQueue).toEqual([]);
+        expect(plan.notices.runs).toEqual({});
+      });
+
+      it('reads no deploy facts and stores no deploy notices without the workflow key', () => {
+        const plan = queueTick({ notices: failed().notices }, config);
+        expect(plan.notices).not.toHaveProperty('runs');
+        expect(plan.notices).not.toHaveProperty('deployFailures');
+        expect(plan.ownerQueue).toEqual([]);
+      });
+    });
+
+    describe('pushes', () => {
+      const withHour = (/** @type {number} */ digestHour) =>
+        parseConfig(
+          JSON.stringify({
+            ...fixture,
+            labels: { ...fixture.labels, planning: 'plan-label', ownerSteps: 'by-hand' },
+            cost: { timeZone: 'Europe/Berlin' },
+            ownerQueue: { digestHour },
+          }),
+          'fixture.json',
+        );
+      const quietConfig = withHour(13);
+      const digestConfig = withHour(9);
+      const berlin = (/** @type {string} */ time) => Date.parse(`${time}+01:00`);
+
+      /**
+       * @param {Partial<TickState>} fields
+       * @param {number} [at]
+       * @param {import('./config.mjs').FlowConfig} [used]
+       */
+      const pushTick = (fields, at = now, used = quietConfig) => planTick(state(fields), used, at);
+
+      /** @param {import('./tick.mjs').TickPlan} plan */
+      const ownerPushes = (plan) => plan.lines.filter((line) => line.startsWith('push owner'));
+
+      it('stores every entry of a first tick and pushes none', () => {
+        const plan = pushTick({ scopes: titled([11]), assigned: [11], pullRequests: [pullRequest(40, 'feat/lonely', 25)] });
+        expect(ownerPushes(plan)).toEqual([]);
+        expect(Object.keys(plan.notices.ownerQueue ?? {})).toEqual(['#11', '#40']);
+      });
+
+      it('pushes one line for each new entry and none for the same entries on the next tick', () => {
+        const first = pushTick({ scopes: titled([11]), assigned: [11], pullRequests: [pullRequest(40, 'feat/lonely', 25)] });
+        const second = pushTick({
+          scopes: titled([11, 12]),
+          assigned: [11, 12],
+          pullRequests: [pullRequest(40, 'feat/lonely', 25), pullRequest(41, 'feat/other', 25)],
+          notices: first.notices,
+        });
+        expect(ownerPushes(second)).toEqual([
+          'push owner pr #41 25h blocks 0 merge or close the PR: PR 41',
+          'push owner action #12 0m blocks 0 assigned with no slot: Issue 12',
+        ]);
+        expect(second.log.filter((entry) => entry.action === 'push').map((entry) => [entry.issue, entry.reason])).toEqual([
+          [41, 'owner pr #41 25h blocks 0 merge or close the PR: PR 41'],
+          [12, 'owner action #12 0m blocks 0 assigned with no slot: Issue 12'],
+        ]);
+        const third = pushTick({
+          scopes: titled([11, 12]),
+          assigned: [11, 12],
+          pullRequests: [pullRequest(40, 'feat/lonely', 25), pullRequest(41, 'feat/other', 25)],
+          notices: second.notices,
+        });
+        expect(ownerPushes(third)).toEqual([]);
+        expect(third.log.filter((entry) => entry.action === 'push')).toEqual([]);
+      });
+
+      it('pushes nothing for a new stored question or approval', () => {
+        const plan = pushTick({
+          slots: [slot(5, asked), slot(6, asked)],
+          sessions: [own, session(5, 'idle'), session(6, 'idle')],
+          labels: { 5: ['plan-label'], 6: [] },
+          scopes: titled([5, 6]),
+          notices: { ownerQueue: {} },
+        });
+        expect(plan.ownerQueue?.map((entry) => entry.kind)).toEqual(['approval', 'question']);
+        expect(ownerPushes(plan)).toEqual([]);
+      });
+
+      it('cuts the title so that a push line stays under 200 characters', () => {
+        const scopes = { 11: { title: 'x'.repeat(300), scope: 's11', labels: [] } };
+        const plan = pushTick({ scopes, assigned: [11], notices: { ownerQueue: {} } });
+        const [line] = ownerPushes(plan);
+        expect(line).toMatch(/^push owner action #11 0m blocks 0 assigned with no slot: x+\.\.\.$/);
+        expect(line?.length).toBeLessThan(200);
+      });
+
+      it('pushes a failed deploy job with no issue number', () => {
+        const plan = pushTick({ deploy: failing, notices: { ownerQueue: {} } });
+        expect(ownerPushes(plan)).toEqual(['push owner deploy - 2h blocks 0 job ship failed in run 10 of Ship']);
+        expect(plan.log.filter((entry) => entry.action === 'push').map((entry) => entry.issue)).toEqual([null]);
+      });
+
+      describe('digest', () => {
+        const stored = { ownerQueue: { '#11': '2026-12-01T20:00:00+01:00' } };
+        const queued = { scopes: titled([11]), assigned: [11] };
+
+        it('prints once per local day at the first tick at or after the digest hour', () => {
+          const early = pushTick({ ...queued, notices: stored }, berlin('2026-12-02T08:59:00'), digestConfig);
+          expect(ownerPushes(early)).toEqual([]);
+          const due = pushTick({ ...queued, notices: early.notices }, berlin('2026-12-02T09:00:00'), digestConfig);
+          expect(ownerPushes(due)).toEqual(['push owner digest 1 entries: action #11 13h']);
+          expect(due.log.filter((entry) => entry.action === 'push')).toHaveLength(1);
+          const same = pushTick({ ...queued, notices: due.notices }, berlin('2026-12-02T09:30:00'), digestConfig);
+          expect(ownerPushes(same)).toEqual([]);
+          const next = pushTick({ ...queued, notices: same.notices }, berlin('2026-12-03T09:00:00'), digestConfig);
+          expect(ownerPushes(next)).toEqual(['push owner digest 1 entries: action #11 37h']);
+        });
+
+        it('prints none for an empty queue', () => {
+          const plan = pushTick({ notices: { ownerQueue: {} } }, berlin('2026-12-02T09:00:00'), digestConfig);
+          expect(ownerPushes(plan)).toEqual([]);
+          expect(plan.notices).not.toHaveProperty('ownerDigest');
+        });
+
+        it('names the entries of a first tick', () => {
+          const plan = pushTick({ ...queued }, berlin('2026-12-02T10:00:00'), digestConfig);
+          expect(ownerPushes(plan)).toEqual(['push owner digest 1 entries: action #11 0m']);
+        });
+
+        it('ends with the count of the entries it left out when the line would reach 200 characters', () => {
+          const numbers = Array.from({ length: 30 }, (_, index) => 100 + index);
+          const seen = Object.fromEntries(numbers.map((number) => [`#${number}`, '2026-12-01T20:00:00+01:00']));
+          const plan = pushTick(
+            { scopes: titled(numbers), assigned: numbers, notices: { ownerQueue: seen } },
+            berlin('2026-12-02T09:00:00'),
+            digestConfig,
+          );
+          const [line] = ownerPushes(plan);
+          expect(line?.length).toBeLessThan(200);
+          const listed = line?.match(/action #/g)?.length ?? 0;
+          expect(line).toMatch(new RegExp(` and ${30 - listed} more$`));
+          expect(listed).toBeGreaterThan(0);
+        });
+      });
     });
   });
 
@@ -2065,7 +2426,7 @@ describe('planTick', () => {
         expect(starting(second.lines, 'propose')).toEqual([
           `propose 3 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)} | skipped #9 ${reason(9)}`,
         ]);
-        expect(second.notices).toEqual({ proposal: new Date(now + 2 * minute).toISOString() });
+        expect(second.notices).toEqual({ proposal: new Date(now + 2 * minute).toISOString(), ownerQueue: {} });
       });
 
       it('prints the proposal line when a turn group with a slot record has only skipped issues', () => {
@@ -2092,7 +2453,7 @@ describe('planTick', () => {
           now,
         );
         expect(starting(plan.lines, 'propose')).toEqual([]);
-        expect(plan.notices).toEqual({});
+        expect(plan.notices).toEqual({ ownerQueue: {} });
       });
     });
 
@@ -2429,6 +2790,15 @@ function standInOf(parsed, index, used, skipped) {
 }
 
 describe('cli tick', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function tickRepo(ownId = 'own') {
     const repo = mkdtempSync(join(tmpdir(), 'flow-tick-'));
     writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
@@ -2471,6 +2841,7 @@ describe('cli tick', () => {
           blockedBy: { nodes: [] },
         },
       ]),
+      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
       'git worktree list --porcelain': [
         `worktree ${repo}`,
         'HEAD abc',
@@ -2579,7 +2950,10 @@ describe('cli tick', () => {
       ['push', null],
     ]);
     expect(Object.keys(log[0]).sort()).toEqual(['action', 'evidence', 'issue', 'reason', 'time']);
-    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8'))).toEqual({ login: soon });
+    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8'))).toEqual({
+      login: soon,
+      ownerQueue: { '#4': expect.any(String), '#12': expect.any(String) },
+    });
     expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8'))).toEqual({
       slots: [3, 4],
       waiting: [4],
@@ -2604,59 +2978,53 @@ describe('cli tick', () => {
   });
 
   it('stores a lost claim between ticks and prints its resume line 31 minutes later', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(now);
-    try {
-      const { repo, stateRoot, table, flow } = tickRepo();
-      const claimed = join(repo, '.claude/worktrees/chore+12-x');
-      const unassigned = join(repo, '.claude/worktrees/chore+9-x');
-      const missing = join(repo, '.claude/worktrees/chore+7-x');
-      for (const path of [claimed, unassigned]) {
-        mkdirSync(path, { recursive: true });
-        table[`git --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
-        table[`git --no-optional-locks -C ${path} status --porcelain`] = '';
-        table[`git --no-optional-locks -C ${path} diff-index -p HEAD`] = '';
-      }
-      table['git worktree list --porcelain'] = [
-        `worktree ${repo}`,
-        'HEAD abc',
-        'branch refs/heads/trunk',
-        '',
-        `worktree ${claimed}`,
-        'HEAD abc',
-        'branch refs/heads/chore/12-x',
-        '',
-        `worktree ${unassigned}`,
-        'HEAD abc',
-        'branch refs/heads/chore/9-x',
-        '',
-        `worktree ${missing}`,
-        'HEAD abc',
-        'branch refs/heads/chore/7-x',
-        '',
-      ].join('\n');
-      const open = (/** @type {number} */ number, /** @type {string} */ title, /** @type {string[]} */ labels, assigned = true) => ({
-        number,
-        title,
-        body: `${title} body`,
-        comments: [],
-        assignees: assigned ? [{ login: 'a' }] : [],
-        labels: labels.map((name) => ({ name })),
-        parent: null,
-        blockedBy: { nodes: [] },
-      });
-      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
-        open(7, 'Seven', []),
-        open(9, 'Nine', [], false),
-        open(12, 'Twelve', ['urgent']),
-      ]);
-      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
-      expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
-      vi.setSystemTime(now + 31 * minute);
-      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 9 home #9 [] Nine']);
-    } finally {
-      vi.useRealTimers();
+    const { repo, stateRoot, table, flow } = tickRepo();
+    const claimed = join(repo, '.claude/worktrees/chore+12-x');
+    const unassigned = join(repo, '.claude/worktrees/chore+9-x');
+    const missing = join(repo, '.claude/worktrees/chore+7-x');
+    for (const path of [claimed, unassigned]) {
+      mkdirSync(path, { recursive: true });
+      table[`git --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
+      table[`git --no-optional-locks -C ${path} status --porcelain`] = '';
+      table[`git --no-optional-locks -C ${path} diff-index -p HEAD`] = '';
     }
+    table['git worktree list --porcelain'] = [
+      `worktree ${repo}`,
+      'HEAD abc',
+      'branch refs/heads/trunk',
+      '',
+      `worktree ${claimed}`,
+      'HEAD abc',
+      'branch refs/heads/chore/12-x',
+      '',
+      `worktree ${unassigned}`,
+      'HEAD abc',
+      'branch refs/heads/chore/9-x',
+      '',
+      `worktree ${missing}`,
+      'HEAD abc',
+      'branch refs/heads/chore/7-x',
+      '',
+    ].join('\n');
+    const open = (/** @type {number} */ number, /** @type {string} */ title, /** @type {string[]} */ labels, assigned = true) => ({
+      number,
+      title,
+      body: `${title} body`,
+      comments: [],
+      assignees: assigned ? [{ login: 'a' }] : [],
+      labels: labels.map((name) => ({ name })),
+      parent: null,
+      blockedBy: { nodes: [] },
+    });
+    table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
+      open(7, 'Seven', []),
+      open(9, 'Nine', [], false),
+      open(12, 'Twelve', ['urgent']),
+    ]);
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
+    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
+    vi.setSystemTime(now + 31 * minute);
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 9 home #9 [] Nine']);
   });
 
   describe('hold', () => {

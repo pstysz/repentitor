@@ -680,6 +680,8 @@ describe('tick order', () => {
       queued: [],
       queueProblems: {},
       skipped,
+      pullRequests: [],
+      deploy: undefined,
       ...fields,
     };
     return planTick(state, config, now);

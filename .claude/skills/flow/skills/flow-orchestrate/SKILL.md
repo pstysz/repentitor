@@ -30,7 +30,8 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `nudge <N> <reason>` | `nudge <N>` |
 | `ask <N> <reason>` | [Questions](#questions) |
 | `question <N>` | [Worker questions](#worker-questions) |
-| `push <message>` | one PushNotification with the message |
+| `push owner <line>` | one PushNotification `Owner: <line>` |
+| `push <message>`, except `push owner <line>` | one PushNotification with the message |
 | `propose <n> free slots`, `propose <n> free slots \| skipped #<N> <reason> ...` | [Proposal](#proposal) |
 | `close-parent <N> <reason>` | `close-parent <N>` |
 | `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |

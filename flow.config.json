@@ -7,6 +7,7 @@
   "herdr": { "spaceLabel": "herdr.space" },
   "cost": { "runLimit": 1, "dayLimit": 10, "timeZone": "Europe/Berlin", "ledgers": "private/pipeline" },
   "labels": { "parked": "parked", "question": "question", "priority": "priority", "planning": "planning", "ownerSteps": "owner-steps" },
+  "ownerQueue": { "deployWorkflow": "deploy.yml" },
   "board": { "statusField": "Status", "inProgress": "In Progress" },
   "baseRef": "origin/main",
   "worktreeSetup": "([ node_modules/.package-lock.json -nt package-lock.json ] || npm ci) && if [ -f tools/worktree-ports.mjs ]; then node tools/worktree-ports.mjs setup; fi",

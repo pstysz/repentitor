@@ -7,6 +7,8 @@ import { createTmuxRunner } from './tmux.mjs';
 /**
  * @typedef {{ read: (command: string[], maxBuffer?: number) => string, write: (command: string[], cwd?: string) => string }} Exec
  * @typedef {{ key: string, name: string }} Group
+ * @typedef {{ number: number, title: string, headRefName: string, createdAt: string }} PullRequest
+ * @typedef {{ id: number, attempt: number, status: string, createdAt: string, workflowName: string }} WorkflowRun
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
  *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[], group: Group },
@@ -16,6 +18,9 @@ import { createTmuxRunner } from './tmux.mjs';
  *   issueState: (number: number) => string,
  *   login: () => string,
  *   pullRequestState: (branch: string) => 'none' | 'OPEN' | 'MERGED' | 'CLOSED',
+ *   openPullRequests: () => PullRequest[],
+ *   workflowRuns: (workflow: string, branch: string) => WorkflowRun[],
+ *   runJobs: (id: number) => { attempt: number, jobs: { name: string, conclusion: string }[] },
  *   blockers: (number: number) => { state: string, html_url: string }[],
  *   assign: (number: number) => void,
  *   unassign: (number: number) => void,

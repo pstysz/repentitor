@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
 /** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | string[]} KeyType */
 /** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
 /** @typedef {'project' | 'user' | 'local'} LayerName */
@@ -84,6 +84,30 @@ export const SCHEMA = [
   { key: 'installCommand', type: 'string', scope: 'project', description: 'Shell command that installs the dependencies' },
   { key: 'mainCheckCommand', type: 'string', scope: 'project', description: 'Shell command that checks the main branch' },
   { key: 'planDir', type: 'relativePath', scope: 'project', description: 'Folder of the task plans in a worktree' },
+  {
+    key: 'ownerQueue.pullRequestHours',
+    type: 'integer',
+    default: 24,
+    min: 1,
+    scope: 'user',
+    description: 'Hours an open pull request that no slot owns waits before it joins the owner queue',
+  },
+  {
+    key: 'ownerQueue.digestHour',
+    type: 'integer',
+    default: 9,
+    min: 0,
+    max: 23,
+    scope: 'user',
+    description: 'Hour of the day when the owner queue digest is pushed',
+  },
+  {
+    key: 'ownerQueue.deployWorkflow',
+    type: 'string',
+    optional: true,
+    scope: 'project',
+    description: 'Workflow of the tracker whose failed run on the base branch joins the owner queue',
+  },
 ];
 
 /**
