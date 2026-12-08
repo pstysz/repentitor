@@ -20,7 +20,8 @@ GitHub Free offers rulesets, secret scanning, code scanning and private vulnerab
 ## Key rotation
 
 Each credential that existed during development is rotated once.
-It runs after the last "Cutover" issue closes and before the switch.
+It runs before the switch, per the owner decision of 2026-12-07 on #174.
+The GitHub token row runs after the [Switch](#switch), because the switch steps use that token.
 The operator does each cloud step, and the owner each GitHub step. A key value never enters a chat, an issue or a file of the repository.
 CI deploys with no key, per [Workload Identity Federation](delivery.md#workload-identity-federation).
 
@@ -120,9 +121,8 @@ The allowlist entries of `.gitleaks.toml` stay, because the hooks still use them
 ## Order of work
 
 1. #442: this spec.
-2. #4: [Key rotation](#key-rotation). It starts after the "Stage 10: Cutover" milestone closes.
-3. #174: [Last checks](#last-checks) and [Switch](#switch). It starts after #4 and after the "Stage 10: Cutover" milestone closes.
-   #174 holds a native "blocked by" link to each issue of that milestone. On 2026-12-01 these are #6 and #7. A "Cutover" issue created later gets its link at creation.
+2. #4: [Key rotation](#key-rotation).
+3. #174: [Last checks](#last-checks) and [Switch](#switch), after #4.
 4. #2 [Ruleset](#ruleset) and #3 [Secret scanning](#secret-scanning), on the day of the switch. These two have no order between them.
 5. #166: [Text scan removal](#text-scan-removal), after #174.
 
