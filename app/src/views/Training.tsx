@@ -21,6 +21,7 @@ import { ChevronIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { HomeScreenCard } from '../offline/HomeScreenCard.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary, secondary } from '../theme/button.css.ts';
 import { canAsk } from '../training/availability-note.ts';
 import { cardsOf } from '../training/cards.ts';
@@ -112,6 +113,7 @@ function LatestLesson({
   const trainer = useTraining();
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const language = useLanguage();
+  const native = useProfile().data.nativeLanguage;
   const date = formatLessonDate(lesson.date, lesson.dateApprox, language);
   const cards = lessonSet(withoutModelCards(withoutRemoved(lessonCards(lesson), removed), available), 'all', mulberry32(seed));
   const counts = [
@@ -135,7 +137,12 @@ function LatestLesson({
                   {date}
                 </span>
               ) : (
-                <span className={styles.meta}>{`${lesson.topic} · ${date}`}</span>
+                <span className={styles.meta}>
+                  <span>
+                    <span lang={native}>{lesson.topic}</span>
+                    {` · ${date}`}
+                  </span>
+                </span>
               )}
             </span>
             <span className={styles.chevron}>

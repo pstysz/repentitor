@@ -113,7 +113,9 @@ test('Training shows the latest lesson card', () => {
   const card = cards[0] as HTMLElement;
   expect(card.getAttribute('href')).toBe('#/lesson/L03');
   expect(within(card).getByText('Lesson 3')).toBeDefined();
-  expect(within(card).getByText('Future plans · Jan 12')).toBeDefined();
+  const topic = within(card).getByText('Future plans');
+  expect(topic.getAttribute('lang')).toBe('pl');
+  expect(topic.parentElement?.textContent).toBe('Future plans · Jan 12');
   const counts = within(card)
     .getAllByRole('listitem')
     .map((entry) => entry.textContent);

@@ -69,6 +69,20 @@ describe('My words: the list newest first, words without English stay out of rev
     expect(screen.getByText('A word without English stays out of review. Add the English to practise it.')).toBeDefined();
   });
 
+  test('the English title is marked en and the native text is marked with the profile language', () => {
+    open();
+    const cat = rows()[1] as HTMLElement;
+    expect(within(cat).getByText('cat').getAttribute('lang')).toBe('en');
+    expect(within(cat).getByText('kot').getAttribute('lang')).toBe('pl');
+  });
+
+  test('the No English yet title has no lang and the native text is marked with the profile language', () => {
+    open();
+    const dog = rows()[0] as HTMLElement;
+    expect(within(dog).getByText('No English yet').hasAttribute('lang')).toBe(false);
+    expect(within(dog).getByText('pies').getAttribute('lang')).toBe('pl');
+  });
+
   test('the search filters on native and English text, case-insensitive', async () => {
     const user = userEvent.setup();
     open();

@@ -138,9 +138,9 @@ function ExplanationText({ explanation, language }: { explanation: Explanation; 
   );
 }
 
-type ExplainProps = { entryKey: string; title: string; statusId: string; leadRef: RefObject<HTMLElement | null> };
+type ExplainProps = { entryKey: string; title: string; titleLang: string; statusId: string; leadRef: RefObject<HTMLElement | null> };
 
-export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): JSX.Element | null {
+export function Explain({ entryKey, title, titleLang, statusId, leadRef }: ExplainProps): JSX.Element | null {
   const t = useT();
   const learner = useLearnerData();
   const { data: profile } = useProfile();
@@ -188,7 +188,10 @@ export function Explain({ entryKey, title, statusId, leadRef }: ExplainProps): J
             onClick={explain}
           >
             {busy && <span className={spinner} aria-hidden="true" />}
-            {t(shown === null ? 'tricky.explain' : 'tricky.explain.again')} <span className={hidden}>{title}</span>
+            {t(shown === null ? 'tricky.explain' : 'tricky.explain.again')}{' '}
+            <span className={hidden} lang={titleLang}>
+              {title}
+            </span>
           </button>
           <div role="status">
             {line !== null && (

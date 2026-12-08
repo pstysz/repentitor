@@ -22,6 +22,7 @@ import type { RowProps } from '../lessons/TaskRow.tsx';
 import * as rows from '../lessons/task-row.css.ts';
 import { useModel } from '../model/ModelCalls.tsx';
 import { Notice } from '../notices/Notice.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { ReportForm } from '../reports/ReportForm.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { canAsk } from '../training/availability-note.ts';
@@ -33,6 +34,7 @@ type Tab = 'corrections' | 'vocabulary' | 'grammar' | 'exercises';
 export function Lesson({ id }: { id: string }): JSX.Element {
   const t = useT();
   const language = useLanguage();
+  const native = useProfile().data.nativeLanguage;
   const learner = useLearnerData();
   const [, setLastLesson] = useLastLesson();
   const [chosen, setChosen] = useState<Tab | null>(null);
@@ -198,7 +200,9 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   return (
     <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={line}>
       <div className={styles.head}>
-        <p className={styles.topic}>{lesson.topic}</p>
+        <p className={styles.topic} lang={native}>
+          {lesson.topic}
+        </p>
         <p className={styles.meta}>
           <span>{formatLessonDate(lesson.date, lesson.dateApprox, language)}</span>
           {lesson.kind === 'homework' && <span className={chip.plain}>{t('library.homework')}</span>}
