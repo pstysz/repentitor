@@ -392,13 +392,31 @@ describe('init', () => {
     expect(readFileSync(configPath, 'utf8')).toBe(text);
   });
 
-  it('fails with the missing lines and leaves no file', () => {
-    const { run, configPath, leftovers } = project();
-    const { 'board.inProgress': _, ...rest } = owner;
-    expect(() => run(Object.entries(rest).map(([key, value]) => `${key}=${value}`))).toThrow(
-      /^missing board\.inProgress Board field value of a started issue$/,
+  it('records a given label in a project with no config while required keys are missing', () => {
+    const { run, written, configPath, leftovers } = project();
+    const output = run(['labels.parked=lbl-wait']);
+    expect(output[0]).toBe(`flow.config.json written: ${configPath}`);
+    expect(written().labels.parked).toBe('lbl-wait');
+    expect(leftovers()).toEqual([]);
+    const expected = SCHEMA.filter(({ key }) => Object.hasOwn(owner, key) && key !== 'labels.parked').map(
+      ({ key, description }) => `missing ${key} ${description}`,
     );
-    expect(existsSync(configPath)).toBe(false);
+    const dry = dryRunOutput(run([], true));
+    expect(dry.missing).toEqual(expected);
+    expect(output.slice(1)).toEqual(expected);
+  });
+
+  it('writes the file and prints the missing lines after the written line', () => {
+    const { run, written, configPath, leftovers } = project();
+    const { 'board.inProgress': _, ...rest } = owner;
+    const output = run(Object.entries(rest).map(([key, value]) => `${key}=${value}`));
+    expect(output).toEqual([`flow.config.json written: ${configPath}`, 'missing board.inProgress Board field value of a started issue']);
+    expect(written()).toMatchObject({
+      labels: { parked: 'lbl-wait', question: 'lbl-owner', priority: 'lbl-first' },
+      board: { statusField: 'Column' },
+    });
+    expect(written().board).not.toHaveProperty('inProgress');
+    expect(written().planDir).toBe('notes');
     expect(leftovers()).toEqual([]);
   });
 
