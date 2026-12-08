@@ -3,6 +3,7 @@ import { type FormEvent, type JSX, useId, useState } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
+import { CheckIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { usePerf } from '../perf/PerfContext.tsx';
@@ -160,7 +161,8 @@ function RemindersEditor({ available, onGrant }: { available: boolean; onGrant?:
                   aria-pressed={days.includes(day)}
                   onClick={() => toggle(day)}
                 >
-                  {t(`settings.reminders.day.${day}`)}
+                  {days.includes(day) && <CheckIcon />}
+                  <span className={styles.dayLabel}>{t(`settings.reminders.day.${day}`)}</span>
                 </button>
               ))}
             </div>

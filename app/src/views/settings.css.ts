@@ -69,6 +69,10 @@ export const days = style({
 });
 
 export const day = style({
+  display: 'grid',
+  gridTemplateRows: '16px auto',
+  justifyItems: 'center',
+  alignContent: 'center',
   minHeight: vars.layout.tap,
   margin: 0,
   padding: 0,
@@ -84,9 +88,11 @@ export const day = style({
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   selectors: {
     '&:hover:not([aria-pressed="true"])': { background: vars.color['surface-2'] },
-    '&[aria-pressed="true"]': { background: vars.color.current, borderColor: vars.color.current, color: vars.color['on-current'] },
+    '&[aria-pressed="true"]': { background: vars.color.ink, borderColor: vars.color.ink, color: vars.color.bg },
   },
 });
+
+export const dayLabel = style({ gridRow: 2 });
 
 export const time = style({ maxWidth: timeMaxWidth });
 

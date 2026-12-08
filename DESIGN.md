@@ -747,7 +747,7 @@ The band holds the title "Progress". The view has no Primary. Counts say "cards"
 A subview. The band holds Back to Profile and the title "Settings". Two sections follow, 40 px apart, with the sub-headings "Reminders" and "Performance data".
 
 - **Reminders switch**: a switch row "Remind me to study" with the help "A push with your streak, due cards and tricky tasks." Rows have a 1 px `rule` above.
-- **Days**: a group of 7 toggles, Mon to Sun, in one row. Each is 44 px high with a 2 px `rule-strong` border and 4 px corners. A selected day fills with `current` and takes `on-current` text.
+- **Days**: a group of 7 toggles, Mon to Sun, in one row. Each is 44 px high with a 2 px `rule-strong` border and 4 px corners. A selected day fills with `ink`, as a checked control, and takes `bg` text. A 16 px check mark sits above its label. Every day reserves the mark row, so the labels line up.
 - **Time**: a time field, at most 12rem wide.
 - **Next reminder**: a meta line with the time zone and the next reminder, such as "Your time zone: Europe/Berlin. Next reminder: Wednesday, 18:30."
 - **Save**: the full-width Primary. It saves the reminders only.
