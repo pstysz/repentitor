@@ -2,7 +2,7 @@ import { type JSX, useLayoutEffect, useRef, useState } from 'react';
 import * as frame from '../frame/frame.css.ts';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import type { MessageKey } from '../i18n/catalogs.ts';
-import { useT } from '../i18n/LanguageProvider.tsx';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import * as nav from '../nav/nav.css.ts';
 import * as styles from './diagnostics.css.ts';
 
@@ -10,7 +10,7 @@ const DISPLAY_MODES = ['fullscreen', 'standalone', 'minimal-ui', 'browser'] as c
 
 type Box = { x: number; y: number; width: number; height: number };
 
-type Reading = readonly (readonly [MessageKey, string | Box | null])[];
+type Reading = readonly (readonly [MessageKey, string | number | Box | null])[];
 
 function boxOf(className: string): Box | null {
   const element = document.getElementsByClassName(className)[0];
@@ -32,11 +32,11 @@ function read(probe: Element): Reading {
     ['diagnostics.insetRight', insets.paddingRight],
     ['diagnostics.insetBottom', insets.paddingBottom],
     ['diagnostics.insetLeft', insets.paddingLeft],
-    ['diagnostics.innerWidth', String(window.innerWidth)],
-    ['diagnostics.innerHeight', String(window.innerHeight)],
-    ['diagnostics.screenWidth', String(window.screen.width)],
-    ['diagnostics.screenHeight', String(window.screen.height)],
-    ['diagnostics.viewportHeight', viewport ? String(viewport.height) : null],
+    ['diagnostics.innerWidth', window.innerWidth],
+    ['diagnostics.innerHeight', window.innerHeight],
+    ['diagnostics.screenWidth', window.screen.width],
+    ['diagnostics.screenHeight', window.screen.height],
+    ['diagnostics.viewportHeight', viewport ? viewport.height : null],
     ['diagnostics.displayMode', displayMode()],
     ['diagnostics.band', boxOf(frame.band)],
     ['diagnostics.tabBar', boxOf(nav.nav)],
@@ -45,6 +45,8 @@ function read(probe: Element): Reading {
 
 export function Diagnostics(): JSX.Element {
   const t = useT();
+  const language = useLanguage();
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2, useGrouping: false });
   const probe = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState<Reading>([]);
 
@@ -62,10 +64,16 @@ export function Diagnostics(): JSX.Element {
     };
   }, []);
 
-  const shown = (value: string | Box | null): string => {
+  const shown = (value: string | number | Box | null): string => {
     if (value === null) return t('diagnostics.none');
     if (typeof value === 'string') return value;
-    return t('diagnostics.box', { x: String(value.x), y: String(value.y), width: String(value.width), height: String(value.height) });
+    if (typeof value === 'number') return number.format(value);
+    return t('diagnostics.box', {
+      x: number.format(value.x),
+      y: number.format(value.y),
+      width: number.format(value.width),
+      height: number.format(value.height),
+    });
   };
 
   return (

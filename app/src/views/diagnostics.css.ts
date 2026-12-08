@@ -12,12 +12,18 @@ export const probe = style({
   paddingLeft: 'env(safe-area-inset-left, 0px)',
 });
 
-export const list = style({ margin: 0, marginTop: vars.space['space-5'] });
+export const list = style({
+  margin: 0,
+  marginTop: vars.space['space-5'],
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+});
 
 export const row = style({
   display: 'grid',
-  gap: vars.space['space-1'],
-  paddingBlock: vars.space['space-3'],
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
+  alignItems: 'baseline',
+  columnGap: vars.space['space-3'],
+  paddingBlock: vars.space['space-2'],
   borderBottom: `${hairline} solid ${vars.color.rule}`,
 });
 

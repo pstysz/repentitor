@@ -772,7 +772,7 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 
 ### Diagnostics view
 
-A subview. The band holds Back to Profile and the title "Diagnostics". A list follows with one row per value. Each row holds the name and the value. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 0, 402 × 103". A value the browser does not give reads "Not available".
+A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 0, 402 × 103". A value the browser does not give reads "Not available".
 
 ### Legal links
 

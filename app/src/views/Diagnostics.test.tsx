@@ -68,6 +68,20 @@ test('the view shows each measured value', async () => {
   expect(shownFor('Tab bar')).toBe('x 0, y 790, 402 × 84');
 });
 
+test('the view rounds fractional values to two decimals', async () => {
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: { height: 873.6666666666666, addEventListener: vi.fn(), removeEventListener: vi.fn() },
+  });
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    if (this.classList.contains(frame.band)) return rectOf(0, 0, 402, 115.33333);
+    return rectOf(0, 0, 0, 0);
+  });
+  await open();
+  expect(shownFor('visualViewport.height')).toBe('873.67');
+  expect(shownFor('Band')).toBe('x 0, y 0, 402 × 115.33');
+});
+
 test('the view shows the no-value text without visualViewport and matchMedia', async () => {
   Reflect.deleteProperty(window, 'visualViewport');
   Reflect.deleteProperty(window, 'matchMedia');

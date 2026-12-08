@@ -43,7 +43,7 @@
   "diagnostics.displayMode": "display-mode",
   "diagnostics.band": "Pasek tytułu",
   "diagnostics.tabBar": "Pasek kart",
-  "diagnostics.box": "x {x}, y {y}, {width} × {height}",
+  "diagnostics.box": "x {x}; y {y}; {width} × {height}",
   "diagnostics.none": "Niedostępne",
   "training.empty.title": "Nie ma jeszcze lekcji",
   "training.empty.lead": "Pierwsza lekcja pojawi się przy najbliższej aktualizacji lekcji.",
