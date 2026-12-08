@@ -468,6 +468,7 @@ describe('Explain differently on a marked row', () => {
       },
       signIn: async () => undefined,
       signOut: async () => undefined,
+      isAdmin: async () => false,
     };
     history.replaceState(null, '', '#/library/tricky');
     render(
@@ -571,6 +572,7 @@ describe('Explain differently on a marked row', () => {
       },
       signIn: async () => undefined,
       signOut: async () => undefined,
+      isAdmin: async () => false,
     };
     const pending = deferred<{ data: unknown }>();
     history.replaceState(null, '', '#/library/tricky');

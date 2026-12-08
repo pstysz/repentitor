@@ -10,6 +10,7 @@ export type AuthPort = {
   onChange(listener: (user: AuthUser | null) => void): () => void;
   signIn(): Promise<void>;
   signOut(): Promise<void>;
+  isAdmin(): Promise<boolean>;
 };
 
 const AuthUserContext = createContext<AuthUser | null>(null);
@@ -25,6 +26,23 @@ export function useAuthPort(): AuthPort {
   const port = useContext(AuthPortContext);
   if (port === null) throw new Error('useAuthPort outside AuthGate');
   return port;
+}
+
+export function useAdmin(): boolean | undefined {
+  const port = useAuthPort();
+  const { uid } = useAuthUser();
+  const [answer, setAnswer] = useState<{ uid: string; admin: boolean } | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    const settle = (admin: boolean): void => {
+      if (current) setAnswer({ uid, admin });
+    };
+    port.isAdmin().then(settle, () => settle(false));
+    return () => {
+      current = false;
+    };
+  }, [port, uid]);
+  return answer?.uid === uid ? answer.admin : undefined;
 }
 
 const space = vars.space['space-4'];
