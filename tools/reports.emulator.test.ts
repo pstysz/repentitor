@@ -143,7 +143,7 @@ describe('reports approve on the emulator', () => {
     expect((await report()).resolution).toStrictEqual({ at: NOW, by: 'admin', code: 'issued', issue: 12 });
   });
 
-  test('prints the issue URL when the report write fails after the issue exists', async () => {
+  test('prints the issue URL and no --issue hint when the report leaves needs-code after the issue exists', async () => {
     await seed();
     const gh = vi.fn(async (_args: string[]) => {
       await reportRef().update({ status: 'fixed' });
@@ -152,9 +152,26 @@ describe('reports approve on the emulator', () => {
     const { code, lines } = await run(['approve', UID, REPORT_ID], gh);
     expect(code).toBe(3);
     expect(gh).toHaveBeenCalledTimes(1);
-    expect(lines.join('\n')).toContain(URL_7);
-    expect(lines.join('\n')).toContain(`approve ${UID} ${REPORT_ID} --issue 7`);
+    expect(lines).toContain(`issue created: ${URL_7}`);
+    expect(lines).toContain('refused: the report is fixed, not needs-code');
+    expect(lines.join('\n')).not.toContain('--issue');
     expect((await report()).status).toBe('fixed');
+  });
+
+  test('prints the issue URL and the --issue hint when the report write fails after the issue exists', async () => {
+    await seed();
+    const transaction = vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(new Error('unavailable'));
+    try {
+      const { code, gh, lines } = await run(['approve', UID, REPORT_ID]);
+      expect(code).toBe(3);
+      expect(gh).toHaveBeenCalledTimes(1);
+      expect(lines).toContain(`issue created: ${URL_7}`);
+      expect(lines).toContain('the report write failed');
+      expect(lines.join('\n')).toContain(`approve ${UID} ${REPORT_ID} --issue 7`);
+    } finally {
+      transaction.mockRestore();
+    }
+    expect(await report()).toStrictEqual(reportOf());
   });
 
   test.each(['open', 'limited', 'fixed', 'rejected', 'issued'])('refuses a %s report with no gh call and no write', async (status) => {

@@ -61,7 +61,7 @@ describe('issueText', () => {
         'The entry works as the lesson intends.',
         '',
         '## Actual behaviour',
-        'A learner reported it with reason `nonsense`. The report patch found that it needs a code fix.',
+        'A learner reported it with reason `nonsense`. The report is in the admin queue for a code fix.',
         '',
         '## Acceptance criteria',
         '- [ ] The steps above no longer reproduce the bug.',

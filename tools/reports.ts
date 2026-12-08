@@ -62,7 +62,7 @@ export function issueText(report: Report, lesson: DocumentData | undefined): { t
     'The entry works as the lesson intends.',
     '',
     '## Actual behaviour',
-    `A learner reported it with reason \`${reason}\`. The report patch found that it needs a code fix.`,
+    `A learner reported it with reason \`${reason}\`. The report is in the admin queue for a code fix.`,
     '',
     '## Acceptance criteria',
     '- [ ] The steps above no longer reproduce the bug.',
@@ -169,7 +169,11 @@ async function approve(db: Firestore, command: Extract<Command, { name: 'approve
     await resolve(db, uid, reportId, 'issued', { at: deps.now(), by: 'admin', code: 'issued', issue });
   } catch (error) {
     if (url !== undefined) deps.log(`issue created: ${url}`);
-    deps.log(error instanceof Refused ? error.message : 'the report write failed');
+    if (error instanceof Refused) {
+      deps.log(error.message);
+      return 3;
+    }
+    deps.log('the report write failed');
     deps.log(`record the issue with: node tools/reports.ts approve ${uid} ${reportId} --issue ${issue} --project ${command.project}`);
     return 3;
   }
