@@ -1,5 +1,6 @@
 import { type FormEvent, type JSX, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'wouter';
+import { useAdmin } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import type { MessageKey } from '../i18n/catalogs.ts';
@@ -199,6 +200,7 @@ export function Profile(): JSX.Element {
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
+  const isAdmin = useAdmin() === true;
   const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
   const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
   const [browser] = useState(browserLanguage);
@@ -318,6 +320,19 @@ export function Profile(): JSX.Element {
               </span>
             </Link>
           </li>
+          {isAdmin && (
+            <li>
+              <Link href="/diagnostics" className={styles.dataRow}>
+                <span>
+                  <span className={library.title}>{t('view.diagnostics.title')}</span>
+                  <span className={library.sub}>{t('profile.data.diagnosticsSub')}</span>
+                </span>
+                <span className={library.chevron}>
+                  <ChevronIcon />
+                </span>
+              </Link>
+            </li>
+          )}
           {docLinkConfig !== null && linkDoc.call !== null && <DocLinkRow config={docLinkConfig} call={linkDoc.call} online={linkDoc.online} />}
         </ul>
         <div className={styles.legal}>

@@ -636,12 +636,13 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. Its first four rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
 - **Removed tasks**: the count, such as "3 tasks".
 - **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
+- **Diagnostics**: shown only to the admin, with the sub line "Safe area and screen sizes".
 - **Link Doc**: the last row, shown only with the Picker config. It lists the title of each linked Doc above the button. It holds a Secondary "Link Doc" at content width. The button reads "Link another Doc" once a linked Doc exists. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
@@ -768,6 +769,10 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 - **Anki file**: a checkbox group "In the Anki file" with one row per lesson, such as "Lesson 3 · Past Simple", and "My words" with its count last. Two Text buttons, "Select all" and "Select none", sit on one line between the legend and the first row. Neither is disabled. "Download Anki file" follows as an outlined Secondary. The plain "Show as text" sits beside it where the row has room and under it otherwise, as at 375 px.
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
+
+### Diagnostics view
+
+A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 0, 402 × 103". A value the browser does not give reads "Not available".
 
 ### Legal links
 

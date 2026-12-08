@@ -1,13 +1,16 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { type JSX, StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
-import { signedOut } from '../test-auth.ts';
-import { AuthGate, type AuthPort, type AuthUser, Loading } from './auth.tsx';
+import { admin, signedIn, signedOut } from '../test-auth.ts';
+import { AuthGate, type AuthPort, type AuthUser, Loading, useAdmin } from './auth.tsx';
 
 afterEach(cleanup);
 
-function controlled(): { auth: AuthPort; emit: (user: AuthUser | null) => void } {
+function controlled(isAdmin: () => Promise<boolean> = async () => false): {
+  auth: AuthPort;
+  emit: (user: AuthUser | null) => void;
+} {
   let listener: (user: AuthUser | null) => void = () => undefined;
   const auth: AuthPort = {
     onChange: (next) => {
@@ -16,9 +19,92 @@ function controlled(): { auth: AuthPort; emit: (user: AuthUser | null) => void }
     },
     signIn: async () => undefined,
     signOut: async () => undefined,
+    isAdmin,
   };
   return { auth, emit: (user) => listener(user) };
 }
+
+type Answer = { resolve: (admin: boolean) => void; reject: (error: Error) => void };
+
+function answersByHand(): { isAdmin: () => Promise<boolean>; answers: Answer[] } {
+  const answers: Answer[] = [];
+  const isAdmin = (): Promise<boolean> =>
+    new Promise<boolean>((resolve, reject) => {
+      answers.push({ resolve, reject });
+    });
+  return { isAdmin, answers };
+}
+
+function AdminState(): JSX.Element {
+  return <p data-testid="admin">{String(useAdmin())}</p>;
+}
+
+function mountAdmin(auth: AuthPort): void {
+  render(
+    <LanguageProvider>
+      <AuthGate auth={auth}>
+        <AdminState />
+      </AuthGate>
+    </LanguageProvider>,
+  );
+}
+
+function adminState(): string | null {
+  return screen.getByTestId('admin').textContent;
+}
+
+test('the admin state is unknown until the claim read settles, then holds the answer', async () => {
+  const { isAdmin, answers } = answersByHand();
+  const { auth, emit } = controlled(isAdmin);
+  mountAdmin(auth);
+  act(() => emit({ uid: 'u1', name: null }));
+  expect(adminState()).toBe('undefined');
+  await act(async () => answers[0]?.resolve(true));
+  expect(adminState()).toBe('true');
+});
+
+test('the admin state asks again when the uid changes', async () => {
+  const { isAdmin, answers } = answersByHand();
+  const { auth, emit } = controlled(isAdmin);
+  mountAdmin(auth);
+  act(() => emit({ uid: 'u1', name: null }));
+  await act(async () => answers[0]?.resolve(true));
+  act(() => emit({ uid: 'u2', name: null }));
+  expect(answers).toHaveLength(2);
+  expect(adminState()).toBe('undefined');
+  await act(async () => answers[1]?.resolve(false));
+  expect(adminState()).toBe('false');
+});
+
+test('a late answer for the previous uid does not replace the answer for the current uid', async () => {
+  const { isAdmin, answers } = answersByHand();
+  const { auth, emit } = controlled(isAdmin);
+  mountAdmin(auth);
+  act(() => emit({ uid: 'u1', name: null }));
+  act(() => emit({ uid: 'u2', name: null }));
+  await act(async () => answers[1]?.resolve(false));
+  await act(async () => answers[0]?.resolve(true));
+  expect(adminState()).toBe('false');
+});
+
+test('a failed claim read gives a non-admin state', async () => {
+  const { isAdmin, answers } = answersByHand();
+  const { auth, emit } = controlled(isAdmin);
+  mountAdmin(auth);
+  act(() => emit({ uid: 'u1', name: null }));
+  await act(async () => answers[0]?.reject(new Error('offline')));
+  expect(adminState()).toBe('false');
+});
+
+test('the admin fake is an admin and the signed-in fake is not', async () => {
+  mountAdmin(admin);
+  await act(async () => undefined);
+  expect(adminState()).toBe('true');
+  cleanup();
+  mountAdmin(signedIn);
+  await act(async () => undefined);
+  expect(adminState()).toBe('false');
+});
 
 function mount(auth: AuthPort, onSignedOut: () => void, clean: () => Promise<void> = async () => undefined): void {
   render(

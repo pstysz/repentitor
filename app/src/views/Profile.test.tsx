@@ -4,6 +4,7 @@ import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
 import { App } from '../App.tsx';
+import type { AuthPort } from '../auth/auth.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { LearnerData, LearnerState } from '../learner/port.ts';
 import { formatRemovalDate } from '../lessons/lessons.ts';
@@ -13,7 +14,7 @@ import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { writeSeen } from '../reports/seen.ts';
-import { signedIn } from '../test-auth.ts';
+import { admin, signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 import { LEVEL_INPUT_LESSONS } from './Profile.tsx';
@@ -45,12 +46,18 @@ function open(data: ProfileData = withUi): void {
   mount(fakeProfile({ status: 'present', data }));
 }
 
-function mount(profile: ProfilePort, perf?: PerfOptIn, learner: LearnerState = { status: 'loading' }, model?: ModelPort): void {
+function mount(
+  profile: ProfilePort,
+  perf?: PerfOptIn,
+  learner: LearnerState = { status: 'loading' },
+  model?: ModelPort,
+  auth: AuthPort = signedIn,
+): void {
   history.replaceState(null, '', '#/profile');
   port = profile;
   render(
     <LanguageProvider>
-      <App learner={fakeLearner(learner)} auth={signedIn} profile={profile} perf={perf} model={model} />
+      <App learner={fakeLearner(learner)} auth={auth} profile={profile} perf={perf} model={model} />
     </LanguageProvider>,
   );
 }
@@ -685,6 +692,28 @@ test('offline disables the Link Doc button and says why', async () => {
   expect(linkStatus().contains(line)).toBe(true);
   await act(async () => fireEvent.click(linkButton()));
   expect(pickDoc).not.toHaveBeenCalled();
+});
+
+test('the admin sees a Diagnostics row after Export and before Link Doc', async () => {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  mount(fakeProfile({ status: 'present', data: withUi }), undefined, { status: 'loading' }, idleModel(), admin);
+  const diagnostics = await screen.findByRole('link', { name: /^Diagnostics/ });
+  const list = within(dataSection()).getByRole('list');
+  expect(
+    within(list)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href')),
+  ).toEqual(['#/profile/removed', '#/profile/reports', '#/settings', '#/export', '#/diagnostics']);
+  expect(diagnostics.textContent).toBe('DiagnosticsSafe area and screen sizes');
+  const items = within(list).getAllByRole('listitem');
+  expect(items.at(-2)?.contains(diagnostics)).toBe(true);
+  expect(items.at(-1)?.contains(linkButton())).toBe(true);
+});
+
+test('an account without the admin claim sees no Diagnostics row', async () => {
+  open();
+  await act(async () => undefined);
+  expect(screen.queryByRole('link', { name: /^Diagnostics/ })).toBeNull();
 });
 
 describe('the Reports row', () => {

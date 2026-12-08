@@ -60,6 +60,7 @@ The shell replaces the placeholder page of the [Delivery stage spec](delivery.md
 - The Firebase web config comes from repository variables at build time, never from git, per [Rules](../../AGENTS.md#rules).
 - A build with `VITE_EMULATORS=1` connects to the local emulators and skips App Check.
 - Routes follow the routes row of the [Parity table](../legacy-app.md#parity). Stage 6 and stage 8 routes show a "coming later" notice.
+- The route `/diagnostics` opens only for the admin. The app reads the `admin` claim from `getIdTokenResult()`. Any other account gets the redirect of an unknown route. The view shows the live safe-area insets, the window, screen and visual viewport sizes, the display mode and the boxes of the line band and the tab bar. The operator opens it from its row in the Data section of Profile to measure the layout on a device. It reads no Firestore data.
 - The loading placeholder, the boot error notice, the flash notice and the toast follow their rows of the [Parity table](../legacy-app.md#parity).
 
 ## Message catalogs
