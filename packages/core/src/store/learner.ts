@@ -16,6 +16,7 @@ export const learnerSchema = z
     interests: learner(z.array(z.string())),
     openReports: learner(z.int().nonnegative()),
     reportSeq: learner(z.int().nonnegative()),
+    answeredReports: fn(z.int().nonnegative().exactOptional()),
     levelSuggestion: fn(levelSuggestionDocSchema.exactOptional()),
   })
   .refine((learner) => learner.openReports <= learner.reportSeq, { path: ['openReports'], message: 'must not exceed reportSeq' });
