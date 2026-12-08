@@ -153,7 +153,7 @@ The orchestrator wakes on events. `flow watch` calls no model and runs as a fore
    - From the next wake the planning issue is a stage issue of its stage. It follows steps 2 to 6 and starts with the `startCommand`.
    - A planning issue closed without its draft makes the step print again. The parked label on the open planning issue parks the step.
 
-The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. The `flow:land-branch` [Cleanup](../../.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) check of `main` finds a red `main`.
+The tick reads no CI run of the base branch. CI no longer runs on `main`, per #520. It reads only the runs of `ownerQueue.deployWorkflow` on the base branch, per [Owner queue](#owner-queue). The `flow:land-branch` [Cleanup](../../.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) check of `main` finds a red `main`.
 
 A Claude session in the repository without a slot belongs to the owner. The orchestrator never closes, counts or messages it. It counts for conflicts, except against a `priority` issue.
 
@@ -282,6 +282,42 @@ A worker asks the owner only in the cases of [Owner questions](../../.claude/ski
 A judge settles every choice itself and names its source. Without a source it takes the planner's recommendation. The sources are in the [plan judge](../../.claude/skills/flow/skills/start-issue/SKILL.md#plan-judge) of `flow:start-issue`. The owner chose this on 2026-12-02 and 2026-12-03.
 
 The stuck rule: a worker stops and asks when a check cannot pass without weakening a test, after 2 failed fixes of the same check, or past `maxTurns` of the config. Asking is a valid outcome, never a failure. The `turns` count adds one per tool call of the worker's main session, without subagents, per phase. Past `maxTurns` the heartbeat hook reminds the worker once per phase and logs `stuck-reminder`.
+
+### Owner queue
+
+The owner queue lists what only the owner can do. The tick builds it from five sources. The owner chose a queue with a push on 2026-12-08.
+
+| Kind | Source | Action text |
+|---|---|---|
+| `deploy` | an open deploy failure | `job <job> failed in run <id> of <workflow name>` |
+| `approval` | an open approval of [Proposal](#proposal) | `approve the draft: <title>` |
+| `question` | a slot record with a stored question that is no approval | `answer the stored question: <title>` |
+| `action` | an owner action of [Proposal](#proposal) | `do the owner steps`, `answer the question` or `assigned with no slot`, then `: <title>` |
+| `pr` | an open PR whose head branch is the branch of no slot record, older than `ownerQueue.pullRequestHours` | `merge or close the PR: <title>` |
+
+- An issue or PR number has one entry. The kind is the first of `approval`, `question`, `action`.
+- `blocks` is the count of open issues that the owner action of that number blocks, else 0.
+- `since` is the `questionAt` of the slot record for an approval and a question, the run `createdAt` for `deploy` and the PR `createdAt` for `pr`. Else it is the time the tick first saw the entry. A change of kind keeps that time.
+- The order is `deploy` first, then `blocks` descending, then the oldest `since`.
+- A tick under an open block or with an unknown session state keeps the stored queue and prints no `push owner` line.
+
+The deploy source reads the newest 20 runs of `ownerQueue.deployWorkflow` on the branch of `baseRef` after its first `/`. It reads nothing without the key.
+- The tick reads the jobs of each completed run and attempt it has not cached, newest first, at most 5 per tick.
+- A job that fails opens a failure keyed by job name. It stays until a later run or attempt completes that job with `success`. A skipped job clears nothing.
+- A stored failure whose run left the 20 runs gets one read by run id each tick. A later attempt with `success` clears it. These reads do not count toward the 5.
+- A failed PR or run read throws the tick.
+
+`flow owner` prints one line per entry, or `owner queue empty`. A line is `<kind> <#N or -> <age> blocks <count> <action>`. It reads only `status-facts.json`, so the age is as of its own run.
+
+The tick prints `push owner <line>` once per new entry. The orchestrator sends it as one PushNotification `Owner: <line>`.
+- A `question` or `approval` entry gets no line, because step 3 of [Escalate](#escalate) already pushes the question.
+- A tick with no stored queue stores every entry and prints none, as the first run of [Upkeep](#upkeep).
+- A line over the push limit ends with `...`.
+- `STOP`, a pause and a hold suppress nothing.
+
+The tick prints one `push owner digest <n> entries: <kind> #<N> <age>, ...` per local day of `cost.timeZone`, at the first tick at or after `ownerQueue.digestHour`, while the queue is not empty. A digest over the push limit ends with `and <k> more`.
+
+`notices.json` holds `ownerQueue` (first-seen time per entry), `runs` (jobs per run and attempt), `deployFailures` and `ownerDigest` (the day of the last digest). `status-facts.json` holds `ownerQueue`, one `{ kind, number, since, blocks, action }` per entry.
 
 ## Watch
 
@@ -416,7 +452,7 @@ An agent judges the findings and writes nothing. The orchestrator applies its ve
 
 ### Status JSON
 
-The tick writes `status-facts.json` under the flow state, next to `watch-facts.json`, only while the session state is known. It holds the tick time `at`, the `next` pick, the title and group key of each open issue, the owner actions, the open approvals, the parked issues, and each open parent with sub-issues and its chain. `flow status --json` reads that file and the other state files. It reads no tracker. So `factsAt`, `next`, the titles, the derived group keys and the chains are as of the last tick.
+The tick writes `status-facts.json` under the flow state, next to `watch-facts.json`, only while the session state is known. It holds the tick time `at`, the `next` pick, the title and group key of each open issue, the owner actions, the open approvals, the parked issues, the [owner queue](#owner-queue), and each open parent with sub-issues and its chain. `flow status --json` reads that file and the other state files. It reads no tracker. So `factsAt`, `next`, the titles, the derived group keys and the chains are as of the last tick.
 
 A chain lists the closed sub-issues first, in tracker order. Each open sub-issue then follows its open blockers in the chain. A tie keeps tracker order. A cycle keeps tracker order for the rest. The tracker gives no blockers of a closed issue.
 
@@ -573,7 +609,7 @@ The generic tool has two folders. The owner chose this split on 2026-11-30.
 
 | Part | Generic | Folder | Project part |
 |---|---|---|---|
-| CLI | `tick`, `watch`, `upkeep`, `claim`, `release`, `unclaim`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `fresh`, `question`, `inbox`, `log`, `cost`, `start`, `respawn`, `resume-claim`, `nudge`, `ask`, `answer`, `propose`, `close-tab`, `close-parent`, `open-milestone`, `plan`, `note`, `config`, `doctor`, `init`, `orchestrate` | `tools/flow/` | none |
+| CLI | `tick`, `watch`, `upkeep`, `claim`, `release`, `unclaim`, `status`, `stop`, `pause`, `unpause`, `paused`, `allow`, `hold`, `queue`, `locked`, `gate`, `resume`, `phase`, `next`, `fresh`, `question`, `inbox`, `owner`, `log`, `cost`, `start`, `respawn`, `resume-claim`, `nudge`, `ask`, `answer`, `propose`, `close-tab`, `close-parent`, `open-milestone`, `plan`, `note`, `config`, `doctor`, `init`, `orchestrate` | `tools/flow/` | none |
 | Adapters | tracker `github`, runner `herdr`, `tmux` and `print`, session state `claude-agents`, notifier `push` | `tools/flow/` | the backend choice in the config |
 | Config | the schema, its defaults and the layers, per [Config](#config) | `tools/flow/` | `flow.config.json` |
 | Skills | `flow`, `flow-resume`, `flow-orchestrate`, `flow:config`, `flow:setup`, `flow:start-issue`, `flow:land-branch` | `.claude/skills/flow/` | `create-issues`, `close-stage` and the stage rules |
@@ -776,8 +812,11 @@ One schema in `tools/flow/config.mjs` is the only list of keys. It replaces `DEF
 | `baseRef`, `lockfile`, `questionSkill`, `commitSkill`, `flowDir` | required | a string | project |
 | `worktreeSetup`, `orderCommand`, `milestoneCommand`, `gateCommand`, `installCommand`, `mainCheckCommand` | required | a string | project |
 | `planDir` | required | a relative path | project |
+| `ownerQueue.pullRequestHours` | 24 | at least 1 | user |
+| `ownerQueue.digestHour` | 9 | 0 to 23 | user |
+| `ownerQueue.deployWorkflow` | none, no deploy entries | a string | project |
 
-A key that names a command, a skill, an agent, a tracker label, a board field, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, a spend limit, the time zone of the spend day or a runner setting has user scope.
+A key that names a command, a skill, an agent, a tracker label, a board field, a tracker workflow, a path, a ref or the tracker has project scope. Such a value runs code or decides an unattended merge, so it changes only by a reviewed PR. `maxTurns` has project scope because a hook reads it. A key that sets a capacity, a wait, an hour of the day, a spend limit, the time zone of the spend day or a runner setting has user scope.
 
 ### Layers
 
@@ -890,6 +929,9 @@ Each bullet ships with the issue of its section.
   - The first tick with a free slot and no ready issue prints one `propose` line, logs `propose` and prints no `push` line. The next tick of the spell within `stallMinutes` of the last `propose` entry prints none. A later tick prints it again. A `proposal` or `propose-refused` entry since the spell start stops the reprint. A tick with a ready issue ends the spell, and the next empty tick prints `propose` again. `STOP`, a pause or a hold prints none. A conflict-held issue that turns from `candidate` to `kept` and back across pick key changes prints one `propose` line. A free slot whose candidates all have a skip prints `propose` with one `skipped #<N> <reason>` part per skip. A pick reset in each wake prints one `propose` line and keeps the spell. A skip that expires in an open spell prints `candidate` and keeps the spell. A slot record claimed after the spell start ends the spell, and the next empty tick prints `propose` again. A `start` or `resume-claim` entry after the spell start ends the spell when its slot record is gone. The next empty tick prints `propose` again. Such an entry before the spell start keeps it. An unskipped ready issue beside a skipped one ends the spell. Three turn groups with only skipped issues and a waiting group with an unskipped issue print `propose`, also when one turn group holds a slot record. A waiting group's issue starts no spell while a turn group has no ready issue. An old `emptyQueue` notice is dropped.
   - `flow propose` stores `proposal.json`, logs `proposal` and prints the push line with both criteria, and `unblock none` for an empty list. After a `propose` entry with skips, the line and the `proposal` reason end with its skip part. A second proposal in one spell refuses. It refuses without a spell, without `unblock`, with 4 value entries, with two empty lists, with a two-line reason and with an issue that is not open. `status` prints the proposal lines after the owner line, and `status --json` holds `proposal`. A claim of a new issue removes `proposal.json`. A claim of an issue that holds a slot record keeps it.
   - A slot record of a planning issue with a stored question is one open approval. Without the question or without the label it is none. `status` prints the approval line, and `status --json` holds `approvals`. A tick under an open block keeps the stored approvals.
+- Owner queue: a tick state with an owner-steps issue and no blocker, an open PR on no slot branch past `ownerQueue.pullRequestHours` and a failed deploy job gives three entries in the order of [Owner queue](#owner-queue). A younger PR and a PR on a slot branch give none. An issue that is an approval, a stored question and a question-labelled owner action gives one `approval` entry. A later run that completes the failed job with `success` clears the failure. A later run that skips it, and a run that left the 20 runs, keep it. A re-run outside the 20 runs that succeeds clears it through the read by run id. With 8 uncached runs one tick reads 5 and the next reads 3. A throwing run read throws the tick and writes no state file. Without `ownerQueue.deployWorkflow` no run is read.
+  - `flow owner` after that tick prints the three lines in order and makes no tracker read. With no entry it prints `owner queue empty`.
+  - A first tick with two entries prints no `push owner` line. A next tick with one new `action` and one new `pr` entry prints two and logs two `push` entries. A third tick prints none. A new `question` entry prints none. At 08:59 in `Europe/Berlin` no digest prints, at 09:00 one prints, at 09:30 none prints and at 09:00 the next day one prints. An empty queue prints none. A digest over the push limit ends with `and <k> more`. `digestHour` 24 and `pullRequestHours` 0 fail the config load, and `deployWorkflow` in a user file fails as a project-scope key.
 - Unclaim: the test `unclaim returns a released issue with steps and a merged first PR to the pick` clears the board status, then removes the assignee, logs one `unclaim` entry and prints `unclaimed #<N>`. After it the issue passes the claimed and assigned checks of the pick and the assignee check of the claim. A board item at another status keeps its status. An unassigned issue gets only the clear. A closed issue, another assignee, a slot record, a carried branch, no merged release and a newest release without a merge each refuse with no tracker write and no log entry. A board without the status field refuses with no tracker write and no log entry, and the issue keeps its assignee. With a read injected and no write it refuses with `read-only:`.
 - Escalate: `flow ask` writes the slot record, the label and the log line, and the tick prints one `question` line for it. `flow answer` sends the text of its file on one line and clears the question and the label. `flow release` removes the question label. On an open issue with a worktree whose slot record stores a question it keeps it. Without a worktree it removes it. On an open issue with a worktree whose resumed claim stores no question yet it keeps it. On a closed issue it removes it, also for a resumed claim. A claim that reaps the slot record of a closed issue removes it, and the record of an open issue keeps it. A failing label read still returns the claim. The hook denies AskUserQuestion in a session that holds a slot. A worker start carries no Remote Control. `inbox` lists a waiting session and a stored question of an idle session from a fixture. A probe worker question reaches the owner's phone through the orchestrator. A probe worker that waits for a background agent ends turns and sends no push. A test fails when a hook and the CLI disagree on the slot record format.
 - Watch: a fixture worker that stalls gets one nudge, then an owner question. A busy worker with a stale heartbeat gets an owner question. A busy `pr-open` worker gets none up to 2 × `stallMinutes` and one after. A `waiting` worker with a stale heartbeat gets one owner question per wait. A fresh `waiting` session ends `watch` only while `STOP` exists, its finish is not yet pushed and no slot session is `busy`. A stored question that is not asked yet ends it. An idle worker with a stored question gets no nudge. `watch` prints the tick lines after an event and the event alone after a quiet tick. `watch` holds the `watch` lock during its tick and saves its printed lines with its pid. A watch whose `watch.json` is removed or replaced during its wait runs no tick and prints nothing. `watch moved` during the wait of a watch prints `running`. It prints the saved lines of an ended watch once, and nothing for an ended watch with no saved lines or no record. A watch whose wait finds no own session, whose tick prints only `unknown`, or whose tick throws exits other than 0, and `watch moved` prints `unknown`, `unknown` or `failed <message>` once. Another `watch` argument throws the usage.
