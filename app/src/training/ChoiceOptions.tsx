@@ -8,7 +8,7 @@ type Props = { groupRef: RefObject<HTMLDivElement | null>; card: SessionCard; pi
 export function ChoiceOptions({ groupRef, card, picked, onPick }: Props): JSX.Element {
   const options = card.options ?? [];
   return (
-    <div ref={groupRef} tabIndex={-1} className={styles.options} data-pair={options.length === 2 ? '' : undefined}>
+    <div ref={groupRef} tabIndex={-1} lang="en" className={styles.options} data-pair={options.length === 2 ? '' : undefined}>
       {options.map((option) => {
         const result = picked === null ? undefined : option === card.answer ? 'right' : option === picked ? 'wrong' : 'rest';
         return (

@@ -4,8 +4,9 @@ import { type JSX, useEffect, useRef } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { ToastSlot } from '../notices/toast.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { useCardLesson } from './card-lesson.ts';
-import { Prompt } from './Prompt.tsx';
+import { Prompt, promptLang } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import * as session from './session.css.ts';
 import * as styles from './summary.css.ts';
@@ -27,9 +28,10 @@ const redMarked = (run: Run): { card: SessionCard; station: number }[] => {
 function RedCard({ card, station }: { card: SessionCard; station: number }): JSX.Element {
   const t = useT();
   const { line } = useCardLesson(card);
+  const native = useProfile().data.nativeLanguage;
   return (
     <li className={styles.card} data-line={line}>
-      <Prompt text={card.prompt} className={styles.cardPrompt} />
+      <Prompt text={card.prompt} lang={promptLang(card, native)} className={styles.cardPrompt} />
       <p className={styles.cardMeta}>{t('session.summary.card', { n: station, type: t(`session.type.${card.type}`) })}</p>
     </li>
   );

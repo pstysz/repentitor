@@ -1800,3 +1800,68 @@ test('a translate card answers in a text area where Enter checks and Shift+Enter
   await user.keyboard('{Enter}');
   expect(screen.getByRole('region', { name: 'Correct' })).toBeDefined();
 });
+
+test('a vocab prompt carries the native language', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  expect(screen.getByText('wstawać').getAttribute('lang')).toBe('pl');
+});
+
+test('a translate prompt carries the native language', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
+  expect(screen.getByText('Say that your office is your home.').getAttribute('lang')).toBe('pl');
+});
+
+test('the reveal of a vocab card is English and its explanation native', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.type(field(), 'get up{Enter}');
+  const verdict = screen.getByRole('region', { name: 'Correct' });
+  const reveal = within(verdict).getByText('get up');
+  expect(reveal.getAttribute('lang')).toBe('en');
+  expect(reveal.tagName).toBe('SPAN');
+  expect(within(verdict).getByText('A phrasal verb.').getAttribute('lang')).toBe('pl');
+});
+
+test('a cloze card has a native cue and an English prompt', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: clozeLesson }) }));
+  const cue = screen.getByText('Ona pracuje w biurze.');
+  expect(cue.getAttribute('lang')).toBe('pl');
+  expect(cue.nextElementSibling?.getAttribute('lang')).toBe('en');
+});
+
+test('the options of a choice card are English', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: choiceLesson }) }));
+  expect(screen.getByRole('button', { name: 'came' }).parentElement?.getAttribute('lang')).toBe('en');
+});
+
+test('a red card of a gap summary has an English prompt', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await gapSummary(user);
+  const card = screen.getByText('Card 1 · Fill the gap').closest('li') as HTMLElement;
+  expect((card.querySelector('p') as HTMLElement).getAttribute('lang')).toBe('en');
+});
+
+test('a red card of a vocab summary has a native prompt', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.type(field(), 'sit{Enter}');
+  await user.click(nextButton());
+  await user.type(field(), 'get up{Enter}');
+  await user.click(nextButton());
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(screen.getByText('wstawać').getAttribute('lang')).toBe('pl');
+});
+
+test('the model check has a native explanation and an English correction', async () => {
+  const user = await answerCard(gapLesson, 'is working');
+  await user.click(askButton());
+  const corrected = await screen.findByText('She is working in an office.');
+  expect(corrected.getAttribute('lang')).toBe('en');
+  expect(screen.getByText('It works, but it sounds formal.').getAttribute('lang')).toBe('pl');
+});
+
+test('the Describe hint and the letter pattern are English', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, described('Done.').port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  expect((await screen.findByText('Done.')).getAttribute('lang')).toBe('en');
+  expect(screen.getByRole('img').getAttribute('lang')).toBe('en');
+});

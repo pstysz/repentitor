@@ -68,7 +68,7 @@ function LetterRow({ step, used, offered }: { step: HintStep; used: boolean; off
     <>
       <p className={styles.hintRow}>
         <span className={styles.hintLabel}>{t('session.hint.letters')}</span>
-        <span role="img" aria-label={step.pattern} className={styles.slots}>
+        <span role="img" lang="en" aria-label={step.pattern} className={styles.slots}>
           {slots.map(({ char, id }) => (
             <span key={id} className={styles.slot} data-slot={char === '_' ? 'blank' : char === ' ' ? 'space' : 'letter'} aria-hidden="true">
               {char === '_' || char === ' ' ? null : char}
@@ -91,7 +91,9 @@ function DescriptionRow({ description }: { description: Description }): JSX.Elem
   return (
     <p className={styles.hintRow}>
       <span className={styles.hintLabel}>{t('session.hint.description')}</span>
-      <span className={styles.hintText}>{text}</span>
+      <span {...(description.status === 'shown' && { lang: 'en' })} className={styles.hintText}>
+        {text}
+      </span>
     </p>
   );
 }

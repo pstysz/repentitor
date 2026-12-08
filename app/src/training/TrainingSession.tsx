@@ -31,6 +31,7 @@ import type { LearnerData } from '../learner/port.ts';
 import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { ToastSlot, useToast } from '../notices/toast.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { ReportForm } from '../reports/ReportForm.tsx';
 import { useSession } from '../session.tsx';
 import { help } from '../views/form.css.ts';
@@ -40,7 +41,7 @@ import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
 import { isGenerated, shownCue } from './cards.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
-import { Prompt } from './Prompt.tsx';
+import { Prompt, promptLang } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
 import { Summary } from './Summary.tsx';
@@ -181,6 +182,7 @@ type CardViewProps = {
 
 function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
+  const native = useProfile().data.nativeLanguage;
   const trainer = useTraining();
   const answerCard = useAnswer();
   const model = useModel('hint');
@@ -351,8 +353,12 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
             <div className={styles.promptBlock} tabIndex={0}>
               {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
-              {shownCue(card) && <p className={styles.cue}>{shownCue(card)}</p>}
-              <Prompt text={card.prompt} />
+              {shownCue(card) && (
+                <p lang={native} className={styles.cue}>
+                  {shownCue(card)}
+                </p>
+              )}
+              <Prompt text={card.prompt} lang={promptLang(card, native)} />
             </div>
           </div>
           {card.options === null ? (
