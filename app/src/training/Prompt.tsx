@@ -1,12 +1,17 @@
+import type { SessionCard } from '@repentitor/core/session/card';
 import { Fragment, type JSX } from 'react';
 import * as styles from './session.css.ts';
 
 const GAP = '___';
 
-export function Prompt({ text, className = styles.prompt }: { text: string; className?: string }): JSX.Element {
+export const promptLang = (card: SessionCard, native: string): string => (card.type === 'vocab' || card.type === 'translate' ? native : 'en');
+
+type Props = { text: string; lang: string; className?: string };
+
+export function Prompt({ text, lang, className = styles.prompt }: Props): JSX.Element {
   let start = 0;
   return (
-    <p className={className}>
+    <p lang={lang} className={className}>
       {text.split(GAP).map((part, index) => {
         const key = start;
         start += part.length + GAP.length;

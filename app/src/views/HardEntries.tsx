@@ -73,12 +73,20 @@ function TrickyRow({ row, at, leadRef, statusId }: RowProps): JSX.Element {
   const language = useLanguage();
   const timeZone = useTimeZone();
   const trainer = useTraining();
+  const { data: profile } = useProfile();
   const { task, lesson, state } = row;
+  const titleLang = task.nativeTitle ? profile.nativeLanguage : 'en';
   return (
     <li className={styles.row}>
       <span>
-        <span className={library.title}>{task.type === 'correction' ? <CapsText text={task.title} ok /> : task.title}</span>
-        {task.native !== undefined && <span className={library.sub}>{task.native}</span>}
+        <span className={library.title} lang={titleLang}>
+          {task.type === 'correction' ? <CapsText text={task.title} ok /> : task.title}
+        </span>
+        {task.native !== undefined && (
+          <span className={library.sub} lang={profile.nativeLanguage}>
+            {task.native}
+          </span>
+        )}
         <span className={removed.meta}>
           {lesson === null ? t('view.words.title') : t('removed.place', { kind: lesson.kind, number: lesson.number, type: task.type })}
         </span>
@@ -96,7 +104,10 @@ function TrickyRow({ row, at, leadRef, statusId }: RowProps): JSX.Element {
           leadRef.current?.focus();
         }}
       >
-        {t(at === null ? 'tricky.mark' : 'tricky.unmark')} <span className={hidden}>{task.title}</span>
+        {t(at === null ? 'tricky.mark' : 'tricky.unmark')}{' '}
+        <span className={hidden} lang={titleLang}>
+          {task.title}
+        </span>
       </button>
       {at !== null && <Explain entryKey={task.key} title={task.title} statusId={statusId} leadRef={leadRef} />}
     </li>

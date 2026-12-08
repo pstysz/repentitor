@@ -23,7 +23,7 @@ test('a lesson yields a task for each item and each exercise', () => {
   expect(tasksOf(lesson)).toEqual([
     { key: 'L03:c01', lesson, type: 'correction', title: 'She WORKS in an office.' },
     { key: 'L03:v01', lesson, type: 'vocab', title: 'wake up', native: 'obudzić się' },
-    { key: 'L03:ex:e01', lesson, type: 'exercise', title: 'Pracuję w domu.' },
+    { key: 'L03:ex:e01', lesson, type: 'exercise', title: 'Pracuję w domu.', nativeTitle: true },
     { key: 'L03:ex:e02', lesson, type: 'exercise', title: 'She ___ in an office.' },
   ]);
 });

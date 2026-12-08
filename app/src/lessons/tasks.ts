@@ -8,6 +8,7 @@ export type Task = {
   type: 'correction' | 'vocab' | 'exercise' | 'own';
   title: string;
   native?: string;
+  nativeTitle?: true;
 };
 
 export type LessonTask = Task & { lesson: LessonDoc; type: 'correction' | 'vocab' | 'exercise' };
@@ -23,6 +24,7 @@ export const tasksOf = (lesson: LessonDoc): LessonTask[] => [
     lesson,
     type: 'exercise' as const,
     title: exercise.type === 'translate' ? exercise.native : exercise.sentence,
+    ...(exercise.type === 'translate' && { nativeTitle: true as const }),
   })),
 ];
 

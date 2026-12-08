@@ -9,6 +9,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { capsOk } from '../lessons/task-row.css.ts';
 import { BadIcon, FlagIcon, MoreIcon, OfflineIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { secondary, spinner } from '../theme/button.css.ts';
 import { type Unavailable, useAvailabilityNote } from './availability-note.ts';
 import { revealOf } from './reveal.ts';
@@ -33,16 +34,21 @@ export type CheckBox = Checked | Unavailable;
 function CheckContent({ box, uncountable }: { box: CheckBox; uncountable: boolean }): JSX.Element {
   const t = useT();
   const note = useAvailabilityNote('check');
+  const native = useProfile().data.nativeLanguage;
   switch (box.status) {
     case 'done':
       return (
         <>
           <p className={styles.checkLabel}>{t(`session.check.verdict.${box.check.verdict}`)}</p>
-          {box.check.explanation && <p className={styles.explain}>{box.check.explanation}</p>}
+          {box.check.explanation && (
+            <p lang={native} className={styles.explain}>
+              {box.check.explanation}
+            </p>
+          )}
           {box.corrected && (
             <p className={styles.checkFix}>
               <span aria-hidden="true">→ </span>
-              <span>{box.check.corrected}</span>
+              <span lang="en">{box.check.corrected}</span>
             </p>
           )}
           {uncountable && box.check.verdict !== 'wrong' && <p className={styles.checkLabel}>{t('session.check.hinted')}</p>}
@@ -124,6 +130,7 @@ type VerdictBandProps = {
 export function VerdictBand({ card, outcome, hinted, check, state, suggestion }: VerdictBandProps): JSX.Element {
   const t = useT();
   const id = useId();
+  const native = useProfile().data.nativeLanguage;
   const reveal = revealOf(card);
   let start = 0;
   return (
@@ -137,23 +144,29 @@ export function VerdictBand({ card, outcome, hinted, check, state, suggestion }:
       {state !== undefined && suggestHard(state) && <HardSuggestion {...suggestion} />}
       <p className={styles.reveal}>
         <span className={styles.hidden}>{`${t('session.correctAnswer')} `}</span>
-        {typeof reveal === 'string' ? (
-          <CapsText text={reveal} ok />
-        ) : (
-          reveal.map((part) => {
-            const key = start;
-            start += part.text.length;
-            return part.caps ? (
-              <b key={key} className={capsOk}>
-                {part.text}
-              </b>
-            ) : (
-              <Fragment key={key}>{part.text}</Fragment>
-            );
-          })
-        )}
+        <span lang="en">
+          {typeof reveal === 'string' ? (
+            <CapsText text={reveal} ok />
+          ) : (
+            reveal.map((part) => {
+              const key = start;
+              start += part.text.length;
+              return part.caps ? (
+                <b key={key} className={capsOk}>
+                  {part.text}
+                </b>
+              ) : (
+                <Fragment key={key}>{part.text}</Fragment>
+              );
+            })
+          )}
+        </span>
       </p>
-      {card.explain && <p className={styles.explain}>{card.explain}</p>}
+      {card.explain && (
+        <p lang={native} className={styles.explain}>
+          {card.explain}
+        </p>
+      )}
       <div role="status" className={check === undefined ? styles.hidden : styles.checkBox}>
         {check !== undefined && <CheckContent box={check} uncountable={hinted && outcome === 'wrong'} />}
       </div>
