@@ -338,6 +338,23 @@ describe('Weakest lessons and tags with practise', () => {
     expect(within(rows()[1] as HTMLElement).getByText('phrasal verbs', { ignore: `.${hidden}` })).toBeDefined();
   });
 
+  test('a lesson row marks its topic and the hidden suffix as native, a tag row marks neither', () => {
+    openProgress(dataOf({ states: weakStates, tagged: 4 }));
+    const [lessonRow, tagRow] = rows() as [HTMLElement, HTMLElement];
+    expect(
+      within(lessonRow)
+        .getByText('Future plans', { ignore: `.${hidden}` })
+        .getAttribute('lang'),
+    ).toBe('pl');
+    expect(lessonRow.querySelector(`button .${hidden}`)?.getAttribute('lang')).toBe('pl');
+    expect(
+      within(tagRow)
+        .getByText('phrasal verbs', { ignore: `.${hidden}` })
+        .hasAttribute('lang'),
+    ).toBe(false);
+    expect(tagRow.querySelector(`button .${hidden}`)?.hasAttribute('lang')).toBe(false);
+  });
+
   test('an own word gets no weakest lesson row', () => {
     openProgress({
       ...dataOf({ states: weakStates }),

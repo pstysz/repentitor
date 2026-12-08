@@ -27,6 +27,7 @@ import { formatLessonDate } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
 import { useModel } from '../model/ModelCalls.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { secondary } from '../theme/button.css.ts';
 import { canAsk } from '../training/availability-note.ts';
 import { cardsOf } from '../training/cards.ts';
@@ -84,6 +85,7 @@ const entriesOf = (data: LearnerData): ProgressEntry[] => {
 function Content({ data, onStart }: { data: LearnerData; onStart: (cards: SessionCard[]) => void }): JSX.Element {
   const t = useT();
   const language = useLanguage();
+  const native = useProfile().data.nativeLanguage;
   const trainer = useTraining();
   const timeZone = useTimeZone();
   const available = canAsk(useModel('check').availability);
@@ -133,17 +135,23 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
   const weakRow = (kind: 'lesson' | 'tag', name: string, share: number): JSX.Element => {
     const lesson = kind === 'lesson' ? data.lessons[name] : undefined;
     const title = lesson === undefined ? name : lesson.topic;
+    const titleLang = lesson === undefined ? undefined : native;
     return (
       <li key={name} className={lesson === undefined ? styles.tagRow : styles.row}>
         {lesson === undefined ? null : <Roundel lesson={lesson} />}
         <span>
-          <span className={styles.rowTitle}>{title}</span>
+          <span className={styles.rowTitle} lang={titleLang}>
+            {title}
+          </span>
           <span className={styles.meta}>
             <strong>{percent(Math.round(100 * share))}</strong> {t('progress.correct')}
           </span>
         </span>
         <button type="button" className={secondary} disabled={trainer === null} onClick={() => practise(kind, name)}>
-          {t('progress.weak.practise')} <span className={hidden}>{title}</span>
+          {t('progress.weak.practise')}{' '}
+          <span className={hidden} lang={titleLang}>
+            {title}
+          </span>
         </button>
       </li>
     );
