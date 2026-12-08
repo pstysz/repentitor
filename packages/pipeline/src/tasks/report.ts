@@ -50,6 +50,14 @@ export const patchEntryCap = (markdown: string): number => readRow(markdown, ent
 
 export const reportFailureLimit = (markdown: string): number => readRow(markdown, failureLimitRow, /^(\d+) paid failed/);
 
+const retryTimeRow = 'Report retry time';
+
+export const reportRetrySchedule = (markdown: string): string => {
+  const found = /^daily at (\d{2}):(\d{2}) UTC$/.exec(parameterCell(markdown, retryTimeRow));
+  if (found === null) throw new Error(`cannot read the "${retryTimeRow}" row`);
+  return `${Number(found[2])} ${Number(found[1])} * * *`;
+};
+
 export type ReportInput = {
   profile: { nativeLanguage: string; level: CefrLevel };
   report: Pick<Report, 'key' | 'reason' | 'comment' | 'userAnswer' | 'verdict' | 'snapshot'>;
