@@ -357,6 +357,67 @@ test('reports rejects when the server read fails', async () => {
   await expect(firestoreProfilePort(app).reports('learner-1')).rejects.toThrow('unavailable');
 });
 
+type SourcesCall = [{ path: string }, (snap: unknown) => void, (error: Error) => void];
+
+const sourceDocs = (...docs: [string, DocumentData][]) => ({ docs: docs.map(([id, data]) => ({ id, data: () => data })) });
+
+function watchLinkedCalls(): { emitted: unknown[][]; call: SourcesCall; stop: ReturnType<typeof vi.fn>; unsubscribe: () => void } {
+  const emitted: unknown[][] = [];
+  const stop = vi.fn();
+  vi.mocked(onSnapshot).mockReturnValueOnce(stop);
+  const unsubscribe = firestoreProfilePort(app).watchLinkedDocs('learner-1', (docs) => emitted.push(docs));
+  const call = vi.mocked(onSnapshot).mock.calls[0] as unknown as SourcesCall;
+  return { emitted, call, stop, unsubscribe };
+}
+
+test('watchLinkedDocs listens to the sources collection and returns the unsubscribe', () => {
+  const { call, stop, unsubscribe } = watchLinkedCalls();
+  expect(collection).toHaveBeenCalledWith({ kind: 'db' }, 'learners/learner-1/sources');
+  expect(call[0]).toEqual({ path: 'learners/learner-1/sources' });
+  expect(stop).not.toHaveBeenCalled();
+  unsubscribe();
+  expect(stop).toHaveBeenCalledTimes(1);
+});
+
+test('watchLinkedDocs emits only sources with a docId, titled from sync.title, in snapshot order', () => {
+  const { emitted, call } = watchLinkedCalls();
+  call[1](
+    sourceDocs(
+      ['s2', { docId: 'doc-2', sync: { title: 'Lesson notes' } }],
+      ['seed', { sections: {} }],
+      ['s1', { docId: 'doc-1', sync: { title: 'Phrasal verbs' } }],
+    ),
+  );
+  expect(emitted).toEqual([
+    [
+      { id: 's2', title: 'Lesson notes' },
+      { id: 's1', title: 'Phrasal verbs' },
+    ],
+  ]);
+});
+
+test.each([
+  ['no sync map', { docId: 'doc-1' }],
+  ['a sync map without a title', { docId: 'doc-1', sync: { lastRunAt: 1 } }],
+  ['a title that is not a string', { docId: 'doc-1', sync: { title: 5 } }],
+])('watchLinkedDocs gives a linked source with %s no title', (_name, data) => {
+  const { emitted, call } = watchLinkedCalls();
+  call[1](sourceDocs(['s1', data]));
+  expect(emitted).toEqual([[{ id: 's1' }]]);
+});
+
+test('watchLinkedDocs emits an empty list for a source that has no docId', () => {
+  const { emitted, call } = watchLinkedCalls();
+  call[1](sourceDocs(['seed', { sections: {} }], ['bad', { docId: 7 }]));
+  expect(emitted).toEqual([[]]);
+});
+
+test('watchLinkedDocs emits nothing and does not throw on a listener error', () => {
+  const { emitted, call } = watchLinkedCalls();
+  expect(() => call[2](new Error('denied'))).not.toThrow();
+  expect(emitted).toEqual([]);
+});
+
 test('REPORT_LIST_LENGTH is the report list length of the parameters', () => {
   expect(parameters).toContain(`| Report list length | the ${REPORT_LIST_LENGTH} newest reports`);
 });
