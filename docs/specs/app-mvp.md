@@ -84,7 +84,7 @@ The operator sets up Auth once:
 4. Enable the Google provider, only after step 3. The review site is public and uses production Auth, so an earlier provider would admit anyone.
 5. Keep the authorized domains of the [Delivery stage spec](delivery.md#review-site) and add `<APP_DOMAIN>`.
 
-The app signs in with `signInWithPopup` and the Google provider. The sign-in view shows the reCAPTCHA branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
+The app signs in with `signInWithPopup` and the Google provider. The provider sets `prompt: 'select_account'`, so every sign-in shows the Google account chooser. The sign-in view shows the reCAPTCHA branding text, per [ADR 0010](../adr/0010-app-check-and-consent.md#decision).
 The sign-in view shows a fixed notice that registration is closed, under the lead and above the button.
 The [Public launch stage](../roadmap.md#stage-11-public-launch) removes it.
 
