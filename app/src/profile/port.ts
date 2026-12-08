@@ -27,8 +27,8 @@ export type ReportRow = {
   key: string;
   status: Report['status'];
   createdAt: number;
-  snapshot: Record<string, unknown> | null;
-  resolution?: { at: number; note?: string; code?: 'missing' | 'failed' | 'issued' | 'rejected' };
+  snapshot: Report['snapshot'];
+  resolution?: Pick<NonNullable<Report['resolution']>, 'at' | 'note' | 'code'>;
 };
 
 export type ProfileState = { status: 'loading' } | { status: 'absent' } | { status: 'present'; data: ProfileData } | { status: 'error' };

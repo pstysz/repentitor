@@ -72,6 +72,16 @@ test('the seed keeps an existing state', () => {
   expect(result.current).toEqual({ count: 1, at: 5 });
 });
 
+test('a subscriber sees a storage event for the key of an account', () => {
+  const { result } = renderHook(() => useSeen('u1', 3));
+  expect(result.current).toEqual({ count: 3, at: NOW });
+  localStorage.setItem('repentitor.reportsSeen.u1', JSON.stringify({ count: 7, at: 9 }));
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'repentitor.reportsSeen.u1' }));
+  });
+  expect(result.current).toEqual({ count: 7, at: 9 });
+});
+
 test('a subscriber sees a write', () => {
   writeSeen(localStorage, 'u1', { count: 1, at: 5 });
   const { result } = renderHook(() => useSeen('u1', 3));

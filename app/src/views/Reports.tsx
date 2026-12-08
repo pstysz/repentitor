@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { type JSX, useEffect, useRef, useState } from 'react';
+import { type JSX, useEffect, useEffectEvent, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
@@ -83,20 +83,21 @@ export function Reports(): JSX.Element {
   const learner = useLearnerData();
   const { uid, data: profile, port } = useProfile();
   const [seen] = useState(() => readSeen(deviceStorage(), uid));
-  const [rows, setRows] = useState<ReportRow[] | 'failed' | null>(null);
-  const answered = useRef(profile.answeredReports);
-  answered.current = profile.answeredReports;
+  const [read, setRead] = useState<{ rows: ReportRow[]; answered: Seen } | 'failed' | null>(null);
+  const loaded = learner.status !== 'loading';
+
+  const resolved = useEffectEvent((rows: ReportRow[]) => {
+    setRead({ rows, answered: { count: profile.answeredReports, at: Date.now() } });
+  });
 
   useEffect(() => {
     let live = true;
     port.reports(uid).then(
       (list) => {
-        if (!live) return;
-        setRows(list);
-        writeSeen(deviceStorage(), uid, { count: answered.current, at: Date.now() });
+        if (live) resolved(list);
       },
       () => {
-        if (live) setRows('failed');
+        if (live) setRead('failed');
       },
     );
     return () => {
@@ -104,9 +105,15 @@ export function Reports(): JSX.Element {
     };
   }, [port, uid]);
 
+  useEffect(() => {
+    if (read !== null && read !== 'failed' && loaded) writeSeen(deviceStorage(), uid, read.answered);
+  }, [read, loaded, uid]);
+
+  const rows = read === null || read === 'failed' ? read : read.rows;
+
   return (
     <ViewFrame title={t('view.reports.title')} back="/profile">
-      {rows === null || learner.status === 'loading' ? (
+      {rows === null || !loaded ? (
         <Loading />
       ) : rows === 'failed' ? (
         <div role="status" className={styles.failure}>

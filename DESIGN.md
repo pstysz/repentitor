@@ -595,7 +595,7 @@ Full-width buttons at 56 px with a 2 px border, bold 1.125rem text. After the an
 
 ### Chips
 
-A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-strong` border and Small type. Variants tint with `ok`, `bad` or `warn`. The line chip fills with the line plate.
+A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-strong` border and Small type. Variants tint with `ok`, `bad` or `warn`. The line chip fills with the line plate. The New chip of the Reports view fills with `ink` and sets its text in `bg`.
 
 ### Notices
 
@@ -622,7 +622,7 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 - **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`.
 - **Safe area**: the tab bar pads its bottom by the bottom inset. Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
-- **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile tab carries the dot while a report has an answer the device has not seen.
+- **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile tab carries the dot while a report has an answer the device has not seen. The dot also shows while Profile is the active tab. Only the count badge hides on its own destination.
 - **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs, as the long prompt fade. On a phone only 2 of the 4 lesson tabs fit.
 
 ### List rows and lesson card

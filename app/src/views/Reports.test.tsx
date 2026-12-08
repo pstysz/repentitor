@@ -8,7 +8,7 @@ import type { LearnerData } from '../learner/port.ts';
 import type { ProfileData, ReportRow } from '../profile/port.ts';
 import { readSeen, writeSeen } from '../reports/seen.ts';
 import { signedIn } from '../test-auth.ts';
-import { fakeLearner } from '../test-learner.ts';
+import { fakeLearner, liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 
 const lesson3 = {
@@ -265,10 +265,15 @@ describe('the reports view', () => {
     expect(screen.getByText('New report answers')).toBeDefined();
   });
 
-  test('waits for the learner state before it shows rows', async () => {
-    open(fixtures(), {}, fakeLearner({ status: 'loading' }));
+  test('waits for the learner state before it shows rows and writes the seen state', async () => {
+    const learner = liveLearner({ status: 'loading' });
+    open(fixtures(), {}, learner.port);
     await act(async () => undefined);
     expect(screen.getByText('Loading…')).toBeDefined();
     await waitFor(() => expect(port.reports).toHaveBeenCalledTimes(1));
+    expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 1, at: seenAt });
+    act(() => learner.emit({ status: 'fresh', data: data() }));
+    await screen.findByText('wake up');
+    expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now });
   });
 });

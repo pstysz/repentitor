@@ -3,13 +3,22 @@ import { deviceStorage } from '../learner/LearnerData.tsx';
 
 export type Seen = { count: number; at: number };
 
-const keyOf = (uid: string) => `repentitor.reportsSeen.${uid}`;
+const KEY_PREFIX = 'repentitor.reportsSeen.';
+
+const keyOf = (uid: string) => `${KEY_PREFIX}${uid}`;
 
 const listeners = new Set<() => void>();
 
 const subscribe = (listener: () => void): (() => void) => {
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === null || event.key.startsWith(KEY_PREFIX)) listener();
+  };
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+  };
 };
 
 function stored(storage: Storage, uid: string): string | null {
