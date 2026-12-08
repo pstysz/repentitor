@@ -675,7 +675,7 @@ This repository is the only source of the flow. The owner chose this on 2026-12-
 
 - #734 landed `copier.yml`, the bootstrap script in `template/` and the `board` fix of doctor in `plugin/lib/`. #735 landed the `interview` skill in `template/`. #733 closed without the rest of the template.
 - `copier.yml` and `template/` stay frozen in the plugin repository, per #383. The mirror command writes only `plugin/`, so it leaves them.
-- This repository ports none of them. #763 ports the `board` fix and the start checks of #726 before the first mirror run, because the mirror replaces `plugin/lib/`.
+- This repository ports none of `copier.yml`, `template/`, the bootstrap script and the `interview` skill. #763 ports the `board` fix and the start checks of #726 before the first mirror run, because the mirror replaces `plugin/lib/`.
 
 ### Cutover
 
