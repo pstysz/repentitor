@@ -13,7 +13,7 @@ import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
 import { ownerWatch } from './owner.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
-import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch } from './start-issue.mjs';
+import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
@@ -1824,29 +1824,51 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
   const queued = readQueue(queuePath(commonDir, config.stateDir));
   const scopes = tracker.scopes();
-  const ordered = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
   const blocked = (hold?.issues ?? []).filter((number) => {
     const issue = scopes.find((candidate) => candidate.number === number);
     return (
       issue !== undefined &&
       !slots.some((slot) => slot.issue === number) &&
-      !ordered.includes(number) &&
       ![config.labels.parked, config.labels.question].some((label) => issue.labels.includes(label)) &&
       blockerProblem(tracker.blockers(number)) !== null
     );
   });
   const parents = tracker.openParents();
-  const outside = queued.filter(
-    (number) => scopes.some((issue) => issue.number === number) && !slots.some((slot) => slot.issue === number) && !ordered.includes(number),
+  const isParent = (/** @type {number} */ number) => parents.some((parent) => parent.number === number);
+  const worktrees = read(['git', 'worktree', 'list', '--porcelain']);
+  const refs = {
+    worktrees,
+    local: read(['git', 'branch', '--format=%(refname:short)']),
+    remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
+  };
+  const roles = tracker.authorRoles();
+  const names = { parked: config.labels.parked, question: config.labels.question, inProgress: config.board.inProgress };
+  /** @type {Map<number, string>} */
+  const startProblems = new Map();
+  for (const issue of scopes) {
+    const problem = isParent(issue.number) ? null : startProblem({ ...issue, role: roles[issue.number] }, refs, names);
+    if (problem !== null) startProblems.set(issue.number, problem);
+  }
+  /** @type {{ number: number, title: string, cause: string }[]} */
+  const orderSkipped = (order.skipped ?? []).map((/** @type {{ number: number, title: string, cause: string }} */ entry) => ({
+    number: entry.number,
+    title: entry.title,
+    cause: startProblems.get(entry.number) ?? entry.cause,
+  }));
+  const listed = new Set(orderSkipped.map((entry) => entry.number));
+  const ordered = order.issues.map((/** @type {{ number: number }} */ issue) => issue.number);
+  const tickOnly = new Set(
+    [...ordered, ...[...startProblems.keys()].sort((a, b) => a - b)].filter((number) => startProblems.has(number) && !listed.has(number)),
   );
-  const refs =
-    outside.length > 0
-      ? {
-          worktrees: read(['git', 'worktree', 'list', '--porcelain']),
-          local: read(['git', 'branch', '--format=%(refname:short)']),
-          remote: read(['git', 'branch', '-r', '--format=%(refname:short)']),
-        }
-      : { worktrees: '', local: '', remote: '' };
+  const skipped = [
+    ...orderSkipped,
+    ...[...tickOnly].map((number) => ({
+      number,
+      title: scopes.find((issue) => issue.number === number)?.title ?? '',
+      cause: /** @type {string} */ (startProblems.get(number)),
+    })),
+  ];
+  const outside = queued.filter((number) => scopes.some((issue) => issue.number === number) && !slots.some((slot) => slot.issue === number));
   /** @type {Record<number, string>} */
   const queueProblems = {};
   for (const number of outside) {
@@ -1857,17 +1879,16 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
       blockerProblem(tracker.blockers(number)) ??
       branchProblem(number, refs) ??
       boardProblem(issue.projectItems, config.board.inProgress) ??
-      (parents.some((parent) => parent.number === number) ? 'has sub-issues' : null);
+      (isParent(number) ? 'has sub-issues' : null);
     if (problem !== null) queueProblems[number] = problem;
   }
   const assigned = scopes.filter((issue) => issue.assigned).map((issue) => issue.number);
-  const worktrees = read(['git', 'worktree', 'list', '--porcelain']);
   return {
     blocked,
-    queue: order.issues,
+    queue: order.issues.filter((/** @type {{ number: number }} */ issue) => !startProblems.has(issue.number) && !isParent(issue.number)),
     queued,
     queueProblems,
-    skipped: order.skipped ?? [],
+    skipped,
     closable: order.closable,
     planning: order.planning ?? [],
     parents,

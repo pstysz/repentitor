@@ -3098,10 +3098,18 @@ describe('cli tick', () => {
         throw new Error('auth read failed');
       },
       'make order --json': JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] }),
+      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': [
+        3, 4, 7, 9, 10, 12, 15,
+      ]
+        .map((number) => `${number}\tOWNER\tfalse`)
+        .join('\n'),
+      'git branch --format=%(refname:short)': 'trunk',
+      'git branch -r --format=%(refname:short)': 'origin/trunk',
       'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent': issueJson('urgent'),
       'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': issueJson('paused'),
       'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': JSON.stringify([
         { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
         {
           number: 12,
@@ -3288,15 +3296,20 @@ describe('cli tick', () => {
       parent: null,
       blockedBy: { nodes: [] },
     });
-    table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
-      open(7, 'Seven', []),
-      open(9, 'Nine', [], false),
-      open(12, 'Twelve', ['urgent']),
-    ]);
-    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
+    table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'] = JSON.stringify(
+      [open(7, 'Seven', []), open(9, 'Nine', [], false), open(10, 'Ten', [], false), open(12, 'Twelve', ['urgent'])],
+    );
+    table['make order --json'] = JSON.stringify({
+      issues: [
+        { number: 9, title: 'Nine', labels: [] },
+        { number: 10, title: 'Ten', labels: [] },
+      ],
+      closable: [],
+    });
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 10 home #10 [] Ten']);
     expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
     vi.setSystemTime(now + 31 * minute);
-    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 9 home #9 [] Nine']);
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 10 home #10 [] Ten']);
   });
 
   describe('hold', () => {
@@ -3312,10 +3325,10 @@ describe('cli tick', () => {
       writeFileSync(join(stateRoot, 'HOLD'), JSON.stringify({ at, issues }));
     }
 
-    it('reads no blockers and no repository without a hold', () => {
+    it('reads no blockers and the repository only for the role read without a hold', () => {
       const { reads, flow } = tickRepo();
       flow();
-      expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([]);
+      expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([repoView]);
     });
 
     it('removes the hold after its issues closed, one of them as not planned, with one push', () => {
@@ -3326,7 +3339,7 @@ describe('cli tick', () => {
       expect(starting(lines, 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
       expect(existsSync(join(stateRoot, 'HOLD'))).toBe(false);
       expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).hold).toBeUndefined();
-      expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([]);
+      expect(reads.filter((key) => key === repoView || key.includes('blocked_by'))).toEqual([repoView]);
       expect(starting(flow().split('\n'), 'push')).toEqual([]);
     });
 
@@ -3351,10 +3364,11 @@ describe('cli tick', () => {
         join(dir, '7.json'),
         JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt, ready: true, pid: 1, sessionId: 's7', phase: 'started' }),
       );
-      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
-        { number: 7, body: 'Seven body', comments: [], assignees: [{ login: 'a' }], labels: [], parent: null, blockedBy: { nodes: [] } },
-        { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
-      ]);
+      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'] =
+        JSON.stringify([
+          { number: 7, body: 'Seven body', comments: [], assignees: [{ login: 'a' }], labels: [], parent: null, blockedBy: { nodes: [] } },
+          { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
+        ]);
       table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
       table['gh api repos/o/r/issues/7/dependencies/blocked_by?per_page=100'] = '[]';
       writeHoldFile(stateRoot, [7]);
@@ -3377,10 +3391,12 @@ describe('cli tick', () => {
   });
 
   describe('queue', () => {
-    const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+    const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const viewKey = 'gh issue view 15 --json title,state,assignees,labels,url,projectItems,parent';
     const repoView = 'gh repo view --json nameWithOwner,owner';
     const blockersKey = 'gh api repos/o/r/issues/15/dependencies/blocked_by?per_page=100';
+    const nineViewKey = 'gh issue view 9 --json title,state,assignees,labels,url,projectItems,parent';
+    const nineBlockersKey = 'gh api repos/o/r/issues/9/dependencies/blocked_by?per_page=100';
     const localKey = 'git branch --format=%(refname:short)';
     const remoteKey = 'git branch -r --format=%(refname:short)';
 
@@ -3395,9 +3411,12 @@ describe('cli tick', () => {
         { number: 15, title: 'Fifteen', body: 'Fifteen body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
       ]);
       repo.table[viewKey] = JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
+      repo.table[nineViewKey] = repo.table[viewKey];
       repo.table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
       repo.table['gh api repos/o/r/issues/15 --jq .author_association'] = 'OWNER';
+      repo.table['gh api repos/o/r/issues/9 --jq .author_association'] = 'OWNER';
       repo.table[blockersKey] = blockers;
+      repo.table[nineBlockersKey] = '[]';
       repo.table[localKey] = 'trunk';
       repo.table[remoteKey] = 'origin/trunk';
       writeFileSync(join(repo.stateRoot, 'QUEUE'), JSON.stringify({ issues }));
@@ -3431,16 +3450,17 @@ describe('cli tick', () => {
       expect(queueFile(stateRoot)).toEqual([15]);
     });
 
-    it('reads no issue facts for a queued issue in the order output', () => {
+    it('reads the issue facts of a queued issue in the order output only', () => {
       const { reads, flow } = queueRepo([9]);
       expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 queued [] Nine']);
-      expect(reads.filter((key) => key === viewKey || key.includes('blocked_by') || key === localKey || key === remoteKey)).toEqual([]);
+      expect(reads.filter((key) => key === viewKey || key === nineViewKey || key.includes('blocked_by'))).toEqual([nineViewKey, nineBlockersKey]);
     });
 
-    it('reads no issue facts and no refs without a queue', () => {
+    it('reads no issue facts without a queue and reads the refs and the repository once', () => {
       const { reads, flow } = tickRepo();
       flow();
-      expect(reads.filter((key) => key === localKey || key === remoteKey || key === repoView || key.includes('blocked_by'))).toEqual([]);
+      expect(reads.filter((key) => key.includes('blocked_by'))).toEqual([]);
+      expect(reads.filter((key) => key === localKey || key === remoteKey || key === repoView).sort()).toEqual([localKey, remoteKey, repoView].sort());
       expect(reads.filter((key) => key.startsWith('gh issue view')).sort()).toEqual([
         'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent',
         'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent',

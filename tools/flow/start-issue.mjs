@@ -120,6 +120,22 @@ export function boardProblem(projectItems, inProgress) {
 }
 
 /**
+ * @param {{ number: number, role: string | undefined, labels: string[], blockedBy: number[], assigned: boolean, projectItems?: { title: string, status?: { name: string } | null }[] | undefined }} issue
+ * @param {{ worktrees: string, local: string, remote: string }} refs
+ * @param {{ parked: string, question: string, inProgress: string }} names
+ * @returns {string | null}
+ */
+export function startProblem({ number, role, labels, blockedBy, assigned, projectItems = [] }, refs, names) {
+  const author = authorProblem(role);
+  if (author !== null) return author;
+  const label = [names.parked, names.question].find((name) => labels.includes(name));
+  if (label !== undefined) return `label ${label}`;
+  if (blockedBy.length > 0) return `blocked by ${blockedBy.map((blocker) => `#${blocker}`).join(' ')}`;
+  if (branchProblem(number, refs) !== null || boardProblem(projectItems, names.inProgress) !== null) return 'claimed';
+  return assigned ? 'assigned' : null;
+}
+
+/**
  * @param {string} root
  * @returns {Io}
  */

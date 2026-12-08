@@ -51,6 +51,18 @@ export function findStatusOption(list, board) {
   return { fieldId: field.id, optionId: option.id };
 }
 
+const OPTIONS_QUERY = 'query($id: ID!) { node(id: $id) { ... on ProjectV2SingleSelectField { options { id name color description } } } }';
+
+/**
+ * @param {{ id?: string, name: string, color: string, description: string }} option
+ * @returns {string}
+ */
+function optionInput({ id, name, color, description }) {
+  if (!/^[A-Z]+$/.test(color)) throw new Error(`option ${name} has an unexpected color ${color}`);
+  const identity = id === undefined ? '' : `id: ${JSON.stringify(id)}, `;
+  return `{ ${identity}name: ${JSON.stringify(name)}, color: ${color}, description: ${JSON.stringify(description)} }`;
+}
+
 /**
  * @param {{ number: number, title: string, parent: { number: number, title: string } | null }} issue
  * @returns {import('./index.mjs').Group}
@@ -142,6 +154,23 @@ export function createGithubTracker(exec, board) {
         labels: issue.labels.map((label) => label.name),
       })),
     authorRole: (number) => exec.read(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}`, '--jq', '.author_association']),
+    authorRoles() {
+      const lines = exec.read([
+        'gh',
+        'api',
+        '--paginate',
+        `repos/${repository().nameWithOwner}/issues?state=open&per_page=100`,
+        '--jq',
+        '.[] | [.number, .author_association, (.pull_request != null)] | @tsv',
+      ]);
+      /** @type {Record<number, string>} */
+      const roles = {};
+      for (const line of lines.split('\n')) {
+        const [number, role, pullRequest] = line.split('\t');
+        if (number && role && pullRequest === 'false') roles[Number(number)] = role;
+      }
+      return roles;
+    },
     issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
@@ -182,13 +211,43 @@ export function createGithubTracker(exec, board) {
     comment: (number, body) => exec.write(['gh', 'issue', 'comment', String(number), '--body', body]),
     labels: () => readJson(['gh', 'label', 'list', '--limit', '1000', '--json', 'name']).map((/** @type {{ name: string }} */ label) => label.name),
     createLabel: (name, description) => exec.write(['gh', 'label', 'create', name, '--description', description]),
-    checkBoard() {
+    boardGaps() {
       const { nameWithOwner, owner, projectsV2 } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner,projectsV2']);
       const open = projectsV2.Nodes.filter((/** @type {{ closed: boolean }} */ project) => !project.closed);
       if (open.length === 0) throw new Error(`no open project linked to ${nameWithOwner}`);
-      for (const { number } of open) {
-        findStatusOption(readJson(['gh', 'project', 'field-list', String(number), '--owner', owner.login, '--format', 'json']), board);
+      return open.flatMap((/** @type {{ number: number }} */ { number }) => {
+        const { fields } = readJson(['gh', 'project', 'field-list', String(number), '--owner', owner.login, '--format', 'json', '--limit', '1000']);
+        const field = fields.find((/** @type {{ name: string }} */ candidate) => candidate.name === board.statusField);
+        if (field === undefined) return [{ project: number, owner: owner.login }];
+        if (field.options === undefined) return [{ project: number, owner: owner.login, field: { id: field.id }, singleSelect: false }];
+        const found = field.options.some((/** @type {{ name: string }} */ option) => option.name === board.inProgress);
+        return found ? [] : [{ project: number, owner: owner.login, field: { id: field.id, options: field.options } }];
+      });
+    },
+    fixBoard({ project, owner, field, singleSelect }) {
+      if (singleSelect === false) throw new Error(`field ${board.statusField} of project ${project} is not a single select field`);
+      if (field === undefined) {
+        if (board.inProgress.includes(',')) throw new Error(`${board.inProgress} holds a comma: create the field ${board.statusField} by hand`);
+        exec.write([
+          'gh',
+          'project',
+          'field-create',
+          String(project),
+          '--owner',
+          owner,
+          '--name',
+          board.statusField,
+          '--data-type',
+          'SINGLE_SELECT',
+          '--single-select-options',
+          board.inProgress,
+        ]);
+        return;
       }
+      const { data } = readJson(['gh', 'api', 'graphql', '-f', `query=${OPTIONS_QUERY}`, '-f', `id=${field.id}`]);
+      const options = [...data.node.options, { name: board.inProgress, color: 'GRAY', description: '' }];
+      const mutation = `mutation { updateProjectV2Field(input: { fieldId: ${JSON.stringify(field.id)}, singleSelectOptions: [${options.map(optionInput).join(', ')}] }) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }`;
+      exec.write(['gh', 'api', 'graphql', '-f', `query=${mutation}`]);
     },
     closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
     createIssue({ title, body, milestone, labels }) {
@@ -241,10 +300,10 @@ export function createGithubTracker(exec, board) {
         '--limit',
         '500',
         '--json',
-        'number,title,body,comments,assignees,labels,parent,blockedBy',
+        'number,title,body,comments,assignees,labels,parent,blockedBy,projectItems',
       ]).map(
         (
-          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string, state: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
+          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string, state: string } | null, blockedBy: { nodes: { number: number, state: string }[] }, projectItems: { title: string, status?: { name: string } | null }[] }} */ issue,
         ) => ({
           number: issue.number,
           title: issue.title,
@@ -269,6 +328,7 @@ export function createGithubTracker(exec, board) {
           body: issue.body,
           parent: issue.parent ? { number: issue.parent.number, state: issue.parent.state } : null,
           blockedBy: issue.blockedBy.nodes.filter((blocker) => blocker.state === 'OPEN').map((blocker) => blocker.number),
+          projectItems: issue.projectItems,
         }),
       ),
     setInProgress(number, projectTitle) {

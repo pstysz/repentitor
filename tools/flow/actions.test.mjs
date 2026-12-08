@@ -1181,7 +1181,11 @@ describe('orchestrate', () => {
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: [], closable: [] }),
       'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
+      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': '',
+      'git branch --format=%(refname:short)': '',
+      'git branch -r --format=%(refname:short)': '',
     });
     flow(['orchestrate']);
     expect(lines()).toContain(ownerLine(repo));
@@ -1201,8 +1205,12 @@ describe('a tick from no running session', () => {
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
       'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
+      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': '',
+      'git branch --format=%(refname:short)': '',
+      'git branch -r --format=%(refname:short)': '',
     });
     const claimedAt = new Date(Date.now() - 60 * minute).toISOString();
     hold(3, { claimedAt, heartbeat: claimedAt });

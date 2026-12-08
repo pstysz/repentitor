@@ -1430,6 +1430,11 @@ describe('cli', () => {
       ]);
     });
 
+    const repoView = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
+    const rolesKey =
+      'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv';
+    const noBranches = { 'git branch --format=%(refname:short)': '', 'git branch -r --format=%(refname:short)': '' };
+
     /**
      * @param {() => void} [duringTick]
      * @returns {Record<string, string | (() => string)>}
@@ -1437,6 +1442,9 @@ describe('cli', () => {
     function tickAnswers(duringTick = () => {}) {
       const issueView = JSON.stringify({ title: 'Slot', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [], parent: null });
       return {
+        ...repoView,
+        ...noBranches,
+        [rolesKey]: '9\tOWNER\tfalse',
         'claude auth status --json': () => {
           throw new Error('auth read failed');
         },
@@ -1447,7 +1455,7 @@ describe('cli', () => {
         'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
         'gh issue view 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
         'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify([
+        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': JSON.stringify([
           {
             number: 9,
             title: 'Nine',
@@ -1535,8 +1543,8 @@ describe('cli', () => {
 
     /**
      * @typedef {{ body: string, authorAssociation: string }} CommentFixture
-     * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string, state?: string }, blockedBy?: number[], blockerState?: string, assignees?: string[], body?: string, comments?: CommentFixture[] }} ScopeFixture
-     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string> }} facts
+     * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string, state?: string }, blockedBy?: number[], blockerState?: string, assignees?: string[], body?: string, comments?: CommentFixture[], projectItems?: { title: string, status: { name: string } | null }[] }} ScopeFixture
+     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string | null> }} facts
      * @returns {Record<string, string | (() => string)>}
      */
     function factsAnswers({ order = [], scopes = [], parents = [], skipped, roles = {} }) {
@@ -1562,19 +1570,22 @@ describe('cli', () => {
         'claude auth status --json': () => {
           throw new Error('auth read failed');
         },
-        'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }),
-        'git branch --format=%(refname:short)': '',
-        'git branch -r --format=%(refname:short)': '',
+        ...repoView,
+        ...noBranches,
         ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(role)),
-        ...Object.fromEntries([7, 8, 11, 12].map(noBlockers)),
+        [rolesKey]: scopes
+          .filter((issue) => roles[issue.number] !== null)
+          .map((issue) => `${issue.number}\t${roles[issue.number] ?? 'OWNER'}\tfalse`)
+          .join('\n'),
+        ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(noBlockers)),
         'make order --json': JSON.stringify({
           issues: order.map((number) => ({ number, title: scopeOf(number)?.title ?? '', labels: scopeOf(number)?.labels ?? [] })),
           closable: [],
           ...(skipped && { skipped }),
         }),
-        ...Object.fromEntries([7, 8, 11, 12].map(view)),
+        ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(view)),
         'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(parents),
-        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': JSON.stringify(
+        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': JSON.stringify(
           scopes.map((issue) => ({
             number: issue.number,
             title: issue.title,
@@ -1584,6 +1595,7 @@ describe('cli', () => {
             labels: (issue.labels ?? []).map((name) => ({ name })),
             parent: issue.parent ?? null,
             blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: issue.blockerState ?? 'OPEN' })) },
+            projectItems: issue.projectItems ?? [],
           })),
         ),
         'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
@@ -1735,6 +1747,29 @@ describe('cli', () => {
       repo.flow(['tick']);
       expect(repo.flow(['status']).split('\n')).toContain('skip #11 cap tooling');
       expect(JSON.parse(repo.flow(['status', '--json'])).next.skipped).toEqual([{ issue: 11, title: 'Eleven', cause: 'cap tooling' }]);
+    });
+
+    it('status --json lists the cap entry, the order command entry and the tick skips in order, cut at the slot cap plus two', () => {
+      const { question } = fixture.labels;
+      const scopes = [
+        { number: 7, title: 'Seven', labels: ['tooling'] },
+        { number: 11, title: 'Eleven', labels: ['tooling'] },
+        { number: 14, title: 'Fourteen' },
+        { number: 15, title: 'Fifteen', labels: [question] },
+        { number: 18, title: 'Eighteen', labels: [question] },
+        { number: 17, title: 'Seventeen', labels: [question] },
+      ];
+      const repo = statusRepo(
+        factsAnswers({ order: [11, 15], scopes, skipped: [{ number: 14, title: 'Fourteen', cause: 'exit checks before dependencies' }] }),
+      );
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: 2, labelCaps: { tooling: 1 } }));
+      repo.flow(['tick']);
+      expect(JSON.parse(repo.flow(['status', '--json'])).next.skipped).toEqual([
+        { issue: 11, title: 'Eleven', cause: 'cap tooling' },
+        { issue: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
+        { issue: 15, title: 'Fifteen', cause: `label ${question}` },
+        { issue: 17, title: 'Seventeen', cause: `label ${question}` },
+      ]);
     });
 
     it('status prints no skip line without a stored cause', () => {
@@ -2093,7 +2128,7 @@ describe('cli', () => {
 
     const parkedScope = { number: 15, title: 'Fifteen', labels: ['paused', 'by-hand'] };
     const parkedScopes = [parkedScope, { number: 16, title: 'Sixteen', labels: ['by-hand'] }];
-    const issueListKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+    const issueListKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const parkedLine = /^parked #/;
 
     it('status prints a parked owner steps issue in the parked lines and not in the owner list', () => {
@@ -2158,7 +2193,7 @@ describe('cli', () => {
     });
 
     describe('upkeep', () => {
-      const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+      const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
       const link = 'gh issue edit 9 --add-blocked-by 10';
       const comment = 'gh issue comment 9 --body Upkeep: link. Depends on #10 has no native link.';
       /** @type {ScopeFixture[]} */
@@ -2227,7 +2262,7 @@ describe('cli', () => {
         const fixTick = reads.slice(start);
         flow(['tick']);
         const plainTick = reads.slice(start + fixTick.length);
-        const own = ['gh api repos/acme/widgets/issues/9 --jq .author_association', 'gh repo view --json nameWithOwner,owner'];
+        const own = ['gh api repos/acme/widgets/issues/9 --jq .author_association'];
         expect([...fixTick].sort()).toEqual([...plainTick, ...own].sort());
         expect(writes).toEqual([link, comment]);
         expect(upkeepLog(stateRoot)).toEqual([{ time: expect.any(String), action: 'upkeep', issue: 9, reason: 'link', evidence: 'blocked by #10' }]);
@@ -2335,8 +2370,9 @@ describe('cli', () => {
             [
               { number: 9, title: 'Nine', body: '### Depends on\n- #10', parent: feature },
               { number: 10, title: 'Ten' },
+              { number: 12, title: 'Twelve', parent: feature },
             ],
-            { order: [9] },
+            { order: [9, 12] },
           );
           writeHold(holdPath(commonDir, stateDir), [5]);
           writeFileSync(join(stateRoot, 'notices.json'), JSON.stringify({ hold: { at: turnAt, pushed: [5] } }));
@@ -2361,8 +2397,9 @@ describe('cli', () => {
             { number: 9, title: 'Nine', body: '### Depends on\n- #10\n- #11', parent: feature },
             { number: 10, title: 'Ten' },
             { number: 11, title: 'Eleven' },
+            { number: 12, title: 'Twelve', parent: feature },
           ],
-          { order: [9] },
+          { order: [9, 12] },
         );
         writeHold(holdPath(commonDir, stateDir), [5]);
         writeFileSync(join(stateRoot, 'notices.json'), JSON.stringify({ hold: { at: turnAt, pushed: [5] } }));
@@ -3240,6 +3277,136 @@ describe('cli', () => {
       const { flow } = statusRepo(factsAnswers({ order: [] }));
       flow(['tick']);
       expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
+    });
+
+    const carriedRemote = { 'git branch -r --format=%(refname:short)': 'origin/trunk\norigin/feat/9-nine' };
+    const doing = [{ title: 'Board', status: { name: fixture.board.inProgress } }];
+
+    it.each(
+      /** @type {[string, ScopeFixture, Record<string, string>, string][]} */ ([
+        ['blocked', { number: 9, title: 'Nine', blockedBy: [13] }, {}, 'blocked by #13'],
+        ['parked by label', { number: 9, title: 'Nine', labels: [fixture.labels.parked] }, {}, `label ${fixture.labels.parked}`],
+        ['question-labelled', { number: 9, title: 'Nine', labels: [fixture.labels.question] }, {}, `label ${fixture.labels.question}`],
+        ['claimed by a carried branch', { number: 9, title: 'Nine' }, carriedRemote, 'claimed'],
+        ['claimed on the board', { number: 9, title: 'Nine', projectItems: doing }, {}, 'claimed'],
+      ]),
+    )('the cli tick prints no candidate line for an order-listed issue that is %s and stores the cause', (_case, issue, extra, cause) => {
+      const { flow } = statusRepo({ ...factsAnswers({ order: [9], scopes: [issue] }), ...extra });
+      const lines = flow(['tick']).split('\n');
+      expect(lines.some((line) => line.startsWith('candidate 9'))).toBe(false);
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'no ready issue',
+        skipped: [{ issue: 9, title: 'Nine', cause }],
+      });
+    });
+
+    it('status --json names the next ready issue after an order-listed blocked issue', () => {
+      const { flow } = statusRepo(
+        factsAnswers({
+          order: [9, 10],
+          scopes: [
+            { number: 9, title: 'Nine', blockedBy: [13] },
+            { number: 10, title: 'Ten' },
+          ],
+        }),
+      );
+      const lines = flow(['tick']).split('\n');
+      expect(lines.some((line) => line.startsWith('candidate 9'))).toBe(false);
+      expect(JSON.parse(flow(['status', '--json'])).next).toMatchObject({ issue: 10, title: 'Ten', reason: null });
+    });
+
+    it('the cli tick stores one skip per issue in the order of the order output, then its own skips', () => {
+      const { parked, question } = fixture.labels;
+      const { flow } = statusRepo(
+        factsAnswers({
+          order: [16, 15],
+          scopes: [
+            { number: 18, title: 'Eighteen' },
+            { number: 17, title: 'Seventeen', labels: [question] },
+            { number: 16, title: 'Sixteen', blockedBy: [13] },
+            { number: 15, title: 'Fifteen', labels: [parked] },
+            { number: 14, title: 'Fourteen' },
+            { number: 12, title: 'Twelve', labels: [question] },
+          ],
+          roles: { 18: 'NONE' },
+          skipped: [
+            { number: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
+            { number: 12, title: 'Twelve', cause: 'blocked by #13' },
+          ],
+        }),
+      );
+      flow(['tick']);
+      expect(JSON.parse(flow(['status', '--json'])).next.skipped).toEqual([
+        { issue: 14, title: 'Fourteen', cause: 'exit checks before dependencies' },
+        { issue: 12, title: 'Twelve', cause: `label ${question}` },
+        { issue: 16, title: 'Sixteen', cause: 'blocked by #13' },
+        { issue: 15, title: 'Fifteen', cause: `label ${parked}` },
+        { issue: 17, title: 'Seventeen', cause: `label ${question}` },
+        { issue: 18, title: 'Eighteen', cause: 'author NONE' },
+      ]);
+    });
+
+    it('the cli tick prints the blocker of a queued issue in the order output', () => {
+      const { flow } = statusRepo({
+        ...factsAnswers({ order: [12], scopes: [{ number: 12, title: 'Twelve', blockedBy: [13] }] }),
+        'gh api repos/acme/widgets/issues/12/dependencies/blocked_by?per_page=100': JSON.stringify([
+          { state: 'open', html_url: 'https://example.test/13' },
+        ]),
+      });
+      flow(['queue', 'add', '12']);
+      const lines = flow(['tick']).split('\n');
+      expect(lines).toContain('queued 12 blocked by open https://example.test/13');
+      expect(lines.some((line) => line.startsWith('candidate 12'))).toBe(false);
+    });
+
+    it('the cli tick prints no candidate line for order-listed issues by a stranger and with no role and stores the author causes', () => {
+      const { flow } = statusRepo(
+        factsAnswers({
+          order: [11, 12],
+          scopes: [
+            { number: 11, title: 'Eleven' },
+            { number: 12, title: 'Twelve' },
+          ],
+          roles: { 11: 'NONE', 12: null },
+        }),
+      );
+      const lines = flow(['tick']).split('\n');
+      expect(lines.some((line) => line.startsWith('candidate '))).toBe(false);
+      expect(JSON.parse(flow(['status', '--json'])).next.skipped).toEqual([
+        { issue: 11, title: 'Eleven', cause: 'author NONE' },
+        { issue: 12, title: 'Twelve', cause: 'author unknown' },
+      ]);
+    });
+
+    it('the cli tick prints no candidate line and stores no skip for an order-listed parent with sub-issues', () => {
+      const { flow } = statusRepo(
+        factsAnswers({
+          order: [60],
+          scopes: [{ ...feature, labels: [fixture.labels.parked] }],
+          parents: [
+            featureParent(2, [
+              { number: 5, title: 'Five', state: 'CLOSED' },
+              { number: 9, title: 'Nine', state: 'OPEN' },
+            ]),
+          ],
+        }),
+      );
+      const lines = flow(['tick']).split('\n');
+      expect(lines.some((line) => line.startsWith('candidate 60'))).toBe(false);
+      expect(JSON.parse(flow(['status', '--json'])).next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
+    });
+
+    it('the cli tick pushes an order-listed held issue with an open blocker as blocked', () => {
+      const { flow } = statusRepo({
+        ...factsAnswers({ order: [12], scopes: [{ number: 12, title: 'Twelve', blockedBy: [13] }] }),
+        'gh api repos/acme/widgets/issues/12/dependencies/blocked_by?per_page=100': JSON.stringify([
+          { state: 'open', html_url: 'https://example.test/13' },
+        ]),
+      });
+      flow(['hold', '12']);
+      expect(flow(['tick']).split('\n')).toContain('push held #12 cannot start: blocked');
     });
 
     it('status --json lists a parent without a turn with its chain of a done, a slot and a not-started item', () => {

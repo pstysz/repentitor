@@ -6,7 +6,7 @@ import { readSessions } from './flow.mjs';
 import { MANAGERS } from './init.mjs';
 import { sessionsKnown } from './resume.mjs';
 
-/** @typedef {Pick<import('./adapters/index.mjs').Tracker, 'repository' | 'labels' | 'createLabel' | 'checkBoard'>} DoctorTracker */
+/** @typedef {Pick<import('./adapters/index.mjs').Tracker, 'repository' | 'labels' | 'createLabel' | 'boardGaps' | 'fixBoard'>} DoctorTracker */
 /** @typedef {(write: boolean) => { tracker: DoctorTracker, sessions: import('./adapters/index.mjs').Sessions }} DoctorAdapters */
 /** @typedef {{ layers: import('./config.mjs').Layer[], root: string, env: Record<string, string | undefined>, read: (command: string[]) => string, write?: (command: string[]) => string, fix: string | undefined, flowPath: string, usage: string }} DoctorOptions */
 /** @typedef {DoctorOptions & { inspection: ReturnType<typeof inspectConfig>, adapters: () => ReturnType<DoctorAdapters> }} DoctorContext */
@@ -15,7 +15,7 @@ import { sessionsKnown } from './resume.mjs';
 const COMMAND_KEYS = ['worktreeSetup', 'orderCommand', 'gateCommand', 'installCommand', 'mainCheckCommand'];
 const SKILL_KEYS = ['startCommand', 'milestoneCommand', 'questionSkill', 'commitSkill'];
 const MANAGER_NAMES = MANAGERS.map(({ name }) => name);
-const FIXABLE = ['labels', 'baseRef'];
+const FIXABLE = ['labels', 'board', 'baseRef'];
 
 /**
  * @param {unknown} error
@@ -79,10 +79,25 @@ function checkLabels(context) {
  * @returns {Outcome}
  */
 function checkBoard(context) {
-  need(context, 'board.statusField');
-  need(context, 'board.inProgress');
-  context.adapters().tracker.checkBoard();
-  return { causes: [] };
+  const statusField = need(context, 'board.statusField');
+  const inProgress = need(context, 'board.inProgress');
+  const { tracker } = context.adapters();
+  const gaps = tracker.boardGaps();
+  if (gaps.length === 0) return { causes: [] };
+  const causes = gaps.map((gap) => {
+    if (gap.singleSelect === false) return `project ${gap.project}: field ${statusField} is not a single select field`;
+    if (gap.field === undefined) return `project ${gap.project}: field ${statusField} not found`;
+    return `project ${gap.project}: ${statusField} option ${inProgress} not found`;
+  });
+  const creatable = !inProgress.includes(',');
+  const fixable = gaps.every((gap) => gap.singleSelect !== false && (gap.field !== undefined || creatable));
+  if (!fixable) return { causes };
+  return {
+    causes,
+    repair: () => {
+      for (const gap of gaps) tracker.fixBoard(gap);
+    },
+  };
 }
 
 /**
@@ -340,7 +355,7 @@ export function doctor(options, adapters) {
   /** @type {ReturnType<DoctorAdapters> | undefined} */
   let built;
   /** @type {DoctorContext} */
-  const context = { ...options, inspection: inspectConfig(layers), adapters: () => (built ??= adapters(fix === 'labels')) };
+  const context = { ...options, inspection: inspectConfig(layers), adapters: () => (built ??= adapters(fix === 'labels' || fix === 'board')) };
   if (chosen !== undefined) {
     const [name, check] = chosen;
     const first = outcome(check, context);
