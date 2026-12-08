@@ -18,6 +18,7 @@
         "pipeline/cli.ts",
         "platform-config.ts",
         "registration.ts",
+        "reports.ts",
         "seed-content.ts",
         "set-admin.ts"
       ]
