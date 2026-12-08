@@ -102,6 +102,7 @@ const strings = [
   'commit-changes',
   'tools/flow',
   'deploy.yml',
+  'harness',
 ];
 
 /**
@@ -258,7 +259,7 @@ describe('tracked files', () => {
   const config = loadLayers({ project: join(root, 'flow.config.json') });
   const packageName = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
 
-  it('holds the twenty-one project values of the repository config', () => {
+  it('holds the twenty-two project values of the repository config', () => {
     expect(projectStrings(config).sort()).toEqual([...strings].sort());
   });
 

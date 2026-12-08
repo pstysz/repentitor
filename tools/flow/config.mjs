@@ -570,9 +570,10 @@ function stringLeaves(value) {
  * @returns {string[]}
  */
 export function projectStrings(config) {
-  return SCHEMA.filter((entry) => entry.default === undefined && entry.defaultFrom === undefined).flatMap(({ key }) =>
-    stringLeaves(lookup(config, key).value),
-  );
+  return SCHEMA.filter((entry) => entry.default === undefined && entry.defaultFrom === undefined).flatMap(({ key, type }) => {
+    const { value } = lookup(config, key);
+    return type === 'labelMap' && isRecord(value) ? Object.keys(value) : stringLeaves(value);
+  });
 }
 
 /**

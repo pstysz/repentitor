@@ -2899,6 +2899,11 @@ describe('planTick', () => {
         expect(plan.notices.lost).toEqual({ 9: ago(31) });
       });
 
+      it('prints the resume line of a due lost claim that the pause allows', () => {
+        const plan = capTick({ ...toolingSlot, ...lostFields([9]), pause: { ...pause, allow: 9 }, scopes: scoped([9]) });
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [tooling] Issue 9']);
+      });
+
       it('pushes once per hold that a held issue cannot start for the cap', () => {
         const hold = { at: ago(10), issues: [8] };
         const fields = { ...toolingSlot, hold, queue: [tooling(8)], scopes: scoped([8]) };
@@ -2926,11 +2931,6 @@ describe('planTick', () => {
         expect(plan.notices.lost).toEqual({ 8: ago(31), 9: ago(31) });
       });
 
-      it('gives the room to the issue a pause allows before a due lost claim', () => {
-        const plan = capTick({ ...lostFields([9]), pause: { ...pause, allow: 10 }, queue: [tooling(10)], scopes: scoped([9]) });
-        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 10 [tooling] Issue 10']);
-      });
-
       it('gives the room to the issue a pause allows before a queued issue of the label', () => {
         const plan = capTick({ pause: { ...pause, allow: 10 }, queue: [tooling(10)], queued: [8], scopes: scoped([8]) });
         expect(starting(plan.lines, 'queued')).toEqual(['queued 8 cap tooling']);
@@ -2948,6 +2948,26 @@ describe('planTick', () => {
       const plan = capTick({ ...toolingSlot, queue: [tooling(8), issue(10)] }, { ...capped, activeGroups: 1 });
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 10 home #10 [] Issue 10']);
       expect(Object.keys(plan.groups ?? {})).toEqual(['issue:10']);
+    });
+
+    it('gives no room to an issue of a waiting group and prints the issue of the turn group', () => {
+      const group = (/** @type {number} */ parent) => ({ key: `parent:${parent}`, name: `Group ${parent}` });
+      const plan = capTick(
+        {
+          slots: [slot(3, { group: 'parent:60' })],
+          sessions: [own, session(3, 'busy')],
+          queue: [tooling(7), tooling(9)],
+          scopes: {
+            7: { title: 'Issue 7', scope: 's7', labels: ['tooling'], group: group(50) },
+            9: { title: 'Issue 9', scope: 's9', labels: ['tooling'], group: group(60) },
+          },
+        },
+        { ...capped, activeGroups: 1 },
+      );
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 borrow #60 [tooling] Issue 9']);
+      expect(starting(plan.lines, 'wait group')).toEqual(['wait group #50 Group 50']);
+      expect(plan.next).toMatchObject({ issue: 9 });
+      expect(plan.next).not.toHaveProperty('skipped');
     });
 
     it('prints kept for a skipped candidate of the label and no candidate line for the next issue of the label', () => {

@@ -756,6 +756,11 @@ describe('projectStrings', () => {
     expect(projectStrings(config).sort()).toEqual([...projectValues, 'space-fixture'].sort());
   });
 
+  it('returns the labels of labelCaps', () => {
+    const config = parseConfig(JSON.stringify({ ...project, labelCaps: { tooling: 1 } }), 'c.json');
+    expect(projectStrings(config)).toContain('tooling');
+  });
+
   it('skips the cost group', () => {
     const config = parseConfig(JSON.stringify({ ...project, cost: { ledgers: 'data' } }), 'c.json');
     expect(projectStrings(config)).not.toContain('data');
