@@ -315,7 +315,7 @@ The tick prints `push owner <line>` once per new entry. The orchestrator sends i
 - A `push owner` line stays under 200 characters. A longer line ends with `...`.
 - `STOP`, a pause and a hold suppress nothing.
 
-The tick prints one `push owner digest <n> entries: <kind> #<N> <age>, ...` per local day of `cost.timeZone`, at the first tick at or after `ownerQueue.digestHour`, while the queue is not empty. A digest that would reach 200 characters ends with `and <k> more`.
+The tick prints one `push owner digest <n> entries: <kind> <#N or -> <age>, ...` per local day of `cost.timeZone`, at the first tick at or after `ownerQueue.digestHour`, while the queue is not empty. A digest that would reach 200 characters ends with `and <k> more`.
 
 `notices.json` holds `ownerQueue` (first-seen time per entry), `runs` (jobs per run and attempt), `deployFailures` and `ownerDigest` (the day of the last digest). `status-facts.json` holds `ownerQueue`, one `{ kind, key, number, since, blocks, action }` per entry.
 

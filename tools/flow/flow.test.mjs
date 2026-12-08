@@ -1884,7 +1884,6 @@ describe('cli', () => {
           title: 'Release',
           headRefName: 'release-branch',
           createdAt: new Date(Date.now() - 25 * hour).toISOString(),
-          url: '',
         };
         const { commonDir, flow } = queueRepo({
           ...runsAnswer([run(10, 2)]),
@@ -1908,7 +1907,6 @@ describe('cli', () => {
             title: 'Release',
             headRefName: 'release-branch',
             createdAt: new Date(Date.now() - 25 * hour).toISOString(),
-            url: '',
           };
           const { reads, flow } = queueRepo({
             ...runsAnswer([run(10, 2)]),
