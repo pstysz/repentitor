@@ -1,7 +1,8 @@
 import { adminReportPath, learnerPath } from '@repentitor/core/store/paths';
+import type { Report } from '@repentitor/core/store/report';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type DocumentReference, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { createReportTrigger } from './trigger.ts';
 
 const UID = 'learner-1';
@@ -50,7 +51,12 @@ const seed = async ({
   await batch.commit();
 };
 
-const run = (deleted = false) => createReportTrigger({ db, now: () => NOW })(UID, REPORT_ID, deleted);
+const noPatch = async () => undefined;
+
+const run = async (deleted = false) => {
+  const current = (await reportRef().get()).data() as Report | undefined;
+  await createReportTrigger({ db, now: () => NOW, patch: noPatch })(UID, REPORT_ID, current, deleted ? undefined : current);
+};
 
 const dataOf = async (ref: () => DocumentReference) => (await ref().get()).data();
 
@@ -155,5 +161,46 @@ describe('Report lifecycle: the report trigger', () => {
     await run();
     expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 2 });
     expect((await dataOf(reportRef))?.handling).toStrictEqual({ releasedAt: NOW, answeredAt: REANSWERED_AT });
+  });
+});
+
+describe('Report lifecycle step 5: the patch run', () => {
+  const retried = reportOf({ status: 'limited', handling: { retryAt: NOW } });
+
+  const deliver = async (before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined) => {
+    const patch = vi.fn(async (_uid: string, _reportId: string) => undefined);
+    await createReportTrigger({ db, now: () => NOW, patch })(UID, REPORT_ID, before as Report | undefined, after as Report | undefined);
+    return patch;
+  };
+
+  test('a new open report runs the patch after the mirror is written', async () => {
+    await seed();
+    const patch = vi.fn(async () => {
+      expect((await mirrorRef().get()).exists).toBe(true);
+    });
+    await createReportTrigger({ db, now: () => NOW, patch })(UID, REPORT_ID, undefined, reportOf() as Report);
+    expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
+  });
+
+  test('a changed handling.retryAt runs the patch', async () => {
+    await seed({ report: retried });
+    expect(await deliver(reportOf({ status: 'limited' }), retried)).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
+    expect(await deliver(reportOf({ status: 'limited', handling: { retryAt: NOW - 1 } }), retried)).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['an update without a retryAt change', reportOf(), reportOf({ handling: { claimedAt: NOW } })],
+    ['an unchanged retryAt', retried, { ...retried, handling: { retryAt: NOW, claimedAt: NOW } }],
+    ['a removed retryAt', retried, reportOf({ status: 'limited' })],
+    ['a new report that is not open', undefined, reportOf({ status: 'limited' })],
+    ['a deleted report', reportOf(), undefined],
+  ])('%s does not run the patch', async (_name, before, after) => {
+    await seed({ report: after ?? reportOf() });
+    expect(await deliver(before, after)).not.toHaveBeenCalled();
+  });
+
+  test('with learners/{uid} absent, a new open report does not run the patch', async () => {
+    await seed({ learner: null });
+    expect(await deliver(undefined, reportOf())).not.toHaveBeenCalled();
   });
 });

@@ -2,29 +2,48 @@ import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import type { Learner } from '@repentitor/core/store/learner';
 import { adminReportPath, learnerPath } from '@repentitor/core/store/paths';
 import { FINAL_REPORT_STATUSES, type Report } from '@repentitor/core/store/report';
+import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { ALLOWLIST, CALL_TIMEOUT_MS, MODEL_KEY, messages } from '../model/call.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
+import { createReportPatch } from './patch.ts';
 
 const isFinal = (status: Report['status']): boolean => (FINAL_REPORT_STATUSES as readonly string[]).includes(status);
 
-export const createReportTrigger = ({ db, now }: { db: Firestore; now: () => number }) => {
+const runsPatch = (before: Report | undefined, after: Report): boolean => {
+  if (before === undefined) return after.status === 'open';
+  const retryAt = after.handling?.retryAt;
+  return retryAt !== undefined && retryAt !== before.handling?.retryAt;
+};
+
+export const createReportTrigger = ({
+  db,
+  now,
+  patch,
+}: {
+  db: Firestore;
+  now: () => number;
+  patch: (uid: string, reportId: string) => Promise<void>;
+}) => {
   const read = async (tx: Transaction, uid: string, reportId: string) => {
     const [report, learner] = await tx.getAll(db.doc(`${learnerPath(uid)}/reports/${reportId}`), db.doc(learnerPath(uid)));
     return report?.exists && learner?.exists ? { report, learner } : undefined;
   };
 
-  return async (uid: string, reportId: string, deleted: boolean): Promise<void> => {
-    if (deleted) return;
+  return async (uid: string, reportId: string, before: Report | undefined, after: Report | undefined): Promise<void> => {
+    if (after === undefined) return;
 
-    await db.runTransaction(async (tx) => {
+    const found = await db.runTransaction(async (tx) => {
       const current = await read(tx, uid, reportId);
-      if (current === undefined) return;
+      if (current === undefined) return false;
       const report = current.report.data() as Report;
       const mirror = db.doc(adminReportPath(uid, reportId));
       if (isFinal(report.status)) tx.delete(mirror);
       else tx.set(mirror, { ...report, uid });
+      return true;
     });
+    if (!found) return;
 
     await db.runTransaction(async (tx) => {
       const current = await read(tx, uid, reportId);
@@ -46,15 +65,36 @@ export const createReportTrigger = ({ db, now }: { db: Firestore; now: () => num
       tx.update(current.report.ref, reportChanges);
       tx.update(current.learner.ref, learnerChanges);
     });
+
+    if (runsPatch(before, after)) await patch(uid, reportId);
   };
 };
+
+const isAdmin = async (uid: string): Promise<boolean> => (await getAuth().getUser(uid)).customClaims?.admin === true;
 
 let handler: ReturnType<typeof createReportTrigger> | undefined;
 
 export const reportTrigger = onDocumentWritten(
-  { document: 'learners/{uid}/reports/{reportId}', region: FUNCTIONS_REGION, serviceAccount: RUNTIME_ACCOUNT },
+  {
+    document: 'learners/{uid}/reports/{reportId}',
+    region: FUNCTIONS_REGION,
+    serviceAccount: RUNTIME_ACCOUNT,
+    timeoutSeconds: 360,
+    maxInstances: 2,
+    secrets: [MODEL_KEY],
+  },
   async (event) => {
-    handler ??= createReportTrigger({ db: getFirestore(), now: Date.now });
-    await handler(event.params.uid, event.params.reportId, !event.data?.after.exists);
+    if (handler === undefined) {
+      const db = getFirestore();
+      const patch = createReportPatch({ db, messages, allowlist: ALLOWLIST, timeoutMs: CALL_TIMEOUT_MS, isAdmin });
+      handler = createReportTrigger({ db, now: Date.now, patch });
+    }
+    const { before, after } = event.data ?? {};
+    await handler(
+      event.params.uid,
+      event.params.reportId,
+      before?.exists ? (before.data() as Report) : undefined,
+      after?.exists ? (after.data() as Report) : undefined,
+    );
   },
 );
