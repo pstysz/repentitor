@@ -11,13 +11,14 @@ import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
+import { ownerWatch } from './owner.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch } from './start-issue.mjs';
 import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
-const flowPath = fileURLToPath(import.meta.url);
+export const flowPath = fileURLToPath(import.meta.url);
 
 export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged'];
 
@@ -110,8 +111,17 @@ function hasCode(error, code) {
  * @returns {any}
  */
 export function readJson(path) {
+  const text = readText(path);
+  return text === undefined ? undefined : JSON.parse(text);
+}
+
+/**
+ * @param {string} path
+ * @returns {string | undefined}
+ */
+function readText(path) {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    return readFileSync(path, 'utf8');
   } catch (error) {
     if (hasCode(error, 'ENOENT')) return undefined;
     throw error;
@@ -1064,10 +1074,12 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   env: Record<string, string | undefined>,
  *   adapters: () => ReturnType<typeof createAdapters>,
  *   writeTracker: () => import('./adapters/index.mjs').Tracker,
+ *   writeRunner: () => import('./adapters/index.mjs').Runner,
  *   estimate: number,
  *   ledgers: string[],
  *   pollMs: number,
  *   timeout: number,
+ *   watch: boolean,
  * }} Context
  */
 
@@ -1602,6 +1614,7 @@ const PROPOSAL = 'proposal';
 const UPKEEP = 'upkeep';
 const UPKEEP_BATCH = 'upkeep-batch';
 const WATCH = 'watch';
+export const OWNER_WATCH = 'owner-watch';
 const WATCH_LOCK = { issue: null, branch: WATCH };
 const PROPOSAL_LISTS = 'proposal needs value and unblock lists with at most 3 entries each and at least 1 entry in total';
 const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-line reason';
@@ -2270,12 +2283,42 @@ function ownerQueueFacts(stateRoot, entries) {
  * @returns {string}
  */
 function ownerCommand({ config, commonDir }) {
+  return renderOwner(readText(join(commonDir, config.stateDir, `${STATUS_FACTS}.json`)), Date.now()).text;
+}
+
+/**
+ * @param {string | undefined} text
+ * @param {number} now
+ * @returns {{ text: string, count: number }}
+ */
+export function renderOwner(text, now) {
   /** @type {StatusFacts | undefined} */
-  const facts = readJson(join(commonDir, config.stateDir, `${STATUS_FACTS}.json`));
+  const facts = text === undefined ? undefined : JSON.parse(text);
   const entries = facts?.ownerQueue ?? [];
-  if (entries.length === 0) return 'owner queue empty';
-  const now = Date.now();
-  return entries.map((entry) => ownerLine(entry, now)).join('\n');
+  if (entries.length === 0) return { text: 'owner queue empty', count: 0 };
+  return { text: entries.map((entry) => ownerLine(entry, now)).join('\n'), count: entries.length };
+}
+
+/**
+ * @param {Pick<Context, 'config' | 'commonDir' | 'env' | 'pollMs' | 'writeRunner'>} context
+ * @param {{ print: (text: string) => void, warn: (text: string) => void, sleep: (ms: number) => void }} io
+ * @returns {never}
+ */
+export function ownerWatchCommand({ config, commonDir, env, pollMs, writeRunner }, { print, warn, sleep }) {
+  const stateRoot = join(commonDir, config.stateDir);
+  writeState(stateRoot, OWNER_WATCH, { pid: process.pid, at: new Date().toISOString() });
+  const runner = writeRunner();
+  const terminal = runner.self(env);
+  const path = join(stateRoot, `${STATUS_FACTS}.json`);
+  return ownerWatch({
+    read: () => readText(path),
+    render: (text) => renderOwner(text, Date.now()),
+    print,
+    warn,
+    ...(terminal === undefined ? {} : { rename: (/** @type {string} */ name) => runner.rename(terminal, name) }),
+    sleep,
+    pollMs,
+  });
 }
 
 /**
@@ -2708,7 +2751,8 @@ function watchCommand(command, context, args, usage) {
 function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'status') return status(context);
-  if (command === 'owner') return ownerCommand(context);
+  if (command === 'owner')
+    return context.watch ? ownerWatchCommand(context, { print: console.log, warn: console.error, sleep }) : ownerCommand(context);
   if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') {
@@ -2900,7 +2944,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | owner | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | owner [--watch] | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**
@@ -2910,7 +2954,9 @@ export function usageText() {
  */
 function readOptions(argv, usage) {
   try {
-    return cliOptions(argv);
+    const options = cliOptions(argv);
+    if (options.watch && options.positionals[0] !== 'owner') throw new Error(usage);
+    return options;
   } catch (error) {
     if (hasCode(error, 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE')) throw new Error(usage);
     throw error;
@@ -2953,7 +2999,22 @@ function cliExec(reader, root, injected, write) {
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) {
   const usage = usageText();
-  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, timeout, positionals } = readOptions(argv, usage);
+  const {
+    root,
+    configPath,
+    dryRun,
+    wait,
+    first,
+    json,
+    ledgers,
+    user,
+    local,
+    project,
+    fix,
+    timeout,
+    watch: watching,
+    positionals,
+  } = readOptions(argv, usage);
   const [command, issueArg, arg] = positionals;
   const estimate = Number(issueArg);
   if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
@@ -2983,10 +3044,12 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) 
     env,
     adapters: () => createAdapters(config, readOnlyExec(reader), env),
     writeTracker: () => createAdapters(config, writer, env).tracker,
+    writeRunner: () => createAdapters(config, writer, env).runner,
     estimate,
     ledgers,
     pollMs,
     timeout: minutes,
+    watch: watching,
   };
   const output =
     watchCommand(command, context, positionals.slice(1), usage) ??

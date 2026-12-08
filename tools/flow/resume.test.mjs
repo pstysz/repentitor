@@ -242,7 +242,8 @@ function resumeRepo(slots) {
   /** @type {Record<number, () => void>} */
   const beforeStart = {};
   const runner = {
-    start: (/** @type {Worker} */ worker) => {
+    start: (/** @type {Parameters<import('./adapters/index.mjs').Runner['start']>[0]} */ input) => {
+      const worker = /** @type {Worker} */ (input);
       const issue = Number(worker.prompt.split(' ').at(-1));
       beforeStart[issue]?.();
       starts.push({ ...worker, stopped: existsSync(stopFile), resumedAt: listSlots(dir).find((held) => held.issue === issue)?.resumedAt });
@@ -253,6 +254,7 @@ function resumeRepo(slots) {
     foreground: () => undefined,
     self: () => undefined,
     disableRevive() {},
+    rename() {},
   };
   /**
    * @param {{ list?: SessionList, at?: number, dryRun?: boolean, sessions?: import('./adapters/index.mjs').Sessions }} [options]
@@ -290,7 +292,7 @@ describe('openTab', () => {
     const { mainRoot, dir, starts, run } = resumeRepo([{ issue: 7, sessionId: 's7' }]);
     run();
     expect(starts).toHaveLength(1);
-    const runner = { start: vi.fn(), send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const runner = { start: vi.fn(), send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     expect(openTab({ dir, mainRoot, runner, now: now + minutes(1) }, held)).toBe(false);
     expect(runner.start).not.toHaveBeenCalled();
@@ -298,7 +300,15 @@ describe('openTab', () => {
 
   it('stores the terminal of the new tab in the slot', () => {
     const { mainRoot, dir } = resumeRepo([{ issue: 7, terminal: 't-old' }]);
-    const runner = { start: () => 't-new', send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const runner = {
+      start: () => 't-new',
+      send() {},
+      kill() {},
+      foreground: () => undefined,
+      self: () => undefined,
+      disableRevive() {},
+      rename() {},
+    };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     expect(openTab({ dir, mainRoot, runner, now }, held)).toBe(true);
     expect(listSlots(dir)[0]?.terminal).toBe('t-new');
@@ -308,7 +318,7 @@ describe('openTab', () => {
     const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
     writeFileSync(join(dirname(dir), 'groups.json'), JSON.stringify({ 'parent:5': { name: 'Feature' } }));
     const start = vi.fn();
-    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     openTab({ dir, mainRoot, runner, now }, { ...held, group: 'parent:5' });
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'Feature' } }));
@@ -317,7 +327,7 @@ describe('openTab', () => {
   it('passes the key as the name when groups.json has no name for it', () => {
     const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
     const start = vi.fn();
-    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     openTab({ dir, mainRoot, runner, now }, { ...held, group: 'parent:5' });
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
@@ -326,7 +336,7 @@ describe('openTab', () => {
   it('passes the args to the runner start', () => {
     const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
     const start = vi.fn();
-    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     openTab({ dir, mainRoot, runner, now, args: ['--model', 'm-1'] }, held);
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ args: ['--model', 'm-1'] }));
@@ -335,7 +345,7 @@ describe('openTab', () => {
   it('passes no group for a slot without one', () => {
     const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
     const start = vi.fn();
-    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
     openTab({ dir, mainRoot, runner, now }, held);
     expect(start.mock.calls[0]?.[0]).not.toHaveProperty('group');

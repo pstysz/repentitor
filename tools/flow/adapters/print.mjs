@@ -14,9 +14,11 @@ function quote(part) {
  */
 export function createPrintRunner(print) {
   return {
-    start({ name, folder, prompt, resume, args, remoteControl, group }) {
+    start(worker) {
+      const group = 'argv' in worker ? undefined : worker.group;
+      const argv = 'argv' in worker ? worker.argv : workerArgv(worker.name, worker.prompt, worker.resume, worker.args, worker.remoteControl);
       if (group) print(`# group ${group.key} ${group.name}`);
-      print(`cd ${quote(folder)} && ${workerArgv(name, prompt, resume, args, remoteControl).map(quote).join(' ')}`);
+      print(`cd ${quote(worker.folder)} && ${argv.map(quote).join(' ')}`);
       return undefined;
     },
     send: (terminal, text) => print(['send', terminal, text].map(quote).join(' ')),
@@ -24,5 +26,6 @@ export function createPrintRunner(print) {
     foreground: () => undefined,
     self: () => undefined,
     disableRevive() {},
+    rename() {},
   };
 }

@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAdapters } from './adapters/index.mjs';
 import { parseConfig } from './config.mjs';
 import {
   appendLog,
@@ -37,6 +38,7 @@ import {
   listTabs,
   markReady,
   orphanLines,
+  ownerWatchCommand,
   PHASES,
   PrintedError,
   pausePath,
@@ -1930,6 +1932,99 @@ describe('cli', () => {
           rmSync(join(dir, '7.json'));
           flow(['tick']);
           expect(flow(['owner'])).toBe('owner queue empty');
+        });
+
+        it('lists owner --watch in the usage and refuses --watch with another command', () => {
+          const { flow } = statusRepo();
+          expect(usageText()).toContain('| owner [--watch] |');
+          expect(() => flow(['tick', '--watch'])).toThrow(usageText());
+          expect(() => flow(['status', '--watch'])).toThrow(usageText());
+        });
+      });
+
+      describe('owner watch command', () => {
+        afterEach(() => {
+          vi.useRealTimers();
+          vi.restoreAllMocks();
+        });
+
+        it('the cli owner --watch renames through the writing exec of the cli', () => {
+          /** @type {string[][]} */
+          const writes = [];
+          const { repo, commonDir, flow } = statusRepo({ 'hc get t-1 --json': JSON.stringify({ labels: { 'herdr.tab': 'tb-1' } }) }, (command) => {
+            writes.push(command);
+            throw new Error('rename refused');
+          });
+          writeFileSync(
+            join(repo, 'flow.config.json'),
+            JSON.stringify({ ...fixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } }),
+          );
+          /** @type {unknown[]} */
+          const printed = [];
+          const stop = new Error('stop');
+          vi.spyOn(console, 'log').mockImplementation((text) => printed.push(text));
+          vi.spyOn(console, 'error').mockImplementation(() => {
+            throw stop;
+          });
+          expect(() => flow(['owner', '--watch'], { HC_TERMINAL_ID: 't-1' })).toThrow(stop);
+          expect(writes).toEqual([['herdr-app', 'do', 'tab.rename', '--id', 'tb-1', '--name', 'owner 0']]);
+          expect(printed).toEqual(['\x1b[2J\x1b[Howner queue empty']);
+          expect(readJson(join(commonDir, stateDir, 'owner-watch.json'))).toMatchObject({ pid: process.pid });
+        });
+
+        it('stores its pid, prints the stored queue and renames its herdr tab through the writing exec', () => {
+          vi.useFakeTimers({ now: Date.parse('2026-12-08T12:00:00+01:00') });
+          const commonDir = join(mkdtempSync(join(tmpdir(), 'flow-owner-')), '.git');
+          const stateRoot = join(commonDir, stateDir);
+          mkdirSync(stateRoot, { recursive: true });
+          const entry = {
+            kind: 'action',
+            key: '#11',
+            number: 11,
+            since: '2026-12-08T10:00:00+01:00',
+            blocks: 1,
+            action: 'do the owner steps: Eleven',
+          };
+          writeFileSync(join(stateRoot, 'status-facts.json'), JSON.stringify({ at: '2026-12-08T10:59:40.000Z', ownerQueue: [entry] }));
+          const config = parseConfig(JSON.stringify({ ...fixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } }), 'fixture.json');
+          const env = { HC_TERMINAL_ID: 't-1' };
+          /** @type {string[][]} */
+          const writes = [];
+          const exec = {
+            read: (/** @type {string[]} */ command) => {
+              const key = command.join(' ');
+              if (key === 'hc get t-1 --json') return JSON.stringify({ labels: { 'herdr.tab': 'tb-1' } });
+              throw new Error(`unexpected read: ${key}`);
+            },
+            write: (/** @type {string[]} */ command) => {
+              writes.push(command);
+              return '{"ok": true}';
+            },
+          };
+          /** @type {string[]} */
+          const printed = [];
+          /** @type {number[]} */
+          const slept = [];
+          const stop = new Error('stop');
+          expect(() =>
+            ownerWatchCommand(
+              { config, commonDir, env, pollMs: 7, writeRunner: () => createAdapters(config, exec, env).runner },
+              {
+                print: (text) => printed.push(text),
+                warn: (text) => {
+                  throw new Error(text);
+                },
+                sleep: (ms) => {
+                  slept.push(ms);
+                  throw stop;
+                },
+              },
+            ),
+          ).toThrow(stop);
+          expect(readJson(join(stateRoot, 'owner-watch.json'))).toEqual({ pid: process.pid, at: '2026-12-08T11:00:00.000Z' });
+          expect(printed).toEqual(['\x1b[2J\x1b[Haction #11 2h blocks 1 do the owner steps: Eleven']);
+          expect(writes).toEqual([['herdr-app', 'do', 'tab.rename', '--id', 'tb-1', '--name', 'owner 1']]);
+          expect(slept).toEqual([7]);
         });
       });
     });
