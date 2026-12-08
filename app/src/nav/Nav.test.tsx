@@ -2,17 +2,19 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { AuthGate } from '../auth/auth.tsx';
 import { createTranslate } from '../i18n/translate.ts';
 import { LearnerDataProvider } from '../learner/LearnerData.tsx';
 import { ProfileGate } from '../profile/ProfileGate.tsx';
+import type { ProfilePort } from '../profile/port.ts';
+import { writeSeen } from '../reports/seen.ts';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider, useSession } from '../session.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
-import { fakeProfile, presentData } from '../test-profile.ts';
+import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
 import { tabs } from './Nav.tsx';
 
 function openAt(hash: string): void {
@@ -173,4 +175,69 @@ test('a route change ends the session and shows navigation again', () => {
   expect(screen.getByRole('heading', { name: 'Library' })).toBeDefined();
   expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();
   expect(session?.active).toBe(false);
+});
+
+const SEEN_KEY = 'repentitor.reportsSeen.learner-1';
+const seenAt = Date.parse('2026-03-02T09:00:00+01:00');
+const dotLabel = 'New report answers';
+
+function openWith(profile: ProfilePort, hash = '#/training'): void {
+  history.replaceState(null, '', hash);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={profile} />);
+}
+
+function openWithAnswers(answeredReports: number, seen: { count: number; at: number } | null, hash?: string): void {
+  if (seen !== null) writeSeen(localStorage, 'learner-1', seen);
+  openWith(fakeProfile({ status: 'present', data: { ...presentData, answeredReports } }), hash);
+}
+
+describe('the Profile dot', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-03-02T12:00:00+01:00'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  test('shows with its hidden label while answers are new', () => {
+    openWithAnswers(3, { count: 1, at: seenAt });
+    expect(screen.getByRole('link', { name: new RegExp(`${dotLabel}\\s*Profile$`) })).toBeDefined();
+  });
+
+  test('is absent when every answer is seen', () => {
+    openWithAnswers(3, { count: 3, at: seenAt });
+    expect(screen.getByRole('link', { name: 'Profile' })).toBeDefined();
+    expect(screen.queryByText(dotLabel)).toBeNull();
+  });
+
+  test('is absent without a stored state, which is then seeded with the count and the time', () => {
+    openWithAnswers(3, null);
+    expect(screen.queryByText(dotLabel)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null')).toEqual({ count: 3, at: Date.now() });
+  });
+
+  test('shows on the Profile tab itself', () => {
+    openWithAnswers(1, { count: 0, at: seenAt }, '#/profile');
+    expect(screen.getByText(dotLabel)).toBeDefined();
+  });
+
+  test('goes once the seen count reaches the answers', () => {
+    openWithAnswers(3, { count: 1, at: seenAt });
+    expect(screen.getByText(dotLabel)).toBeDefined();
+    act(() => writeSeen(localStorage, 'learner-1', { count: 3, at: Date.now() }));
+    expect(screen.queryByText(dotLabel)).toBeNull();
+  });
+
+  test('appears when a live profile raises the answers', () => {
+    const { port, emit } = liveProfile({ status: 'present', data: { ...presentData, answeredReports: 2 } });
+    writeSeen(localStorage, 'learner-1', { count: 2, at: seenAt });
+    openWith(port);
+    expect(screen.queryByText(dotLabel)).toBeNull();
+    act(() => emit({ status: 'present', data: { ...presentData, answeredReports: 3 } }));
+    expect(screen.getByText(dotLabel)).toBeDefined();
+  });
 });

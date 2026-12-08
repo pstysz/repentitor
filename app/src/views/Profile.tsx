@@ -17,6 +17,7 @@ import { useProfile } from '../profile/ProfileGate.tsx';
 import { docSyncAddress, type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
+import { newAnswers, useSeen } from '../reports/seen.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
@@ -222,6 +223,7 @@ export function Profile(): JSX.Element {
   const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);
 
   const { reminders } = data;
+  const fresh = newAnswers(data.answeredReports, useSeen(uid, data.answeredReports));
   const remindersSub = reminders.on
     ? t('profile.data.remindersOn', {
         days: [...reminders.days]
@@ -277,6 +279,17 @@ export function Profile(): JSX.Element {
                 {learner.status !== 'loading' && (
                   <span className={library.sub}>{t('profile.data.removedCount', { count: Object.keys(removalsOf(learner.data)).length })}</span>
                 )}
+              </span>
+              <span className={library.chevron}>
+                <ChevronIcon />
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/profile/reports" className={styles.dataRow}>
+              <span>
+                <span className={library.title}>{t('profile.data.reports')}</span>
+                <span className={library.sub}>{t('profile.data.reportsSub', { open: data.openReports, fresh })}</span>
               </span>
               <span className={library.chevron}>
                 <ChevronIcon />
