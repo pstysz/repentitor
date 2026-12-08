@@ -107,7 +107,7 @@ test('the page holds the loading text of every catalog', () => {
 });
 
 function bootPage(languages: string[]): { text: string; lang: string } {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(assetSource(output, 'index.html'))?.[1];
+  const script = /<script>([\s\S]*?)<\/script>/i.exec(assetSource(output, 'index.html'))?.[1];
   if (script === undefined) throw new Error('missing inline script');
   const status = { textContent: en['loading.text'] };
   const document = { documentElement: { lang: 'en' }, querySelector: () => status };
