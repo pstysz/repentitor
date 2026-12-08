@@ -149,7 +149,7 @@ export const summaryOp = (uid: string, summary: StatsSummary): WriteOp => ({
   fields: Object.entries(summary).map(([key, each]) => value([key], each)),
 });
 
-export type ReportFields = Omit<Report, 'createdAt' | 'status' | 'claudeVerdict' | 'resolution'>;
+export type ReportFields = Omit<Report, 'createdAt' | 'status' | 'claudeVerdict' | 'resolution' | 'handling'>;
 
 export type ReportCounters = { openReports: number; reportSeq: number };
 

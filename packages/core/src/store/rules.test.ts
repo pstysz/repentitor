@@ -26,8 +26,8 @@ describe('ruleConstants', () => {
       statsSummary: ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard', 'forecast'],
       reviewLog: ['schemaVersion', 'r'],
       account: ['uiLanguage', 'timezone', 'reminders', 'pushTokens', 'consents'],
-      learner: ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq', 'levelSuggestion'],
-      report: [...reportFields, 'claudeVerdict', 'resolution'],
+      learner: ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq', 'answeredReports', 'levelSuggestion'],
+      report: [...reportFields, 'claudeVerdict', 'resolution', 'handling'],
     });
   });
 

@@ -17,8 +17,13 @@ describe('learnerSchema', () => {
     ['a full learner', full],
     ['a learner without the optional fields', onboarded],
     ['as many open reports as reports', { ...onboarded, openReports: 1, reportSeq: 1 }],
+    ['answered reports', { ...onboarded, answeredReports: 3 }],
   ])('accepts %s', (_name, input) => {
     expect(learnerSchema.parse(input)).toEqual(input);
+  });
+
+  test('answeredReports is written by a function', () => {
+    expect(learnerSchema.shape.answeredReports.meta()).toEqual({ writer: 'function' });
   });
 
   test('accepts a level suggestion', () => {
@@ -48,6 +53,8 @@ describe('learnerSchema', () => {
     ['negative open reports', { ...full, openReports: -1 }],
     ['a fractional report sequence', { ...full, reportSeq: 1.5 }],
     ['more open reports than reports', { ...onboarded, openReports: 2, reportSeq: 1 }],
+    ['negative answered reports', { ...onboarded, answeredReports: -1 }],
+    ['fractional answered reports', { ...onboarded, answeredReports: 1.5 }],
     ['a level suggestion with level B3', { ...onboarded, levelSuggestion: { level: 'B3', reason: 'r', at: 1 } }],
     ['a level suggestion without at', { ...onboarded, levelSuggestion: { level: 'B2', reason: 'r' } }],
     ['a level suggestion without reason', { ...onboarded, levelSuggestion: { level: 'B2', at: 1 } }],

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LESSON_ID } from '../entry/key.ts';
-import { entryKey, PAGE_ID, serverTime } from './ids.ts';
+import { entryKey, epochMs, PAGE_ID, serverTime } from './ids.ts';
 import { fn, learner } from './writer.ts';
 
 export const OPEN_REPORT_CAP = 5;
@@ -20,6 +20,8 @@ export const REPORT_TEXT_MAX = {
 export const REPORT_REASONS = ['accept', 'wrong-answer', 'nonsense', 'explain', 'app', 'other'] as const;
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const FINAL_REPORT_STATUSES = ['fixed', 'rejected', 'issued'] as const;
 
 const maxUnits = (max: number) => (ctx: z.core.ParsePayload<string>) => {
   if (ctx.value.length > max) {
@@ -41,8 +43,31 @@ export const reportSchema = z
     snapshot: learner(z.record(z.string(), z.unknown()).nullable()),
     createdAt: learner(serverTime),
     status: learner(z.enum(['open', 'limited', 'needs-code', 'fixed', 'rejected', 'issued'])),
-    claudeVerdict: fn(z.unknown().exactOptional()),
-    resolution: fn(z.unknown().exactOptional()),
+    claudeVerdict: fn(z.strictObject({ outcome: z.enum(['fix', 'no-change', 'needs-code']), diagnosis: z.string() }).exactOptional()),
+    resolution: fn(
+      z
+        .strictObject({
+          at: epochMs,
+          by: z.enum(['model', 'code', 'admin']),
+          note: z.string().exactOptional(),
+          code: z.enum(['missing', 'failed', 'issued', 'rejected']).exactOptional(),
+          changed: z.array(z.string()).exactOptional(),
+          issue: z.int().positive().exactOptional(),
+        })
+        .exactOptional(),
+    ),
+    handling: fn(
+      z
+        .strictObject({
+          claimedAt: epochMs.exactOptional(),
+          retryAt: epochMs.exactOptional(),
+          failures: z.int().nonnegative().exactOptional(),
+          limitedBy: z.string().exactOptional(),
+          releasedAt: epochMs.exactOptional(),
+          answeredAt: epochMs.exactOptional(),
+        })
+        .exactOptional(),
+    ),
   })
   .superRefine((report, ctx) => {
     const own = report.key.startsWith('own:');

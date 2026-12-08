@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, test } from 'vitest';
 import type { z } from 'zod';
 import type { Verdict } from '../answer/check.ts';
 import { NOW } from '../test-support.ts';
-import { REPORT_REASONS, REPORT_TEXT_MAX, reportSchema } from './report.ts';
+import { FINAL_REPORT_STATUSES, REPORT_REASONS, REPORT_TEXT_MAX, reportSchema } from './report.ts';
 
 const unplaced = {
   key: 'L01:ex:L01-e01',
@@ -21,7 +21,14 @@ const created = { ...unplaced, lessonId: 'L01' };
 
 const own = { ...unplaced, key: 'own:w1', kind: 'word', targetId: 'w1', pageId: '2026-11-2' };
 
-const resolved = { ...created, status: 'fixed', claudeVerdict: { ok: true }, resolution: { note: 'accept added' } };
+const resolved = {
+  ...created,
+  status: 'fixed',
+  claudeVerdict: { outcome: 'fix', diagnosis: 'd' },
+  resolution: { at: 1, by: 'model', note: 'n', changed: ['L01-e01'] },
+};
+
+const handling = { claimedAt: 1, retryAt: 2, failures: 0, limitedBy: 'daily', releasedAt: 3, answeredAt: 1 };
 
 describe('reportSchema', () => {
   test('verdict holds the answer check verdicts', () => {
@@ -36,6 +43,9 @@ describe('reportSchema', () => {
     ['a null createdAt', { ...created, createdAt: null }],
     ['an object createdAt', { ...created, createdAt: { seconds: 1, nanoseconds: 0 } }],
     ['a report without an answer', { ...created, userAnswer: null, verdict: null, snapshot: null }],
+    ['a report with full handling', { ...resolved, handling }],
+    ['a resolution with a code and an issue', { ...resolved, status: 'issued', resolution: { at: 1, by: 'code', code: 'issued', issue: 42 } }],
+    ['an admin resolution', { ...resolved, status: 'rejected', resolution: { at: 1, by: 'admin', note: 'n' } }],
   ])('accepts %s', (_name, input) => {
     expect(reportSchema.parse(input)).toEqual(input);
   });
@@ -58,8 +68,29 @@ describe('reportSchema', () => {
     ['a missing verdict', Object.fromEntries(Object.entries(created).filter(([key]) => key !== 'verdict'))],
     ['a missing snapshot', Object.fromEntries(Object.entries(created).filter(([key]) => key !== 'snapshot'))],
     ['a bad page id', { ...own, pageId: '2026-11-1' }],
+    ['an unknown outcome', { ...resolved, claudeVerdict: { outcome: 'maybe', diagnosis: 'd' } }],
+    ['an unknown resolver', { ...resolved, resolution: { ...resolved.resolution, by: 'learner' } }],
+    ['an unknown resolution code', { ...resolved, resolution: { ...resolved.resolution, code: 'lost' } }],
+    ['a resolution without at', { ...resolved, resolution: { by: 'model', note: 'n', changed: ['L01-e01'] } }],
+    ['an extra key in claudeVerdict', { ...resolved, claudeVerdict: { ...resolved.claudeVerdict, extra: 1 } }],
+    ['an extra key in resolution', { ...resolved, resolution: { ...resolved.resolution, extra: 1 } }],
+    ['an extra key in handling', { ...resolved, handling: { ...handling, extra: 1 } }],
+    ['negative failures', { ...resolved, handling: { ...handling, failures: -1 } }],
+    ['a fractional issue', { ...resolved, resolution: { ...resolved.resolution, issue: 1.5 } }],
   ])('rejects %s', (_name, input) => {
     expect(reportSchema.safeParse(input).success).toBe(false);
+  });
+
+  test('the final statuses are fixed, rejected and issued', () => {
+    expect(FINAL_REPORT_STATUSES).toEqual(['fixed', 'rejected', 'issued']);
+  });
+
+  test.each(FINAL_REPORT_STATUSES)('final status %s is a report status', (status) => {
+    expect(reportSchema.shape.status.options).toContain(status);
+  });
+
+  test.each(['claudeVerdict', 'resolution', 'handling'] as const)('%s is written by a function', (field) => {
+    expect(reportSchema.shape[field].meta()).toEqual({ writer: 'function' });
   });
 
   test.each([
