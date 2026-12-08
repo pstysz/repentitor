@@ -412,10 +412,10 @@ test('watchLinkedDocs emits an empty list for a source that has no docId', () =>
   expect(emitted).toEqual([[]]);
 });
 
-test('watchLinkedDocs emits nothing and does not throw on a listener error', () => {
+test('watchLinkedDocs emits an empty list and does not throw on a listener error', () => {
   const { emitted, call } = watchLinkedCalls();
   expect(() => call[2](new Error('denied'))).not.toThrow();
-  expect(emitted).toEqual([]);
+  expect(emitted).toEqual([[]]);
 });
 
 test('REPORT_LIST_LENGTH is the report list length of the parameters', () => {

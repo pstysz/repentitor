@@ -190,7 +190,7 @@ export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
       onSnapshot(
         collection(db, `${learnerPath(uid)}/sources`),
         (snapshot) => listener(snapshot.docs.flatMap((each) => linkedDoc(each.id, each.data()) ?? [])),
-        () => undefined,
+        () => listener([]),
       ),
   };
 }

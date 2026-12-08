@@ -624,6 +624,47 @@ test('a new list from the listener shows the new title', async () => {
   expect(unsubscribe).toHaveBeenCalledOnce();
 });
 
+test('the Link Doc row shows no button and no title before the first list and then the list', async () => {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  const profile = fakeProfile({ status: 'present', data: withUi });
+  let push: (docs: LinkedDoc[]) => void = () => undefined;
+  vi.mocked(profile.watchLinkedDocs).mockImplementation((_uid, listener) => {
+    push = listener;
+    return () => undefined;
+  });
+  mount(profile, undefined, { status: 'loading' }, idleModel());
+  expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
+  expect(screen.queryByText('Linked Doc')).toBeNull();
+  await act(async () => push([{ id: 'a', title: 'Lesson notes' }]));
+  expect(screen.getByText('Lesson notes')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Link another Doc' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
+});
+
+test('the Link Doc button shows once the first list is empty', async () => {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  const profile = fakeProfile({ status: 'present', data: withUi });
+  let push: (docs: LinkedDoc[]) => void = () => undefined;
+  vi.mocked(profile.watchLinkedDocs).mockImplementation((_uid, listener) => {
+    push = listener;
+    return () => undefined;
+  });
+  mount(profile, undefined, { status: 'loading' }, idleModel());
+  expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
+  await act(async () => push([]));
+  expect(screen.getByRole('button', { name: 'Link Doc' })).toBeTruthy();
+});
+
+test('the offline note shows while the first list is pending', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  const profile = fakeProfile({ status: 'present', data: withUi });
+  vi.mocked(profile.watchLinkedDocs).mockImplementation(() => () => undefined);
+  mount(profile, undefined, { status: 'loading' }, idleModel());
+  expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
+  expect(screen.getByText('Linking a Doc needs a connection.')).toBeTruthy();
+});
+
 test('the Link Doc button is hidden without the Picker config', () => {
   openLink(idleModel(), null);
   expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();

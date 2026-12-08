@@ -52,7 +52,7 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<MessageKey | null>(null);
   const { uid, port } = useProfile();
-  const [linked, setLinked] = useState<LinkedDoc[]>([]);
+  const [linked, setLinked] = useState<LinkedDoc[] | null>(null);
 
   useEffect(() => {
     preloadPicker().catch(() => undefined);
@@ -77,22 +77,24 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
 
   return (
     <li className={styles.docLink}>
-      {linked.map((doc) => (
+      {linked?.map((doc) => (
         <p key={doc.id} className={styles.docTitle}>
           {doc.title ?? t('profile.docLink.untitled')}
         </p>
       ))}
-      <button
-        type="button"
-        className={`${secondary} ${styles.linkDoc}`}
-        disabled={!online || busy}
-        aria-busy={busy ? true : undefined}
-        aria-describedby={online ? undefined : offlineId}
-        onClick={link}
-      >
-        {busy && <span className={spinner} aria-hidden="true" />}
-        {t(linked.length > 0 ? 'profile.data.linkAnotherDoc' : 'profile.data.linkDoc')}
-      </button>
+      {linked !== null && (
+        <button
+          type="button"
+          className={`${secondary} ${styles.linkDoc}`}
+          disabled={!online || busy}
+          aria-busy={busy ? true : undefined}
+          aria-describedby={online ? undefined : offlineId}
+          onClick={link}
+        >
+          {busy && <span className={spinner} aria-hidden="true" />}
+          {t(linked.length > 0 ? 'profile.data.linkAnotherDoc' : 'profile.data.linkDoc')}
+        </button>
+      )}
       <div role="status">
         {!online && (
           <p id={offlineId} className={form.status}>
