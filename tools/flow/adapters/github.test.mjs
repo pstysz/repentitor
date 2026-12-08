@@ -112,6 +112,75 @@ describe('createGithubTracker', () => {
     expect(fake({ [command]: '[{"state":"MERGED"}]' }).tracker.pullRequestState('chore/7-x')).toBe('MERGED');
   });
 
+  it('lists the open pull requests with their head branch and creation time', () => {
+    const command = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url';
+    const answer = [{ number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z', url: 'https://example.test/pull/9' }];
+    expect(fake({ [command]: JSON.stringify(answer) }).tracker.openPullRequests()).toEqual(answer);
+  });
+
+  it('lists the newest runs of a workflow on a branch', () => {
+    const command =
+      'gh run list --workflow ship.yml --branch trunk --limit 20 --json databaseId,attempt,conclusion,status,createdAt,url,workflowName';
+    const answer = [
+      {
+        databaseId: 41,
+        attempt: 2,
+        conclusion: 'failure',
+        status: 'completed',
+        createdAt: '2026-12-08T06:59:33Z',
+        url: 'https://example.test/runs/41',
+        workflowName: 'Ship',
+      },
+      {
+        databaseId: 42,
+        attempt: 1,
+        conclusion: '',
+        status: 'in_progress',
+        createdAt: '2026-12-08T07:02:00Z',
+        url: 'https://example.test/runs/42',
+        workflowName: 'Ship',
+      },
+    ];
+    expect(fake({ [command]: JSON.stringify(answer) }).tracker.workflowRuns('ship.yml', 'trunk')).toEqual([
+      {
+        id: 41,
+        attempt: 2,
+        conclusion: 'failure',
+        status: 'completed',
+        createdAt: '2026-12-08T06:59:33Z',
+        url: 'https://example.test/runs/41',
+        workflowName: 'Ship',
+      },
+      {
+        id: 42,
+        attempt: 1,
+        conclusion: '',
+        status: 'in_progress',
+        createdAt: '2026-12-08T07:02:00Z',
+        url: 'https://example.test/runs/42',
+        workflowName: 'Ship',
+      },
+    ]);
+  });
+
+  it('reads the attempt and the job conclusions of a run', () => {
+    const command = 'gh run view 41 --json attempt,jobs';
+    const answer = {
+      attempt: 2,
+      jobs: [
+        { name: 'deploy', conclusion: 'failure', status: 'completed', steps: [] },
+        { name: 'prepare', conclusion: 'success' },
+      ],
+    };
+    expect(fake({ [command]: JSON.stringify(answer) }).tracker.runJobs(41)).toEqual({
+      attempt: 2,
+      jobs: [
+        { name: 'deploy', conclusion: 'failure' },
+        { name: 'prepare', conclusion: 'success' },
+      ],
+    });
+  });
+
   it('assigns the issue to the current login', () => {
     const { tracker, writes } = fake({});
     tracker.assign(12);

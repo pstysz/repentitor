@@ -261,6 +261,29 @@
       "minLength": 1,
       "pattern": "^[^/]",
       "description": "Folder of the task plans in a worktree"
+    },
+    "ownerQueue": {
+      "type": "object",
+      "properties": {
+        "pullRequestHours": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 24,
+          "description": "Hours an open pull request that no slot owns waits before it joins the owner queue"
+        },
+        "digestHour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23,
+          "default": 9,
+          "description": "Hour of the day when the owner queue digest is pushed"
+        },
+        "deployWorkflow": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Workflow of the tracker whose failed run on the base branch joins the owner queue"
+        }
+      }
     }
   },
   "required": [

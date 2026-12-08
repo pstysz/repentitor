@@ -146,6 +146,40 @@ export function createGithubTracker(exec, board) {
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
       readJson(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
+    openPullRequests: () => readJson(['gh', 'pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,createdAt,url']),
+    workflowRuns: (workflow, branch) =>
+      readJson([
+        'gh',
+        'run',
+        'list',
+        '--workflow',
+        workflow,
+        '--branch',
+        branch,
+        '--limit',
+        '20',
+        '--json',
+        'databaseId,attempt,conclusion,status,createdAt,url,workflowName',
+      ]).map(
+        (
+          /** @type {{ databaseId: number, attempt: number, conclusion: string, status: string, createdAt: string, url: string, workflowName: string }} */ run,
+        ) => ({
+          id: run.databaseId,
+          attempt: run.attempt,
+          conclusion: run.conclusion,
+          status: run.status,
+          createdAt: run.createdAt,
+          url: run.url,
+          workflowName: run.workflowName,
+        }),
+      ),
+    runJobs: (id) => {
+      const { attempt, jobs } = readJson(['gh', 'run', 'view', String(id), '--json', 'attempt,jobs']);
+      return {
+        attempt,
+        jobs: jobs.map((/** @type {{ name: string, conclusion: string }} */ job) => ({ name: job.name, conclusion: job.conclusion })),
+      };
+    },
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
     assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
     unassign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--remove-assignee', '@me']),

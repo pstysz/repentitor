@@ -135,6 +135,9 @@ describe('SCHEMA', () => {
       'installCommand',
       'mainCheckCommand',
       'planDir',
+      'ownerQueue.pullRequestHours',
+      'ownerQueue.digestHour',
+      'ownerQueue.deployWorkflow',
     ]);
   });
 
@@ -168,6 +171,8 @@ describe('SCHEMA', () => {
       'cost.timeZone',
       'adapters.runner',
       'herdr.spaceLabel',
+      'ownerQueue.pullRequestHours',
+      'ownerQueue.digestHour',
     ]);
   });
 });
@@ -187,6 +192,7 @@ describe('defaultValues', () => {
       maxTurns: 200,
       startCommand: '/flow:start-issue',
       agents: { implementer: 'implementer', reviewer: 'reviewer', planJudge: 'judge' },
+      ownerQueue: { pullRequestHours: 24, digestHour: 9 },
     });
   });
 });
@@ -664,6 +670,35 @@ describe('parseConfig', () => {
     const labels = { ...project.labels, ownerSteps: 'by-hand' };
     expect(parseConfig(JSON.stringify({ ...project, labels }), 'c.json').labels.ownerSteps).toBe('by-hand');
     expect(inspectConfig(layers({ project: { ...project, labels } })).config.labels?.ownerSteps).toBe('by-hand');
+  });
+
+  it('loads without ownerQueue.deployWorkflow and gives the owner queue defaults', () => {
+    const config = parseConfig(JSON.stringify(project), 'c.json');
+    expect(config.ownerQueue).toEqual({ pullRequestHours: 24, digestHour: 9 });
+  });
+
+  it('gives ownerQueue.deployWorkflow from the project file', () => {
+    const text = JSON.stringify({ ...project, ownerQueue: { deployWorkflow: 'ship.yml' } });
+    expect(parseConfig(text, 'c.json').ownerQueue.deployWorkflow).toBe('ship.yml');
+  });
+
+  it('rejects ownerQueue.deployWorkflow in a user file as a project key', () => {
+    expect(configErrors(layers({ user: { ownerQueue: { deployWorkflow: 'ship.yml' } } }))).toEqual([
+      'user.json: ownerQueue.deployWorkflow has project scope: use flow config set --project',
+    ]);
+  });
+
+  it('lets a user file set the owner queue wait and hour', () => {
+    const config = resolveConfig(layers({ user: { ownerQueue: { pullRequestHours: 48, digestHour: 0 } } })).config;
+    expect(config.ownerQueue).toEqual({ pullRequestHours: 48, digestHour: 0 });
+  });
+
+  it.each([
+    ['digestHour', 24, 'c.json: ownerQueue.digestHour must be an integer from 0 to 23'],
+    ['digestHour', -1, 'c.json: ownerQueue.digestHour must be an integer from 0 to 23'],
+    ['pullRequestHours', 0, 'c.json: ownerQueue.pullRequestHours must be an integer of at least 1'],
+  ])('rejects ownerQueue.%s of %s', (key, value, message) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, ownerQueue: { [key]: value } }), 'c.json')).toThrow(message);
   });
 
   it('omits herdr when it is not set', () => {
