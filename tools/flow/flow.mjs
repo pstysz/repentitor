@@ -1613,6 +1613,7 @@ const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-
  *   owner?: import('./tick.mjs').OwnerBlocker[],
  *   approvals?: import('./tick.mjs').Approval[],
  *   parked?: import('./tick.mjs').ParkedIssue[],
+ *   ownerQueue?: import('./tick.mjs').OwnerEntry[],
  *   issues: Record<string, { title: string | undefined, group: string }>,
  *   parents: { key: string, number: number, title: string | undefined, chain: { issue: number, title: string, state: string }[] }[],
  * }} StatusFacts
@@ -1688,15 +1689,17 @@ export function chainOrder(subIssues, scopes) {
  * @param {number} now
  * @param {import('./tick.mjs').Approval[]} approvals
  * @param {import('./tick.mjs').ParkedIssue[]} parked
+ * @param {import('./tick.mjs').OwnerEntry[]} ownerQueue
  * @returns {StatusFacts}
  */
-function statusFacts({ scopes, parents }, next, owner, now, approvals, parked) {
+function statusFacts({ scopes, parents }, next, owner, now, approvals, parked, ownerQueue) {
   return {
     at: new Date(now).toISOString(),
     next,
     ...(owner.length > 0 && { owner }),
     ...(approvals.length > 0 && { approvals }),
     ...(parked.length > 0 && { parked }),
+    ...(ownerQueue.length > 0 && { ownerQueue }),
     issues: Object.fromEntries(
       Object.entries(scopes).map(([number, issue]) => [number, { title: issue.title, group: issue.group?.key ?? `issue:${number}` }]),
     ),
@@ -1764,13 +1767,46 @@ function worktreeTrees(read, porcelain) {
   );
 }
 
+const DEPLOY_JOB_READS = 5;
+
+/**
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {import('./adapters/index.mjs').Tracker} tracker
+ * @param {import('./tick.mjs').Notices} notices
+ * @returns {import('./tick.mjs').DeployReads | undefined}
+ */
+function deployReads({ ownerQueue: { deployWorkflow }, baseRef }, tracker, { runs: cached = {}, deployFailures = {} }) {
+  if (deployWorkflow === undefined) return undefined;
+  const runs = tracker.workflowRuns(deployWorkflow, baseRef.slice(baseRef.indexOf('/') + 1));
+  const jobsOf = (/** @type {number} */ id) => {
+    const { attempt, jobs } = tracker.runJobs(id);
+    return { attempt, jobs: Object.fromEntries(jobs.map((job) => [job.name, job.conclusion])) };
+  };
+  const key = (/** @type {import('./adapters/index.mjs').WorkflowRun} */ run) => `${run.id}:${run.attempt}`;
+  const fresh = Object.fromEntries(
+    runs
+      .filter((run) => run.status === 'completed' && !Object.hasOwn(cached, key(run)))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, DEPLOY_JOB_READS)
+      .map((run) => [key(run), jobsOf(run.id).jobs]),
+  );
+  const listed = new Set(runs.map((run) => run.id));
+  const outside = new Set(
+    Object.values(deployFailures)
+      .map((failure) => failure.id)
+      .filter((id) => !listed.has(id)),
+  );
+  return { runs, fresh, recheck: Object.fromEntries([...outside].map((id) => [id, jobsOf(id)])) };
+}
+
 /**
  * @param {Context} context
  * @param {Slot[]} slots
  * @param {ReturnType<typeof createAdapters>} adapters
  * @param {Hold | undefined} hold
+ * @param {import('./tick.mjs').Notices} notices
  */
-function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions }, hold) {
+function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions }, hold, notices) {
   const order = JSON.parse(read([...config.orderCommand.trim().split(/\s+/), '--json']));
   const queued = readQueue(queuePath(commonDir, config.stateDir));
   const scopes = tracker.scopes();
@@ -1832,6 +1868,8 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     assigned,
     trees: worktreeTrees(read, worktrees),
     claims: issueWorktrees(worktrees).filter((claim) => assigned.includes(claim.issue) && existsSync(claim.path)),
+    pullRequests: tracker.openPullRequests(),
+    deploy: deployReads(config, tracker, notices),
     issues: scopes,
   };
 }
@@ -2215,6 +2253,36 @@ function parkedFacts(stateRoot, parked) {
 }
 
 /**
+ * @param {string} stateRoot
+ * @param {import('./tick.mjs').OwnerEntry[] | undefined} entries
+ * @returns {import('./tick.mjs').OwnerEntry[]}
+ */
+function ownerQueueFacts(stateRoot, entries) {
+  if (entries !== undefined) return entries;
+  /** @type {StatusFacts | undefined} */
+  const stored = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+  return stored?.ownerQueue ?? [];
+}
+
+/**
+ * @param {Context} context
+ * @returns {string}
+ */
+function ownerCommand({ config, commonDir }) {
+  /** @type {StatusFacts | undefined} */
+  const facts = readJson(join(commonDir, config.stateDir, `${STATUS_FACTS}.json`));
+  const entries = facts?.ownerQueue ?? [];
+  if (entries.length === 0) return 'owner queue empty';
+  const now = Date.now();
+  return entries
+    .map(
+      ({ kind, number, since, blocks, action }) =>
+        `${kind} ${number === null ? '-' : `#${number}`} ${age(now - Date.parse(since))} blocks ${blocks} ${action}`,
+    )
+    .join('\n');
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -2236,7 +2304,7 @@ function tick(context) {
   const mainRoot = dirname(commonDir);
   const now = Date.now();
   const { issues, ...facts } = known
-    ? trackerFacts(context, slots, adapters, hold)
+    ? trackerFacts(context, slots, adapters, hold, notices)
     : {
         blocked: [],
         queue: [],
@@ -2252,6 +2320,8 @@ function tick(context) {
         assigned: [],
         trees: {},
         claims: [],
+        pullRequests: [],
+        deploy: undefined,
         issues: [],
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
@@ -2297,6 +2367,7 @@ function tick(context) {
         now,
         approvalFacts(stateRoot, plan.approvals),
         parkedFacts(stateRoot, plan.parked),
+        ownerQueueFacts(stateRoot, plan.ownerQueue),
       ),
     );
   }
@@ -2641,6 +2712,7 @@ function watchCommand(command, context, args, usage) {
 function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'status') return status(context);
+  if (command === 'owner') return ownerCommand(context);
   if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') {
@@ -2832,7 +2904,7 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
  * @returns {string}
  */
 export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | owner | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
 }
 
 /**

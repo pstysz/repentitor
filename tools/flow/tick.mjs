@@ -7,7 +7,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {import('./flow.mjs').TabRecord} TabRecord */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {import('./flow.mjs').Hold} Hold */
-/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] }, lost?: Record<string, string> }} Notices */
+/** @typedef {{ id: number, attempt: number, createdAt: string, url: string, workflowName: string }} DeployFailure */
+/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] }, lost?: Record<string, string>, ownerQueue?: Record<string, string>, runs?: Record<string, Record<string, string>>, deployFailures?: Record<string, DeployFailure> }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
 /** @typedef {QueueIssue & { tag?: string }} Candidate */
@@ -41,13 +42,17 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  *   queued: number[],
  *   queueProblems: Record<number, string>,
  *   skipped: { number: number, title: string, cause: string }[],
+ *   pullRequests: import('./adapters/index.mjs').PullRequest[],
+ *   deploy: DeployReads | undefined,
  * }} TickState
  * @typedef {{ key: string, at: string, parts?: Record<string, string | Record<string, string>> }} PickKey
  * @typedef {{ issue: number, title: string | null, reason: null, rules: string[] } | { issue: null, title: null, reason: string, skipped?: { issue: number, title: string, cause: string }[] }} NextPick
  * @typedef {{ issue: number, title: string, blocks: number[] }} OwnerBlocker
  * @typedef {{ issue: number, title: string }} Approval
  * @typedef {{ issue: number, title: string }} ParkedIssue
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[] }} TickPlan
+ * @typedef {{ runs: import('./adapters/index.mjs').WorkflowRun[], fresh: Record<string, Record<string, string>>, recheck: Record<number, { attempt: number, jobs: Record<string, string> }> }} DeployReads
+ * @typedef {{ kind: 'deploy' | 'approval' | 'question' | 'action' | 'pr', key: string, number: number | null, since: string, blocks: number, action: string }} OwnerEntry
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[], ownerQueue?: OwnerEntry[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -789,6 +794,127 @@ function approvals({ slots, labels, scopes }, planning) {
 }
 
 /**
+ * @param {{ createdAt: string, id: number, attempt: number }} a
+ * @param {{ createdAt: string, id: number, attempt: number }} b
+ * @returns {number}
+ */
+function chronological(a, b) {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id || a.attempt - b.attempt;
+}
+
+/**
+ * @param {DeployReads} reads
+ * @param {Notices} notices
+ * @returns {{ runs: Record<string, Record<string, string>>, failures: Record<string, DeployFailure> }}
+ */
+function deployOutcome({ runs, fresh, recheck }, { runs: stored = {}, deployFailures = {} }) {
+  /** @type {Record<string, Record<string, string>>} */
+  const cache = {};
+  const known = runs.flatMap((run) => {
+    const key = `${run.id}:${run.attempt}`;
+    const jobs = fresh[key] ?? stored[key];
+    if (jobs === undefined) return [];
+    cache[key] = jobs;
+    return [{ run, jobs }];
+  });
+  const failures = { ...deployFailures };
+  for (const [job, failure] of Object.entries(deployFailures)) {
+    const read = recheck[failure.id];
+    if (read !== undefined && read.attempt > failure.attempt && read.jobs[job] === 'success') delete failures[job];
+  }
+  for (const { run, jobs } of known.sort((a, b) => chronological(a.run, b.run)))
+    for (const [job, conclusion] of Object.entries(jobs)) {
+      const failure = failures[job];
+      if (conclusion === 'failure' && failure === undefined)
+        failures[job] = { id: run.id, attempt: run.attempt, createdAt: run.createdAt, url: run.url, workflowName: run.workflowName };
+      if (conclusion === 'success' && failure !== undefined && chronological(run, failure) > 0) delete failures[job];
+    }
+  return { runs: cache, failures };
+}
+
+/**
+ * @param {string[]} issueLabels
+ * @param {import('./config.mjs').FlowConfig['labels']} labels
+ * @returns {string}
+ */
+function actionText(issueLabels, labels) {
+  if (issueLabels.includes(labels.question)) return 'answer the question';
+  if (labels.ownerSteps !== undefined && issueLabels.includes(labels.ownerSteps)) return 'do the owner steps';
+  return 'assigned with no slot';
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {number} now
+ * @returns {{ entries: OwnerEntry[], seen: Record<string, string>, deploy: ReturnType<typeof deployOutcome> | undefined }}
+ */
+function ownerQueue(state, config, now) {
+  const { labels, ownerQueue: settings } = config;
+  const { scopes, slots, notices } = state;
+  const time = new Date(now).toISOString();
+  const seen = notices.ownerQueue ?? {};
+  const first = (/** @type {string} */ key) => seen[key] ?? time;
+  const title = (/** @type {number} */ issue) => scopes[issue]?.title ?? '';
+  const blockers = ownerBlockers(state, labels);
+  const blocksOf = (/** @type {number} */ issue) => blockers.find((blocker) => blocker.issue === issue)?.blocks.length ?? 0;
+  const outcome = state.deploy === undefined ? undefined : deployOutcome(state.deploy, notices);
+  /** @type {Map<string, OwnerEntry>} */
+  const found = new Map();
+  /** @param {OwnerEntry['kind']} kind @param {number} issue @param {string | undefined} since @param {string} action @param {string} [name] */
+  const add = (kind, issue, since, action, name = title(issue)) => {
+    const key = `#${issue}`;
+    if (!found.has(key))
+      found.set(key, {
+        kind,
+        key,
+        number: issue,
+        since: since ?? first(key),
+        blocks: blocksOf(issue),
+        action: name === '' ? action : `${action}: ${name}`,
+      });
+  };
+  const approved = approvals(state, labels.planning);
+  for (const { issue } of approved) add('approval', issue, slots.find((slot) => slot.issue === issue)?.questionAt, 'approve the draft');
+  for (const slot of slots) if (slot.question !== undefined) add('question', slot.issue, slot.questionAt, 'answer the stored question');
+  for (const { issue } of blockers) add('action', issue, undefined, actionText(scopes[issue]?.labels ?? [], labels));
+  const owned = new Set(slots.map((slot) => slot.branch));
+  const wait = settings.pullRequestHours * 60 * 60 * 1000;
+  for (const pull of state.pullRequests)
+    if (!owned.has(pull.headRefName) && now - Date.parse(pull.createdAt) > wait)
+      add('pr', pull.number, pull.createdAt, 'merge or close the PR', pull.title);
+  for (const [job, failure] of Object.entries(outcome?.failures ?? {})) {
+    const key = `deploy:${job}`;
+    found.set(key, {
+      kind: 'deploy',
+      key,
+      number: null,
+      since: failure.createdAt,
+      blocks: 0,
+      action: `job ${job} failed in run ${failure.id} of ${failure.workflowName}`,
+    });
+  }
+  const entries = [...found.values()].sort(
+    (a, b) =>
+      Number(b.kind === 'deploy') - Number(a.kind === 'deploy') ||
+      b.blocks - a.blocks ||
+      Date.parse(a.since) - Date.parse(b.since) ||
+      a.key.localeCompare(b.key),
+  );
+  const seenNow = Object.fromEntries(entries.map(({ key }) => [key, first(key)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
+  return { entries, seen: seenNow, deploy: outcome };
+}
+
+/**
+ * @param {Notices} notices
+ * @param {ReturnType<typeof ownerQueue>} queue
+ * @returns {Notices}
+ */
+function withOwnerQueue({ runs: _runs, deployFailures: _failures, ...notices }, { seen, deploy }) {
+  return { ...notices, ownerQueue: seen, ...(deploy && { runs: deploy.runs, deployFailures: deploy.failures }) };
+}
+
+/**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
@@ -845,7 +971,11 @@ export function planTick(state, config, now) {
     out,
   );
   const busy = states.some(({ status }) => status === 'busy');
-  const next = withLost(flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, ready, skips }, out), lost);
+  const ownerPlan = ownerQueue(state, config, now);
+  const next = withOwnerQueue(
+    withLost(flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, ready, skips }, out), lost),
+    ownerPlan,
+  );
   const wait = out.stop
     ? ['wait stop']
     : [
@@ -897,5 +1027,6 @@ export function planTick(state, config, now) {
     owner: ownerBlockers(state, config.labels),
     approvals: approvals(state, config.labels.planning),
     parked: parkedIssues(state, config.labels),
+    ownerQueue: ownerPlan.entries,
   };
 }

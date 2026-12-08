@@ -404,6 +404,7 @@ describe('cli watch', () => {
         url: '',
         projectItems: [],
       }),
+      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url': '[]',
       'git worktree list --porcelain': '',
     };
     let call = 0;
