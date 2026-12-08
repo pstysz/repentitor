@@ -1,13 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { App } from './App.tsx';
-import { signedIn } from './test-auth.ts';
+import type { AuthPort } from './auth/auth.tsx';
+import { admin, signedIn } from './test-auth.ts';
 import { fakeLearner } from './test-learner.ts';
 import { fakeProfile, presentData } from './test-profile.ts';
 
-function openAt(hash: string): void {
+function openAt(hash: string, auth: AuthPort = signedIn): void {
   history.replaceState(null, '', hash === '' ? location.pathname : hash);
-  render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} />);
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={auth} profile={fakeProfile({ status: 'present', data: presentData })} />);
 }
 
 test('an empty hash opens Training', () => {
@@ -45,6 +46,24 @@ test.each(['#/sync'])('each later route shows the coming later notice for %s', (
   openAt(hash);
   expect(screen.getByText('Coming later')).toBeDefined();
   expect(location.hash).toBe(hash);
+});
+
+test('the diagnostics route opens the diagnostics view for the admin', async () => {
+  openAt('#/diagnostics', admin);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Diagnostics' })).toBeDefined();
+  expect(location.hash).toBe('#/diagnostics');
+});
+
+test('the diagnostics route opens Training for an account without the admin claim', async () => {
+  openAt('#/diagnostics');
+  expect(await screen.findByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(location.hash).toBe('#/training');
+});
+
+test('the diagnostics route shows the loading status while the claim read is pending', () => {
+  openAt('#/diagnostics', { ...signedIn, isAdmin: () => new Promise<boolean>(() => undefined) });
+  expect(screen.getByText('Loading…')).toBeDefined();
+  expect(location.hash).toBe('#/diagnostics');
 });
 
 test('Settings shows Back to Profile', () => {

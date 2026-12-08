@@ -1,6 +1,7 @@
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { Redirect, Route, Router, Switch, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
+import { Loading, useAdmin } from './auth/auth.tsx';
 import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
 import { useReport } from './errors/ReportContext.tsx';
 import * as frame from './frame/frame.css.ts';
@@ -9,6 +10,7 @@ import { useT } from './i18n/LanguageProvider.tsx';
 import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
 import { ComingLater } from './views/ComingLater.tsx';
+import { Diagnostics } from './views/Diagnostics.tsx';
 import { ExplanationsProvider } from './views/Explain.tsx';
 import { Export } from './views/Export.tsx';
 import { HardEntries } from './views/HardEntries.tsx';
@@ -42,6 +44,13 @@ function parseRoute(route: string): { pattern: RegExp; keys: string[] } {
       return `/${segment}`;
     });
   return { keys, pattern: new RegExp(`^${segments.join('')}/?$`) };
+}
+
+function AdminOnly({ children }: { children: ReactNode }): JSX.Element {
+  const admin = useAdmin();
+  if (admin === undefined) return <Loading />;
+  if (!admin) return <Redirect to="/training" replace />;
+  return <>{children}</>;
 }
 
 function Views(): JSX.Element {
@@ -99,6 +108,11 @@ function Views(): JSX.Element {
         </Route>
         <Route path="/sync">
           <ComingLater title={t('view.sync.title')} back="/profile" />
+        </Route>
+        <Route path="/diagnostics">
+          <AdminOnly>
+            <Diagnostics />
+          </AdminOnly>
         </Route>
         <Route>
           <Redirect to="/training" replace />
