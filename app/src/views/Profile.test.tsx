@@ -607,26 +607,28 @@ test('the Link Doc button is busy while the link runs', async () => {
 });
 
 test.each([
-  ['permission-denied', 'NOT_EDITOR', 'Only an editor can link this Doc. Ask your tutor to add you as an editor.'],
-  ['failed-precondition', 'SHARE_DOC_SYNC', `Share the Doc with ${docSync} as a viewer, then link it again.`],
+  ['permission-denied', 'NOT_EDITOR', 403, 'Only an editor can link this Doc. Ask your tutor to add you as an editor.'],
+  ['failed-precondition', 'SHARE_DOC_SYNC', 400, `Share the Doc with ${docSync} as a viewer, then link it again.`],
   [
     'failed-precondition',
     'TUTOR_SHARE',
+    400,
     `Only your tutor can share this Doc. Ask your tutor to share it with ${docSync} as a viewer, then link it again.`,
   ],
-  ['already-exists', 'LINKED_ELSEWHERE', 'This Doc is linked to another account.'],
-  ['failed-precondition', 'OTHER_SOURCE', 'Your account already has a linked Doc.'],
-  ['invalid-argument', 'NOT_A_DOC', 'This file is not a Google Doc. Pick a Google Doc.'],
-  ['permission-denied', 'NO_ACCESS', 'The app could not open this Doc. Pick it again.'],
-  ['unavailable', 'SERVICE_UNAVAILABLE', 'Linking a Doc is not available right now. Try again later.'],
-  ['unavailable', 'unavailable', 'Linking a Doc is not available right now. Try again later.'],
-  ['internal', 'DRIVE_FAILED', 'The Doc was not linked. Try again.'],
-  ['failed-precondition', 'NO_EMAIL', 'The Doc was not linked. Try again.'],
-  ['internal', 'constructor', 'The Doc was not linked. Try again.'],
-  ['deadline-exceeded', 'deadline-exceeded', 'The Doc was not linked. Try again.'],
-] as const)('a %s %s refusal shows its message', async (code, message, text) => {
+  ['already-exists', 'LINKED_ELSEWHERE', 409, 'This Doc is linked to another account.'],
+  ['failed-precondition', 'OTHER_SOURCE', 400, 'Your account already has a linked Doc.'],
+  ['invalid-argument', 'NOT_A_DOC', 400, 'This file is not a Google Doc. Pick a Google Doc.'],
+  ['permission-denied', 'NO_ACCESS', 403, 'The app could not open this Doc. Pick it again.'],
+  ['unavailable', 'SERVICE_UNAVAILABLE', 503, 'Linking a Doc is not available right now. Try again later.'],
+  ['unavailable', 'unavailable', 503, 'Linking a Doc is not available right now. Try again later.'],
+  ['internal', 'DRIVE_FAILED', 500, 'The Doc was not linked. Try again.'],
+  ['failed-precondition', 'NO_EMAIL', 400, 'The Doc was not linked. Try again.'],
+  ['internal', 'constructor', 500, 'The Doc was not linked. Try again.'],
+  ['deadline-exceeded', 'deadline-exceeded', null, 'The Doc was not linked. Try again.'],
+] as const)('a %s %s refusal shows its message', async (code, message, status, text) => {
   vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
-  openLink(fakeModel(() => Promise.reject(new FunctionsError(code, message))).port);
+  const sdkMessage = status === null ? message : `${message} [${status}]`;
+  openLink(fakeModel(() => Promise.reject(new FunctionsError(code, sdkMessage))).port);
   await act(async () => fireEvent.click(linkButton()));
   expect(linkStatus().textContent).toBe(text);
   expect(linkButton().disabled).toBe(false);
@@ -634,7 +636,7 @@ test.each([
 
 test('the tutor message names the doc-sync address of the project', async () => {
   vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
-  openLink(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'TUTOR_SHARE'))).port);
+  openLink(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'TUTOR_SHARE [400]'))).port);
   await act(async () => fireEvent.click(linkButton()));
   expect(linkStatus().textContent).toContain(docSync);
 });
@@ -650,7 +652,7 @@ test('a cancelled pick calls nothing and shows nothing', async () => {
 
 test('a cancel after a refusal clears the message', async () => {
   vi.mocked(pickDoc).mockResolvedValueOnce({ docId: 'doc-1', token: 'token-1' });
-  openLink(fakeModel(() => Promise.reject(new FunctionsError('invalid-argument', 'NOT_A_DOC'))).port);
+  openLink(fakeModel(() => Promise.reject(new FunctionsError('invalid-argument', 'NOT_A_DOC [400]'))).port);
   await act(async () => fireEvent.click(linkButton()));
   expect(linkStatus().textContent).toBe('This file is not a Google Doc. Pick a Google Doc.');
   await act(async () => fireEvent.click(linkButton()));

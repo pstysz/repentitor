@@ -39,7 +39,7 @@ const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
 
 function docLinkFailure(error: unknown): MessageKey {
   const { code, message } = error as { code?: unknown; message?: unknown };
-  const refusal = typeof message === 'string' ? DOC_LINK_REFUSALS.get(message) : undefined;
+  const refusal = typeof message === 'string' ? DOC_LINK_REFUSALS.get(message.replace(/ \[\d+\]$/, '')) : undefined;
   if (refusal !== undefined) return refusal;
   return code === 'functions/unavailable' ? 'profile.docLink.unavailable' : 'profile.docLink.failed';
 }
