@@ -47,7 +47,7 @@ The holder rule and the state copy live in [Lesson write](../specs/automation.md
 - One Doc links to one account, per the [Link invariants](0009-google-doc-access.md#link-invariants) of ADR 0009.
 - Lesson ids stay per account. One source holds an id at a time.
 - A section whose id another source holds waits and sends no request.
-- A section moved to another source keeps its lesson and its progress.
+- A section moved to another source keeps its lesson and its progress, unless an admin unlinks the old source before the new source holds the id.
 - A run never writes another source's document.
 - Each source is synced, refreshed, counted and paused on its own.
 - Each new source with no copied state is a first import.

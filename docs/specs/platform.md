@@ -356,10 +356,10 @@ The per-learner limits are in [Per-learner and global limits](../adr/0008-claude
 
 Lessons hold no section text, per [Fields per document](data.md#fields-per-document). So regeneration is a sync run that reads the Doc.
 
-1. `regenerateLessons {uid, dryRun}` reads the lessons of the account with a `promptVersion` below the current lesson prompt version. It skips tombstones.
+1. `regenerateLessons {uid, dryRun}` reads the lessons of the account with a `promptVersion` below the current lesson prompt version. It skips tombstones and lessons whose id no source holds, per [Lesson write](automation.md#lesson-write).
 2. It takes the newest of them, up to the [lesson regeneration size](../parameters.md#project-limits).
 3. A dry run returns the count and the batch reservation at the prices of `platform/config`, and writes nothing.
-4. Otherwise one transaction sets `sections.{id}.regenerate` in the source that holds the lesson id, per [Lesson write](automation.md#lesson-write), and writes the audit entry. A lesson whose id no source holds gets no mark.
+4. Otherwise one transaction sets `sections.{id}.regenerate` in the source that holds the lesson id and writes the audit entry. A lesson whose id no source holds by then gets no mark.
 5. The next `schedule` run treats a marked section as changed. It sends it on the Batch path with the stored lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests).
 6. The run removes the mark when it writes the lesson, or when the section is missing from the Doc.
 
@@ -590,7 +590,7 @@ Emulator tests prove the functions and the rules:
 - A blocked account has a disabled Auth user and a new `tokensValidAfterTime`. Its documents are unchanged and the guard refuses it with `blocked`.
 - Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`.
 - A self-service deletion with an old `auth_time` is refused.
-- `regenerateLessons` marks only older lessons, up to the size, and a dry run writes nothing. A marked section is sent although its hash matches.
+- `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
 - The daily sum releases a stale reservation, keeps a batch reservation and writes `active` and `weekActive`.
 
