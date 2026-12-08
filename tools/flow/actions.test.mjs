@@ -6,8 +6,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot.mjs';
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
+import { createPrintRunner } from './adapters/print.mjs';
 import { keyDescription, parseConfig } from './config.mjs';
-import { claim, cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
+import {
+  claim,
+  cli,
+  flowPath,
+  listSlots,
+  listTabs,
+  pausePath,
+  slotsDir,
+  stopPath,
+  tabsDir,
+  worktreePath,
+  writePause,
+  writeStop,
+  writeTab,
+} from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>} SessionList */
@@ -37,6 +52,17 @@ const minute = 60 * 1000;
 
 function deadPid() {
   return spawnSync(process.execPath, ['-e', '']).pid;
+}
+
+/**
+ * @param {string} repo
+ * @returns {string}
+ */
+function ownerLine(repo) {
+  /** @type {string[]} */
+  const printedLines = [];
+  createPrintRunner((line) => printedLines.push(line)).start({ name: 'owner', folder: repo, argv: [process.execPath, flowPath, 'owner', '--watch'] });
+  return printedLines.join('\n');
 }
 
 /**
@@ -1045,19 +1071,96 @@ describe('orchestrate', () => {
     expect(lines()).toEqual([]);
   });
 
-  it('removes STOP and opens the orchestrator tab', () => {
-    const { repo, stopFile, flow } = flowRepo();
+  it('removes STOP and opens the orchestrator tab and the owner tab', () => {
+    const { repo, commonDir, stopFile, flow, log } = flowRepo();
     writeStop(stopFile);
     flow(['orchestrate']);
     expect(existsSync(stopFile)).toBe(false);
     expect(lines()).toEqual([
       `cd ${repo} && claude --autocompact 150000 -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`,
+      ownerLine(repo),
     ]);
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['orchestrate', expect.stringMatching(/^STOP at .+ removed$/)],
+      ['owner-tab', 'opened'],
+    ]);
+    expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
+  });
+
+  it('starts the owner tab with the owner watch argv', () => {
+    const repo = flowRepo();
+    const start = vi.fn();
+    actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(start).toHaveBeenLastCalledWith({ name: 'owner', folder: repo.repo, argv: [process.execPath, flowPath, 'owner', '--watch'] });
+  });
+
+  it('opens no owner tab while the pid of owner-watch.json runs', () => {
+    const { repo, stateRoot, flow, log } = flowRepo();
+    mkdirSync(stateRoot, { recursive: true });
+    writeFileSync(join(stateRoot, 'owner-watch.json'), JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+    flow(['orchestrate']);
+    expect(lines()).not.toContain(ownerLine(repo));
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['orchestrate', 'no STOP'],
+      ['owner-tab', 'already runs'],
+    ]);
+  });
+
+  it('opens the owner tab when the pid of owner-watch.json is dead', () => {
+    const { repo, stateRoot, flow, log } = flowRepo();
+    mkdirSync(stateRoot, { recursive: true });
+    writeFileSync(join(stateRoot, 'owner-watch.json'), JSON.stringify({ pid: deadPid(), at: new Date().toISOString() }));
+    flow(['orchestrate']);
+    expect(lines()).toContain(ownerLine(repo));
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['orchestrate', 'no STOP'],
+      ['owner-tab', 'opened'],
+    ]);
+  });
+
+  it('logs a failed owner tab start and keeps the orchestrate entry', () => {
+    const repo = flowRepo();
+    const start = (/** @type {Parameters<import('./adapters/index.mjs').Runner['start']>[0]} */ worker) => {
+      if ('argv' in worker) throw new Error('no tab');
+      return 't-1';
+    };
+    actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(repo.log().map((entry) => [entry.action, entry.reason, entry.evidence])).toEqual([
+      ['orchestrate', 'no STOP', 't-1'],
+      ['owner-tab', 'failed no tab', '-'],
+    ]);
+  });
+
+  it('prints both start lines in a dry run and writes no log', () => {
+    const { repo, flow, log } = flowRepo();
+    const output = flow(['orchestrate', '--dry-run']).split('\n');
+    expect(output).toContain(
+      `would run: cd ${repo} && claude --autocompact 150000 -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`,
+    );
+    expect(output).toContain(`would run: ${ownerLine(repo)}`);
+    expect(log()).toEqual([]);
   });
 
   it('orchestrate starts with the autocompact window', () => {
     const { flow } = flowRepo();
     expect(flow(['orchestrate', '--dry-run'])).toContain('--autocompact 150000');
+  });
+
+  it('leaves no tab record for the owner tab, so a tick prints no close-tab line', () => {
+    const { repo, commonDir, flow } = flowRepo({
+      'claude auth status --json': JSON.stringify({}),
+      'make order --json': JSON.stringify({ issues: [], closable: [] }),
+      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy': '[]',
+    });
+    flow(['orchestrate']);
+    expect(lines()).toContain(ownerLine(repo));
+    expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
+    expect(
+      flow(['tick'])
+        .split('\n')
+        .filter((line) => line.startsWith('close-tab')),
+    ).toEqual([]);
   });
 });
 

@@ -11,13 +11,17 @@ import {
   clearStop,
   decide,
   findSlot,
+  flowPath,
+  isRunning,
   issueWorktrees,
   listSlots,
   listTabs,
   markReady,
+  OWNER_WATCH,
   pauseLine,
   pausePath,
   pauseRefusal,
+  readJson,
   readLog,
   readPause,
   readSessions,
@@ -403,7 +407,23 @@ function orchestrate(_args, deps) {
     args: ['--autocompact', String(config.orchestratorWindow)],
     remoteControl: true,
   });
-  return finish(deps, 'orchestrate', null, stop ? `STOP at ${stop.at} removed` : 'no STOP', terminal ?? '-');
+  const line = finish(deps, 'orchestrate', null, stop ? `STOP at ${stop.at} removed` : 'no STOP', terminal ?? '-');
+  return `${line}\n${openOwnerTab(deps)}`;
+}
+
+/**
+ * @param {Deps} deps
+ * @returns {string}
+ */
+function openOwnerTab(deps) {
+  try {
+    const watcher = readJson(join(stateRoot(deps), `${OWNER_WATCH}.json`));
+    if (watcher && isRunning(watcher.pid)) return finish(deps, 'owner-tab', null, 'already runs', String(watcher.pid));
+    const terminal = deps.runner.start({ name: 'owner', folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, 'owner', '--watch'] });
+    return finish(deps, 'owner-tab', null, 'opened', terminal ?? '-');
+  } catch (error) {
+    return finish(deps, 'owner-tab', null, `failed ${error instanceof Error ? error.message : String(error)}`, '-');
+  }
 }
 
 /** @type {Record<string, Action>} */
