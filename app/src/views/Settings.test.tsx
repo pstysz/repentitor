@@ -150,6 +150,17 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(within(daysGroup()).getByRole('button', { name: 'Mon, Monday' }).textContent).toBe('Mon');
   });
 
+  test('only a selected day shows the check mark', () => {
+    mount(storedOn);
+    const toggles = within(daysGroup()).getAllByRole('button');
+    expect(toggles.map((toggle) => toggle.querySelector('svg') !== null)).toEqual([true, false, true, false, true, false, false]);
+    expect(toggles[0]?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(within(daysGroup()).getByRole('button', { name: 'Tue, Tuesday' }));
+    expect(within(daysGroup()).getByRole('button', { name: 'Tue, Tuesday' }).querySelector('svg')).not.toBeNull();
+    fireEvent.click(within(daysGroup()).getByRole('button', { name: 'Mon, Monday' }));
+    expect(within(daysGroup()).getByRole('button', { name: 'Mon, Monday' }).querySelector('svg')).toBeNull();
+  });
+
   test('the Polish day toggles come from the catalog', () => {
     mount(storedOn, undefined, 'pl');
     const toggles = within(screen.getByRole('group', { name: 'Dni' })).getAllByRole('button');

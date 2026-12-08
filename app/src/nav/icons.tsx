@@ -114,6 +114,14 @@ export function OkIcon(): JSX.Element {
   );
 }
 
+export function CheckIcon(): JSX.Element {
+  return (
+    <Icon size={16}>
+      <path d="M5 12.5l4.5 4.5L19 7" strokeWidth="3" />
+    </Icon>
+  );
+}
+
 export function BadIcon(): JSX.Element {
   return (
     <Icon>
