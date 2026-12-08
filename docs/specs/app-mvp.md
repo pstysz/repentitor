@@ -355,6 +355,7 @@ In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`
 | Local storage | `firestore_mutations_…_<n>_<uid>` | `<APP_ORIGIN>` | Firestore | pending writes shared across tabs | yes | transient during the session | removed |
 | Local storage | `firestore_zombie_…_<clientId>` | `<APP_ORIGIN>` | Firestore on page hide | marks a closed tab | yes | sign-out | stays |
 | Local storage | `repentitor.marks.<uid>` | `<APP_ORIGIN>` | `app/src/learner/marks.ts` | delta sync watermarks | yes | sign-in, from code. Not measured: the review site ran newer code than the production rules of v0.2.0, so one read was denied and the app skipped the write. | removed |
+| Local storage | `repentitor.reportsSeen.<uid>` | `<APP_ORIGIN>` | `app/src/reports/seen.ts` | the seen count and time of report answers on this device | yes | sign-in, from code. Not measured | removed |
 | Local storage | `repentitor.unsynced` | `<APP_ORIGIN>` | `app/src/offline/unsynced.ts` | count of answers not uploaded yet | yes | transient during the session | removed at 0 |
 | Local storage | `repentitor.perf` | `<APP_ORIGIN>` | `app/src/perf/opt-in.ts` | the opt-in choice | yes, it records the choice | opt-in | removed |
 | Local storage | `@firebase/performance/config`, `@firebase/performance/configexpire` | `<APP_ORIGIN>` | Performance Monitoring SDK | cached sampling config | no, opt-in only | opt-in | stay. Issue #684 deletes them on opt-out and sign-out. |

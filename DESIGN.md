@@ -622,7 +622,7 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 - **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`.
 - **Safe area**: the tab bar pads its bottom by the bottom inset. Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
-- **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile dot for new report answers is stage 15.
+- **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile tab carries the dot while a report has an answer the device has not seen.
 - **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs, as the long prompt fade. On a phone only 2 of the 4 lesson tabs fit.
 
 ### List rows and lesson card
@@ -636,9 +636,10 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. Its first three rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. Its first four rows are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
 - **Removed tasks**: the count, such as "3 tasks".
+- **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
 - **Link Doc**: the last row, shown only with the Picker config. It holds a Secondary "Link Doc" at content width. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
@@ -657,6 +658,17 @@ A section between Save changes and the Data section. Its sub-heading matches the
 ### Removed tasks view
 
 The band holds the title and Back to Profile. A lead paragraph in `ink-2` sits above a list with a top rule, newest removal first. Each row is a grid of the small lesson roundel, a text block and a Text button, Restore, at the end. The block holds the task title in Title type, the native text for vocabulary only, then two meta lines in `ink-3` at Small size, such as "Lesson 3 · Correction" and "Removed Feb 4". Restore carries a screen-reader suffix with the task title. An empty list shows one line.
+
+### Reports view
+
+The band holds "Reports" and Back to Profile. A lead in `ink-2` sits above the list, newest report first. Each row is a single column with a bottom hairline, in this order:
+
+- **Title**: the task title in Title type. A task that is gone shows its snapshot, then "A task that no longer exists".
+- **Chips**: the status chip, then a "New" chip for an answer the device has not seen. The status chip is `chip.ok` for Fixed and `chip.plain` for every other status. "New" fills with `ink` and sets its text in `bg`.
+- **Resolution**: the answer text in body type, then the note in `ink-2`.
+- **Meta**: the place of a live lesson task, "Sent Feb 4" and "Answered Feb 6", in `ink-3` at Small size.
+
+An empty list shows "No reports yet.". A failed read shows the offline icon and one status line, with no retry button.
 
 ### My words view
 
