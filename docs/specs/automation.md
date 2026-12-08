@@ -1,6 +1,6 @@
 # Stage spec: Automation
 
-Status: Approved. It holds the mechanisms of stage "Automation" in [roadmap.md](../roadmap.md#stage-8-automation).
+Status: Approved by the owner on 2026-11-30. It holds the mechanisms of stage "Automation" in [roadmap.md](../roadmap.md#stage-8-automation).
 
 The decisions live elsewhere. This file holds the mechanisms behind them and the tests that prove them.
 
@@ -97,12 +97,14 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - The run sets a deadline 60 s before its timeout. No single call starts when less than the model call timeout is left before the deadline. Batch polling stops at the deadline. The unsent sections stay changed for the next run.
 - The batch step of the pipeline already takes a deadline. The Sync run PR adds it to the single call step.
 - The profile holds only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
+- A task holds no ID token. So the run reads the account's `admin` claim from Firebase Auth and passes it as the `admin` option of the cost guard, per [Admin calls](claude-integration.md#admin-calls).
 
 ### Lesson write
 
 - A lesson document gets the lesson, `promptVersion` and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
 - The run reads the stored lessons for the previous JSON only after it takes the lease.
+- A changed section that the legacy import seeded sends its imported lesson as the previous JSON. An imported lesson carries no `promptVersion`.
 - The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while the source holds a lease or the batch record holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
 - The final transaction writes nothing when the source is gone or the lease does not hold its `runId`. A run that outlived its lease leaves the newer run's writes alone.
 - The pipeline's `save` port stores the section states and the batch record mid-run. It is a transaction with the check of the final transaction. On a failed check it writes nothing and throws.
@@ -112,6 +114,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 ### Doc read
 
 - The run calls `documents.get` through `@googleapis/docs` as `doc-sync` with the `documents.readonly` scope.
+- The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`. The cutover seed reads the Doc the same way, per step 1 of [Cutover day](cutover.md#cutover-day). So the sync hashes the text the seed hashed.
 - It stores the Doc title in `sync.title` for the sync view. The title never reaches a log line or the mirror.
 - `flattenDoc` and `splitSections` of `packages/core` give the sections.
 
@@ -212,13 +215,14 @@ Functions write structured JSON lines through `firebase-functions/logger`, per [
 |---|---|---|
 | `syncScheduled` | INFO | the count of enqueued tasks and of failed enqueues |
 | `syncSkipped` | INFO | uid, sourceId, trigger, the reason: `noLearner`, `noSource`, `serviceState`, `leased` or `paused` |
-| `syncRun` | INFO | uid, sourceId, runId, trigger, result, cause, first import flag, the counts of the run report, the batch state, duration in ms |
+| `syncRun` | INFO | uid, sourceId, runId, trigger, result, cause, first import flag, the counts of the run report, the sent section ids, the batch state, duration in ms |
 | `syncDocFailed` | WARNING | uid, sourceId, runId, trigger, case, HTTP status of a `readError` |
 | `syncPaused` | WARNING | uid, sourceId, `failedRuns` |
 | `syncError` | ERROR | uid and sourceId when the payload parsed, runId, trigger, the error name and the stack frames. The error message is removed, as in [Client errors and performance](app-mvp.md#client-errors-and-performance) |
 | `modelCall` | INFO | the fields of [Call logs](claude-integration.md#call-logs) with the task class `lesson`, one line per single call or collected batch result |
 
 - A line holds ids, counts, classes and times. It never holds the Doc title, section text, lesson text or profile values, per the [logging rule](../adr/0011-privacy-and-data-rights.md#other-rules).
+- The operator reads the sent section ids of a run in its `syncRun` line, as step 6 of [Cutover day](cutover.md#cutover-day) needs.
 - `syncError` is the only ERROR line of sync. Error Reporting groups it. Other functions keep their own error lines.
 - The event names live in one code constant. The alert files of [Alerts](#alerts) use the same names.
 
