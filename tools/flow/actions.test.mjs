@@ -162,7 +162,16 @@ function deps({ commonDir, dir, read, sessions }, fields) {
  * @returns {import('./adapters/index.mjs').Runner}
  */
 function fakeRunner(fields = {}) {
-  return { start: () => undefined, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, ...fields };
+  return {
+    start: () => undefined,
+    send() {},
+    kill() {},
+    foreground: () => undefined,
+    self: () => undefined,
+    disableRevive() {},
+    rename() {},
+    ...fields,
+  };
 }
 
 describe('start', () => {

@@ -216,6 +216,71 @@ describe('createHerdrRunner', () => {
     expect(() => createHerdrRunner({ read: () => '', write: () => '' }, 'room.label', undefined)).not.toThrow();
   });
 
+  it('opens a tab with a plain argv and turns Revive off', () => {
+    const { runner, writes } = fake('t-1');
+    expect(runner.start({ name: 'owner', folder: '/tmp/a b', argv: ['node', 'f.mjs', 'owner', '--watch'] })).toBe('term-1');
+    expect(writes).toEqual([
+      [
+        'herdr-app',
+        'do',
+        'tab.new',
+        '--space',
+        'space-9',
+        '--name',
+        'owner',
+        '--folder',
+        '/tmp/a b',
+        '--focus',
+        'false',
+        '--argv',
+        JSON.stringify(['node', 'f.mjs', 'owner', '--watch']),
+      ],
+      ['hc', 'label', 'term-1', 'revive.auto=off'],
+    ]);
+  });
+
+  describe('rename', () => {
+    /**
+     * @param {Record<string, string>} labels
+     * @param {string} [reply]
+     */
+    function renamer(labels, reply = '{"ok": true}') {
+      /** @type {string[][]} */
+      const reads = [];
+      /** @type {string[][]} */
+      const writes = [];
+      const exec = {
+        read: (/** @type {string[]} */ command) => {
+          reads.push(command);
+          return JSON.stringify({ labels });
+        },
+        write: (/** @type {string[]} */ command) => {
+          writes.push(command);
+          return reply;
+        },
+      };
+      return { runner: createHerdrRunner(exec, 'room.label', 't-9'), reads, writes };
+    }
+
+    it('renames the tab of the herdr.tab label of the terminal', () => {
+      const { runner, reads, writes } = renamer({ 'herdr.tab': 'tb-1' });
+      runner.rename('t-1', 'owner 3');
+      expect(reads).toEqual([['hc', 'get', 't-1', '--json']]);
+      expect(writes).toEqual([['herdr-app', 'do', 'tab.rename', '--id', 'tb-1', '--name', 'owner 3']]);
+    });
+
+    it('throws and writes nothing when the terminal has no herdr.tab label', () => {
+      const { runner, writes } = renamer({});
+      expect(() => runner.rename('t-1', 'owner 3')).toThrow('herdr runner: terminal t-1 has no label herdr.tab');
+      expect(writes).toEqual([]);
+    });
+
+    it('throws the error that tab.rename replies', () => {
+      const { runner } = renamer({ 'herdr.tab': 'tb-1' }, JSON.stringify({ error: { code: 'tab_not_found' } }));
+      expect(() => runner.rename('t-1', 'owner 3')).toThrow('herdr runner: tab.rename failed: {"code":"tab_not_found"}');
+    });
+  });
+
   it('throws when the terminal has no space label', () => {
     const runner = createHerdrRunner({ read: () => JSON.stringify({ labels: {} }), write: () => '' }, 'room.label', 't-1');
     expect(() => runner.start(worker)).toThrow(/room\.label/);

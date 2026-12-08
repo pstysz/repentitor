@@ -69,6 +69,20 @@ describe('createTmuxRunner', () => {
     expect(writes[1]?.slice(11)).toEqual(workerArgv('w-1', worker.prompt, undefined, ['--autocompact', '150000'], true));
   });
 
+  it('opens the window with a plain argv after a double dash', () => {
+    const { runner, writes } = fake();
+    runner.start({ name: 'owner', folder: '/tmp/a', argv: ['node', 'f.mjs', 'owner', '--watch'] });
+    expect(writes).toEqual([
+      ['tmux', 'new-window', '-d', '-P', '-F', '#{pane_id}', '-n', 'owner', '-c', '/tmp/a', '--', 'node', 'f.mjs', 'owner', '--watch'],
+    ]);
+  });
+
+  it('renames the window of a pane', () => {
+    const { runner, writes } = fake();
+    runner.rename('%7', 'owner 3');
+    expect(writes).toEqual([['tmux', 'rename-window', '-t', '%7', 'owner 3']]);
+  });
+
   it('returns the printed pane id from start', () => {
     expect(fake('%7\n').runner.start(worker)).toBe('%7');
   });

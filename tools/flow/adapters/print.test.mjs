@@ -55,6 +55,20 @@ describe('createPrintRunner', () => {
     expect(runner.self({ HC_TERMINAL_ID: 't9' })).toBeUndefined();
   });
 
+  it('prints the folder and a plain argv', () => {
+    /** @type {string[]} */
+    const lines = [];
+    createPrintRunner((line) => lines.push(line)).start({ name: 'owner', folder: '/tmp/a b', argv: ['node', 'f.mjs', 'owner', '--watch'] });
+    expect(lines).toEqual(["cd '/tmp/a b' && node f.mjs owner --watch"]);
+  });
+
+  it('prints nothing on rename', () => {
+    /** @type {string[]} */
+    const lines = [];
+    createPrintRunner((line) => lines.push(line)).rename('t1', 'owner 3');
+    expect(lines).toEqual([]);
+  });
+
   it('does nothing on disableRevive', () => {
     /** @type {string[]} */
     const lines = [];
