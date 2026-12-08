@@ -2737,6 +2737,233 @@ describe('planTick', () => {
       expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['resume'] });
     });
   });
+
+  describe('label cap', () => {
+    const capped = { ...config, labelCaps: { tooling: 1 } };
+    const toolingSlot = { slots: [slot(3)], sessions: [own, session(3, 'busy')], labels: { 3: ['tooling'] } };
+    const pause = { at: ago(5), reason: 'main red' };
+    const skip = { time: new Date(now + minute).toISOString(), action: 'skip', issue: 7, reason: 'same config file as #3', evidence: 'chore/3-x' };
+
+    /** @param {number} number */
+    function tooling(number) {
+      return issue(number, ['tooling']);
+    }
+
+    /** @param {number[]} numbers */
+    function scoped(numbers) {
+      return Object.fromEntries(numbers.map((number) => [number, { title: `Issue ${number}`, scope: `s${number}`, labels: ['tooling'] }]));
+    }
+
+    /** @param {number[]} numbers */
+    function lostFields(numbers) {
+      return {
+        claims: numbers.map((number) => ({ issue: number, branch: `chore/${number}-x`, path: `${mainRoot}/.claude/worktrees/chore+${number}-x` })),
+        assigned: numbers,
+        notices: { lost: Object.fromEntries(numbers.map((number) => [String(number), ago(31)])) },
+      };
+    }
+
+    /**
+     * @param {Partial<TickState>} fields
+     * @param {import('./config.mjs').FlowConfig} [settings]
+     * @param {number} [at]
+     */
+    function capTick(fields, settings = capped, at = now) {
+      return planTick(state(fields), settings, at);
+    }
+
+    /** @param {string[]} lines */
+    function toolingLines(lines) {
+      return starting(lines, 'candidate').filter((line) => line.includes('[tooling'));
+    }
+
+    it('prints one tooling candidate of three with three free slots and starts it beside two product issues', () => {
+      const { lines } = capTick({ ...busySlots(2), queue: [...[7, 8, 9].map(tooling), ...[10, 11, 12].map((number) => issue(number))] });
+      expect(toolingLines(lines)).toEqual(['candidate 7 home #7 [tooling] Issue 7']);
+      expect(startRule(lines, 3, [])).toEqual([7, 10, 11]);
+    });
+
+    it('counts a slot record of the label, a queued one and one of a priority issue', () => {
+      const records = [
+        { slots: [slot(3)], labels: { 3: ['tooling'] } },
+        { slots: [slot(3, { queued: true })], labels: { 3: ['tooling'] } },
+        { slots: [slot(3)], labels: { 3: ['tooling', 'urgent'] } },
+      ];
+      for (const record of records) {
+        const { lines } = capTick({ ...record, sessions: [own, session(3, 'busy')], queue: [tooling(8), issue(10)] });
+        expect(toolingLines(lines)).toEqual([]);
+        expect(starting(lines, 'candidate')).toEqual(['candidate 10 home #10 [] Issue 10']);
+      }
+    });
+
+    it('gives an empty next with the cap cause before the order-command causes and prints a propose line', () => {
+      const order = [{ number: 20, title: 'Issue 20', cause: 'label paused' }];
+      const plan = capTick({ ...toolingSlot, queue: [tooling(8), tooling(9)], skipped: order });
+      expect(plan.next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'no ready issue',
+        skipped: [
+          { issue: 8, title: 'Issue 8', cause: 'cap tooling' },
+          { issue: 20, title: 'Issue 20', cause: 'label paused' },
+        ],
+      });
+      expect(starting(plan.lines, 'propose')).toEqual(['propose 4 free slots']);
+    });
+
+    it('keeps one cap entry and the first six order-command causes', () => {
+      const order = Array.from({ length: 7 }, (_, index) => ({ number: 20 + index, title: `Issue ${20 + index}`, cause: 'claimed' }));
+      const plan = capTick({ ...toolingSlot, queue: [8, 9, 10].map(tooling), skipped: order });
+      expect(plan.next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'no ready issue',
+        skipped: [
+          { issue: 8, title: 'Issue 8', cause: 'cap tooling' },
+          ...order.slice(0, 6).map(({ number, title, cause }) => ({ issue: number, title, cause })),
+        ],
+      });
+    });
+
+    it('gives one cap entry per label in walk order and names the first capped label in labelCaps order', () => {
+      const plan = capTick(
+        {
+          slots: [slot(3), slot(4)],
+          sessions: [own, session(3, 'busy'), session(4, 'busy')],
+          labels: { 3: ['tooling'], 4: ['docs'] },
+          queue: [issue(10, ['docs', 'tooling']), issue(8, ['docs']), issue(9, ['tooling'])],
+        },
+        { ...config, labelCaps: { tooling: 1, docs: 1 } },
+      );
+      expect(plan.next).toEqual({
+        issue: null,
+        title: null,
+        reason: 'no ready issue',
+        skipped: [
+          { issue: 10, title: 'Issue 10', cause: 'cap tooling' },
+          { issue: 8, title: 'Issue 8', cause: 'cap docs' },
+        ],
+      });
+    });
+
+    it('prints cap causes and queued lines under STOP or a pause as it prints the other causes and queue problems', () => {
+      const order = [{ number: 20, title: 'Issue 20', cause: 'label paused' }];
+      const fields = {
+        ...toolingSlot,
+        queue: [tooling(8)],
+        queued: [9, 30],
+        scopes: { ...scoped([9]), 30: { title: 'Issue 30', scope: 's30', labels: [] } },
+        queueProblems: { 30: 'has sub-issues' },
+        skipped: order,
+      };
+      for (const [held, reason] of /** @type {const} */ ([
+        [{ stop: { at: ago(5) } }, 'stop'],
+        [{ pause }, 'pause main red'],
+      ])) {
+        const plan = capTick({ ...fields, ...held });
+        expect(starting(plan.lines, 'queued')).toEqual(['queued 30 has sub-issues', 'queued 9 cap tooling']);
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.next).toEqual({
+          issue: null,
+          title: null,
+          reason,
+          skipped: [
+            { issue: 8, title: 'Issue 8', cause: 'cap tooling' },
+            { issue: 20, title: 'Issue 20', cause: 'label paused' },
+          ],
+        });
+      }
+    });
+
+    describe('with a full cap', () => {
+      it('prints a queued line for a queued issue and keeps it out of dequeue and next', () => {
+        const plan = capTick({ ...toolingSlot, queued: [8], scopes: scoped([8]) });
+        expect(starting(plan.lines, 'queued')).toEqual(['queued 8 cap tooling']);
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.dequeue).toEqual([]);
+        expect(plan.next).toEqual({ issue: null, title: null, reason: 'no ready issue' });
+      });
+
+      it('prints no candidate line for a priority issue', () => {
+        expect(starting(capTick({ ...toolingSlot, queue: [issue(8, ['tooling', 'urgent'])] }).lines, 'candidate')).toEqual([]);
+      });
+
+      it('prints the candidate line of the issue a pause allows', () => {
+        const plan = capTick({ ...toolingSlot, pause: { ...pause, allow: 9 }, queue: [tooling(9)] });
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 [tooling] Issue 9']);
+      });
+
+      it('prints no resume line for a due lost claim and keeps its entry', () => {
+        const plan = capTick({ ...toolingSlot, ...lostFields([9]), scopes: scoped([9]) });
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.notices.lost).toEqual({ 9: ago(31) });
+      });
+
+      it('pushes once per hold that a held issue cannot start for the cap', () => {
+        const hold = { at: ago(10), issues: [8] };
+        const fields = { ...toolingSlot, hold, queue: [tooling(8)], scopes: scoped([8]) };
+        const first = capTick(fields);
+        expect(starting(first.lines, 'push')).toEqual(['push held #8 cannot start: cap tooling']);
+        expect(first.notices.hold).toEqual({ at: hold.at, pushed: [8] });
+        expect(starting(capTick({ ...fields, notices: first.notices }).lines, 'push')).toEqual([]);
+      });
+
+      it('pushes the cap as the cause of a held due lost claim', () => {
+        const plan = capTick({ ...toolingSlot, ...lostFields([9]), hold: { at: ago(10), issues: [9] }, scopes: scoped([9]) });
+        expect(starting(plan.lines, 'push')).toEqual(['push held #9 cannot start: cap tooling']);
+      });
+    });
+
+    describe('with room for one', () => {
+      it('prints the resume line of a due lost claim and no new candidate line of the label', () => {
+        const plan = capTick({ ...lostFields([9]), queue: [tooling(10)], scopes: scoped([9]) });
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [tooling] Issue 9']);
+      });
+
+      it('prints only the resume line of the lower of two due lost claims', () => {
+        const plan = capTick({ ...lostFields([8, 9]), scopes: scoped([8, 9]) });
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 8 resume [tooling] Issue 8']);
+        expect(plan.notices.lost).toEqual({ 8: ago(31), 9: ago(31) });
+      });
+
+      it('gives the room to the issue a pause allows before a due lost claim', () => {
+        const plan = capTick({ ...lostFields([9]), pause: { ...pause, allow: 10 }, queue: [tooling(10)], scopes: scoped([9]) });
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 10 [tooling] Issue 10']);
+      });
+
+      it('gives the room to the issue a pause allows before a queued issue of the label', () => {
+        const plan = capTick({ pause: { ...pause, allow: 10 }, queue: [tooling(10)], queued: [8], scopes: scoped([8]) });
+        expect(starting(plan.lines, 'queued')).toEqual(['queued 8 cap tooling']);
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 10 [tooling] Issue 10']);
+      });
+    });
+
+    it('keeps the place of a capped issue for the tick after the slot record goes', () => {
+      const queue = [tooling(8), issue(10), issue(11)];
+      expect(toolingLines(capTick({ ...toolingSlot, queue }).lines)).toEqual([]);
+      expect(candidates(capTick({ queue }))).toEqual([8, 10, 11]);
+    });
+
+    it('gives the turn of one active group to the product group, not the capped group', () => {
+      const plan = capTick({ ...toolingSlot, queue: [tooling(8), issue(10)] }, { ...capped, activeGroups: 1 });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 10 home #10 [] Issue 10']);
+      expect(Object.keys(plan.groups ?? {})).toEqual(['issue:10']);
+    });
+
+    it('prints kept for a skipped candidate of the label and no candidate line for the next issue of the label', () => {
+      const base = { queue: [tooling(7), tooling(8), issue(10)] };
+      const first = capTick(base);
+      expect(toolingLines(first.lines)).toEqual(['candidate 7 home #7 [tooling] Issue 7']);
+      const second = capTick({ ...base, groups: first.groups ?? {}, pick: first.pick, log: [skip] }, capped, now + 2 * minute);
+      expect(second.pick).toEqual(first.pick);
+      expect(starting(second.lines, 'kept')).toEqual(['kept 7 same config file as #3']);
+      expect(toolingLines(second.lines)).toEqual([]);
+    });
+
+    it('caps nothing without labelCaps', () => {
+      expect(toolingLines(capTick({ queue: [7, 8, 9].map(tooling) }, config).lines)).toHaveLength(3);
+    });
+  });
 });
 
 /**
