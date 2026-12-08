@@ -109,7 +109,7 @@ function TrickyRow({ row, at, leadRef, statusId }: RowProps): JSX.Element {
           {task.title}
         </span>
       </button>
-      {at !== null && <Explain entryKey={task.key} title={task.title} statusId={statusId} leadRef={leadRef} />}
+      {at !== null && <Explain entryKey={task.key} title={task.title} titleLang={titleLang} statusId={statusId} leadRef={leadRef} />}
     </li>
   );
 }

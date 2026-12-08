@@ -309,6 +309,16 @@ describe('Explain differently on a marked row', () => {
     expect(suffix.className).toBe(within(screen.getByRole('button', { name: 'Not tricky get up' })).getByText('get up').className);
   });
 
+  test('the hidden suffix of an English title is marked en', () => {
+    open(dataOf({ items: { v1: marked(1) } }), answering().port);
+    expect(within(explain('get up')).getByText('get up').getAttribute('lang')).toBe('en');
+  });
+
+  test('the hidden suffix of a native title is marked with the native language', () => {
+    open(dataOf({ exercises: { e1: marked(1) } }), answering().port);
+    expect(within(explain('Pracuję w domu.')).getByText('Pracuję w domu.').getAttribute('lang')).toBe('pl');
+  });
+
   test('busy disables only that row with the busy line and keeps another row enabled', async () => {
     const pending = deferred<{ data: unknown }>();
     open(dataOf({ items: { v1: marked(1), c1: marked(2) } }), fakeModel(() => pending.promise).port);
