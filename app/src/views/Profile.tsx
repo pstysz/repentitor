@@ -16,7 +16,7 @@ import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { docSyncAddress, type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
-import type { Level } from '../profile/port.ts';
+import type { Level, LinkedDoc } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
@@ -34,7 +34,7 @@ const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
   ['SHARE_DOC_SYNC', 'profile.docLink.shareDocSync'],
   ['TUTOR_SHARE', 'profile.docLink.tutorShare'],
   ['LINKED_ELSEWHERE', 'profile.docLink.linkedElsewhere'],
-  ['OTHER_SOURCE', 'profile.docLink.otherSource'],
+  ['SOURCE_LIMIT', 'profile.docLink.sourceLimit'],
   ['NOT_A_DOC', 'profile.docLink.notADoc'],
   ['NO_ACCESS', 'profile.docLink.noAccess'],
 ]);
@@ -51,10 +51,14 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
   const offlineId = useId();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<MessageKey | null>(null);
+  const { uid, port } = useProfile();
+  const [linked, setLinked] = useState<LinkedDoc[] | null>(null);
 
   useEffect(() => {
     preloadPicker().catch(() => undefined);
   }, []);
+
+  useEffect(() => port.watchLinkedDocs(uid, setLinked), [port, uid]);
 
   async function link(): Promise<void> {
     setBusy(true);
@@ -73,17 +77,24 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
 
   return (
     <li className={styles.docLink}>
-      <button
-        type="button"
-        className={`${secondary} ${styles.linkDoc}`}
-        disabled={!online || busy}
-        aria-busy={busy ? true : undefined}
-        aria-describedby={online ? undefined : offlineId}
-        onClick={link}
-      >
-        {busy && <span className={spinner} aria-hidden="true" />}
-        {t('profile.data.linkDoc')}
-      </button>
+      {linked?.map((doc) => (
+        <p key={doc.id} className={styles.docTitle}>
+          {doc.title ?? t('profile.docLink.untitled')}
+        </p>
+      ))}
+      {linked !== null && (
+        <button
+          type="button"
+          className={`${secondary} ${styles.linkDoc}`}
+          disabled={!online || busy}
+          aria-busy={busy ? true : undefined}
+          aria-describedby={online ? undefined : offlineId}
+          onClick={link}
+        >
+          {busy && <span className={spinner} aria-hidden="true" />}
+          {t(linked.length > 0 ? 'profile.data.linkAnotherDoc' : 'profile.data.linkDoc')}
+        </button>
+      )}
       <div role="status">
         {!online && (
           <p id={offlineId} className={form.status}>

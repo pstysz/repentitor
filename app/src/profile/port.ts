@@ -31,6 +31,8 @@ export type ReportRow = {
   resolution?: Pick<NonNullable<Report['resolution']>, 'at' | 'note' | 'code'>;
 };
 
+export type LinkedDoc = { id: string; title?: string };
+
 export type ProfileState = { status: 'loading' } | { status: 'absent' } | { status: 'present'; data: ProfileData } | { status: 'error' };
 
 export type ProfilePort = {
@@ -41,4 +43,5 @@ export type ProfilePort = {
   setReminders(uid: string, reminders: Reminders): Promise<void>;
   legalVersions(): Promise<LegalVersions | undefined>;
   reports(uid: string): Promise<ReportRow[]>;
+  watchLinkedDocs(uid: string, listener: (docs: LinkedDoc[]) => void): () => void;
 };

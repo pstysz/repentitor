@@ -3,13 +3,15 @@ import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repen
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { createLinkDoc, writeDocLink } from './doc-link.ts';
+import { createLinkDoc, SOURCES_PER_ACCOUNT, writeDocLink } from './doc-link.ts';
 
 const A = 'doc-link-a';
 const B = 'doc-link-b';
 const EMAIL = 'doc-link-a@example.com';
 const DOC_ID = 'doc-link-Doc_1';
 const OTHER_DOC_ID = 'doc-link-Doc_2';
+const TITLE = 'Lesson notes';
+const OTHER_TITLE = 'Second notes';
 const TOKEN = 'picker-token-doc-link-secret';
 const DOC_MIME = 'application/vnd.google-apps.document';
 const CALLER = { uid: A, token: { email: EMAIL, email_verified: true } };
@@ -18,18 +20,24 @@ const EDITOR = { type: 'user', role: 'writer', emailAddress: EMAIL };
 const SAVED = Timestamp.fromMillis(Date.parse('2026-11-30T08:00:00+01:00'));
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
-type Stub = { mimeType?: string; writersCanShare?: boolean; permissions?: Permission[] | 'refused'; reads?: boolean };
+type Stub = {
+  mimeType?: string;
+  writersCanShare?: boolean;
+  permissions?: Permission[] | 'refused';
+  reads?: boolean;
+  title?: string | null;
+};
 
 let app: App;
 let db: Firestore;
 let key: string;
 let otherKey: string;
 
-const linkDocWith = ({ mimeType = DOC_MIME, writersCanShare = true, permissions = [EDITOR], reads = true }: Stub = {}) =>
+const linkDocWith = ({ mimeType = DOC_MIME, writersCanShare = true, permissions = [EDITOR], reads = true, title = TITLE }: Stub = {}) =>
   createLinkDoc({
     db,
     drive: {
-      fileOf: async () => ({ mimeType, writersCanShare }),
+      fileOf: async () => ({ mimeType, writersCanShare, ...(title === null ? {} : { name: title }) }),
       permissionsOf: async () => permissions,
     },
     docSync: async () => reads,
@@ -39,6 +47,14 @@ const setConfig = (data: Record<string, unknown>): Promise<unknown> => db.doc(pl
 const dataOf = async (path: string): Promise<Record<string, unknown> | undefined> => (await db.doc(path).get()).data();
 const sourceIdsOf = async (uid: string): Promise<string[]> =>
   (await db.collection(`${learnerPath(uid)}/sources`).get()).docs.map((snapshot) => snapshot.id);
+
+const seedSources = async (count: number, withDocId: boolean): Promise<string[]> => {
+  const ids = Array.from({ length: count }, (_unused, index) => `doc-link-seed-${index}`);
+  await Promise.all(
+    ids.map((id) => db.doc(sourcePath(A, id)).set(withDocId ? { docId: `doc-link-seed-doc-${id}`, sections: {} } : { sections: {} })),
+  );
+  return ids;
+};
 
 const reset = async (): Promise<void> => {
   await Promise.all([key, otherKey].map((k) => db.doc(docLinkPath(k)).delete()));
@@ -81,7 +97,7 @@ describe('the linkDoc callable on the emulator', () => {
     expect(sourceId).toBe(key);
     expect(createdAt).toBeInstanceOf(Timestamp);
     expect(Math.abs((createdAt as Timestamp).toMillis() - before)).toBeLessThan(60_000);
-    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {} });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { title: TITLE } });
   });
 
   test('refuses link access only with NOT_EDITOR and writes nothing', async () => {
@@ -100,9 +116,9 @@ describe('the linkDoc callable on the emulator', () => {
 
   test('keeps the sections of an existing source and adds docId', async () => {
     const sections = { L01: { hash: 'a'.repeat(64) }, L02: {} };
-    await db.doc(sourcePath(A, key)).set({ sections });
+    await db.doc(sourcePath(A, key)).set({ sections, sync: { lastRunAt: SAVED } });
     await linkDocWith()(CALLER, INPUT);
-    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections, sync: { lastRunAt: SAVED, title: TITLE } });
   });
 
   test('links in maintenance', async () => {
@@ -149,18 +165,57 @@ describe('the linkDoc callable on the emulator', () => {
     await linkDocWith()(CALLER, INPUT);
     const viaCallable = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
     await reset();
-    await expect(writeDocLink(db, A, DOC_ID)).resolves.toBe(key);
+    await expect(writeDocLink(db, A, DOC_ID, TITLE)).resolves.toBe(key);
     const direct = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
     expect(direct.source).toStrictEqual(viaCallable.source);
     expect({ ...direct.link, createdAt: undefined }).toStrictEqual({ ...viaCallable.link, createdAt: undefined });
     expect(direct.link?.createdAt).toBeInstanceOf(Timestamp);
   });
 
-  test('refuses a second source of the account with OTHER_SOURCE', async () => {
-    await db.doc(sourcePath(A, otherKey)).set({ docId: OTHER_DOC_ID, sections: {} });
-    await expect(linkDocWith()(CALLER, INPUT)).rejects.toMatchObject({ code: 'failed-precondition', message: 'OTHER_SOURCE' });
+  test('links two Docs to one account with their titles', async () => {
+    await linkDocWith()(CALLER, INPUT);
+    await linkDocWith({ title: OTHER_TITLE })(CALLER, { docId: OTHER_DOC_ID, token: TOKEN });
+    expect((await sourceIdsOf(A)).toSorted()).toStrictEqual([key, otherKey].toSorted());
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { title: TITLE } });
+    expect(await dataOf(sourcePath(A, otherKey))).toStrictEqual({ docId: OTHER_DOC_ID, sections: {}, sync: { title: OTHER_TITLE } });
+    expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
+    expect((await dataOf(docLinkPath(otherKey)))?.uid).toBe(A);
+  });
+
+  test('refuses a link over the source limit with SOURCE_LIMIT and writes nothing', async () => {
+    const seeded = await seedSources(SOURCES_PER_ACCOUNT, true);
+    await expect(linkDocWith()(CALLER, INPUT)).rejects.toMatchObject({ code: 'failed-precondition', message: 'SOURCE_LIMIT' });
     expect(await dataOf(docLinkPath(key))).toBeUndefined();
-    expect(await sourceIdsOf(A)).toStrictEqual([otherKey]);
+    expect(await dataOf(sourcePath(A, key))).toBeUndefined();
+    expect((await sourceIdsOf(A)).toSorted()).toStrictEqual(seeded.toSorted());
+  });
+
+  test('does not count seeded sources without a docId', async () => {
+    await seedSources(SOURCES_PER_ACCOUNT, false);
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
+  });
+
+  test('links into an existing source at the limit minus one and keeps its sections', async () => {
+    await seedSources(SOURCES_PER_ACCOUNT - 1, true);
+    const sections = { L01: { hash: 'a'.repeat(64) } };
+    await db.doc(sourcePath(A, key)).set({ sections });
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections, sync: { title: TITLE } });
+  });
+
+  test('a re-link at the source limit succeeds, keeps createdAt and writes the new title', async () => {
+    await seedSources(SOURCES_PER_ACCOUNT - 1, true);
+    await linkDocWith()(CALLER, INPUT);
+    const first = await dataOf(docLinkPath(key));
+    await expect(linkDocWith({ title: OTHER_TITLE })(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    expect(await dataOf(docLinkPath(key))).toStrictEqual(first);
+    expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: OTHER_TITLE });
+  });
+
+  test('links a file without a name and writes no sync map', async () => {
+    await linkDocWith({ title: null })(CALLER, INPUT);
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {} });
   });
 
   test('a re-link by the same account succeeds and keeps createdAt', async () => {
