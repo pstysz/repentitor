@@ -76,7 +76,14 @@ test('a homework row shows the Homework chip', () => {
   expect(within(h01 as HTMLElement).getByText('Homework')).toBeDefined();
   expect(within(h01 as HTMLElement).queryByText(/Time prepositions/)).toBeNull();
   expect(within(l03 as HTMLElement).queryByText('Homework')).toBeNull();
-  expect(within(l03 as HTMLElement).getByText('Future plans · Jan 12')).toBeDefined();
+  const topic = within(l03 as HTMLElement).getByText('Future plans');
+  expect(topic.getAttribute('lang')).toBe('pl');
+  expect(topic.parentElement?.textContent).toBe('Future plans · Jan 12');
+  expect(
+    within(h01 as HTMLElement)
+      .getByText('Homework')
+      .closest('[lang]'),
+  ).toBeNull();
 });
 
 test('search filters by item text, case-insensitive', async () => {
