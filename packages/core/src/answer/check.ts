@@ -54,7 +54,7 @@ const AMBIGUOUS_WITHOUT_APOSTROPHE = new Set(["i'll", "we'll", "she'll", "he'll"
 const NO_APOS: Record<string, string> = Object.fromEntries(
   Object.entries(CONTRACTIONS)
     .filter(([key]) => !AMBIGUOUS_WITHOUT_APOSTROPHE.has(key))
-    .map(([key, value]) => [key.replace("'", ''), value]),
+    .map(([key, value]) => [key.replaceAll("'", ''), value]),
 );
 
 const ALTERNATIVES: Record<string, readonly string[]> = {
