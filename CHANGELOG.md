@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/pstysz/repentitor/compare/v0.3.0...v0.4.0) (2026-12-08)
+
+
+### Features
+
+* **flow:** pin the yaao plugin at v0.3.0 ([#756](https://github.com/pstysz/repentitor/issues/756)) ([6254d1d](https://github.com/pstysz/repentitor/commit/6254d1de58ae60071eb3078d067f2cd3c23fa28a)), closes [#728](https://github.com/pstysz/repentitor/issues/728)
+* **flow:** record the given keys while required keys are missing ([#745](https://github.com/pstysz/repentitor/issues/745)) ([d8127d2](https://github.com/pstysz/repentitor/commit/d8127d296d769ef5ca9c34a89cef7e7adf4f11b3)), closes [#740](https://github.com/pstysz/repentitor/issues/740)
+
+
+### Bug Fixes
+
+* **app:** mark the language of card content for screen readers ([#758](https://github.com/pstysz/repentitor/issues/758)) ([e05d8c5](https://github.com/pstysz/repentitor/commit/e05d8c5a64d3a2e7f9b7a743a8bee697c2d71d5c)), closes [#700](https://github.com/pstysz/repentitor/issues/700)
+* **functions:** deploy the model callables with a full service account ([#759](https://github.com/pstysz/repentitor/issues/759)) ([7845a73](https://github.com/pstysz/repentitor/commit/7845a73d634e4a50a5768ea23225987b464d9213)), closes [#754](https://github.com/pstysz/repentitor/issues/754)
+
 ## [0.3.0](https://github.com/pstysz/repentitor/compare/v0.2.0...v0.3.0) (2026-12-08)
 
 
