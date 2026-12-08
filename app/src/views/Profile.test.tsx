@@ -1,5 +1,5 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
@@ -12,7 +12,7 @@ import type { ModelPort } from '../model/ModelCalls.tsx';
 import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
-import type { ProfileData, ProfilePort } from '../profile/port.ts';
+import type { LinkedDoc, ProfileData, ProfilePort } from '../profile/port.ts';
 import { writeSeen } from '../reports/seen.ts';
 import { admin, signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
@@ -571,6 +571,59 @@ test('the Link Doc button sits in the list of the Data section after Export', ()
   expect(linkButton().disabled).toBe(false);
 });
 
+function openLinked(linked: LinkedDoc[]): void {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  mount(fakeProfile({ status: 'present', data: withUi }, linked), undefined, { status: 'loading' }, idleModel());
+}
+
+test('two linked Docs show their titles above the Link another Doc button', () => {
+  openLinked([
+    { id: 'a', title: 'Lesson notes' },
+    { id: 'b', title: 'Homework' },
+  ]);
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Link another Doc' });
+  const row = button.closest('li') as HTMLElement;
+  const first = within(row).getByText('Lesson notes');
+  const second = within(row).getByText('Homework');
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(second.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(row).queryAllByRole('listitem')).toEqual([]);
+  expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
+  const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
+  expect(items.at(-1)?.contains(button)).toBe(true);
+});
+
+test('a linked Doc without a title shows the fallback text', () => {
+  openLinked([{ id: 'a' }]);
+  const row = screen.getByRole('button', { name: 'Link another Doc' }).closest('li') as HTMLElement;
+  expect(within(row).getByText('Linked Doc')).toBeTruthy();
+});
+
+test('without a linked Doc the button reads Link Doc and no title shows', () => {
+  openLinked([]);
+  const row = linkButton().closest('li') as HTMLElement;
+  expect(row.textContent).toBe('Link Doc');
+});
+
+test('a new list from the listener shows the new title', async () => {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  const profile = fakeProfile({ status: 'present', data: withUi });
+  let push: (docs: LinkedDoc[]) => void = () => undefined;
+  const unsubscribe = vi.fn();
+  vi.mocked(profile.watchLinkedDocs).mockImplementation((_uid, listener) => {
+    push = listener;
+    listener([]);
+    return unsubscribe;
+  });
+  mount(profile, undefined, { status: 'loading' }, idleModel());
+  expect(screen.queryByText('Fresh notes')).toBeNull();
+  await act(async () => push([{ id: 'a', title: 'Fresh notes' }]));
+  expect(screen.getByText('Fresh notes')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Link another Doc' })).toBeTruthy();
+  cleanup();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
 test('the Link Doc button is hidden without the Picker config', () => {
   openLink(idleModel(), null);
   expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
@@ -631,7 +684,7 @@ test.each([
     `Only your tutor can share this Doc. Ask your tutor to share it with ${docSync} as a viewer, then link it again.`,
   ],
   ['already-exists', 'LINKED_ELSEWHERE', 409, 'This Doc is linked to another account.'],
-  ['failed-precondition', 'OTHER_SOURCE', 400, 'Your account already has a linked Doc.'],
+  ['failed-precondition', 'SOURCE_LIMIT', 400, 'Your account has reached the limit of linked Docs.'],
   ['invalid-argument', 'NOT_A_DOC', 400, 'This file is not a Google Doc. Pick a Google Doc.'],
   ['permission-denied', 'NO_ACCESS', 403, 'The app could not open this Doc. Pick it again.'],
   ['unavailable', 'SERVICE_UNAVAILABLE', 503, 'Linking a Doc is not available right now. Try again later.'],

@@ -31,6 +31,18 @@ export const docLink = style({
   borderBottom: `${hairline} solid ${vars.color.rule}`,
 });
 
+export const docTitle = style({
+  margin: 0,
+  marginBottom: vars.space['space-2'],
+  maxWidth: ruleMeasure,
+  overflowWrap: 'anywhere',
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+});
+
 export const linkDoc = style({
   columnGap: googleGap,
   selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
