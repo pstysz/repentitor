@@ -37,7 +37,7 @@ import { createTmuxRunner } from './tmux.mjs';
  *   openIssues: () => { number: number, title: string, labels: string[], milestone: string | null }[],
  *   addBlocker: (number: number, blocker: number) => void,
  *   comment: (number: number, body: string) => void,
- *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, body: string, parent: { number: number, state: string } | null, blockedBy: number[] }[],
+ *   scopes: () => { number: number, title: string, scope: string, assigned: boolean, labels: string[], group: Group, body: string, parent: { number: number, state: string } | null, blockedBy: number[], projectItems: { title: string, status?: { name: string } | null }[] }[],
  * }} Tracker
  * @typedef {{
  *   start: (worker: { name: string, folder: string, prompt: string, resume?: string, args?: string[], remoteControl?: boolean, group?: Group } | { name: string, folder: string, argv: string[] }) => string | undefined,

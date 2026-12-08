@@ -258,10 +258,10 @@ export function createGithubTracker(exec, board) {
         '--limit',
         '500',
         '--json',
-        'number,title,body,comments,assignees,labels,parent,blockedBy',
+        'number,title,body,comments,assignees,labels,parent,blockedBy,projectItems',
       ]).map(
         (
-          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string, state: string } | null, blockedBy: { nodes: { number: number, state: string }[] } }} */ issue,
+          /** @type {{ number: number, title: string, body: string, comments: { body: string, authorAssociation?: string }[], assignees: unknown[], labels: { name: string }[], parent: { number: number, title: string, state: string } | null, blockedBy: { nodes: { number: number, state: string }[] }, projectItems: { title: string, status?: { name: string } | null }[] }} */ issue,
         ) => ({
           number: issue.number,
           title: issue.title,
@@ -286,6 +286,7 @@ export function createGithubTracker(exec, board) {
           body: issue.body,
           parent: issue.parent ? { number: issue.parent.number, state: issue.parent.state } : null,
           blockedBy: issue.blockedBy.nodes.filter((blocker) => blocker.state === 'OPEN').map((blocker) => blocker.number),
+          projectItems: issue.projectItems,
         }),
       ),
     setInProgress(number, projectTitle) {

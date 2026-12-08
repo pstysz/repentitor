@@ -263,7 +263,7 @@ describe('createGithubTracker', () => {
   });
 
   it('hashes the body and comments of open issues', () => {
-    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
     const list = (/** @type {string} */ comment) => [
       {
@@ -281,8 +281,19 @@ describe('createGithubTracker', () => {
           ],
           totalCount: 2,
         },
+        projectItems: [{ status: { optionId: 'o1', name: 'Todo' }, title: 'Board' }],
       },
-      { number: 2, title: 'Second', body: 'b', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [], totalCount: 0 } },
+      {
+        number: 2,
+        title: 'Second',
+        body: 'b',
+        comments: [],
+        assignees: [],
+        labels: [],
+        parent: null,
+        blockedBy: { nodes: [], totalCount: 0 },
+        projectItems: [],
+      },
     ];
     const read = fake({ [command]: JSON.stringify(list('x')) });
     const before = read.tracker.scopes();
@@ -298,6 +309,7 @@ describe('createGithubTracker', () => {
         body: 'a',
         parent: { number: 9, state: 'OPEN' },
         blockedBy: [5],
+        projectItems: [{ status: { optionId: 'o1', name: 'Todo' }, title: 'Board' }],
       },
       {
         number: 2,
@@ -309,6 +321,7 @@ describe('createGithubTracker', () => {
         body: 'b',
         parent: null,
         blockedBy: [],
+        projectItems: [],
       },
     ]);
     const after = fake({ [command]: JSON.stringify(list('y')) }).tracker.scopes();
@@ -317,7 +330,7 @@ describe('createGithubTracker', () => {
   });
 
   describe('scope hash of comments', () => {
-    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy';
+    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
     const scopeOf = (/** @type {{ body: string, authorAssociation?: string }[]} */ comments) => {
       const list = [{ number: 1, title: 'First', body: 'a', comments, assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }];
