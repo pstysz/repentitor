@@ -1,7 +1,7 @@
 # 0014. Repetition algorithm
 
 ## Status
-Proposed
+Accepted
 
 Date: 2026-11-23
 
