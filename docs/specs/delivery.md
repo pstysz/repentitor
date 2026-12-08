@@ -47,9 +47,13 @@ The Firebase terms can be accepted only in the console.
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
 | Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer` |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime and default compute accounts, `roles/secretmanager.viewer` on the model key secret |
 
 - `firebase deploy` checks that the Firestore API is enabled before it deploys. `roles/serviceusage.serviceUsageConsumer` allows that check.
+- `firebaseDeployExtras` holds `run.services.getIamPolicy`, `run.services.setIamPolicy`, `firebaseauth.configs.get` and `firebaseauth.configs.update`.
+  The deploy needs them to set the invoker policy of the callables and to register the blocking trigger.
+  The owner chose this custom role over Cloud Run Admin and Firebase Authentication Admin on 2026-12-08.
+- firebase-tools reads the model key secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls).
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
 - GitHub Free has no environments for a private repository, so this condition is the only gate.
@@ -57,7 +61,8 @@ The Firebase terms can be accepted only in the console.
   The preview account uses the workflow name `preview`, the production account `deploy`.
 - CI impersonates the service account through `google-github-actions/auth`. Cloud Run, which runs functions 2nd gen, has no direct federated access.
 - No Hosting role allows preview channels without the live channel. Custom roles do not cover Hosting.
-- The stage that deploys the first function adds its roles to the production account: the functions role and `roles/iam.serviceAccountUser` on the runtime account and on the App Engine default account.
+- The stage that deploys the first function adds its grants to the production account. They include `roles/iam.serviceAccountUser` on the runtime account and on the Compute Engine default service account `<project number>-compute`.
+  Cloud Build builds the functions as the compute account.
 - The first function deploy changes the project IAM policy for the Pub/Sub and compute service agents. The operator runs it once by hand, or that stage grants the needed IAM role.
 - The repository variables below hold the values CI reads. The values never enter git, per [Rules](../../AGENTS.md#rules).
 
@@ -158,7 +163,12 @@ Workflow `deploy` runs on every push to `main`.
 - The Firebase CLI deploys in the order of the [Deploy order](../architecture.md#deploy-order).
   Its deploy phase creates the ruleset and deploys the indexes. Its release phase then releases the rules, the functions and Hosting.
 - A failure stops the deploy. Earlier steps stay live. Rules accept the previous `schemaVersion`, so the old client keeps working, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
-- "Re-run failed jobs" repeats the deploy. Each step is idempotent.
+- "Re-run failed jobs" repeats the deploy. Each step is idempotent, except the invoker of a callable below.
+- firebase-tools sets the public invoker of a callable only when it creates the function.
+  A deploy that fails after the function exists can leave it without that invoker. Cloud Run then refuses each request before the function runs.
+  The operator then grants `roles/run.invoker` to `allUsers` on the service of each callable:
+  `gcloud run services add-iam-policy-binding <function name in lower case> --region=<region> --member=allUsers --role=roles/run.invoker --project <project id>`.
+  A request without a token then gets the function's own `UNAUTHENTICATED` answer.
 - A concurrency group `deploy` without cancel keeps one deploy at a time.
 
 ## Domain
