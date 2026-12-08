@@ -60,16 +60,20 @@ const requestOf = (fetchImpl: ReturnType<typeof stubFetch>, index: number): { ur
 };
 
 describe('the Drive adapter', () => {
-  test('fileOf reads mimeType and writersCanShare with the Picker token', async () => {
-    const fetchImpl = stubFetch({ status: 200, body: { mimeType: 'application/vnd.google-apps.document', writersCanShare: false } });
+  test('fileOf reads mimeType, writersCanShare and name with the Picker token', async () => {
+    const fetchImpl = stubFetch({
+      status: 200,
+      body: { mimeType: 'application/vnd.google-apps.document', writersCanShare: false, name: 'Lesson notes' },
+    });
     await expect(createDrive(fetchImpl).fileOf(DOC_ID, TOKEN)).resolves.toStrictEqual({
       mimeType: 'application/vnd.google-apps.document',
       writersCanShare: false,
+      name: 'Lesson notes',
     });
     const { url, authorization } = requestOf(fetchImpl, 0);
     expect(authorization).toBe(`Bearer ${TOKEN}`);
     expect(`${url.origin}${url.pathname}`).toBe(`https://www.googleapis.com/drive/v3/files/${DOC_ID}`);
-    expect(url.searchParams.get('fields')).toBe('mimeType,writersCanShare');
+    expect(url.searchParams.get('fields')).toBe('mimeType,writersCanShare,name');
     expect(url.searchParams.get('supportsAllDrives')).toBe('true');
   });
 
