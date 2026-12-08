@@ -13,7 +13,7 @@ import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
 import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch } from './start-issue.mjs';
-import { openBlock, planTick, quiet, stalledSince } from './tick.mjs';
+import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -2274,12 +2274,7 @@ function ownerCommand({ config, commonDir }) {
   const entries = facts?.ownerQueue ?? [];
   if (entries.length === 0) return 'owner queue empty';
   const now = Date.now();
-  return entries
-    .map(
-      ({ kind, number, since, blocks, action }) =>
-        `${kind} ${number === null ? '-' : `#${number}`} ${age(now - Date.parse(since))} blocks ${blocks} ${action}`,
-    )
-    .join('\n');
+  return entries.map((entry) => ownerLine(entry, now)).join('\n');
 }
 
 /**

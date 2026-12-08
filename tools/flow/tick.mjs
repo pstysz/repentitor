@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { stateOf, worktreePath } from './flow.mjs';
+import { calendarDay, stateOf, worktreePath } from './flow.mjs';
 import { pickGroups } from './groups.mjs';
 import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 
@@ -8,7 +8,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {import('./flow.mjs').Hold} Hold */
 /** @typedef {{ id: number, attempt: number, createdAt: string, url: string, workflowName: string }} DeployFailure */
-/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] }, lost?: Record<string, string>, ownerQueue?: Record<string, string>, runs?: Record<string, Record<string, string>>, deployFailures?: Record<string, DeployFailure> }} Notices */
+/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] }, lost?: Record<string, string>, ownerQueue?: Record<string, string>, ownerDigest?: string, runs?: Record<string, Record<string, string>>, deployFailures?: Record<string, DeployFailure> }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
 /** @typedef {QueueIssue & { tag?: string }} Candidate */
@@ -71,6 +71,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  */
 
 const MINUTE = 60 * 1000;
+const PUSH_LIMIT = 200;
 const CI_WAIT_STALLS = 2;
 
 /**
@@ -915,6 +916,51 @@ function withOwnerQueue({ runs: _runs, deployFailures: _failures, ...notices }, 
 }
 
 /**
+ * @param {OwnerEntry} entry
+ * @param {number} now
+ * @returns {string}
+ */
+function ownerRef({ kind, number, since }, now) {
+  return `${kind} ${number === null ? '-' : `#${number}`} ${age(now - Date.parse(since))}`;
+}
+
+/**
+ * @param {OwnerEntry} entry
+ * @param {number} now
+ * @returns {string}
+ */
+export function ownerLine(entry, now) {
+  return `${ownerRef(entry, now)} blocks ${entry.blocks} ${entry.action}`;
+}
+
+/**
+ * @param {OwnerEntry[]} entries
+ * @param {Notices} previous
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {Out} out
+ * @returns {Partial<Notices>} the day of a digest that this tick printed
+ */
+function ownerPushes(entries, { ownerQueue: seen, ownerDigest }, { cost, ownerQueue: settings }, out) {
+  const room = PUSH_LIMIT - 1 - 'push owner '.length;
+  if (seen !== undefined)
+    for (const entry of entries) {
+      if (Object.hasOwn(seen, entry.key) || entry.kind === 'question' || entry.kind === 'approval') continue;
+      const line = ownerLine(entry, out.now);
+      push(out, entry.number, `owner ${line.length > room ? `${line.slice(0, room - 3)}...` : line}`, `new owner queue entry ${entry.key}`);
+    }
+  const day = calendarDay(out.now, cost.timeZone);
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: cost.timeZone, hour: 'numeric', hourCycle: 'h23' }).format(out.now));
+  if (entries.length === 0 || ownerDigest === day || hour < settings.digestHour) return {};
+  const refs = entries.map((entry) => ownerRef(entry, out.now));
+  const digest = (/** @type {number} */ shown) =>
+    `digest ${refs.length} entries: ${refs.slice(0, shown).join(', ')}${shown < refs.length ? ` and ${refs.length - shown} more` : ''}`;
+  let shown = refs.length;
+  while (shown > 0 && `push owner ${digest(shown)}`.length >= PUSH_LIMIT) shown -= 1;
+  push(out, null, `owner ${digest(shown)}`, `${refs.length} entries in the owner queue`);
+  return { ownerDigest: day };
+}
+
+/**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
@@ -972,10 +1018,11 @@ export function planTick(state, config, now) {
   );
   const busy = states.some(({ status }) => status === 'busy');
   const ownerPlan = ownerQueue(state, config, now);
-  const next = withOwnerQueue(
+  const owned = withOwnerQueue(
     withLost(flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, ready, skips }, out), lost),
     ownerPlan,
   );
+  const next = { ...owned, ...ownerPushes(ownerPlan.entries, notices, config, out) };
   const wait = out.stop
     ? ['wait stop']
     : [

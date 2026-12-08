@@ -42,6 +42,7 @@ const fixture = {
   questionSkill: 'ask',
   commitSkill: 'commit',
   flowDir: 'lib/flow',
+  ownerQueue: { digestHour: 23 },
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -1394,6 +1395,127 @@ describe('planTick', () => {
         expect(plan.notices).not.toHaveProperty('runs');
         expect(plan.notices).not.toHaveProperty('deployFailures');
         expect(plan.ownerQueue).toEqual([]);
+      });
+    });
+
+    describe('pushes', () => {
+      const withHour = (/** @type {number} */ digestHour) =>
+        parseConfig(
+          JSON.stringify({
+            ...fixture,
+            labels: { ...fixture.labels, planning: 'plan-label', ownerSteps: 'by-hand' },
+            cost: { timeZone: 'Europe/Berlin' },
+            ownerQueue: { digestHour },
+          }),
+          'fixture.json',
+        );
+      const quietConfig = withHour(13);
+      const digestConfig = withHour(9);
+      const berlin = (/** @type {string} */ time) => Date.parse(`${time}+01:00`);
+
+      /**
+       * @param {Partial<TickState>} fields
+       * @param {number} [at]
+       * @param {import('./config.mjs').FlowConfig} [used]
+       */
+      const pushTick = (fields, at = now, used = quietConfig) => planTick(state(fields), used, at);
+
+      /** @param {import('./tick.mjs').TickPlan} plan */
+      const ownerPushes = (plan) => plan.lines.filter((line) => line.startsWith('push owner'));
+
+      it('stores every entry of a first tick and pushes none', () => {
+        const plan = pushTick({ scopes: titled([11]), assigned: [11], pullRequests: [pullRequest(40, 'feat/lonely', 25)] });
+        expect(ownerPushes(plan)).toEqual([]);
+        expect(Object.keys(plan.notices.ownerQueue ?? {})).toEqual(['#11', '#40']);
+      });
+
+      it('pushes one line for each new entry and none for the same entries on the next tick', () => {
+        const first = pushTick({ scopes: titled([11]), assigned: [11], pullRequests: [pullRequest(40, 'feat/lonely', 25)] });
+        const second = pushTick({
+          scopes: titled([11, 12]),
+          assigned: [11, 12],
+          pullRequests: [pullRequest(40, 'feat/lonely', 25), pullRequest(41, 'feat/other', 25)],
+          notices: first.notices,
+        });
+        expect(ownerPushes(second)).toEqual([
+          'push owner pr #41 25h blocks 0 merge or close the PR: PR 41',
+          'push owner action #12 0m blocks 0 assigned with no slot: Issue 12',
+        ]);
+        expect(second.log.filter((entry) => entry.action === 'push').map((entry) => [entry.issue, entry.reason])).toEqual([
+          [41, 'owner pr #41 25h blocks 0 merge or close the PR: PR 41'],
+          [12, 'owner action #12 0m blocks 0 assigned with no slot: Issue 12'],
+        ]);
+        const third = pushTick({
+          scopes: titled([11, 12]),
+          assigned: [11, 12],
+          pullRequests: [pullRequest(40, 'feat/lonely', 25), pullRequest(41, 'feat/other', 25)],
+          notices: second.notices,
+        });
+        expect(ownerPushes(third)).toEqual([]);
+        expect(third.log.filter((entry) => entry.action === 'push')).toEqual([]);
+      });
+
+      it('pushes nothing for a new stored question or approval', () => {
+        const plan = pushTick({
+          slots: [slot(5, asked), slot(6, asked)],
+          sessions: [own, session(5, 'idle'), session(6, 'idle')],
+          labels: { 5: ['plan-label'], 6: [] },
+          scopes: titled([5, 6]),
+          notices: { ownerQueue: {} },
+        });
+        expect(plan.ownerQueue?.map((entry) => entry.kind)).toEqual(['approval', 'question']);
+        expect(ownerPushes(plan)).toEqual([]);
+      });
+
+      it('cuts the title so that a push line stays under 200 characters', () => {
+        const scopes = { 11: { title: 'x'.repeat(300), scope: 's11', labels: [] } };
+        const plan = pushTick({ scopes, assigned: [11], notices: { ownerQueue: {} } });
+        const [line] = ownerPushes(plan);
+        expect(line).toMatch(/^push owner action #11 0m blocks 0 assigned with no slot: x+\.\.\.$/);
+        expect(line?.length).toBeLessThan(200);
+      });
+
+      describe('digest', () => {
+        const stored = { ownerQueue: { '#11': '2026-12-01T20:00:00+01:00' } };
+        const queued = { scopes: titled([11]), assigned: [11] };
+
+        it('prints once per local day at the first tick at or after the digest hour', () => {
+          const early = pushTick({ ...queued, notices: stored }, berlin('2026-12-02T08:59:00'), digestConfig);
+          expect(ownerPushes(early)).toEqual([]);
+          const due = pushTick({ ...queued, notices: early.notices }, berlin('2026-12-02T09:00:00'), digestConfig);
+          expect(ownerPushes(due)).toEqual(['push owner digest 1 entries: action #11 13h']);
+          expect(due.log.filter((entry) => entry.action === 'push')).toHaveLength(1);
+          const same = pushTick({ ...queued, notices: due.notices }, berlin('2026-12-02T09:30:00'), digestConfig);
+          expect(ownerPushes(same)).toEqual([]);
+          const next = pushTick({ ...queued, notices: same.notices }, berlin('2026-12-03T09:00:00'), digestConfig);
+          expect(ownerPushes(next)).toEqual(['push owner digest 1 entries: action #11 37h']);
+        });
+
+        it('prints none for an empty queue', () => {
+          const plan = pushTick({ notices: { ownerQueue: {} } }, berlin('2026-12-02T09:00:00'), digestConfig);
+          expect(ownerPushes(plan)).toEqual([]);
+          expect(plan.notices).not.toHaveProperty('ownerDigest');
+        });
+
+        it('names the entries of a first tick', () => {
+          const plan = pushTick({ ...queued }, berlin('2026-12-02T10:00:00'), digestConfig);
+          expect(ownerPushes(plan)).toEqual(['push owner digest 1 entries: action #11 0m']);
+        });
+
+        it('ends with the count of the entries it left out when the line would reach 200 characters', () => {
+          const numbers = Array.from({ length: 30 }, (_, index) => 100 + index);
+          const seen = Object.fromEntries(numbers.map((number) => [`#${number}`, '2026-12-01T20:00:00+01:00']));
+          const plan = pushTick(
+            { scopes: titled(numbers), assigned: numbers, notices: { ownerQueue: seen } },
+            berlin('2026-12-02T09:00:00'),
+            digestConfig,
+          );
+          const [line] = ownerPushes(plan);
+          expect(line?.length).toBeLessThan(200);
+          const listed = line?.match(/action #/g)?.length ?? 0;
+          expect(line).toMatch(new RegExp(` and ${30 - listed} more$`));
+          expect(listed).toBeGreaterThan(0);
+        });
       });
     });
   });
