@@ -170,6 +170,15 @@ Workflow `deploy` runs on every push to `main`.
   The operator then grants `roles/run.invoker` to `allUsers` on the service of each callable:
   `gcloud run services add-iam-policy-binding <function name in lower case> --region=<region> --member=allUsers --role=roles/run.invoker --project <project id>`.
   A request without a token then gets the function's own `UNAUTHENTICATED` answer.
+- An event-triggered function, such as the report trigger of [Report lifecycle](error-reports.md#report-lifecycle), needs two grants for the runtime account `functions-runtime`.
+  The deploy does not make them. The operator makes them by hand.
+  - `roles/eventarc.eventReceiver` on the project, once per project. Without it the deploy fails with `eventarc.events.receiveEvent` denied.
+    The operator grants it:
+    `gcloud projects add-iam-policy-binding <project id> --member=serviceAccount:functions-runtime@<project id>.iam.gserviceaccount.com --role=roles/eventarc.eventReceiver`.
+  - `roles/run.invoker` on the service of each event-triggered function. The deploy leaves that service without an invoker.
+    The operator grants it after the deploy:
+    `gcloud run services add-iam-policy-binding <function name in lower case> --region=<region> --member=serviceAccount:functions-runtime@<project id>.iam.gserviceaccount.com --role=roles/run.invoker --project <project id>`.
+- The first event trigger of a project can fail once while the Eventarc service agent propagates. "Re-run failed jobs" then repeats the deploy.
 - A concurrency group `deploy` without cancel keeps one deploy at a time.
 
 ## Domain
