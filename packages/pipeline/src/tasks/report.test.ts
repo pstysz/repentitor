@@ -13,6 +13,7 @@ import {
   reportFailureLimit,
   reportJsonSchema,
   reportRequest,
+  reportRetrySchedule,
   snapshotCap,
 } from './report.ts';
 
@@ -132,6 +133,18 @@ describe('reportAnswerSchema', () => {
 });
 
 describe('the parameters rows', () => {
+  test('the report retry schedule is 0 4 * * *', () => {
+    expect(reportRetrySchedule(parameters)).toBe('0 4 * * *');
+  });
+
+  test('the report retry schedule throws on an unreadable row', () => {
+    const row = '| Report retry time | daily at 04:00 UTC';
+    expect(parameters).toContain(row);
+    expect(() => reportRetrySchedule(parameters.replace(row, '| Report retry time | daily at 4 am'))).toThrow(
+      'cannot read the "Report retry time" row',
+    );
+  });
+
   test('the snapshot cap is 4000', () => {
     expect(snapshotCap(parameters)).toBe(4000);
   });
