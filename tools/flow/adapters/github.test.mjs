@@ -462,7 +462,7 @@ describe('createGithubTracker', () => {
     expect(writes).toEqual([['gh', 'label', 'create', 'asks', '--description', 'd']]);
   });
 
-  describe('checkBoard', () => {
+  describe('boardGaps', () => {
     /** @param {{ number: number, closed: boolean }[]} nodes */
     const linked = (nodes) => ({
       'gh repo view --json nameWithOwner,owner,projectsV2': JSON.stringify({
@@ -471,10 +471,11 @@ describe('createGithubTracker', () => {
         projectsV2: { Nodes: nodes },
       }),
     });
-    const fieldList = (/** @type {number} */ number) => `gh project field-list ${number} --owner acme --format json`;
+    const fieldList = (/** @type {number} */ number) => `gh project field-list ${number} --owner acme --format json --limit 1000`;
     const complete = JSON.stringify({ fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }] });
+    const open = [{ number: 1, closed: false }];
 
-    it('reads the fields of every open linked project and skips closed ones', () => {
+    it('reads the fields of every open linked project, skips closed ones and returns no gap', () => {
       const { tracker, reads } = fake({
         ...linked([
           { number: 1, closed: false },
@@ -484,27 +485,151 @@ describe('createGithubTracker', () => {
         [fieldList(1)]: complete,
         [fieldList(3)]: complete,
       });
-      expect(tracker.checkBoard()).toBeUndefined();
+      expect(tracker.boardGaps()).toEqual([]);
       expect(reads.slice(1)).toEqual([
-        ['gh', 'project', 'field-list', '1', '--owner', 'acme', '--format', 'json'],
-        ['gh', 'project', 'field-list', '3', '--owner', 'acme', '--format', 'json'],
+        ['gh', 'project', 'field-list', '1', '--owner', 'acme', '--format', 'json', '--limit', '1000'],
+        ['gh', 'project', 'field-list', '3', '--owner', 'acme', '--format', 'json', '--limit', '1000'],
       ]);
     });
 
-    it('throws when the status field is missing', () => {
-      const { tracker } = fake({ ...linked([{ number: 1, closed: false }]), [fieldList(1)]: JSON.stringify({ fields: [] }) });
-      expect(() => tracker.checkBoard()).toThrow('project field Stage not found');
+    it('returns a gap without a field when the status field is missing', () => {
+      const { tracker } = fake({ ...linked(open), [fieldList(1)]: JSON.stringify({ fields: [] }) });
+      expect(tracker.boardGaps()).toEqual([{ project: 1, owner: 'acme', field: undefined }]);
     });
 
-    it('throws when the in-progress option is missing', () => {
-      const missing = JSON.stringify({ fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_todo', name: 'Todo' }] }] });
-      const { tracker } = fake({ ...linked([{ number: 1, closed: false }]), [fieldList(1)]: missing });
-      expect(() => tracker.checkBoard()).toThrow('Stage option Doing not found');
+    it('returns the field with its options when the in-progress option is missing', () => {
+      const todo = { id: 'o_todo', name: 'Todo' };
+      const missing = JSON.stringify({ fields: [{ id: 'F_stage', name: 'Stage', options: [todo] }] });
+      const { tracker } = fake({ ...linked(open), [fieldList(1)]: missing });
+      expect(tracker.boardGaps()).toEqual([{ project: 1, owner: 'acme', field: { id: 'F_stage', options: [todo] } }]);
+    });
+
+    it('marks a status field without options as not single select', () => {
+      const text = JSON.stringify({ fields: [{ id: 'F_stage', name: 'Stage' }] });
+      const { tracker } = fake({ ...linked(open), [fieldList(1)]: text });
+      expect(tracker.boardGaps()).toEqual([{ project: 1, owner: 'acme', field: { id: 'F_stage' }, singleSelect: false }]);
+    });
+
+    it('returns one gap for each open project that has one', () => {
+      const { tracker } = fake({
+        ...linked([
+          { number: 1, closed: false },
+          { number: 3, closed: false },
+        ]),
+        [fieldList(1)]: complete,
+        [fieldList(3)]: JSON.stringify({ fields: [] }),
+      });
+      expect(tracker.boardGaps()).toEqual([{ project: 3, owner: 'acme', field: undefined }]);
     });
 
     it('throws when no open project is linked', () => {
-      expect(() => fake(linked([])).tracker.checkBoard()).toThrow('no open project linked to acme/widgets');
-      expect(() => fake(linked([{ number: 2, closed: true }])).tracker.checkBoard()).toThrow('no open project linked to acme/widgets');
+      expect(() => fake(linked([])).tracker.boardGaps()).toThrow('no open project linked to acme/widgets');
+      expect(() => fake(linked([{ number: 2, closed: true }])).tracker.boardGaps()).toThrow('no open project linked to acme/widgets');
+    });
+  });
+
+  describe('fixBoard', () => {
+    const existing = [
+      { id: 'o_todo', name: 'Todo', color: 'GREEN', description: 'Not started' },
+      { id: 'o_done', name: 'Done', color: 'PURPLE', description: '' },
+    ];
+    const gap = { project: 1, owner: 'acme', field: { id: 'F_stage', options: [{ id: 'o_todo', name: 'Todo' }] } };
+
+    /**
+     * @param {typeof existing} options
+     * @param {{ statusField: string, inProgress: string }} [named]
+     */
+    function graphql(options, named = board) {
+      /** @type {string[][]} */
+      const reads = [];
+      /** @type {string[][]} */
+      const writes = [];
+      const exec = {
+        read: (/** @type {string[]} */ command) => {
+          reads.push(command);
+          return JSON.stringify({ data: { node: { options } } });
+        },
+        write: (/** @type {string[]} */ command) => {
+          writes.push(command);
+          return '';
+        },
+      };
+      return { tracker: createGithubTracker(exec, named), reads, writes };
+    }
+
+    it('creates the missing field with the in-progress option', () => {
+      const { tracker, writes } = fake({});
+      tracker.fixBoard({ project: 1, owner: 'acme' });
+      expect(writes).toEqual([
+        [
+          'gh',
+          'project',
+          'field-create',
+          '1',
+          '--owner',
+          'acme',
+          '--name',
+          'Stage',
+          '--data-type',
+          'SINGLE_SELECT',
+          '--single-select-options',
+          'Doing',
+        ],
+      ]);
+    });
+
+    it('refuses to create the field for an in-progress name with a comma', () => {
+      const { tracker, writes } = graphql([], { statusField: 'Stage', inProgress: 'Doing, now' });
+      expect(() => tracker.fixBoard({ project: 1, owner: 'acme' })).toThrow('Doing, now');
+      expect(writes).toEqual([]);
+    });
+
+    it('reads the options of the field by id', () => {
+      const { tracker, reads } = graphql(existing);
+      tracker.fixBoard(gap);
+      expect(reads).toHaveLength(1);
+      expect(reads[0]?.slice(0, 3)).toEqual(['gh', 'api', 'graphql']);
+      expect(reads[0]).toContain('id=F_stage');
+      expect(reads[0]?.find((word) => word.startsWith('query='))).toContain('options { id name color description }');
+    });
+
+    it('writes one mutation that keeps every existing option and adds the new one', () => {
+      const { tracker, writes } = graphql(existing);
+      tracker.fixBoard(gap);
+      expect(writes).toEqual([
+        [
+          'gh',
+          'api',
+          'graphql',
+          '-f',
+          'query=mutation { updateProjectV2Field(input: { fieldId: "F_stage", singleSelectOptions: [{ id: "o_todo", name: "Todo", color: GREEN, description: "Not started" }, { id: "o_done", name: "Done", color: PURPLE, description: "" }, { name: "Doing", color: GRAY, description: "" }] }) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }',
+        ],
+      ]);
+    });
+
+    it('escapes a quote and a backslash in names and descriptions', () => {
+      const tricky = [{ id: 'o_1', name: 'A "b"', color: 'RED', description: 'c\\d' }];
+      const { tracker, writes } = graphql(tricky, { statusField: 'Stage', inProgress: 'Say "hi"' });
+      tracker.fixBoard(gap);
+      const query = writes[0]?.at(-1) ?? '';
+      expect(query).toContain('name: "A \\"b\\""');
+      expect(query).toContain('description: "c\\\\d"');
+      expect(query).toContain('name: "Say \\"hi\\""');
+    });
+
+    it('throws for a color outside capital letters and writes nothing', () => {
+      const { tracker, writes } = graphql([{ id: 'o_1', name: 'A', color: 'RED) { x', description: '' }]);
+      expect(() => tracker.fixBoard(gap)).toThrow('RED) { x');
+      expect(writes).toEqual([]);
+    });
+
+    it('refuses a field that is not single select', () => {
+      const { tracker, reads, writes } = graphql(existing);
+      expect(() => tracker.fixBoard({ project: 1, owner: 'acme', field: { id: 'F_stage' }, singleSelect: false })).toThrow(
+        'not a single select field',
+      );
+      expect(reads).toEqual([]);
+      expect(writes).toEqual([]);
     });
   });
 

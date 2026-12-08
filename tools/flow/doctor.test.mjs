@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createClaudeAgentsSessions } from './adapters/claude-agents.mjs';
+import { createGithubTracker } from './adapters/github.mjs';
 import { keyDescription, layerPaths, readLayers } from './config.mjs';
 import { doctor } from './doctor.mjs';
 
@@ -63,7 +64,7 @@ function writeSkill(folder) {
 }
 
 /**
- * @param {{ projectFile?: Record<string, unknown>, labels?: string[], answers?: Record<string, string>, sessionId?: string, repositoryError?: string }} [options]
+ * @param {{ projectFile?: Record<string, unknown>, labels?: string[], answers?: Record<string, string>, sessionId?: string, repositoryError?: string, gaps?: import('./adapters/index.mjs').BoardGap[], gapsError?: string, trackerOf?: () => import('./adapters/index.mjs').Tracker }} [options]
  */
 function setup({
   projectFile = project,
@@ -71,6 +72,9 @@ function setup({
   answers: given = answers,
   sessionId = 'own-1',
   repositoryError,
+  gaps = [],
+  gapsError,
+  trackerOf,
 } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'flow-doctor-')));
   const runIn = (/** @type {string[]} */ words) =>
@@ -123,7 +127,10 @@ function setup({
     return runIn(words);
   };
   const known = [...labels];
-  const tracker = {
+  let openGaps = [...gaps];
+  /** @type {import('./adapters/index.mjs').BoardGap[]} */
+  const fixedGaps = [];
+  const fakeTracker = {
     repository: () => {
       if (repositoryError !== undefined) throw new Error(repositoryError);
       return { nameWithOwner: 'acme/widgets', owner: 'acme' };
@@ -134,7 +141,14 @@ function setup({
       descriptions.push(description);
       known.push(name);
     },
-    checkBoard: () => undefined,
+    boardGaps: () => {
+      if (gapsError !== undefined) throw new Error(gapsError);
+      return [...openGaps];
+    },
+    fixBoard: (/** @type {import('./adapters/index.mjs').BoardGap} */ gap) => {
+      fixedGaps.push(gap);
+      openGaps = openGaps.filter((open) => open !== gap);
+    },
   };
   const sessions = createClaudeAgentsSessions({
     read,
@@ -144,6 +158,7 @@ function setup({
   });
   const adapters = (/** @type {boolean} */ flag) => {
     writeFlags.push(flag);
+    const tracker = trackerOf === undefined ? fakeTracker : trackerOf();
     return { tracker, sessions };
   };
   const run = (/** @type {string | undefined} */ fix) =>
@@ -160,7 +175,19 @@ function setup({
       },
       adapters,
     );
-  return { root, git, projectPath, userPath: join(configHome, 'flow', 'config.json'), reads, writes, created, descriptions, writeFlags, run };
+  return {
+    root,
+    git,
+    projectPath,
+    userPath: join(configHome, 'flow', 'config.json'),
+    reads,
+    writes,
+    created,
+    descriptions,
+    fixedGaps,
+    writeFlags,
+    run,
+  };
 }
 
 /**
@@ -338,6 +365,120 @@ describe('doctor baseRef', () => {
     expect(after(lines, 'baseRef')).not.toMatch(/^fix /);
     expect(fixture.run('baseRef').failed).toBe(true);
     expect(fixture.writes).toEqual([]);
+  });
+});
+
+describe('doctor board', () => {
+  const fixLine = `fix node ${FLOW_PATH} doctor --fix board`;
+  const missingOption = { project: 1, owner: 'acme', field: { id: 'F_phase', options: [{ id: 'o_todo', name: 'Todo' }] } };
+  const missingField = { project: 2, owner: 'acme' };
+  const notSingleSelect = { project: 3, owner: 'acme', field: { id: 'F_phase' }, singleSelect: /** @type {const} */ (false) };
+
+  it('prints a fail line and a fix line for a missing option and changes nothing without --fix', () => {
+    const fixture = setup({ gaps: [missingOption] });
+    const { lines, failed } = fixture.run(undefined);
+    expect(starting(lines, 'fail board ')).toEqual(['fail board project 1: Phase option Doing not found']);
+    expect(after(lines, 'board')).toBe(fixLine);
+    expect(failed).toBe(true);
+    expect(fixture.fixedGaps).toEqual([]);
+    expect(fixture.writeFlags).not.toContain(true);
+  });
+
+  it('prints a fail line and a fix line for a missing field', () => {
+    const { lines } = setup({ gaps: [missingField] }).run(undefined);
+    expect(starting(lines, 'fail board ')).toEqual(['fail board project 2: field Phase not found']);
+    expect(after(lines, 'board')).toBe(fixLine);
+  });
+
+  it('prints one fail line for each gap', () => {
+    const { lines } = setup({ gaps: [missingOption, missingField] }).run(undefined);
+    expect(starting(lines, 'fail board ')).toHaveLength(2);
+    expect(starting(lines, 'fix ')).toEqual([fixLine]);
+  });
+
+  it('prints no fix line for a field that is not single select', () => {
+    const { lines } = setup({ gaps: [notSingleSelect] }).run(undefined);
+    expect(starting(lines, 'fail board ')).toEqual(['fail board project 3: field Phase is not a single select field']);
+    expect(starting(lines, 'fix ')).toEqual([]);
+  });
+
+  it('prints no fix line when one gap of several cannot be fixed', () => {
+    const { lines } = setup({ gaps: [missingOption, notSingleSelect] }).run(undefined);
+    expect(starting(lines, 'fail board ')).toHaveLength(2);
+    expect(starting(lines, 'fix ')).toEqual([]);
+  });
+
+  it('prints no fix line for a missing field when the in-progress name holds a comma', () => {
+    const fixture = setup({ projectFile: { ...project, board: { statusField: 'Phase', inProgress: 'Doing, now' } }, gaps: [missingField] });
+    const { lines } = fixture.run(undefined);
+    expect(starting(lines, 'fail board ')).toHaveLength(1);
+    expect(starting(lines, 'fix ')).toEqual([]);
+    expect(fixture.run('board').failed).toBe(true);
+    expect(fixture.fixedGaps).toEqual([]);
+  });
+
+  it('keeps the fix line for a missing option when the in-progress name holds a comma', () => {
+    const { lines } = setup({ projectFile: { ...project, board: { statusField: 'Phase', inProgress: 'Doing, now' } }, gaps: [missingOption] }).run(
+      undefined,
+    );
+    expect(starting(lines, 'fix ')).toEqual([fixLine]);
+  });
+
+  it('prints the message and no fix line when no open project is linked', () => {
+    const { lines } = setup({ gapsError: 'no open project linked to acme/widgets' }).run(undefined);
+    expect(lines).toContain('fail board no open project linked to acme/widgets');
+    expect(starting(lines, 'fix ')).toEqual([]);
+  });
+
+  it('fixes each gap with --fix board through a writing adapter and checks again', () => {
+    const fixture = setup({ gaps: [missingOption, missingField] });
+    const result = fixture.run('board');
+    expect(fixture.writeFlags).toEqual([true]);
+    expect(fixture.fixedGaps).toEqual([missingOption, missingField]);
+    expect(result).toEqual({ lines: ['ok board'], failed: false });
+  });
+
+  it('prints ok and writes nothing for --fix board without a gap', () => {
+    const fixture = setup();
+    expect(fixture.run('board')).toEqual({ lines: ['ok board'], failed: false });
+    expect(fixture.fixedGaps).toEqual([]);
+    expect(fixture.writes).toEqual([]);
+  });
+
+  it('adds the missing option through the github tracker and finds the board whole on the second read', () => {
+    let added = false;
+    /** @type {string[]} */
+    const written = [];
+    const options = () => [
+      { id: 'o_todo', name: 'Todo', color: 'GREEN', description: '' },
+      ...(added ? [{ id: 'o_doing', name: 'Doing', color: 'GRAY', description: '' }] : []),
+    ];
+    const exec = {
+      read: (/** @type {string[]} */ command) => {
+        if (command.join(' ') === 'gh repo view --json nameWithOwner,owner,projectsV2') {
+          return JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' }, projectsV2: { Nodes: [{ number: 1, closed: false }] } });
+        }
+        if (command.join(' ') === 'gh project field-list 1 --owner acme --format json --limit 1000') {
+          return JSON.stringify({ fields: [{ id: 'F_phase', name: 'Phase', options: options().map(({ id, name }) => ({ id, name })) }] });
+        }
+        if (command.slice(0, 3).join(' ') === 'gh api graphql' && command.includes('id=F_phase')) {
+          return JSON.stringify({ data: { node: { options: options() } } });
+        }
+        throw new Error(`unexpected read: ${command.join(' ')}`);
+      },
+      write: (/** @type {string[]} */ command) => {
+        written.push(command.join(' '));
+        added = true;
+        return '';
+      },
+    };
+    const fixture = setup({ trackerOf: () => createGithubTracker(exec, project.board) });
+    expect(fixture.run(undefined).lines).toContain('fail board project 1: Phase option Doing not found');
+    expect(written).toEqual([]);
+    expect(fixture.run('board')).toEqual({ lines: ['ok board'], failed: false });
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain('updateProjectV2Field');
+    expect(written[0]).toContain('{ id: "o_todo", name: "Todo", color: GREEN, description: "" }, { name: "Doing", color: GRAY, description: "" }');
   });
 });
 
