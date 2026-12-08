@@ -182,6 +182,7 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 
 - A section state gains `missing`, `short` and the failure class.
 - The learner reads the source document, per [Read rules](data.md#read-rules). No learner write reaches it.
+- The operator reads `sync.lastRunAt` and the batch record on the source document, as step 4 of [Rollback](cutover.md#rollback) needs.
 
 ## Level suggestion after a first import
 
