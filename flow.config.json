@@ -1,6 +1,7 @@
 {
   "$schema": "./tools/flow/config.schema.json",
   "slotCap": 3,
+  "labelCaps": { "harness": 1 },
   "stateDir": "flow",
   "maxTurns": 80,
   "adapters": { "tracker": "github", "runner": "herdr", "sessions": "claude-agents" },

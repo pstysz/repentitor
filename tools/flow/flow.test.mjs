@@ -1725,6 +1725,18 @@ describe('cli', () => {
       ]);
     });
 
+    it('status prints the cap cause of a capped label and status --json lists it', () => {
+      const scopes = [
+        { number: 7, title: 'Seven', labels: ['tooling'] },
+        { number: 11, title: 'Eleven', labels: ['tooling'] },
+      ];
+      const repo = statusRepo(factsAnswers({ order: [11], scopes }));
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, labelCaps: { tooling: 1 } }));
+      repo.flow(['tick']);
+      expect(repo.flow(['status']).split('\n')).toContain('skip #11 cap tooling');
+      expect(JSON.parse(repo.flow(['status', '--json'])).next.skipped).toEqual([{ issue: 11, title: 'Eleven', cause: 'cap tooling' }]);
+    });
+
     it('status prints no skip line without a stored cause', () => {
       const { flow } = statusRepo(factsAnswers({ order: [] }));
       expect(
