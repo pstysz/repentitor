@@ -553,12 +553,13 @@ describe('Report patch with a stubbed model client', () => {
     await seed();
     const h = harness();
     const real = db.runTransaction.bind(db);
-    vi.spyOn(db, 'runTransaction').mockImplementationOnce((async (update: Parameters<typeof real>[0]) => {
+    const transactions = vi.spyOn(db, 'runTransaction').mockImplementationOnce((async (update: Parameters<typeof real>[0]) => {
       const result = await real(update);
       await reportRef().delete();
       return result;
     }) as typeof real);
     await expect(h.patch(UID, REPORT_ID)).resolves.toBeUndefined();
+    expect(transactions).toHaveBeenCalledTimes(2);
     expect(h.stream).not.toHaveBeenCalled();
     expect((await reportRef().get()).exists).toBe(false);
   });
