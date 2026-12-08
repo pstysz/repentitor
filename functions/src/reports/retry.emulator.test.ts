@@ -1,0 +1,365 @@
+import { adminReportPath, learnerPath, lessonPath, platformConfigPath, platformUsagePath, usagePath } from '@repentitor/core/store/paths';
+import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import type { Report } from '@repentitor/core/store/report';
+import type { LearnerUsage } from '@repentitor/core/store/usage';
+import type { MessagesApi } from '@repentitor/pipeline/client';
+import type { ReportAnswer } from '@repentitor/pipeline/tasks/report';
+import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import { createReportPatch } from './patch.ts';
+import { createReportRetry, reportRetry } from './retry.ts';
+import { createReportTrigger } from './trigger.ts';
+
+const MINUTE = 60_000;
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+const LIMITS: Limits = {
+  dailyRequests: 200,
+  monthCost: 4,
+  burstPerMinute: 10,
+  weekOneCost: 1,
+  weekOneDays: 7,
+  learnerShare: 40,
+  callTimeoutMs: 300_000,
+};
+const DAY1 = Date.parse('2026-12-08T10:00:00+01:00');
+const RETRY = Date.parse('2026-12-09T05:00:00+01:00');
+const CREATED = DAY1 - DAY;
+const UID = 'learner-1';
+const REPORT_ID = 'r1';
+const MODEL = 'claude-sonnet-5-5';
+const PRICES = { input: 3, output: 15, cacheWrite5m: 3.75, cacheRead: 0.3 };
+const USAGE = {
+  input_tokens: 1000,
+  output_tokens: 200,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 0,
+  output_tokens_details: { thinking_tokens: 50 },
+};
+const SEEDED = Timestamp.fromMillis(Date.parse('2026-12-01T09:00:00+01:00'));
+const LEARNER = { displayName: 'Ann', nativeLanguage: 'pl', level: 'B1', interests: [], openReports: 1, reportSeq: 1 };
+
+const FIX: ReportAnswer = {
+  outcome: 'fix',
+  note: 'NATIVE: fixed',
+  diagnosis: 'The sentence lacked a word.',
+  items: [],
+  exercises: [
+    {
+      id: 'L01-e01',
+      type: 'gap',
+      prompt: 'Fill in the sentence.',
+      sentence: 'He ___ his coffee every morning.',
+      answer: 'drinks',
+      accept: ['drinks'],
+      alt: [],
+      explain: 'After he/she/it we add -s.',
+      itemId: '',
+      options: [],
+      native: '',
+      strictPunct: false,
+    },
+  ],
+  word: null,
+};
+
+let app: App;
+let db: Firestore;
+let clock = DAY1;
+
+const reportRef = (id = REPORT_ID) => db.doc(`${learnerPath(UID)}/reports/${id}`);
+const mirrorRef = (id = REPORT_ID) => db.doc(adminReportPath(UID, id));
+const learnerRef = () => db.doc(learnerPath(UID));
+
+const reportOf = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  key: 'L01:ex:L01-e01',
+  lessonId: 'L01',
+  kind: 'exercise',
+  targetId: 'L01-e01',
+  reason: 'nonsense',
+  comment: 'The sentence misses a word.',
+  userAnswer: 'drinks',
+  verdict: 'correct',
+  snapshot: { sentence: 'He ___ coffee every morning.' },
+  createdAt: Timestamp.fromMillis(DAY1 - HOUR),
+  status: 'open',
+  ...overrides,
+});
+
+const settings = (): ModelSettings => ({
+  prices: { [MODEL]: PRICES },
+  batchFactor: 0.5,
+  limits: LIMITS,
+  taskClasses: Object.fromEntries(
+    TASK_CLASSES.map((name) => [name, { model: MODEL, effort: 'medium', maxTokens: 8000 }]),
+  ) as ModelSettings['taskClasses'],
+});
+
+const setConfig = (serviceState: string) => db.doc(platformConfigPath()).set({ serviceState, ...settings() });
+
+const learnerUsage = (current: Partial<LearnerUsage['current']> = {}): LearnerUsage => ({
+  weekOneEnd: CREATED + 7 * DAY,
+  current: {
+    day: '2026-12-08',
+    requests: 0,
+    month: '2026-12',
+    cost: 0,
+    weekOneCost: 0,
+    minute: Math.floor(DAY1 / MINUTE),
+    burst: 0,
+    reservations: {},
+    ...current,
+  },
+});
+
+type Document = Record<string, unknown> | null;
+
+const seed = async ({
+  learner = true,
+  report = reportOf(),
+  mirror = report,
+  id = REPORT_ID,
+}: {
+  learner?: boolean;
+  report?: Document;
+  mirror?: Document;
+  id?: string;
+} = {}): Promise<void> => {
+  const batch = db.batch();
+  if (learner) batch.set(learnerRef(), LEARNER);
+  batch.set(db.doc(lessonPath(UID, 'L01')), { ...structuredClone(lessonSeed), updatedAt: SEEDED });
+  if (report !== null) batch.set(reportRef(id), report);
+  if (mirror !== null) batch.set(mirrorRef(id), { ...mirror, uid: UID });
+  await batch.commit();
+};
+
+const harness = () => {
+  const countTokens = vi.fn(async (_params: unknown) => ({ input_tokens: 1234 }));
+  const stream = vi.fn((_params: unknown, _options?: unknown) => ({
+    finalMessage: async () => ({
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text: JSON.stringify(FIX) }],
+      stop_reason: 'end_turn',
+      stop_details: null,
+      usage: USAGE,
+    }),
+    on: () => undefined,
+    currentMessage: undefined,
+  }));
+  const patch = createReportPatch({
+    db,
+    messages: () => ({ stream, countTokens }) as unknown as MessagesApi,
+    allowlist: [MODEL],
+    timeoutMs: LIMITS.callTimeoutMs,
+    now: () => clock,
+    isAdmin: async () => false,
+    creationTime: async () => CREATED,
+    write: () => undefined,
+  });
+  return { stream, trigger: createReportTrigger({ db, now: () => clock, patch }) };
+};
+
+type Harness = ReturnType<typeof harness>;
+
+const log = vi.fn();
+const retry = () => createReportRetry({ db, now: () => clock, timeoutMs: LIMITS.callTimeoutMs, log })();
+
+const drain = async (h: Harness, from: DocumentSnapshot): Promise<void> => {
+  let last = from;
+  for (let event = 0; event < 10; event++) {
+    const next = await reportRef().get();
+    if (last.updateTime !== undefined && next.updateTime?.isEqual(last.updateTime)) return;
+    await h.trigger(UID, REPORT_ID, last.data() as Report | undefined, next.data() as Report | undefined);
+    last = next;
+  }
+  throw new Error('the trigger did not settle');
+};
+
+const create = async (h: Harness): Promise<void> => {
+  const start = await reportRef().get();
+  await h.trigger(UID, REPORT_ID, undefined, start.data() as Report);
+  await drain(h, start);
+};
+
+const retryAndDrain = async (h: Harness) => {
+  const before = await reportRef().get();
+  const counts = await retry();
+  await drain(h, before);
+  return counts;
+};
+
+const dataOf = async (ref: { get(): Promise<DocumentSnapshot> }) => (await ref.get()).data();
+const report = async (id = REPORT_ID) => (await dataOf(reportRef(id))) as Report;
+const retryAtOf = async (id = REPORT_ID) => (await report(id)).handling?.retryAt;
+
+const counters = async () => {
+  const learner = await dataOf(learnerRef());
+  return { openReports: learner?.openReports, answeredReports: learner?.answeredReports };
+};
+
+beforeAll(async () => {
+  app = initializeApp({ projectId: 'demo-repentitor' }, 'report-retry');
+  db = getFirestore(app);
+  await db.recursiveDelete(db.doc('platform/admin'));
+});
+
+beforeEach(async () => {
+  clock = RETRY;
+  log.mockClear();
+  await setConfig('normal');
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all([
+    db.recursiveDelete(db.collection('learners')),
+    db.recursiveDelete(db.doc('platform/admin')),
+    db.recursiveDelete(db.collection('usage')),
+    db.recursiveDelete(db.doc(platformUsagePath())),
+  ]);
+});
+
+afterAll(async () => {
+  await db.doc(platformConfigPath()).delete();
+  await deleteApp(app);
+});
+
+describe('the daily report retry', () => {
+  test('the schedule runs daily at 04:00 UTC with the limits of the row and no secret', () => {
+    const endpoint = reportRetry.__endpoint;
+    expect(endpoint.scheduleTrigger?.schedule).toBe('0 4 * * *');
+    expect(endpoint.scheduleTrigger?.timeZone).toBe('UTC');
+    expect(endpoint.scheduleTrigger?.retryConfig?.retryCount).toBe(0);
+    expect(endpoint.timeoutSeconds).toBe(60);
+    expect(endpoint.maxInstances).toBe(1);
+    expect(endpoint.secretEnvironmentVariables ?? []).toEqual([]);
+  });
+
+  test('a limited report is patched once the limit allows', async () => {
+    clock = DAY1;
+    await seed({ mirror: null });
+    await db.doc(usagePath(UID)).set(learnerUsage({ requests: LIMITS.dailyRequests }));
+    const h = harness();
+    await create(h);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(await report()).toMatchObject({ status: 'limited', handling: { limitedBy: 'day' } });
+    expect((await dataOf(mirrorRef()))?.status).toBe('limited');
+
+    clock = DAY1 + HOUR;
+    expect(await retryAndDrain(h)).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
+    expect(h.stream).not.toHaveBeenCalled();
+    expect((await report()).status).toBe('limited');
+    expect(await retryAtOf()).toBe(DAY1 + HOUR);
+
+    clock = RETRY;
+    expect(await retryAndDrain(h)).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
+    expect(h.stream).toHaveBeenCalledTimes(1);
+    expect(await report()).toMatchObject({ status: 'fixed', handling: { retryAt: RETRY } });
+    expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 1 });
+    expect((await mirrorRef().get()).exists).toBe(false);
+  });
+
+  test('an open report left by maintenance is patched', async () => {
+    clock = DAY1;
+    await seed({ mirror: null });
+    await setConfig('maintenance');
+    const h = harness();
+    await create(h);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(await report()).toMatchObject({ status: 'open' });
+    expect((await report()).handling?.claimedAt).toBeUndefined();
+    expect((await dataOf(mirrorRef()))?.status).toBe('open');
+
+    clock = RETRY;
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 0, failed: 0 });
+    expect(await retryAtOf()).toBeUndefined();
+
+    await setConfig('normal');
+    expect(await retryAndDrain(h)).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
+    expect(h.stream).toHaveBeenCalledTimes(1);
+    expect((await report()).status).toBe('fixed');
+  });
+
+  test('hardStop writes nothing', async () => {
+    await seed();
+    await setConfig('hardStop');
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 0, failed: 0 });
+    expect(await retryAtOf()).toBeUndefined();
+  });
+
+  test('a live claim is skipped', async () => {
+    const claimed = reportOf({ handling: { claimedAt: RETRY - MINUTE } });
+    await seed({ report: claimed });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect((await report()).handling?.retryAt).toBeUndefined();
+    expect(await dataOf(mirrorRef())).toEqual({ ...claimed, uid: UID });
+    expect(await dataOf(learnerRef())).toEqual(LEARNER);
+  });
+
+  test('a young open report is skipped', async () => {
+    await seed({ report: reportOf({ createdAt: Timestamp.fromMillis(RETRY - MINUTE) }) });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect((await report()).handling?.retryAt).toBeUndefined();
+  });
+
+  test('a mirror without its learner is skipped and the report stays as it was', async () => {
+    await seed({ learner: false });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect(await dataOf(reportRef())).toEqual(reportOf());
+  });
+
+  test('a mirror without its report is skipped and no report is created', async () => {
+    await seed({ report: null, mirror: reportOf() });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect((await reportRef().get()).exists).toBe(false);
+  });
+
+  test('an open mirror of a fixed report is skipped', async () => {
+    await seed({ report: reportOf({ status: 'fixed' }), mirror: reportOf() });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect((await report()).handling?.retryAt).toBeUndefined();
+  });
+
+  test('a stale claim is retried', async () => {
+    await seed({ report: reportOf({ handling: { claimedAt: RETRY - LIMITS.callTimeoutMs } }) });
+    expect(await retry()).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
+    expect(await retryAtOf()).toBe(RETRY);
+  });
+
+  test('a young limited report is retried and the mirror and the learner stay as seeded', async () => {
+    const limited = reportOf({ status: 'limited', createdAt: Timestamp.fromMillis(RETRY - MINUTE) });
+    await seed({ report: limited });
+    expect(await retry()).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
+    expect(await retryAtOf()).toBe(RETRY);
+    expect(await dataOf(mirrorRef())).toEqual({ ...limited, uid: UID });
+    expect(await dataOf(learnerRef())).toEqual(LEARNER);
+  });
+
+  test('a failed mirror does not stop the others', async () => {
+    await seed({ id: 'r1' });
+    await seed({ id: 'r2' });
+    const real = db.runTransaction.bind(db);
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((async () => {
+      throw new Error('aborted');
+    }) as typeof real);
+    expect(await retry()).toStrictEqual({ retried: 1, skipped: 0, failed: 1 });
+    const retried = [await retryAtOf('r1'), await retryAtOf('r2')].filter((at) => at === RETRY);
+    expect(retried).toHaveLength(1);
+  });
+
+  test('a needs-code mirror is not queried', async () => {
+    await seed({ report: reportOf({ status: 'needs-code' }) });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 0, failed: 0 });
+    expect((await report()).handling?.retryAt).toBeUndefined();
+  });
+
+  test('the run logs the counts only', async () => {
+    await seed();
+    await retry();
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'reportRetry', retried: 1, skipped: 0, failed: 0 });
+  });
+});

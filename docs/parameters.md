@@ -197,6 +197,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `recordConsent` limits | timeout 10 s, at most 2 instances | 2026-12-07 | [Public launch stage spec](specs/public-launch.md#consent-callable) | [Public launch stage spec](specs/public-launch.md#consent-callable) | table edit |
 | `linkDoc` limits | timeout 30 s, at most 2 instances | 2026-12-07 | [Claude integration](specs/claude-integration.md#doc-link) | [Claude integration](specs/claude-integration.md#doc-link) | table edit |
 | `reportTrigger` limits | timeout 360 s, at most 2 instances | 2026-12-08 | [Error reports](specs/error-reports.md#report-patch) | [Error reports](specs/error-reports.md#report-patch) | table edit |
+| `reportRetry` limits | timeout 60 s, at most 1 instance | 2026-12-08 | [Error reports](specs/error-reports.md#daily-retry) | [Error reports](specs/error-reports.md#daily-retry) | table edit |
 | Model callable limits | the Model call timeout. At most 2 instances each | 2026-12-01 | [Claude integration](specs/claude-integration.md#model-calls) | [Claude integration](specs/claude-integration.md#model-calls) | table edit |
 | Export rate limit | 5 calls per account per hour in each instance | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
 | Desired retention | 0.9 | 2026-11-06 | [0014](adr/0014-repetition-algorithm.md) | [0014](adr/0014-repetition-algorithm.md) | table edit |
