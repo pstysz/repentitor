@@ -4,7 +4,17 @@
       "release-type": "node",
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
-      "initial-version": "0.1.0"
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        ".claude",
+        "docs/specs/task-flow.md",
+        "flow.config.json",
+        "tools/flow",
+        "tools/flow-layout.test.mjs",
+        "tools/flow-slot-format.test.mjs",
+        "tools/next-issues.mjs",
+        "tools/next-issues.test.mjs"
+      ]
     }
   }
 }
