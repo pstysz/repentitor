@@ -2950,24 +2950,49 @@ describe('planTick', () => {
       expect(Object.keys(plan.groups ?? {})).toEqual(['issue:10']);
     });
 
-    it('gives no room to an issue of a waiting group and prints the issue of the turn group', () => {
-      const group = (/** @type {number} */ parent) => ({ key: `parent:${parent}`, name: `Group ${parent}` });
-      const plan = capTick(
-        {
+    describe('with a slot record in the turn group', () => {
+      /** @param {Record<number, number>} parents */
+      function turnFields(parents) {
+        return {
           slots: [slot(3, { group: 'parent:60' })],
           sessions: [own, session(3, 'busy')],
-          queue: [tooling(7), tooling(9)],
-          scopes: {
-            7: { title: 'Issue 7', scope: 's7', labels: ['tooling'], group: group(50) },
-            9: { title: 'Issue 9', scope: 's9', labels: ['tooling'], group: group(60) },
-          },
-        },
-        { ...capped, activeGroups: 1 },
-      );
-      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 borrow #60 [tooling] Issue 9']);
-      expect(starting(plan.lines, 'wait group')).toEqual(['wait group #50 Group 50']);
-      expect(plan.next).toMatchObject({ issue: 9 });
-      expect(plan.next).not.toHaveProperty('skipped');
+          queue: Object.keys(parents).map((number) => tooling(Number(number))),
+          scopes: Object.fromEntries(
+            Object.entries(parents).map(([number, parent]) => [
+              number,
+              { title: `Issue ${number}`, scope: `s${number}`, labels: ['tooling'], group: { key: `parent:${parent}`, name: `Group ${parent}` } },
+            ]),
+          ),
+        };
+      }
+
+      const one = { ...capped, activeGroups: 1 };
+
+      it('gives no room to an issue of a waiting group and prints the issue of the turn group', () => {
+        const plan = capTick(turnFields({ 7: 50, 9: 60 }), one);
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 borrow #60 [tooling] Issue 9']);
+        expect(starting(plan.lines, 'wait group')).toEqual(['wait group #50 Group 50']);
+        expect(plan.next).toMatchObject({ issue: 9 });
+        expect(plan.next).not.toHaveProperty('skipped');
+      });
+
+      it('prints a wait group line for each waiting group of the label', () => {
+        const plan = capTick(turnFields({ 7: 50, 8: 55, 9: 60 }), one);
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 borrow #60 [tooling] Issue 9']);
+        expect(starting(plan.lines, 'wait group')).toEqual(['wait group #50 Group 50', 'wait group #55 Group 55']);
+        expect(plan.next).toMatchObject({ issue: 9 });
+        expect(plan.next).not.toHaveProperty('skipped');
+      });
+
+      it('pushes no cap for a held issue of the turn group and logs its turn once', () => {
+        const plan = capTick({ ...turnFields({ 7: 50, 9: 60 }), hold: { at: ago(10), issues: [7, 9] } }, one);
+        expect(starting(plan.lines, 'push')).toEqual([]);
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 borrow #60 [tooling] Issue 9']);
+        expect(plan.notices.hold).toBeUndefined();
+        expect(plan.log.filter((entry) => entry.action === 'turn')).toEqual([
+          { time: new Date(now).toISOString(), action: 'turn', issue: 60, reason: 'start', evidence: 'parent:60' },
+        ]);
+      });
     });
 
     it('prints kept for a skipped candidate of the label and no candidate line for the next issue of the label', () => {

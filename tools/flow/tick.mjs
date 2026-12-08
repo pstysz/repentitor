@@ -452,11 +452,11 @@ function withLost({ lost: _stored, ...notices }, lost) {
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {Map<number, string>} problems
- * @param {{ ready: QueueIssue[], room: Map<string, number>, resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'] }} cap
+ * @param {{ resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'] }} cap
  * @param {Out} out
  * @returns {{ lift: boolean, hold: Hold | undefined, notices: Notices }}
  */
-function holdRules(state, { labels }, problems, { ready, room, resumes, capped }, out) {
+function holdRules(state, { labels }, problems, { resumes, capped }, out) {
   const { hold, scopes, slots, log, queue, queued, blocked, notices } = state;
   const next = { ...notices };
   delete next.hold;
@@ -475,8 +475,7 @@ function holdRules(state, { labels }, problems, { ready, room, resumes, capped }
     return { lift: true, hold: undefined, notices: next };
   }
   const pushed = notices.hold?.at === hold.at ? notices.hold.pushed : [];
-  const causes = [...capped, ...cappedWalk(ready, state, labels.priority, hold, { room, resumes }).capped];
-  const capOf = (/** @type {number} */ number) => causes.find((entry) => entry.number === number)?.cause;
+  const capOf = (/** @type {number} */ number) => capped.find((entry) => entry.number === number)?.cause;
   const startable = [...openQueue(queue, slots, labels, queued).map((issue) => issue.number), ...resumes.map((claim) => claim.number)].filter(
     (number) => capOf(number) === undefined,
   );
@@ -761,23 +760,35 @@ function turnWalk(state, config, { queue, hold, free, room, resumes }, out) {
   const firstTurns = pick(first, state.groups).turns;
   const hasTurn = (/** @type {QueueIssue} */ issue) => firstTurns.groups[groupOf(issue).key]?.turnAt !== undefined;
   const walk = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes, turn: hasTurn });
-  const readyIssues = walk.readyIssues.filter((issue) => hasTurn(issue) || first.readyIssues.includes(issue));
-  const { ready, turns } = pick({ ...walk, readyIssues }, firstTurns.groups);
-  for (const change of [...firstTurns.turns, ...turns.turns])
-    out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
-  return { ...walk, readyIssues, groupOf, ready, slots, turns };
+  const { ready, turns } = pick(walk, firstTurns.groups);
+  return { ...walk, groupOf, ready, slots, turns, changes: [...firstTurns.turns, ...turns.turns] };
 }
 
 /**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
- * @param {{ queue: QueueIssue[], hold: Hold | undefined, free: number, room: Map<string, number>, resumes: Candidate[] }} facts
+ * @param {{ queue: QueueIssue[], open: QueueIssue[], problems: Map<number, string>, free: number, room: Map<string, number>, resumes: Candidate[], lostCapped: ReturnType<typeof labelCap>['capped'] }} facts
+ * @param {Out} out
+ */
+function holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped }, out) {
+  const walkOf = (/** @type {Hold | undefined} */ held) => turnWalk(state, config, { queue: open, hold: held, free, room, resumes }, out);
+  const heldWalk = walkOf(state.hold);
+  const { lift, hold, notices } = holdRules({ ...state, queue }, config, problems, { resumes, capped: [...lostCapped, ...heldWalk.capped] }, out);
+  return { lift, hold, holdNotices: notices, walk: hold === state.hold ? heldWalk : walkOf(hold) };
+}
+
+/**
+ * @param {TickState} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {{ queue: QueueIssue[], walk: ReturnType<typeof turnWalk>, free: number }} facts
  * @param {Out} out
  * @returns {{ turns: ReturnType<typeof pickGroups>, waiting: string[], ready: number, skips: Skip[], candidates: Candidate[], grouped: Parameters<typeof keptLines>[5], capped: ReturnType<typeof labelCap>['capped'] }}
  */
-function groupRules(state, config, { queue, hold, free, room, resumes }, out) {
+function groupRules(state, config, { queue, walk, free }, out) {
   const { pause } = state;
-  const { isFront, front, readyIssues, capped, groupOf, ready, slots, turns } = turnWalk(state, config, { queue, hold, free, room, resumes }, out);
+  const { isFront, front, readyIssues, capped, groupOf, ready, slots, turns, changes } = walk;
+  for (const change of changes)
+    out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
   const groups = turns.groups;
   const waiting = turns.waiting.map((key) => `wait group #${groupNumber(key)} ${ready.find((entry) => entry.group.key === key)?.group.name}`);
   const since = Date.parse(state.notices.proposal ?? out.time) - out.stallMs;
@@ -1110,12 +1121,8 @@ export function planTick(state, config, now) {
   const room = labelRoom(state, config.labelCaps);
   const open = openQueue(queue, slots, config.labels, startable);
   const { lost, resumes, capped: lostCapped } = lostClaims(state, sessions, config.labels, free, room, out);
-  const {
-    lift,
-    hold,
-    notices: holdNotices,
-  } = holdRules({ ...state, queue }, config, problems, { ready: open, room, resumes, capped: lostCapped }, out);
-  const { turns, waiting, ready, skips, candidates, grouped, capped } = groupRules(state, config, { queue: open, hold, free, room, resumes }, out);
+  const { lift, hold, holdNotices, walk } = holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped }, out);
+  const { turns, waiting, ready, skips, candidates, grouped, capped } = groupRules(state, config, { queue: open, walk, free }, out);
   const busy = states.some(({ status }) => status === 'busy');
   const ownerPlan = ownerQueue(state, config, now);
   const owned = withOwnerQueue(
