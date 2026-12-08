@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/pstysz/repentitor/compare/v0.4.0...v0.5.0) (2026-12-08)
+
+
+### Features
+
+* **flow:** push owner actions from an owner queue ([#783](https://github.com/pstysz/repentitor/issues/783)) ([33696b8](https://github.com/pstysz/repentitor/commit/33696b8f5e05d7826d87f6c7b59c1fd56d018314)), closes [#750](https://github.com/pstysz/repentitor/issues/750)
+* **functions:** mirror and finalise reports with the report trigger ([#786](https://github.com/pstysz/repentitor/issues/786)) ([7f6d13d](https://github.com/pstysz/repentitor/commit/7f6d13df7a91f6697788dab3d76a9b81bade8dc7)), closes [#717](https://github.com/pstysz/repentitor/issues/717)
+
+
+### Bug Fixes
+
+* **app:** keep the top and bottom bars inside the iphone safe area ([#793](https://github.com/pstysz/repentitor/issues/793)) ([bf87d73](https://github.com/pstysz/repentitor/commit/bf87d73760dce821901d0ed65e2b5d0d9b7984e3)), closes [#780](https://github.com/pstysz/repentitor/issues/780)
+* **app:** map Doc link refusals that carry the SDK status suffix ([#791](https://github.com/pstysz/repentitor/issues/791)) ([3afa793](https://github.com/pstysz/repentitor/commit/3afa7933ca4fbf7f2e47485c0849de9ace51c787)), closes [#790](https://github.com/pstysz/repentitor/issues/790)
+* **app:** mark the language of card content outside the training views ([#785](https://github.com/pstysz/repentitor/issues/785)) ([0cfcb27](https://github.com/pstysz/repentitor/commit/0cfcb273628a0c746efea4d032925c801f94d6ba)), closes [#757](https://github.com/pstysz/repentitor/issues/757)
+* **functions:** use the full service account email in every function ([#788](https://github.com/pstysz/repentitor/issues/788)) ([8b7c04f](https://github.com/pstysz/repentitor/commit/8b7c04f17ccd57949d0919d00f6a22a370117017)), closes [#781](https://github.com/pstysz/repentitor/issues/781)
+
 ## [0.4.0](https://github.com/pstysz/repentitor/compare/v0.3.0...v0.4.0) (2026-12-08)
 
 
