@@ -207,7 +207,7 @@ export const page = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space['space-6'],
-  minHeight: `calc(100dvh - ${vars.layout['band-h']} - ${vars.space['space-6']})`,
+  minHeight: `calc(100dvh - ${vars.layout['band-h']} - env(safe-area-inset-top, 0px) - ${vars.space['space-6']})`,
   marginBlockEnd: `calc(-1 * ${vars.space['space-6']})`,
 });
 
@@ -220,6 +220,7 @@ export const actions = style({
   gap: vars.space['space-3'],
   marginBlockStart: 'auto',
   paddingBlock: vars.space['space-4'],
+  paddingBottom: `calc(${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`,
   background: vars.color.bg,
   borderImage: `linear-gradient(${vars.color.bg} 0 0) fill 0 / 0 / 0 ${bleed}`,
   '::before': {

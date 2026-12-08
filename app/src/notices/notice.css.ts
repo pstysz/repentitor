@@ -71,7 +71,7 @@ export const flashSlot = style({
 export const toastViewport = style({
   position: 'fixed',
   insetInline: 0,
-  bottom: `calc(${vars.space['space-10']} + ${hairline} + ${vars.space['space-4']})`,
+  bottom: `calc(${vars.space['space-10']} + ${hairline} + ${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`,
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space['space-2'],
@@ -80,11 +80,14 @@ export const toastViewport = style({
   paddingInline: vars.space['space-4'],
   pointerEvents: 'none',
   '@media': {
-    [wide]: { left: vars.layout['rail-w'], bottom: vars.space['space-4'] },
+    [wide]: { left: vars.layout['rail-w'], bottom: `calc(${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))` },
   },
 });
 
-export const toastViewportBare = style([toastViewport, { bottom: vars.space['space-4'], '@media': { [wide]: { left: 0 } } }]);
+export const toastViewportBare = style([
+  toastViewport,
+  { bottom: `calc(${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`, '@media': { [wide]: { left: 0 } } },
+]);
 
 export const toastSlot = style({
   position: 'absolute',
