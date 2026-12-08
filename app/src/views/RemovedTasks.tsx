@@ -9,6 +9,7 @@ import { CapsText } from '../lessons/CapsText.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
 import { type LessonTask, tasksOf } from '../lessons/tasks.ts';
+import { useProfile } from '../profile/ProfileGate.tsx';
 import { textButton } from '../theme/button.css.ts';
 import { hidden } from '../training/session.css.ts';
 import * as library from './library.css.ts';
@@ -32,6 +33,7 @@ export function RemovedTasks(): JSX.Element {
   const leadRef = useRef<HTMLParagraphElement>(null);
   const learner = useLearnerData();
   const trainer = useTraining();
+  const { data: profile } = useProfile();
   const entries = learner.status === 'loading' ? null : entriesOf(learner.data.lessons, removalsOf(learner.data));
   return (
     <ViewFrame title={t('view.removed.title')} back="/profile">
@@ -54,8 +56,14 @@ export function RemovedTasks(): JSX.Element {
                     <Roundel lesson={entry.lesson} />
                   </span>
                   <span>
-                    <span className={library.title}>{entry.type === 'correction' ? <CapsText text={entry.title} ok /> : entry.title}</span>
-                    {entry.native !== undefined && <span className={library.sub}>{entry.native}</span>}
+                    <span className={library.title} lang={entry.nativeTitle ? profile.nativeLanguage : 'en'}>
+                      {entry.type === 'correction' ? <CapsText text={entry.title} ok /> : entry.title}
+                    </span>
+                    {entry.native !== undefined && (
+                      <span className={library.sub} lang={profile.nativeLanguage}>
+                        {entry.native}
+                      </span>
+                    )}
                     <span className={styles.meta}>
                       {t('removed.place', { kind: entry.lesson.kind, number: entry.lesson.number, type: entry.type })}
                     </span>
@@ -70,7 +78,10 @@ export function RemovedTasks(): JSX.Element {
                       leadRef.current?.focus();
                     }}
                   >
-                    {t('lesson.restore')} <span className={hidden}>{entry.title}</span>
+                    {t('lesson.restore')}{' '}
+                    <span className={hidden} lang={entry.nativeTitle ? profile.nativeLanguage : 'en'}>
+                      {entry.title}
+                    </span>
                   </button>
                 </li>
               ))}

@@ -95,6 +95,18 @@ test('a homework translate exercise reads Homework 2 · Exercise with its native
   expect(within(exercise).getByText('Homework 2 · Exercise')).toBeDefined();
 });
 
+test('a row marks the language of its title, its native text and the hidden title of the button', () => {
+  open();
+  const [exercise, vocabulary] = rows() as [HTMLElement, HTMLElement];
+  const [nativeTitle, nativeHidden] = within(exercise).getAllByText('Pracuję w domu.');
+  expect(nativeTitle?.getAttribute('lang')).toBe('pl');
+  expect(nativeHidden?.getAttribute('lang')).toBe('pl');
+  const [title, hidden] = within(vocabulary).getAllByText('wake up');
+  expect(title?.getAttribute('lang')).toBe('en');
+  expect(hidden?.getAttribute('lang')).toBe('en');
+  expect(within(vocabulary).getByText('obudzić się').getAttribute('lang')).toBe('pl');
+});
+
 test('Restore names the task for a screen reader, deletes the mark and drops the row', async () => {
   const user = userEvent.setup();
   const learner = open();

@@ -200,6 +200,25 @@ describe('Hard entries view: Practise tricky, the list by marked time, the mista
     expect(within(fix).queryByText('Ona tu pracuje.')).toBeNull();
   });
 
+  test('a row marks the language of its title, its native text and the hidden title of the button', () => {
+    open(
+      dataOf({
+        items: { v1: reviewed(marked(NOW - 3 * DAY)), c1: reviewed(marked(NOW - 2 * DAY)) },
+        exercises: { e1: reviewed(marked(NOW - DAY)) },
+      }),
+    );
+    const [exercise, fix, vocabulary] = trickyRows() as [HTMLElement, HTMLElement, HTMLElement];
+    const langs = (row: HTMLElement): (string | null | undefined)[] => [
+      row.querySelector('span span')?.getAttribute('lang'),
+      row.querySelector('button span')?.getAttribute('lang'),
+    ];
+    expect(langs(vocabulary)).toEqual(['en', 'en']);
+    expect(within(vocabulary).getByText('wstawać').getAttribute('lang')).toBe('pl');
+    expect(langs(fix)).toEqual(['en', 'en']);
+    expect(langs(exercise)).toEqual(['pl', 'pl']);
+    expect(within(exercise).getAllByText('Pracuję w domu.')).toHaveLength(2);
+  });
+
   test('Not tricky names the task, writes off, drops the row and focuses the lead', async () => {
     const user = userEvent.setup();
     const port = open(dataOf({ items: { v1: reviewed(marked(NOW - 3 * DAY)), c1: reviewed(marked(NOW - DAY)) } }));
