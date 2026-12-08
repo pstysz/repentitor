@@ -21,6 +21,7 @@
     "./tasks/hint": "./src/tasks/hint.ts",
     "./tasks/level": "./src/tasks/level.ts",
     "./tasks/outputs": "./src/tasks/outputs.ts",
+    "./tasks/report": "./src/tasks/report.ts",
     "./tasks/sentences": "./src/tasks/sentences.ts",
     "./tasks/word": "./src/tasks/word.ts"
   },

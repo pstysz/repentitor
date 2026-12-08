@@ -5,6 +5,7 @@ import { checkJsonSchema, checkSchema } from './check.ts';
 import { explainJsonSchema, explanationSchema } from './explain.ts';
 import { hintJsonSchema, hintSchema } from './hint.ts';
 import { levelJsonSchema, levelSuggestionSchema } from './level.ts';
+import { reportAnswerSchema, reportJsonSchema } from './report.ts';
 import { sentencesJsonSchema, sentencesSchema } from './sentences.ts';
 import { wordJsonSchema, wordSuggestionSchema } from './word.ts';
 
@@ -17,4 +18,5 @@ export const TASK_OUTPUTS: Record<TaskClass, TaskOutput> = {
   word: { output: wordSuggestionSchema, schema: wordJsonSchema },
   sentences: { output: sentencesSchema, schema: sentencesJsonSchema },
   level: { output: levelSuggestionSchema, schema: levelJsonSchema },
+  report: { output: reportAnswerSchema, schema: reportJsonSchema },
 };

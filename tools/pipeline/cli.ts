@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { dayKey } from '@repentitor/core/stats/flush';
-import { TASK_CLASSES, type TaskClass } from '@repentitor/core/store/platform-config';
+import { INTERACTIVE_TASK_CLASSES, type InteractiveTaskClass } from '@repentitor/core/store/platform-config';
 import { type BatchesApi, releaseBatch } from '@repentitor/pipeline/batch';
 import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
@@ -345,10 +345,10 @@ const recordJob = async (recorder: Recorder, { model, source, planned: { section
   return result.ok ? 'recorded' : { error: result.error };
 };
 
-const readTaskClasses = (task: string): readonly TaskClass[] => {
-  if (task === 'all') return TASK_CLASSES;
-  const found = TASK_CLASSES.find((name) => name === task);
-  if (found === undefined) throw new Error(`--task must be one of ${TASK_CLASSES.join(', ')} or all`);
+const readTaskClasses = (task: string): readonly InteractiveTaskClass[] => {
+  if (task === 'all') return INTERACTIVE_TASK_CLASSES;
+  const found = INTERACTIVE_TASK_CLASSES.find((name) => name === task);
+  if (found === undefined) throw new Error(`--task must be one of ${INTERACTIVE_TASK_CLASSES.join(', ')} or all`);
   return [found];
 };
 
@@ -356,7 +356,11 @@ const readText = (path: string): string => readFileSync(new URL(path, import.met
 
 type TaskPlan = { real: MessagesApi; dir: string; limit: number; settings: PipelineSettings; models: readonly string[]; golden: string };
 
-const recordTasks = async (deps: Deps, classes: readonly TaskClass[], { real, dir, limit, settings, models, golden }: TaskPlan): Promise<number> => {
+const recordTasks = async (
+  deps: Deps,
+  classes: readonly InteractiveTaskClass[],
+  { real, dir, limit, settings, models, golden }: TaskPlan,
+): Promise<number> => {
   const prices = readPrices();
   const { taskClasses } = configValues(readText('../../docs/parameters.md'));
   const paidDeps = {
@@ -451,14 +455,14 @@ async function record(values: Values, deps: Deps): Promise<number> {
   });
 }
 
-const readClasses = (task: string | undefined): readonly TaskClass[] => {
-  if (task === undefined) return TASK_CLASSES;
-  const found = TASK_CLASSES.find((name) => name === task);
-  if (found === undefined) throw new Error(`--task must be one of ${TASK_CLASSES.join(', ')}`);
+const readClasses = (task: string | undefined): readonly InteractiveTaskClass[] => {
+  if (task === undefined) return INTERACTIVE_TASK_CLASSES;
+  const found = INTERACTIVE_TASK_CLASSES.find((name) => name === task);
+  if (found === undefined) throw new Error(`--task must be one of ${INTERACTIVE_TASK_CLASSES.join(', ')}`);
   return [found];
 };
 
-const summaryOf = (taskClass: TaskClass, choice: Choice | 'incomplete' | null): string => {
+const summaryOf = (taskClass: InteractiveTaskClass, choice: Choice | 'incomplete' | null): string => {
   if (choice === 'incomplete') return `${taskClass}: incomplete, run again with --task ${taskClass}`;
   if (choice === null) return `${taskClass}: no configuration passes`;
   const { model, effort, maxTokens, meanCost, meanInputTokens, largestOutput } = choice;

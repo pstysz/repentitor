@@ -23,7 +23,10 @@ export const legalVersionsOf = (data: unknown): LegalVersions | undefined => {
 
 export const consentKeyOf = ({ policyVersion, termsVersion }: LegalVersions): string => `${policyVersion}_${termsVersion}`;
 
-export const TASK_CLASSES = ['hint', 'check', 'explain', 'word', 'sentences', 'level'] as const;
+export const INTERACTIVE_TASK_CLASSES = ['hint', 'check', 'explain', 'word', 'sentences', 'level'] as const;
+export type InteractiveTaskClass = (typeof INTERACTIVE_TASK_CLASSES)[number];
+
+export const TASK_CLASSES = [...INTERACTIVE_TASK_CLASSES, 'report'] as const;
 export type TaskClass = (typeof TASK_CLASSES)[number];
 
 const price = z.number().nonnegative();
