@@ -65,4 +65,3 @@ Out of scope:
 Out of scope:
 - The [Non-goals](architecture.md#non-goals).
 - Sources other than a Doc. Only the Google Docs adapter ships first, per [Lesson sources](architecture.md#lesson-sources).
-- More than one source per account.
