@@ -124,6 +124,11 @@
       "default": "/flow:start-issue",
       "description": "Command a worker session starts with"
     },
+    "workerModel": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Model of a worker main session, passed to the runner start as --model"
+    },
     "agents": {
       "type": "object",
       "properties": {

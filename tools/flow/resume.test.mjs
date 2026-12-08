@@ -323,6 +323,15 @@ describe('openTab', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
   });
 
+  it('passes the args to the runner start', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    openTab({ dir, mainRoot, runner, now, args: ['--model', 'm-1'] }, held);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ args: ['--model', 'm-1'] }));
+  });
+
   it('passes no group for a slot without one', () => {
     const { mainRoot, dir } = resumeRepo([{ issue: 7 }]);
     const start = vi.fn();
@@ -559,6 +568,18 @@ describe('cli resume', () => {
     expect(existsSync(stopFile)).toBe(false);
     expect(listSlots(dir)[0]?.resumedAt).toBeDefined();
     expect(logged()).toEqual([['resume', null, 'tabs opened: 1', '']]);
+  });
+
+  it('starts the tab with the model of workerModel', () => {
+    const { repo, flow } = cliRepo();
+    writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...cliFixture, workerModel: 'm-1' }));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      flow(['resume']);
+      expect(log.mock.calls.map(([line]) => String(line).includes(' sh s7 --model m-1 -n 7-x --settings '))).toEqual([true]);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('fails with the failed slot named when a tab does not open and logs the failure', () => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendLog as hookAppendLog } from '../../.claude/skills/flow/hooks/slot.mjs';
 import { actions } from './actions.mjs';
 import { createGithubTracker } from './adapters/github.mjs';
+import { createPrintRunner } from './adapters/print.mjs';
 import { keyDescription, parseConfig } from './config.mjs';
 import { claim, cli, listSlots, listTabs, pausePath, slotsDir, stopPath, tabsDir, worktreePath, writePause, writeStop, writeTab } from './flow.mjs';
 
@@ -33,6 +34,7 @@ const fixture = {
   flowDir: 'lib/flow',
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
+const modelConfig = parseConfig(JSON.stringify({ ...fixture, workerModel: 'm-1' }), 'fixture.json');
 const minute = 60 * 1000;
 
 function deadPid() {
@@ -166,6 +168,12 @@ function fakeRunner(fields = {}) {
 }
 
 describe('start', () => {
+  it('starts the worker with the model of workerModel', () => {
+    const repo = flowRepo();
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, { config: modelConfig, runner: createPrintRunner(console.log) }));
+    expect(lines()).toContain(`cd ${repo.repo} && claude --model m-1 -n 12-a-b --settings '{"remoteControlAtStartup":false}' 'make start 12'`);
+  });
+
   it('opens the start tab and leaves a reserved slot, then refuses a second start', () => {
     const { repo, dir, flow, slot, log } = flowRepo();
     flow(['start', '12', 'feat/12-a-b']);
@@ -548,6 +556,22 @@ describe('respawn', () => {
     expect(repo.log().map((entry) => entry.action)).toEqual(['respawn', 'respawn-skipped']);
   });
 
+  it('a respawn of a slot with a session id resumes it with the model of workerModel', () => {
+    const repo = flowRepo();
+    repo.hold(7, { terminal: 't-old', sessionId: 's-7' });
+    actions.respawn?.(['7'], deps(repo, { config: modelConfig, runner: createPrintRunner(console.log) }));
+    expect(lines()).toEqual([
+      `cd ${repo.repo} && sh -c 'id="$1"; shift; claude --resume "$id" "$@"; if [ $? -eq 1 ]; then exec claude "$@"; fi' sh s-7 --model m-1 -n 7-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 7'`,
+    ]);
+  });
+
+  it('a respawn of a slot without a session id starts a fresh session with the model of workerModel', () => {
+    const repo = flowRepo();
+    repo.hold(7, { terminal: 't-old' });
+    actions.respawn?.(['7'], deps(repo, { config: modelConfig, runner: createPrintRunner(console.log) }));
+    expect(lines()).toEqual([`cd ${repo.repo} && claude --model m-1 -n 7-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 7'`]);
+  });
+
   it('a respawn keeps the number', () => {
     const repo = flowRepo();
     repo.hold(7, { terminal: 't-old', number: 2, group: 'parent:5' });
@@ -626,7 +650,7 @@ describe('resume-claim', () => {
   it('starts the claim with /flow:flow-resume, with no group and no resume id', () => {
     const { repo, start, run } = lostClaim();
     run();
-    expect(start.mock.calls).toEqual([[{ name: '12-a-b', folder: repo, prompt: '/flow:flow-resume 12' }]]);
+    expect(start.mock.calls).toEqual([[{ name: '12-a-b', folder: repo, prompt: '/flow:flow-resume 12', args: [] }]]);
   });
 
   it('writes a ready resumed record with no phase and no group, and makes no tracker write', () => {
@@ -671,6 +695,13 @@ describe('resume-claim', () => {
     const { repo, flow } = lostClaim();
     flow(['resume-claim', '12']);
     expect(lines()).toEqual([`cd ${repo} && claude -n 12-a-b --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 12'`]);
+  });
+
+  it('starts the claim with the model of workerModel', () => {
+    const lost = lostClaim();
+    const runner = createPrintRunner(console.log);
+    actions['resume-claim']?.(['12'], deps(lost, { tracker: lost.tracker, config: modelConfig, runner, now: lost.now }));
+    expect(lines()).toEqual([`cd ${lost.repo} && claude --model m-1 -n 12-a-b --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 12'`]);
   });
 
   it('prints the resume on a dry run and claims nothing', () => {
