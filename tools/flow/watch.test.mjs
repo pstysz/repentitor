@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from './config.mjs';
 import { cli, PrintedError, pausePath, slotsDir, tabsDir, writePause } from './flow.mjs';
 import { watchEvent, watchFacts, watchLoop } from './watch.mjs';
@@ -31,6 +31,8 @@ const fixture = {
   questionSkill: 'ask',
   commitSkill: 'commit',
   flowDir: 'lib/flow',
+  cost: { timeZone: 'Europe/Berlin' },
+  ownerQueue: { digestHour: 23 },
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const minute = 60 * 1000;
@@ -361,6 +363,15 @@ describe('watchLoop', () => {
 });
 
 describe('cli watch', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   /** @param {string[]} statuses */
   function watchRepo(statuses) {
     const repo = mkdtempSync(join(tmpdir(), 'flow-watch-'));
@@ -404,7 +415,7 @@ describe('cli watch', () => {
         url: '',
         projectItems: [],
       }),
-      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url': '[]',
+      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
       'git worktree list --porcelain': '',
     };
     let call = 0;

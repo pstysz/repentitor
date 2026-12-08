@@ -42,6 +42,7 @@ const fixture = {
   questionSkill: 'ask',
   commitSkill: 'commit',
   flowDir: 'lib/flow',
+  cost: { timeZone: 'Europe/Berlin' },
   ownerQueue: { digestHour: 23 },
 };
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
@@ -1192,7 +1193,6 @@ describe('planTick', () => {
       title: `PR ${number}`,
       headRefName: branch,
       createdAt: hoursAgo(hours),
-      url: `https://example.test/pull/${number}`,
     });
 
     /**
@@ -1203,10 +1203,8 @@ describe('planTick', () => {
     const run = (id, hours, fields = {}) => ({
       id,
       attempt: 1,
-      conclusion: 'success',
       status: 'completed',
       createdAt: hoursAgo(hours),
-      url: `https://example.test/runs/${id}`,
       workflowName: 'Ship',
       ...fields,
     });
@@ -1336,7 +1334,7 @@ describe('planTick', () => {
         const plan = failed();
         expect(plan.notices.runs).toEqual({ '10:1': { ship: 'failure', lint: 'success' } });
         expect(plan.notices.deployFailures).toEqual({
-          ship: { id: 10, attempt: 1, createdAt: hoursAgo(2), url: 'https://example.test/runs/10', workflowName: 'Ship' },
+          ship: { id: 10, attempt: 1, createdAt: hoursAgo(2), workflowName: 'Ship' },
         });
       });
 
@@ -1385,7 +1383,7 @@ describe('planTick', () => {
       });
 
       it('ignores an unfinished run and keeps no failure for it', () => {
-        const plan = withRuns({}, deploy([run(10, 0, { status: 'in_progress', conclusion: '' })]));
+        const plan = withRuns({}, deploy([run(10, 0, { status: 'in_progress' })]));
         expect(plan.ownerQueue).toEqual([]);
         expect(plan.notices.runs).toEqual({});
       });
@@ -1473,6 +1471,12 @@ describe('planTick', () => {
         const [line] = ownerPushes(plan);
         expect(line).toMatch(/^push owner action #11 0m blocks 0 assigned with no slot: x+\.\.\.$/);
         expect(line?.length).toBeLessThan(200);
+      });
+
+      it('pushes a failed deploy job with no issue number', () => {
+        const plan = pushTick({ deploy: failing, notices: { ownerQueue: {} } });
+        expect(ownerPushes(plan)).toEqual(['push owner deploy - 2h blocks 0 job ship failed in run 10 of Ship']);
+        expect(plan.log.filter((entry) => entry.action === 'push').map((entry) => entry.issue)).toEqual([null]);
       });
 
       describe('digest', () => {
@@ -2786,6 +2790,15 @@ function standInOf(parsed, index, used, skipped) {
 }
 
 describe('cli tick', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function tickRepo(ownId = 'own') {
     const repo = mkdtempSync(join(tmpdir(), 'flow-tick-'));
     writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
@@ -2828,7 +2841,7 @@ describe('cli tick', () => {
           blockedBy: { nodes: [] },
         },
       ]),
-      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url': '[]',
+      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
       'git worktree list --porcelain': [
         `worktree ${repo}`,
         'HEAD abc',
@@ -2965,59 +2978,53 @@ describe('cli tick', () => {
   });
 
   it('stores a lost claim between ticks and prints its resume line 31 minutes later', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(now);
-    try {
-      const { repo, stateRoot, table, flow } = tickRepo();
-      const claimed = join(repo, '.claude/worktrees/chore+12-x');
-      const unassigned = join(repo, '.claude/worktrees/chore+9-x');
-      const missing = join(repo, '.claude/worktrees/chore+7-x');
-      for (const path of [claimed, unassigned]) {
-        mkdirSync(path, { recursive: true });
-        table[`git --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
-        table[`git --no-optional-locks -C ${path} status --porcelain`] = '';
-        table[`git --no-optional-locks -C ${path} diff-index -p HEAD`] = '';
-      }
-      table['git worktree list --porcelain'] = [
-        `worktree ${repo}`,
-        'HEAD abc',
-        'branch refs/heads/trunk',
-        '',
-        `worktree ${claimed}`,
-        'HEAD abc',
-        'branch refs/heads/chore/12-x',
-        '',
-        `worktree ${unassigned}`,
-        'HEAD abc',
-        'branch refs/heads/chore/9-x',
-        '',
-        `worktree ${missing}`,
-        'HEAD abc',
-        'branch refs/heads/chore/7-x',
-        '',
-      ].join('\n');
-      const open = (/** @type {number} */ number, /** @type {string} */ title, /** @type {string[]} */ labels, assigned = true) => ({
-        number,
-        title,
-        body: `${title} body`,
-        comments: [],
-        assignees: assigned ? [{ login: 'a' }] : [],
-        labels: labels.map((name) => ({ name })),
-        parent: null,
-        blockedBy: { nodes: [] },
-      });
-      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
-        open(7, 'Seven', []),
-        open(9, 'Nine', [], false),
-        open(12, 'Twelve', ['urgent']),
-      ]);
-      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
-      expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
-      vi.setSystemTime(now + 31 * minute);
-      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 9 home #9 [] Nine']);
-    } finally {
-      vi.useRealTimers();
+    const { repo, stateRoot, table, flow } = tickRepo();
+    const claimed = join(repo, '.claude/worktrees/chore+12-x');
+    const unassigned = join(repo, '.claude/worktrees/chore+9-x');
+    const missing = join(repo, '.claude/worktrees/chore+7-x');
+    for (const path of [claimed, unassigned]) {
+      mkdirSync(path, { recursive: true });
+      table[`git --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
+      table[`git --no-optional-locks -C ${path} status --porcelain`] = '';
+      table[`git --no-optional-locks -C ${path} diff-index -p HEAD`] = '';
     }
+    table['git worktree list --porcelain'] = [
+      `worktree ${repo}`,
+      'HEAD abc',
+      'branch refs/heads/trunk',
+      '',
+      `worktree ${claimed}`,
+      'HEAD abc',
+      'branch refs/heads/chore/12-x',
+      '',
+      `worktree ${unassigned}`,
+      'HEAD abc',
+      'branch refs/heads/chore/9-x',
+      '',
+      `worktree ${missing}`,
+      'HEAD abc',
+      'branch refs/heads/chore/7-x',
+      '',
+    ].join('\n');
+    const open = (/** @type {number} */ number, /** @type {string} */ title, /** @type {string[]} */ labels, assigned = true) => ({
+      number,
+      title,
+      body: `${title} body`,
+      comments: [],
+      assignees: assigned ? [{ login: 'a' }] : [],
+      labels: labels.map((name) => ({ name })),
+      parent: null,
+      blockedBy: { nodes: [] },
+    });
+    table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy'] = JSON.stringify([
+      open(7, 'Seven', []),
+      open(9, 'Nine', [], false),
+      open(12, 'Twelve', ['urgent']),
+    ]);
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
+    expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
+    vi.setSystemTime(now + 31 * minute);
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 9 home #9 [] Nine']);
   });
 
   describe('hold', () => {

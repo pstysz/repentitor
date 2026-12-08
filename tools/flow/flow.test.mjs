@@ -1457,7 +1457,7 @@ describe('cli', () => {
             blockedBy: { nodes: [] },
           },
         ]),
-        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url': '[]',
+        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1584,7 +1584,7 @@ describe('cli', () => {
             blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: issue.blockerState ?? 'OPEN' })) },
           })),
         ),
-        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url': '[]',
+        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1782,19 +1782,16 @@ describe('cli', () => {
 
     describe('owner queue', () => {
       const hour = 60 * 60 * 1000;
-      const runsKey =
-        'gh run list --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,conclusion,status,createdAt,url,workflowName';
-      const pullsKey = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url';
+      const runsKey = 'gh run list --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
+      const pullsKey = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt';
       const viewKey = (/** @type {number} */ id) => `gh run view ${id} --json attempt,jobs`;
       const view = (/** @type {Record<string, string>} */ jobs, attempt = 1) =>
         JSON.stringify({ attempt, jobs: Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })) });
       const run = (/** @type {number} */ id, /** @type {number} */ hoursAgo, status = 'completed') => ({
         databaseId: id,
         attempt: 1,
-        conclusion: status === 'completed' ? 'success' : '',
         status,
         createdAt: new Date(Date.now() - hoursAgo * hour).toISOString(),
-        url: `https://example.test/runs/${id}`,
         workflowName: 'Ship',
       });
 

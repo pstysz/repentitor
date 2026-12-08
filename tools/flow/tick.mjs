@@ -7,7 +7,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {import('./flow.mjs').TabRecord} TabRecord */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {import('./flow.mjs').Hold} Hold */
-/** @typedef {{ id: number, attempt: number, createdAt: string, url: string, workflowName: string }} DeployFailure */
+/** @typedef {{ id: number, attempt: number, createdAt: string, workflowName: string }} DeployFailure */
 /** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] }, lost?: Record<string, string>, ownerQueue?: Record<string, string>, ownerDigest?: string, runs?: Record<string, Record<string, string>>, deployFailures?: Record<string, DeployFailure> }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
@@ -827,7 +827,7 @@ function deployOutcome({ runs, fresh, recheck }, { runs: stored = {}, deployFail
     for (const [job, conclusion] of Object.entries(jobs)) {
       const failure = failures[job];
       if (conclusion === 'failure' && failure === undefined)
-        failures[job] = { id: run.id, attempt: run.attempt, createdAt: run.createdAt, url: run.url, workflowName: run.workflowName };
+        failures[job] = { id: run.id, attempt: run.attempt, createdAt: run.createdAt, workflowName: run.workflowName };
       if (conclusion === 'success' && failure !== undefined && chronological(run, failure) > 0) delete failures[job];
     }
   return { runs: cache, failures };

@@ -7,8 +7,8 @@ import { createTmuxRunner } from './tmux.mjs';
 /**
  * @typedef {{ read: (command: string[], maxBuffer?: number) => string, write: (command: string[], cwd?: string) => string }} Exec
  * @typedef {{ key: string, name: string }} Group
- * @typedef {{ number: number, title: string, headRefName: string, createdAt: string, url: string }} PullRequest
- * @typedef {{ id: number, attempt: number, conclusion: string, status: string, createdAt: string, url: string, workflowName: string }} WorkflowRun
+ * @typedef {{ number: number, title: string, headRefName: string, createdAt: string }} PullRequest
+ * @typedef {{ id: number, attempt: number, status: string, createdAt: string, workflowName: string }} WorkflowRun
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },
  *   issue: (number: number) => { state: string, assignees: { login: string }[], labels: { name: string }[], url: string, projectItems: { title: string, status?: { name: string } | null }[], group: Group },

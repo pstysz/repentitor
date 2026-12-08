@@ -113,53 +113,20 @@ describe('createGithubTracker', () => {
   });
 
   it('lists the open pull requests with their head branch and creation time', () => {
-    const command = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt,url';
-    const answer = [{ number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z', url: 'https://example.test/pull/9' }];
+    const command = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt';
+    const answer = [{ number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z' }];
     expect(fake({ [command]: JSON.stringify(answer) }).tracker.openPullRequests()).toEqual(answer);
   });
 
   it('lists the newest runs of a workflow on a branch', () => {
-    const command =
-      'gh run list --workflow ship.yml --branch trunk --limit 20 --json databaseId,attempt,conclusion,status,createdAt,url,workflowName';
+    const command = 'gh run list --workflow ship.yml --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
     const answer = [
-      {
-        databaseId: 41,
-        attempt: 2,
-        conclusion: 'failure',
-        status: 'completed',
-        createdAt: '2026-12-08T06:59:33Z',
-        url: 'https://example.test/runs/41',
-        workflowName: 'Ship',
-      },
-      {
-        databaseId: 42,
-        attempt: 1,
-        conclusion: '',
-        status: 'in_progress',
-        createdAt: '2026-12-08T07:02:00Z',
-        url: 'https://example.test/runs/42',
-        workflowName: 'Ship',
-      },
+      { databaseId: 41, attempt: 2, status: 'completed', createdAt: '2026-12-08T06:59:33Z', workflowName: 'Ship' },
+      { databaseId: 42, attempt: 1, status: 'in_progress', createdAt: '2026-12-08T07:02:00Z', workflowName: 'Ship' },
     ];
     expect(fake({ [command]: JSON.stringify(answer) }).tracker.workflowRuns('ship.yml', 'trunk')).toEqual([
-      {
-        id: 41,
-        attempt: 2,
-        conclusion: 'failure',
-        status: 'completed',
-        createdAt: '2026-12-08T06:59:33Z',
-        url: 'https://example.test/runs/41',
-        workflowName: 'Ship',
-      },
-      {
-        id: 42,
-        attempt: 1,
-        conclusion: '',
-        status: 'in_progress',
-        createdAt: '2026-12-08T07:02:00Z',
-        url: 'https://example.test/runs/42',
-        workflowName: 'Ship',
-      },
+      { id: 41, attempt: 2, status: 'completed', createdAt: '2026-12-08T06:59:33Z', workflowName: 'Ship' },
+      { id: 42, attempt: 1, status: 'in_progress', createdAt: '2026-12-08T07:02:00Z', workflowName: 'Ship' },
     ]);
   });
 
