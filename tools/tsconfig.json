@@ -11,5 +11,5 @@
   },
   "include": ["**/*.ts"],
   "exclude": ["node_modules", "import"],
-  "references": [{ "path": "../packages/core" }, { "path": "../packages/pipeline" }]
+  "references": [{ "path": "../packages/core" }, { "path": "../packages/pipeline" }, { "path": "../functions" }]
 }
