@@ -76,7 +76,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - Each interactive feature is one callable function and one task class of [Models](../adr/0008-claude-api-cost-guards.md#models).
 - Callables live in `functions/src/model/`. Prompts live in `packages/pipeline/prompts/`, one versioned file per task class, as in [Prompts](lesson-pipeline.md#prompts).
 - Every function that calls the model imports the model client, the cost guard and the response check from `packages/pipeline`, per [Functions](../architecture.md#functions).
-- The runtime and `doc-sync` service accounts may read the model key in Secret Manager. Operator step: grant both the secret accessor role on that one secret.
+- The runtime and `doc-sync` service accounts may read the model key in Secret Manager. Operator step before the first deploy of a model callable: grant both the secret accessor role on that one secret. Grant `ci-deploy` the Secret Manager Viewer role on it too.
 
 A call runs these steps:
 

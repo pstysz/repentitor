@@ -7,7 +7,8 @@ import { cost, maxCost } from '@repentitor/pipeline/cost';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import type { LogEntry } from 'firebase-functions/logger';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import type { Expression } from 'firebase-functions/params';
+import { type CallableOptions, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type ModelCallDeps, modelCall, modelCallable, type TaskClassDefinition } from './call.ts';
 import { firestoreGuard } from './guard.ts';
@@ -179,14 +180,15 @@ describe('modelCallable', () => {
   test('sets the shared options', () => {
     vi.mocked(onCall).mockClear();
     modelCallable(hint);
-    expect(vi.mocked(onCall).mock.calls[0]?.[0]).toMatchObject({
+    const options = vi.mocked(onCall).mock.calls[0]?.[0] as CallableOptions;
+    expect(options).toMatchObject({
       region: FUNCTIONS_REGION,
       timeoutSeconds: 300,
       maxInstances: 2,
-      serviceAccount: 'functions-runtime@',
       enforceAppCheck: false,
       secrets: [expect.objectContaining({ name: 'ANTHROPIC_API_KEY' })],
     });
+    expect((options.serviceAccount as Expression<string>).toCEL()).toBe('functions-runtime@{{ params.PROJECT_ID }}.iam.gserviceaccount.com');
   });
 
   test('the callable keeps one burst count across requests', async () => {
