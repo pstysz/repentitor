@@ -126,6 +126,7 @@ The review site is the one preview where sign-in works.
 release-please runs in manifest mode with one root package.
 
 - `release-please-config.json`: package `.` with `release-type` `node`, `include-component-in-tag` `false`, `bump-minor-pre-major` `true` and `initial-version` `0.1.0`.
+- `exclude-paths` lists the directories `.claude` and `tools/flow`. Each entry is a directory prefix. A commit that changes only files under them bumps no version and adds no changelog entry, because the flow is no part of the app. A commit that touches any other file counts by its type.
 - `.release-please-manifest.json` starts empty. `initial-version` makes the first release PR propose `0.1.0`, because release-please starts at `1.0.0` without it.
 - The first changelog collects the Conventional Commits of the whole history.
 - A tag is `v<version>`. The release PR title is `chore(main): release <version>`.
