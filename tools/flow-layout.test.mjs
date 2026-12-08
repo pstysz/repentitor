@@ -368,6 +368,15 @@ describe('flow skill config reads', () => {
   });
 });
 
+describe('owner steps issue', () => {
+  it.each(['start-issue', 'land-branch'])('%s files an owner step found outside the issue as an owner steps issue', (name) => {
+    const text = readFileSync(join(root, `.claude/skills/flow/skills/${name}/SKILL.md`), 'utf8');
+    expect(text).toContain(
+      'A step that only the owner does by hand, found outside the issue, becomes a new issue with the `labels.ownerSteps` label of the config. It never stays only in the final text of a report.',
+    );
+  });
+});
+
 describe('start-issue freshness', () => {
   const text = readFileSync(join(root, '.claude/skills/flow/skills/start-issue/SKILL.md'), 'utf8');
   const freshness = section(text, '## Freshness');
