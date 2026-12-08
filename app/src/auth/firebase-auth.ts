@@ -21,7 +21,9 @@ export function firebaseAuthPort(app: FirebaseApp): AuthPort {
   return {
     onChange: (listener) => onAuthStateChanged(auth, (user) => listener(toAuthUser(user))),
     signIn: async () => {
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithPopup(auth, provider);
     },
     signOut: () => signOut(auth),
     isAdmin: () => hasAdminClaim(auth.currentUser),

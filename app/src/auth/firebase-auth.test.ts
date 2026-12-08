@@ -1,6 +1,16 @@
-import type { IdTokenResult, User } from 'firebase/auth';
+import type { FirebaseApp } from 'firebase/app';
+import { GoogleAuthProvider, type IdTokenResult, signInWithPopup, type User } from 'firebase/auth';
 import { expect, test, vi } from 'vitest';
-import { hasAdminClaim, toAuthUser } from './firebase-auth.ts';
+import { firebaseAuthPort, hasAdminClaim, toAuthUser } from './firebase-auth.ts';
+
+vi.mock('firebase/auth', async (importOriginal) => {
+  const original = await importOriginal<typeof import('firebase/auth')>();
+  return {
+    ...original,
+    getAuth: vi.fn(() => ({ currentUser: null })),
+    signInWithPopup: vi.fn(async () => ({})),
+  };
+});
 
 test('a signed-in user maps to its uid and display name', () => {
   expect(toAuthUser({ uid: 'u1', displayName: 'Ada Lovelace' } as User)).toEqual({ uid: 'u1', name: 'Ada Lovelace' });
@@ -48,4 +58,12 @@ test('the claim read does not force a token refresh', async () => {
   await hasAdminClaim(user);
   expect(getIdTokenResult).toHaveBeenCalledOnce();
   expect(getIdTokenResult).not.toHaveBeenCalledWith(true);
+});
+
+test('sign-in asks Google for the account chooser', async () => {
+  await firebaseAuthPort({} as FirebaseApp).signIn();
+  expect(signInWithPopup).toHaveBeenCalledOnce();
+  const provider = vi.mocked(signInWithPopup).mock.calls[0]?.[1];
+  expect(provider).toBeInstanceOf(GoogleAuthProvider);
+  expect((provider as GoogleAuthProvider).getCustomParameters()).toEqual({ prompt: 'select_account' });
 });
