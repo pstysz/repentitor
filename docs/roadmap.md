@@ -27,7 +27,7 @@ So stages without a dependency between them run in parallel.
   Registration stays closed to all but the operator.
 - Release B, other learners: stages 9 and 11.
   Registration opens to everyone when it ships, with the protections of [ADR 0006](adr/0006-auth-open-signup-and-admin.md) and [ADR 0008](adr/0008-claude-api-cost-guards.md).
-- Stage 12 follows Release A and belongs to neither.
+- Stage 12 belongs to neither and depends on no stage.
 
 The "Pipeline spike" stage tests the prompts on real notes before the lesson pipeline is built upon.
 The "Delivery" stage needs only a shell, so PR previews serve the views of the "App MVP" stage.
@@ -250,7 +250,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The project board is public.
   - The GitHub text scan is removed after the switch.
 - Exit criteria: every issue of the milestone is closed and the repository is public.
-- Dependencies: the "Cutover" stage.
+- Dependencies: none.
 
 ## Stage 13: Quality gates
 

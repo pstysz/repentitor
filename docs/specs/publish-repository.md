@@ -20,13 +20,14 @@ GitHub Free offers rulesets, secret scanning, code scanning and private vulnerab
 ## Key rotation
 
 Each credential that existed during development is rotated once.
-It runs after the last "Cutover" issue closes and before the switch.
+It runs before the switch, per the owner decision of 2026-12-07 on #174.
+The GitHub token row runs in the [Last checks](#last-checks) sitting, right before the switch, per the scope comment of 2026-12-07 on #174.
 The operator does each cloud step, and the owner each GitHub step. A key value never enters a chat, an issue or a file of the repository.
 CI deploys with no key, per [Workload Identity Federation](delivery.md#workload-identity-federation).
 
 | Credential | Step | Check |
 |---|---|---|
-| Model API keys | Create a new key in the Anthropic console. Add it as a new version of the model key secret of the [Claude integration stage spec](claude-integration.md). A function reads a new version only after a redeploy. The owner merges the open release PR, and its `production` job deploys the functions. With no release PR open, #4 waits for the next one. After that deploy, delete every older key in the console and disable the older secret versions | The console lists one key. A model call in production succeeds |
+| Model API keys | Create a new key in the Anthropic console. Add it as a new version of the model key secret of the [Claude integration stage spec](claude-integration.md). A function reads a new version only after a redeploy. No deployed function reads the key before #708, so delete every older key in the console and disable the older secret versions at once, per the owner decision of 2026-12-07 on #174 | The console lists one key. #708 checks that a model call in production succeeds |
 | GitHub token that the `SessionStart` hook exports | The owner revokes the token that `gh auth token -u <owner>` prints, where `<owner>` is the owner of the `origin` remote. For an OAuth sign-in that is the GitHub CLI grant under Applications in the account settings. For a personal access token it is that token. Then the owner runs `gh auth login` | `gh auth status` succeeds. The account settings list no older grant or token |
 | Private key of the release GitHub App | Generate a new key in the App settings. Run `gh secret set RELEASE_APP_PRIVATE_KEY < <pem file>`, with the file outside the repository, and delete the file. After the next `release-please` job is green, delete the old key in the App settings | The next `release-please` job is green. The App settings list one key |
 | Service account keys | For each account of `gcloud iam service-accounts list`, run `gcloud iam service-accounts keys list --iam-account=<email> --managed-by=user`. Delete each key found | Every list is empty |
@@ -42,6 +43,8 @@ The owner runs these right before the switch, in this order.
 1. Check the project board by hand: title, description, README, draft items and field values. The text scan does not read the board.
 2. Run `node tools/scan-github-text.mjs` and fix every finding.
    A fix by edit also deletes the old revision from the edit history. A workflow run with a finding is deleted.
+
+The same sitting holds the GitHub token row of [Key rotation](#key-rotation). The `SessionStart` hook exports the token once per session, so each running session restarts after the revoke.
 
 The scan reads no release notes. release-please builds them from commit messages, which the scan reads.
 
@@ -120,9 +123,8 @@ The allowlist entries of `.gitleaks.toml` stay, because the hooks still use them
 ## Order of work
 
 1. #442: this spec.
-2. #4: [Key rotation](#key-rotation). It starts after the "Stage 10: Cutover" milestone closes.
-3. #174: [Last checks](#last-checks) and [Switch](#switch). It starts after #4 and after the "Stage 10: Cutover" milestone closes.
-   #174 holds a native "blocked by" link to each issue of that milestone. On 2026-12-01 these are #6 and #7. A "Cutover" issue created later gets its link at creation.
+2. #4: [Key rotation](#key-rotation).
+3. #174: [Last checks](#last-checks) and [Switch](#switch), after #4.
 4. #2 [Ruleset](#ruleset) and #3 [Secret scanning](#secret-scanning), on the day of the switch. These two have no order between them.
 5. #166: [Text scan removal](#text-scan-removal), after #174.
 
