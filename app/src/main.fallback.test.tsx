@@ -6,6 +6,7 @@ const stub = vi.hoisted(() => {
   const root = document.createElement('div');
   root.id = 'root';
   document.body.append(root);
+  localStorage.setItem('repentitor.storageConsent', '{"heartbeat":true}');
   const waiting: (() => void)[] = [];
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   return {

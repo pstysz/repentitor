@@ -6,12 +6,14 @@ import { CLIENT_ERROR_CALLABLE, type ClientErrorPayload, FUNCTIONS_REGION } from
 import { getAuth } from 'firebase/auth';
 import { clearIndexedDbPersistence, getFirestore } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { type JSX, type ReactNode, StrictMode } from 'react';
+import { type JSX, type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { firebaseAuthPort } from './auth/firebase-auth.ts';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
+import { StorageConsent } from './boot/StorageConsent.tsx';
+import { createStorageConsent, forgetHeartbeat, watchWithdrawal } from './boot/storage-consent.ts';
 import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
 import { installErrorReporting } from './errors/install.ts';
 import { ReportProvider } from './errors/ReportContext.tsx';
@@ -20,7 +22,7 @@ import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
 import type { ModelPort } from './model/ModelCalls.tsx';
-import { signedOutCleanup } from './offline/sign-out.ts';
+import { reloadTab, signedOutCleanup } from './offline/sign-out.ts';
 import { createPerfOptIn } from './perf/opt-in.ts';
 import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { createPush, firebaseMessaging, firestorePushTokens } from './push/register.ts';
@@ -111,8 +113,34 @@ function startApp(): JSX.Element {
   }
 }
 
+const consent = createStorageConsent(localStorage);
+
+function start(): JSX.Element {
+  watchWithdrawal(window, localStorage, reloadTab);
+  return startApp();
+}
+
+function ConsentGate(): JSX.Element {
+  const [app, setApp] = useState<JSX.Element | null>(null);
+  if (app) return app;
+  return (
+    <SessionProvider>
+      {update && <ReloadNotice {...update} />}
+      <StorageConsent
+        onAccept={() => {
+          consent.accept();
+          setApp(start());
+        }}
+      />
+    </SessionProvider>
+  );
+}
+
+const accepted = consent.accepted();
+if (!accepted) forgetHeartbeat(globalThis.indexedDB);
+
 createRoot(root).render(
   <StrictMode>
-    <LanguageProvider>{startApp()}</LanguageProvider>
+    <LanguageProvider>{accepted ? start() : <ConsentGate />}</LanguageProvider>
   </StrictMode>,
 );

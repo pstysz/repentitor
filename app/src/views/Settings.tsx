@@ -1,5 +1,6 @@
 import { floorToStep, nextReminderAt, REMINDER_STEP_MINUTES, type ReminderSchedule } from '@repentitor/core/reminders/next';
 import { type FormEvent, type JSX, useId, useState } from 'react';
+import { WithdrawConsent } from '../boot/WithdrawConsent.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -223,6 +224,10 @@ export function Settings(): JSX.Element {
           <PerfToggle perf={perf} />
         </section>
       )}
+      <section className={styles.section}>
+        <h2 className={dataHeading}>{t('storageConsent.withdraw.title')}</h2>
+        <WithdrawConsent variant="settings" />
+      </section>
     </ViewFrame>
   );
 }
