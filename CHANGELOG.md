@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0](https://github.com/pstysz/repentitor/compare/v0.7.0...v0.8.0) (2026-12-09)
+
+
+### Features
+
+* **app:** ask for heartbeat consent before the app starts ([#844](https://github.com/pstysz/repentitor/issues/844)) ([38375a6](https://github.com/pstysz/repentitor/commit/38375a6a342c98166a11ba40e244c336ea0c1539)), closes [#697](https://github.com/pstysz/repentitor/issues/697)
+* **functions:** link a Doc without a share with doc-sync ([#840](https://github.com/pstysz/repentitor/issues/840)) ([a410cac](https://github.com/pstysz/repentitor/commit/a410cac85b462a33f0abbe94de1e86c7662f2754)), closes [#838](https://github.com/pstysz/repentitor/issues/838)
+* **tools:** measure the effort and max_tokens cap of report patches ([#871](https://github.com/pstysz/repentitor/issues/871)) ([741e11c](https://github.com/pstysz/repentitor/commit/741e11cb7cb56d96804026d504270e8e4c02badf)), closes [#722](https://github.com/pstysz/repentitor/issues/722)
+
 ## [0.7.0](https://github.com/pstysz/repentitor/compare/v0.6.0...v0.7.0) (2026-12-08)
 
 
