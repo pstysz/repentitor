@@ -13,7 +13,11 @@ module.exports = {
           return [dependabot || header.length <= value, `header must not be longer than ${value} characters, current length is ${header.length}`];
         },
         'flow-scope-type': (parsed) => {
-          const forbidden = parsed.scope === 'flow' && ['feat', 'fix', 'perf', 'revert'].includes(parsed.type);
+          const forbidden =
+            (parsed.scope || '')
+              .split(/[,/\\]/)
+              .map((s) => s.trim())
+              .includes('flow') && ['feat', 'fix', 'perf', 'revert'].includes(parsed.type);
           return [!forbidden, `the type ${parsed.type} is not allowed with the scope flow, use chore, docs, ci, test or refactor`];
         },
       },
