@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseKey } from '@repentitor/core/entry/key';
 import { structuredSchemaIssues } from '@repentitor/core/lesson/json-schema';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
+import { wordSchema } from '@repentitor/core/store/words';
 import type { MessagesApi, ModelCall } from '@repentitor/pipeline/client';
 import type { CallResult } from '@repentitor/pipeline/failure';
 import type { ActualCost, CostGuard, ReserveCall } from '@repentitor/pipeline/guard';
@@ -11,10 +13,24 @@ import { CHECK_CARD_TYPES, checkInputSchema } from '@repentitor/pipeline/tasks/c
 import { explainInputSchema, profileSchema } from '@repentitor/pipeline/tasks/explain';
 import { HINT_CARD_TYPES, hintInputSchema, hintJsonSchema, hintRequest, hintSchema } from '@repentitor/pipeline/tasks/hint';
 import { type LevelLesson, pickLevelLessons } from '@repentitor/pipeline/tasks/level';
+import { reportAnswerSchema, reportJsonSchema, reportRequest, snapshotCap } from '@repentitor/pipeline/tasks/report';
 import { sentencesInputSchema } from '@repentitor/pipeline/tasks/sentences';
 import { wordInputSchema } from '@repentitor/pipeline/tasks/word';
 import { describe, expect, it, vi } from 'vitest';
-import { CONFIGS, choose, criteriaOf, judgeRequest, type MeasureDeps, measureClass, paidCall, type Row, requestOf, scoreOf } from './measure.ts';
+import {
+  CONFIGS,
+  choose,
+  configsOf,
+  criteriaOf,
+  judgeRequest,
+  type MeasureDeps,
+  measureClass,
+  paidCall,
+  type Row,
+  reportCaseSchema,
+  requestOf,
+  scoreOf,
+} from './measure.ts';
 
 type Case = { id: string; input: unknown };
 
@@ -102,10 +118,64 @@ describe('measurement cases', () => {
   });
 
   it('keeps case ids unique per class', () => {
-    for (const taskClass of ['hint', 'check', 'explain', 'word', 'sentences', 'level']) {
+    for (const taskClass of ['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']) {
       const ids = casesOf(taskClass).map(({ id }) => id);
       expect(new Set(ids).size, taskClass).toBe(ids.length);
     }
+  });
+});
+
+type ReportCase = ReturnType<typeof reportCaseSchema.parse>;
+
+const reportCases = (): { id: string; input: ReportCase }[] =>
+  casesOf('report').map(({ id, input }) => ({ id, input: reportCaseSchema.parse(input) }));
+
+const targetOf = ({ report, content }: ReportCase): string => {
+  const key = parseKey(report.key);
+  if (key.kind === 'own') return 'own';
+  if (!('lesson' in content)) throw new Error(`${report.key}: a lesson key needs lesson content`);
+  const lesson = lessonSchema.parse(content.lesson);
+  expect(lesson.id).toBe(key.lessonId);
+  const entry = key.kind === 'item' ? lesson.items.find(({ id }) => id === key.id) : lesson.exercises.find(({ id }) => id === key.id);
+  if (entry === undefined) throw new Error(`${report.key}: no such entry`);
+  return 'kind' in entry ? entry.kind : entry.type;
+};
+
+describe('report measurement cases', () => {
+  it('parses every report case with the report case schema', () => {
+    expect(reportCases().length).toBeGreaterThan(0);
+  });
+
+  it('covers the outcomes fix, no-change and needs-code', () => {
+    expect(new Set(reportCases().map(({ input }) => input.expected))).toEqual(new Set(['fix', 'no-change', 'needs-code']));
+  });
+
+  it('covers both item kinds, the four exercise types and an own word', () => {
+    expect([...new Set(reportCases().map(({ input }) => targetOf(input)))].sort()).toEqual([
+      'choice',
+      'correction',
+      'fix',
+      'gap',
+      'own',
+      'translate',
+      'vocab',
+    ]);
+  });
+
+  it('holds a lesson document that passes the lesson schema for every lesson case', () => {
+    for (const { id, input } of reportCases()) {
+      if ('lesson' in input.content) expect(lessonSchema.safeParse(input.content.lesson), id).toMatchObject({ success: true });
+    }
+  });
+
+  it('holds an own word that passes the word schema for every word case', () => {
+    for (const { id, input } of reportCases()) {
+      if ('word' in input.content) expect(wordSchema.safeParse(input.content.word), id).toMatchObject({ success: true });
+    }
+  });
+
+  it('pairs an own key with a word and a lesson key with a lesson', () => {
+    for (const { id, input } of reportCases()) expect('word' in input.content, id).toBe(input.report.key.startsWith('own:'));
   });
 });
 
@@ -131,6 +201,18 @@ describe('judge rubrics', () => {
   it('holds nativeExplanations in every class rubric except hint', () => {
     for (const taskClass of CLASSES) {
       expect(criteriaOf(rubricOf(taskClass)).includes('nativeExplanations'), taskClass).toBe(taskClass !== 'hint');
+    }
+  });
+
+  it('lists the outcome, change and nativeExplanations criteria of the report rubric', () => {
+    expect(criteriaOf(rubricOf('report'))).toEqual(['outcome', 'change', 'nativeExplanations']);
+  });
+
+  it('gives every criterion of the report rubric a 5 anchor and a 1 anchor', () => {
+    const sections = rubricOf('report').split(/^## /m).slice(1);
+    for (const section of sections.filter((entry) => /^[a-z]/.test(entry))) {
+      expect(section, section.split('\n')[0]).toMatch(/^- 5:/m);
+      expect(section, section.split('\n')[0]).toMatch(/^- 1:/m);
     }
   });
 
@@ -280,9 +362,38 @@ describe('configurations', () => {
       { model: 'claude-sonnet-5-5', effort: 'medium' },
     ]);
   });
+
+  it('measures report on the lesson pipeline model at effort low and medium', () => {
+    expect(configsOf('report')).toEqual([
+      { model: 'claude-sonnet-5-5', effort: 'low' },
+      { model: 'claude-sonnet-5-5', effort: 'medium' },
+    ]);
+  });
+
+  it('measures every interactive class on CONFIGS', () => {
+    expect(configsOf('hint')).toEqual(CONFIGS);
+  });
 });
 
 describe('request of a class', () => {
+  it('maps report to its builder with the snapshot cap, output schema and JSON schema', () => {
+    const [first] = casesOf('report');
+    const { profile, report, content } = reportCaseSchema.parse(first?.input);
+    const parameters = readFileSync(join(import.meta.dirname, '../../docs/parameters.md'), 'utf8');
+    const { request, output } = requestOf('report', 'PROMPT', first?.input);
+    expect(request).toEqual({
+      ...reportRequest('PROMPT', { profile, report, content }, snapshotCap(parameters)),
+      format: { type: 'json_schema', schema: reportJsonSchema },
+    });
+    expect(output).toBe(reportAnswerSchema);
+  });
+
+  it('never sends the expected outcome of a report case to the candidate', () => {
+    for (const { id, input } of casesOf('report')) {
+      expect(JSON.stringify(requestOf('report', 'PROMPT', input).request), id).not.toContain('expected');
+    }
+  });
+
   it('maps hint to its builder, output schema and JSON schema', () => {
     const [first] = casesOf('hint');
     const { request, output } = requestOf('hint', 'PROMPT', first?.input);
@@ -462,6 +573,38 @@ describe('measure a class', () => {
   });
 });
 
+describe('measure the report class', () => {
+  const rubric = rubricOf('report');
+  const judged = JSON.stringify({ scores: Object.fromEntries(criteriaOf(rubric).map((criterion) => [criterion, { reason: 'Fine.', score: 5 }])) });
+  const answer = JSON.stringify({
+    outcome: 'no-change',
+    note: 'NATIVE: The entry is correct.',
+    diagnosis: 'The entry is correct.',
+    items: [],
+    exercises: [],
+    word: null,
+  });
+  const plan = { taskClass: 'report' as const, prompt: 'PROMPT', cases: casesOf('report').slice(0, 2), rubric, nativeLanguage: 'pl' };
+
+  it('makes 2 candidate calls and 2 judge calls per case on the lesson pipeline model', async () => {
+    const api = stubApi(async ({ model }) => ({ text: model === 'claude-opus-5-5' ? judged : answer }));
+    const { rows, remaining } = await measureClass(depsOf(api.messages, stubGuard().guard), plan);
+    const models = api.stream.mock.calls.map(([params]) => params.model);
+    expect(models.filter((model) => model === 'claude-opus-5-5')).toHaveLength(4);
+    expect(models.filter((model) => model === SONNET)).toHaveLength(4);
+    expect(models).toHaveLength(8);
+    expect(api.stream.mock.calls.filter(([params]) => params.model === SONNET).map(([params]) => params.output_config.effort)).toEqual([
+      'low',
+      'medium',
+      'low',
+      'medium',
+    ]);
+    expect(remaining).toBeNull();
+    expect(rows).toHaveLength(4);
+    expect(Object.keys(rows[0]?.scores ?? {})).toEqual(['outcome', 'change', 'nativeExplanations']);
+  });
+});
+
 describe('choose', () => {
   const criteria = ['alpha', 'beta'];
   const scores = (alpha: number, beta = 5) => ({ alpha: { reason: 'r', score: alpha }, beta: { reason: 'r', score: beta } }) as Row['scores'];
@@ -489,7 +632,7 @@ describe('choose', () => {
     const rows = allPassing().map((entry) =>
       entry.model === HAIKU && entry.effort === 'low' && entry.caseId === 'c2' ? { ...entry, output: 700, input: 1200, cost: 0.0006 } : entry,
     );
-    expect(choose(rows, criteria)).toEqual({
+    expect(choose(rows, criteria, 'hint')).toEqual({
       model: HAIKU,
       effort: 'low',
       maxTokens: 2000,
@@ -503,7 +646,7 @@ describe('choose', () => {
     const rows = allPassing().map((entry, index) =>
       index === 1 ? { ...entry, outcome: { kind: 'schema' as const, paths: ['hint'] }, scores: null } : entry,
     );
-    expect(choose(rows, criteria)).toMatchObject({ model: HAIKU, effort: 'medium' });
+    expect(choose(rows, criteria, 'hint')).toMatchObject({ model: HAIKU, effort: 'medium' });
   });
 
   it('skips a configuration with a criterion mean of 3.9 and keeps one with a mean of 4', () => {
@@ -512,31 +655,61 @@ describe('choose', () => {
         row(HAIKU, effort, `c${index}`, { scores: scores(index === 0 ? low : 4), cost: effort === 'low' ? 0.0004 : 0.0006 }),
       );
     const rows = [...tenCases('low', 3), ...tenCases('medium', 4), ...configRows(SONNET, 'low')];
-    expect(choose(rows, criteria)).toMatchObject({ model: HAIKU, effort: 'medium' });
+    expect(choose(rows, criteria, 'hint')).toMatchObject({ model: HAIKU, effort: 'medium' });
   });
 
   it('returns null when no configuration passes', () => {
     const rows = allPassing().map((entry) =>
       entry.caseId === 'c1' ? { ...entry, outcome: { kind: 'truncated' as const, outputTokens: 16000, thinkingTokens: 9000 }, scores: null } : entry,
     );
-    expect(choose(rows, criteria)).toBeNull();
+    expect(choose(rows, criteria, 'hint')).toBeNull();
   });
 
   it('returns incomplete for one api outcome and does not fall through to Sonnet', () => {
     const rows = allPassing().map((entry, index) =>
       index === 0 ? { ...entry, outcome: { kind: 'api' as const, type: 'overloaded_error' }, answer: null, scores: null } : entry,
     );
-    expect(choose(rows, criteria)).toBe('incomplete');
+    expect(choose(rows, criteria, 'hint')).toBe('incomplete');
   });
 
   it('returns incomplete for an ok output without judge scores', () => {
     const rows = allPassing().map((entry, index) => (index === 3 ? { ...entry, scores: null } : entry));
-    expect(choose(rows, criteria)).toBe('incomplete');
+    expect(choose(rows, criteria, 'hint')).toBe('incomplete');
   });
 
   it('caps a largest output of 1,001 tokens at 3,000 and of 1,000 tokens at 2,000', () => {
     const withLargest = (output: number) => allPassing().map((entry, index) => (index === 0 ? { ...entry, output } : entry));
-    expect(choose(withLargest(1001), criteria)).toMatchObject({ maxTokens: 3000, largestOutput: 1001 });
-    expect(choose(withLargest(1000), criteria)).toMatchObject({ maxTokens: 2000, largestOutput: 1000 });
+    expect(choose(withLargest(1001), criteria, 'hint')).toMatchObject({ maxTokens: 3000, largestOutput: 1001 });
+    expect(choose(withLargest(1000), criteria, 'hint')).toMatchObject({ maxTokens: 2000, largestOutput: 1000 });
+  });
+
+  describe('for report', () => {
+    const reportRows = (low: Partial<Row>, medium: Partial<Row>): Row[] => [
+      ...configRows(SONNET, 'low', low),
+      ...configRows(SONNET, 'medium', medium),
+    ];
+
+    it('picks low when both efforts pass, even when medium costs less', () => {
+      expect(choose(reportRows({ cost: 0.01 }, { cost: 0.005 }), criteria, 'report')).toMatchObject({ model: SONNET, effort: 'low', meanCost: 0.01 });
+    });
+
+    it('picks medium when low has a schema failure', () => {
+      const failed = { outcome: { kind: 'schema' as const, paths: ['note'] }, scores: null };
+      expect(choose(reportRows(failed, {}), criteria, 'report')).toMatchObject({ model: SONNET, effort: 'medium' });
+    });
+
+    it('returns null when neither effort passes', () => {
+      const failed = { outcome: { kind: 'truncated' as const, outputTokens: 16000, thinkingTokens: 9000 }, scores: null };
+      expect(choose(reportRows(failed, failed), criteria, 'report')).toBeNull();
+    });
+
+    it('returns incomplete for an api outcome', () => {
+      const failed = { outcome: { kind: 'api' as const, type: 'overloaded_error' }, answer: null, scores: null };
+      expect(choose(reportRows({}, failed), criteria, 'report')).toBe('incomplete');
+    });
+
+    it('caps twice the largest output, thinking included, rounded up to 1,000 tokens', () => {
+      expect(choose(reportRows({ output: 1700 }, {}), criteria, 'report')).toMatchObject({ maxTokens: 4000, largestOutput: 1700 });
+    });
   });
 });

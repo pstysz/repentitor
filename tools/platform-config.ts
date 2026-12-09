@@ -43,7 +43,7 @@ const taskClassSettings = (markdown: string, taskClass: string, allowlist: reado
 };
 
 const reportSettings = (markdown: string, model: string): TaskClassSettings => {
-  const [effort, maxTokens = ''] = read(markdown, 'Interim interactive effort and `max_tokens` cap', effortPattern);
+  const [effort, maxTokens = ''] = read(markdown, 'Interactive effort and `max_tokens`, `report`', effortPattern);
   return { model, effort: effort as TaskClassSettings['effort'], maxTokens: numberOf(maxTokens) };
 };
 

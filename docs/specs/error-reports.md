@@ -88,7 +88,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 - The request holds the report fields `reason`, `comment`, `userAnswer`, `verdict` and `snapshot`, the lesson content or the own word, and the profile fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
 - A `snapshot` whose JSON exceeds the [snapshot cap](../parameters.md#project-limits) is sent as `null`.
-- Until [Measurements](#measurements), task class `report` holds the [lesson pipeline model](../parameters.md#models-and-versions) and the [interim interactive effort and `max_tokens` cap](../parameters.md#project-limits). The `tools/` script of [Cost guard](claude-integration.md#cost-guard) writes them to `platform/config`.
+- Task class `report` holds the [lesson pipeline model](../parameters.md#models-and-versions) and the [measured effort and `max_tokens` cap](../parameters.md#project-limits) of [Measurements](#measurements). The `tools/` script of [Cost guard](claude-integration.md#cost-guard) writes them to `platform/config`.
 - The prompt lives in `packages/pipeline/prompts/`, as in [Prompts](lesson-pipeline.md#prompts). `sync/REPORTS_PROMPT.md` is a reference, not a copy target.
 
 ### Output and apply

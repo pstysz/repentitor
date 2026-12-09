@@ -1003,10 +1003,30 @@ describe('pipeline cli', () => {
       ]);
     });
 
+    it('measure --task report writes only results/report.json and logs the choice', async () => {
+      const reportCriteria = criteriaOf(readFileSync(new URL('./rubrics/report.md', import.meta.url), 'utf8'));
+      const judgedReport = JSON.stringify({ scores: Object.fromEntries(reportCriteria.map((criterion) => [criterion, { reason: 'r', score: 5 }])) });
+      const answer = JSON.stringify({
+        outcome: 'no-change',
+        note: 'NATIVE: ok',
+        diagnosis: 'The entry is correct.',
+        items: [],
+        exercises: [],
+        word: null,
+      });
+      const stub = stubMeasure((model) => (model === 'claude-opus-5-5' ? judgedReport : answer));
+      expect(await main(measureArgs('10', '--task', 'report'), { ...base, messages: stub.messages })).toBe(0);
+      expect(readdirSync(join(dir, 'results'))).toEqual(['report.json']);
+      const { rows, choice } = resultOf('report');
+      expect(rows).toHaveLength(14);
+      expect(choice).toMatchObject({ model: MODEL_IDS['Claude Sonnet 5.5'], effort: 'low', maxTokens: 1000 });
+      expect(lines.join('\n')).toMatch(/^report: claude-sonnet-5-5 low max_tokens 1000 mean cost \S+ USD mean input 1000 largest output 500$/m);
+    });
+
     it('measure with an unknown --task prints the valid classes and exits 1', async () => {
       const stub = stubMeasure(passing);
       expect(await main(measureArgs('10', '--task', 'nope'), { ...base, messages: stub.messages })).toBe(1);
-      expect(lines.join('\n')).toContain('hint, check, explain, word, sentences, level');
+      expect(lines.join('\n')).toContain('hint, check, explain, word, sentences, level, report');
       expect(stub.stream).not.toHaveBeenCalled();
     });
 

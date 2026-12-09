@@ -27,7 +27,7 @@ describe('configValues', () => {
       word: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
       sentences: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 6000 },
       level: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
-      report: { model: 'claude-sonnet-5-5', effort: 'medium', maxTokens: 8000 },
+      report: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
     });
     expect(Object.keys(values.taskClasses)).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']);
     expect(values.prices['claude-haiku-5-5']?.input).toBe(0.1);
@@ -53,12 +53,12 @@ describe('configValues', () => {
     expect(after).toEqual({ ...before, [name]: { ...before[name], ...settings } });
   });
 
-  test('a changed interim row changes only report', () => {
-    const row = '| Interim interactive effort and `max_tokens` cap | effort `medium` and 8,000 tokens';
+  test('a changed row of report changes only report', () => {
+    const row = '| Interactive effort and `max_tokens`, `report` | effort `low` and 1,000 tokens';
     expect(parameters).toContain(row);
     const before = configValues(parameters).taskClasses;
     const after = configValues(
-      parameters.replace(row, '| Interim interactive effort and `max_tokens` cap | effort `high` and 12,000 tokens'),
+      parameters.replace(row, '| Interactive effort and `max_tokens`, `report` | effort `high` and 12,000 tokens'),
     ).taskClasses;
     expect(after).toEqual({ ...before, report: { ...before.report, effort: 'high', maxTokens: 12000 } });
   });
@@ -80,7 +80,7 @@ describe('configValues', () => {
 
   test.each([
     ['| Burst limit |', 'Burst limit'],
-    ['| Interim interactive effort and `max_tokens` cap |', 'Interim interactive effort and `max_tokens` cap'],
+    ['| Interactive effort and `max_tokens`, `report` |', 'Interactive effort and `max_tokens`, `report`'],
     ['| Interactive call model, `level` |', 'Interactive call model, `level`'],
     ['| Interactive effort and `max_tokens`, `sentences` |', 'Interactive effort and `max_tokens`, `sentences`'],
   ])('throws on a missing row %s', (row, name) => {
@@ -90,9 +90,9 @@ describe('configValues', () => {
   test.each([
     ['10 model requests per learner per minute', 'ten', 'Burst limit'],
     [
-      '| Interim interactive effort and `max_tokens` cap | effort `medium`',
-      '| Interim interactive effort and `max_tokens` cap | effort `lowest`',
-      'Interim interactive effort and `max_tokens` cap',
+      '| Interactive effort and `max_tokens`, `report` | effort `low`',
+      '| Interactive effort and `max_tokens`, `report` | effort `lowest`',
+      'Interactive effort and `max_tokens`, `report`',
     ],
     ['| Interactive call model, `explain` | Claude Sonnet 5.5', '| Interactive call model, `explain` | Sonnet', 'Interactive call model, `explain`'],
     [
