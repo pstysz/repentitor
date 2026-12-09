@@ -685,9 +685,13 @@ describe('parseConfig', () => {
     expect(parseConfig(JSON.stringify(project), 'c.json').labelCaps).toBeUndefined();
   });
 
-  it.each([{ a: 0 }, { a: 1.5 }, { a: '1' }, { '': 1 }, [1], 'tooling', null])('rejects labelCaps of %j', (labelCaps) => {
+  it('gives a labelCaps of zero', () => {
+    expect(parseConfig(JSON.stringify({ ...project, labelCaps: { tooling: 0 } }), 'c.json').labelCaps).toEqual({ tooling: 0 });
+  });
+
+  it.each([{ a: -1 }, { a: 1.5 }, { a: '1' }, { '': 1 }, [1], 'tooling', null])('rejects labelCaps of %j', (labelCaps) => {
     expect(() => parseConfig(JSON.stringify({ ...project, labelCaps }), 'c.json')).toThrow(
-      'c.json: labelCaps must map each label to an integer of at least 1',
+      'c.json: labelCaps must map each label to an integer of at least 0',
     );
   });
 

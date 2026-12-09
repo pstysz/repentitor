@@ -2783,6 +2783,12 @@ describe('planTick', () => {
       expect(startRule(lines, 3, [])).toEqual([7, 10, 11]);
     });
 
+    it('starts no issue of a label capped at zero with free slots', () => {
+      const { lines } = capTick({ ...busySlots(2), queue: [tooling(7), issue(10)] }, { ...config, labelCaps: { tooling: 0 } });
+      expect(toolingLines(lines)).toEqual([]);
+      expect(startRule(lines, 3, [])).toEqual([10]);
+    });
+
     it('counts a slot record of the label, a queued one and one of a priority issue', () => {
       const records = [
         { slots: [slot(3)], labels: { 3: ['tooling'] } },

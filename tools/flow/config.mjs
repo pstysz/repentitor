@@ -208,8 +208,8 @@ function integerProblem({ min = 1, max }, value) {
  * @returns {string | undefined}
  */
 function labelMapProblem(value) {
-  const valid = isRecord(value) && Object.entries(value).every(([label, cap]) => label !== '' && Number.isInteger(cap) && cap >= 1);
-  return valid ? undefined : 'must map each label to an integer of at least 1';
+  const valid = isRecord(value) && Object.entries(value).every(([label, cap]) => label !== '' && Number.isInteger(cap) && cap >= 0);
+  return valid ? undefined : 'must map each label to an integer of at least 0';
 }
 
 const GROUPS = [...new Set(SCHEMA.filter(({ key }) => key.includes('.')).map(({ key }) => key.split('.')[0] ?? ''))];

@@ -1,7 +1,7 @@
 {
   "$schema": "./tools/flow/config.schema.json",
   "slotCap": 3,
-  "labelCaps": { "harness": 1 },
+  "labelCaps": { "harness": 0 },
   "stateDir": "flow",
   "maxTurns": 80,
   "workerModel": "sonnet",
