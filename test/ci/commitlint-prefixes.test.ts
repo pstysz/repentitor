@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -40,6 +41,25 @@ describe('commitlint with the Dependabot prefixes', () => {
     const result = lint(title);
     expect(result.code).not.toBe(0);
     expect(result.output).toContain('header-max-length');
+  });
+
+  it.each(['feat', 'fix', 'perf', 'revert'])('rejects the type %s with the scope flow', (type) => {
+    const result = lint(`${type}(flow): x`);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain('flow-scope-type');
+  });
+
+  it.each(['chore', 'docs', 'ci', 'test', 'refactor'])('accepts the type %s with the scope flow', (type) => {
+    expect(lint(`${type}(flow): x`).code).toBe(0);
+  });
+
+  it('accepts the type feat with another scope', () => {
+    expect(lint('feat(app): x').code).toBe(0);
+  });
+
+  it('applies the flow scope rule to the PR title step of pr.yml', () => {
+    const workflow = readFileSync(resolve(root, '.github/workflows/pr.yml'), 'utf8');
+    expect(workflow).toContain('commitlint --config commitlint.config.cjs');
   });
 
   it('keeps the other rules for a Dependabot prefix', () => {

@@ -8,6 +8,7 @@ description: Use before writing a commit message, committing, or writing a PR ti
 ## Commits
 
 - The message follows Conventional Commits: `<type>[(<scope>)][!]: <description>`. commitlint checks it.
+- The scope `flow` takes the types `chore`, `docs`, `ci`, `test` or `refactor`. It never takes `feat`, `fix`, `perf` or `revert`, because they bump the release version. commitlint rejects them.
 - The subject is imperative and lower case. commitlint checks the lengths.
 - The subject says what changes. The body says why.
 - The commitlint body cap applies to branch commits. The squash commit on `main` takes the PR description as its body.
