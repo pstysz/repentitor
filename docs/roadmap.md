@@ -157,12 +157,12 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The Firestore backup schedule of [ADR 0007](adr/0007-data-model.md#bounds).
   - Structured logs and email alerts.
   - A silent failure alert. It fires when a sync's Doc read returns an error, an empty body or no sections.
-  - A check of what the Docs API returns after the share with `doc-sync` is revoked.
+  - A check of what the Doc read returns after the learner removes the app's access.
   - The sync view and the sync status in the Data section of Profile.
   - A design step with mockups of the sync view and the sync status for owner review, before any view code of the stage.
 - Exit criteria: a source edit reaches the app after the next scheduled run.
   A test raises the silent failure alert for each of its three cases.
-  The Docs API response to a revoked share is recorded, and that response raises the alert.
+  The response to a revoked grant is recorded, and that response raises the alert.
   A source that reaches the failure limit of [Sync runs](architecture.md#sync-runs) appears in the dead-letter list and leaves the schedule.
   A restore test rebuilds progress from one scheduled backup.
   An injected function error sends an alert email. Logs follow the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.

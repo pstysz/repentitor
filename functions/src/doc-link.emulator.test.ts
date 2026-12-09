@@ -22,9 +22,7 @@ const SAVED = Timestamp.fromMillis(Date.parse('2026-11-30T08:00:00+01:00'));
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type Stub = {
   mimeType?: string;
-  writersCanShare?: boolean;
   permissions?: Permission[] | 'refused';
-  reads?: boolean;
   title?: string | null;
 };
 
@@ -33,14 +31,13 @@ let db: Firestore;
 let key: string;
 let otherKey: string;
 
-const linkDocWith = ({ mimeType = DOC_MIME, writersCanShare = true, permissions = [EDITOR], reads = true, title = TITLE }: Stub = {}) =>
+const linkDocWith = ({ mimeType = DOC_MIME, permissions = [EDITOR], title = TITLE }: Stub = {}) =>
   createLinkDoc({
     db,
     drive: {
-      fileOf: async () => ({ mimeType, writersCanShare, ...(title === null ? {} : { name: title }) }),
+      fileOf: async () => ({ mimeType, ...(title === null ? {} : { name: title }) }),
       permissionsOf: async () => permissions,
     },
-    docSync: async () => reads,
   });
 
 const setConfig = (data: Record<string, unknown>): Promise<unknown> => db.doc(platformConfigPath()).set(data);
@@ -136,22 +133,8 @@ describe('the linkDoc callable on the emulator', () => {
     await expectNothingWritten();
   });
 
-  test.each([
-    ['TUTOR_SHARE', false],
-    ['SHARE_DOC_SYNC', true],
-  ])('refuses a failed read check with %s when writersCanShare is %s and writes nothing', async (message, writersCanShare) => {
-    await expect(linkDocWith({ reads: false, writersCanShare })(CALLER, INPUT)).rejects.toMatchObject({
-      code: 'failed-precondition',
-      message,
-    });
-    await expectNothingWritten();
-  });
-
-  test.each([
-    ['TUTOR_SHARE', false, 'failed-precondition'],
-    ['NOT_EDITOR', true, 'permission-denied'],
-  ])('refuses a refused permissions list with %s when writersCanShare is %s and writes nothing', async (message, writersCanShare, code) => {
-    await expect(linkDocWith({ permissions: 'refused', writersCanShare })(CALLER, INPUT)).rejects.toMatchObject({ code, message });
+  test('refuses a refused permissions list with NOT_EDITOR and writes nothing', async () => {
+    await expect(linkDocWith({ permissions: 'refused' })(CALLER, INPUT)).rejects.toMatchObject({ code: 'permission-denied', message: 'NOT_EDITOR' });
     await expectNothingWritten();
   });
 

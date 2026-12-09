@@ -548,12 +548,7 @@ test('homework alone enables the suggest button', () => {
   expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
 });
 
-const linkConfig: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123', projectId: 'test-project' };
-
-// A literal address trips the personal-email rule of .gitleaks.toml.
-const docSyncDomain = 'test-project.iam.gserviceaccount.com';
-
-const docSync = `doc-sync@${docSyncDomain}`;
+const linkConfig: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123' };
 
 const linkButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Link Doc' });
 
@@ -717,13 +712,6 @@ test('the Link Doc button is busy while the link runs', async () => {
 
 test.each([
   ['permission-denied', 'NOT_EDITOR', 403, 'Only an editor can link this Doc. Ask your tutor to add you as an editor.'],
-  ['failed-precondition', 'SHARE_DOC_SYNC', 400, `Share the Doc with ${docSync} as a viewer, then link it again.`],
-  [
-    'failed-precondition',
-    'TUTOR_SHARE',
-    400,
-    `Only your tutor can share this Doc. Ask your tutor to share it with ${docSync} as a viewer, then link it again.`,
-  ],
   ['already-exists', 'LINKED_ELSEWHERE', 409, 'This Doc is linked to another account.'],
   ['failed-precondition', 'SOURCE_LIMIT', 400, 'Your account has reached the limit of linked Docs.'],
   ['invalid-argument', 'NOT_A_DOC', 400, 'This file is not a Google Doc. Pick a Google Doc.'],
@@ -741,13 +729,6 @@ test.each([
   await act(async () => fireEvent.click(linkButton()));
   expect(linkStatus().textContent).toBe(text);
   expect(linkButton().disabled).toBe(false);
-});
-
-test('the tutor message names the doc-sync address of the project', async () => {
-  vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
-  openLink(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'TUTOR_SHARE [400]'))).port);
-  await act(async () => fireEvent.click(linkButton()));
-  expect(linkStatus().textContent).toContain(docSync);
 });
 
 test('a cancelled pick calls nothing and shows nothing', async () => {

@@ -86,7 +86,6 @@ Before the day:
 - The [Open checks](#open-checks) are done.
 - The operator runs `gcloud auth application-default login --impersonate-service-account=<admin-tools email>`, per the [App MVP stage spec](app-mvp.md#admin-claim-script).
 - The operator runs `firebase login` with the account that holds the Owner role of the project.
-- The Doc is shared with `doc-sync`, which step 5 needs, per the [link invariants](../adr/0009-google-doc-access.md#link-invariants).
 - The Cutover day issue gets native "blocked by" links to #412 and #413 at its creation.
 
 Step 0:
@@ -102,7 +101,7 @@ Step 1:
 1. The legacy sync view shows a last sync that ended `ok` or with no changes. The Doc's last edit lies at least 1 hour before it.
 2. The operator saves the JSON backup from the legacy Export view as `<export.json>`. One copy goes to the local private folder, one to the operator's cloud drive, per [Final export](../migration.md#final-export).
 3. In [`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get) "Try this method", with `documentId` set to the Doc id and `suggestionsViewMode` set to `PREVIEW_WITHOUT_SUGGESTIONS`, the operator saves the response as `<doc.json>`.
-   The operator is an editor of the Doc, so the default mode would show pending suggestions inline. `doc-sync` reads as a viewer and sees none.
+   The operator is an editor of the Doc, so the default mode would show pending suggestions inline. Sync reads with the same mode, per [Doc read](automation.md#doc-read).
 4. Then in [`files.get`](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get) "Try this method", with `fileId` set to the Doc id and `fields` set to `id,modifiedTime`, the operator saves the response as `<doc-meta.json>`.
    This order matters. A tutor edit between the two reads then fails the condition instead of seeding a stale hash.
 

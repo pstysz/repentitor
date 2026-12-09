@@ -2,7 +2,7 @@
 
 Status: Approved. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../roadmap.md#stage-7-claude-integration).
 
-[ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0009](../adr/0009-google-doc-access.md) and [ADR 0011](../adr/0011-privacy-and-data-rights.md) hold the decisions, the invariants and the bounds.
+[ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0009](../adr/0009-google-doc-access.md), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md) hold the decisions, the invariants and the bounds.
 The roadmap holds the scope and the exit criteria.
 This file holds the mechanisms of the stage and the tests that prove them.
 Prices, limits and measured sizes are in [parameters.md](../parameters.md).
@@ -204,18 +204,17 @@ The Picker step is in [Link check](../adr/0009-google-doc-access.md#link-check) 
 The rules every link passes are in [Link invariants](../adr/0009-google-doc-access.md#link-invariants).
 
 1. After the Picker step, the client sends the Doc id and the short-lived Picker access token to the callable `linkDoc`.
-2. The function calls `files.get` and `permissions.list` with that token. `files.get` reads `mimeType`, `writersCanShare` and `name`.
+2. The function calls `files.get` and `permissions.list` with that token. `files.get` reads `mimeType` and `name`.
 3. It applies the permission rules of the link invariants to the result.
-4. It runs the `doc-sync` read check of the link invariants.
-5. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
+4. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
 
 - The same transaction creates the source at `sources/{sha256(docId)}`, per [Paths](data.md#paths), or adds the link to an existing one there. An existing source keeps its `sections`, as the legacy import of the [Cutover stage spec](cutover.md#source-seed) needs.
 - The same transaction writes `sync.title` from `name`, per [Sync status](automation.md#sync-status).
 - An existing `docLinks` entry for another account rejects the link.
 - The link adds a source and keeps the other sources of the account, per [ADR 0023](../adr/0023-several-sources-per-account.md).
-- A link past the [sources per account](../parameters.md#project-limits) limit is refused with `SOURCE_LIMIT`. The transaction of step 5 makes the check, so an approval of [Doc link fallback](#doc-link-fallback) makes it too.
+- A link past the [sources per account](../parameters.md#project-limits) limit is refused with `SOURCE_LIMIT`. The transaction of step 4 makes the check, so an approval of [Doc link fallback](#doc-link-fallback) makes it too.
 - A re-link of the same Doc by the same account succeeds and keeps `createdAt`.
-- A failed read check or a refused `permissions.list` with `writersCanShare` `false` shows a message that asks the tutor to share the Doc with `doc-sync`.
+- A refused `permissions.list` refuses the link with `NOT_EDITOR`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port). It removes the source's entry from the mirror of [Run failures](automation.md#run-failures), and the document when no entry is left.
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
 - The Data section of Profile lists each linked Doc by its title. Stage 8 adds the sync status there, per [Sync view](automation.md#sync-view).
@@ -233,10 +232,11 @@ It verifies the two items of the [ADR 0009 follow-up](../adr/0009-google-doc-acc
 |---|---|
 | A Doc that names the operator's Google account as an editor | the link passes |
 | A Doc shared with the operator by link only | the link fails |
-| A Doc whose editors cannot share, before and after the share with `doc-sync` | the `writersCanShare` message, then the link passes |
+| A Doc whose editors cannot share | the link passes |
 | The operator's own notes Doc, shared by the tutor with the operator's email | the link passes |
 
 - A second Google account of the operator owns the first three Docs.
+- No proof Doc is shared with `doc-sync`. The operator removes a share left from an earlier run first.
 - All cases pass: ADR 0009 becomes Accepted, with the date and the result per case.
 - A case fails: the result goes into ADR 0009, and Doc link fallback runs.
 
@@ -245,7 +245,7 @@ It verifies the two items of the [ADR 0009 follow-up](../adr/0009-google-doc-acc
 The fallback of ADR 0009 applies when the Doc link proof shows that the check cannot work.
 
 - The function writes a pending link, and the admin approves or rejects it.
-- An approval writes the link and the source as step 5 of [Doc link](#doc-link) does, and keeps the `sections` of an existing source.
+- An approval writes the link and the source as step 4 of [Doc link](#doc-link) does, and keeps the `sections` of an existing source.
 - Until the admin panel exists in stage "Platform", the admin uses a `tools/` script for this.
 - The script authenticates with `gcloud auth application-default login`.
 

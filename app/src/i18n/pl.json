@@ -210,8 +210,6 @@
   "profile.docLink.untitled": "Połączony dokument",
   "profile.docLink.linked": "Połączono dokument Google.",
   "profile.docLink.notEditor": "Tylko edytor może połączyć ten dokument. Poproś lektora, aby dodał Cię jako edytora.",
-  "profile.docLink.shareDocSync": "Udostępnij dokument adresowi {address} z rolą „Przeglądający”, a potem połącz go ponownie.",
-  "profile.docLink.tutorShare": "Tylko lektor może udostępnić ten dokument. Poproś lektora, aby udostępnił go adresowi {address} z rolą „Przeglądający”, a potem połącz go ponownie.",
   "profile.docLink.linkedElsewhere": "Ten dokument jest połączony z innym kontem.",
   "profile.docLink.sourceLimit": "Twoje konto osiągnęło limit połączonych dokumentów.",
   "profile.docLink.notADoc": "Ten plik nie jest dokumentem Google. Wybierz dokument Google.",

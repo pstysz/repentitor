@@ -23,13 +23,13 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 
 ## Doc flatten
 
-Sync reads the Doc through the Docs API, per [Sync access](../adr/0009-google-doc-access.md#sync-access) of ADR 0009.
+Sync reads the Doc through the Docs API, per [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access) of ADR 0024.
 The flatten defines its own text. The import seeds hashes from it, per step 8 of [Before cutover](../migration.md#before-cutover).
 
 - `flattenDoc(doc)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
 - Core defines the structural input type it reads. It adds no dependency.
 - Each element of the real export has a rule below. The synthetic fixture in `seed/` holds one case of each.
-- Reading the Doc as `doc-sync` stays with [Stage 8](../roadmap.md#stage-8-automation).
+- Reading the Doc with the learner's grant stays with [Stage 8](../roadmap.md#stage-8-automation).
 
 | Element | Rule |
 |---|---|

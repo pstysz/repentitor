@@ -123,3 +123,4 @@ The [Claude integration stage spec](../specs/claude-integration.md#doc-link-fall
 ## Amendments
 
 - 2026-12-08: [ADR 0023](0023-several-sources-per-account.md) lets an account link several Docs. The [Link invariants](#link-invariants) stay. Each link passes them on its own.
+- 2026-12-09: [ADR 0024](0024-learner-grant-for-doc-reads.md) supersedes [Sync access](#sync-access), the link invariant that `doc-sync` can read the Doc, the sentences 'No learner token is stored.' and 'The check assumes the Doc lets editors share.' and the Consequences on the share with `doc-sync` and `writersCanShare`. The owner rejected the share on 2026-12-09 in #413. The Link check and the other Link invariants stay.

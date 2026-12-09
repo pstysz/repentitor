@@ -2,19 +2,12 @@ import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import type { Expression } from 'firebase-functions/params';
 import { onCall } from 'firebase-functions/v2/https';
 import { describe, expect, test, vi } from 'vitest';
-import { createDrive, docSyncReads, editorOf } from './doc-link.ts';
-
-const documentsGet = vi.hoisted(() => vi.fn());
+import { createDrive, editorOf } from './doc-link.ts';
 
 vi.mock('firebase-functions/v2/https', async (importOriginal) => {
   const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
   return { ...original, onCall: vi.fn(original.onCall) };
 });
-
-vi.mock('@googleapis/docs', () => ({
-  auth: { GoogleAuth: vi.fn() },
-  docs: vi.fn(() => ({ documents: { get: documentsGet } })),
-}));
 
 const onCallCalls = [...vi.mocked(onCall).mock.calls];
 
@@ -60,20 +53,19 @@ const requestOf = (fetchImpl: ReturnType<typeof stubFetch>, index: number): { ur
 };
 
 describe('the Drive adapter', () => {
-  test('fileOf reads mimeType, writersCanShare and name with the Picker token', async () => {
+  test('fileOf reads mimeType and name with the Picker token', async () => {
     const fetchImpl = stubFetch({
       status: 200,
-      body: { mimeType: 'application/vnd.google-apps.document', writersCanShare: false, name: 'Lesson notes' },
+      body: { mimeType: 'application/vnd.google-apps.document', name: 'Lesson notes' },
     });
     await expect(createDrive(fetchImpl).fileOf(DOC_ID, TOKEN)).resolves.toStrictEqual({
       mimeType: 'application/vnd.google-apps.document',
-      writersCanShare: false,
       name: 'Lesson notes',
     });
     const { url, authorization } = requestOf(fetchImpl, 0);
     expect(authorization).toBe(`Bearer ${TOKEN}`);
     expect(`${url.origin}${url.pathname}`).toBe(`https://www.googleapis.com/drive/v3/files/${DOC_ID}`);
-    expect(url.searchParams.get('fields')).toBe('mimeType,writersCanShare,name');
+    expect(url.searchParams.get('fields')).toBe('mimeType,name');
     expect(url.searchParams.get('supportsAllDrives')).toBe('true');
   });
 
@@ -114,27 +106,6 @@ describe('the Drive adapter', () => {
 
   test('permissionsOf maps HTTP 404 to NO_ACCESS', async () => {
     await expect(createDrive(stubFetch({ status: 404 })).permissionsOf(DOC_ID, TOKEN)).rejects.toMatchObject({ message: 'NO_ACCESS' });
-  });
-});
-
-describe('docSyncReads', () => {
-  const failure = (status: number): Error => Object.assign(new Error(`HTTP ${status}`), { status });
-
-  test('is true when doc-sync reads the Doc', async () => {
-    documentsGet.mockResolvedValueOnce({ data: { documentId: DOC_ID } });
-    await expect(docSyncReads(DOC_ID)).resolves.toBe(true);
-    expect(documentsGet).toHaveBeenLastCalledWith({ documentId: DOC_ID, fields: 'documentId' });
-  });
-
-  test.each([403, 404])('is false for HTTP %i', async (status) => {
-    documentsGet.mockRejectedValueOnce(failure(status));
-    await expect(docSyncReads(DOC_ID)).resolves.toBe(false);
-  });
-
-  test.each([429, 500])('rethrows HTTP %i', async (status) => {
-    const error = failure(status);
-    documentsGet.mockRejectedValueOnce(error);
-    await expect(docSyncReads(DOC_ID)).rejects.toBe(error);
   });
 });
 

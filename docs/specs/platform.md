@@ -364,7 +364,7 @@ Lessons hold no section text, per [Fields per document](data.md#fields-per-docum
 6. The run removes the mark when it writes the lesson, or when the section is missing from the Doc.
 
 - `planRun` of `packages/pipeline` treats a marked section as changed even when its hash matches. The short section rule never applies to it.
-- The action runs as the runtime account and reads no Doc. The Doc read stays with sync as `doc-sync`, per [Sync access](../adr/0009-google-doc-access.md#sync-access).
+- The action runs as the runtime account and reads no Doc. The Doc read stays with sync, per [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access).
 - The action works in every service state. Its model calls run only in sync runs, which run only in `normal`.
 - The sections reserve with the learner's `sync` budget, so every per-learner limit and the learner share apply.
 - A batch reserves as a whole. When the guard refuses a batch that holds marked sections, the run removes the marks, and the batch step of `packages/pipeline/src/batch.ts` reserves once more without the marked sections. So a mark never holds back ordinary sync.
@@ -407,7 +407,7 @@ Deferral and the queue:
 - `firestore.indexes.json` gains the collection-group index on `sync.deferredAt`.
 
 - The queue is the sync queue of the [Automation stage spec](automation.md#sync-queue). It needs no other container.
-- A deferred run is a sync run. It reads the Doc as `doc-sync`, exits outside `normal` and waits while Cloud Scheduler is paused in `hardStop`.
+- A deferred run is a sync run. It reads the Doc with the learner's grant as `doc-sync`, exits outside `normal` and waits while Cloud Scheduler is paused in `hardStop`.
 - The checks of the [sync check schedule](../parameters.md#project-limits) give up to 4 deferred imports a day. That exceeds the 2 a day the pool covers, per ADR 0015.
 - The sync view and the Profile Sync row show the queued state with a catalog message. The message says the lessons arrive within days.
 - The PR answers the queue rows of [Risks and open questions](../architecture.md#risks-and-open-questions) and the Deferred first import row of [Functions](../architecture.md#functions).
