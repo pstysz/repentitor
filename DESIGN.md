@@ -777,7 +777,7 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 A subview at `/sync`. The band holds Back to Profile and the title "Sync". The view has no Primary. A lead in `ink-2` sits under the band: "RepENtitor reads your linked Docs and writes a lesson for each new or changed section." The list of sources follows under a 1 px `rule`.
 
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Refresh needs a connection.", above the list. Every Refresh is disabled.
-- **Maintenance**: an info notice above the list, titled "Sync is off for maintenance". It says that Refresh is off and that lessons and progress are safe. Every Refresh is disabled.
+- **Maintenance**: a base notice above the list, with an info icon in `ink-2`, titled "Sync is off for maintenance". It says that Refresh is off and that lessons and progress are safe. Every Refresh is disabled.
 - **Source**: one block per source, 24 px above and below, divided by 1 px `rule` lines. A block is a list entry, not a card.
 
 ### Source block
@@ -787,8 +787,8 @@ A block stacks its parts 4 px apart, in this order.
 - **Title**: the Doc title in Title type. It wraps anywhere.
 - **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch" and "Limit reached. Sections wait for the next check." A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
 - **Meta lines**: "Last run Dec 9, 18:30", then "failed 2 times in a row" after a failed run. A second line reads "18 of 19 sections have a lesson", with bold figures, in `ink-3`.
-- **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below.
-- **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline and in maintenance. The state is named in the result line or the view line.
+- **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below. A paused source shows the paused notice only, not the notice of its last cause.
+- **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline and in maintenance. It stays enabled for a paused source. The state is named in the result line or the view line.
 - **Sections**: the label "Sections" in Label type `ink-2`, 20 px above the chips.
 
 | Cause | Tone | Title |
@@ -801,7 +801,7 @@ A block stacks its parts 4 px apart, in this order.
 | `pipeline` | `warn` | Claude did not finish the last run |
 | paused | `warn` | Paused after repeated failures |
 
-The text under the title names the recovery. `readError` and a pause add the Text button "Link the Doc again" with a link icon.
+The text under the title names the recovery. The paused text reads "Last cause: <cause>. Refresh runs it now. A run that works returns it to the schedule." `readError` adds the Text button "Link the Doc again" with a link icon. A pause adds it only when the last cause is `readError`.
 
 ### Section chips
 
