@@ -15,7 +15,7 @@ import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { docSyncAddress, type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
+import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { Level, LinkedDoc } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
@@ -31,8 +31,6 @@ const LINK_DOC_TIMEOUT_MS = 30_000;
 
 const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
   ['NOT_EDITOR', 'profile.docLink.notEditor'],
-  ['SHARE_DOC_SYNC', 'profile.docLink.shareDocSync'],
-  ['TUTOR_SHARE', 'profile.docLink.tutorShare'],
   ['LINKED_ELSEWHERE', 'profile.docLink.linkedElsewhere'],
   ['SOURCE_LIMIT', 'profile.docLink.sourceLimit'],
   ['NOT_A_DOC', 'profile.docLink.notADoc'],
@@ -105,7 +103,7 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
           </p>
         )}
         {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
-        {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome, { address: docSyncAddress(config.projectId) })}</p>}
+        {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome)}</p>}
       </div>
     </li>
   );

@@ -210,8 +210,6 @@
   "profile.docLink.untitled": "Linked Doc",
   "profile.docLink.linked": "Doc linked.",
   "profile.docLink.notEditor": "Only an editor can link this Doc. Ask your tutor to add you as an editor.",
-  "profile.docLink.shareDocSync": "Share the Doc with {address} as a viewer, then link it again.",
-  "profile.docLink.tutorShare": "Only your tutor can share this Doc. Ask your tutor to share it with {address} as a viewer, then link it again.",
   "profile.docLink.linkedElsewhere": "This Doc is linked to another account.",
   "profile.docLink.sourceLimit": "Your account has reached the limit of linked Docs.",
   "profile.docLink.notADoc": "This file is not a Google Doc. Pick a Google Doc.",

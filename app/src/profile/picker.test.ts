@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   DRIVE_FILE_SCOPE,
-  docSyncAddress,
   GOOGLE_API_SCRIPT,
   GOOGLE_IDENTITY_SCRIPT,
   loadScript,
@@ -17,47 +16,25 @@ afterEach(() => {
   for (const script of document.head.querySelectorAll('script')) script.remove();
 });
 
-const firebaseConfig = JSON.stringify({
-  apiKey: 'firebase-key',
-  authDomain: 'test.example',
-  projectId: 'test-project',
-  appId: 'firebase-app',
-  messagingSenderId: 'test-sender',
-});
-
 const env = {
-  VITE_FIREBASE_CONFIG: firebaseConfig,
   VITE_PICKER_API_KEY: 'key',
   VITE_GOOGLE_CLIENT_ID: 'client',
   VITE_PICKER_APP_ID: '123',
 };
 
-const config: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123', projectId: 'test-project' };
+const config: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123' };
 
-test('pickerConfig reads the Picker values and the project id', () => {
+test('pickerConfig reads the Picker values', () => {
   expect(pickerConfig(env)).toEqual(config);
 });
 
-test.each(['VITE_FIREBASE_CONFIG', 'VITE_PICKER_API_KEY', 'VITE_GOOGLE_CLIENT_ID', 'VITE_PICKER_APP_ID'] as const)(
-  'pickerConfig is null without %s',
-  (key) => {
-    expect(pickerConfig({ ...env, [key]: undefined })).toBeNull();
-    expect(pickerConfig({ ...env, [key]: '' })).toBeNull();
-  },
-);
+test.each(['VITE_PICKER_API_KEY', 'VITE_GOOGLE_CLIENT_ID', 'VITE_PICKER_APP_ID'] as const)('pickerConfig is null without %s', (key) => {
+  expect(pickerConfig({ ...env, [key]: undefined })).toBeNull();
+  expect(pickerConfig({ ...env, [key]: '' })).toBeNull();
+});
 
 test('pickerConfig is null in emulator mode', () => {
   expect(pickerConfig({ ...env, VITE_EMULATORS: '1' })).toBeNull();
-});
-
-test('pickerConfig is null for an invalid Firebase config', () => {
-  expect(pickerConfig({ ...env, VITE_FIREBASE_CONFIG: '{}' })).toBeNull();
-});
-
-test('docSyncAddress builds the doc-sync service account address', () => {
-  // A literal address trips the personal-email rule of .gitleaks.toml.
-  const domain = 'p.iam.gserviceaccount.com';
-  expect(docSyncAddress('p')).toBe(`doc-sync@${domain}`);
 });
 
 type TokenOutcome = { access_token: string } | { error: string } | 'popup-closed' | 'popup-failed';

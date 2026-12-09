@@ -1,4 +1,3 @@
-import { auth, docs, type docs_v1 } from '@googleapis/docs';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { docLinkKey } from '@repentitor/core/store/ids';
 import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
@@ -11,7 +10,7 @@ import { DOC_SYNC_ACCOUNT } from './service-accounts.ts';
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type PermissionPage = { nextPageToken?: string; permissions?: Permission[] };
-type DriveFile = { mimeType?: string; writersCanShare?: boolean; name?: string };
+type DriveFile = { mimeType?: string; name?: string };
 type Drive = {
   fileOf(docId: string, token: string): Promise<DriveFile>;
   permissionsOf(docId: string, token: string): Promise<Permission[] | 'refused'>;
@@ -56,7 +55,7 @@ export const createDrive = (fetchImpl: typeof fetch): Drive => {
   };
   return {
     async fileOf(docId, token) {
-      const response = await get(docId, '', { fields: 'mimeType,writersCanShare,name' }, token);
+      const response = await get(docId, '', { fields: 'mimeType,name' }, token);
       if ([401, 403, 404].includes(response.status)) throw noAccess();
       if (!response.ok) throw driveFailed();
       return (await response.json()) as DriveFile;
@@ -73,20 +72,6 @@ export const createDrive = (fetchImpl: typeof fetch): Drive => {
       return permissions;
     },
   };
-};
-
-let docsClient: docs_v1.Docs | undefined;
-
-export const docSyncReads = async (docId: string): Promise<boolean> => {
-  docsClient ??= docs({ version: 'v1', auth: new auth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/documents.readonly'] }) });
-  try {
-    await docsClient.documents.get({ documentId: docId, fields: 'documentId' });
-    return true;
-  } catch (error) {
-    const status = (error as { status?: unknown }).status;
-    if (typeof status === 'number' && status >= 400 && status < 500 && status !== 429) return false;
-    throw error;
-  }
 };
 
 export const writeDocLink = async (db: Firestore, uid: string, docId: string, title: unknown): Promise<string> => {
@@ -134,26 +119,16 @@ const emailOf = ({ token: { email, email_verified } }: Caller): string => {
   return email;
 };
 
-const tutorSharesEditable = async (drive: Drive, docId: string, token: string, email: string): Promise<{ tutorShares: boolean; title: unknown }> => {
+const editableTitle = async (drive: Drive, docId: string, token: string, email: string): Promise<unknown> => {
   const file = await drive.fileOf(docId, token);
   if (file.mimeType !== DOC_MIME_TYPE) throw new HttpsError('invalid-argument', 'NOT_A_DOC');
-  const tutorShares = file.writersCanShare === false;
   const permissions = await drive.permissionsOf(docId, token);
-  if (permissions === 'refused' && tutorShares) throw new HttpsError('failed-precondition', 'TUTOR_SHARE');
   if (permissions === 'refused' || !editorOf(permissions, email)) throw new HttpsError('permission-denied', 'NOT_EDITOR');
-  return { tutorShares, title: file.name };
+  return file.name;
 };
 
 export const createLinkDoc =
-  ({
-    db,
-    drive,
-    docSync,
-  }: {
-    db: Firestore;
-    drive: Drive;
-    docSync: (docId: string) => Promise<boolean>;
-  }): ((caller: Caller | undefined, data: unknown) => Promise<{ sourceId: string }>) =>
+  ({ db, drive }: { db: Firestore; drive: Drive }): ((caller: Caller | undefined, data: unknown) => Promise<{ sourceId: string }>) =>
   async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
     const input = inputOf(data);
@@ -161,8 +136,7 @@ export const createLinkDoc =
     const email = emailOf(caller);
     if (serviceStateOf(await readConfig(db)) === 'hardStop') throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
     const { docId, token } = input;
-    const { tutorShares, title } = await tutorSharesEditable(drive, docId, token, email);
-    if (!(await docSync(docId))) throw new HttpsError('failed-precondition', tutorShares ? 'TUTOR_SHARE' : 'SHARE_DOC_SYNC');
+    const title = await editableTitle(drive, docId, token, email);
     return { sourceId: await writeDocLink(db, caller.uid, docId, title) };
   };
 
@@ -177,7 +151,7 @@ export const linkDoc = onCall(
     enforceAppCheck: false,
   },
   (request) => {
-    handler ??= createLinkDoc({ db: getFirestore(), drive: createDrive(fetch), docSync: docSyncReads });
+    handler ??= createLinkDoc({ db: getFirestore(), drive: createDrive(fetch) });
     return handler(request.auth, request.data);
   },
 );

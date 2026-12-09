@@ -1,16 +1,13 @@
-import { BootError, parseFirebaseConfig } from '../boot/firebase-config.ts';
-
 export const GOOGLE_API_SCRIPT = 'https://apis.google.com/js/api.js';
 export const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client';
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
-export type PickerConfig = { apiKey: string; clientId: string; appId: string; projectId: string };
+export type PickerConfig = { apiKey: string; clientId: string; appId: string };
 export type PickedDoc = { docId: string; token: string };
 export type ScriptLoader = (src: string) => Promise<void>;
 
 type PickerEnv = {
   VITE_EMULATORS?: string;
-  VITE_FIREBASE_CONFIG?: string;
   VITE_PICKER_API_KEY?: string;
   VITE_GOOGLE_CLIENT_ID?: string;
   VITE_PICKER_APP_ID?: string;
@@ -57,18 +54,7 @@ export function pickerConfig(env: PickerEnv): PickerConfig | null {
   const apiKey = env.VITE_PICKER_API_KEY;
   const clientId = env.VITE_GOOGLE_CLIENT_ID;
   const appId = env.VITE_PICKER_APP_ID;
-  if (!apiKey || !clientId || !appId) return null;
-  try {
-    const { projectId } = parseFirebaseConfig(env.VITE_FIREBASE_CONFIG);
-    return projectId ? { apiKey, clientId, appId, projectId } : null;
-  } catch (error) {
-    if (error instanceof BootError) return null;
-    throw error;
-  }
-}
-
-export function docSyncAddress(projectId: string): string {
-  return `doc-sync@${projectId}.iam.gserviceaccount.com`;
+  return apiKey && clientId && appId ? { apiKey, clientId, appId } : null;
 }
 
 export function loadScript(src: string, doc: Document = document): Promise<void> {
