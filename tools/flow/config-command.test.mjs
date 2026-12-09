@@ -348,7 +348,7 @@ describe('config', () => {
     expect(lines).toContain('adapters.runner herdr|tmux|print "print" - user Terminal runner that starts the sessions');
     expect(lines).toContain('herdr.spaceLabel string - - user Label of the Herdr space, required with the herdr runner');
     expect(lines).toContain('baseRef string required - project Ref that branches start from and merge into');
-    expect(lines).toContain('labelCaps labelMap - >=1 project Most slots that the issues of a tracker label hold at once, per label');
+    expect(lines).toContain('labelCaps labelMap - >=0 project Most slots that the issues of a tracker label hold at once, per label');
   });
 
   it('names config in the usage of the CLI', () => {

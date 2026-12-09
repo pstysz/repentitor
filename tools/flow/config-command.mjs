@@ -87,7 +87,7 @@ function defaultText(entry) {
  * @returns {string}
  */
 function rangeText({ type, min = 1, max }) {
-  if (type === 'labelMap') return '>=1';
+  if (type === 'labelMap') return '>=0';
   if (type !== 'integer') return '-';
   return max === undefined ? `>=${min}` : `${min}..${max}`;
 }
