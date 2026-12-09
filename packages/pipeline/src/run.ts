@@ -55,7 +55,11 @@ export const isFirstImport = (state: SourceState): boolean => {
   return entries.length === 0 || (state.firstImport === true && entries.every(({ hash }) => hash === undefined));
 };
 
-export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSize: number): Promise<Plan> => {
+export const planRun = async (
+  doc: GoogleDoc,
+  state: SourceState,
+  { firstImportSize }: Pick<PipelineSettings, 'firstImportSize' | 'shortSectionThreshold'>,
+): Promise<Plan> => {
   const { sections, duplicates } = splitSections(flattenDoc(doc));
   if (duplicates.length > 0) throw new Error(`duplicate section headings: ${duplicates.join(', ')}`);
   const firstImport = isFirstImport(state);
@@ -189,7 +193,7 @@ export const applyOutcomes = (input: {
 };
 
 export const runSource = async (input: RunInput): Promise<RunResult> => {
-  const plan = await planRun(input.doc, input.state, input.settings.firstImportSize);
+  const plan = await planRun(input.doc, input.state, input.settings);
   const waiting = new Set(input.waiting);
   const requests = plan.send.filter(({ section }) => !waiting.has(section.id)).map((planned) => requestOf(input, planned));
   const { firstImport, unchanged, empty, notImported, held } = plan;

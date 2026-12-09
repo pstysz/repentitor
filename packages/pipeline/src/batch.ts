@@ -132,7 +132,7 @@ export const runBatch = async (input: BatchRunInput): Promise<RunResult> => {
 
 const submit = async (input: BatchRunInput, before: SourceState): Promise<RunResult> => {
   const { batch: deps, learner } = input;
-  const plan = await planRun(input.doc, before, input.settings.firstImportSize);
+  const plan = await planRun(input.doc, before, input.settings);
   const { firstImport, unchanged, empty, notImported, held } = plan;
   const report: RunReport = { firstImport, sent: [], unchanged, empty, notImported, held, failures: [], written: [], checks: countChecks([]) };
   if (plan.send.length === 0) return { ok: true, state: plan.state, lessons: [], report };
