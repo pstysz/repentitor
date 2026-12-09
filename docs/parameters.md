@@ -69,7 +69,8 @@ List prices in USD.
 | Firebase Authentication logged IP addresses | a few weeks | 2026-11-05 | https://firebase.google.com/support/privacy | [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | Performance Monitoring retention | 30 days for IP-linked events, 60 days for installation data | 2026-11-05 | https://firebase.google.com/support/privacy | [0010](adr/0010-app-check-and-consent.md), [0011](adr/0011-privacy-and-data-rights.md) | table edit |
 | OAuth consent screen in testing status | at most 100 test users | 2026-11-06 | https://support.google.com/cloud/answer/15549945 | [0009](adr/0009-google-doc-access.md) | table edit |
-| OAuth refresh tokens in testing mode | expire after 7 days | 2026-11-05 | https://developers.google.com/identity/protocols/oauth2#expiration | [0009](adr/0009-google-doc-access.md) | table edit |
+| OAuth refresh tokens in testing mode | expire after 7 days | 2026-11-05 | https://developers.google.com/identity/protocols/oauth2#expiration | [0009](adr/0009-google-doc-access.md), [0024](adr/0024-learner-grant-for-doc-reads.md) | table edit |
+| OAuth refresh tokens per Google account and OAuth client | 100. A new token past the limit invalidates the oldest | 2026-12-09 | https://developers.google.com/identity/protocols/oauth2#expiration | [0024](adr/0024-learner-grant-for-doc-reads.md) | table edit |
 
 ## Models and versions
 
@@ -169,7 +170,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Sync failure limit | 3 failed runs in a row | 2026-11-30 | [Sync runs](architecture.md#sync-runs) | [Automation stage spec](specs/automation.md#run-failures) | table edit |
 | Sources per account | at most 5 | 2026-12-08 | [0023](adr/0023-several-sources-per-account.md) | [0023](adr/0023-several-sources-per-account.md) | table edit |
 | Function error notification period | at most one email an hour, within the 20 notifications a day of a log match policy | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
-| Sync failures alert threshold | 5 failed runs within 6 hours. One source fails at most once per scheduled check. So 5 failed scheduled runs point at a cause shared by several sources, such as the Docs API, the `doc-sync` account or the sharing of one account's Docs. Failed "Refresh" and link runs count too | 2026-12-08 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
+| Sync failures alert threshold | 5 failed runs within 6 hours. One source fails at most once per scheduled check. So 5 failed scheduled runs point at a cause shared by several sources, such as the Docs API, the `doc-sync` account or the grants of the learners. Failed "Refresh" and link runs count too | 2026-12-08 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Model failures alert threshold | 3 failed model calls within 1 hour. A single failure is expected and keeps its section or call open | 2026-11-30 | [Automation stage spec](specs/automation.md#alerts) | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Inactive learner pause | no scheduled sync for an account without an ID token refresh in the last 7 days | 2026-12-06 | [Pipeline spike](specs/pipeline-spike.md#results) | [Platform stage spec](specs/platform.md#inactive-learners) | table edit |
 | Lesson regeneration size | at most 10 lessons per mark | 2026-12-06 | [Platform stage spec](specs/platform.md#lesson-regeneration) | [Platform stage spec](specs/platform.md#lesson-regeneration) | table edit |

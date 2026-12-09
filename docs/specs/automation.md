@@ -7,7 +7,7 @@ The decisions live elsewhere. This file holds the mechanisms behind them and the
 - [Sync runs](../architecture.md#sync-runs): the lease, the failure limit and the dead-letter list.
 - [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md): the sync check schedule, "Refresh" and the request paths.
 - [ADR 0008](../adr/0008-claude-api-cost-guards.md): the cost guard and the service state of each function.
-- [ADR 0009](../adr/0009-google-doc-access.md#sync-access): the Doc read as `doc-sync`.
+- [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md#sync-access): the Doc read with the learner's grant, as `doc-sync`.
 - [ADR 0007](../adr/0007-data-model.md#bounds) and [ADR 0011](../adr/0011-privacy-and-data-rights.md#retention): the backup schedule, its retention and the restore scope.
 - [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules): the logging rule.
 - The [Lesson pipeline stage spec](lesson-pipeline.md): the run steps, the request paths and the cost guard port that sync calls.
@@ -124,7 +124,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 ### Doc read
 
-- The run calls `documents.get` through `@googleapis/docs` as `doc-sync` with the `documents.readonly` scope.
+- The run calls `documents.get` through `@googleapis/docs` with an access token from the learner's grant of [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access). It runs as `doc-sync`.
 - The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`. The cutover seed reads the Doc the same way, per step 1 of [Cutover day](cutover.md#cutover-day). So the sync hashes the text the seed hashed.
 - It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
 - `flattenDoc` and `splitSections` of `packages/core` give the sections.
@@ -137,7 +137,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 | A heading repeats | `duplicateHeadings` | no |
 
 - A silent failure case writes one `syncDocFailed` log line with its case, per [Logs](#logs).
-- A revoked share is a `readError`. [Open checks](#open-checks) records the status the Docs API returns for it.
+- A revoked or expired grant is a `readError`, per [Lost grant](../adr/0024-learner-grant-for-doc-reads.md#lost-grant). [Open checks](#open-checks) records the error the read returns for it.
 
 ## Short sections
 
@@ -217,7 +217,7 @@ The rows of the [Parity table](../legacy-app.md#parity) name the features. The m
 - "Refresh" calls `refreshSync` with the `sourceId` of its source. While a run of that source is in progress, as in [Refresh](#refresh), the button is disabled and the source shows "Sync in progress".
 - `unavailable` shows the maintenance notice. `already-exists` shows the in-progress state.
 - A paused source shows the cause and says that "Refresh" returns it to the schedule.
-- `readError` asks the learner to check that the Doc is still shared with `doc-sync`, with the same address as the Doc link message.
+- `readError` asks the learner to link the Doc again.
 - Offline, "Refresh" is disabled and the view says why, per [Offline](../architecture.md#offline).
 - Every text comes from the `en` and `pl` catalogs, per [UI languages](../architecture.md#ui-languages).
 
@@ -303,7 +303,7 @@ The production checks run on a test learner, per the owner's decision on #438.
 
 1. The operator's second Google account of the [Doc link proof](claude-integration.md#doc-link-proof) is the test learner.
 2. `node tools/registration.ts open --project <id>`. The test learner signs up and onboards. `node tools/registration.ts closed --project <id>` follows within minutes.
-3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text, also after the edit of the exit check. The account shares it with `doc-sync` as a viewer and links it from Profile.
+3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text, also after the edit of the exit check. The account links it from Profile.
 4. The test learner trains a few cards on the first day.
 
 - While registration is open, any Google account can sign up. The daily account cap arrives in Stage 9.
@@ -354,8 +354,8 @@ Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The produ
 | Criterion | Check |
 |---|---|
 | A source edit reaches the app after the next scheduled run | The operator edits one section of the synthetic Doc. After the next scheduled check, the app shows the changed lesson. The check records which run wrote it. A batch that outlasts its run lands at the following check, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#consequences). |
-| A test raises the silent failure alert for each case | The unit test of [Tests](#tests) passes. Then the operator runs these steps, each case at least 10 minutes after the one before. 1. Remove the share with `doc-sync` and press "Refresh". 2. Share the Doc again, empty its text and press "Refresh". 3. Put back text without any section heading and press "Refresh". Each case sends one alert email with its case. 4. Restore the original text and press "Refresh". |
-| The revoked share response is recorded and raises the alert | The `readError` line of the revoked share holds the HTTP status. It goes into [Open checks](#open-checks) as the result, and its email arrived in the row above. |
+| A test raises the silent failure alert for each case | The unit test of [Tests](#tests) passes. Then the operator runs these steps, each case at least 10 minutes after the one before. 1. Remove the app's access in the Google account settings of the test learner and press "Refresh". 2. Link the Doc again, empty its text and press "Refresh". 3. Put back text without any section heading and press "Refresh". Each case sends one alert email with its case. 4. Restore the original text and press "Refresh". |
+| The revoked grant response is recorded and raises the alert | The `readError` line of the revoked grant holds the HTTP status. It goes into [Open checks](#open-checks) as the result, and its email arrived in the row above. |
 | A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes. The live row above also pauses the source. |
 | A restore test rebuilds progress from one scheduled backup | The test learner trains on day 1. After the next backup, the operator deletes one progress document of that account in the console. The steps of [Restore tool](#restore-tool) bring it back. The entries show their earlier due dates. |
 | An injected function error sends an alert email | `gcloud functions call syncSource --region=europe-west4 --data='{"data":{}}'` sends an invalid task payload. The function writes a `syncError` line, and the Function errors email arrives. |
@@ -367,10 +367,10 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 
 | Fact | Check | Fallback |
 |---|---|---|
-| The HTTP status of `documents.get` after the share with `doc-sync` is removed. The Docs API reference names none | The revoked share row of [Exit checks](#exit-checks) | none needed. Every read error is a `readError` |
+| The error of the Doc read after the learner removes the app's access | The revoked grant row of [Exit checks](#exit-checks) | none needed. Every read error is a `readError` |
 | `onTaskDispatched` accepts a timeout of 1,800 s. The `TaskQueueOptions` reference says 0 to 540 in one place and 1,800 in another | The first deploy of `syncSource` | 540 s. A batch then lands at the next check more often |
 | `gcloud functions call` reaches a task queue function as the operator | The injected error row of [Exit checks](#exit-checks) | An owner question |
-| The grants of [Sync queue](#sync-queue) let the runtime account and `doc-sync` enqueue and invoke `syncSource`. The firebase-admin source signs a task with the enqueuing account, in `updateTaskPayload` of `functions-api-client-internal.js` | The first deploy of Sync queue | An owner question if a grant on `doc-sync` for the runtime account is needed, because it would break [Sync access](../adr/0009-google-doc-access.md#sync-access) |
+| The grants of [Sync queue](#sync-queue) let the runtime account and `doc-sync` enqueue and invoke `syncSource`. The firebase-admin source signs a task with the enqueuing account, in `updateTaskPayload` of `functions-api-client-internal.js` | The first deploy of Sync queue | An owner question if a grant on `doc-sync` for the runtime account is needed, because it would break [Service accounts](../adr/0024-learner-grant-for-doc-reads.md#service-accounts) |
 | The Firestore emulator serves a second named database for the restore emulator test | The Restore tool PR | The test runs the merge on two in-memory copies |
 | Scheduled backups run on the Standard edition in `europe-west4` | Step 3 of [Backups](#backups) | An owner question |
 

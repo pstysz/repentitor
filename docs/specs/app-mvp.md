@@ -97,7 +97,7 @@ The [Public launch stage](../roadmap.md#stage-11-public-launch) removes it.
 - The client receives it wrapped as `auth/internal-error`. The app shows the same catalog message as the fixed notice in the status region when the error message holds `REGISTRATION_CLOSED`, and a generic sign-in error otherwise.
 - `firebase deploy` registers the trigger with Identity Platform. No console step is needed.
 - Its timeout and instance limit are in [Project limits](../parameters.md#project-limits).
-- It runs as the runtime account `functions-runtime` of [ADR 0009](../adr/0009-google-doc-access.md#sync-access). Cloud Build builds it as the default compute account.
+- It runs as the runtime account `functions-runtime` of [Service accounts](../adr/0024-learner-grant-for-doc-reads.md#service-accounts) in ADR 0024. Cloud Build builds it as the default compute account.
 - `packages/core/src/store/` gets the `platform/config` schema with `serviceState` and `switches.registration`. Both are function fields.
 - Vite bundles `functions/src` with core into `functions/lib/index.js`. The Firebase libraries stay external.
 - `tools/generate-functions-lock.mjs` writes `functions/package-lock.json` from the root lockfile, because the deploy uploads only `functions/`.

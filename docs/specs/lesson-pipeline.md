@@ -47,7 +47,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 One run handles one source of one learner.
 
-1. Read the source. The CLI reads a `documents.get` JSON file. Reading the Doc as `doc-sync` stays with Stage 8.
+1. Read the source. The CLI reads a `documents.get` JSON file. Reading the Doc with the learner's grant stays with Stage 8.
 2. Flatten, split and hash each section with `packages/core`.
 3. Compare the hashes with the stored ones. Only new or changed sections continue. An empty section is skipped and counted.
 4. A source is a first import when it has no stored sections, or when its first import mark is set and no section holds a hash. It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
