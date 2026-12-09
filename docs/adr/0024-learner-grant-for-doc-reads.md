@@ -10,6 +10,7 @@ This ADR supersedes these parts of [ADR 0009](0009-google-doc-access.md):
 - [Sync access](0009-google-doc-access.md#sync-access)
 - the link invariant 'A link passes only when `doc-sync` can read the Doc.'
 - the sentence 'No learner token is stored.'
+- the sentence 'The check assumes the Doc lets editors share.'
 - the Consequences on the stored token, the share with the service account and `writersCanShare`
 
 The rest of ADR 0009 stays in force. That covers the Link check, the other Link invariants and the Fallback.
