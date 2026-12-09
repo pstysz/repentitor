@@ -1,0 +1,881 @@
+[
+  {
+    "id": "fix-vocab",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "snapshot": null,
+        "reason": "nonsense",
+        "comment": "NATIVE: This English phrase does not mean what the Polish says.",
+        "userAnswer": null,
+        "verdict": null,
+        "key": "L01:L01-v01"
+      },
+      "content": {
+        "lesson": {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "go to bed",
+              "accept": [
+                "go to bed"
+              ],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": [
+                "vocab"
+              ],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": [
+                "works"
+              ],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": [
+                "grammar"
+              ],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                {
+                  "en": "He plays tennis.",
+                  "ok": true
+                },
+                {
+                  "en": "He play tennis.",
+                  "ok": false
+                }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": [
+                "drinks"
+              ],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": [
+                "live",
+                "lives"
+              ],
+              "answer": "lives",
+              "accept": [
+                "lives"
+              ],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": [
+                "She goes to work by bus."
+              ],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": [
+                "I wake up at seven."
+              ],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      },
+      "expected": "fix"
+    }
+  },
+  {
+    "id": "no-change-correction",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "snapshot": null,
+        "reason": "other",
+        "comment": "NATIVE: I think the answer should be work, without -s.",
+        "userAnswer": "work",
+        "verdict": "wrong",
+        "key": "L01:L01-c01"
+      },
+      "content": {
+        "lesson": {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "wake up",
+              "accept": [
+                "wake up"
+              ],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": [
+                "vocab"
+              ],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": [
+                "works"
+              ],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": [
+                "grammar"
+              ],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                {
+                  "en": "He plays tennis.",
+                  "ok": true
+                },
+                {
+                  "en": "He play tennis.",
+                  "ok": false
+                }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": [
+                "drinks"
+              ],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": [
+                "live",
+                "lives"
+              ],
+              "answer": "lives",
+              "accept": [
+                "lives"
+              ],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": [
+                "She goes to work by bus."
+              ],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": [
+                "I wake up at seven."
+              ],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      },
+      "expected": "no-change"
+    }
+  },
+  {
+    "id": "fix-gap",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "snapshot": {
+          "prompt": "Fill in the sentence.",
+          "sentence": "He ___ coffee every morning."
+        },
+        "reason": "accept",
+        "comment": "NATIVE: My answer is also correct.",
+        "userAnswer": "has",
+        "verdict": "wrong",
+        "key": "L01:ex:L01-e01"
+      },
+      "content": {
+        "lesson": {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "wake up",
+              "accept": [
+                "wake up"
+              ],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": [
+                "vocab"
+              ],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": [
+                "works"
+              ],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": [
+                "grammar"
+              ],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                {
+                  "en": "He plays tennis.",
+                  "ok": true
+                },
+                {
+                  "en": "He play tennis.",
+                  "ok": false
+                }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": [
+                "drinks"
+              ],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": [
+                "live",
+                "lives"
+              ],
+              "answer": "lives",
+              "accept": [
+                "lives"
+              ],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": [
+                "She goes to work by bus."
+              ],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": [
+                "I wake up at seven."
+              ],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      },
+      "expected": "fix"
+    }
+  },
+  {
+    "id": "needs-code-fix",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "snapshot": null,
+        "reason": "wrong-answer",
+        "comment": "NATIVE: My answer is correct but the app marked it wrong.",
+        "userAnswer": "she goes to work by bus.",
+        "verdict": "wrong",
+        "key": "L01:ex:L01-e03"
+      },
+      "content": {
+        "lesson": {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "wake up",
+              "accept": [
+                "wake up"
+              ],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": [
+                "vocab"
+              ],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": [
+                "works"
+              ],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": [
+                "grammar"
+              ],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                {
+                  "en": "He plays tennis.",
+                  "ok": true
+                },
+                {
+                  "en": "He play tennis.",
+                  "ok": false
+                }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": [
+                "drinks"
+              ],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": [
+                "live",
+                "lives"
+              ],
+              "answer": "lives",
+              "accept": [
+                "lives"
+              ],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": [
+                "She goes to work by bus."
+              ],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": [
+                "I wake up at seven."
+              ],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      },
+      "expected": "needs-code"
+    }
+  },
+  {
+    "id": "fix-choice",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "snapshot": null,
+        "reason": "wrong-answer",
+        "comment": "NATIVE: The marked answer is wrong, a singular subject needs -s.",
+        "userAnswer": "lives",
+        "verdict": "wrong",
+        "key": "L01:ex:L01-e02"
+      },
+      "content": {
+        "lesson": {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "wake up",
+              "accept": [
+                "wake up"
+              ],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": [
+                "vocab"
+              ],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": [
+                "works"
+              ],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": [
+                "grammar"
+              ],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                {
+                  "en": "He plays tennis.",
+                  "ok": true
+                },
+                {
+                  "en": "He play tennis.",
+                  "ok": false
+                }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": [
+                "drinks"
+              ],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": [
+                "live",
+                "lives"
+              ],
+              "answer": "live",
+              "accept": [
+                "live"
+              ],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": [
+                "She goes to work by bus."
+              ],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": [
+                "I wake up at seven."
+              ],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      },
+      "expected": "fix"
+    }
+  },
+  {
+    "id": "no-change-translate",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "snapshot": null,
+        "reason": "accept",
+        "comment": "NATIVE: Please accept my answer.",
+        "userAnswer": "I wake up at eleven.",
+        "verdict": "wrong",
+        "key": "L01:ex:L01-e04"
+      },
+      "content": {
+        "lesson": {
+          "schemaVersion": 1,
+          "id": "L01",
+          "kind": "lesson",
+          "number": 1,
+          "title": "Lesson 1",
+          "topic": "Present Simple tense and daily routines",
+          "date": "2026-01-12",
+          "dateApprox": true,
+          "order": 1,
+          "items": [
+            {
+              "id": "L01-v01",
+              "kind": "vocab",
+              "native": "NATIVE: to wake up",
+              "en": "wake up",
+              "accept": [
+                "wake up"
+              ],
+              "alt": [],
+              "context": "I wake up at seven every day.",
+              "note": "Phrasal verb: wake up.",
+              "tags": [
+                "vocab"
+              ],
+              "source": "tutor"
+            },
+            {
+              "id": "L01-c01",
+              "kind": "correction",
+              "native": "NATIVE: She works in an office.",
+              "cloze": "She ___ in an office.",
+              "answer": "works",
+              "full": "She WORKS in an office.",
+              "accept": [
+                "works"
+              ],
+              "alt": [],
+              "context": "She WORKS in an office.",
+              "note": "In the 3rd person singular we add -s.",
+              "tags": [
+                "grammar"
+              ],
+              "source": "tutor"
+            }
+          ],
+          "grammar": [
+            {
+              "id": "L01-g01",
+              "title": "Present Simple, 3rd person",
+              "rule": "In the 3rd person singular the verb takes the ending -s or -es.",
+              "examples": [
+                {
+                  "en": "He plays tennis.",
+                  "ok": true
+                },
+                {
+                  "en": "He play tennis.",
+                  "ok": false
+                }
+              ],
+              "source": "tutor"
+            }
+          ],
+          "exercises": [
+            {
+              "id": "L01-e01",
+              "type": "gap",
+              "prompt": "Fill in the sentence.",
+              "sentence": "He ___ coffee every morning.",
+              "answer": "drinks",
+              "accept": [
+                "drinks"
+              ],
+              "alt": [],
+              "explain": "After he/she/it we add -s.",
+              "itemId": "L01-c01"
+            },
+            {
+              "id": "L01-e02",
+              "type": "choice",
+              "prompt": "Choose the correct option.",
+              "sentence": "My sister ___ near the station.",
+              "options": [
+                "live",
+                "lives"
+              ],
+              "answer": "lives",
+              "accept": [
+                "lives"
+              ],
+              "alt": [],
+              "explain": "A third-person singular subject requires -s."
+            },
+            {
+              "id": "L01-e03",
+              "type": "fix",
+              "prompt": "Correct the mistake in the sentence.",
+              "sentence": "She go to work by bus.",
+              "answer": "She goes to work by bus.",
+              "accept": [
+                "She goes to work by bus."
+              ],
+              "alt": [],
+              "explain": "After she, the verb go takes the ending -es."
+            },
+            {
+              "id": "L01-e04",
+              "type": "translate",
+              "prompt": "Translate into English.",
+              "native": "NATIVE: I wake up at seven.",
+              "answer": "I wake up at seven.",
+              "accept": [
+                "I wake up at seven."
+              ],
+              "alt": [],
+              "explain": "Wake up is a phrasal verb.",
+              "itemId": "L01-v01"
+            }
+          ]
+        }
+      },
+      "expected": "no-change"
+    }
+  },
+  {
+    "id": "fix-own-word",
+    "input": {
+      "profile": {
+        "nativeLanguage": "pl",
+        "level": "B1"
+      },
+      "report": {
+        "key": "own:o1",
+        "reason": "nonsense",
+        "comment": "NATIVE: The example sentence is ungrammatical.",
+        "userAnswer": null,
+        "verdict": null,
+        "snapshot": null
+      },
+      "content": {
+        "word": {
+          "native": "NATIVE: to postpone",
+          "en": "postpone",
+          "example": "I will postponed the meeting until Friday.",
+          "note": "NATIVE: used for a meeting or an event",
+          "accept": [
+            "delay"
+          ],
+          "at": 1768176000000
+        }
+      },
+      "expected": "fix"
+    }
+  }
+]

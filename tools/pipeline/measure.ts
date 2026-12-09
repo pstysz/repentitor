@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { toStructuredSchema } from '@repentitor/core/lesson/json-schema';
-import type { InteractiveTaskClass } from '@repentitor/core/store/platform-config';
+import { entryKey } from '@repentitor/core/store/ids';
+import type { TaskClass } from '@repentitor/core/store/platform-config';
+import { REPORT_REASONS } from '@repentitor/core/store/report';
+import { wordSchema } from '@repentitor/core/store/words';
 import {
   buildParams,
   type CallOutcome,
@@ -13,7 +16,7 @@ import {
 import { cost } from '@repentitor/pipeline/cost';
 import { type CallResult, checkTaskResponse, type Outcome, readJson, stopFailure, type TaskParser, timedOut } from '@repentitor/pipeline/failure';
 import { type CostGuard, type GuardEntry, guardEntry, reserveThen } from '@repentitor/pipeline/guard';
-import { modelId } from '@repentitor/pipeline/models';
+import { modelId, readPipelineSettings } from '@repentitor/pipeline/models';
 import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { failureOf, SETTLE_MARGIN_MS } from '@repentitor/pipeline/single';
 import { checkInputSchema, checkRequest } from '@repentitor/pipeline/tasks/check';
@@ -21,6 +24,7 @@ import { explainInputSchema, explainRequest, profileSchema } from '@repentitor/p
 import { hintInputSchema, hintRequest } from '@repentitor/pipeline/tasks/hint';
 import { levelInputLessons, levelRequest, pickLevelLessons } from '@repentitor/pipeline/tasks/level';
 import { TASK_OUTPUTS } from '@repentitor/pipeline/tasks/outputs';
+import { reportRequest, snapshotCap } from '@repentitor/pipeline/tasks/report';
 import { sentencesInputSchema, sentencesRequest } from '@repentitor/pipeline/tasks/sentences';
 import { wordInputSchema, wordRequest } from '@repentitor/pipeline/tasks/word';
 import { z } from 'zod';
@@ -78,6 +82,9 @@ export const CONFIGS: readonly Config[] = ['Claude Haiku 5.5', 'Claude Sonnet 5.
   (['low', 'medium'] as const).map((effort) => ({ model: modelId(name), effort })),
 );
 
+export const configsOf = (taskClass: TaskClass): readonly Config[] =>
+  taskClass === 'report' ? (['low', 'medium'] as const).map((effort) => ({ model: readPipelineSettings().model, effort })) : CONFIGS;
+
 type ClassRequest = { request: Pick<ModelCall, 'system' | 'messages' | 'format'>; output: TaskParser<unknown> };
 
 const levelCaseSchema = z.strictObject({
@@ -85,22 +92,43 @@ const levelCaseSchema = z.strictObject({
   lessons: z.array(z.looseObject({ order: z.number(), kind: z.enum(['lesson', 'homework']) })),
 });
 
+const readParameters = () => readFileSync(new URL('../../docs/parameters.md', import.meta.url), 'utf8');
+
 const levelBuild = (prompt: string, input: unknown) => {
   const { profile, lessons } = levelCaseSchema.parse(input);
-  const parameters = readFileSync(new URL('../../docs/parameters.md', import.meta.url), 'utf8');
-  return levelRequest(prompt, profile, pickLevelLessons(lessons, levelInputLessons(parameters)).lessons);
+  return levelRequest(prompt, profile, pickLevelLessons(lessons, levelInputLessons(readParameters())).lessons);
 };
 
-const BUILDS: Record<InteractiveTaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
+export const reportCaseSchema = z.strictObject({
+  profile: profileSchema,
+  report: z.strictObject({
+    key: entryKey,
+    reason: z.enum(REPORT_REASONS),
+    comment: z.string(),
+    userAnswer: z.string().nullable(),
+    verdict: z.enum(['empty', 'correct', 'alt', 'typo', 'wrong']).nullable(),
+    snapshot: z.record(z.string(), z.unknown()).nullable(),
+  }),
+  content: z.union([z.strictObject({ lesson: z.record(z.string(), z.unknown()) }), z.strictObject({ word: wordSchema })]),
+  expected: z.enum(['fix', 'no-change', 'needs-code']),
+});
+
+const reportBuild = (prompt: string, input: unknown) => {
+  const { profile, report, content } = reportCaseSchema.parse(input);
+  return reportRequest(prompt, { profile, report, content }, snapshotCap(readParameters()));
+};
+
+const BUILDS: Record<TaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
   hint: (prompt, input) => hintRequest(prompt, hintInputSchema.parse(input)),
   check: (prompt, input) => checkRequest(prompt, checkInputSchema.parse(input)),
   explain: (prompt, input) => explainRequest(prompt, explainInputSchema.parse(input)),
   word: (prompt, input) => wordRequest(prompt, wordInputSchema.parse(input)),
   sentences: (prompt, input) => sentencesRequest(prompt, sentencesInputSchema.parse(input)),
   level: levelBuild,
+  report: reportBuild,
 };
 
-export const requestOf = (taskClass: InteractiveTaskClass, prompt: string, input: unknown): ClassRequest => {
+export const requestOf = (taskClass: TaskClass, prompt: string, input: unknown): ClassRequest => {
   const { output, schema } = TASK_OUTPUTS[taskClass];
   return { request: { ...BUILDS[taskClass](prompt, input), format: { type: 'json_schema', schema } }, output };
 };
@@ -179,7 +207,7 @@ export type Row = Config & {
 
 type Case = { id: string; input: unknown };
 
-export type ClassPlan = { taskClass: InteractiveTaskClass; prompt: string; cases: readonly Case[]; rubric: string; nativeLanguage: string };
+export type ClassPlan = { taskClass: TaskClass; prompt: string; cases: readonly Case[]; rubric: string; nativeLanguage: string };
 
 type Measured = { rows: Row[]; remaining: number | null };
 
@@ -211,7 +239,7 @@ export const measureClass = async (deps: MeasureDeps, { taskClass, prompt, cases
   const rows: Row[] = [];
   for (const { id: caseId, input } of cases) {
     const { request, output } = requestOf(taskClass, prompt, input);
-    for (const config of CONFIGS) {
+    for (const config of configsOf(taskClass)) {
       const id = `${taskClass}-${caseId}-${config.model}-${config.effort}`;
       const paid = await paidCall(deps, id, { ...request, ...config, maxTokens: MAX_TOKENS });
       if (paid.kind === 'refused') return { rows, remaining: paid.remaining };
@@ -239,14 +267,14 @@ const passes = (rows: readonly Row[], criteria: readonly string[]): boolean =>
   rows.every(({ outcome }) => !MODEL_FAILURES.includes(outcome.kind)) &&
   criteria.every((criterion) => mean(rows.map(({ scores }) => scores?.[criterion]?.score ?? 0)) >= PASS_MEAN);
 
-export const choose = (rows: readonly Row[], criteria: readonly string[]): Choice | 'incomplete' | null => {
+export const choose = (rows: readonly Row[], criteria: readonly string[], taskClass: TaskClass): Choice | 'incomplete' | null => {
   if (rows.some(({ outcome, scores }) => outcome.kind === 'api' || (outcome.kind === 'ok' && scores === null))) return 'incomplete';
   let best: Choice | null = null;
-  for (const { model, effort } of CONFIGS) {
+  for (const { model, effort } of configsOf(taskClass)) {
     const own = rows.filter((row) => row.model === model && row.effort === effort);
     if (!passes(own, criteria)) continue;
     const meanCost = mean(own.map((row) => row.cost));
-    if (best !== null && best.meanCost <= meanCost) continue;
+    if (best !== null && (taskClass === 'report' || best.meanCost <= meanCost)) continue;
     const largestOutput = Math.max(...own.map((row) => row.output));
     best = {
       model,
