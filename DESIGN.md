@@ -595,7 +595,7 @@ Full-width buttons at 56 px with a 2 px border, bold 1.125rem text. After the an
 
 ### Chips
 
-A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-strong` border and Small type. Variants tint with `ok`, `bad` or `warn`. The line chip fills with the line plate. The New chip of the Reports view fills with `ink` and sets its text in `bg`.
+A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-strong` border and Small type. Variants tint with `ok`, `bad` or `warn`. The line chip fills with the line plate. The New chip of the Reports view fills with `ink` and sets its text in `bg`. The chips of the Sync view are in [Section chips](#section-chips).
 
 ### Notices
 
@@ -638,6 +638,7 @@ An expanded task row ends with its actions, in this order:
 
 A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
+- **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. The row opens the [Sync view](#sync-view).
 - **Removed tasks**: the count, such as "3 tasks".
 - **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
@@ -771,6 +772,54 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 - **Show as text**: the open button takes its expanded outline. Below it a read-only textarea at least 240 px high holds the file in 1rem text without wrapping. The file name labels it, such as "repentitor-export-2026-12-01.json". An outlined Secondary "Copy" sits under it.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Export needs a connection.", sits above the disabled "Download all my data". Its "Show as text" is disabled too. The Anki section stays enabled.
 
+### Sync view
+
+A subview at `/sync`. The band holds Back to Profile and the title "Sync". The view has no Primary. A lead in `ink-2` sits under the band: "RepENtitor reads your linked Docs and writes a lesson for each new or changed section." The list of sources follows under a 1 px `rule`.
+
+- **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Refresh needs a connection.", above the list. Every Refresh is disabled.
+- **Maintenance**: a base notice above the list, with an info icon in `ink-2`, titled "Sync is off for maintenance". It says that Refresh is off and that lessons and progress are safe. Every Refresh is disabled.
+- **Source**: one block per source, 24 px above and below, divided by 1 px `rule` lines. A block is a list entry, not a card.
+
+### Source block
+
+A block stacks its parts 4 px apart, in this order.
+
+- **Title**: the Doc title in Title type. It wraps anywhere.
+- **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch" and "Limit reached. Sections wait for the next check." A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
+- **Meta lines**: "Last run Dec 9, 18:30", then "failed 2 times in a row" after a failed run. A second line reads "18 of 19 sections have a lesson", with bold figures, in `ink-3`.
+- **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below. A paused source shows the paused notice only, not the notice of its last cause.
+- **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline and in maintenance. It stays enabled for a paused source. The state is named in the result line or the view line.
+- **Sections**: the label "Sections" in Label type `ink-2`, 20 px above the chips.
+
+| Cause | Tone | Title |
+|---|---|---|
+| `readError` | `bad` | RepENtitor cannot read this Doc |
+| `emptyBody` | `warn` | This Doc is empty |
+| `noSections` | `warn` | No sections found |
+| `duplicateHeadings` | `warn` | Two sections share a heading |
+| `error` | `bad` | Something went wrong |
+| `pipeline` | `warn` | Claude did not finish the last run |
+| paused | `warn` | Paused after repeated failures |
+
+The text under the title names the recovery. The paused text reads "Last cause: <cause>. Refresh runs it now. A run that works returns it to the schedule." `readError` adds the Text button "Link the Doc again" with a link icon. A pause adds it only when the last cause is `readError`.
+
+### Section chips
+
+A section chip is a label. It holds an icon, the section id and, for every state but the first, a word after a dot. Chips wrap on rows with 8 px between them, in id order. A chip shows one state, and colour is never the only cue.
+
+| State | Icon | Look |
+|---|---|---|
+| Has a lesson | check in `ok` | Plain. No word. |
+| Not imported | dashed circle | Dashed border. "Not imported". |
+| Waiting | clock | Plain. "Waiting". |
+| Short | ruler | Plain. "Short". |
+| Held | pause in `warn` | `warn` border, `warn-bg` fill. "Held". |
+| Failed | cross in `bad` | `bad` border, `bad-bg` fill. "Failed". |
+| Missing | minus | Dashed border, `ink-3` text. "Missing". |
+| In another Doc | link | `rule` border, `ink-3` text. "In another Doc". |
+
+Only Held and Failed tint.
+
 ### Diagnostics view
 
 A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 0, 402 × 103". A value the browser does not give reads "Not available".
@@ -871,4 +920,5 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** use translations amber outside `translate` cards, and don't let warn orange drift toward it.
 - **Don't** load fonts from a font CDN.
 - **Don't** write "hard" in the UI for a hard entry. Its UI label is "Tricky".
+- **Don't** show the state of a section by colour alone. Every state of a section chip has its own icon.
 - **Don't** put a shadow on a chart tooltip. It floats on `raised` with a 1 px `rule` border.
