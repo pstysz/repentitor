@@ -154,6 +154,7 @@ describe('lessonCall', () => {
     firstImportSize: 20,
     callTimeoutMs: 300000,
     pendingBatchLifetimeMs: 90_000_000,
+    shortSectionThreshold: 0,
     resultRetentionMs: 2_505_600_000,
   };
   const profile: LearnerProfile = { firstName: 'Learner', nativeLanguage: 'pl', level: 'B1', interests: ['cooking', 'music'] };

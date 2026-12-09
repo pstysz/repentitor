@@ -16,6 +16,7 @@ export type PipelineSettings = {
   callTimeoutMs: number;
   pendingBatchLifetimeMs: number;
   resultRetentionMs: number;
+  shortSectionThreshold: number;
 };
 
 const allowlistRow = 'Model allowlist';
@@ -26,6 +27,7 @@ const firstImportSizeRow = 'First import size';
 const callTimeoutRow = 'Model call timeout';
 const pendingBatchLifetimeRow = 'Pending batch lifetime';
 const resultRetentionRow = 'Message Batch result retention';
+const shortSectionThresholdRow = 'Short section threshold';
 export const modelPattern = /^(Claude [A-Za-z]+ \d+(?:\.\d+)?)(?:\.|$)/;
 const effortPattern = /^`(low|medium|high)`/;
 const maxTokensPattern = /^([\d,]+) tokens/;
@@ -33,6 +35,7 @@ const firstImportSizePattern = /^the (\d+) most recent sections/;
 const callTimeoutPattern = /^(\d+) minutes/;
 const pendingBatchLifetimePattern = /^(\d+) hours/;
 const resultRetentionPattern = /^(\d+) days/;
+const shortSectionThresholdPattern = /^a changed section under (\d+) characters/;
 
 export const parameterCell = (markdown: string, name: string): string => {
   for (const line of markdown.split('\n')) {
@@ -71,7 +74,20 @@ export function parsePipelineSettings(markdown: string): PipelineSettings {
   const pendingBatchLifetimeMs =
     Number(read(pendingBatchLifetimeRow, parameterCell(markdown, pendingBatchLifetimeRow), pendingBatchLifetimePattern)) * 3_600_000;
   const resultRetentionMs = Number(read(resultRetentionRow, parameterCell(markdown, resultRetentionRow), resultRetentionPattern)) * 86_400_000;
-  return { allowlist, model, effort, maxTokens, firstImportSize, callTimeoutMs, pendingBatchLifetimeMs, resultRetentionMs };
+  const shortSectionThreshold = Number(
+    read(shortSectionThresholdRow, parameterCell(markdown, shortSectionThresholdRow), shortSectionThresholdPattern),
+  );
+  return {
+    allowlist,
+    model,
+    effort,
+    maxTokens,
+    firstImportSize,
+    callTimeoutMs,
+    pendingBatchLifetimeMs,
+    resultRetentionMs,
+    shortSectionThreshold,
+  };
 }
 
 export function readPipelineSettings(): PipelineSettings {

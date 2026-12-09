@@ -14,6 +14,7 @@ const rows = {
   callTimeout: row('Model call timeout', '5 minutes'),
   pendingBatchLifetime: row('Pending batch lifetime', '25 hours: the 24-hour expiry of a batch request plus 1 hour'),
   resultRetention: row('Message Batch result retention', '29 days after the batch is created'),
+  shortSectionThreshold: row('Short section threshold', 'a changed section under 300 characters waits, as in the legacy sync job'),
 };
 
 const markdown = (settingRows: string[]): string =>
@@ -23,7 +24,7 @@ const all = Object.values(rows);
 
 const replacing = (original: string, replacement: string): string => markdown(all.map((r) => (r === original ? replacement : r)));
 
-test('parsePipelineSettings reads the eight rows', () => {
+test('parsePipelineSettings reads the nine rows', () => {
   expect(parsePipelineSettings(markdown(all))).toStrictEqual({
     allowlist: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
     model: 'claude-sonnet-5-5',
@@ -33,7 +34,13 @@ test('parsePipelineSettings reads the eight rows', () => {
     callTimeoutMs: 300000,
     pendingBatchLifetimeMs: 90_000_000,
     resultRetentionMs: 2_505_600_000,
+    shortSectionThreshold: 300,
   });
+});
+
+test('parsePipelineSettings throws on an unreadable short section threshold', () => {
+  const unreadable = row('Short section threshold', 'all short sections');
+  expect(() => parsePipelineSettings(replacing(rows.shortSectionThreshold, unreadable))).toThrow('cannot read the "Short section threshold" row');
 });
 
 test('parsePipelineSettings throws on a missing row', () => {
@@ -101,5 +108,7 @@ test('readPipelineSettings reads docs/parameters.md', () => {
   expect(Number.isInteger(settings.firstImportSize)).toBe(true);
   expect(settings.firstImportSize).toBeGreaterThan(0);
   expect(settings.callTimeoutMs).toBeGreaterThan(0);
+  expect(Number.isInteger(settings.shortSectionThreshold)).toBe(true);
+  expect(settings.shortSectionThreshold).toBeGreaterThan(0);
   for (const id of settings.allowlist) expect(Object.values(MODEL_IDS)).toContain(id);
 });

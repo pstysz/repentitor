@@ -30,6 +30,7 @@ const SETTINGS: PipelineSettings = {
   firstImportSize: 2,
   callTimeoutMs: 300000,
   pendingBatchLifetimeMs: 90_000_000,
+  shortSectionThreshold: 0,
   resultRetentionMs: 2_505_600_000,
 };
 
