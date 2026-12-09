@@ -1,5 +1,6 @@
 import { type JSX, useState } from 'react';
 import { signInErrorKey } from '../auth/sign-in-error.ts';
+import { WithdrawConsent } from '../boot/WithdrawConsent.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { primary, spinner } from '../theme/button.css.ts';
@@ -74,6 +75,7 @@ export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element
         <div className={styles.legal}>
           <LegalLinks />
         </div>
+        <WithdrawConsent variant="signIn" />
       </div>
     </main>
   );

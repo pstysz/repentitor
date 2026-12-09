@@ -7,6 +7,7 @@ The decisions live elsewhere. This file holds the mechanisms behind them.
 - [ADR 0004](../adr/0004-react-vite-pwa.md): the PWA and its offline follow-ups.
 - [ADR 0006](../adr/0006-auth-open-signup-and-admin.md): Google sign-in, the blocking sign-up function and the `admin` claim.
 - [ADR 0010](../adr/0010-app-check-and-consent.md): App Check, the cookie rule and the Performance Monitoring opt-in.
+- [ADR 0025](../adr/0025-heartbeat-database-consent.md): the consent to the Firebase heartbeat database.
 - [ADR 0011](../adr/0011-privacy-and-data-rights.md): the minimum age and the logging rule.
 - [Stack](../architecture.md#stack): the only list of product technologies.
 - [Non-functional requirements](../architecture.md#non-functional-requirements): phone width, card reaction time and offline training.
@@ -346,6 +347,8 @@ The inventory was measured on 2026-12-07 on the review site in a fresh Chrome pr
 Rows marked transient were seen only in the browser's storage write log, not at a capture point.
 In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`.
 
+The app now starts Firebase only after the learner accepts the [heartbeat consent](public-launch.md#heartbeat-consent). So the Firebase rows of the first load are first seen after accept, from code. Measured rows keep their text.
+
 | Kind | Name | Domain | Set by | Purpose | Strictly necessary | First seen | After sign-out |
 |---|---|---|---|---|---|---|---|
 | Cookie | `_GRECAPTCHA` | `www.google.com`, path `/recaptcha`, Secure, HttpOnly, SameSite None | reCAPTCHA Enterprise script of App Check | bot risk analysis for App Check | yes, per ADR 0010 | first load. A headless first load with no address bar set only this cookie. | stays |
@@ -359,6 +362,7 @@ In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`
 | Local storage | `repentitor.reportsSeen.<uid>` | `<APP_ORIGIN>` | `app/src/reports/seen.ts` | the seen count and time of report answers on this device | yes | sign-in, from code. Not measured | removed |
 | Local storage | `repentitor.unsynced` | `<APP_ORIGIN>` | `app/src/offline/unsynced.ts` | count of answers not uploaded yet | yes | transient during the session | removed at 0 |
 | Local storage | `repentitor.perf` | `<APP_ORIGIN>` | `app/src/perf/opt-in.ts` | the opt-in choice | yes, it records the choice | opt-in | removed |
+| Local storage | `repentitor.storageConsent` | `<APP_ORIGIN>` | `app/src/boot/` | records the storage answer | yes, it records the choice | first launch, from code. Not measured | stays. A withdrawal removes it. |
 | Local storage | `@firebase/performance/config`, `@firebase/performance/configexpire` | `<APP_ORIGIN>` | Performance Monitoring SDK | cached sampling config | no, opt-in only | opt-in | stay. Issue #684 deletes them on opt-out and sign-out. |
 | Local storage | `repentitor.push` | `<APP_ORIGIN>` | `app/src/push/register.ts` | the push id and its uid | yes, with reminders on | reminders on, from code. Not measured | removed after `unregister()` succeeds |
 | Local storage | `__sak` | `<APP_ORIGIN>` | Firebase Auth | storage availability probe | yes | transient | removed at once |
@@ -369,7 +373,7 @@ In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`
 | IndexedDB | `firebaseLocalStorageDb` | `<APP_ORIGIN>` | Firebase Auth | signed-in user and tokens | yes | first load | database stays, user entry removed |
 | IndexedDB | `firestore/[DEFAULT]/<PROJECT_ID>/main` | `<APP_ORIGIN>` | Firestore persistent cache (`app/src/boot/boot.ts`) | offline lessons, progress and the write queue | yes | sign-in | removed |
 | IndexedDB | `firebase-app-check-database` | `<APP_ORIGIN>` | App Check | cached App Check token | yes, per ADR 0010 | first load | stays |
-| IndexedDB | `firebase-heartbeat-database` | `<APP_ORIGIN>` | Firebase SDK | dates of SDK use and the SDK version string, sent as a header with Firebase requests. No identifier. The app cannot turn it off. | yes, treated as strictly necessary per ADR 0010. Issue #15 settles it. | first load | stays |
+| IndexedDB | `firebase-heartbeat-database` | `<APP_ORIGIN>` | Firebase SDK | dates of SDK use and the SDK version string, sent as a header with Firebase requests. No identifier. The app cannot turn it off. | no, it needs consent per ADR 0025 | after accept, from code. Not measured | stays. A withdrawal deletes it. |
 | IndexedDB | `firebase-installations-database` | `<APP_ORIGIN>` | Firebase Installations, pulled in by Performance Monitoring and by FCM (`app/src/push/register.ts`) | installation ID for Performance Monitoring and the push id | yes while reminders are on. Otherwise no, opt-in only | opt-in | stays. Issue #684 deletes it after `unregister()`, and not on an opt-out while `repentitor.push` exists. |
 | IndexedDB | `firebase-messaging-database` | `<APP_ORIGIN>` | FCM | the FID registration and its refresh time | yes, with reminders on | reminders on, from code. Not measured | the registration entry is removed by `unregister()` |
 | Cache Storage | `workbox-precache-v2-<APP_ORIGIN>/` | `<APP_ORIGIN>` | Workbox service worker (`app/src/sw.ts`) | precached app shell | yes | first load | stays |

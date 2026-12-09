@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createStorageConsent, STORAGE_CONSENT_KEY } from '../boot/storage-consent.ts';
 import { createPush, type MessagingCalls, PUSH_KEY } from '../push/register.ts';
 import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin, signedOutCleanup } from './sign-out.ts';
 
@@ -39,6 +40,28 @@ test('removeAppKeys keeps the push key', () => {
   removeAppKeys(localStorage);
   expect(localStorage.length).toBe(1);
   expect(localStorage.getItem(PUSH_KEY)).toBe(JSON.stringify({ uid: 'learner-1', id: 'id-1' }));
+});
+
+test('removeAppKeys keeps the storage consent key', () => {
+  localStorage.setItem(STORAGE_CONSENT_KEY, '{"heartbeat":true}');
+  localStorage.setItem('repentitor.perf', '1');
+  removeAppKeys(localStorage);
+  expect(localStorage.length).toBe(1);
+  expect(localStorage.getItem(STORAGE_CONSENT_KEY)).toBe('{"heartbeat":true}');
+});
+
+test('the accept survives a signed-out start cleanup, so the next launch shows no banner', async () => {
+  createStorageConsent(localStorage).accept();
+  localStorage.setItem('repentitor.unsynced', '3');
+  const cleanup = signedOutCleanup({
+    storage: localStorage,
+    perf: { set: async () => undefined },
+    push: { release: async () => undefined },
+    clear: async () => undefined,
+  });
+  await cleanup();
+  expect(createStorageConsent(localStorage).accepted()).toBe(true);
+  expect(localStorage.getItem('repentitor.unsynced')).toBeNull();
 });
 
 test('leave closes, removes keys, then signs out', async () => {

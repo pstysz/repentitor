@@ -15,6 +15,13 @@ test('the Google button starts the sign-in', async () => {
   expect(signIn).toHaveBeenCalledOnce();
 });
 
+test('the withdraw control sits after the legal links', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  const withdraw = screen.getByRole('button', { name: 'Withdraw heartbeat database consent' });
+  const privacy = screen.getByRole('link', { name: /Privacy policy/ });
+  expect(privacy.compareDocumentPosition(withdraw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test('the closed notice shows before any attempt', () => {
   render(<SignIn signIn={async () => undefined} />);
   expect(screen.getByText('Registration is closed. Only invited accounts can sign in.')).toBeDefined();

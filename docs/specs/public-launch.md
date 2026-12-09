@@ -4,7 +4,7 @@ Status: Approved by the owner on 2026-12-02. It holds the mechanisms of stage "P
 The exit criteria are in the same section.
 
 [ADR 0006](../adr/0006-auth-open-signup-and-admin.md) and [ADR 0008](../adr/0008-claude-api-cost-guards.md#registration-and-imports) hold open sign-up and its guards.
-[ADR 0010](../adr/0010-app-check-and-consent.md) holds the reCAPTCHA cookie position. [ADR 0011](../adr/0011-privacy-and-data-rights.md) holds the processors, the retention, the data rights and the consent record.
+[ADR 0010](../adr/0010-app-check-and-consent.md) holds the reCAPTCHA cookie position. [ADR 0025](../adr/0025-heartbeat-database-consent.md) holds the consent to the Firebase heartbeat database. [ADR 0011](../adr/0011-privacy-and-data-rights.md) holds the processors, the retention, the data rights and the consent record.
 This file holds the pages, the code, the operator steps and the tests behind them.
 Current values are in [parameters.md](../parameters.md).
 
@@ -18,10 +18,11 @@ Each section below that has repository files ships in one PR.
 1. Legal pages, Auth domain and Processor terms. These three wait for no other section of this stage.
 2. Consent record, after Legal pages.
 3. Cookie check, after Legal pages.
-4. Consent screen, after Legal pages is deployed and after the Auth domain issue closes.
-5. Cost monitoring, after the Statistics tab of the Platform stage.
-6. Open registration, after all sections above and after the milestones of the Platform and Cutover stages close.
-7. Exit checks, last.
+4. Heartbeat consent, after Legal pages.
+5. Consent screen, after Legal pages is deployed and after the Auth domain issue closes.
+6. Cost monitoring, after the Statistics tab of the Platform stage.
+7. Open registration, after all sections above and after the milestones of the Platform and Cutover stages close.
+8. Exit checks, last.
 
 - #15 is the Cookie check issue. `/create-issues 11` edits its body to the operator review of [Cookie check](#cookie-check) and adds its blockers.
 - The Order of work names no issue of another milestone. Auth domain, Consent screen and Cookie check name their waits in their sections.
@@ -91,6 +92,7 @@ The policy covers each item below. The Legal pages issue drafts the text, and th
 | People named in the notes | GDPR Art. 14, [People named in the notes](../adr/0011-privacy-and-data-rights.md#people-named-in-the-notes) |
 | Minimum age | [Project limits](../parameters.md#project-limits) |
 | The `_GRECAPTCHA` cookie and reCAPTCHA | [ADR 0010](../adr/0010-app-check-and-consent.md#decision), #15 |
+| The Firebase heartbeat database and its consent | [ADR 0025](../adr/0025-heartbeat-database-consent.md), #15 |
 | Performance Monitoring as it is live at the [Operator review](#operator-review). #473 owns the later policy edit when its consent banner ships | [ADR 0010](../adr/0010-app-check-and-consent.md#decision), #473 |
 | Google user data: the `drive.file` scope and the Picker, what the app reads | [ADR 0009](../adr/0009-google-doc-access.md#decision) |
 | Version and the governing language | [Versions](#versions) |
@@ -123,6 +125,7 @@ One design step comes before any view code of the stage. The owner approves its 
 - The sign-in view in both states: with the fixed notice before [Open registration](#open-registration), and without it after.
 - The onboarding checkbox of [Onboarding](#onboarding).
 - The [Consent dialog](#consent-dialog).
+- The banner and the refusal state of [Heartbeat consent](#heartbeat-consent), and the withdrawal controls of Settings and the sign-in view. The Heartbeat consent issue (#697) holds these mockups and their approval.
 
 The step has its own issue. The Legal pages issue depends on it. The Consent record and Open registration PRs follow the Legal pages PR in the Order of work.
 
@@ -225,6 +228,21 @@ Output: the operator's position on #15, recorded as a comment.
 - A position that confirms [ADR 0010](../adr/0010-app-check-and-consent.md#decision) closes #15.
 - A position that fails it for `_GRECAPTCHA` or the Firebase heartbeat database makes a consent design for that storage an owner question. ADR 0010 then changes per the [lifecycle of ADR 0001](../adr/0001-record-architecture-decisions.md#lifecycle).
 - #473 owns the Performance Monitoring consent. #15 settles `_GRECAPTCHA` and the Firebase heartbeat database of the [Measured inventory](app-mvp.md#measured-inventory).
+- The operator ruled that the heartbeat database needs consent. [ADR 0025](../adr/0025-heartbeat-database-consent.md) records it, and [Heartbeat consent](#heartbeat-consent) holds the mechanism.
+
+## Heartbeat consent
+
+[ADR 0025](../adr/0025-heartbeat-database-consent.md) holds the decision. #15 holds the operator ruling. This section holds the mechanism, and #697 holds its issue. It ships in one PR, after the mockups of [Design](#design) are approved.
+
+- **Start**: `app/src/main.tsx` runs `startApp()` only when the stored answer is an accept, or in the click handler of Accept. No Firebase module runs before that.
+- **Answer**: the local storage key `repentitor.storageConsent` holds `{"heartbeat":true}`. Only an accept is stored. A device with no key asks again at the next launch. #473 adds its field to the same object.
+- **Sign-out**: `removeAppKeys` keeps the key. The answer belongs to the device, not to the account.
+- **Banner**: `app/src/boot/StorageConsent.tsx` shows the banner and the refusal state of [Storage consent](../../DESIGN.md#storage-consent). It imports no Firebase module.
+- **Leftover database**: without an accept, `main.tsx` calls `indexedDB.deleteDatabase('firebase-heartbeat-database')` once before the banner. It does not wait for the request.
+- **Withdrawal**: Settings and the sign-in view each hold a control. A click removes the key and reloads the page. The reload runs the leftover step.
+- **Other tabs**: a `storage` event for the key, or a cleared storage, reloads a tab that runs without an accept. Its Firebase connection closes, so the delete can finish.
+- **Scope**: only the heartbeat database goes. Auth, the Firestore cache and the App Check database stay strictly necessary, per [Storage inventory](app-mvp.md#storage-inventory).
+- **Policy**: both privacy pages name the database, the consent and the withdrawal, under a new version date.
 
 ## Processor terms
 
@@ -347,6 +365,10 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
   - The page generator fails on an empty controller value with a message that names both variables, and `VITE_EMULATORS=1` fills the test values.
   - The service worker denylist holds `/^\/privacy/` and `/^\/terms/` from the Legal pages PR, and `/^\/__\//` from the first Auth domain PR. The precache manifest holds no legal page.
   - The Google verification file of the review site host is in `app/dist`, from the second Auth domain PR.
+- Unit tests of the storage consent: no value, a bad value and `{"heartbeat":false}` read as not accepted. Accept stores the key and withdrawal removes it. A throwing storage reads as not accepted. `deleteDatabase` runs once with the heartbeat name, and an absent factory does nothing.
+- Unit tests of the start: with a spy for `boot`, a launch with no key shows the banner, calls `boot` 0 times and calls `deleteDatabase` once. Refuse shows the refusal state and `boot` stays at 0. Accept calls `boot` once under `StrictMode` and stores the key. A stored accept starts the app with no banner, also after the signed-out cleanup.
+- Component tests of the banner, the refusal state and the way back, of the withdrawal controls in Settings and the sign-in view, and of the reload of another tab on a `storage` event.
+- `e2e/storage-consent.spec.ts` runs with no stored answer. A first launch shows the banner, makes no emulator request and holds no `firebase*` database. A refusal holds the same. Accept creates `firebase-heartbeat-database`, which is the positive control. A withdrawal in Settings deletes it and shows the banner. `playwright.config.ts` seeds an accept for the other specs.
 - `e2e/closed-registration.spec.ts` and `newLearner` of `e2e/support.ts` check both onboarding checkboxes by label.
 
 ## Exit checks

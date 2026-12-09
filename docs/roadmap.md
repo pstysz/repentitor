@@ -220,10 +220,11 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The consent record of [ADR 0011](adr/0011-privacy-and-data-rights.md#consent-record): the callable, the text versions, the onboarding checkbox and the consent dialog.
   - The auth domain on `<APP_DOMAIN>` with brand verification.
   - The legal check of the reCAPTCHA cookie and the Firebase heartbeat database, issue #15.
+  - The storage consent banner for the Firebase heartbeat database, issue #697.
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration, which removes the closed notice of the sign-in view.
   - Cost monitoring, with a monthly cost check.
-  - A design step with mockups of the sign-in view, the onboarding checkbox and the consent dialog for owner review, before any view code of the stage.
+  - A design step with mockups of the sign-in view, the onboarding checkbox, the consent dialog and the storage consent banner for owner review, before any view code of the stage.
   - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
     The same consent screen serves Google sign-in and the Picker.
 - Exit criteria: a fresh test account signs up at `<APP_DOMAIN>`, links a synthetic Doc and finishes a session.

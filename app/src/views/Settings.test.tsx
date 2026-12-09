@@ -400,3 +400,28 @@ describe('Reminders editor: on or off, weekdays, time, next check', () => {
     expect(port.setReminders).not.toHaveBeenCalled();
   });
 });
+
+describe('Heartbeat database section', () => {
+  test('it is the third section, after Performance data', () => {
+    openWithPerf();
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(['Reminders', 'Performance data', 'Heartbeat database']);
+  });
+
+  test('it shows with no performance opt-in', () => {
+    mount();
+    expect(screen.getByRole('heading', { level: 2, name: 'Heartbeat database' })).toBeDefined();
+  });
+
+  test('it holds the help and the withdraw button', () => {
+    mount();
+    expect(screen.getByText(/Withdrawing deletes it and returns to the first screen\./)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Withdraw consent' })).toBeDefined();
+  });
+
+  test('it reads in Polish', () => {
+    mount(DEFAULT_REMINDERS, undefined, 'pl');
+    expect(screen.getByRole('heading', { level: 2, name: 'Baza heartbeat' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Wycofaj zgodę' })).toBeDefined();
+  });
+});

@@ -1,3 +1,4 @@
+import { STORAGE_CONSENT_KEY } from '../boot/storage-consent.ts';
 import type { PerfOptIn } from '../perf/opt-in.ts';
 import { PUSH_KEY, type Push } from '../push/register.ts';
 
@@ -25,7 +26,7 @@ export function removeAppKeys(storage: Storage): void {
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key?.startsWith(APP_KEY_PREFIX) && key !== PUSH_KEY) keys.push(key);
+    if (key?.startsWith(APP_KEY_PREFIX) && key !== PUSH_KEY && key !== STORAGE_CONSENT_KEY) keys.push(key);
   }
   for (const key of keys) storage.removeItem(key);
 }

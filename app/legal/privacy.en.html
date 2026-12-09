@@ -1,4 +1,4 @@
-<meta name="legal-version" content="2026-12-09">
+<meta name="legal-version" content="2026-12-10">
 <h2>Controller and contact</h2>
 <p>The controller of your personal data is %LEGAL_CONTROLLER_NAME%, who runs RepENtitor. This policy calls the controller the operator.</p>
 <p>Contact the operator about your data at %LEGAL_CONTACT_EMAIL%.</p>
@@ -41,7 +41,7 @@
 <li>Logs: a Cloud Logging bucket in the EU.</li>
 <li>Hosting, push messages, App Check and Performance Monitoring: global Google infrastructure.</li>
 <li>Text sent to the model: Anthropic in the United States.</li>
-<li>Your device: the app keeps a copy of the data it loads, such as your lessons, progress and settings, in browser storage, with the answers not yet uploaded, so it works offline. Firebase Authentication keeps your sign-in session there.</li>
+<li>Your device: the app keeps a copy of the data it loads, such as your lessons, progress and settings, in browser storage, with the answers not yet uploaded, so it works offline. Firebase Authentication keeps your sign-in session there. After you accept it, Firebase also keeps a heartbeat database there.</li>
 </ul>
 
 <h2>Retention</h2>
@@ -116,6 +116,18 @@
 <li>The sign-in view shows the reCAPTCHA notice.</li>
 </ul>
 <p>The app uses no third-party analytics and no advertising.</p>
+
+<h2>The Firebase heartbeat database</h2>
+<p>The Firebase software keeps a small database in your browser, named firebase-heartbeat-database.</p>
+<ul>
+<li>It holds the dates on which the app used Firebase and the version of the Firebase software. It holds no identifier.</li>
+<li>Firebase sends this data to Google with its requests.</li>
+<li>The app asks for your consent before it starts Firebase. Until you accept, the app starts no Firebase service and the database does not exist.</li>
+<li>Basis: your consent.</li>
+<li>If you refuse, the app cannot run, because it needs Firebase to start.</li>
+<li>You withdraw consent in Settings or on the sign-in view. The app then deletes the database and shows the first screen again.</li>
+<li>The app keeps your answer on the device, in browser storage, so it does not ask again. Withdrawal removes the answer.</li>
+</ul>
 
 <h2>Performance Monitoring</h2>
 <p>Firebase Performance Monitoring measures how fast the app loads and how long network requests take.</p>
