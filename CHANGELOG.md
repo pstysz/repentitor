@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.0](https://github.com/pstysz/repentitor/compare/v0.6.0...v0.7.0) (2026-12-08)
+
+
+### Features
+
+* **app:** link several docs per account and list them in profile ([#820](https://github.com/pstysz/repentitor/issues/820)) ([97649f6](https://github.com/pstysz/repentitor/commit/97649f6c67b6bbc7f821e50f68dad5f07aca05ff)), closes [#794](https://github.com/pstysz/repentitor/issues/794)
+* **flow:** cap the slots that the issues of one label hold ([#832](https://github.com/pstysz/repentitor/issues/832)) ([3273409](https://github.com/pstysz/repentitor/commit/3273409208228b25c626ecda387928dc0f38d079)), closes [#751](https://github.com/pstysz/repentitor/issues/751)
+* **flow:** file a worker-found owner step as an issue ([#830](https://github.com/pstysz/repentitor/issues/830)) ([af3a19d](https://github.com/pstysz/repentitor/commit/af3a19dc46c44ea662bca2a02bc2ef16a781f614)), closes [#761](https://github.com/pstysz/repentitor/issues/761)
+* **flow:** port the yaao-only tick checks and board fix ([#763](https://github.com/pstysz/repentitor/issues/763)) ([#837](https://github.com/pstysz/repentitor/issues/837)) ([13f7138](https://github.com/pstysz/repentitor/commit/13f71387ad1a43a4a6d562830a5d8470cee4e9ce))
+* **tools:** show the owner queue count in an owner tab ([#827](https://github.com/pstysz/repentitor/issues/827)) ([f4d9f1d](https://github.com/pstysz/repentitor/commit/f4d9f1d7bcc8698785c60cd9530399ee54333ade)), closes [#760](https://github.com/pstysz/repentitor/issues/760)
+
+
+### Bug Fixes
+
+* **app:** show the google account chooser at every sign-in ([#821](https://github.com/pstysz/repentitor/issues/821)) ([d4e4e31](https://github.com/pstysz/repentitor/commit/d4e4e316e67c4f121be6e674f51b165f22fc0126)), closes [#801](https://github.com/pstysz/repentitor/issues/801)
+
 ## [0.6.0](https://github.com/pstysz/repentitor/compare/v0.5.0...v0.6.0) (2026-12-08)
 
 
