@@ -277,6 +277,14 @@ describe('readResult', () => {
 });
 
 describe('runBatch', () => {
+  test('a changed short section creates no batch', async () => {
+    const h = harness();
+    const result = okOf(await runBatch(inputOf(h.deps, { settings: { ...SETTINGS, shortSectionThreshold: 10 }, state: await storedState() })));
+    expect(h.create).not.toHaveBeenCalled();
+    expect(result.report.short).toStrictEqual(['L02']);
+    expect(result.state.sections.L02?.short).toBe(true);
+  });
+
   test('a batch reserves all its entries in one reserve call, at the Batch prices', async () => {
     const h = harness();
     await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState() }));

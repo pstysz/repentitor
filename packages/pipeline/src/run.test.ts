@@ -192,6 +192,66 @@ describe('planRun', () => {
     const plan = await planRun(docOf(LINES), state, limitsOf(2));
     expect(plan.state.batch).toEqual(batch);
   });
+
+  describe('short sections', () => {
+    const CHANGED = [...LINES.slice(0, 3), 'blueberry', ...LINES.slice(4)];
+    const limits = (shortSectionThreshold: number) => ({ firstImportSize: 2, shortSectionThreshold });
+
+    test('a changed section under the threshold is skipped and keeps its hash', async () => {
+      const state = await storedState();
+      const clone = structuredClone(state);
+      const plan = await planRun(docOf(CHANGED), state, limits(10));
+      expect(plan.short).toEqual(['L02']);
+      expect(plan.send).toEqual([]);
+      expect(plan.state.sections.L02).toEqual({ hash: await hashSection('# Lesson 2\nbanana'), short: true });
+      expect(state).toEqual(clone);
+    });
+
+    test('a changed section at the threshold is sent', async () => {
+      const plan = await planRun(docOf(CHANGED), await storedState(), limits(9));
+      expect(plan.send.map(({ section, change }) => [section.id, change])).toEqual([['L02', 'changed']]);
+      expect(plan.short).toEqual([]);
+    });
+
+    test('a new short section is sent', async () => {
+      const plan = await planRun(docOf([...LINES, '# Lesson 4', 'elderberry']), await storedState(), limits(100));
+      expect(plan.send.map(({ section, change }) => [section.id, change])).toEqual([['L04', 'new']]);
+      expect(plan.short).toEqual([]);
+    });
+
+    test('a short section drops its cleared failures', async () => {
+      const hash = await hashSection('# Lesson 2\nbanana');
+      const state: SourceState = { sections: { ...(await storedState()).sections, L02: { hash, failures: { hash: 'other', count: 2 } } } };
+      const plan = await planRun(docOf(CHANGED), state, limits(10));
+      expect(plan.state.sections.L02).toEqual({ hash, short: true });
+    });
+
+    test('the short mark goes when the section is unchanged', async () => {
+      const hash = await hashSection('# Lesson 2\nbanana');
+      const state: SourceState = { sections: { ...(await storedState()).sections, L02: { hash, short: true } } };
+      const plan = await planRun(docOf(LINES), state, limits(10));
+      expect(plan.unchanged).toContain('L02');
+      expect(plan.state.sections.L02).toEqual({ hash });
+    });
+
+    test('the short mark goes when the section is sent', async () => {
+      const hash = await hashSection('# Lesson 2\nbanana');
+      const state: SourceState = { sections: { ...(await storedState()).sections, L02: { hash, short: true } } };
+      const plan = await planRun(docOf(CHANGED), state, limits(0));
+      expect(plan.send.map(({ section }) => section.id)).toEqual(['L02']);
+      expect(plan.state.sections.L02).toEqual({ hash });
+      expect(plan.state.sections.L02).not.toHaveProperty('short');
+    });
+
+    test('an emptied short section drops the mark', async () => {
+      const hash = await hashSection('# Lesson 2\nbanana');
+      const state: SourceState = { sections: { ...(await storedState()).sections, L02: { hash, short: true } } };
+      const plan = await planRun(docOf([...LINES.slice(0, 3), ...LINES.slice(4)]), state, limits(10));
+      expect(plan.empty).toEqual(['L02']);
+      expect(plan.short).toEqual([]);
+      expect(plan.state.sections.L02).toEqual({ hash });
+    });
+  });
 });
 
 const lesson = lessonSchema.parse(lessonSeed);
@@ -258,10 +318,23 @@ describe('runSource', () => {
       empty: [],
       notImported: [],
       held: [],
+      short: [],
       failures: [],
       written: [],
       checks: { codeFields: { id: 0, kind: 0, number: 0, title: 0, order: 0 }, cleaned: 0 },
     });
+  });
+
+  test('a short section sends nothing and is listed', async () => {
+    const stub = stubSend();
+    const state = await storedState();
+    const result = okResult(
+      await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send, settings: { ...SETTINGS, shortSectionThreshold: 10 } })),
+    );
+    expect(stub.calls).toEqual([]);
+    expect(result.report.short).toEqual(['L02']);
+    expect(result.report.sent).toEqual([]);
+    expect(result.state.sections.L02).toEqual({ hash: state.sections.L02?.hash, short: true });
   });
 
   test('only new or changed sections reach a request', async () => {
