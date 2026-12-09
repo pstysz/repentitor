@@ -13,7 +13,7 @@ import { firebaseAuthPort } from './auth/firebase-auth.ts';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
 import { StorageConsent } from './boot/StorageConsent.tsx';
-import { createStorageConsent, forgetHeartbeat, watchWithdrawal } from './boot/storage-consent.ts';
+import { createStorageConsent, forgetHeartbeat, type StorageConsent as StorageConsentStore, watchWithdrawal } from './boot/storage-consent.ts';
 import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
 import { installErrorReporting } from './errors/install.ts';
 import { ReportProvider } from './errors/ReportContext.tsx';
@@ -93,34 +93,37 @@ function startApp(): JSX.Element {
       />,
     );
   } catch (error) {
-    console.error(error);
-    if (!report) {
-      report = createReporter({
-        send: () => Promise.resolve(),
-        signedIn: () => false,
-        route: () => routeOf(location.hash),
-        version: __APP_VERSION__,
-      });
-      installErrorReporting(window, report);
-    }
-    return withErrorReporting(
-      report,
-      <SessionProvider>
-        {update && <ReloadNotice {...update} />}
-        <BootError />
-      </SessionProvider>,
-    );
+    return bootFailure(error, report);
   }
 }
 
-const consent = createStorageConsent(localStorage);
+function bootFailure(error: unknown, started: Report | undefined): JSX.Element {
+  console.error(error);
+  let report = started;
+  if (!report) {
+    report = createReporter({
+      send: () => Promise.resolve(),
+      signedIn: () => false,
+      route: () => routeOf(location.hash),
+      version: __APP_VERSION__,
+    });
+    installErrorReporting(window, report);
+  }
+  return withErrorReporting(
+    report,
+    <SessionProvider>
+      {update && <ReloadNotice {...update} />}
+      <BootError />
+    </SessionProvider>,
+  );
+}
 
 function start(): JSX.Element {
   watchWithdrawal(window, localStorage, reloadTab);
   return startApp();
 }
 
-function ConsentGate(): JSX.Element {
+function ConsentGate({ consent }: { consent: StorageConsentStore }): JSX.Element {
   const [app, setApp] = useState<JSX.Element | null>(null);
   if (app) return app;
   return (
@@ -136,11 +139,19 @@ function ConsentGate(): JSX.Element {
   );
 }
 
-const accepted = consent.accepted();
-if (!accepted) forgetHeartbeat(globalThis.indexedDB);
+function launch(): JSX.Element {
+  try {
+    const consent = createStorageConsent(localStorage);
+    if (consent.accepted()) return start();
+    forgetHeartbeat(globalThis.indexedDB);
+    return <ConsentGate consent={consent} />;
+  } catch (error) {
+    return bootFailure(error, undefined);
+  }
+}
 
 createRoot(root).render(
   <StrictMode>
-    <LanguageProvider>{accepted ? start() : <ConsentGate />}</LanguageProvider>
+    <LanguageProvider>{launch()}</LanguageProvider>
   </StrictMode>,
 );

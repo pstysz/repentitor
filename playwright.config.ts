@@ -11,6 +11,10 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'Europe/Berlin',
     trace: 'retain-on-failure',
+    storageState: {
+      cookies: [],
+      origins: [{ origin: 'http://127.0.0.1:5002', localStorage: [{ name: 'repentitor.storageConsent', value: '{"heartbeat":true}' }] }],
+    },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } }],
 });
