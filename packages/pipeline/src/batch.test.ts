@@ -30,6 +30,7 @@ const SETTINGS: PipelineSettings = {
   firstImportSize: 2,
   callTimeoutMs: 300000,
   pendingBatchLifetimeMs: 90_000_000,
+  shortSectionThreshold: 0,
   resultRetentionMs: 2_505_600_000,
 };
 
@@ -276,6 +277,14 @@ describe('readResult', () => {
 });
 
 describe('runBatch', () => {
+  test('a changed short section creates no batch', async () => {
+    const h = harness();
+    const result = okOf(await runBatch(inputOf(h.deps, { settings: { ...SETTINGS, shortSectionThreshold: 10 }, state: await storedState() })));
+    expect(h.create).not.toHaveBeenCalled();
+    expect(result.report.short).toStrictEqual(['L02']);
+    expect(result.state.sections.L02?.short).toBe(true);
+  });
+
   test('a batch reserves all its entries in one reserve call, at the Batch prices', async () => {
     const h = harness();
     await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState() }));
@@ -446,7 +455,7 @@ describe('runBatch', () => {
       ['L04', 'api', 'expired'],
       ['L05', 'api', 'canceled'],
     ]);
-    const next = await planRun(doc, result.state, 2);
+    const next = await planRun(doc, result.state, SETTINGS);
     expect(next.send.map(({ section, change }) => [section.id, change])).toStrictEqual([
       ['L02', 'changed'],
       ['L04', 'new'],
@@ -559,7 +568,7 @@ describe('runBatch', () => {
     const edited = docOf([...LINES.slice(0, 3), 'cranberry', ...LINES.slice(4)]);
     const second = okOf(await runBatch(inputOf(h.deps, { doc: edited, state: first.state, runId: 'run2' })));
     expect(second.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nblueberry') });
-    const third = await planRun(edited, second.state, 2);
+    const third = await planRun(edited, second.state, SETTINGS);
     expect(third.send.map(({ section, change }) => [section.id, change])).toStrictEqual([['L02', 'changed']]);
   });
 

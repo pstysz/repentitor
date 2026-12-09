@@ -20,7 +20,7 @@ export const readGoldenSource = (source: GoldenSource): GoogleDoc =>
   (JSON.parse(readFileSync(new URL(`../../../seed/${source}.json`, import.meta.url), 'utf8')) as { doc: GoogleDoc }).doc;
 
 export const goldenSections = async (source: GoldenSource, firstImportSize: number): Promise<PlannedSection[]> =>
-  (await planRun(readGoldenSource(source), { sections: {} }, firstImportSize)).send;
+  (await planRun(readGoldenSource(source), { sections: {} }, { firstImportSize, shortSectionThreshold: 0 })).send;
 
 export const goldenFile = (model: string, source: GoldenSource, sectionId: string, kind: 'recording' | 'expected'): string =>
   `${model}/${source}-${sectionId}${kind === 'expected' ? '.expected' : ''}.json`;

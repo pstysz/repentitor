@@ -120,7 +120,7 @@ describe('seedState', () => {
 
   test('gives planRun nothing to send', async () => {
     const { state } = await seedState(doc, exported);
-    const plan = await planRun(doc, state, 10);
+    const plan = await planRun(doc, state, { firstImportSize: 10, shortSectionThreshold: 0 });
     expect(plan.send).toEqual([]);
     expect(plan.firstImport).toBe(false);
     expect(plan.unchanged).toEqual(['L01', 'H01']);

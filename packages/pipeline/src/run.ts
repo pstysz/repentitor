@@ -12,7 +12,7 @@ type Section = ReturnType<typeof splitSections>['sections'][number];
 
 export const HOLD_AFTER = 3;
 
-export type SectionState = { hash?: string; notImported?: true; failures?: { hash: string; count: number } };
+export type SectionState = { hash?: string; notImported?: true; failures?: { hash: string; count: number }; short?: true };
 
 export type BatchSection = { hash: string; fields: CodeFields; change: 'new' | 'changed' };
 
@@ -36,18 +36,28 @@ export type Plan = {
   empty: string[];
   notImported: string[];
   held: string[];
+  short: string[];
   state: SourceState;
 };
 
-type Skip = 'unchanged' | 'empty' | 'notImported' | 'held';
+type Skip = 'unchanged' | 'empty' | 'notImported' | 'held' | 'short';
 
-const skipOf = (section: Section, stored: SectionState | undefined, hash: string): Skip | undefined => {
+const skipOf = (section: Section, stored: SectionState | undefined, hash: string, threshold: number): Skip | undefined => {
   if (stored?.notImported) return 'notImported';
   if (section.chars === 0) return 'empty';
   const failures = stored?.failures;
   if (failures !== undefined && failures.count >= HOLD_AFTER && failures.hash === hash) return 'held';
   if (stored?.hash === hash) return 'unchanged';
+  if (stored?.hash !== undefined && section.chars < threshold) return 'short';
   return undefined;
+};
+
+const recheck = (stored: SectionState | undefined, hash: string, short: boolean): SectionState | undefined => {
+  if (stored === undefined) return undefined;
+  const { short: _unmarked, ...rest } = stored;
+  const { failures, ...kept } = rest;
+  const next = failures !== undefined && failures.hash === hash ? rest : kept;
+  return short ? { ...next, short: true } : next;
 };
 
 export const isFirstImport = (state: SourceState): boolean => {
@@ -55,7 +65,11 @@ export const isFirstImport = (state: SourceState): boolean => {
   return entries.length === 0 || (state.firstImport === true && entries.every(({ hash }) => hash === undefined));
 };
 
-export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSize: number): Promise<Plan> => {
+export const planRun = async (
+  doc: GoogleDoc,
+  state: SourceState,
+  { firstImportSize, shortSectionThreshold }: Pick<PipelineSettings, 'firstImportSize' | 'shortSectionThreshold'>,
+): Promise<Plan> => {
   const { sections, duplicates } = splitSections(flattenDoc(doc));
   if (duplicates.length > 0) throw new Error(`duplicate section headings: ${duplicates.join(', ')}`);
   const firstImport = isFirstImport(state);
@@ -66,6 +80,7 @@ export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSiz
     empty: [],
     notImported: [],
     held: [],
+    short: [],
     state: {
       ...(firstImport ? { firstImport: true as const } : {}),
       ...(state.batch === undefined ? {} : { batch: state.batch }),
@@ -76,11 +91,9 @@ export const planRun = async (doc: GoogleDoc, state: SourceState, firstImportSiz
   for (const [index, section] of sections.entries()) {
     const stored = state.sections[section.id];
     const hash = await hashSection(section.text);
-    if (stored?.failures !== undefined && stored.failures.hash !== hash) {
-      const { failures: _cleared, ...kept } = stored;
-      plan.state.sections[section.id] = kept;
-    }
-    const skip = skipOf(section, stored, hash);
+    const skip = skipOf(section, stored, hash, shortSectionThreshold);
+    const rechecked = recheck(stored, hash, skip === 'short');
+    if (rechecked !== undefined) plan.state.sections[section.id] = rechecked;
     if (skip !== undefined) plan[skip].push(section.id);
     else candidates.push({ section, fields: codeFields(sections, index), hash, change: stored?.hash === undefined ? 'new' : 'changed' });
   }
@@ -117,6 +130,7 @@ export type RunReport = {
   empty: string[];
   notImported: string[];
   held: string[];
+  short: string[];
   failures: { sectionId: string; kind: Exclude<Outcome['kind'], 'lesson'> }[];
   written: string[];
   checks: CheckCounts;
@@ -189,10 +203,10 @@ export const applyOutcomes = (input: {
 };
 
 export const runSource = async (input: RunInput): Promise<RunResult> => {
-  const plan = await planRun(input.doc, input.state, input.settings.firstImportSize);
+  const plan = await planRun(input.doc, input.state, input.settings);
   const waiting = new Set(input.waiting);
   const requests = plan.send.filter(({ section }) => !waiting.has(section.id)).map((planned) => requestOf(input, planned));
-  const { firstImport, unchanged, empty, notImported, held } = plan;
+  const { firstImport, unchanged, empty, notImported, held, short } = plan;
   const report: RunReport = {
     firstImport,
     sent: requests.map(({ sectionId }) => sectionId),
@@ -200,6 +214,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
     empty,
     notImported,
     held,
+    short,
     failures: [],
     written: [],
     checks: countChecks([]),
