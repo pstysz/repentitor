@@ -745,7 +745,7 @@ The band holds the title "Progress". The view has no Primary. Counts say "cards"
 
 ### Settings view
 
-A subview. The band holds Back to Profile and the title "Settings". Two sections follow, 40 px apart, with the sub-headings "Reminders" and "Performance data".
+A subview. The band holds Back to Profile and the title "Settings". Three sections follow, 40 px apart, with the sub-headings "Reminders", "Performance data" and "Heartbeat database".
 
 - **Reminders switch**: a switch row "Remind me to study" with the help "A push with your streak, due cards and tricky tasks." Rows have a 1 px `rule` above.
 - **Days**: a group of 7 toggles, Mon to Sun, in one row. Each is 44 px high with a 2 px `rule-strong` border and 4 px corners. A selected day fills with `ink`, as a checked control, and takes `bg` text. A 16 px check mark sits above its label. Every day reserves the mark row, so the labels line up.
@@ -753,6 +753,7 @@ A subview. The band holds Back to Profile and the title "Settings". Two sections
 - **Next reminder**: a meta line with the time zone and the next reminder, such as "Your time zone: Europe/Berlin. Next reminder: Wednesday, 18:30."
 - **Save**: the full-width Primary. It saves the reminders only.
 - **Performance data switch**: the only row of its section, "Share performance data", with the help "Sends load and network times to Google Firebase, with a device ID and your IP address. Applies to this device only." It is off by default and saves on its own, with no Save.
+- **Heartbeat database**: the third section. A 1 px `rule` and a help text follow the sub-heading: "Firebase keeps a heartbeat database on this device because you accepted it. Withdrawing deletes it and returns to the first screen. RepENtitor stays closed until you accept again. Your account and progress stay." The outlined Secondary "Withdraw consent" sits 16 px under it, at its own width. One click removes the answer and reloads to the [Storage consent](#storage-consent) banner. It has no dialog and no Save, because accepting again restores the app and no data is lost.
 
 The reminders section has four further states:
 
@@ -793,6 +794,7 @@ One centred column of at most 480 px, with no band and no navigation. The column
 - **Refusal**: a refused sign-up shows bold `bad` text under the button. Until Open registration it repeats the fixed notice text. After it, the text is "Sign-up is paused. Please try again later."
 - **reCAPTCHA line**: "This site is protected by reCAPTCHA." in `ink-3` at 0.875rem.
 - **Legal row**: the standalone legal links, 32 px under the reCAPTCHA line, under a 1 px `rule`.
+- **Withdraw**: the Text button "Withdraw heartbeat database consent", 4 px under the legal row and aligned to its start. It has no underline and no icon, so it reads as an action and not as a link. One click removes the answer and reloads to the [Storage consent](#storage-consent) banner, as in Settings.
 
 ### Onboarding consent
 
@@ -812,6 +814,23 @@ A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, an
 - **Checkbox**: "I accept the terms of service and I have read the privacy policy."
 - **Actions**: "Accept" as the Primary, disabled until the box is checked. "Sign out" as the Destructive under it. "Export or delete my data" with a chevron, as a centred Text link to the Data section of Profile.
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Accepting needs a connection.", sits above the disabled "Accept". Sign out and the Data link stay enabled.
+
+### Storage consent
+
+The first screen of a launch with no stored accept. It shows before any Firebase call, and no view is behind it. So it is a gate, not a dialog. It has no scrim, no close control and no Escape handling.
+
+One centred column of at most 480 px with 16 px side margins and 48 px above and below, on `bg`. The column holds one card on `surface` with a 1 px `rule`, 8 px corners and 24 px padding.
+
+- **Mark**: the short line mark of the sign-in view, in the items line colour.
+- **Title**: "Allow the heartbeat database" in Heading type, 24 px under the mark.
+- **Text**: "RepENtitor runs on Google Firebase. Firebase keeps a heartbeat database on this device. It records the dates RepENtitor used Firebase and the Firebase version. Firebase sends this to Google with its requests. RepENtitor starts only after you accept." One Body paragraph in `ink`, 12 px under the title.
+- **Link**: the standalone "Privacy policy" link with its new-tab icon, 4 px under the text. The terms link does not show.
+- **Actions**: 24 px under the link, stacked 12 px apart. "Accept and start" is the full-width Primary. "Refuse" is the full-width Secondary.
+- **Refusal state**: the same card with the same mark. The title reads "RepENtitor cannot run without it". The text reads "RepENtitor needs the heartbeat database to start Firebase. Without it the app stays closed. Nothing has started." The privacy link stays. "Back to the choice" is the only action, as the full-width Primary.
+- **Focus**: it moves to the new title at each switch between the two states.
+- **Update notice**: the reload notice shows above the card, as in the boot error.
+
+The Settings view and the sign-in view hold the withdrawal controls.
 
 ### Charts
 

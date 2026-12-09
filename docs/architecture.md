@@ -411,7 +411,6 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 | Item | Kind | Home | Resolved by |
 |---|---|---|---|
 | The Doc link proof | unverified | [ADR 0009](adr/0009-google-doc-access.md#consequences) | [Stage 7](roadmap.md#stage-7-claude-integration) |
-| The `_GRECAPTCHA` and Firebase heartbeat database legal question | open question | [ADR 0010](adr/0010-app-check-and-consent.md#consequences) | issue #15 in [Stage 11](roadmap.md#stage-11-public-launch) |
 | Auth triggers and `onUserDeleted` | Preview release | [ADR 0011](adr/0011-privacy-and-data-rights.md#context) | none yet |
 | Google Cloud spend cap enforcement | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
 | The cost accounting items open for the Platform stage spec | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
@@ -470,6 +469,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0022. Listener on the learner document](adr/0022-learner-document-listener.md) | Accepted | the app listens to the learner document as well as the account document |
 | [0023. Several sources per account](adr/0023-several-sources-per-account.md) | Proposed | several Docs per account up to a limit, lesson ids per account held by one source |
 | [0024. Learner grant for Doc reads](adr/0024-learner-grant-for-doc-reads.md) | Proposed | sync reads the Doc with the learner's own drive.file grant, a refresh token encrypted with a Cloud KMS key that only doc-sync uses, no share with a service account |
+| [0025. Consent to the Firebase heartbeat database](adr/0025-heartbeat-database-consent.md) | Accepted | a banner before Firebase starts, a refusal starts nothing, a withdrawal deletes the database. It supersedes two sentences of ADR 0010 |
 
 ## Work plan
 

@@ -1,4 +1,4 @@
-<meta name="legal-version" content="2026-12-09">
+<meta name="legal-version" content="2026-12-10">
 <h2>Administrator i kontakt</h2>
 <p>Administratorem Twoich danych osobowych jest %LEGAL_CONTROLLER_NAME%, osoba prowadząca serwis RepENtitor. Ta polityka nazywa administratora operatorem.</p>
 <p>W sprawie swoich danych możesz napisać do operatora na adres %LEGAL_CONTACT_EMAIL%.</p>
@@ -41,7 +41,7 @@
 <li>Logi: zasobnik Cloud Logging w UE.</li>
 <li>Hosting, powiadomienia push, App Check i Performance Monitoring: globalna infrastruktura Google.</li>
 <li>Tekst wysłany do modelu: Anthropic w Stanach Zjednoczonych.</li>
-<li>Twoje urządzenie: aplikacja przechowuje w pamięci przeglądarki kopię wczytanych danych, takich jak lekcje, postęp i ustawienia, oraz jeszcze niewysłane odpowiedzi, aby działać bez internetu. Firebase Authentication przechowuje tam Twoją sesję logowania.</li>
+<li>Twoje urządzenie: aplikacja przechowuje w pamięci przeglądarki kopię wczytanych danych, takich jak lekcje, postęp i ustawienia, oraz jeszcze niewysłane odpowiedzi, aby działać bez internetu. Firebase Authentication przechowuje tam Twoją sesję logowania. Po Twojej zgodzie Firebase przechowuje tam również bazę heartbeat.</li>
 </ul>
 
 <h2>Okres przechowywania</h2>
@@ -116,6 +116,18 @@
 <li>Ekran logowania pokazuje informację o reCAPTCHA.</li>
 </ul>
 <p>Aplikacja nie używa zewnętrznych narzędzi analitycznych ani reklam.</p>
+
+<h2>Baza heartbeat Firebase</h2>
+<p>Oprogramowanie Firebase tworzy w Twojej przeglądarce małą bazę o nazwie firebase-heartbeat-database.</p>
+<ul>
+<li>Baza zawiera daty, w których aplikacja korzystała z Firebase, oraz wersję oprogramowania Firebase. Nie zawiera żadnego identyfikatora.</li>
+<li>Firebase wysyła te dane do Google razem ze swoimi żądaniami.</li>
+<li>Aplikacja prosi o Twoją zgodę, zanim uruchomi Firebase. Dopóki jej nie udzielisz, aplikacja nie uruchamia żadnej usługi Firebase i baza nie istnieje.</li>
+<li>Podstawa: Twoja zgoda.</li>
+<li>Jeśli odmówisz, aplikacja nie będzie działać, bo do uruchomienia potrzebuje Firebase.</li>
+<li>Zgodę wycofujesz w Ustawieniach albo na ekranie logowania. Aplikacja usuwa wtedy bazę i znów pokazuje pierwszy ekran.</li>
+<li>Aplikacja zapamiętuje Twoją odpowiedź na urządzeniu, w pamięci przeglądarki, więc nie pyta ponownie. Wycofanie zgody usuwa tę odpowiedź.</li>
+</ul>
 
 <h2>Performance Monitoring</h2>
 <p>Firebase Performance Monitoring mierzy, jak szybko ładuje się aplikacja i jak długo trwają żądania sieciowe.</p>
