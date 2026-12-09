@@ -161,7 +161,7 @@
   "storageConsent.refused.text": "RepENtitor potrzebuje bazy heartbeat, żeby uruchomić Firebase. Bez niej aplikacja pozostaje zamknięta. Nic się nie uruchomiło.",
   "storageConsent.back": "Wróć do wyboru",
   "storageConsent.withdraw.title": "Baza heartbeat",
-  "storageConsent.withdraw.help": "Firebase przechowuje na tym urządzeniu bazę heartbeat, po udzieleniu przez Ciebie zgody. Wycofanie zgody usuwa tę bazę i wraca do pierwszego ekranu. RepENtitor pozostaje zamknięty, dopóki nie zgodzisz się ponownie. Twoje konto i postępy zostają.",
+  "storageConsent.withdraw.help": "Firebase przechowuje na tym urządzeniu bazę heartbeat na podstawie Twojej zgody. Wycofanie zgody usuwa tę bazę i wraca do pierwszego ekranu. RepENtitor pozostaje zamknięty, dopóki nie zgodzisz się ponownie. Twoje konto i postępy zostają.",
   "storageConsent.withdraw.settings": "Wycofaj zgodę",
   "storageConsent.withdraw.signIn": "Wycofaj zgodę na bazę heartbeat",
   "profile.displayName": "Wyświetlana nazwa",

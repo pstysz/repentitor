@@ -136,4 +136,6 @@ Use no third-party analytics and no error vendor outside Google Cloud. Log stora
 - 2026-12-09: [ADR 0025](0025-heartbeat-database-consent.md) supersedes two sentences of the Decision.
   - The sentence 'Treat the Firebase heartbeat database as strictly necessary SDK storage.' no longer holds. The database needs consent.
   - The sentence 'Show no consent banner.' no longer holds. The app shows a banner before Firebase starts.
+  - The consequence 'Positive: sign-up and the first lesson have no consent step.' no longer holds. The first launch has a consent step before sign-in.
+  - The consequence 'Negative: the position rests on treating `_GRECAPTCHA` and the Firebase heartbeat database as strictly necessary.' no longer holds for the heartbeat database. It still holds for `_GRECAPTCHA`.
   - The rest stays in force, including the cookie and Performance Monitoring positions of the Decision.
