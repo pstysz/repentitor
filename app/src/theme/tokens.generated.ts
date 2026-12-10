@@ -215,5 +215,6 @@ export const tokens = {
     'band-h': '64px',
     'rail-w': '104px',
     'card-max': '640px',
+    'admin-max': '960px',
   },
 } as const;
