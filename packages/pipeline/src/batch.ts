@@ -177,11 +177,18 @@ const submit = async (input: BatchRunInput, before: SourceState): Promise<RunRes
   const entries = batched.map(({ entry }) => entry);
   let reserved: Awaited<ReturnType<typeof reserveThen<void>>>;
   try {
-    reserved = await reserveThen(deps.guard, { learner, budget: firstImport ? 'firstImport' : 'sync', entries }, async () => undefined);
+    reserved = await reserveThen(
+      deps.guard,
+      { learner, budget: firstImport ? 'firstImport' : 'sync', entries, ...(input.trigger === undefined ? {} : { trigger: input.trigger }) },
+      async () => undefined,
+    );
   } catch (error) {
     return { ok: false, error, state: plan.state, lessons: [], report };
   }
-  if (!reserved.ok) return { ok: false, remaining: reserved.remaining, state: plan.state, lessons: [], report };
+  if (!reserved.ok) {
+    const { remaining, limit } = reserved;
+    return { ok: false, remaining, ...(limit === undefined ? {} : { limit }), state: plan.state, lessons: [], report };
+  }
   const pending: BatchRecord = {
     runId: input.runId,
     model: first.request.call.model,

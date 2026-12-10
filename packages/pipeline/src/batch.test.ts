@@ -115,6 +115,7 @@ const harness = (
     statuses?: Status[];
     deadline?: number;
     refuse?: number;
+    limit?: string;
     items?: (submitted: string[]) => Item[];
     failSaves?: number[];
     pricesOf?: BatchDeps['pricesOf'];
@@ -128,7 +129,8 @@ const harness = (
     callTimeoutMs: 300000,
     reserve: vi.fn(async (call: ReserveCall) => {
       reserves.push(call);
-      return options.refuse === undefined ? { ok: true as const } : { ok: false as const, remaining: options.refuse };
+      if (options.refuse === undefined) return { ok: true as const };
+      return { ok: false as const, remaining: options.refuse, ...(options.limit === undefined ? {} : { limit: options.limit }) };
     }),
     settle: vi.fn(async ({ costs }: { costs: readonly ActualCost[] }) => {
       settles.push([...costs]);
@@ -398,6 +400,20 @@ describe('runBatch', () => {
     expect(h.saves).toStrictEqual([]);
   });
 
+  test('a refusal with a limit returns the limit and creates no batch', async () => {
+    const h = harness({ refuse: 0, limit: 'importPool' });
+    const result = await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: { sections: {} }, trigger: 'link' }));
+    expect(result).toMatchObject({ ok: false, remaining: 0, limit: 'importPool' });
+    expect(result.state.batch).toBeUndefined();
+    expect(h.create).not.toHaveBeenCalled();
+  });
+
+  test('a refusal without a limit returns no limit', async () => {
+    const h = harness({ refuse: 0.25 });
+    const result = await runBatch(inputOf(h.deps, { state: await storedState() }));
+    expect(result).not.toHaveProperty('limit');
+  });
+
   test('the custom id of a request is the section id', async () => {
     const h = harness();
     await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState() }));
@@ -665,6 +681,18 @@ describe('runBatch', () => {
     const h = harness();
     await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: { sections: {} } }));
     expect(h.reserves.map(({ budget, counts }) => [budget, counts])).toStrictEqual([['firstImport', { daily: 0, burst: 0 }]]);
+  });
+
+  test('a first import reserve gets the trigger of the run', async () => {
+    const h = harness();
+    await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: { sections: {} }, trigger: 'deferred' }));
+    expect(h.reserves.map(({ budget, trigger }) => [budget, trigger])).toStrictEqual([['firstImport', 'deferred']]);
+  });
+
+  test('a run without a trigger reserves with no trigger', async () => {
+    const h = harness();
+    await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: { sections: {} } }));
+    expect(h.reserves[0]).not.toHaveProperty('trigger');
   });
 
   test('a new section with a stored lesson is checked without a previous lesson', async () => {

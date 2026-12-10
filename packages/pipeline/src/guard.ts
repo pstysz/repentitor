@@ -1,12 +1,20 @@
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import type { FailureClass } from '@repentitor/core/store/usage';
 import { maxCost } from './cost.ts';
 import type { Outcome } from './failure.ts';
 import type { ModelPrices } from './prices.ts';
 
 export type Budget = 'firstImport' | 'sync' | 'interactive';
+export type Trigger = SyncTask['trigger'];
 export type GuardEntry = { id: string; model: string; batch: boolean; maxCost: number };
 export type RequestCounts = { daily: number; burst: number };
-export type ReserveCall = { learner: string; budget: Budget; entries: readonly GuardEntry[]; counts: RequestCounts };
+export type ReserveCall = {
+  learner: string;
+  budget: Budget;
+  entries: readonly GuardEntry[];
+  counts: RequestCounts;
+  trigger?: Trigger;
+};
 export type Refusal = { ok: false; remaining: number; limit?: string; retryAt?: number };
 export type Reservation = { ok: true } | Refusal;
 export type ActualCost = { id: string; actual: number; result?: 'ok' | FailureClass };
@@ -45,7 +53,7 @@ export const settleResult = (outcome: Outcome): 'ok' | FailureClass => (outcome.
 
 export async function reserveThen<T>(
   guard: CostGuard,
-  call: { learner: string; budget: Budget; entries: readonly GuardEntry[] },
+  call: { learner: string; budget: Budget; entries: readonly GuardEntry[]; trigger?: Trigger },
   start: () => Promise<T>,
 ): Promise<{ ok: true; value: T } | Refusal> {
   const counts = requestCounts(call.budget, call.entries);

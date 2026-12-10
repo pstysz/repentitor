@@ -77,6 +77,13 @@ test('reserveThen passes the learner, the budget, the entries and the counts to 
   expect(reserves).toEqual([{ ...call, counts: { daily: 2, burst: 0 } }]);
 });
 
+test('reserveThen passes the trigger to reserve', async () => {
+  const { guard, reserves } = fakeGuard({ ok: true });
+  const call = { learner: 'u1', budget: 'firstImport' as const, entries: [batchEntry('a')], trigger: 'deferred' as const };
+  await reserveThen(guard, call, async () => 'done');
+  expect(reserves).toEqual([{ ...call, counts: { daily: 0, burst: 0 } }]);
+});
+
 test('a refused reservation starts nothing', async () => {
   const { guard } = fakeGuard({ ok: false, remaining: 0.25 });
   const start = vi.fn();
