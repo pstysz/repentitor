@@ -138,7 +138,7 @@ Step 6:
 
 Step 7:
 - When step 6 holds, the cutover stands. The Link day issue records the output of steps 5 and 6 and closes.
-- Inside the window of [Rollback](#rollback), a failed step 6 runs Rollback. After the window, the failed check becomes an issue before a retry, per [Stage rules](../roadmap.md#stage-rules).
+- Inside the window of [Rollback](#rollback), a failed step 6 runs Rollback. After the window, Rollback and Clear the account do not run, because the new app is the only source of truth, per [Rollback](../migration.md#rollback). The failed check becomes an issue before the stage continues, per [Stage rules](../roadmap.md#stage-rules). The Link day issue stays open until then.
 
 ### Clear the account
 
@@ -167,7 +167,7 @@ firebase firestore:delete docLinks/<key> --project <project>
    The backup import writes the lessons, the student document, the entries, the hard flags and the days of the export.
 2. The main session resumes both triggers with `enabled: true`, after the owner's approval in the session, and reads them back.
 3. The operator answers in the legacy app again.
-4. Before the link day, the source has no Doc link, so it has no sync and no batch. The operator runs [Clear the account](#clear-the-account) at once.
+4. Before the link day, the source has no Doc link, so it has no sync and no batch, per [Sync queue](automation.md#sync-queue). The operator runs [Clear the account](#clear-the-account) at once.
    After the link day, right after a sync run of the new app ends, the operator reads the source. When it holds no batch, the operator runs [Clear the account](#clear-the-account) before the next sync check. The sync of the new app stops with the source.
    A run that collects a batch submits no new one, per [Request paths](lesson-pipeline.md#request-paths). Sync checks run at the interval of [parameters.md](../parameters.md). So the delete meets no new batch.
 
@@ -206,7 +206,6 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
   An existing source without a Doc link keeps its `sections`, per the [link invariants](../adr/0009-google-doc-access.md#link-invariants).
   An emulator test links a Doc to a seeded source and finds its hashes unchanged.
 - #413 case 4 can leave a link to the real notes Doc in the operator's account. The empty account gate of step 0 clears it.
-- Until the link day, the seeded source has no Doc link, so the new app runs no sync for it.
 - Stage 8 shows the operator the sent section ids of each sync run in its sync report.
 - Stage 8 shows the operator when a sync run ended and whether the source holds a batch. Rollback step 4 reads both.
 - Stage 8 sends an imported lesson as the previous JSON of a changed seeded section. An imported lesson carries no `promptVersion`.

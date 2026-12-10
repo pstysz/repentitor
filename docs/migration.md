@@ -78,8 +78,7 @@ Until the link day, new tutor lessons do not reach the new app. Doc edits made m
    Take from the new count the imported new entries whose due date is still ahead.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
-   So the first sync skips every seeded section. The seeded source stays unlinked until the link day.
-6. Run the first sync. Check that it sends only the sections without a seeded hash and the sections the tutor changed after the export.
+   So the first sync skips every seeded section.6. Run the first sync. Check that it sends only the sections without a seeded hash and the sections the tutor changed after the export.
    The list of sent sections is fixed before the first model call. So the check does not wait for the batch to end.
 7. Close each day.
    The import day closes when step 3 reports zero differences and the due counts of step 4 match.

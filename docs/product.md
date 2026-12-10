@@ -27,7 +27,7 @@ So it cannot serve other learners.
 | Id | Measure | Release | Measured by |
 |---|---|---|---|
 | M1 | The cutover verification reports zero differing entries. | A | The verify mode that issue #72 adds to [Cutover](migration.md#cutover). |
-| M2 | For 30 days after the cutover, the operator trains only in the new app. The legacy jobs stay disabled. | A | The operator's day log in the new app and the disabled legacy jobs. |
+| M2 | For 30 days after the import day of the cutover closes, the operator trains only in the new app. The legacy jobs stay disabled. | A | The operator's day log in the new app and the disabled legacy jobs. |
 | M3 | Every section added to the Doc in 4 weeks in a row reaches the app as a lesson after the next scheduled sync check. No operator action is needed. | A | The sync run logs of the [Automation stage](roadmap.md#stage-8-automation). The check interval is the sync check schedule of [Project limits](parameters.md#project-limits). |
 | M4 | Half of new learners finish a first session on their sign-up day. | B | The onboarding funnel and the session counters of the telemetry of the [App MVP stage](roadmap.md#stage-4-app-mvp). |
 | M5 | The monthly Google Cloud and model bill stays within the budgets of [Project limits](parameters.md#project-limits). From Release B on, the service never enters `hardStop`. | A and B | The budget alert of the [Setup stage](roadmap.md#stage-0-setup) and the Anthropic console. From Release B on, the budget handler of [ADR 0008](adr/0008-claude-api-cost-guards.md). |
