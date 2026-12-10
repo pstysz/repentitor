@@ -29,13 +29,13 @@ Each section below that has repository files ships in one PR, in this order.
 
 ### Path filter
 
-The repository is private on GitHub Free, per [Workload Identity Federation](delivery.md#workload-identity-federation). Its GitHub Actions minutes have a monthly limit until publication. The gates run only on changes that can break the app.
+The gates run only on changes that can break the app. A docs-only or flow-only PR skips them.
 
 - Workflow `Gates` in `.github/workflows/gates.yml` holds job `e2e`.
 - It runs on a `pull_request` that changes `app/**`, `functions/**`, `packages/**`, `e2e/**`, `seed/**`, `tools/**` outside `tools/flow/**`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `package.json`, `package-lock.json`, `tsconfig.base.json`, `.firebaserc`, `.nvmrc`, `.java-version`, `playwright.config.ts` or `.github/workflows/gates.yml`.
 - It also runs on `workflow_dispatch`, so a docs-only PR such as Exit checks can start it.
 - It skips the release PR, whose branch starts with `release-please--`.
-- A required check whose workflow a path filter skips stays pending and blocks the merge. #2 decides on the filter when it sets required checks.
+- A required check whose workflow a path filter skips stays pending and blocks the merge. So `e2e` is not a required check on `main`, per #2. The flow still merges only when every check is green.
 
 ## E2E job
 
