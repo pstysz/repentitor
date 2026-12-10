@@ -73,6 +73,34 @@ describe('platformUsageSchema', () => {
   });
 
   test.each([
+    ['a pool block', { current: { ...platformUsage.current, importPool: { day: '2026-11-30', cost: 1.5, waiting: 2 } } }],
+    [
+      'a pool block with a negative waiting count',
+      { current: { ...platformUsage.current, importPool: { day: '2026-11-30', cost: 0, waiting: -1 } } },
+    ],
+    [
+      'a pool reservation',
+      { current: { ...platformUsage.current, reservations: { r1: { maxCost: 0.5, at: 1_767_225_600_000, batch: true, pool: true } } } },
+    ],
+  ])('keeps %s', (_name, input) => {
+    expect(platformUsageSchema.parse(input)).toEqual(input);
+  });
+
+  test.each([
+    ['a fractional waiting count', { day: '2026-11-30', cost: 0, waiting: 1.5 }],
+    ['a negative pool cost', { day: '2026-11-30', cost: -1, waiting: 0 }],
+    ['a pool day that does not exist', { day: '2026-02-30', cost: 0, waiting: 0 }],
+    ['a pool block without waiting', { day: '2026-11-30', cost: 0 }],
+  ])('rejects a pool block with %s', (_name, importPool) => {
+    expect(platformUsageSchema.safeParse({ current: { ...platformUsage.current, importPool } }).success).toBe(false);
+  });
+
+  test('rejects a pool flag of false', () => {
+    const reservations = { r1: { maxCost: 0.5, at: 1, batch: true, pool: false } };
+    expect(platformUsageSchema.safeParse({ current: { ...platformUsage.current, reservations } }).success).toBe(false);
+  });
+
+  test.each([
     ['a negative admin cost', { current: { ...platformUsage.current, adminCost: -0.01 } }],
     ['a negative cost', { current: { ...platformUsage.current, cost: -1 } }],
     ['a month without a leading zero', { current: { ...platformUsage.current, month: '2026-1' } }],

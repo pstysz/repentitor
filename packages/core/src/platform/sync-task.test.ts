@@ -4,7 +4,7 @@ import { syncTaskSchema } from './sync-task.ts';
 const payload = { uid: 'learner1', sourceId: 'a'.repeat(64), trigger: 'schedule' };
 
 describe('syncTaskSchema', () => {
-  test.each(['schedule', 'link', 'refresh'])('accepts the trigger %s', (trigger) => {
+  test.each(['schedule', 'link', 'refresh', 'deferred'])('accepts the trigger %s', (trigger) => {
     expect(syncTaskSchema.parse({ ...payload, trigger })).toEqual({ ...payload, trigger });
   });
 

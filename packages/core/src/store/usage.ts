@@ -53,7 +53,8 @@ export const platformUsageSchema = z.looseObject({
     cost,
     adminCost: cost.optional(),
     hours: hours.optional(),
-    reservations: z.record(z.string(), z.object({ maxCost: cost, at: epochMs, batch: z.boolean() })),
+    importPool: z.object({ day: dayKey, cost, waiting: z.int() }).exactOptional(),
+    reservations: z.record(z.string(), z.object({ maxCost: cost, at: epochMs, batch: z.boolean(), pool: z.literal(true).exactOptional() })),
   }),
 });
 
