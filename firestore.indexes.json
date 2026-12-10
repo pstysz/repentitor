@@ -19,6 +19,8 @@
     { "collectionGroup": "lessons", "fieldPath": "items", "indexes": [] },
     { "collectionGroup": "lessons", "fieldPath": "grammar", "indexes": [] },
     { "collectionGroup": "lessons", "fieldPath": "exercises", "indexes": [] },
-    { "collectionGroup": "lessons", "fieldPath": "explanations", "indexes": [] }
+    { "collectionGroup": "lessons", "fieldPath": "explanations", "indexes": [] },
+    { "collectionGroup": "platform", "fieldPath": "current.hours", "indexes": [] },
+    { "collectionGroup": "months", "fieldPath": "hours", "indexes": [] }
   ]
 }
