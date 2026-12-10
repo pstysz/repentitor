@@ -251,6 +251,26 @@ describe('the daily sum', () => {
     expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 0, learners: 2, invalid: 1 });
   });
 
+  test('a stats doc whose id is not a month key is skipped and counted as invalid', async () => {
+    await seedLearners();
+    await db.doc('learners/D/stats/2026-12-').set({ schemaVersion: SCHEMA_VERSION, activeDays: ['2026-12-09'], days: { '09': { n: 1 } } });
+    await run();
+    expect(await dayOf('2026-12-09')).toMatchObject({ active: 2 });
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 0, learners: 2, invalid: 1 });
+  });
+
+  test('a session key that is not a session mode is dropped from the sum', async () => {
+    await month('C', '2026-12', { '09': { n: 1, telemetry: { sessions: { quick: 1, zzz: 5 } } } }, ['2026-12-09']);
+    await run();
+    expect((await dayOf('2026-12-09'))?.telemetry).toStrictEqual({ sessions: { quick: 1 } });
+  });
+
+  test('a learner day with no known session mode leaves sessions out of the sum', async () => {
+    await month('C', '2026-12', { '09': { n: 1, telemetry: { sessions: { zzz: 5 }, ask: 1 } } }, ['2026-12-09']);
+    await run();
+    expect((await dayOf('2026-12-09'))?.telemetry).toStrictEqual({ ask: 1 });
+  });
+
   test('the run logs the released, learners and invalid counts only', async () => {
     await seedUsage();
     await seedLearners();

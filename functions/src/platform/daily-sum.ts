@@ -1,5 +1,6 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
-import { addTelemetry, type Telemetry } from '@repentitor/core/stats/telemetry';
+import { addTelemetry, SESSION_MODES, type Telemetry } from '@repentitor/core/stats/telemetry';
+import { MONTH_KEY } from '@repentitor/core/store/ids';
 import {
   learnerPath,
   platformConfigPath,
@@ -42,6 +43,11 @@ type Funnel = { created: number; onboarded: number; answered: number; finished: 
 
 const capped = (tree: Tree): Tree =>
   Object.fromEntries(Object.entries(tree).map(([key, value]) => [key, typeof value === 'number' ? Math.min(value, DAY_CAP) : capped(value)]));
+
+const modesOf = ({ sessions, ...rest }: Telemetry): Telemetry => {
+  const known = Object.entries(sessions ?? {}).filter(([mode]) => (SESSION_MODES as readonly string[]).includes(mode));
+  return known.length > 0 ? { ...rest, sessions: Object.fromEntries(known) } : rest;
+};
 
 const dayKey = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const monthKey = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
@@ -116,7 +122,7 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
     const matched = await db.collectionGroup('stats').where('activeDays', 'array-contains-any', days).get();
     for (const snapshot of matched.docs) {
       const stats = statsOf(snapshot);
-      if (stats === undefined) {
+      if (stats === undefined || !MONTH_KEY.test(snapshot.id)) {
         counts.invalid += 1;
         continue;
       }
@@ -127,7 +133,7 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
         const stored = answeredDay(stats, snapshot.id, day);
         if (stored === undefined) continue;
         total.active += 1;
-        total.telemetry = addTelemetry(total.telemetry, capped((stored.telemetry ?? {}) as Tree) as Telemetry);
+        total.telemetry = addTelemetry(total.telemetry, capped(modesOf(stored.telemetry ?? {}) as Tree) as Telemetry);
         week.add(uid);
       }
     }
