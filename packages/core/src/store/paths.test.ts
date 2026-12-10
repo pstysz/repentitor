@@ -4,6 +4,7 @@ import {
   adminReportPath,
   auditLogPath,
   docLinkPath,
+  grantPath,
   learnerPath,
   lessonPath,
   platformConfigPath,
@@ -50,6 +51,7 @@ describe('paths', () => {
     [platformDayPath('2026-11-17'), 'platform/stats/days/2026-11-17'],
     [adminReportPath('u1', 'r3'), 'platform/admin/reports/u1_r3'],
     [syncFailurePath('u1'), 'platform/admin/syncFailures/u1'],
+    [grantPath('u1'), 'grants/u1'],
     [auditLogPath('a1'), 'auditLog/a1'],
     [auditLogPath('a.b__'), 'auditLog/a.b__'],
   ])('builds %s', (built, path) => {
@@ -84,6 +86,8 @@ describe('paths', () => {
     ['adminReportPath with a bare number', () => adminReportPath('u1', '3'), '3: not a report id'],
     ['adminReportPath with a slash in the uid', () => adminReportPath('u/1', 'r3'), 'u/1: not a document id'],
     ['syncFailurePath with an empty uid', () => syncFailurePath(''), ': not a document id'],
+    ['grantPath with an empty uid', () => grantPath(''), ': not a document id'],
+    ['grantPath with a slash in the uid', () => grantPath('u/1'), 'u/1: not a document id'],
     ['auditLogPath with a slash in the id', () => auditLogPath('a/1'), 'a/1: not a document id'],
   ])('rejects %s', (_name, build, message) => {
     expect(build).toThrow(message);

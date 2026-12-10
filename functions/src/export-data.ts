@@ -1,7 +1,7 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/account-locations';
 import { type Auth, getAuth } from 'firebase-admin/auth';
-import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { type DocumentData, type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
@@ -32,14 +32,23 @@ const plain = (value: unknown): unknown => {
   return value;
 };
 
-const snapshotsOf = async (db: Firestore, uid: string, location: AccountLocation): Promise<DocumentSnapshot[]> => {
+type Found = { path: string; data: unknown };
+
+const without = (data: DocumentData | undefined, names: readonly string[]): unknown =>
+  data && Object.fromEntries(Object.entries(data).filter(([name]) => !names.includes(name)));
+
+const snapshotsOf = async (db: Firestore, uid: string, location: AccountLocation): Promise<Found[]> => {
+  const found = (snapshot: DocumentSnapshot, secret: readonly string[] = []): Found => ({
+    path: snapshot.ref.path,
+    data: plain(without(snapshot.data(), secret)),
+  });
   if (location.find === 'path') {
     const snapshot = await db.doc(location.path(uid)).get();
-    return snapshot.exists ? [snapshot] : [];
+    return snapshot.exists ? [found(snapshot, location.secret)] : [];
   }
   const query =
     location.find === 'collection' ? db.collection(location.path(uid)) : db.collection(location.collection).where(location.field, '==', uid);
-  return (await query.get()).docs;
+  return (await query.get()).docs.map((snapshot) => found(snapshot));
 };
 
 export const createExportData = ({
@@ -82,7 +91,7 @@ export const createExportData = ({
         creationTime: new Date(user.metadata.creationTime).toISOString(),
         lastSignInTime: lastSignInTime ? new Date(lastSignInTime).toISOString() : null,
       },
-      documents: Object.fromEntries(found.flat().map((snapshot) => [snapshot.ref.path, plain(snapshot.data())])),
+      documents: Object.fromEntries(found.flat().map(({ path, data }) => [path, data])),
     };
   };
 };

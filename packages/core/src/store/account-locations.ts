@@ -1,7 +1,7 @@
-import { accountPath, learnerPath, syncFailurePath, usagePath } from './paths.ts';
+import { accountPath, grantPath, learnerPath, syncFailurePath, usagePath } from './paths.ts';
 
 export type AccountLocation =
-  | { find: 'path'; path: (uid: string) => string }
+  | { find: 'path'; path: (uid: string) => string; secret?: readonly string[] }
   | { find: 'collection'; path: (uid: string) => string }
   | { find: 'query'; collection: string; field: 'uid' | 'subjectUid' };
 
@@ -15,6 +15,7 @@ export const ACCOUNT_LOCATIONS: readonly AccountLocation[] = [
   { find: 'path', path: learnerPath },
   { find: 'path', path: usagePath },
   { find: 'path', path: syncFailurePath },
+  { find: 'path', path: grantPath, secret: ['token'] },
   { find: 'collection', path: subcollection('sources') },
   { find: 'collection', path: subcollection('lessons') },
   { find: 'collection', path: subcollection('progress') },
