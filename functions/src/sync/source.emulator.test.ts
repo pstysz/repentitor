@@ -1,13 +1,28 @@
 import type { docs_v1 } from '@googleapis/docs';
 import { hashSection } from '@repentitor/core/lesson/hash';
-import { accountPath, learnerPath, lessonPath, platformConfigPath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
+import {
+  accountPath,
+  learnerPath,
+  lessonPath,
+  platformConfigPath,
+  platformHealthPath,
+  platformUsagePath,
+  sourcePath,
+  syncFailurePath,
+  usagePath,
+} from '@repentitor/core/store/paths';
 import { type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import type { BatchesApi } from '@repentitor/pipeline/batch';
+import type { MessagesApi } from '@repentitor/pipeline/client';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
-import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { LogEntry } from 'firebase-functions/logger';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
-import { createSyncRun } from './run.ts';
+import { firestoreGuard } from '../model/guard.ts';
+import { createSyncRun, type SyncRunDeps } from './run.ts';
+import { createSyncSchedule } from './schedule.ts';
 import { syncDeps } from './source.ts';
 
 const UID = 'sync-source-learner';
@@ -43,7 +58,7 @@ let sections: Record<string, { hash: string }>;
 
 const dataOf = async (path: string): Promise<Record<string, unknown> | undefined> => (await db.doc(path).get()).data();
 
-const harness = (lines: string[] = LINES) => {
+const harness = (lines: string[] = LINES, overrides: Partial<SyncRunDeps> = {}) => {
   const writes: LogEntry[] = [];
   const model = { countTokens: vi.fn(), stream: vi.fn(), batches: { create: vi.fn(), retrieve: vi.fn(), results: vi.fn(), list: vi.fn() } };
   const docsGet = vi.fn(async () => ({ data: documentOf(lines) }));
@@ -55,6 +70,7 @@ const harness = (lines: string[] = LINES) => {
   });
   const run = createSyncRun({
     ...deps,
+    ...overrides,
     store: (key) => {
       const store = deps.store(key);
       return {
@@ -82,6 +98,9 @@ const reset = async (): Promise<void> => {
     db.doc(accountPath(UID)).delete(),
     db.doc(platformConfigPath()).delete(),
     db.doc(syncFailurePath(UID)).delete(),
+    db.doc(usagePath(UID)).delete(),
+    db.doc(platformUsagePath()).delete(),
+    db.doc(platformHealthPath()).delete(),
   ]);
 };
 
@@ -194,5 +213,133 @@ describe('syncSource', () => {
     expect(h.writes[0]).toMatchObject({ severity: 'ERROR', message: 'syncError' });
     expect(h.docsGet).not.toHaveBeenCalled();
     expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections });
+  });
+});
+
+describe('the first import pool', () => {
+  const NOW = Date.parse('2026-12-10T12:00:00Z');
+  const SECOND = 'sync-source-second';
+  const USAGE = {
+    cache_creation: null,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+    inference_geo: null,
+    input_tokens: 1000,
+    output_tokens: 200,
+    output_tokens_details: { thinking_tokens: 50 },
+    server_tool_use: null,
+    service_tier: 'standard',
+    speed: null,
+  };
+  const drained = { current: { month: '2026-12', cost: 0, reservations: {}, importPool: { day: '2026-12-10', cost: 5, waiting: 0 } } };
+
+  const poolHarness = () => {
+    let submitted: string[] = [];
+    const model = {
+      countTokens: vi.fn(async (_params: unknown) => ({ input_tokens: 1234 })),
+      batches: {
+        create: vi.fn(async (body: { requests: { custom_id: string }[] }) => {
+          submitted = body.requests.map(({ custom_id }) => custom_id);
+          return { id: 'msgbatch_1' };
+        }),
+        retrieve: vi.fn(async () => ({
+          id: 'msgbatch_1',
+          processing_status: 'ended',
+          created_at: new Date(NOW - 60_000).toISOString(),
+          ended_at: new Date(NOW).toISOString(),
+        })),
+        results: vi.fn(async () =>
+          (async function* () {
+            for (const custom_id of submitted) {
+              const message = {
+                id: 'msg_1',
+                type: 'message',
+                role: 'assistant',
+                content: [{ type: 'text', text: JSON.stringify(lessonSeed) }],
+                stop_reason: 'end_turn',
+                stop_details: null,
+                usage: USAGE,
+              };
+              yield { custom_id, result: { type: 'succeeded', message } };
+            }
+          })(),
+        ),
+      },
+    };
+    const h = harness(LINES, {
+      messages: () => model as unknown as MessagesApi,
+      batches: () => model.batches as unknown as BatchesApi,
+      guard: ({ limits, admin }) => firestoreGuard({ db, limits, admin, now: () => NOW, creationTime: async () => NOW - 86_400_000 }),
+      level: async () => undefined,
+    });
+    return { ...h, batches: model.batches };
+  };
+
+  const task = (sourceId: string, trigger: SyncTask['trigger']): SyncTask => ({ uid: UID, sourceId, trigger });
+
+  const poolOf = async () => {
+    const usage = (await dataOf(platformUsagePath())) as { current: { importPool: { day: string; cost: number; waiting: number } } };
+    return usage.current.importPool;
+  };
+
+  const deferredAtOf = async (sourceId: string): Promise<unknown> =>
+    ((await dataOf(sourcePath(UID, sourceId)))?.sync as Record<string, unknown>)?.deferredAt;
+
+  beforeEach(async () => {
+    await db.doc(platformConfigPath()).set({ ...CONFIG, limits: { ...CONFIG.limits, importPool: 5 } });
+    await Promise.all(['L01', 'L02', 'L03'].map((id) => db.doc(lessonPath(UID, id)).delete()));
+    await db.doc(sourcePath(UID, SOURCE)).set({ docId: 'sync-source-Doc_1', sections: {} });
+    await db.doc(sourcePath(UID, SECOND)).set({ docId: 'sync-source-Doc_2', sections: {} });
+    await db.doc(platformUsagePath()).set(drained);
+  });
+
+  test('a first import over the drained pool becomes deferred with deferredAt and raises waiting', async () => {
+    const h = poolHarness();
+    await h.run(task(SOURCE, 'link'));
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'deferred', firstImport: true }]);
+    expect(h.lines('syncError')).toStrictEqual([]);
+    expect(h.batches.create).not.toHaveBeenCalled();
+    const source = await dataOf(sourcePath(UID, SOURCE));
+    expect(source?.sync).toMatchObject({ result: 'deferred', deferredAt: expect.any(Timestamp), failedRuns: 0 });
+    expect(source?.lease).toBeUndefined();
+    expect(await poolOf()).toStrictEqual({ day: '2026-12-10', cost: 5, waiting: 1 });
+  });
+
+  test('a new link waits behind a queued import although the pool has room again', async () => {
+    await poolHarness().run(task(SOURCE, 'link'));
+    await db.doc(platformUsagePath()).update({ 'current.importPool.cost': 0 });
+    const h = poolHarness();
+    await h.run(task(SECOND, 'link'));
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'deferred' }]);
+    expect(h.batches.create).not.toHaveBeenCalled();
+    expect(await deferredAtOf(SECOND)).toBeInstanceOf(Timestamp);
+    expect(await poolOf()).toMatchObject({ cost: 0, waiting: 2 });
+  });
+
+  test('syncSchedule enqueues the oldest queued import, its run writes the lessons and lowers waiting', async () => {
+    await poolHarness().run(task(SOURCE, 'link'));
+    await db.doc(platformUsagePath()).update({ 'current.importPool.cost': 0 });
+    await poolHarness().run(task(SECOND, 'link'));
+    const tasks: SyncTask[] = [];
+    const schedule = createSyncSchedule({
+      db,
+      auth: { getUsers: vi.fn() },
+      now: () => NOW,
+      enqueue: async (queued) => {
+        tasks.push(queued);
+      },
+    });
+    expect(await schedule()).toStrictEqual({ enqueued: 1, failed: 0, inactive: 0 });
+    expect(tasks).toStrictEqual([task(SOURCE, 'deferred')]);
+
+    const h = poolHarness();
+    await h.run(tasks[0] as SyncTask);
+    expect(h.lines('syncError')).toStrictEqual([]);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok', firstImport: true }]);
+    const lessons = await db.collection(`${learnerPath(UID)}/lessons`).get();
+    expect(lessons.docs.map((snapshot) => snapshot.id).toSorted()).toStrictEqual(['L01', 'L02', 'L03']);
+    expect(await deferredAtOf(SOURCE)).toBeUndefined();
+    expect(await deferredAtOf(SECOND)).toBeInstanceOf(Timestamp);
+    expect(await poolOf()).toMatchObject({ waiting: 1 });
   });
 });
