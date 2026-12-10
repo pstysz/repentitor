@@ -1,8 +1,32 @@
+import type { Lesson } from '@repentitor/core/lesson/schema';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import type { SectionState } from '@repentitor/pipeline/run';
+import { learnerPath, lessonPath, sourcePath } from '@repentitor/core/store/paths';
+import type { BatchRecord, SectionState, SourceState, StoredLesson } from '@repentitor/pipeline/run';
+import { type DocumentData, FieldValue, type Firestore, type QuerySnapshot } from 'firebase-admin/firestore';
+import type { DocCase } from './doc-read.ts';
 
 type Sections = Record<string, SectionState>;
 type Explanations = NonNullable<LessonDoc['explanations']>;
+
+export type RunKey = { uid: string; sourceId: string; runId: string };
+export type Lease = { kind: 'taken'; docId: string | undefined; state: SourceState } | { kind: 'noSource' | 'leased' };
+type FailCause = DocCase | 'error';
+type Outcome = { result: 'ok' | 'noChanges' | 'waiting' | 'limited' } | { result: 'failed'; cause: 'pipeline' };
+type Finish = {
+  state: SourceState;
+  lessons: readonly { sectionId: string; stored: StoredLesson }[];
+  title: string | undefined;
+  docIds: readonly string[];
+  outcome: Outcome;
+};
+export type Store = {
+  takeLease: (at: number, timeoutMs: number) => Promise<Lease>;
+  otherSources: () => Promise<Sections[]>;
+  storedLessons: (ids: readonly string[]) => Promise<ReadonlyMap<string, { lesson: Lesson }>>;
+  save: (state: SourceState) => Promise<void>;
+  finish: (input: Finish) => Promise<boolean>;
+  fail: (cause: FailCause) => Promise<boolean>;
+};
 
 const holds = (state: SectionState | undefined): boolean => state !== undefined && state.missing !== true && state.inOtherSource !== true;
 
@@ -44,3 +68,119 @@ export const keepExplanations = (
   if (items === undefined && exercises === undefined) return undefined;
   return { ...(items === undefined ? {} : { items }), ...(exercises === undefined ? {} : { exercises }) };
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const sectionsOf = (data: DocumentData | undefined): Sections => (isRecord(data?.sections) ? (data.sections as Sections) : {});
+
+const sourceStateOf = (data: DocumentData): SourceState => ({
+  sections: sectionsOf(data),
+  ...(data.firstImport === true ? { firstImport: true } : {}),
+  ...(isRecord(data.batch) ? { batch: data.batch as BatchRecord } : {}),
+});
+
+const stateFields = ({ sections, firstImport, batch }: SourceState): DocumentData => ({
+  sections,
+  firstImport: firstImport ?? FieldValue.delete(),
+  batch: batch ?? FieldValue.delete(),
+});
+
+const leaseHeld = (data: DocumentData | undefined, runId: string): data is DocumentData => isRecord(data?.lease) && data.lease.runId === runId;
+
+const othersOf = (snapshot: QuerySnapshot, sourceId: string): Sections[] =>
+  snapshot.docs.filter(({ id }) => id !== sourceId).map((other) => sectionsOf(other.data()));
+
+const contentOf = (data: DocumentData): Lesson => {
+  const { promptVersion: _version, explanations: _explanations, updatedAt: _updated, deletedAt: _deleted, ...lesson } = data;
+  return lesson as Lesson;
+};
+
+const markTaken = (next: Sections, stored: Sections, others: readonly Sections[]): { sections: Sections; taken: Set<string> } => {
+  const taken = new Set(Object.keys(next).filter((id) => holds(next[id]) && !holds(stored[id]) && others.some((other) => holds(other[id]))));
+  const sections = Object.fromEntries(Object.entries(next).map(([id, state]) => [id, taken.has(id) ? { inOtherSource: true as const } : state]));
+  return { sections, taken };
+};
+
+const withLesson = (sections: Sections, docIds: readonly string[]): number =>
+  docIds.filter((id) => {
+    const state = sections[id];
+    return state?.hash !== undefined && state.missing !== true && state.inOtherSource !== true;
+  }).length;
+
+const lessonDocOf = ({ lesson, promptVersion }: StoredLesson, stored: DocumentData | undefined): DocumentData => {
+  const explanations = keepExplanations(isRecord(stored?.explanations) ? (stored.explanations as Explanations) : undefined, lesson);
+  return {
+    ...lesson,
+    promptVersion,
+    updatedAt: FieldValue.serverTimestamp(),
+    ...(explanations === undefined ? {} : { explanations }),
+    ...(stored?.deletedAt === undefined ? {} : { deletedAt: stored.deletedAt }),
+  };
+};
+
+const statusOf = (title: string | undefined, outcome: Outcome | { result: 'failed'; cause: FailCause }): DocumentData => ({
+  ...(title === undefined ? {} : { 'sync.title': title }),
+  'sync.lastRunAt': FieldValue.serverTimestamp(),
+  'sync.result': outcome.result,
+  'sync.cause': outcome.result === 'failed' ? outcome.cause : FieldValue.delete(),
+});
+
+const finishFields = ({ state, title, docIds, outcome }: Finish, sections: Sections, anyTaken: boolean): DocumentData => ({
+  ...stateFields({ ...state, sections }),
+  ...statusOf(title, outcome.result === 'noChanges' && anyTaken ? { result: 'ok' } : outcome),
+  'sync.sections': { inDoc: docIds.length, withLesson: withLesson(sections, docIds) },
+  lease: FieldValue.delete(),
+});
+
+export const firestoreStore =
+  (db: Firestore) =>
+  ({ uid, sourceId, runId }: RunKey): Store => {
+    const source = db.doc(sourcePath(uid, sourceId));
+    const sources = db.collection(`${learnerPath(uid)}/sources`);
+    return {
+      takeLease: (at, timeoutMs) =>
+        db.runTransaction(async (tx): Promise<Lease> => {
+          const data = (await tx.get(source)).data();
+          if (data === undefined) return { kind: 'noSource' };
+          const { lease, docId } = data;
+          if (isRecord(lease) && typeof lease.at === 'number' && at - lease.at < timeoutMs) return { kind: 'leased' };
+          tx.update(source, { lease: { runId, at } });
+          return { kind: 'taken', docId: typeof docId === 'string' ? docId : undefined, state: sourceStateOf(data) };
+        }),
+      otherSources: async () => othersOf(await sources.get(), sourceId),
+      storedLessons: async (ids) => {
+        if (ids.length === 0) return new Map();
+        const snapshots = await db.getAll(...ids.map((id) => db.doc(lessonPath(uid, id))));
+        return new Map(
+          snapshots.flatMap((snapshot) => {
+            const data = snapshot.data();
+            return data === undefined ? [] : [[snapshot.id, { lesson: contentOf(data) }] as const];
+          }),
+        );
+      },
+      save: (state) =>
+        db.runTransaction(async (tx) => {
+          if (!leaseHeld((await tx.get(source)).data(), runId)) throw new Error(`the source "${sourceId}" holds no lease of the run "${runId}"`);
+          tx.update(source, stateFields(state));
+        }),
+      finish: (input) =>
+        db.runTransaction(async (tx) => {
+          const data = (await tx.get(source)).data();
+          if (!leaseHeld(data, runId)) return false;
+          const { sections, taken } = markTaken(input.state.sections, sectionsOf(data), othersOf(await tx.get(sources), sourceId));
+          const writes = input.lessons
+            .filter(({ sectionId }) => !taken.has(sectionId))
+            .map(({ sectionId, stored }) => ({ ref: db.doc(lessonPath(uid, sectionId)), stored }));
+          const current = writes.length === 0 ? [] : await tx.getAll(...writes.map(({ ref }) => ref));
+          for (const [index, { ref, stored }] of writes.entries()) tx.set(ref, lessonDocOf(stored, current[index]?.data()));
+          tx.update(source, finishFields(input, sections, taken.size > 0));
+          return true;
+        }),
+      fail: (cause) =>
+        db.runTransaction(async (tx) => {
+          if (!leaseHeld((await tx.get(source)).data(), runId)) return false;
+          tx.update(source, { ...statusOf(undefined, { result: 'failed', cause }), lease: FieldValue.delete() });
+          return true;
+        }),
+    };
+  };
