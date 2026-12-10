@@ -573,7 +573,7 @@ Unit tests prove the mechanisms of the stage:
 - `issueText` holds no field outside the allowed list, as in the [Error reports tests](error-reports.md#tests).
 - A day sums the hours on `CONSOLE_DAY_OFFSET`.
 - The month roll moves only the `signUps` day keys of the closed month and keeps the keys of the new month.
-- Every callable of `functions/src` passes `enforceAppCheck: true` to `onCall`, as `client-error.test.ts` checks today.
+- Every callable of `functions/src` passes `enforceAppCheck: true` to `onCall`.
 - An audit entry holds no field outside its table. `details` holds no string longer than an id.
 - The pause and resume code pauses only an `ENABLED` job and resumes only a `PAUSED` one, against a stubbed `fetch`.
 
