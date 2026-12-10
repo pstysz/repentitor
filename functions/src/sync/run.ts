@@ -69,7 +69,8 @@ const quiet = (report: RunReport): boolean =>
 const outcomeOf = (result: RunResult): Outcome => {
   if (!result.ok) {
     if ('error' in result) return { result: 'failed', cause: 'pipeline' };
-    return 'remaining' in result ? { result: 'limited' } : { result: 'waiting' };
+    if (!('remaining' in result)) return { result: 'waiting' };
+    return { result: result.limit === 'importPool' ? 'deferred' : 'limited' };
   }
   if (result.report.batchOpen !== undefined) return { result: 'waiting' };
   return quiet(result.report) ? { result: 'noChanges' } : { result: 'ok' };

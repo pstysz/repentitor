@@ -146,6 +146,18 @@ test('a syncSkipped line holds the ids and the reason', () => {
   expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncSkipped', ...ids, reason: 'leased' });
 });
 
+test('a syncSkipped line carries the deferred reason', () => {
+  const write = vi.fn();
+  logSyncSkipped({ ...ids, trigger: 'schedule', reason: 'deferred' }, write);
+  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncSkipped', ...ids, trigger: 'schedule', reason: 'deferred' });
+});
+
+test('a syncRun line carries the deferred result', () => {
+  const write = vi.fn();
+  logSyncRun({ ...run, result: 'deferred' }, write);
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({ message: 'syncRun', result: 'deferred' }));
+});
+
 test('a syncSkipped line carries the paused reason', () => {
   const write = vi.fn();
   logSyncSkipped({ ...ids, trigger: 'schedule', reason: 'paused' }, write);

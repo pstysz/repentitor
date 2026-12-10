@@ -1,6 +1,6 @@
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { lessonDocSchema } from '@repentitor/core/store/lesson';
-import { learnerPath, lessonPath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
+import { learnerPath, lessonPath, platformUsagePath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
 import type { BatchRecord, SourceState } from '@repentitor/pipeline/run';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -36,8 +36,14 @@ const dataOf = async (path: string): Promise<Record<string, unknown> | undefined
 const sourceOf = (id = SOURCE): Promise<Record<string, unknown> | undefined> => dataOf(sourcePath(UID, id));
 const setSource = (data: Record<string, unknown>, id = SOURCE): Promise<unknown> => db.doc(sourcePath(UID, id)).set(data);
 const leased = (runId = RUN): Record<string, unknown> => ({ docId: DOC_ID, sections: {}, lease: { runId, at: T } });
-const storeOf = (sourceId = SOURCE, trigger: 'schedule' | 'link' | 'refresh' = 'refresh'): Store =>
+const storeOf = (sourceId = SOURCE, trigger: 'schedule' | 'link' | 'refresh' | 'deferred' = 'refresh'): Store =>
   firestoreStore(db, LIMIT)({ uid: UID, sourceId, runId: RUN, trigger });
+const setPool = (waiting: number): Promise<unknown> =>
+  db.doc(platformUsagePath()).set({ current: { month: '2026-12', cost: 0, reservations: {}, importPool: { day: '2026-12-10', cost: 0, waiting } } });
+const waitingOf = async (): Promise<unknown> => {
+  const current = (await dataOf(platformUsagePath()))?.current as { importPool?: { waiting?: number } } | undefined;
+  return current?.importPool?.waiting;
+};
 const mirrorOf = (): Promise<Record<string, unknown> | undefined> => dataOf(syncFailurePath(UID));
 const HELD = { failures: { hash: 'h-held', count: 3, class: 'refusal' as const } };
 
@@ -57,6 +63,7 @@ const reset = async (): Promise<void> => {
     await Promise.all(docs.docs.map((snapshot) => snapshot.ref.delete()));
   }
   await db.doc(syncFailurePath(UID)).delete();
+  await db.doc(platformUsagePath()).delete();
 };
 
 beforeAll(() => {
@@ -128,6 +135,109 @@ describe('takeLease', () => {
   test('a schedule run of a source that is not paused takes the lease', async () => {
     await setSource({ docId: DOC_ID, sections: {}, sync: { failedRuns: 2 } });
     await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
+  });
+});
+
+describe('takeLease of a queued source', () => {
+  const queued = { docId: DOC_ID, sections: {}, sync: { deferredAt: SAVED } };
+
+  test('a schedule run exits and writes no lease', async () => {
+    await setSource(queued);
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'deferred' });
+    expect(await sourceOf()).toStrictEqual(queued);
+  });
+
+  test('a schedule run removes an expired lease', async () => {
+    await setSource({ ...queued, lease: { runId: FOREIGN, at: T - TIMEOUT_MS } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'deferred' });
+    expect((await sourceOf())?.lease).toBeUndefined();
+  });
+
+  test('a schedule run with a young lease exits as leased', async () => {
+    await setSource({ ...queued, lease: { runId: FOREIGN, at: T } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'leased' });
+  });
+
+  test('a paused source exits as paused', async () => {
+    await setSource({ ...queued, sync: { deferredAt: SAVED, paused: true } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused' });
+  });
+
+  test.each(['deferred', 'link', 'refresh'] as const)('a %s run takes the lease', async (trigger) => {
+    await setSource(queued);
+    await expect(storeOf(SOURCE, trigger).takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
+  });
+});
+
+describe('the deferral queue', () => {
+  const deferred = () => ({
+    ...finishInput({ sections: {}, firstImport: true }, [], []),
+    outcome: { result: 'deferred' as const },
+  });
+
+  test('a first deferral sets deferredAt and adds 1 to waiting', async () => {
+    await setSource(leased());
+    await setPool(0);
+    await expect(store.finish(deferred())).resolves.toStrictEqual({ result: 'deferred', taken: [] });
+    const sync = (await sourceOf())?.sync as Record<string, unknown>;
+    expect(sync.deferredAt).toBeInstanceOf(Timestamp);
+    expect(sync.result).toBe('deferred');
+    expect(await waitingOf()).toBe(1);
+  });
+
+  test('a second deferral keeps deferredAt and waiting', async () => {
+    await setSource({ ...leased(), sync: { deferredAt: SAVED } });
+    await setPool(1);
+    await store.finish(deferred());
+    expect((await sourceOf())?.sync).toMatchObject({ deferredAt: SAVED });
+    expect(await waitingOf()).toBe(1);
+  });
+
+  test('a deferral resets the failure count like a limited run', async () => {
+    await setSource({ ...leased(), sync: { failedRuns: 2, paused: true } });
+    await setPool(0);
+    await store.finish(deferred());
+    expect((await sourceOf())?.sync).toMatchObject({ failedRuns: 0 });
+    expect((await sourceOf())?.sync).not.toHaveProperty('paused');
+  });
+
+  test('a deferred run that ends ok removes deferredAt and subtracts 1', async () => {
+    await setSource({ ...leased(), sync: { deferredAt: SAVED } });
+    await setPool(2);
+    await storeOf(SOURCE, 'deferred').finish(finishInput({ sections: {} }));
+    expect((await sourceOf())?.sync).not.toHaveProperty('deferredAt');
+    expect(await waitingOf()).toBe(1);
+  });
+
+  test('a deferred run that ends failed through fail removes deferredAt and subtracts 1', async () => {
+    await setSource({ ...leased(), sync: { deferredAt: SAVED } });
+    await setPool(2);
+    await storeOf(SOURCE, 'deferred').fail('error');
+    expect((await sourceOf())?.sync).not.toHaveProperty('deferredAt');
+    expect(await waitingOf()).toBe(1);
+  });
+
+  test('a refresh run that ends failed keeps deferredAt and waiting', async () => {
+    await setSource({ ...leased(), sync: { deferredAt: SAVED } });
+    await setPool(2);
+    await storeOf(SOURCE, 'refresh').fail('error');
+    expect((await sourceOf())?.sync).toMatchObject({ deferredAt: SAVED });
+    expect(await waitingOf()).toBe(2);
+  });
+
+  test('a deferred run of a source without deferredAt ends ok and leaves waiting unchanged', async () => {
+    await setSource(leased());
+    await setPool(2);
+    await storeOf(SOURCE, 'deferred').finish(finishInput({ sections: {} }));
+    expect((await sourceOf())?.sync).toMatchObject({ result: 'ok' });
+    expect(await waitingOf()).toBe(2);
+  });
+
+  test('a deferred run of a source without deferredAt that fails leaves waiting unchanged', async () => {
+    await setSource(leased());
+    await setPool(2);
+    await storeOf(SOURCE, 'deferred').fail('error');
+    expect(await waitingOf()).toBe(2);
   });
 });
 

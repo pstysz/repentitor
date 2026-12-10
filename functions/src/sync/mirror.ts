@@ -9,7 +9,9 @@ type RunCount = { failedRuns: number; paused: boolean };
 
 export type MirrorEntry = { cause?: Cause; failedRuns: number; paused: boolean; at: Date | FieldValue; held: Record<string, FailureClass | null> };
 
-export const tallyOf = (outcome: { result: 'ok' | 'noChanges' | 'waiting' | 'limited' } | { result: 'failed'; cause: Cause | 'pipeline' }): Tally => {
+export const tallyOf = (
+  outcome: { result: 'ok' | 'noChanges' | 'waiting' | 'limited' | 'deferred' } | { result: 'failed'; cause: Cause | 'pipeline' },
+): Tally => {
   if (outcome.result !== 'failed') return 'reset';
   return outcome.cause === 'pipeline' ? 'keep' : 'count';
 };

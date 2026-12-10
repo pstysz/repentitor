@@ -12,6 +12,7 @@ describe('tallyOf', () => {
     ['noChanges', { result: 'noChanges' }, 'reset'],
     ['waiting', { result: 'waiting' }, 'reset'],
     ['limited', { result: 'limited' }, 'reset'],
+    ['deferred', { result: 'deferred' }, 'reset'],
     ['a returned pipeline error', { result: 'failed', cause: 'pipeline' }, 'keep'],
     ['an unhandled error', { result: 'failed', cause: 'error' }, 'count'],
   ] as const)('%s gives %s', (_name, outcome, tally) => {
