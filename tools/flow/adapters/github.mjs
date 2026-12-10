@@ -3,52 +3,35 @@ import { UPKEEP_PREFIX } from '../upkeep.mjs';
 
 export const collaboratorRoles = ['OWNER', 'COLLABORATOR'];
 
-export const BOARD_READ_BUFFER = 64 * 1024 * 1024;
+export const PROJECT_ITEM_QUERY =
+  'query($owner:String!,$name:String!,$number:Int!,$field:String!){repository(owner:$owner,name:$name){issue(number:$number){projectItems(first:20){nodes{id project{id title field(name:$field){... on ProjectV2SingleSelectField{id options{id name}}}}}}}}}';
+
+/** @typedef {{ id: string, options?: { id: string, name: string }[] }} StatusField */
 
 /**
- * @param {{ projects: { number: number, id: string, title: string }[] }} list
- * @param {string} title
- * @returns {{ number: number, id: string }}
+ * @param {{ data: { repository: { issue: { projectItems: { nodes: { id: string, project: { id: string, title: string, field: { id?: string, options?: { id: string, name: string }[] } | null } }[] } } } } }} response
+ * @param {number} issue
+ * @param {string} projectTitle
+ * @param {import('../config.mjs').FlowConfig['board']} board
+ * @returns {{ itemId: string, projectId: string, field: StatusField }}
  */
-export function findProject(list, title) {
-  const project = list.projects.find((candidate) => candidate.title === title);
-  if (!project) throw new Error(`project ${title} not found`);
-  return { number: project.number, id: project.id };
+export function findBoardItem(response, issue, projectTitle, board) {
+  const item = response.data.repository.issue.projectItems.nodes.find(({ project }) => project.title === projectTitle);
+  if (!item) throw new Error(`project item of issue ${issue} not found`);
+  const { field } = item.project;
+  if (field?.id === undefined) throw new Error(`project field ${board.statusField} not found`);
+  return { itemId: item.id, projectId: item.project.id, field: { ...field, id: field.id } };
 }
 
 /**
- * @param {{ items: { id: string, content: { number?: number, repository?: string } }[] }} list
- * @param {number} issue
- * @param {string} repository
+ * @param {StatusField} field
+ * @param {import('../config.mjs').FlowConfig['board']} board
  * @returns {string}
  */
-export function findItemId(list, issue, repository) {
-  const item = list.items.find(({ content }) => content.number === issue && content.repository === repository);
-  if (!item) throw new Error(`project item of issue ${issue} not found`);
-  return item.id;
-}
-
-/**
- * @param {{ fields: { id: string, name: string, options?: { id: string, name: string }[] }[] }} list
- * @param {import('../config.mjs').FlowConfig['board']} board
- * @returns {{ id: string, name: string, options?: { id: string, name: string }[] }}
- */
-function findStatusField(list, board) {
-  const field = list.fields.find((candidate) => candidate.name === board.statusField);
-  if (!field) throw new Error(`project field ${board.statusField} not found`);
-  return field;
-}
-
-/**
- * @param {{ fields: { id: string, name: string, options?: { id: string, name: string }[] }[] }} list
- * @param {import('../config.mjs').FlowConfig['board']} board
- * @returns {{ fieldId: string, optionId: string }}
- */
-export function findStatusOption(list, board) {
-  const field = findStatusField(list, board);
+export function findStatusOption(field, board) {
   const option = field.options?.find((candidate) => candidate.name === board.inProgress);
   if (!option) throw new Error(`${board.statusField} option ${board.inProgress} not found`);
-  return { fieldId: field.id, optionId: option.id };
+  return option.id;
 }
 
 const OPTIONS_QUERY = 'query($id: ID!) { node(id: $id) { ... on ProjectV2SingleSelectField { options { id name color description } } } }';
@@ -77,11 +60,8 @@ function groupOf({ number, title, parent }) {
  * @returns {import('./index.mjs').Tracker}
  */
 export function createGithubTracker(exec, board) {
-  /**
-   * @param {string[]} command
-   * @param {number} [maxBuffer]
-   */
-  const readJson = (command, maxBuffer) => JSON.parse(exec.read(command, maxBuffer));
+  /** @param {string[]} command */
+  const readJson = (command) => JSON.parse(exec.read(command));
   /** @type {{ nameWithOwner: string, owner: string } | undefined} */
   let cached;
   const repository = () => {
@@ -91,14 +71,28 @@ export function createGithubTracker(exec, board) {
     }
     return cached;
   };
-  /** @param {string} projectTitle */
-  const readBoard = (projectTitle) => {
-    const { nameWithOwner, owner } = repository();
-    const project = findProject(readJson(['gh', 'project', 'list', '--owner', owner, '--format', 'json']), projectTitle);
-    const projectNumber = String(project.number);
-    const items = readJson(['gh', 'project', 'item-list', projectNumber, '--owner', owner, '--format', 'json', '--limit', '1000'], BOARD_READ_BUFFER);
-    const fields = readJson(['gh', 'project', 'field-list', projectNumber, '--owner', owner, '--format', 'json']);
-    return { nameWithOwner, projectId: project.id, items, fields };
+  /**
+   * @param {number} number
+   * @param {string} projectTitle
+   */
+  const readBoardItem = (number, projectTitle) => {
+    const [owner, name] = repository().nameWithOwner.split('/');
+    const response = readJson([
+      'gh',
+      'api',
+      'graphql',
+      '-f',
+      `query=${PROJECT_ITEM_QUERY}`,
+      '-f',
+      `owner=${owner}`,
+      '-f',
+      `name=${name}`,
+      '-F',
+      `number=${number}`,
+      '-f',
+      `field=${board.statusField}`,
+    ]);
+    return findBoardItem(response, number, projectTitle, board);
   };
   return {
     repository,
@@ -332,37 +326,25 @@ export function createGithubTracker(exec, board) {
         }),
       ),
     setInProgress(number, projectTitle) {
-      const { nameWithOwner, projectId, items, fields } = readBoard(projectTitle);
-      const { fieldId, optionId } = findStatusOption(fields, board);
+      const { itemId, projectId, field } = readBoardItem(number, projectTitle);
+      const optionId = findStatusOption(field, board);
       exec.write([
         'gh',
         'project',
         'item-edit',
         '--id',
-        findItemId(items, number, nameWithOwner),
+        itemId,
         '--project-id',
         projectId,
         '--field-id',
-        fieldId,
+        field.id,
         '--single-select-option-id',
         optionId,
       ]);
     },
     clearStatus(number, projectTitle) {
-      const { nameWithOwner, projectId, items, fields } = readBoard(projectTitle);
-      const { id } = findStatusField(fields, board);
-      exec.write([
-        'gh',
-        'project',
-        'item-edit',
-        '--id',
-        findItemId(items, number, nameWithOwner),
-        '--project-id',
-        projectId,
-        '--field-id',
-        id,
-        '--clear',
-      ]);
+      const { itemId, projectId, field } = readBoardItem(number, projectTitle);
+      exec.write(['gh', 'project', 'item-edit', '--id', itemId, '--project-id', projectId, '--field-id', field.id, '--clear']);
     },
   };
 }

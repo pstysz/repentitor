@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PROJECT_ITEM_QUERY } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { parseConfig } from './config.mjs';
 import {
@@ -4004,7 +4005,7 @@ describe('cli', () => {
     describe('unclaim', () => {
       /**
        * @param {number} number
-       * @param {{ state?: string, assignees?: { login: string }[], projectItems?: { title: string, status: { name: string } | null }[], refs?: { worktrees?: string, local?: string, remote?: string }, fields?: { id: string, name: string, options: { id: string, name: string }[] }[] }} [shape]
+       * @param {{ state?: string, assignees?: { login: string }[], projectItems?: { title: string, status: { name: string } | null }[], refs?: { worktrees?: string, local?: string, remote?: string }, field?: { id: string, options: { id: string, name: string }[] } | null }} [shape]
        * @param {boolean} [writable]
        */
       function unclaimRepo(number, shape = {}, writable = true) {
@@ -4038,19 +4039,24 @@ describe('cli', () => {
             'git branch --format=%(refname:short)': refs.local,
             'git branch -r --format=%(refname:short)': refs.remote,
             'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }),
-            'gh project list --owner acme --format json': JSON.stringify({ projects }),
-            ...Object.fromEntries(
-              projects.map((project) => [
-                `gh project item-list ${project.number} --owner acme --format json --limit 1000`,
-                JSON.stringify({ items: [{ id: `I_${project.number}`, content: { number, repository: 'acme/widgets' } }] }),
-              ]),
-            ),
-            ...Object.fromEntries(
-              projects.map((project) => [
-                `gh project field-list ${project.number} --owner acme --format json`,
-                JSON.stringify({ fields: shape.fields ?? [{ id: 'F_phase', name: 'Phase', options: [{ id: 'o_doing', name: 'Doing' }] }] }),
-              ]),
-            ),
+            [`gh api graphql -f query=${PROJECT_ITEM_QUERY} -f owner=acme -f name=widgets -F number=${number} -f field=Phase`]: JSON.stringify({
+              data: {
+                repository: {
+                  issue: {
+                    projectItems: {
+                      nodes: projects.map((project) => ({
+                        id: `I_${project.number}`,
+                        project: {
+                          id: project.id,
+                          title: project.title,
+                          field: shape.field === undefined ? { id: 'F_phase', options: [{ id: 'o_doing', name: 'Doing' }] } : shape.field,
+                        },
+                      })),
+                    },
+                  },
+                },
+              },
+            }),
           },
           writable ? write : undefined,
         );
@@ -4154,7 +4160,7 @@ describe('cli', () => {
       });
 
       it('unclaim with a failing board clear keeps the assignee and logs nothing', () => {
-        const repo = unclaimRepo(9, { fields: [] });
+        const repo = unclaimRepo(9, { field: null });
         repo.logRelease('merged');
         expectRefusal(repo, 9, 'project field Phase not found');
         expect(repo.issue.assignees).toEqual([{ login: 'me' }]);

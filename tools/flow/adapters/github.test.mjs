@@ -1,49 +1,48 @@
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
-import { describe, expect, it, vi } from 'vitest';
-import { rootIo } from '../start-issue.mjs';
+import { describe, expect, it } from 'vitest';
 import { UPKEEP_PREFIX } from '../upkeep.mjs';
-import { BOARD_READ_BUFFER, createGithubTracker, findItemId, findProject, findStatusOption } from './github.mjs';
+import { createGithubTracker, findBoardItem, findStatusOption } from './github.mjs';
 
 const board = { statusField: 'Stage', inProgress: 'Doing' };
 
+/** @typedef {{ id?: string, options?: { id: string, name: string }[] } | null} FieldNode */
+
+/** @param {{ id: string, project: { id: string, title: string, field: FieldNode } }[]} nodes */
+const itemAnswer = (nodes) => JSON.stringify({ data: { repository: { issue: { projectItems: { nodes } } } } });
+
+const stage = {
+  id: 'F_stage',
+  options: [
+    { id: 'o_todo', name: 'Todo' },
+    { id: 'o_doing', name: 'Doing' },
+  ],
+};
+
 describe('board lookups', () => {
-  const projects = { projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] };
-  const items = {
-    items: [
-      { id: 'I_other_repo', content: { number: 61, repository: 'someone/else' } },
-      { id: 'I_draft', content: { title: 'draft' } },
-      { id: 'I_61', content: { number: 61, repository: 'acme/widgets' } },
-    ],
-  };
-  const fields = {
-    fields: [
-      { id: 'F_title', name: 'Title' },
-      {
-        id: 'F_stage',
-        name: 'Stage',
-        options: [
-          { id: 'o_todo', name: 'Todo' },
-          { id: 'o_doing', name: 'Doing' },
-        ],
-      },
-    ],
-  };
+  const response = JSON.parse(
+    itemAnswer([
+      { id: 'I_other', project: { id: 'PVT_2', title: 'Other', field: null } },
+      { id: 'I_61', project: { id: 'PVT_1', title: 'Roadmap', field: stage } },
+    ]),
+  );
 
-  it('finds the project by title', () => {
-    expect(findProject(projects, 'Roadmap')).toEqual({ number: 1, id: 'PVT_1' });
-    expect(() => findProject(projects, 'Other')).toThrow(/Other/);
+  it('finds the item of the issue on the project with the title', () => {
+    expect(findBoardItem(response, 61, 'Roadmap', board)).toEqual({ itemId: 'I_61', projectId: 'PVT_1', field: stage });
+    expect(() => findBoardItem(response, 61, 'Missing', board)).toThrow('project item of issue 61 not found');
   });
 
-  it('finds the item of the issue in the repository', () => {
-    expect(findItemId(items, 61, 'acme/widgets')).toBe('I_61');
-    expect(() => findItemId(items, 62, 'acme/widgets')).toThrow(/62/);
+  it('throws when the project has no status field', () => {
+    expect(() => findBoardItem(response, 61, 'Other', board)).toThrow('project field Stage not found');
   });
 
-  it('finds the status field and its in-progress option by the board names', () => {
-    expect(findStatusOption(fields, board)).toEqual({ fieldId: 'F_stage', optionId: 'o_doing' });
-    expect(() => findStatusOption({ fields: [{ id: 'F_stage', name: 'Stage', options: [] }] }, board)).toThrow(/Doing/);
-    expect(() => findStatusOption({ fields: [] }, board)).toThrow(/Stage/);
+  it('throws when the status field is not a single select field', () => {
+    const other = JSON.parse(itemAnswer([{ id: 'I_61', project: { id: 'PVT_1', title: 'Roadmap', field: {} } }]));
+    expect(() => findBoardItem(other, 61, 'Roadmap', board)).toThrow('project field Stage not found');
+  });
+
+  it('finds the in-progress option of the status field by the board names', () => {
+    expect(findStatusOption(stage, board)).toBe('o_doing');
+    expect(() => findStatusOption({ id: 'F_stage', options: [] }, board)).toThrow('Stage option Doing not found');
   });
 });
 
@@ -52,14 +51,11 @@ describe('createGithubTracker', () => {
   function fake(answers) {
     /** @type {string[][]} */
     const reads = [];
-    /** @type {Record<string, number | undefined>} */
-    const buffers = {};
     /** @type {string[][]} */
     const writes = [];
     const exec = {
-      read: (/** @type {string[]} */ command, /** @type {number | undefined} */ maxBuffer) => {
+      read: (/** @type {string[]} */ command) => {
         reads.push(command);
-        buffers[command.join(' ')] = maxBuffer;
         const answer = answers[command.join(' ')];
         if (answer === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
         return answer;
@@ -69,7 +65,7 @@ describe('createGithubTracker', () => {
         return '';
       },
     };
-    return { tracker: createGithubTracker(exec, board), reads, buffers, writes };
+    return { tracker: createGithubTracker(exec, board), reads, writes };
   }
 
   const repository = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
@@ -633,70 +629,79 @@ describe('createGithubTracker', () => {
     });
   });
 
-  it('sets the issue in progress on the named board', () => {
-    const { tracker, buffers, writes } = fake({
-      ...repository,
-      'gh project list --owner acme --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] }),
-      'gh project item-list 1 --owner acme --format json --limit 1000': JSON.stringify({
-        items: [{ id: 'I_12', content: { number: 12, repository: 'acme/widgets' } }],
-      }),
-      'gh project field-list 1 --owner acme --format json': JSON.stringify({
-        fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }],
-      }),
-    });
-    tracker.setInProgress(12, 'Roadmap');
-    expect(writes).toEqual([
-      ['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--single-select-option-id', 'o_doing'],
-    ]);
-    expect(buffers['gh project item-list 1 --owner acme --format json --limit 1000']).toBeGreaterThan(1024 * 1024);
-    expect(buffers).toEqual({
-      'gh repo view --json nameWithOwner,owner': undefined,
-      'gh project list --owner acme --format json': undefined,
-      'gh project item-list 1 --owner acme --format json --limit 1000': BOARD_READ_BUFFER,
-      'gh project field-list 1 --owner acme --format json': undefined,
-    });
-  });
-
   it('unassigns the current login', () => {
     const { tracker, writes } = fake({});
     tracker.unassign(12);
     expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--remove-assignee', '@me']]);
   });
 
-  /** @param {{ id: string, name: string, options?: { id: string, name: string }[] }[]} fields */
-  const boardAnswers = (fields) => ({
-    ...repository,
-    'gh project list --owner acme --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Roadmap' }] }),
-    'gh project item-list 1 --owner acme --format json --limit 1000': JSON.stringify({
-      items: [{ id: 'I_12', content: { number: 12, repository: 'acme/widgets' } }],
-    }),
-    'gh project field-list 1 --owner acme --format json': JSON.stringify({ fields }),
-  });
+  describe('board status', () => {
+    const itemRead = [
+      'gh',
+      'api',
+      'graphql',
+      '-f',
+      'query=query($owner:String!,$name:String!,$number:Int!,$field:String!){repository(owner:$owner,name:$name){issue(number:$number){projectItems(first:20){nodes{id project{id title field(name:$field){... on ProjectV2SingleSelectField{id options{id name}}}}}}}}}',
+      '-f',
+      'owner=acme',
+      '-f',
+      'name=widgets',
+      '-F',
+      'number=12',
+      '-f',
+      'field=Stage',
+    ];
 
-  it('clears the status of the issue on the named board', () => {
-    const { tracker, buffers, writes } = fake(boardAnswers([{ id: 'F_stage', name: 'Stage', options: [] }]));
-    tracker.clearStatus(12, 'Roadmap');
-    expect(writes).toEqual([['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--clear']]);
-    expect(buffers['gh project item-list 1 --owner acme --format json --limit 1000']).toBe(BOARD_READ_BUFFER);
-  });
+    /** @param {FieldNode} field */
+    const boardAnswers = (field) => ({
+      ...repository,
+      [itemRead.join(' ')]: itemAnswer([
+        { id: 'I_other', project: { id: 'PVT_2', title: 'Other', field: stage } },
+        { id: 'I_12', project: { id: 'PVT_1', title: 'Roadmap', field } },
+      ]),
+    });
 
-  it('throws when the status field is missing for a clear', () => {
-    const { tracker, writes } = fake(boardAnswers([{ id: 'F_title', name: 'Title' }]));
-    expect(() => tracker.clearStatus(12, 'Roadmap')).toThrow('project field Stage not found');
-    expect(writes).toEqual([]);
-  });
+    it('sets the issue in progress on the named board with one item query', () => {
+      const { tracker, reads, writes } = fake(boardAnswers(stage));
+      tracker.setInProgress(12, 'Roadmap');
+      expect(reads).toEqual([['gh', 'repo', 'view', '--json', 'nameWithOwner,owner'], itemRead]);
+      expect(writes).toEqual([
+        ['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--single-select-option-id', 'o_doing'],
+      ]);
+    });
 
-  it('reads a board item list larger than the default buffer of a command read', () => {
-    const size = 2 * 1024 * 1024;
-    const command = [process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`];
-    const io = rootIo(tmpdir());
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      expect(BOARD_READ_BUFFER).toBeGreaterThan(size);
-      expect(io.read(command, BOARD_READ_BUFFER)).toHaveLength(size);
-      expect(() => io.read(command)).toThrow();
-    } finally {
-      error.mockRestore();
-    }
+    it('clears the status of the issue on the named board with one item query', () => {
+      const { tracker, reads, writes } = fake(boardAnswers(stage));
+      tracker.clearStatus(12, 'Roadmap');
+      expect(reads).toEqual([['gh', 'repo', 'view', '--json', 'nameWithOwner,owner'], itemRead]);
+      expect(writes).toEqual([['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--clear']]);
+    });
+
+    it('never reads the whole board item list', () => {
+      const { tracker, reads } = fake(boardAnswers(stage));
+      tracker.setInProgress(12, 'Roadmap');
+      tracker.clearStatus(12, 'Roadmap');
+      expect(reads.flat().some((word) => word.includes('item-list'))).toBe(false);
+    });
+
+    it('throws when the issue has no item on the named board', () => {
+      const { tracker, writes } = fake(boardAnswers(stage));
+      expect(() => tracker.setInProgress(12, 'Missing')).toThrow('project item of issue 12 not found');
+      expect(() => tracker.clearStatus(12, 'Missing')).toThrow('project item of issue 12 not found');
+      expect(writes).toEqual([]);
+    });
+
+    it('throws when the status field is missing', () => {
+      const { tracker, writes } = fake(boardAnswers(null));
+      expect(() => tracker.setInProgress(12, 'Roadmap')).toThrow('project field Stage not found');
+      expect(() => tracker.clearStatus(12, 'Roadmap')).toThrow('project field Stage not found');
+      expect(writes).toEqual([]);
+    });
+
+    it('throws when the in-progress option is missing', () => {
+      const { tracker, writes } = fake(boardAnswers({ id: 'F_stage', options: [{ id: 'o_todo', name: 'Todo' }] }));
+      expect(() => tracker.setInProgress(12, 'Roadmap')).toThrow('Stage option Doing not found');
+      expect(writes).toEqual([]);
+    });
   });
 });
