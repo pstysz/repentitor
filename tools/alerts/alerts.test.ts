@@ -16,12 +16,21 @@ interface Condition {
   conditionMatchedLog?: { filter: string; labelExtractors?: Record<string, string> };
   conditionThreshold?: {
     filter: string;
-    aggregations: { alignmentPeriod: string; perSeriesAligner: string; crossSeriesReducer: string }[];
+    aggregations: { alignmentPeriod: string; perSeriesAligner: string; crossSeriesReducer: string; groupByFields?: string[] }[];
     comparison: string;
     thresholdValue: number;
     duration: string;
     trigger: { count: number };
   };
+}
+
+interface UptimeCheck {
+  displayName: string;
+  protocol: string;
+  path: string;
+  periodMinutes: number;
+  regions: string[];
+  validateSsl: boolean;
 }
 
 interface Policy {
@@ -41,6 +50,9 @@ const filesOf = (folder: string): { file: string; text: string }[] =>
 
 const metricFiles = filesOf('metrics');
 const policyFiles = filesOf('policies');
+const uptimeText = readFileSync(new URL('./uptime.json', import.meta.url), 'utf8');
+const uptime = JSON.parse(uptimeText) as UptimeCheck;
+const GCLOUD_REGIONS = ['europe', 'usa-virginia', 'usa-oregon', 'usa-iowa', 'south-america', 'asia-pacific'];
 const metrics = metricFiles.map(({ text }) => JSON.parse(text) as LogMetric);
 const policies = policyFiles.map(({ text }) => JSON.parse(text) as Policy);
 
@@ -72,16 +84,17 @@ const numbers = (name: string, pattern: RegExp): number[] => {
 describe('alert files', () => {
   test('every file parses', () => {
     expect(metricFiles).toHaveLength(2);
-    expect(policyFiles).toHaveLength(5);
+    expect(policyFiles).toHaveLength(6);
   });
 
-  test('the five policies carry the display names of the spec table', () => {
+  test('the policies carry the display names of the spec table and the uptime check', () => {
     expect(policies.map(({ displayName }) => displayName).sort()).toEqual([
       'Function errors',
       'Model call failures',
       'Silent sync failure',
       'Sync failures',
       'Sync paused',
+      'Uptime check failed',
     ]);
   });
 
@@ -148,10 +161,33 @@ describe('alert files', () => {
   });
 
   test('no file holds a notification channel', () => {
-    for (const { text } of [...metricFiles, ...policyFiles]) {
+    for (const { text } of [...metricFiles, ...policyFiles, { text: uptimeText }]) {
       expect(text).not.toContain('notificationChannels');
       expect(text).not.toMatch(/@[\w-]+\.\w+/);
     }
+  });
+
+  test('the uptime check file holds no host', () => {
+    expect(Object.keys(uptime).sort()).toEqual(['displayName', 'path', 'periodMinutes', 'protocol', 'regions', 'validateSsl']);
+    expect(uptime.protocol).toBe('https');
+    expect(uptime.path).toBe('/');
+  });
+
+  test('the uptime check runs from at least 3 regions', () => {
+    expect(uptime.regions.length).toBeGreaterThanOrEqual(3);
+    for (const region of uptime.regions) expect(GCLOUD_REGIONS).toContain(region);
+  });
+
+  test('the uptime policy counts failed regions', () => {
+    const conditions = thresholds('Uptime check failed');
+    expect(conditions).toHaveLength(1);
+    const condition = conditions[0];
+    expect(condition?.filter).toBe('metric.type="monitoring.googleapis.com/uptime_check/check_passed" AND resource.type="uptime_url"');
+    expect(condition?.aggregations[0]?.perSeriesAligner).toBe('ALIGN_NEXT_OLDER');
+    expect(condition?.aggregations[0]?.crossSeriesReducer).toBe('REDUCE_COUNT_FALSE');
+    expect(condition?.aggregations[0]?.groupByFields).toEqual(['resource.label.*']);
+    expect(condition?.comparison).toBe('COMPARISON_GT');
+    expect(condition?.trigger.count).toBe(1);
   });
 });
 
@@ -180,6 +216,19 @@ describe('alert values against docs/parameters.md', () => {
       expect(duration).toBe('0s');
       expect(trigger.count).toBe(1);
     }
+  });
+
+  test('the uptime check period', () => {
+    const [minutes = 0] = numbers('Uptime check period', /^every (\d+) minutes/);
+    expect(uptime.periodMinutes).toBe(minutes);
+  });
+
+  test('the uptime alert condition', () => {
+    const [failing = 0, regions = 0, minutes = 0] = numbers('Uptime alert condition', /^(\d+) of (\d+) regions fail for (\d+) minutes/);
+    const [condition] = thresholds('Uptime check failed');
+    expect(condition?.thresholdValue).toBe(failing - 1);
+    expect(condition?.duration).toBe(`${minutes * 60}s`);
+    expect(uptime.regions).toHaveLength(regions);
   });
 
   test('the function errors notification period', () => {

@@ -257,7 +257,7 @@ Each alert sends an email to the operator. The policies live as files in `tools/
 - Model call failures cover schema failures, API errors and rate limits of [Observability](../architecture.md#observability). Rejected calls over a limit are expected and raise no alert.
 - `clientError` logs each client error at ERROR with the service `app`. The filter leaves those entries out, so a browser error sends no email. Error Reporting still groups them.
 - The budget alerts exist since Stage 0. The uptime check is Stage 9.
-- `tools/alerts/apply.ts --project <id> --channel <id>` creates or updates each log metric with `gcloud logging metrics` and each policy with `gcloud monitoring policies`. It finds a policy by its display name.
+- `tools/alerts/apply.ts --project <id> --channel <id> --host <domain>` creates or updates each log metric with `gcloud logging metrics` and each policy with `gcloud monitoring policies`. It finds a policy by its display name.
 - The channel id is a flag. No tracked file holds it or the operator's email.
 - Operator steps: create the email notification channel once in Cloud Monitoring, then run the script.
 - A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits). So the three silent failure cases of an exit check run at least 10 minutes apart.
