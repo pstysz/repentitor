@@ -1,0 +1,44 @@
+{
+  "displayName": "Model call failures",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Model calls failed more often than the threshold within the window. The failure class label names the cause: refusal, truncated, stopped, schema or api. Open the modelCall entries in Logs Explorer."
+  },
+  "conditions": [
+    {
+      "displayName": "Failed model calls on Cloud Run",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/model-call-failures\" AND resource.type=\"cloud_run_revision\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "3600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 2,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    },
+    {
+      "displayName": "Failed model calls on Cloud Functions",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/model-call-failures\" AND resource.type=\"cloud_function\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "3600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 2,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "combiner": "OR"
+}

@@ -1,0 +1,44 @@
+{
+  "displayName": "Sync failures",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Source sync runs failed more often than the threshold within the window. The cause is likely shared by several sources. Check the Docs API, the sync account and the grants of the learners."
+  },
+  "conditions": [
+    {
+      "displayName": "Failed sync runs on Cloud Run",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/sync-failed-runs\" AND resource.type=\"cloud_run_revision\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "21600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 4,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    },
+    {
+      "displayName": "Failed sync runs on Cloud Functions",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/sync-failed-runs\" AND resource.type=\"cloud_function\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "21600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 4,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "combiner": "OR"
+}

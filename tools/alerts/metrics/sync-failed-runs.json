@@ -1,0 +1,10 @@
+{
+  "name": "sync-failed-runs",
+  "description": "Count of source sync runs that ended with result failed.",
+  "filter": "(resource.type=\"cloud_run_revision\" OR resource.type=\"cloud_function\") AND jsonPayload.message=\"syncRun\" AND jsonPayload.result=\"failed\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "unit": "1"
+  }
+}
