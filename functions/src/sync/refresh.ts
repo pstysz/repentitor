@@ -1,0 +1,84 @@
+import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import { DOC_LINK_KEY } from '@repentitor/core/store/ids';
+import { platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { serviceStateOf } from '@repentitor/core/store/platform-config';
+import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
+import { type Enqueue, syncQueue } from './enqueue.ts';
+import { TIMEOUT_SECONDS } from './source.ts';
+
+type Caller = { uid: string };
+
+const sourceIdOf = (data: unknown): string | undefined => {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
+  if (Object.keys(data).join(',') !== 'sourceId') return undefined;
+  const { sourceId } = data as Record<string, unknown>;
+  return typeof sourceId === 'string' && sourceId !== '' ? sourceId : undefined;
+};
+
+const unavailable = (): HttpsError => new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
+
+const readConfig = (db: Firestore): Promise<unknown> =>
+  db
+    .doc(platformConfigPath())
+    .get()
+    .then(
+      (snapshot) => snapshot.data(),
+      () => {
+        throw unavailable();
+      },
+    );
+
+export const createRefreshSync =
+  ({
+    db,
+    enqueue,
+    now,
+    timeoutMs,
+  }: {
+    db: Firestore;
+    enqueue: Enqueue;
+    now: () => number;
+    timeoutMs: number;
+  }): ((caller: Caller | undefined, data: unknown) => Promise<void>) =>
+  async (caller, data) => {
+    if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
+    const sourceId = sourceIdOf(data);
+    if (sourceId === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
+    if (serviceStateOf(await readConfig(db)) !== 'normal') throw unavailable();
+    if (!DOC_LINK_KEY.test(sourceId)) throw new HttpsError('failed-precondition', 'NO_SOURCE');
+    const ref = db.doc(sourcePath(caller.uid, sourceId));
+    await db.runTransaction(async (tx) => {
+      const source = await tx.get(ref);
+      if (typeof source.get('docId') !== 'string') throw new HttpsError('failed-precondition', 'NO_SOURCE');
+      const at = now();
+      const leasedAt: unknown = source.get('lease.at');
+      const requestedAt: unknown = source.get('sync.requestedAt');
+      const lastRunAt: unknown = source.get('sync.lastRunAt');
+      const leased = typeof leasedAt === 'number' && at - leasedAt < timeoutMs;
+      const requested =
+        requestedAt instanceof Timestamp &&
+        (!(lastRunAt instanceof Timestamp) || requestedAt.toMillis() > lastRunAt.toMillis()) &&
+        at - requestedAt.toMillis() < timeoutMs;
+      if (leased || requested) throw new HttpsError('already-exists', 'SYNC_IN_PROGRESS');
+      tx.update(ref, { 'sync.requestedAt': FieldValue.serverTimestamp() });
+    });
+    await enqueue({ uid: caller.uid, sourceId, trigger: 'refresh' });
+  };
+
+let handler: ReturnType<typeof createRefreshSync> | undefined;
+
+export const refreshSync = onCall(
+  {
+    region: FUNCTIONS_REGION,
+    timeoutSeconds: 10,
+    maxInstances: 2,
+    serviceAccount: RUNTIME_ACCOUNT,
+    enforceAppCheck: true,
+  },
+  async (request) => {
+    handler ??= createRefreshSync({ db: getFirestore(), enqueue: syncQueue(), now: Date.now, timeoutMs: TIMEOUT_SECONDS * 1000 });
+    await handler(request.auth, request.data);
+  },
+);
