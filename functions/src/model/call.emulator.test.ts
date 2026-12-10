@@ -475,6 +475,9 @@ describe('modelCall on the emulator', () => {
     await expect(h.handler(UID, { text: 'bird' })).rejects.toMatchObject({ code: 'internal', message: 'api' });
     expect((await learner())?.current).toMatchObject({ cost: RESERVED, reservations: {} });
     expect((await platform())?.current).toMatchObject({ cost: RESERVED, reservations: {} });
+    expect((await platform())?.current.hours).toEqual({
+      '2026-11-30T09': { cost: RESERVED, adminCost: 0, requests: 1, failed: { api: 1 } },
+    });
     expect(h.entries).toEqual([
       expect.objectContaining({ message: 'modelCall', result: 'api', inputTokens: 1000, outputTokens: 3, costUsd: RESERVED }),
     ]);

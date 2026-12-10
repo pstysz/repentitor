@@ -6,6 +6,8 @@ import type { ActualCost, CostGuard, Refusal, ReserveCall } from '@repentitor/pi
 import { getAuth } from 'firebase-admin/auth';
 import type { DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/firestore';
 
+type Hours = NonNullable<PlatformUsage['current']['hours']>;
+
 type GuardLimit = 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst';
 
 const MINUTE_MS = 60_000;
@@ -34,15 +36,36 @@ const assertNotOpen = (learner: LearnerUsage, call: ReserveCall): void => {
   }
 };
 
-const settleCosts = (learner: LearnerUsage, platform: PlatformUsage, costs: readonly ActualCost[], admin: boolean): boolean => {
+const hourKey = (at: number, month: string): string => {
+  const hour = new Date(at).toISOString().slice(0, 13);
+  return hour.slice(0, 7) < month ? `${month}-01T00` : hour;
+};
+
+const bookHour = (platform: PlatformUsage, { actual, result }: ActualCost, at: number, admin: boolean): void => {
+  if (actual === 0 && result === undefined) return;
+  const hours = platform.current.hours ?? {};
+  platform.current.hours = hours;
+  const key = hourKey(at, platform.current.month);
+  const bucket = hours[key] ?? { cost: 0, adminCost: 0, requests: 0, failed: {} };
+  hours[key] = bucket;
+  if (admin) bucket.adminCost += actual;
+  else bucket.cost += actual;
+  if (result === undefined) return;
+  bucket.requests += 1;
+  if (result !== 'ok') bucket.failed[result] = (bucket.failed[result] ?? 0) + 1;
+};
+
+const settleCosts = (learner: LearnerUsage, platform: PlatformUsage, costs: readonly ActualCost[], admin: boolean, at: number): boolean => {
   let settled = false;
-  for (const { id, actual } of costs) {
+  for (const cost of costs) {
+    const { id, actual } = cost;
     const reservation = Object.hasOwn(learner.current.reservations, id) ? learner.current.reservations[id] : undefined;
     if (reservation === undefined) continue;
     learner.current.cost += actual;
     if (reservation.budget === 'interactive' && reservation.at < learner.weekOneEnd) learner.current.weekOneCost += actual;
     if (admin) platform.current.adminCost = (platform.current.adminCost ?? 0) + actual;
     else platform.current.cost += actual;
+    bookHour(platform, cost, at, admin);
     delete learner.current.reservations[id];
     delete platform.current.reservations[reservation.key];
     settled = true;
@@ -79,16 +102,21 @@ export const firestoreGuard = ({
 
   const rollMonth = (
     tx: Transaction,
-    current: { month: string; cost: number; adminCost?: number | undefined },
+    current: { month: string; cost: number; adminCost?: number | undefined; hours?: Hours | undefined },
     month: string,
     closedPath: (month: string) => string,
   ): boolean => {
     if (month <= current.month) return false;
-    const { adminCost } = current;
-    tx.set(db.doc(closedPath(current.month)), adminCost === undefined ? { cost: current.cost } : { cost: current.cost, adminCost });
+    const { adminCost, hours } = current;
+    tx.set(
+      db.doc(closedPath(current.month)),
+      { cost: current.cost, ...(adminCost === undefined ? {} : { adminCost }), ...(hours === undefined ? {} : { hours }) },
+      { merge: true },
+    );
     current.month = month;
     current.cost = 0;
     delete current.adminCost;
+    delete current.hours;
     return true;
   };
 
@@ -194,7 +222,7 @@ export const firestoreGuard = ({
         if (learner === undefined) return;
         const learnerRolled = rollMonth(tx, learner.current, monthKey(at), (month) => usageMonthPath(uid, month));
         const platformRolled = rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath);
-        const settled = settleCosts(learner, platform, costs, admin);
+        const settled = settleCosts(learner, platform, costs, admin, at);
         if (learnerRolled || settled) tx.set(learnerRef, learner);
         if (platformRolled || settled) tx.set(platformRef, platform);
       }),

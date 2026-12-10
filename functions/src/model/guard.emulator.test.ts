@@ -20,6 +20,7 @@ const LIMITS: Limits = {
   callTimeoutMs: 300_000,
 };
 const T = Date.parse('2026-11-30T10:15:20+01:00');
+const HOUR = '2026-11-30T09';
 const CREATED = T - DAY;
 const WEEK_ONE_END = CREATED + 7 * DAY;
 const UID = 'learner-1';
@@ -174,7 +175,10 @@ describe('firestoreGuard on the emulator', () => {
     clock = Date.parse('2026-12-01T01:01:00+01:00');
     await costGuard.settle({ learner: UID, costs: [{ id: 'call-2', actual: 0.25 }] });
     expect(await read(usageMonthPath(UID, '2026-11'))).toEqual({ cost: 0.125 });
-    expect(await read(platformUsageMonthPath('2026-11'))).toEqual({ cost: 0.125 });
+    expect(await read(platformUsageMonthPath('2026-11'))).toEqual({
+      cost: 0.125,
+      hours: { '2026-11-30T23': { cost: 0.125, adminCost: 0, requests: 0, failed: {} } },
+    });
     expect((await learner())?.current).toMatchObject({ month: '2026-12', cost: 0.25, weekOneCost: 0.375, reservations: {} });
     expect((await platform())?.current).toMatchObject({ month: '2026-12', cost: 0.25, reservations: {} });
   });
@@ -254,6 +258,7 @@ describe('firestoreGuard on the emulator', () => {
     await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
     expect((await learner())?.current).toMatchObject({ month: '2026-12', cost: 0.625 });
     expect((await platform())?.current).toMatchObject({ month: '2026-12', cost: 2.625 });
+    expect((await platform())?.current.hours).toEqual({ '2026-12-01T00': { cost: 0.125, adminCost: 0, requests: 0, failed: {} } });
     for (const month of ['2026-11', '2026-12']) {
       expect((await db.doc(usageMonthPath(UID, month)).get()).exists).toBe(false);
       expect((await db.doc(platformUsageMonthPath(month)).get()).exists).toBe(false);
@@ -345,7 +350,13 @@ describe('firestoreGuard on the emulator', () => {
     await costGuard.reserve(single('call-1', 0.25, 'interactive', ADMIN));
     await costGuard.settle({ learner: ADMIN, costs: [{ id: 'call-1', actual: 0.125 }] });
     expect((await learner(ADMIN))?.current).toMatchObject({ cost: 0.125, reservations: {} });
-    expect((await platform())?.current).toEqual({ month: '2026-11', cost: 0, adminCost: 0.125, reservations: {} });
+    expect((await platform())?.current).toEqual({
+      month: '2026-11',
+      cost: 0,
+      adminCost: 0.125,
+      hours: { [HOUR]: { cost: 0, adminCost: 0.125, requests: 0, failed: {} } },
+      reservations: {},
+    });
   });
 
   test('a month roll closes the admin cost next to the learner cost', async () => {
@@ -365,10 +376,122 @@ describe('firestoreGuard on the emulator', () => {
     expect(await guard().reserve(single('call-2', 0.25))).toEqual({ ok: true });
   });
 
+  test('a settle writes the hour bucket of the settle', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'ok' }] });
+    expect((await platform())?.current.hours).toEqual({ [HOUR]: { cost: 0.125, adminCost: 0, requests: 1, failed: {} } });
+  });
+
+  test('a second settle in the same hour adds to the same bucket', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.reserve(single('call-2', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'ok' }] });
+    clock = T + 10 * MINUTE;
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-2', actual: 0.0625, result: 'ok' }] });
+    expect((await platform())?.current.hours).toEqual({ [HOUR]: { cost: 0.1875, adminCost: 0, requests: 2, failed: {} } });
+  });
+
+  test('a settle in the next hour opens a new bucket', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.reserve(single('call-2', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'ok' }] });
+    clock = T + 60 * MINUTE;
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-2', actual: 0.0625, result: 'ok' }] });
+    expect(Object.keys((await platform())?.current.hours ?? {})).toEqual([HOUR, '2026-11-30T10']);
+  });
+
+  test('a failed settle adds one to its failure class', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.reserve(single('call-2', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'schema' }] });
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-2', actual: 0, result: 'schema' }] });
+    expect((await platform())?.current.hours).toEqual({ [HOUR]: { cost: 0.125, adminCost: 0, requests: 2, failed: { schema: 2 } } });
+  });
+
+  test('an admin settle adds to the admin cost of the hour', async () => {
+    const costGuard = guard(undefined, true);
+    await costGuard.reserve(single('call-1', 0.25, 'interactive', ADMIN));
+    await costGuard.settle({ learner: ADMIN, costs: [{ id: 'call-1', actual: 0.125, result: 'truncated' }] });
+    expect((await platform())?.current.hours).toEqual({ [HOUR]: { cost: 0, adminCost: 0.125, requests: 1, failed: { truncated: 1 } } });
+  });
+
+  test('a release without a result and with no cost writes no bucket', async () => {
+    const costGuard = guard();
+    await costGuard.reserve({ learner: UID, budget: 'sync', entries: [entry('batch-1', 0.25, true)], counts: { daily: 1, burst: 0 } });
+    await costGuard.settle({ learner: UID, costs: [{ id: 'batch-1', actual: 0 }] });
+    expect((await learner())?.current.reservations).toEqual({});
+    expect((await platform())?.current.hours).toBeUndefined();
+  });
+
+  test('a collected batch entry without a result books its cost and no request', async () => {
+    const costGuard = guard();
+    await costGuard.reserve({ learner: UID, budget: 'sync', entries: [entry('batch-1', 0.25, true)], counts: { daily: 1, burst: 0 } });
+    await costGuard.settle({ learner: UID, costs: [{ id: 'batch-1', actual: 0.125 }] });
+    expect((await platform())?.current.hours).toEqual({ [HOUR]: { cost: 0.125, adminCost: 0, requests: 0, failed: {} } });
+  });
+
+  test('a settle of an already settled id leaves the hours unchanged', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'ok' }] });
+    const before = [await platform(), await updateTime(platformUsagePath())];
+    clock = T + 60 * MINUTE;
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'api' }] });
+    expect([await platform(), await updateTime(platformUsagePath())]).toEqual(before);
+  });
+
+  test('a settle after the month end moves the hours into the month document', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.reserve(single('call-2', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'schema' }] });
+    clock = Date.parse('2026-12-01T01:30:00+01:00');
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-2', actual: 0.0625, result: 'ok' }] });
+    expect(await read(platformUsageMonthPath('2026-11'))).toEqual({
+      cost: 0.125,
+      hours: { [HOUR]: { cost: 0.125, adminCost: 0, requests: 1, failed: { schema: 1 } } },
+    });
+    expect((await platform())?.current.hours).toEqual({ '2026-12-01T00': { cost: 0.0625, adminCost: 0, requests: 1, failed: {} } });
+    expect((await platform())?.current).toMatchObject({ month: '2026-12', cost: 0.0625 });
+  });
+
+  test('a reserve after the month end moves the hours too', async () => {
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'ok' }] });
+    clock = Date.parse('2026-12-01T10:00:00+01:00');
+    expect(await costGuard.reserve(single('call-2', 0.25))).toEqual({ ok: true });
+    expect(await read(platformUsageMonthPath('2026-11'))).toEqual({
+      cost: 0.125,
+      hours: { [HOUR]: { cost: 0.125, adminCost: 0, requests: 1, failed: {} } },
+    });
+    expect((await platform())?.current.hours).toBeUndefined();
+  });
+
+  test('a month roll keeps a field that already exists in the month document', async () => {
+    await db.doc(platformUsageMonthPath('2026-11')).set({ signUps: 7 });
+    const costGuard = guard();
+    await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'ok' }] });
+    clock = Date.parse('2026-12-01T10:00:00+01:00');
+    await costGuard.reserve(single('call-2', 0.25));
+    expect(await read(platformUsageMonthPath('2026-11'))).toEqual({
+      signUps: 7,
+      cost: 0.125,
+      hours: { [HOUR]: { cost: 0.125, adminCost: 0, requests: 1, failed: {} } },
+    });
+  });
+
   test('platform/usage holds no uid', async () => {
     const costGuard = guard();
     await costGuard.reserve(single('call-1', 0.25));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125, result: 'api' }] });
     const json = JSON.stringify(await platform());
+    expect(json).toContain(HOUR);
     expect(json).not.toContain(UID);
     expect(json).not.toContain('call-1');
   });
