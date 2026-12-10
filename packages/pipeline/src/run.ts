@@ -5,12 +5,13 @@ import { splitSections } from '@repentitor/core/lesson/split';
 import type { BatchReport } from './batch.ts';
 import { type CheckCounts, countChecks, type Outcome, type ResponseContext, timedOut } from './failure.ts';
 import type { Budget } from './guard.ts';
+import { HOLD_AFTER } from './hold.ts';
 import type { PipelineSettings } from './models.ts';
 import { type CodeFields, codeFields, type LearnerProfile, type LessonCall, lessonCall } from './request.ts';
 
 type Section = ReturnType<typeof splitSections>['sections'][number];
 
-export const HOLD_AFTER = 3;
+export { HOLD_AFTER };
 
 export type SectionState = {
   hash?: string;

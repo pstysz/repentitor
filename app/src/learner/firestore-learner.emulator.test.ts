@@ -111,12 +111,13 @@ const start = (db: Firestore, marks: MarkStore, at: string, zone = BERLIN) =>
 const watching = (db: Firestore, marks: MarkStore, at: string, net: Net) => {
   const states: LearnerState[] = [];
   const waiting: { status: LearnerState['status']; resolve: () => void }[] = [];
-  const stop = firestoreLearnerPort(db, marks, () => Date.parse(at), net).watch(UID, BERLIN, (state) => {
+  const port = firestoreLearnerPort(db, marks, () => Date.parse(at), net);
+  const stop = port.watch(UID, BERLIN, (state) => {
     states.push(state);
     for (const each of waiting.filter(({ status }) => status === state.status)) each.resolve();
   });
   const next = (status: LearnerState['status']) => new Promise<void>((resolve) => waiting.push({ status, resolve }));
-  return { stop, states, next };
+  return { port, stop, states, next };
 };
 
 const dataOf = (states: LearnerState[]) => {
@@ -484,6 +485,136 @@ describe('firestoreLearnerPort', () => {
 
       expect(statuses(states).filter((status) => status === 'fresh')).toHaveLength(1);
     });
+  });
+});
+
+describe('refreshLessons', () => {
+  const statuses = (states: LearnerState[]) => states.map((state) => state.status);
+
+  const freshCount = (states: LearnerState[]) => statuses(states).filter((status) => status === 'fresh').length;
+
+  const freshStart = async () => {
+    await seedLessons();
+    await seed(progressPath(UID, 'L01'), { schemaVersion: 1, updatedAt: OLD });
+    const db = client();
+    const marks = memoryMarkStore();
+    const watch = watching(db, marks, NOVEMBER, manualNet(false));
+    await watch.next('fresh');
+    return { db, marks, ...watch };
+  };
+
+  it('emits the changed lesson with the old progress and moves only the lessons mark', async () => {
+    const { marks, port, states, next } = await freshStart();
+    const before = structuredClone(marks.read(UID));
+    await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
+    await seed(progressPath(UID, 'L02'), { schemaVersion: 1, updatedAt: LATER });
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    expect(statuses(states)).toEqual(['loading', 'cached', 'fresh', 'fresh']);
+    expect(titles(states)).toEqual({ L01: 'One new', L02: 'Two' });
+    expect(Object.keys(dataOf(states).progress)).toEqual(['L01']);
+    expect(marks.read(UID).lessons).toEqual({ seconds: LATER.seconds, nanoseconds: 0, count: 2 });
+    expect(marks.read(UID).progress).toEqual(before.progress);
+    expect(marks.read(UID).statsMonth).toBe(before.statsMonth);
+  });
+
+  it('a tombstone removes the lesson from the emitted data', async () => {
+    const { port, states, next } = await freshStart();
+    await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER, { deletedAt: LATER }));
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    expect(Object.keys(dataOf(states).lessons)).toEqual(['L02']);
+  });
+
+  it('a trigger during the start read gives one more fresh state after it', async () => {
+    await seedLessons();
+    const db = client();
+    const marks = memoryMarkStore();
+    const { port, states } = watching(db, marks, NOVEMBER, manualNet(false));
+
+    port.refreshLessons();
+    port.refreshLessons();
+    await vi.waitFor(() => expect(freshCount(states)).toBe(2));
+    await start(db, marks, NOVEMBER);
+
+    expect(statuses(states)).toEqual(['loading', 'cached', 'fresh', 'fresh']);
+  });
+
+  it('a trigger during a lessons read gives one more read after it', async () => {
+    const { db, marks, port, states } = await freshStart();
+
+    port.refreshLessons();
+    port.refreshLessons();
+    port.refreshLessons();
+    await vi.waitFor(() => expect(freshCount(states)).toBe(3));
+    await start(db, marks, NOVEMBER);
+
+    expect(freshCount(states)).toBe(3);
+  });
+
+  it('a trigger after an offline start emits nothing', async () => {
+    await seedLessons();
+    const db = client();
+    const marks = memoryMarkStore();
+    await start(db, marks, NOVEMBER);
+    await disableNetwork(db);
+    const { port, states, next } = watching(db, marks, NOVEMBER, manualNet(false));
+    await next('offline');
+
+    port.refreshLessons();
+    await start(db, marks, NOVEMBER);
+
+    expect(statuses(states)).toEqual(['loading', 'cached', 'offline']);
+  });
+
+  it('a trigger during an offline start read gives no lessons read after the retry', async () => {
+    await seedLessons();
+    const db = client();
+    const marks = memoryMarkStore();
+    await start(db, marks, NOVEMBER);
+    await disableNetwork(db);
+    const net = manualNet(false);
+    const add = vi.spyOn(net.target, 'addEventListener');
+    const { port, states, next } = watching(db, marks, NOVEMBER, net);
+    port.refreshLessons();
+    await next('offline');
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    await enableNetwork(db);
+    const fresh = next('fresh');
+
+    net.target.dispatchEvent(new Event('online'));
+    await fresh;
+    await start(db, marks, NOVEMBER);
+
+    expect(statuses(states)).toEqual(['loading', 'cached', 'offline', 'fresh']);
+  });
+
+  it('a trigger after stop emits nothing', async () => {
+    const { db, marks, port, states, stop } = await freshStart();
+
+    stop();
+    port.refreshLessons();
+    await start(db, marks, NOVEMBER);
+
+    expect(statuses(states)).toEqual(['loading', 'cached', 'fresh']);
+  });
+
+  it('a failed lessons read emits nothing and keeps the marks', async () => {
+    const { db, marks, port, states } = await freshStart();
+    const before = structuredClone(marks.read(UID));
+    await disableNetwork(db);
+
+    port.refreshLessons();
+    await start(db, marks, NOVEMBER);
+
+    expect(statuses(states)).toEqual(['loading', 'cached', 'fresh']);
+    expect(marks.read(UID)).toEqual(before);
   });
 });
 

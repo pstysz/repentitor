@@ -9,6 +9,7 @@ export function fakeLearner(state: LearnerState): LearnerPort {
       return () => undefined;
     }),
     write: vi.fn(() => Promise.resolve()),
+    refreshLessons: vi.fn(),
     pendingWrites: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
   };

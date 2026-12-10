@@ -58,6 +58,7 @@ test('unmount stops the watch', () => {
   const view = mount({
     watch: vi.fn(() => stop),
     write: vi.fn(() => Promise.resolve()),
+    refreshLessons: vi.fn(),
     pendingWrites: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
   });

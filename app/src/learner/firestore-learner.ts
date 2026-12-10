@@ -50,7 +50,9 @@ function parsed<T>(raw: Raw, schema: ZodType<T>, keep: (value: T) => boolean = (
   return result;
 }
 
-const present = (raw: Record<keyof LearnerData, Raw>): LearnerData => ({
+type Raws = Record<keyof LearnerData, Raw>;
+
+const present = (raw: Raws): LearnerData => ({
   lessons: parsed(raw.lessons, lessonDocSchema, (lesson) => lesson.deletedAt === undefined),
   progress: parsed(raw.progress, progressSchema),
   words: parsed(raw.words, wordPageSchema),
@@ -114,7 +116,24 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return merged;
   }
 
-  async function load(uid: string, timeZone: string, emit: (state: LearnerState) => void, again: boolean): Promise<LearnerState['status']> {
+  async function readLessons(uid: string, last: Raws, emit: (state: LearnerState) => void): Promise<Raws | undefined> {
+    try {
+      const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, marks.read(uid).lessons);
+      marks.write(uid, { ...marks.read(uid), ...(read.mark && { lessons: read.mark }) });
+      const next = { ...last, lessons: read.merged };
+      emit({ status: 'fresh', data: present(next) });
+      return next;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function load(
+    uid: string,
+    timeZone: string,
+    emit: (state: LearnerState) => void,
+    again: boolean,
+  ): Promise<{ status: LearnerState['status']; raw?: Raws }> {
     if (!again) emit({ status: 'loading' });
     const base = learnerPath(uid);
     const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
@@ -145,22 +164,22 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         statsMonth: current,
         statsCount: statsRead.size,
       });
-      emit({
-        status: 'fresh',
-        data: present({
-          lessons: lessonRead.merged,
-          progress: progressRead.merged,
-          words: wordRead.merged,
-          removed: removedRead.merged,
-          stats: statsRead,
-        }),
-      });
-      return 'fresh';
+      const raw: Raws = {
+        lessons: lessonRead.merged,
+        progress: progressRead.merged,
+        words: wordRead.merged,
+        removed: removedRead.merged,
+        stats: statsRead,
+      };
+      emit({ status: 'fresh', data: present(raw) });
+      return { status: 'fresh', raw };
     } catch {
       emit({ status: 'offline', data: cachedData });
-      return 'offline';
+      return { status: 'offline' };
     }
   }
+
+  let trigger: (() => void) | undefined;
 
   return {
     watch(uid, timeZone, listener) {
@@ -170,6 +189,8 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       let listening = false;
       let cancelRetry = () => {};
       let attempt = 0;
+      let last: Raws | undefined;
+      let wanted = false;
       const emit = (state: LearnerState) => {
         if (!stopped) listener(state);
       };
@@ -202,27 +223,50 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
           void run(true);
         });
       };
+      const settle = (raw: Raws | undefined) => {
+        const more = wanted;
+        wanted = false;
+        if (raw) last = raw;
+        if (more && raw && !stopped) void lessonsAgain(raw);
+      };
+      const lessonsAgain = async (from: Raws) => {
+        running = true;
+        wanted = false;
+        const next = await readLessons(uid, from, emit);
+        running = false;
+        settle(next);
+      };
       const run = async (again: boolean) => {
         running = true;
         heard = false;
-        const status = await load(uid, timeZone, emit, again);
+        const { status, raw } = await load(uid, timeZone, emit, again);
         running = false;
         if (stopped) return;
         if (status !== 'offline') {
           unlisten();
+          settle(raw);
           return;
         }
+        wanted = false;
         listen();
         if (heard) void run(true);
         else retry();
       };
+      const onTrigger = () => {
+        if (stopped) return;
+        if (running) wanted = true;
+        else if (last) void lessonsAgain(last);
+      };
+      trigger = onTrigger;
       void run(false);
       return () => {
         stopped = true;
+        if (trigger === onTrigger) trigger = undefined;
         cancelRetry();
         unlisten();
       };
     },
+    refreshLessons: () => trigger?.(),
     async write(ops) {
       const batch = writeBatch(db);
       for (const op of ops) {

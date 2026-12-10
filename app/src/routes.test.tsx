@@ -42,10 +42,11 @@ test('the tricky route opens the Tricky view of the Library', () => {
   expect(screen.queryByText('Coming later')).toBeNull();
 });
 
-test.each(['#/sync'])('each later route shows the coming later notice for %s', (hash) => {
-  openAt(hash);
-  expect(screen.getByText('Coming later')).toBeDefined();
-  expect(location.hash).toBe(hash);
+test('the sync route opens the Sync view with Back to Profile', () => {
+  openAt('#/sync');
+  expect(screen.getByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
+  expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/profile');
+  expect(location.hash).toBe('#/sync');
 });
 
 test('the diagnostics route opens the diagnostics view for the admin', async () => {

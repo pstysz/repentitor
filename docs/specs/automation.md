@@ -213,6 +213,7 @@ The rows of the [Parity table](../legacy-app.md#parity) name the features. The m
 
 - The app keeps one listener on the learner's `sources` collection, per [Delta loading](data.md#delta-loading). A finished run changes `sync.lastRunAt` of its source, and the app then runs a delta read of lessons.
 - The Data section of Profile holds a Sync row when a source exists. Its sub line holds the latest `sync.lastRunAt` of the sources. It adds a failure mark when any source has `result` `failed` or is paused. It opens `/sync`.
+- The Sync row and `/sync` show the title of each source that has a `docId` as a link that opens the Doc in a new tab. A source without a `docId` shows its title as text.
 - `/sync` replaces its "coming later" notice. It lists the sources. Each shows its Doc title, the last run time, the result line, the sections with a lesson of the sections in the Doc, the section chips and its own "Refresh".
 - A section chip shows one state: has a lesson, not imported, waiting in a batch, short, held, failed, missing from the Doc or in another Doc.
 - "Refresh" calls `refreshSync` with the `sourceId` of its source. While a run of that source is in progress, as in [Refresh](#refresh), the button is disabled and the source shows "Sync in progress".

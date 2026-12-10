@@ -639,7 +639,7 @@ An expanded task row ends with its actions, in this order:
 
 A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
-- **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. While a first import waits in the queue, a second line reads "Queued. Lessons arrive within days." with "Queued." in bold. The row opens the [Sync view](#sync-view).
+- **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. While a first import waits in the queue, a second line reads "Queued. Lessons arrive within days." with "Queued." in bold. The row opens the [Sync view](#sync-view). The title of each source with a linked Doc follows the row as a link that opens the Doc in a new tab. The title links are siblings of the row link, because a link cannot hold a link.
 - **Removed tasks**: the count, such as "3 tasks".
 - **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
@@ -787,7 +787,7 @@ A subview at `/sync`. The band holds Back to Profile and the title "Sync". The v
 
 A block stacks its parts 4 px apart, in this order.
 
-- **Title**: the Doc title in Title type. It wraps anywhere.
+- **Title**: the Doc title in Title type. It wraps anywhere. A source with a Doc shows the title as an underlined link with a new-tab icon that opens the Doc in a new tab. A source without a Doc shows the title as text.
 - **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch", "Limit reached. Sections wait for the next check." and "Queued for import". A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
 - **Meta lines**: "Last run Dec 9, 18:30", then "failed 2 times in a row" after a failed run. A second line reads "18 of 19 sections have a lesson", with bold figures, in `ink-3`.
 - **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below. A paused source shows the paused notice only, not the notice of its last cause.

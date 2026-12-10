@@ -7,6 +7,7 @@ import { LearnerDataProvider } from '../learner/LearnerData.tsx';
 import { ProfileGate } from '../profile/ProfileGate.tsx';
 import { AppRoutes } from '../routes.tsx';
 import { SessionProvider } from '../session.tsx';
+import { SourcesProvider } from '../sync/SourcesContext.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -49,7 +50,9 @@ function openViews(report = vi.fn()): ReturnType<typeof vi.fn> {
           <AuthGate auth={signedIn}>
             <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
               <LearnerDataProvider port={fakeLearner({ status: 'loading' })}>
-                <AppRoutes />
+                <SourcesProvider>
+                  <AppRoutes />
+                </SourcesProvider>
               </LearnerDataProvider>
             </ProfileGate>
           </AuthGate>
@@ -102,7 +105,7 @@ test('a route change clears the view notice', async () => {
   act(() => {
     location.hash = '#/sync';
   });
-  expect(await screen.findByText('Coming later')).toBeDefined();
+  expect(await screen.findByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
   expect(screen.queryByText('This view could not be shown.')).toBeNull();
 });
 
