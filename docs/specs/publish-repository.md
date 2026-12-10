@@ -3,7 +3,7 @@
 Status: Approved by the owner on 2026-12-01. It holds the mechanisms of stage "Publish the repository" in [roadmap.md](../roadmap.md#stage-12-publish-the-repository).
 The exit criteria are in the same section.
 
-The work is repository settings and owner or operator steps. Only the [Text scan removal](#text-scan-removal) changes files.
+The work is repository settings and owner or operator steps. Only the [Text scan removal](#text-scan-removal) changes code.
 The rows of [harness.md](../../.claude/rules/harness.md#controls) that name a "Boundary after publication" become boundaries through the [Ruleset](#ruleset) and [Secret scanning](#secret-scanning).
 GitHub Free offers rulesets, secret scanning, code scanning and private vulnerability reporting only for a public repository. So these steps follow the switch.
 
@@ -71,7 +71,7 @@ The same sitting turns on the features below. `{owner}` and `{repo}` are the `gh
 
 ## Ruleset
 
-One branch ruleset protects `main`. It is created the same day as the [Switch](#switch).
+One branch ruleset protects `main`. It is created after the [Switch](#switch).
 
 | Field | Value |
 |---|---|
@@ -85,9 +85,9 @@ One branch ruleset protects `main`. It is created the same day as the [Switch](#
 | `required_status_checks` | the required checks below, `strict_required_status_checks_policy` false |
 
 - The required checks are the jobs of `.github/workflows/` that run on each PR on the day of #2. Each is pinned to GitHub Actions, integration id 15368. The CodeQL check of the default setup is not one of them.
-  On 2026-12-01 they are `check` and `emulator` of `CI`, `checks` of `Pull request` and `build` of `preview-build`.
+  On 2026-12-10 the only one is `check` of `CI`. `checks` of `Pull request` runs only on an edit of the title, the body or the base branch. `build` of `preview-build` runs only with the `preview` label.
 - A required check whose workflow a path filter skips stays pending and blocks the merge.
-  #2 decides whether workflow `Gates` of the Quality gates stage keeps its path filter, per the owner's comment on #2.
+  So `e2e` of workflow `Gates` keeps its [path filter](quality-gates.md#path-filter) and is not a required check, per #2.
 - No bypass actor means the owner's token is bound too. The owner keeps the right to edit the ruleset.
 - No required review. The review and the judge of [land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md#review) stay the review gate.
 - Branches need not be up to date before a merge. The [task flow Merge gate](task-flow.md) merges a branch without a conflict without updating it.
@@ -125,7 +125,7 @@ The allowlist entries of `.gitleaks.toml` stay, because the hooks still use them
 1. #442: this spec.
 2. #4: [Key rotation](#key-rotation).
 3. #174: [Last checks](#last-checks) and [Switch](#switch), after #4.
-4. #2 [Ruleset](#ruleset) and #3 [Secret scanning](#secret-scanning), on the day of the switch. These two have no order between them.
+4. #2 [Ruleset](#ruleset) and #3 [Secret scanning](#secret-scanning), after the switch. These two have no order between them.
 5. #166: [Text scan removal](#text-scan-removal), after #174.
 
 ## Exit checks
@@ -142,7 +142,7 @@ Each fact below is unconfirmed. The issue that first depends on it runs the chec
 | Fact | Check | Fallback |
 |---|---|---|
 | A ruleset with no bypass actor binds the owner's token | #2: `gh api repos/{owner}/{repo}/rulesets --jq '.[].current_user_can_bypass'` prints `never` | An owner question |
-| A Dependabot PR passes every required check. `build` fails when a repository variable is empty | #2: the first Dependabot PR after the ruleset | An owner question before that PR merges |
+| A Dependabot PR passes every required check | #2: the first Dependabot PR after the ruleset | An owner question before that PR merges |
 | CodeQL default setup picks `javascript-typescript` and `actions` by itself | #174: the check of the [Switch](#switch) table | The `PATCH` names both languages |
 | Secret scanning scans the existing history and text when #3 enables it, not only on a later rescan | #3: the secret scanning alerts page shows a finished scan on the day of the call | An owner question |
 
