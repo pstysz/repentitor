@@ -13,10 +13,11 @@ import { grantToken } from '../grant/grant.ts';
 import { adcAccessToken, createKms, grantKey } from '../grant/kms.ts';
 import { createOAuth, OAUTH_CLIENT, parseOAuthClient } from '../grant/oauth.ts';
 import { type DocsApi, docsFor, readDoc } from '../grant/read-doc.ts';
-import { MODEL_KEY } from '../model/call.ts';
+import { ALLOWLIST, MODEL_KEY } from '../model/call.ts';
 import { firestoreGuard } from '../model/guard.ts';
 import { isAdmin } from '../reports/trigger.ts';
 import { DOC_SYNC_ACCOUNT } from '../service-accounts.ts';
+import { createLevelRun } from './level.ts';
 import { createSyncRun, type SyncRunDeps } from './run.ts';
 import { firestoreStore } from './write.ts';
 
@@ -59,6 +60,7 @@ export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
   now: Date.now,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   newRunId: randomUUID,
+  level: createLevelRun({ db, messages: () => clients.sdk().messages, allowlist: ALLOWLIST }),
 });
 
 let handler: ((data: unknown) => Promise<void>) | undefined;
