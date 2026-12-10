@@ -1,12 +1,14 @@
 import type { JSX, ReactNode } from 'react';
 
-function Icon({ children }: { children: ReactNode }): JSX.Element {
+type IconProps = { size?: number };
+
+function Icon({ children, size = 16 }: { children: ReactNode; size?: number }): JSX.Element {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width={16}
-      height={16}
+      width={size}
+      height={size}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -37,9 +39,9 @@ export function ClockIcon(): JSX.Element {
   );
 }
 
-export function PauseIcon(): JSX.Element {
+export function PauseIcon({ size = 16 }: IconProps): JSX.Element {
   return (
-    <Icon>
+    <Icon size={size}>
       <path d="M9 6v12" />
       <path d="M15 6v12" />
     </Icon>

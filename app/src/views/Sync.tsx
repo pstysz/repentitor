@@ -11,6 +11,7 @@ import { AlertIcon, ClockIcon, CrossIcon, DashedCircleIcon, LinkIcon, MinusIcon,
 import { useSources } from '../sync/SourcesContext.tsx';
 import { docUrl, formatRunTime, inProgress, progressEnds, type SectionChip, type Source } from '../sync/source.ts';
 import { secondary, spinner, textButton } from '../theme/button.css.ts';
+import { hidden } from '../training/session.css.ts';
 import * as form from './form.css.ts';
 import * as styles from './sync.css.ts';
 
@@ -45,7 +46,7 @@ const CHIPS: Record<ChipState, { icon: ReactNode; look: keyof typeof styles.chip
   waiting: { icon: <ClockIcon />, look: 'plain', mark: 'plain' },
   short: { icon: <RulerIcon />, look: 'plain', mark: 'plain' },
   held: { icon: <PauseIcon />, look: 'held', mark: 'warn' },
-  failed: { icon: <CrossIcon />, look: 'failed', mark: 'plain' },
+  failed: { icon: <CrossIcon />, look: 'failed', mark: 'bad' },
   missing: { icon: <MinusIcon />, look: 'missing', mark: 'plain' },
   inOtherSource: { icon: <LinkIcon />, look: 'elsewhere', mark: 'plain' },
 };
@@ -129,16 +130,19 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
             {name}
             <span className={styles.titleIcon}>
               <NewTabIcon />
-            </span>
+            </span>{' '}
+            <span className={hidden}>{t('legal.newTab')}</span>
           </a>
         )}
       </h2>
-      {resultKey !== undefined && line !== undefined && (
-        <p className={styles.result}>
-          <span className={styles.resultIcon[line.tone]}>{line.icon}</span>
-          {t(`sync.result.${resultKey}`)}
-        </p>
-      )}
+      <div role="status" className={styles.resultStatus}>
+        {resultKey !== undefined && line !== undefined && (
+          <p className={styles.result}>
+            <span className={styles.resultIcon[line.tone]}>{line.icon}</span>
+            {t(`sync.result.${resultKey}`)}
+          </p>
+        )}
+      </div>
       {lastRunAt !== undefined && (
         <p className={styles.meta}>
           <span>{t('sync.lastRun', { time: formatRunTime(lastRunAt, language, timeZone) })}</span>
@@ -233,7 +237,7 @@ export function Sync(): JSX.Element {
           <div role="status" className={styles.lines}>
             {call !== null && lineText !== null && (
               <p id={lineId} className={form.status}>
-                <span className={form.statusIcon}>{online ? <PauseIcon /> : <OfflineIcon />}</span>
+                <span className={form.statusIcon}>{online ? <PauseIcon size={24} /> : <OfflineIcon />}</span>
                 {lineText}
               </p>
             )}

@@ -38,7 +38,10 @@ function open(sources: Source[], model: ModelPort | null = idleModel().port): vo
   mount(fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } }, sources), model ?? undefined);
 }
 
-const block = (title: string): HTMLElement => screen.getByRole('heading', { level: 2, name: title }).closest('li') as HTMLElement;
+const NEW_TAB = '(opens in a new tab)';
+
+const block = (title: string): HTMLElement =>
+  screen.getByRole('heading', { level: 2, name: new RegExp(`^${title}( \\(opens in a new tab\\))?$`) }).closest('li') as HTMLElement;
 
 const countsLine = (item: HTMLElement): string | undefined =>
   within(item).getAllByText((_text, element) => element?.tagName === 'P' && / sections? (has|have) a lesson$/.test(element.textContent ?? ''))[0]
@@ -68,7 +71,10 @@ describe('the view', () => {
 
   test('the sources show in the order of the listener', () => {
     open([source('b', finished()), source('a', finished())]);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Unit b', 'Unit a']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent?.replace(` ${NEW_TAB}`, ''))).toEqual([
+      'Unit b',
+      'Unit a',
+    ]);
   });
 
   test('null sources show the loading status', () => {
@@ -83,7 +89,7 @@ describe('the view', () => {
 describe('the title', () => {
   test('a source with a docId shows its title as a link that opens the Doc in a new tab', () => {
     open([source('a', finished())]);
-    const link = within(block('Unit a')).getByRole('link', { name: 'Unit a' });
+    const link = within(block('Unit a')).getByRole('link', { name: `Unit a ${NEW_TAB}` });
     const url = new URL(link.getAttribute('href') ?? '');
     expect(url.hostname).toBe('docs.google.com');
     expect(url.pathname).toBe('/document/d/doc-a/edit');
@@ -93,7 +99,7 @@ describe('the title', () => {
 
   test('a source without a title shows the Linked Doc text in the link', () => {
     open([sourceOf('a', { docId: 'doc-a' })]);
-    expect(within(block('Linked Doc')).getByRole('link', { name: 'Linked Doc' })).toBeDefined();
+    expect(within(block('Linked Doc')).getByRole('link', { name: `Linked Doc ${NEW_TAB}` })).toBeDefined();
   });
 
   test('a source without a docId shows its title as text and no Refresh', () => {
@@ -105,6 +111,12 @@ describe('the title', () => {
 });
 
 describe('the result and the meta lines', () => {
+  test('the result line sits in a status region that is mounted before any result', () => {
+    open([source('a'), source('b', finished())]);
+    expect(block('Unit a').querySelector('[role="status"]')?.textContent).toBe('');
+    expect(within(block('Unit b')).getByText('Lessons updated').closest('[role="status"]')).not.toBeNull();
+  });
+
   test.each([
     ['ok', 'Lessons updated'],
     ['noChanges', 'Up to date'],
@@ -144,7 +156,7 @@ describe('the result and the meta lines', () => {
   test('a source that never ran shows no result, no last run and no sections line, and Refresh is enabled', () => {
     open([source('a')]);
     const item = block('Unit a');
-    expect(item.textContent).toBe('Unit aRefresh');
+    expect(item.textContent).toBe(`Unit a ${NEW_TAB}Refresh`);
     expect(refreshButton('Unit a').disabled).toBe(false);
   });
 });

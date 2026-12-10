@@ -4,6 +4,8 @@ import { vars } from '../theme/theme.css.ts';
 import { status } from './form.css.ts';
 import { row as libraryRow } from './library.css.ts';
 
+const wide = '(min-width: 1024px)';
+
 export const dataSection = style({ marginBlock: vars.space['space-7'] });
 
 export const dataHeading = style({
@@ -53,8 +55,10 @@ export const syncAttention = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: vars.space['space-1'],
+  flexBasis: '100%',
   color: vars.color.bad,
   fontWeight: 700,
+  '@media': { [wide]: { flexBasis: 'auto' } },
 });
 
 export const docLink = style({

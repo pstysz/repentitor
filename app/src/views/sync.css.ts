@@ -45,6 +45,9 @@ export const title = style({
 });
 
 export const titleLink = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: vars.layout.tap,
   color: 'inherit',
   textDecoration: 'underline',
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
@@ -60,9 +63,16 @@ const labelType = {
   lineHeight: vars.type.label.lineHeight,
 };
 
-export const result = style({ ...labelType, display: 'flex', alignItems: 'center', gap: vars.space['space-2'], color: vars.color.ink });
+export const resultStatus = style({ selectors: { '&:empty': { marginTop: `calc(-1 * ${vars.space['space-1']})` } } });
 
-const resultIconBase = style({ display: 'inline-flex', flexShrink: 0 });
+export const result = style({ ...labelType, display: 'flex', alignItems: 'flex-start', gap: vars.space['space-2'], color: vars.color.ink });
+
+const resultIconBase = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  flexShrink: 0,
+  height: `calc(${vars.type.label.fontSize} * ${vars.type.label.lineHeight})`,
+});
 
 export const resultIcon = styleVariants({
   ok: [resultIconBase, { color: vars.color.ok }],
@@ -96,7 +106,7 @@ export const chipLook = styleVariants({
   plain: [chip.plain],
   dashed: [chip.plain, { borderStyle: 'dashed' }],
   held: [chip.plain, { background: vars.color['warn-bg'], borderColor: vars.color.warn }],
-  failed: [chip.bad],
+  failed: [chip.plain, { background: vars.color['bad-bg'], borderColor: vars.color.bad }],
   missing: [chip.plain, { borderStyle: 'dashed', color: vars.color['ink-3'] }],
   elsewhere: [chip.plain, { borderColor: vars.color.rule, color: vars.color['ink-3'] }],
 });
@@ -105,4 +115,5 @@ export const mark = styleVariants({
   plain: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'] },
   ok: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'], color: vars.color.ok },
   warn: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'], color: vars.color.warn },
+  bad: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'], color: vars.color.bad },
 });

@@ -23,6 +23,7 @@ import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
 import { docUrl, formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
+import { hidden as visuallyHidden } from '../training/session.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
@@ -154,7 +155,8 @@ function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
               {title ?? t('profile.docLink.untitled')}
               <span className={styles.syncDocIcon}>
                 <NewTabIcon />
-              </span>
+              </span>{' '}
+              <span className={visuallyHidden}>{t('legal.newTab')}</span>
             </a>
           ))}
         </div>

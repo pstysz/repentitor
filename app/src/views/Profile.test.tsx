@@ -734,7 +734,7 @@ describe('the Sync row', () => {
   test('each source with a docId shows its title as a link to the Doc in a new tab', () => {
     openSync([syncSource('a', { title: 'Lesson notes' }), syncSource('b', {}), sourceOf('c', { sync: { title: 'No Doc' } })]);
     const links = within(syncRow()).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Sync', 'Lesson notes', 'Linked Doc']);
+    expect(links.map((link) => link.textContent)).toEqual(['Sync', 'Lesson notes (opens in a new tab)', 'Linked Doc (opens in a new tab)']);
     for (const [link, docId] of [
       [links[1], 'doc-a'],
       [links[2], 'doc-b'],
