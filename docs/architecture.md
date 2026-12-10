@@ -91,7 +91,8 @@ C4Container
         Container(budget, "Budget Pub/Sub topic", "Google Cloud Billing", "Budget threshold messages")
         Container(sched, "Cloud Scheduler", "Google Cloud", "Jobs of the scheduled functions")
         Container(tasks, "Cloud Tasks", "Google Cloud", "Sync runs and the delayed second pass of an account deletion")
-        Container(secrets, "Secret Manager", "Google Cloud", "Model API key")
+        Container(secrets, "Secret Manager", "Google Cloud", "Model API key, OAuth client")
+        Container(kms, "Cloud KMS", "Google Cloud", "Key that encrypts the Doc grants. ADR 0024")
         Container(ops, "Cloud Logging, Error Reporting, Cloud Monitoring", "Google Cloud", "Logs, error groups, alerts, uptime check")
     }
     Rel(learner, pwa, "Uses", "HTTPS")
@@ -108,9 +109,10 @@ C4Container
     Rel(fn, tasks, "Enqueues sync runs and the second deletion pass")
     Rel(tasks, fn, "Dispatches sync runs and the second deletion pass")
     Rel(fn, db, "Writes content, usage, platform aggregates, admin mirrors, audit log", "Admin SDK")
-    Rel(fn, secrets, "Reads the key")
+    Rel(fn, secrets, "Reads the key and the OAuth client")
+    Rel(fn, kms, "Encrypts and decrypts Doc grants")
     Rel(fn, anthropic, "Messages API with structured outputs")
-    Rel(fn, docs, "Fetches shared Docs", "Docs API")
+    Rel(fn, docs, "Fetches linked Docs with the learner's grant", "Docs API")
     Rel(fn, fcm, "Sends reminders")
     Rel(fn, github, "Creates approved issues")
     Rel(fn, ops, "Structured logs and errors")
@@ -131,10 +133,10 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 |---|---|---|---|---|---|---|---|
 | `beforeUserCreated` | blocking Auth, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none | no client call | refuses new accounts in `maintenance` | set in [Stage 4](roadmap.md#stage-4-app-mvp) | [Stage 4](roadmap.md#stage-4-app-mvp), caps in [Stage 9](roadmap.md#stage-9-platform) |
 | `syncSchedule` | the [sync check schedule](parameters.md#project-limits). It enqueues one sync run per linked source, per the [Automation stage spec](specs/automation.md#sync-queue) | runtime | none | no client call | enqueues nothing in `maintenance`, paused in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
-| `syncSource` | Cloud Tasks, one task per sync run of the schedule, "Refresh" or a Doc link | `doc-sync` | model key | no client call | exits outside `normal` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
+| `syncSource` | Cloud Tasks, one task per sync run of the schedule, "Refresh" or a Doc link | `doc-sync` | model key, OAuth client | no client call | exits outside `normal` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
 | `refreshSync` | callable "Refresh". It enqueues one sync run, per the [Automation stage spec](specs/automation.md#refresh) | runtime | none | yes | refused in `maintenance` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
 | Model calls | six callables, per [Task classes](specs/claude-integration.md#task-classes) | runtime | model key | yes | refused in `maintenance` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
-| Doc link | callable, per [ADR 0009](adr/0009-google-doc-access.md#link-check). From Stage 8 it enqueues the first sync run | `doc-sync` | none | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
+| Doc link | the callables `storeGrant` and `linkDoc`, per [ADR 0009](adr/0009-google-doc-access.md#link-check) and [Doc grant](specs/claude-integration.md#doc-grant). From Stage 8 `linkDoc` enqueues the first sync run | `doc-sync` | OAuth client, for `storeGrant` only | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | Reminders | scheduled at the [Reminder check](parameters.md#project-limits), per [ADR 0019](adr/0019-reminder-schedule.md) | runtime | none | no client call | no push in `maintenance`, paused in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
 | Daily platform sum, with the release of [stale reservations](specs/platform.md#stale-reservations) | scheduled daily, per [Day boundary](specs/data.md#day-boundary) | runtime | none | no client call | paused in `hardStop` | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#stale-reservations) |
 | Retry of `limited` reports and of `open` reports left by a service state or a failure | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports). It hands each report to the report trigger, per the [Error reports stage spec](specs/error-reports.md#daily-retry) | runtime | none | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |

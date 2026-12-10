@@ -183,3 +183,4 @@ The repository holds synthetic fixtures only.
   - They are the reason, the learner's comment and answer, the local verdict and the snapshot of the entry.
   - It also sends the reported lesson or own word.
   - Prompts still never carry the email or the uid.
+- 2026-12-10: [ADR 0024](0024-learner-grant-for-doc-reads.md) adds `grants/{uid}`. [Locations of account data](#locations-of-account-data) includes it. The export leaves out its `token` ciphertext.

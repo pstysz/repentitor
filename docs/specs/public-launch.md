@@ -94,7 +94,7 @@ The policy covers each item below. The Legal pages issue drafts the text, and th
 | The `_GRECAPTCHA` cookie and reCAPTCHA | [ADR 0010](../adr/0010-app-check-and-consent.md#decision), #15 |
 | The Firebase heartbeat database and its consent | [ADR 0025](../adr/0025-heartbeat-database-consent.md), #15 |
 | Performance Monitoring as it is live at the [Operator review](#operator-review). #473 owns the later policy edit when its consent banner ships | [ADR 0010](../adr/0010-app-check-and-consent.md#decision), #473 |
-| Google user data: the `drive.file` scope and the Picker, what the app reads | [ADR 0009](../adr/0009-google-doc-access.md#decision) |
+| Google user data: the `drive.file` scope and the Picker, what the app reads | [ADR 0009](../adr/0009-google-doc-access.md#decision), [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md#decision) |
 | Version and the governing language | [Versions](#versions) |
 
 ### Terms content

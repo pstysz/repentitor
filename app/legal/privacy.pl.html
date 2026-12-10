@@ -54,6 +54,7 @@
 <li>Adresy IP zapisywane przez Firebase Authentication: kilka tygodni.</li>
 <li>Logi: 30 dni.</li>
 <li>Performance Monitoring: 30 dni dla zdarzeń powiązanych z adresem IP, 60 dni dla danych instalacji.</li>
+<li>Token dostępu Google do synchronizacji dokumentów: do usunięcia Twojego konta lub cofnięcia dostępu.</li>
 </ul>
 
 <h2>Twoje prawa</h2>
@@ -144,7 +145,7 @@
 <li>Logowanie przez Google przekazuje serwisowi Twój adres e-mail i identyfikator konta Google.</li>
 <li>Aby połączyć dokument, wybierasz go raz w Google Picker. Aplikacja prosi tylko o zakres drive.file, więc widzi wyłącznie wybrany dokument.</li>
 <li>Funkcja odczytuje wtedy uprawnienia udostępniania tego dokumentu. Sprawdza, czy Twoje konto Google może go edytować lub jest jego właścicielem.</li>
-<li>Funkcja odrzuca token dostępu z Google Picker po sprawdzeniu. Serwis nie przechowuje żadnego Twojego tokenu Google.</li>
+<li>Funkcja odrzuca token dostępu z Google Picker po sprawdzeniu. Serwis przechowuje token odświeżania Google dla dostępu drive.file, zaszyfrowany kluczem w UE. Używa go tylko do odczytu połączonych dokumentów. Token jest usuwany razem z Twoim kontem. Cofnięcie dostępu aplikacji na Twoim koncie Google go unieważnia.</li>
 <li>Serwis używa danych użytkownika Google tylko do świadczenia swoich funkcji. Tekst dokumentu trafia wyłącznie do Anthropic, aby tworzyć lekcje.</li>
 <li>Serwis nie sprzedaje danych użytkownika Google i nie używa ich do reklam.</li>
 <li>Korzystanie z informacji otrzymanych z interfejsów API Google jest zgodne z Google API Services User Data Policy, w tym z wymaganiami Limited Use.</li>

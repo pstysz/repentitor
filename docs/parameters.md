@@ -45,6 +45,8 @@ List prices in USD.
 | Cloud Monitoring alerting | no sooner than 2027-09-01: 0.35 USD a month per metric reference and 0.50 USD per 1,000,000 points returned. User-defined log-based metrics are free up to 150 MiB a month per billing account | 2026-11-30 | https://cloud.google.com/stackdriver/pricing | [Automation stage spec](specs/automation.md#alerts) | table edit |
 | Cloud Monitoring uptime checks | 1 million executions a month per project free, then 0.30 USD per 1,000 executions. Each regional execution counts | 2026-12-06 | https://cloud.google.com/stackdriver/pricing | [Platform stage spec](specs/platform.md#uptime-check) | table edit |
 | Cloud Tasks operations | the first 1,000,000 billable operations a month per billing account are free | 2026-11-30 | https://cloud.google.com/tasks/pricing | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
+| Cloud KMS software key version | 0.06 USD a month per active key version, billed hourly at 0.000082192 USD | 2026-12-10 | https://cloud.google.com/kms/pricing | [0024](adr/0024-learner-grant-for-doc-reads.md) | table edit |
+| Cloud KMS cryptographic operations | 0.03 USD per 10,000 operations | 2026-12-10 | https://cloud.google.com/kms/pricing | [0024](adr/0024-learner-grant-for-doc-reads.md) | table edit |
 
 ## Vendor limits
 
@@ -197,6 +199,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `exportData` limits | timeout 60 s, at most 2 instances | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
 | `recordConsent` limits | timeout 10 s, at most 2 instances | 2026-12-07 | [Public launch stage spec](specs/public-launch.md#consent-callable) | [Public launch stage spec](specs/public-launch.md#consent-callable) | table edit |
 | `linkDoc` limits | timeout 30 s, at most 2 instances | 2026-12-07 | [Claude integration](specs/claude-integration.md#doc-link) | [Claude integration](specs/claude-integration.md#doc-link) | table edit |
+| `storeGrant` limits | timeout 30 s, at most 2 instances | 2026-12-10 | [Claude integration](specs/claude-integration.md#doc-grant) | [Claude integration](specs/claude-integration.md#doc-grant) | table edit |
 | `reportTrigger` limits | timeout 360 s, at most 2 instances | 2026-12-08 | [Error reports](specs/error-reports.md#report-patch) | [Error reports](specs/error-reports.md#report-patch) | table edit |
 | `reportRetry` limits | timeout 60 s, at most 1 instance | 2026-12-08 | [Error reports](specs/error-reports.md#daily-retry) | [Error reports](specs/error-reports.md#daily-retry) | table edit |
 | Model callable limits | the Model call timeout. At most 2 instances each | 2026-12-01 | [Claude integration](specs/claude-integration.md#model-calls) | [Claude integration](specs/claude-integration.md#model-calls) | table edit |

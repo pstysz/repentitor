@@ -23,7 +23,7 @@ The owner's decisions of 2026-11-30 are recorded on [#438](https://github.com/ps
 Each section below that has repository files ships in one PR, in this order.
 
 1. Design. No stage 8 view code merges before the owner approves the mockups and `DESIGN.md` holds them.
-2. Short sections. Sync run, after #412. Short sections and Sync run have no order between them. Neither waits for Design.
+2. Short sections. Sync run, after #412 and #839. Short sections and Sync run have no order between them. Neither waits for Design.
 3. Run failures, after Sync run.
 4. Sync queue, after Run failures. Level suggestion after a first import, after Sync run and #425.
 5. Logs and Alerts, after Sync queue and #415. Sync view, after Design and Sync queue. Restore tool has no order against the sections above.
@@ -63,7 +63,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - A task holds `uid`, `sourceId` and `trigger`. `syncSource` parses it with a zod schema. An invalid payload writes one `syncError` line and ends the task.
 - The queue makes 1 attempt per task. So one trigger is one run, and a queue retry never adds a failed run.
 - The enqueue sets the dispatch deadline to the `syncSource` timeout.
-- `syncSource` runs as `doc-sync` and reads the model key. It is the only function of this stage that reads the key.
+- `syncSource` runs as `doc-sync` and reads the model key and the OAuth client. It is the only function of this stage that reads the key.
 - The Admin SDK signs a task with the account that enqueues it. So the runtime account invokes `syncSource` as itself and never acts as `doc-sync`.
 - Operator steps: grant the runtime account and `doc-sync` `roles/cloudtasks.enqueuer`, Service Account User on their own account and the invoker role on `syncSource`.
 - The limits of the three functions and of the queue are in [Project limits](../parameters.md#project-limits).
@@ -125,6 +125,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 ### Doc read
 
 - The run calls `documents.get` through `@googleapis/docs` with an access token from the learner's grant of [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access). It runs as `doc-sync`.
+- `readDoc` of `functions/src/grant/read-doc.ts` makes the call with the grant of [Doc grant](claude-integration.md#doc-grant). It returns the document or the HTTP status, and never throws for a missing or refused grant.
 - The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`. The cutover seed reads the Doc the same way, per step 1 of [Cutover day](cutover.md#cutover-day). So the sync hashes the text the seed hashed.
 - It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
 - `flattenDoc` and `splitSections` of `packages/core` give the sections.
@@ -310,6 +311,22 @@ The production checks run on a test learner, per the owner's decision on #438.
 - The first import and one changed section cost about 0.20 to 0.33 USD, at the section cost of [Measured sizes](../parameters.md#measured-sizes).
 - The test data stays until account deletion ships in Stage 9.
 
+## Doc grant proof
+
+The operator runs the proof on the review site, after the release that carries [#839](https://github.com/pstysz/repentitor/issues/839). It uses the two Google accounts of the [Doc link proof](claude-integration.md#doc-link-proof).
+It verifies the Picker carry-over assumption of [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md#context).
+
+| Case | Expected |
+|---|---|
+| A first link | `grants/{uid}` exists and holds ciphertext and `createdAt`. |
+| A link more than one hour later | The link passes, and the read uses a refreshed access token. |
+| A Picker opened with the exchanged token | The Picker lists and picks the Doc. |
+| A link after the learner removes the app's access in the Google account settings | The link stores a new grant, and the read of the picked Doc works. |
+
+- A stored grant reads a picked Doc through `readDoc`. No share with `doc-sync` exists.
+- All cases pass: ADR 0024 records the date and the result per case as an amendment.
+- A case fails: the result goes into ADR 0024, and the matching row of [Open checks](#open-checks) names the fallback.
+
 ## Tests
 
 Unit tests prove the mechanisms of the stage:
@@ -372,6 +389,9 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | `gcloud functions call` reaches a task queue function as the operator | The injected error row of [Exit checks](#exit-checks) | An owner question |
 | The grants of [Sync queue](#sync-queue) let the runtime account and `doc-sync` enqueue and invoke `syncSource`. The firebase-admin source signs a task with the enqueuing account, in `updateTaskPayload` of `functions-api-client-internal.js` | The first deploy of Sync queue | An owner question if a grant on `doc-sync` for the runtime account is needed, because it would break [Service accounts](../adr/0024-learner-grant-for-doc-reads.md#service-accounts) |
 | Scheduled backups run on the Standard edition in `europe-west4` | Step 3 of [Backups](#backups) | An owner question |
+| A Picker built with the access token of the code exchange lists and picks Docs as it does with a token client token | The [Doc grant proof](#doc-grant-proof) | The link click runs the code client and `storeGrant`. A second button "Choose Doc" then gives the gesture for the existing token client and the Picker |
+| The `redirect_uri` of the popup code exchange is the page origin | The [Doc grant proof](#doc-grant-proof) | The exchange sends `redirect_uri=postmessage`, a one-line change in `functions/src/grant/oauth.ts` |
+| A repeated consent returns no refresh token | The re-link case of the [Doc grant proof](#doc-grant-proof) | A stored grant stays and `storeGrant` returns the access token. Without a stored grant it revokes the token and refuses with `NO_GRANT`, and the learner presses the link button again |
 
 ## Handoffs
 

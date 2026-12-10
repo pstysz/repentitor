@@ -93,7 +93,7 @@ As of 2026-12-09:
 - In testing status the grant expires after 7 days. A test learner links a Doc again within 7 days. #662 moves the consent screen to production and ends this.
 - A Google account holds at most 100 refresh tokens per OAuth client.
 - A grant unused for six months expires.
-- Option 4 adds the KMS cost of one key and its operations. No figure is recorded yet.
+- Option 4 adds the KMS cost of one key and its operations. The figures are in [Prices](../parameters.md#prices).
 
 ## Consequences
 - Positive: no share step.
