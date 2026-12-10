@@ -70,11 +70,13 @@ export function VocabRow({ item, result, ...row }: { item: Extract<Item, { kind:
   const native = useProfile().data.nativeLanguage;
   return (
     <TaskRow title={<span lang="en">{item.en}</span>} sub={<span lang={native}>{item.native}</span>} {...row}>
-      <Field label={t('lesson.detail.example')}>
-        <span lang="en">
-          <CapsText text={item.context} ok />
-        </span>
-      </Field>
+      {item.context !== undefined && (
+        <Field label={t('lesson.detail.example')}>
+          <span lang="en">
+            <CapsText text={item.context} ok />
+          </span>
+        </Field>
+      )}
       {item.note !== '' && (
         <Field label={t('lesson.detail.note')}>
           <span lang={native}>{item.note}</span>
