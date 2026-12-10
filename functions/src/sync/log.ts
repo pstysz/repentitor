@@ -10,6 +10,7 @@ export const SYNC_EVENTS = {
   docFailed: 'syncDocFailed',
   paused: 'syncPaused',
   error: 'syncError',
+  modelCall: 'modelCall',
 } as const;
 
 type SyncResult = 'ok' | 'noChanges' | 'waiting' | 'limited' | 'failed';

@@ -22,6 +22,7 @@ test('the event names live in one constant', () => {
     docFailed: 'syncDocFailed',
     paused: 'syncPaused',
     error: 'syncError',
+    modelCall: 'modelCall',
   });
 });
 
