@@ -100,6 +100,22 @@ describe('ankiText', () => {
     expect(cells(line)[1]).toBe('<b>window</b><br><small>noun</small>');
   });
 
+  test('adds no break for a vocab item without a context', () => {
+    const item: Item = {
+      id: 'L03-v02',
+      kind: 'vocab',
+      native: 'NATIVE: to rent',
+      en: 'to rent',
+      accept: ['to rent'],
+      alt: [],
+      note: 'regular verb',
+      tags: [],
+      source: 'tutor',
+    };
+    const [line] = body(ankiText([lesson(item)], [], new Set()));
+    expect(cells(line)[1]).toBe('<b>to rent</b><br><small>regular verb</small>');
+  });
+
   test('escapes the five characters in the front and the back', () => {
     const item = vocab({ native: `a & b < c > "d" 'e'`, en: `&<>"'`, context: '<i>x</i>', note: '"q"' });
     const [line] = body(ankiText([lesson(item)], [], new Set()));
