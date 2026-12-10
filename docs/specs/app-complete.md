@@ -220,6 +220,8 @@ The export follows [Backups and export](../adr/0011-privacy-and-data-rights.md#b
 
 - `ACCOUNT_LOCATIONS` in `packages/core/src/store/` lists every location of account data of ADR 0011, with how each is found: a path, a collection or a query on `uid` or `subjectUid`.
 - The list adds `removed` of [ADR 0017](../adr/0017-removal-marks.md), which ADR 0011 predates.
+- The list adds `grants/{uid}` of [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md), which ADR 0011 predates.
+- A location may name secret fields. The export leaves them out of the documents it returns. The grant location names `token`, so the export holds `createdAt` and no ciphertext.
 - The callable `exportData` reads each location for the caller's uid.
 - A location whose writer ships in a later stage, such as `auditLog`, gives an empty result.
 - It also returns the Auth record: uid, email, display name, providers and the creation and last sign-in times.

@@ -1,5 +1,5 @@
 import { ACCOUNT_LOCATIONS } from '@repentitor/core/store/account-locations';
-import { platformConfigPath } from '@repentitor/core/store/paths';
+import { grantPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -17,12 +17,20 @@ let app: App;
 let db: Firestore;
 let auth: Auth;
 
+const secretOf = (uid: string): Record<string, readonly string[]> =>
+  Object.fromEntries(
+    ACCOUNT_LOCATIONS.flatMap((location) => (location.find === 'path' && location.secret ? [[location.path(uid), location.secret]] : [])),
+  );
+
 const seedOf = (uid: string): Record<string, Record<string, unknown>> =>
   Object.fromEntries(
     ACCOUNT_LOCATIONS.map((location) => {
       const at = Timestamp.fromMillis(SAVED);
       const fields = { owner: uid, at, nested: { at }, list: [at] };
-      if (location.find === 'path') return [location.path(uid), fields];
+      if (location.find === 'path') {
+        const secret = Object.fromEntries((location.secret ?? []).map((name) => [name, 'ciphertext']));
+        return [location.path(uid), { ...fields, ...secret }];
+      }
       if (location.find === 'collection') return [`${location.path(uid)}/seed`, fields];
       return [`${location.collection}/${uid}-seed`, { ...fields, [location.field]: uid }];
     }),
@@ -30,7 +38,13 @@ const seedOf = (uid: string): Record<string, Record<string, unknown>> =>
 
 const plainSeedOf = (uid: string): Record<string, unknown> => {
   const at = new Date(SAVED).toISOString();
-  return Object.fromEntries(Object.entries(seedOf(uid)).map(([path, data]) => [path, { ...data, at, nested: { at }, list: [at] }]));
+  const secret = secretOf(uid);
+  return Object.fromEntries(
+    Object.entries(seedOf(uid)).map(([path, data]) => [
+      path,
+      { ...Object.fromEntries(Object.entries(data).filter(([name]) => !secret[path]?.includes(name))), at, nested: { at }, list: [at] },
+    ]),
+  );
 };
 
 const createUser = (uid: string): Promise<UserRecord> =>
@@ -47,7 +61,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await Promise.all(['accounts', 'learners', 'usage', 'docLinks', 'auditLog'].map((name) => db.recursiveDelete(db.collection(name))));
+  await Promise.all(['accounts', 'learners', 'usage', 'grants', 'docLinks', 'auditLog'].map((name) => db.recursiveDelete(db.collection(name))));
   await db.recursiveDelete(db.doc('platform/admin'));
   await db.doc(platformConfigPath()).delete();
   await auth.deleteUsers([A, B, EMPTY]);
@@ -59,6 +73,16 @@ describe('the exportData callable on the emulator', () => {
     const result = await createExportData({ db, auth, now: () => T })(A, {});
     expect(result.documents).toStrictEqual(plainSeedOf(A));
     expect(Object.keys(result.documents).some((path) => path.includes(B))).toBe(false);
+  });
+
+  test('a grant document exports without its token and keeps its other fields', async () => {
+    const path = grantPath(A);
+    expect((await db.doc(path).get()).data()).toHaveProperty('token', 'ciphertext');
+    const result = await createExportData({ db, auth, now: () => T })(A, {});
+    const exported = result.documents[path] as Record<string, unknown>;
+    expect(exported).not.toHaveProperty('token');
+    expect(exported).toMatchObject({ owner: A, at: new Date(SAVED).toISOString() });
+    expect(JSON.stringify(result)).not.toContain('ciphertext');
   });
 
   test('returns the format, version, export time and the Auth record', async () => {

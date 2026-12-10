@@ -35,6 +35,7 @@ const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
   ['SOURCE_LIMIT', 'profile.docLink.sourceLimit'],
   ['NOT_A_DOC', 'profile.docLink.notADoc'],
   ['NO_ACCESS', 'profile.docLink.noAccess'],
+  ['NO_GRANT', 'profile.docLink.noGrant'],
 ]);
 
 function docLinkFailure(error: unknown): MessageKey {
@@ -44,7 +45,9 @@ function docLinkFailure(error: unknown): MessageKey {
   return code === 'functions/unavailable' ? 'profile.docLink.unavailable' : 'profile.docLink.failed';
 }
 
-function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (data: unknown) => Promise<unknown>; online: boolean }): JSX.Element {
+type Call = (data: unknown) => Promise<unknown>;
+
+function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig; call: Call; storeGrant: Call; online: boolean }): JSX.Element {
   const t = useT();
   const offlineId = useId();
   const [busy, setBusy] = useState(false);
@@ -58,11 +61,17 @@ function DocLinkRow({ config, call, online }: { config: PickerConfig; call: (dat
 
   useEffect(() => port.watchLinkedDocs(uid, setLinked), [port, uid]);
 
+  async function exchange(code: string): Promise<string> {
+    const { token } = (await storeGrant({ code })) as { token?: unknown };
+    if (typeof token !== 'string' || token === '') throw new Error('storeGrant returned no token');
+    return token;
+  }
+
   async function link(): Promise<void> {
     setBusy(true);
     setOutcome(null);
     try {
-      const picked = await pickDoc(config);
+      const picked = await pickDoc(config, exchange);
       if (picked === null) return;
       await call(picked);
       setOutcome('profile.docLink.linked');
@@ -212,6 +221,7 @@ export function Profile(): JSX.Element {
   const isAdmin = useAdmin() === true;
   const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
   const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
+  const storeGrant = useCallable('storeGrant', LINK_DOC_TIMEOUT_MS);
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
   const [edits, setEdits] = useState<Partial<ProfileValues>>({});
@@ -342,7 +352,9 @@ export function Profile(): JSX.Element {
               </Link>
             </li>
           )}
-          {docLinkConfig !== null && linkDoc.call !== null && <DocLinkRow config={docLinkConfig} call={linkDoc.call} online={linkDoc.online} />}
+          {docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null && (
+            <DocLinkRow config={docLinkConfig} call={linkDoc.call} storeGrant={storeGrant.call} online={linkDoc.online} />
+          )}
         </ul>
         <div className={styles.legal}>
           <LegalLinks />

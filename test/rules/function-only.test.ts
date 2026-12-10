@@ -5,6 +5,7 @@ import {
   adminReportPath,
   auditLogPath,
   docLinkPath,
+  grantPath,
   learnerPath,
   lessonPath,
   platformConfigPath,
@@ -38,6 +39,7 @@ const functionOnly = [
   platformDayPath('2026-11-18'),
   adminReportPath(OWNER, 'r1'),
   syncFailurePath(OWNER),
+  grantPath(OWNER),
   auditLogPath('x1'),
 ];
 
@@ -86,6 +88,13 @@ describe('function-only rules', () => {
     await seed(usageMonth, { a: 1 });
     await assertFails(getDoc(doc(owner(), usageMonth)));
     await assertFails(getDocs(collection(owner(), `${usage}/months`)));
+  });
+
+  it('rejects an owner, another account and an admin read of the grant', async () => {
+    await seed(grantPath(OWNER), { token: 'ciphertext' });
+    await assertFails(getDoc(doc(owner(), grantPath(OWNER))));
+    await assertFails(getDoc(doc(other(), grantPath(OWNER))));
+    await assertFails(getDoc(doc(admin(), grantPath(OWNER))));
   });
 
   it('rejects an admin update of levelSuggestion', async () => {

@@ -54,6 +54,7 @@ Neither check needs a lookup read.
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution`, `handling` | all but `claudeVerdict`, `resolution` and `handling` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses). The function fields follow [Function fields](error-reports.md#function-fields) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
+| `grants/{uid}` | `token` ciphertext, `createdAt`, per [Doc grant](claude-integration.md#doc-grant) | none | |
 | `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
@@ -98,7 +99,7 @@ A field without a writer tag, a missing field, an unknown placeholder, an unused
 - Onboarding reads it before `learners/{uid}` exists.
 - Rules let only an account with `request.auth.token.admin` read the rest of `platform/*` and `auditLog`.
 - The `admin` claim also reads single documents of any account by path. Rules allow it `get` there, never `list`.
-- No rule allows a client read of `docLinks`.
+- No rule allows a client read of `docLinks` or `grants`.
 - These rules implement the read [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 
 ## Background functions
@@ -424,7 +425,7 @@ Emulator rule tests prove the rules of the [Data stage](../roadmap.md#stage-3-da
 - A learner read of another account's documents is rejected.
 - The `admin` claim reads `platform/*` and `auditLog`. A learner read of them, except `platform/config`, is rejected.
 - The `admin` claim reads a single document of any account by path. Its list query of a learner collection is rejected.
-- A client read of `docLinks` is rejected.
+- A client read of `docLinks` or `grants` is rejected.
 - A `schemaVersion` other than the current or the previous value is rejected.
 - A progress, removal or word page write with `updatedAt` other than `request.time`, a report create with a status other than `open` and a learner update or delete of a report are rejected.
 

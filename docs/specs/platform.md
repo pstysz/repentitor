@@ -328,7 +328,7 @@ The account list comes from Firebase Auth through an admin function, per [Admin 
 |---|---|
 | `blockAccount {uid}` | disables the Auth user, revokes its refresh tokens and sets `usage/{uid}.blocked` |
 | `unblockAccount {uid}` | enables the Auth user and removes `blocked` |
-| `unlinkSource {uid, sourceId}` | deletes the `docLinks` entry and that source, removes its entry from `platform/admin/syncFailures/{uid}` and releases the batch reservation, per [Doc link](claude-integration.md#doc-link) |
+| `unlinkSource {uid, sourceId}` | deletes the `docLinks` entry and that source, removes its entry from `platform/admin/syncFailures/{uid}` and releases the batch reservation, per [Doc link](claude-integration.md#doc-link). It deletes `grants/{uid}` when the account has no other linked source, per [Doc grant](claude-integration.md#doc-grant) |
 
 - A writer that finds no `usage/{uid}` creates it with the full shape of the guard's first transaction, with the end of week one from Firebase Auth. [Limit override](#limit-override) follows the same rule.
 - Operator step: grant `functions-runtime` the role `roles/firebaseauth.admin` in place of `roles/firebaseauth.viewer`. Block and deletion change Auth users.

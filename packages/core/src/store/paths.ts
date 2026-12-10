@@ -39,6 +39,8 @@ export const usagePath = (uid: string): string => `usage/${id(uid)}`;
 
 export const usageMonthPath = (uid: string, month: string): string => `${usagePath(uid)}/months/${part(month, MONTH_KEY, 'month key')}`;
 
+export const grantPath = (uid: string): string => `grants/${id(uid)}`;
+
 export const platformConfigPath = (): string => 'platform/config';
 
 export const platformUsagePath = (): string => 'platform/usage';

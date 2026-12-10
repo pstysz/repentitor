@@ -203,7 +203,11 @@ The main session runs these on synthetic cases in `seed/`. Each run has a ceilin
 The Picker step is in [Link check](../adr/0009-google-doc-access.md#link-check) in ADR 0009.
 The rules every link passes are in [Link invariants](../adr/0009-google-doc-access.md#link-invariants).
 
-1. After the Picker step, the client sends the Doc id and the short-lived Picker access token to the callable `linkDoc`.
+The link click first opens the Google code client in popup mode for the `drive.file` scope.
+The client sends the code to the callable `storeGrant`, per [Doc grant](#doc-grant).
+`storeGrant` stores the grant and returns an access token, which the Picker opens with.
+
+1. After the Picker step, the client sends the Doc id and the short-lived Picker access token to the callable `linkDoc`. The token comes from `storeGrant`.
 2. The function calls `files.get` and `permissions.list` with that token. `files.get` reads `mimeType` and `name`.
 3. It applies the permission rules of the link invariants to the result.
 4. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
@@ -215,13 +219,33 @@ The rules every link passes are in [Link invariants](../adr/0009-google-doc-acce
 - A link past the [sources per account](../parameters.md#project-limits) limit is refused with `SOURCE_LIMIT`. The transaction of step 4 makes the check, so an approval of [Doc link fallback](#doc-link-fallback) makes it too.
 - A re-link of the same Doc by the same account succeeds and keeps `createdAt`.
 - A refused `permissions.list` refuses the link with `NOT_EDITOR`.
-- An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port). It removes the source's entry from the mirror of [Run failures](automation.md#run-failures), and the document when no entry is left.
+- An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port). It removes the source's entry from the mirror of [Run failures](automation.md#run-failures), and the document when no entry is left. It deletes `grants/{uid}` only when the account has no other linked source.
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
 - The Data section of Profile lists each linked Doc by its title. Stage 8 adds the sync status there, per [Sync view](automation.md#sync-view).
 - The link button reads "Link Doc" without a linked Doc and "Link another Doc" once a linked Doc exists. A source that the legacy import seeded has no Doc link and does not count.
 - Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
   Then set the variables `PICKER_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_PROJECT_NUMBER` of [Workload Identity Federation](delivery.md#workload-identity-federation).
+- Operator steps for the grant: enable the Cloud KMS API and create the key ring `doc-grants` in `europe-west4`. Create the key `refresh-token` in it, with software protection and no automatic rotation.
+  Grant `doc-sync` `roles/cloudkms.cryptoKeyEncrypterDecrypter` on that key only.
+  Create the secret `GOOGLE_OAUTH_CLIENT` with the OAuth client JSON, which holds `web.client_id` and `web.client_secret`. Grant `doc-sync` `roles/secretmanager.secretAccessor` on it.
 - `linkDoc` has the limits of [Project limits](../parameters.md#project-limits).
+
+### Doc grant
+
+[ADR 0024](../adr/0024-learner-grant-for-doc-reads.md) sets the grant. The mechanism is below.
+
+- `storeGrant` is a callable that runs as `doc-sync`. It declares the secret `GOOGLE_OAUTH_CLIENT`. `linkDoc` declares no secret and reads no grant.
+- Its input is the authorization code only. The exchange uses the `Origin` header of the call as `redirect_uri`.
+- A response without `drive.file` in its scope is revoked and refused with `NO_GRANT`.
+- The function encrypts the refresh token with the Cloud KMS key `refresh-token` of the key ring `doc-grants`. It stores `{token, createdAt}` at `grants/{uid}`, where `token` is the ciphertext.
+- A new grant replaces the old one. A cancelled Picker leaves the stored grant.
+- A response without a refresh token keeps a stored grant and returns the access token. Without a stored grant, the function revokes the access token and refuses with `failed-precondition` and `NO_GRANT`. The app asks the learner to press the link button again.
+- In `hardStop` `storeGrant` returns `unavailable`. It has the limits of [Project limits](../parameters.md#project-limits).
+- Clients never read or write `grants`. Only `doc-sync` holds the key rights and the OAuth client secret.
+- The read of a grant returns an access token, `none` without a grant, or `refused` after Google refuses the refresh token. A refused grant is deleted, per [Lost grant](../adr/0024-learner-grant-for-doc-reads.md#lost-grant).
+- The unlink of the last linked source of an account deletes the grant. An unlink that leaves another linked source keeps it, because one grant serves every source of the account.
+- Account deletion deletes the grant. The export lists `grants/{uid}` with `createdAt` and without `token`, per [Data export](app-complete.md#data-export).
+- The Doc read of [Doc read](automation.md#doc-read) uses the grant. `linkDoc` checks the Doc with the Picker token and discards it.
 
 ## Doc link proof
 
@@ -280,6 +304,12 @@ Emulator tests with a stubbed model client prove the callables:
 - The Doc link rejects link access, accepts a named editor and rejects a Doc linked to another account.
 - The Doc link accepts a second Doc of the same account and keeps both sources, and refuses a Doc past the sources per account limit.
 - The Doc link fallback writes a pending link, and the script approves or rejects it.
+- `storeGrant` stores a grant that holds only ciphertext and `createdAt`, and a second grant replaces the first.
+- `storeGrant` refuses an unauthenticated call, an invalid payload and `hardStop`. It refuses a response without `drive.file` and a response without a refresh token when no grant exists.
+- No document outside `grants` holds a token after `storeGrant`.
+- A grant that Google refuses is deleted, and a missing grant reads as `none`.
+- The export of a grant holds `createdAt` and no `token`.
+- The rules reject an owner read and an admin read of `grants`.
 
 The golden tests of [Golden tests](#golden-tests) pass for each allowlisted model.
 

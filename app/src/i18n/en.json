@@ -225,6 +225,7 @@
   "profile.docLink.sourceLimit": "Your account has reached the limit of linked Docs.",
   "profile.docLink.notADoc": "This file is not a Google Doc. Pick a Google Doc.",
   "profile.docLink.noAccess": "The app could not open this Doc. Pick it again.",
+  "profile.docLink.noGrant": "Google did not give the app access. Try again and allow access.",
   "profile.docLink.unavailable": "Linking a Doc is not available right now. Try again later.",
   "profile.docLink.failed": "The Doc was not linked. Try again.",
   "profile.docLink.offline": "Linking a Doc needs a connection.",

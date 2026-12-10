@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   DRIVE_FILE_SCOPE,
   GOOGLE_API_SCRIPT,
@@ -37,7 +37,7 @@ test('pickerConfig is null in emulator mode', () => {
   expect(pickerConfig({ ...env, VITE_EMULATORS: '1' })).toBeNull();
 });
 
-type TokenOutcome = { access_token: string } | { error: string } | 'popup-closed' | 'popup-failed';
+type CodeOutcome = { code: string } | { error: string } | Record<string, never> | 'popup-closed' | 'popup-failed';
 type PickerData = Record<string, unknown>;
 
 const constants = {
@@ -51,8 +51,8 @@ function picked(docId: string): PickerData {
   return { action: constants.Action.PICKED, docs: [{ id: docId }] };
 }
 
-function fakeGoogle(token: TokenOutcome, events: PickerData[]) {
-  const tokenConfigs: Record<string, unknown>[] = [];
+function fakeGoogle(outcome: CodeOutcome, events: PickerData[]) {
+  const codeConfigs: Record<string, unknown>[] = [];
   const builder: Record<string, unknown[]> = {};
   const views: string[] = [];
   const gapiLoads: string[] = [];
@@ -90,14 +90,14 @@ function fakeGoogle(token: TokenOutcome, events: PickerData[]) {
 
   const accounts = {
     oauth2: {
-      initTokenClient: vi.fn(
-        (options: { callback: (response: { access_token?: string; error?: string }) => void; error_callback: (error: { type: string }) => void }) => {
-          tokenConfigs.push(options);
+      initCodeClient: vi.fn(
+        (options: { callback: (response: { code?: string; error?: string }) => void; error_callback: (error: { type: string }) => void }) => {
+          codeConfigs.push(options);
           return {
-            requestAccessToken: () => {
-              if (token === 'popup-closed') options.error_callback({ type: 'popup_closed' });
-              else if (token === 'popup-failed') options.error_callback({ type: 'popup_failed_to_open' });
-              else options.callback(token);
+            requestCode: () => {
+              if (outcome === 'popup-closed') options.error_callback({ type: 'popup_closed' });
+              else if (outcome === 'popup-failed') options.error_callback({ type: 'popup_failed_to_open' });
+              else options.callback(outcome);
             },
           };
         },
@@ -120,15 +120,22 @@ function fakeGoogle(token: TokenOutcome, events: PickerData[]) {
     if (src === GOOGLE_API_SCRIPT) Object.assign(window, { gapi });
   });
 
-  return { load, tokenConfigs, builder, views, gapiLoads };
+  return { load, codeConfigs, builder, views, gapiLoads };
 }
 
-test('pickDoc passes the scope, key and app id and resolves the picked Doc with the token', async () => {
-  const fake = fakeGoogle({ access_token: 'token-1' }, [{ action: constants.Action.LOADED }, picked('doc-1')]);
+const exchange = vi.fn(async (_code: string) => 'token-1');
 
-  await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+beforeEach(() => {
+  exchange.mockClear();
+});
 
-  expect(fake.tokenConfigs).toEqual([expect.objectContaining({ client_id: 'client', scope: DRIVE_FILE_SCOPE })]);
+test('pickDoc asks for a code in popup mode, exchanges it and resolves the picked Doc with the token', async () => {
+  const fake = fakeGoogle({ code: 'code-1' }, [{ action: constants.Action.LOADED }, picked('doc-1')]);
+
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+
+  expect(fake.codeConfigs).toEqual([expect.objectContaining({ client_id: 'client', scope: DRIVE_FILE_SCOPE, ux_mode: 'popup' })]);
+  expect(exchange).toHaveBeenCalledExactlyOnceWith('code-1');
   expect(DRIVE_FILE_SCOPE).toBe('https://www.googleapis.com/auth/drive.file');
   expect(fake.gapiLoads).toEqual(['picker']);
   expect(fake.views).toEqual(['documents']);
@@ -138,73 +145,88 @@ test('pickDoc passes the scope, key and app id and resolves the picked Doc with 
 });
 
 test('pickDoc resolves null on cancel', async () => {
-  const fake = fakeGoogle({ access_token: 'token-1' }, [{ action: constants.Action.LOADED }, { action: constants.Action.CANCEL }]);
+  const fake = fakeGoogle({ code: 'code-1' }, [{ action: constants.Action.LOADED }, { action: constants.Action.CANCEL }]);
 
-  await expect(pickDoc(config, fake.load)).resolves.toBeNull();
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toBeNull();
 });
 
-test('pickDoc resolves null on a token error and opens no Picker', async () => {
-  const fake = fakeGoogle({ error: 'access_denied' }, [picked('doc-1')]);
+test.each([
+  ['an error response', { error: 'access_denied' }],
+  ['a response without a code', {}],
+] as const)('pickDoc resolves null on %s and exchanges nothing', async (_name, outcome) => {
+  const fake = fakeGoogle(outcome, [picked('doc-1')]);
 
-  await expect(pickDoc(config, fake.load)).resolves.toBeNull();
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toBeNull();
+  expect(exchange).not.toHaveBeenCalled();
   expect(fake.builder.setOAuthToken).toBeUndefined();
 });
 
-test('pickDoc resolves null when the token popup closes', async () => {
+test('pickDoc resolves null when the code popup closes', async () => {
   const fake = fakeGoogle('popup-closed', [picked('doc-1')]);
 
-  await expect(pickDoc(config, fake.load)).resolves.toBeNull();
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toBeNull();
+  expect(exchange).not.toHaveBeenCalled();
   expect(fake.builder.setOAuthToken).toBeUndefined();
 });
 
-test('pickDoc rejects when the token popup fails to open and opens no Picker', async () => {
+test('pickDoc rejects when the code popup fails to open and opens no Picker', async () => {
   const fake = fakeGoogle('popup-failed', [picked('doc-1')]);
 
-  await expect(pickDoc(config, fake.load)).rejects.toThrow('popup_failed_to_open');
+  await expect(pickDoc(config, exchange, fake.load)).rejects.toThrow('popup_failed_to_open');
+  expect(exchange).not.toHaveBeenCalled();
   expect(fake.builder.setOAuthToken).toBeUndefined();
+});
+
+test('pickDoc rejects with the exchange error and opens no Picker', async () => {
+  const fake = fakeGoogle({ code: 'code-1' }, [picked('doc-1')]);
+  exchange.mockRejectedValueOnce(new Error('NO_GRANT'));
+
+  await expect(pickDoc(config, exchange, fake.load)).rejects.toThrow('NO_GRANT');
+  expect(fake.builder.setOAuthToken).toBeUndefined();
+  expect(fake.views).toEqual([]);
 });
 
 test('pickDoc loads each script once for two picks', async () => {
-  const fake = fakeGoogle({ access_token: 'token-1' }, [picked('doc-1')]);
+  const fake = fakeGoogle({ code: 'code-1' }, [picked('doc-1')]);
 
-  await pickDoc(config, fake.load);
-  await pickDoc(config, fake.load);
+  await pickDoc(config, exchange, fake.load);
+  await pickDoc(config, exchange, fake.load);
 
   expect(fake.load.mock.calls.map(([src]) => src).sort()).toEqual([GOOGLE_API_SCRIPT, GOOGLE_IDENTITY_SCRIPT].sort());
   expect(fake.gapiLoads).toEqual(['picker']);
 });
 
 test('pickDoc loads the scripts again after a failed load', async () => {
-  const fake = fakeGoogle({ access_token: 'token-1' }, [picked('doc-1')]);
+  const fake = fakeGoogle({ code: 'code-1' }, [picked('doc-1')]);
   const real = fake.load.getMockImplementation();
   fake.load.mockRejectedValueOnce(new Error('offline'));
 
-  await expect(pickDoc(config, fake.load)).rejects.toThrow('offline');
+  await expect(pickDoc(config, exchange, fake.load)).rejects.toThrow('offline');
   fake.load.mockImplementation(async (src: string) => real?.(src));
-  await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
 });
 
 test('preloadPicker loads the scripts and the picker library that pickDoc then reuses', async () => {
-  const fake = fakeGoogle({ access_token: 'token-1' }, [picked('doc-1')]);
+  const fake = fakeGoogle({ code: 'code-1' }, [picked('doc-1')]);
 
   await preloadPicker(fake.load);
   expect(fake.load.mock.calls.map(([src]) => src).sort()).toEqual([GOOGLE_API_SCRIPT, GOOGLE_IDENTITY_SCRIPT].sort());
   expect(fake.gapiLoads).toEqual(['picker']);
-  expect(fake.tokenConfigs).toEqual([]);
+  expect(fake.codeConfigs).toEqual([]);
 
-  await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
   expect(fake.load).toHaveBeenCalledTimes(2);
   expect(fake.gapiLoads).toEqual(['picker']);
 });
 
 test('pickDoc loads the scripts again after a failed preload', async () => {
-  const fake = fakeGoogle({ access_token: 'token-1' }, [picked('doc-1')]);
+  const fake = fakeGoogle({ code: 'code-1' }, [picked('doc-1')]);
   const real = fake.load.getMockImplementation();
   fake.load.mockRejectedValueOnce(new Error('offline'));
 
   await expect(preloadPicker(fake.load)).rejects.toThrow('offline');
   fake.load.mockImplementation(async (src: string) => real?.(src));
-  await expect(pickDoc(config, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
+  await expect(pickDoc(config, exchange, fake.load)).resolves.toEqual({ docId: 'doc-1', token: 'token-1' });
   expect(fake.load).toHaveBeenCalledTimes(4);
 });
 

@@ -47,14 +47,14 @@ The Firebase terms can be accepted only in the console.
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
 | Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, `roles/cloudscheduler.admin`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime, App Engine default and Compute Engine default accounts, `roles/secretmanager.viewer` on the model key secret |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, `roles/cloudscheduler.admin`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime, App Engine default and Compute Engine default accounts, `roles/secretmanager.viewer` on the model key secret and on the `GOOGLE_OAUTH_CLIENT` secret |
 
 - `firebase deploy` checks that the Firestore API is enabled before it deploys. `roles/serviceusage.serviceUsageConsumer` allows that check.
 - The deploy creates the Cloud Scheduler job of `reminders` with `roles/cloudscheduler.admin`, per [Reminder function](app-complete.md#reminder-function).
 - `firebaseDeployExtras` holds `run.services.getIamPolicy`, `run.services.setIamPolicy`, `firebaseauth.configs.get` and `firebaseauth.configs.update`.
   The deploy needs them to set the invoker policy of the callables and to register the blocking trigger.
   The owner chose this custom role over Cloud Run Admin and Firebase Authentication Admin on 2026-12-08.
-- firebase-tools reads the model key secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls).
+- firebase-tools reads the model key secret and the `GOOGLE_OAUTH_CLIENT` secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls) and [Doc grant](claude-integration.md#doc-grant).
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
 - GitHub Free has no environments for a private repository, so this condition is the only gate.

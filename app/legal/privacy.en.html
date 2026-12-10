@@ -1,4 +1,4 @@
-<meta name="legal-version" content="2026-12-10">
+<meta name="legal-version" content="2026-12-11">
 <h2>Controller and contact</h2>
 <p>The controller of your personal data is %LEGAL_CONTROLLER_NAME%, who runs RepENtitor. This policy calls the controller the operator.</p>
 <p>Contact the operator about your data at %LEGAL_CONTACT_EMAIL%.</p>
@@ -54,6 +54,7 @@
 <li>IP addresses that Firebase Authentication logs: a few weeks.</li>
 <li>Logs: 30 days.</li>
 <li>Performance Monitoring: 30 days for events linked to an IP address, 60 days for installation data.</li>
+<li>Google refresh token for Doc sync: until you delete your account or revoke access.</li>
 </ul>
 
 <h2>Your rights</h2>
@@ -144,7 +145,7 @@
 <li>Sign-in with Google gives the service your email and your Google account identifier.</li>
 <li>To link a Doc, you pick it once in the Google Picker. The app asks only for the drive.file scope, so it sees only the Doc you pick.</li>
 <li>A function then reads the sharing permissions of that Doc. It checks that your Google account may edit or owns the Doc.</li>
-<li>The function discards the Picker access token after the check. The service stores no Google token of yours.</li>
+<li>The function discards the Picker access token after the check. The service stores a Google refresh token for the drive.file access, encrypted with a key in the EU. It uses the token only to read the linked Docs. It is deleted with your account. Revoking the app's access in your Google account stops it.</li>
 <li>The service uses Google user data only to provide its features. The Doc text goes only to Anthropic, to generate lessons.</li>
 <li>The service does not sell Google user data and does not use it for advertising.</li>
 <li>The use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements.</li>
