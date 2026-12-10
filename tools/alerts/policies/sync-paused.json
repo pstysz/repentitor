@@ -1,0 +1,20 @@
+{
+  "displayName": "Sync paused",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "A source sync paused after repeated failed runs. Open the log entry in Logs Explorer for the source and the failed run count."
+  },
+  "conditions": [
+    {
+      "displayName": "Log entry syncPaused",
+      "conditionMatchedLog": {
+        "filter": "(resource.type=\"cloud_run_revision\" OR resource.type=\"cloud_function\") AND jsonPayload.message=\"syncPaused\""
+      }
+    }
+  ],
+  "combiner": "OR",
+  "alertStrategy": {
+    "notificationRateLimit": { "period": "300s" },
+    "autoClose": "1800s"
+  }
+}

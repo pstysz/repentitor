@@ -1,0 +1,20 @@
+{
+  "name": "model-call-failures",
+  "description": "Count of model calls whose result is not ok, labelled by failure class.",
+  "filter": "(resource.type=\"cloud_run_revision\" OR resource.type=\"cloud_function\") AND jsonPayload.message=\"modelCall\" AND NOT jsonPayload.result=\"ok\"",
+  "labelExtractors": {
+    "failureClass": "EXTRACT(jsonPayload.result)"
+  },
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "unit": "1",
+    "labels": [
+      {
+        "key": "failureClass",
+        "valueType": "STRING",
+        "description": "Failure class of the model call: refusal, truncated, stopped, schema or api."
+      }
+    ]
+  }
+}
