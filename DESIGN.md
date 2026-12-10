@@ -791,7 +791,7 @@ A block stacks its parts 4 px apart, in this order.
 - **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch", "Limit reached. Sections wait for the next check." and "Queued for import". A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
 - **Meta lines**: "Last run Dec 9, 18:30", then "failed 2 times in a row" after a failed run. A second line reads "18 of 19 sections have a lesson", with bold figures, in `ink-3`.
 - **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below. A paused source shows the paused notice only, not the notice of its last cause.
-- **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline and in maintenance. It stays enabled for a paused source. The state is named in the result line or the view line.
+- **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline, in maintenance, in hard stop and for a queued first import. It stays enabled for a paused source. The state is named in the result line or the view line.
 - **Sections**: the label "Sections" in Label type `ink-2`, 20 px above the chips.
 - **Queued**: a first import that waits in the import queue shows the clock result line and the meta line "Queued Dec 9, 18:30". A base Notice follows, titled "Your first import is queued". It says that RepENtitor imports a limited number of new Docs a day, that the lessons arrive within days and that Refresh is off until the import runs. The block has no Sections label and no chips. Refresh is disabled.
 
@@ -905,7 +905,7 @@ A dialog titled "Delete your account?", at most 440 px wide. The Delete account 
 - **Confirm**: a tap on Delete replaces it in place with the Destructive "Confirm". A meta line above the actions reads "Google asks you to sign in once more. Deleting removes your account and all its data. Keep my account leaves this step."
 - **Sign-in step**: Confirm opens the Google window. The dialog then reads "Sign in to confirm", with a spinner line "Waiting for Google…", the text "Finish signing in with Google in the window that opened. Nothing is deleted until you do." and a plain "Cancel".
 - **Deleting**: "Deleting your account", a spinner line "Deleting your data…" and the text "This takes a few seconds. You will be signed out when it ends." It has no actions.
-- **Failed sign-in**: a bold `bad` line above the actions, "Sign-in did not finish. Nothing was deleted." The first step returns.
+- **Failed sign-in**: a bold `bad` line above the actions, "Sign-in did not finish. Nothing was deleted." The first step returns. A delete that the server refuses because the sign-in is not recent shows the same line.
 - **Offline**: a struck-out cloud line "Deleting needs a connection." above the actions. Delete is disabled and Keep my account stays.
 - **Focus**: it moves to the new title at each step.
 
