@@ -15,6 +15,7 @@
         "alerts/apply.ts",
         "cutover/due-count.ts",
         "import-legacy/cli.ts",
+        "legacy-notes/cli.ts",
         "legal-versions.ts",
         "pipeline/cli.ts",
         "platform-config.ts",
