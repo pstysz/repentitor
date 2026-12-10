@@ -10,7 +10,7 @@ import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { type ModelAvailability, useCallable, useModel } from '../model/ModelCalls.tsx';
-import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
+import { ChevronIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
@@ -20,6 +20,7 @@ import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
 import { useSources } from '../sync/SourcesContext.tsx';
+import { docUrl, formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
@@ -112,6 +113,71 @@ function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig
         {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
         {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome)}</p>}
       </div>
+    </li>
+  );
+}
+
+function AlertIcon(): JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3l10 18H2z" />
+      <path d="M12 10v4" />
+      <path d="M12 17.5v.01" />
+    </svg>
+  );
+}
+
+function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
+  const t = useT();
+  const language = useLanguage();
+  const timeZone = useTimeZone();
+  const runs = sources.flatMap(({ lastRunAt }) => (lastRunAt === undefined ? [] : [lastRunAt]));
+  const attention = sources.some((source) => source.result === 'failed' || source.paused);
+  const docs = sources.flatMap(({ id, docId, title }) => (docId === undefined ? [] : [{ id, docId, title }]));
+
+  return (
+    <li className={styles.syncItem}>
+      <Link href="/sync" className={styles.syncRow}>
+        <span>
+          <span className={library.title}>{t('profile.data.sync')}</span>
+          {(runs.length > 0 || attention) && (
+            <span className={library.sub}>
+              {runs.length > 0 && <span>{t('profile.data.syncLast', { time: formatRunTime(Math.max(...runs), language, timeZone) })}</span>}
+              {attention && (
+                <span className={styles.syncAttention}>
+                  <AlertIcon />
+                  {t('profile.data.syncAttention')}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+        <span className={library.chevron}>
+          <ChevronIcon />
+        </span>
+      </Link>
+      {docs.length > 0 && (
+        <div className={styles.syncDocs}>
+          {docs.map(({ id, docId, title }) => (
+            <a key={id} className={styles.syncDocLink} href={docUrl(docId)} target="_blank" rel="noopener noreferrer">
+              {title ?? t('profile.docLink.untitled')}
+              <span className={styles.syncDocIcon}>
+                <NewTabIcon />
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
     </li>
   );
 }
@@ -216,6 +282,7 @@ export function Profile(): JSX.Element {
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
+  const sources = useSources();
   const isAdmin = useAdmin() === true;
   const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
   const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
@@ -291,6 +358,7 @@ export function Profile(): JSX.Element {
       <section className={styles.dataSection}>
         <h2 className={styles.dataHeading}>{t('profile.data.title')}</h2>
         <ul className={library.list}>
+          {sources !== null && sources.length > 0 && <SyncRow sources={sources} />}
           <li>
             <Link href="/profile/removed" className={styles.dataRow}>
               <span>

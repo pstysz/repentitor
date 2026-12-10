@@ -1,5 +1,6 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Timestamp } from 'firebase/firestore';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
@@ -619,8 +620,8 @@ test('a new list from the listener shows the new title', async () => {
   mount(profile, undefined, { status: 'loading' }, idleModel());
   expect(screen.queryByText('Fresh notes')).toBeNull();
   await act(async () => push([linkedDoc('a', 'Fresh notes')]));
-  expect(screen.getByText('Fresh notes')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Link another Doc' })).toBeTruthy();
+  const row = screen.getByRole('button', { name: 'Link another Doc' }).closest('li') as HTMLElement;
+  expect(within(row).getByText('Fresh notes')).toBeTruthy();
   cleanup();
   expect(unsubscribe).toHaveBeenCalledOnce();
 });
@@ -637,8 +638,8 @@ test('the Link Doc row shows no button and no title before the first list and th
   expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
   expect(screen.queryByText('Linked Doc')).toBeNull();
   await act(async () => push([linkedDoc('a', 'Lesson notes')]));
-  expect(screen.getByText('Lesson notes')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Link another Doc' })).toBeTruthy();
+  const row = screen.getByRole('button', { name: 'Link another Doc' }).closest('li') as HTMLElement;
+  expect(within(row).getByText('Lesson notes')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
 });
 
@@ -676,6 +677,96 @@ test('the Link Doc button is hidden without a callable port', () => {
   vi.mocked(pickerConfig).mockReturnValue(linkConfig);
   open();
   expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
+});
+
+describe('the Sync row', () => {
+  const at = (hour: number, minute: number): Timestamp => Timestamp.fromMillis(Date.UTC(2026, 11, 9, hour, minute));
+
+  const syncSource = (id: string, sync: Record<string, unknown>): Source => sourceOf(id, { docId: `doc-${id}`, sync });
+
+  function openSync(sources: Source[]): void {
+    mount(fakeProfile({ status: 'present', data: withUi }, sources));
+  }
+
+  const syncRow = (): HTMLElement => screen.getByRole('link', { name: /^Sync/ }).closest('li') as HTMLElement;
+
+  test('no source gives no Sync row', () => {
+    openSync([]);
+    expect(screen.queryByRole('link', { name: /^Sync/ })).toBeNull();
+  });
+
+  test('a source gives the first row of the Data section and opens the sync view', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' })]);
+    const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
+    expect(items[0]).toBe(syncRow());
+    const link = screen.getByRole('link', { name: /^Sync/ });
+    expect(link.getAttribute('href')).toBe('#/sync');
+    expect(link.textContent).toBe('SyncLast sync Dec 9, 18:30');
+  });
+
+  test('two sources show the later run time', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { lastRunAt: at(19, 5), result: 'ok' })]);
+    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toBe('SyncLast sync Dec 9, 20:05');
+  });
+
+  test('a source that never ran shows no time and no mark', () => {
+    openSync([syncSource('a', {})]);
+    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toBe('Sync');
+  });
+
+  test.each([
+    ['a failed source', [syncSource('a', { lastRunAt: at(17, 30), result: 'failed' })]],
+    ['a paused source', [syncSource('a', { lastRunAt: at(17, 30), result: 'ok', paused: true })]],
+    [
+      'one failed of two sources',
+      [syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { lastRunAt: at(17, 0), result: 'failed' })],
+    ],
+  ])('%s shows Needs attention', (_name, sources) => {
+    openSync(sources);
+    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toContain('Needs attention');
+  });
+
+  test('two ok sources show no mark', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { lastRunAt: at(17, 0), result: 'noChanges' })]);
+    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).not.toContain('Needs attention');
+  });
+
+  test('each source with a docId shows its title as a link to the Doc in a new tab', () => {
+    openSync([syncSource('a', { title: 'Lesson notes' }), syncSource('b', {}), sourceOf('c', { sync: { title: 'No Doc' } })]);
+    const links = within(syncRow()).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Sync', 'Lesson notes', 'Linked Doc']);
+    for (const [link, docId] of [
+      [links[1], 'doc-a'],
+      [links[2], 'doc-b'],
+    ] as const) {
+      const url = new URL(link?.getAttribute('href') ?? '');
+      expect(url.hostname).toBe('docs.google.com');
+      expect(url.pathname).toBe(`/document/d/${docId}/edit`);
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    expect(within(syncRow()).queryByText('No Doc')).toBeNull();
+  });
+
+  test('the title links sit outside the sync view link and the Data section keeps one list', () => {
+    openSync([syncSource('a', { title: 'Lesson notes' })]);
+    const title = screen.getByRole('link', { name: /Lesson notes/ });
+    expect(screen.getByRole('link', { name: /^Sync/ }).contains(title)).toBe(false);
+    expect(title.closest('li')).toBe(syncRow());
+    expect(within(dataSection()).getAllByRole('list')).toHaveLength(1);
+  });
+
+  test('the Link Doc row keeps its plain title list and its label', () => {
+    vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+    mount(
+      fakeProfile({ status: 'present', data: withUi }, [syncSource('a', { title: 'Lesson notes' })]),
+      undefined,
+      { status: 'loading' },
+      idleModel(),
+    );
+    const row = screen.getByRole('button', { name: 'Link another Doc' }).closest('li') as HTMLElement;
+    expect(within(row).getByText('Lesson notes').closest('a')).toBeNull();
+  });
 });
 
 test('Profile preloads the Picker scripts once when the button shows', () => {
