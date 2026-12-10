@@ -410,7 +410,6 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 
 | Item | Kind | Home | Resolved by |
 |---|---|---|---|
-| The Doc link proof | unverified | [ADR 0009](adr/0009-google-doc-access.md#consequences) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | Auth triggers and `onUserDeleted` | Preview release | [ADR 0011](adr/0011-privacy-and-data-rights.md#context) | none yet |
 | Google Cloud spend cap enforcement | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
 | The cost accounting items open for the Platform stage spec | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
@@ -453,7 +452,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0006. Auth: open sign-up and an admin claim](adr/0006-auth-open-signup-and-admin.md) | Accepted | sign-up and sign-in with Google accounts only, an `admin` claim, a blocking registration switch |
 | [0007. Data model](adr/0007-data-model.md) | Accepted | collection layout, field-path progress writes, delta loading, own stats counters, read budget, backups, learner profile |
 | [0008. Claude API and cost guards](adr/0008-claude-api-cost-guards.md) | Accepted | every model limit and budget, service state, budget handler, model per task class |
-| [0009. Google Doc access](adr/0009-google-doc-access.md) | Proposed | a one-time Picker check of a named permission. ADR 0024 replaces its Sync access |
+| [0009. Google Doc access](adr/0009-google-doc-access.md) | Accepted | a one-time Picker check of a named permission. ADR 0024 replaces its Sync access |
 | [0010. App Check provider and consent](adr/0010-app-check-and-consent.md) | Accepted | reCAPTCHA Enterprise, a strictly necessary cookie, Performance Monitoring after opt-in |
 | [0011. Privacy and data rights](adr/0011-privacy-and-data-rights.md) | Accepted | data locations, retention, export, one deletion function, named processors |
 | [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Superseded by 0014 | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
