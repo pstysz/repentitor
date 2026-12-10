@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { logSyncDocFailed, logSyncError, logSyncRun, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
+import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
 
 const ids = { uid: 'uid-1', sourceId: 'src-1', trigger: 'refresh' } as const;
 
@@ -29,6 +29,20 @@ test('a syncSkipped line holds the ids and the reason', () => {
   const write = vi.fn();
   logSyncSkipped({ ...ids, reason: 'leased' }, write);
   expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncSkipped', ...ids, reason: 'leased' });
+});
+
+test('a syncSkipped line carries the paused reason', () => {
+  const write = vi.fn();
+  logSyncSkipped({ ...ids, trigger: 'schedule', reason: 'paused' }, write);
+  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncSkipped', ...ids, trigger: 'schedule', reason: 'paused' });
+});
+
+test('a syncPaused line is a warning that holds only the fields of its row', () => {
+  const write = vi.fn();
+  logSyncPaused({ uid: 'uid-1', sourceId: 'src-1', failedRuns: 3, title: 'My private Doc' } as Parameters<typeof logSyncPaused>[0], write);
+  const entry = write.mock.calls[0]?.[0];
+  expect(entry).toEqual({ severity: 'WARNING', message: 'syncPaused', uid: 'uid-1', sourceId: 'src-1', failedRuns: 3 });
+  expect(JSON.stringify(entry)).not.toContain('My private Doc');
 });
 
 test('a syncRun line holds only the fields of its row', () => {

@@ -1,6 +1,6 @@
 import type { Lesson } from '@repentitor/core/lesson/schema';
 import { lessonDocSchema } from '@repentitor/core/store/lesson';
-import { learnerPath, lessonPath, sourcePath } from '@repentitor/core/store/paths';
+import { learnerPath, lessonPath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
 import type { BatchRecord, SourceState } from '@repentitor/pipeline/run';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -16,6 +16,7 @@ const FOREIGN = 'sync-write-run-2';
 const DOC_ID = 'sync-write-Doc_1';
 const T = Date.parse('2026-12-10T10:00:00+01:00');
 const TIMEOUT_MS = 1_800_000;
+const LIMIT = 3;
 const SAVED = Timestamp.fromMillis(Date.parse('2026-12-01T08:00:00+01:00'));
 const REQUESTED = Timestamp.fromMillis(Date.parse('2026-12-10T09:59:00+01:00'));
 const LESSON = structuredClone(lessonSeed) as Lesson;
@@ -35,6 +36,10 @@ const dataOf = async (path: string): Promise<Record<string, unknown> | undefined
 const sourceOf = (id = SOURCE): Promise<Record<string, unknown> | undefined> => dataOf(sourcePath(UID, id));
 const setSource = (data: Record<string, unknown>, id = SOURCE): Promise<unknown> => db.doc(sourcePath(UID, id)).set(data);
 const leased = (runId = RUN): Record<string, unknown> => ({ docId: DOC_ID, sections: {}, lease: { runId, at: T } });
+const storeOf = (sourceId = SOURCE, trigger: 'schedule' | 'link' | 'refresh' = 'refresh'): Store =>
+  firestoreStore(db, LIMIT)({ uid: UID, sourceId, runId: RUN, trigger });
+const mirrorOf = (): Promise<Record<string, unknown> | undefined> => dataOf(syncFailurePath(UID));
+const HELD = { failures: { hash: 'h-held', count: 3, class: 'refusal' as const } };
 
 const lessonWith = (title: string): Lesson => ({ ...LESSON, title });
 const finishInput = (state: SourceState, lessons: Lesson[] = [], docIds: string[] = ['L01'], leasedSections: SourceState['sections'] = {}) => ({
@@ -51,12 +56,13 @@ const reset = async (): Promise<void> => {
     const docs = await db.collection(`${learnerPath(UID)}/${name}`).get();
     await Promise.all(docs.docs.map((snapshot) => snapshot.ref.delete()));
   }
+  await db.doc(syncFailurePath(UID)).delete();
 };
 
 beforeAll(() => {
   app = initializeApp({ projectId: 'demo-repentitor' }, 'sync-write');
   db = getFirestore(app);
-  store = firestoreStore(db)({ uid: UID, sourceId: SOURCE, runId: RUN });
+  store = storeOf();
 });
 
 beforeEach(reset);
@@ -93,6 +99,35 @@ describe('takeLease', () => {
   test('exits on a gone source and writes nothing', async () => {
     await expect(store.takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'noSource' });
     expect(await sourceOf()).toBeUndefined();
+  });
+
+  test('a schedule run of a paused source exits and writes no lease', async () => {
+    const data = { docId: DOC_ID, sections: {}, sync: { failedRuns: 3, paused: true } };
+    await setSource(data);
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused' });
+    expect(await sourceOf()).toStrictEqual(data);
+  });
+
+  test('a schedule run of a paused source removes an expired lease', async () => {
+    await setSource({ ...leased(FOREIGN), lease: { runId: FOREIGN, at: T - TIMEOUT_MS }, sync: { paused: true } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused' });
+    expect((await sourceOf())?.lease).toBeUndefined();
+  });
+
+  test('a schedule run of a paused source with a young lease exits as leased', async () => {
+    await setSource({ ...leased(FOREIGN), sync: { paused: true } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'leased' });
+  });
+
+  test.each(['refresh', 'link'] as const)('a %s run of a paused source takes the lease', async (trigger) => {
+    await setSource({ docId: DOC_ID, sections: {}, sync: { paused: true } });
+    await expect(storeOf(SOURCE, trigger).takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
+    expect((await sourceOf())?.lease).toStrictEqual({ runId: RUN, at: T });
+  });
+
+  test('a schedule run of a source that is not paused takes the lease', async () => {
+    await setSource({ docId: DOC_ID, sections: {}, sync: { failedRuns: 2 } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
   });
 });
 
@@ -182,7 +217,7 @@ describe('finish', () => {
       title: 'Notes 2026',
       requestedAt: REQUESTED,
       result: 'ok',
-      failedRuns: 2,
+      failedRuns: 0,
       sections: { inDoc: 3, withLesson: 1 },
     });
   });
@@ -270,18 +305,106 @@ describe('finish', () => {
     expect(source?.sync).toMatchObject({ title: 'Notes', result: 'failed', cause: 'pipeline' });
     expect(await dataOf(lessonPath(UID, 'L01'))).toMatchObject({ promptVersion: 5 });
   });
+
+  test('a returned pipeline error keeps the count, the pause and the mirror entry', async () => {
+    const entry = { cause: 'emptyBody', failedRuns: 3, paused: true, at: SAVED, held: {} };
+    await setSource({ ...leased(), sync: { failedRuns: 3, paused: true } });
+    await db.doc(syncFailurePath(UID)).set({ sources: { [SOURCE]: entry } });
+    const input = finishInput({ sections: { L01: { hash: 'h-new' } } });
+    await store.finish({ ...input, outcome: { result: 'failed', cause: 'pipeline' } });
+    expect((await sourceOf())?.sync).toMatchObject({ result: 'failed', cause: 'pipeline', failedRuns: 3, paused: true });
+    expect(await mirrorOf()).toStrictEqual({ sources: { [SOURCE]: entry } });
+  });
+
+  test('a returned pipeline error writes no mirror document', async () => {
+    await setSource({ ...leased(), sync: { failedRuns: 1 } });
+    await store.finish({ ...finishInput({ sections: { L01: { hash: 'h-new' } } }), outcome: { result: 'failed', cause: 'pipeline' } });
+    expect(await mirrorOf()).toBeUndefined();
+  });
+
+  test.each(['ok', 'noChanges', 'waiting', 'limited'] as const)(
+    '%s resets the count and the pause and removes the entry and the mirror document',
+    async (result) => {
+      await setSource({ ...leased(), sync: { failedRuns: 3, paused: true } });
+      await db.doc(syncFailurePath(UID)).set({ sources: { [SOURCE]: { cause: 'error', failedRuns: 3, paused: true, at: SAVED, held: {} } } });
+      await store.finish({ ...finishInput({ sections: { L01: { hash: 'h-new' } } }), outcome: { result } });
+      const sync = (await sourceOf())?.sync as Record<string, unknown>;
+      expect(sync.failedRuns).toBe(0);
+      expect(sync).not.toHaveProperty('paused');
+      expect(await mirrorOf()).toBeUndefined();
+    },
+  );
+
+  test('a held section sets an entry with its class and no cause', async () => {
+    await setSource({ ...leased(), sync: { failedRuns: 2, cause: 'error' } });
+    const state: SourceState = {
+      sections: { L01: { hash: 'h-new', ...HELD }, L02: { hash: 'h2', failures: { hash: 'h', count: 3 } }, L03: { hash: 'h3' } },
+    };
+    await store.finish(finishInput(state, [], ['L01', 'L02', 'L03']));
+    const mirror = await mirrorOf();
+    expect(mirror).toStrictEqual({
+      sources: { [SOURCE]: { failedRuns: 0, paused: false, at: expect.any(Timestamp), held: { L01: 'refusal', L02: null } } },
+    });
+  });
+
+  test('a held section of a section another source took is no hold', async () => {
+    await setSource(leased());
+    await setSource({ docId: 'sync-write-Doc_2', sections: { L01: { hash: 'h-other' } } }, OTHER);
+    await store.finish(finishInput({ sections: { L01: { hash: 'h-new', ...HELD } } }));
+    expect(await mirrorOf()).toBeUndefined();
+  });
+
+  test('two sources share one mirror document and the last removal deletes it', async () => {
+    await setSource(leased());
+    await setSource({ ...leased(), docId: 'sync-write-Doc_2' }, OTHER);
+    const first = storeOf();
+    const second = storeOf(OTHER);
+    await first.fail('emptyBody');
+    await second.fail('noSections');
+    expect(Object.keys((await mirrorOf())?.sources ?? {}).toSorted()).toStrictEqual([OTHER, SOURCE]);
+    await db.doc(sourcePath(UID, SOURCE)).update({ lease: { runId: RUN, at: T } });
+    await first.finish(finishInput({ sections: {} }, [], []));
+    expect(Object.keys((await mirrorOf())?.sources ?? {})).toStrictEqual([OTHER]);
+    await db.doc(sourcePath(UID, OTHER)).update({ lease: { runId: RUN, at: T } });
+    await second.finish(finishInput({ sections: {} }, [], []));
+    expect(await mirrorOf()).toBeUndefined();
+  });
+
+  test('a lost lease writes no mirror', async () => {
+    await setSource(leased(FOREIGN));
+    await expect(store.finish(finishInput({ sections: { L01: { hash: 'h-new', ...HELD } } }))).resolves.toBe(false);
+    expect(await mirrorOf()).toBeUndefined();
+  });
 });
 
 describe('fail', () => {
-  test('records failed with the cause, keeps the title and the states and removes the lease', async () => {
+  test('records failed with the cause, keeps the title and the states, counts one run and removes the lease', async () => {
     const sections = { L01: { hash: 'h0' } };
     await setSource({ ...leased(), sections, batch: BATCH, sync: { title: 'Notes', result: 'ok', sections: { inDoc: 1, withLesson: 1 } } });
-    await expect(store.fail('readError')).resolves.toBe(true);
+    await expect(store.fail('readError')).resolves.toStrictEqual({ failedRuns: 1, pausedNow: false });
     const { sync, ...source } = (await sourceOf()) ?? {};
     expect(source).toStrictEqual({ docId: DOC_ID, sections, batch: BATCH });
     const { lastRunAt, ...status } = sync as Record<string, unknown>;
     expect(lastRunAt).toBeInstanceOf(Timestamp);
-    expect(status).toStrictEqual({ title: 'Notes', result: 'failed', cause: 'readError', sections: { inDoc: 1, withLesson: 1 } });
+    expect(status).toStrictEqual({ title: 'Notes', result: 'failed', cause: 'readError', failedRuns: 1, sections: { inDoc: 1, withLesson: 1 } });
+  });
+
+  test('sets the entry with the cause, the count and the held sections', async () => {
+    await setSource({ ...leased(), sections: { L01: { hash: 'h0', ...HELD }, L02: { hash: 'h2' } } });
+    await store.fail('emptyBody');
+    expect(await mirrorOf()).toStrictEqual({
+      sources: { [SOURCE]: { cause: 'emptyBody', failedRuns: 1, paused: false, at: expect.any(Timestamp), held: { L01: 'refusal' } } },
+    });
+  });
+
+  test('pauses at the limit once and counts on', async () => {
+    await setSource({ ...leased(), sync: { failedRuns: LIMIT - 1 } });
+    await expect(store.fail('error')).resolves.toStrictEqual({ failedRuns: LIMIT, pausedNow: true });
+    expect((await sourceOf())?.sync).toMatchObject({ failedRuns: LIMIT, paused: true });
+    expect(await mirrorOf()).toMatchObject({ sources: { [SOURCE]: { cause: 'error', failedRuns: LIMIT, paused: true } } });
+    await setSource({ ...leased(), sync: { failedRuns: LIMIT, paused: true } });
+    await expect(store.fail('error')).resolves.toStrictEqual({ failedRuns: LIMIT + 1, pausedNow: false });
+    expect((await sourceOf())?.sync).toMatchObject({ failedRuns: LIMIT + 1, paused: true });
   });
 
   test.each([
@@ -292,5 +415,6 @@ describe('fail', () => {
     if (data !== undefined) await setSource(data);
     await expect(store.fail('error')).resolves.toBe(false);
     expect(await sourceOf()).toStrictEqual(data);
+    expect(await mirrorOf()).toBeUndefined();
   });
 });

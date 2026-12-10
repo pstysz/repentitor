@@ -14,7 +14,7 @@ import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResul
 import type { ReadDoc } from '../grant/read-doc.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
 import { type DocRead, docRead } from './doc-read.ts';
-import { logSyncDocFailed, logSyncError, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
+import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
 import { type Lease, type Outcome, prepareState, type RunKey, type Store } from './write.ts';
 
 export type SyncRunDeps = {
@@ -90,11 +90,18 @@ const countsOf = (report: RunReport, taken: readonly string[]): Record<string, n
   failures: report.failures.length,
 });
 
+const recordFailure = async ({ deps, ids, store }: Pick<Leased, 'deps' | 'ids' | 'store'>, cause: Parameters<Store['fail']>[0]): Promise<boolean> => {
+  const failed = await store.fail(cause);
+  if (failed === false) return false;
+  if (failed.pausedNow) logSyncPaused({ uid: ids.uid, sourceId: ids.sourceId, failedRuns: failed.failedRuns }, deps.write);
+  return true;
+};
+
 const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: DocFailure): Promise<void> => {
   const { write } = deps;
   if (failure.case !== 'duplicateHeadings')
     logSyncDocFailed({ ...ids, case: failure.case, ...('status' in failure ? { status: failure.status } : {}) }, write);
-  if (!(await store.fail(failure.case))) return;
+  if (!(await recordFailure({ deps, ids, store }, failure.case))) return;
   const { state } = lease;
   logSyncRun(
     {
@@ -198,6 +205,7 @@ const sync = async (leased: Leased): Promise<void> => {
     docIds: read.ids,
     outcome,
   });
+  if (!result.ok && 'error' in result) logSyncError({ ...ids, error: result.error }, write);
   if (finished === false) return;
   logSyncRun(
     {
@@ -240,7 +248,7 @@ export const createSyncRun =
       leased = store;
       await sync({ deps, ids, store, lease, learner, config, start });
     } catch (error) {
-      await leased?.fail('error').catch(() => false);
+      if (leased !== undefined) await recordFailure({ deps, ids, store: leased }, 'error').catch(() => false);
       logSyncError({ ...ids, error }, write);
     }
   };

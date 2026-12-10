@@ -551,7 +551,7 @@ describe('runSource', () => {
     const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
     expect(result.state.sections.L02).toEqual({
       hash: state.sections.L02?.hash,
-      failures: { hash: await hashSection('# Lesson 2\nblueberry'), count: 1 },
+      failures: { hash: await hashSection('# Lesson 2\nblueberry'), count: 1, class: 'refusal' },
     });
     expect(result.report.failures).toEqual([{ sectionId: 'L02', kind: 'refusal' }]);
     expect(result.report.written).toEqual([]);
@@ -590,7 +590,7 @@ describe('runSource', () => {
       [['L04'], []],
       [['L04'], ['L04']],
     ]);
-    expect(state.sections.L04).toEqual({ failures: { hash: await hashSection('# Lesson 4\nelderberry'), count: HOLD_AFTER } });
+    expect(state.sections.L04).toEqual({ failures: { hash: await hashSection('# Lesson 4\nelderberry'), count: HOLD_AFTER, class: 'schema' } });
     const fourth = okResult(await runSource(inputOf({ doc: docOf(lines), state, send: stub.send })));
     expect(stub.calls).toHaveLength(HOLD_AFTER);
     expect(fourth.report.sent).toEqual([]);
@@ -606,7 +606,10 @@ describe('runSource', () => {
     const result = okResult(await runSource(inputOf({ doc: docOf(lines), state, send: stub.send })));
     expect(result.report.sent).toEqual(['L02']);
     expect(result.report.held).toEqual([]);
-    expect(result.state.sections.L02).toEqual({ hash: oldHash, failures: { hash: await hashSection('# Lesson 2\ncranberry'), count: 1 } });
+    expect(result.state.sections.L02).toEqual({
+      hash: oldHash,
+      failures: { hash: await hashSection('# Lesson 2\ncranberry'), count: 1, class: 'truncated' },
+    });
   });
 
   test('a different text clears the failures of a section', async () => {
@@ -654,6 +657,50 @@ describe('runSource', () => {
     const fourth = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
     expect(stub.calls).toHaveLength(HOLD_AFTER);
     expect(fourth.report.sent).toEqual([]);
+  });
+
+  test.each([
+    ['refusal', { kind: 'refusal', category: 'cyber' }],
+    ['truncated', { kind: 'truncated', outputTokens: 32000, thinkingTokens: 100 }],
+    ['stopped', { kind: 'stopped', stopReason: 'pause_turn' }],
+    ['schema', { kind: 'schema', paths: ['items'] }],
+    ['api', timedOut],
+  ] as [string, Outcome][])('a %s failure is stored with its class on the section state', async (kind, outcome) => {
+    const stub = stubSend(failWith(outcome));
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stub.send })));
+    expect(result.state.sections.L02?.failures).toEqual({ hash: await hashSection('# Lesson 2\nblueberry'), count: 1, class: kind });
+  });
+
+  test('a later failure of the same text replaces the class', async () => {
+    let state = await storedState();
+    for (const outcome of [
+      { kind: 'schema', paths: ['items'] },
+      { kind: 'refusal', category: 'cyber' },
+    ] as Outcome[]) {
+      state = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stubSend(failWith(outcome)).send }))).state;
+    }
+    expect(state.sections.L02?.failures).toEqual({ hash: await hashSection('# Lesson 2\nblueberry'), count: 2, class: 'refusal' });
+  });
+
+  test('a held section keeps the class of its last failure', async () => {
+    let state = await storedState();
+    for (const outcome of [
+      { kind: 'schema', paths: ['items'] },
+      { kind: 'schema', paths: ['items'] },
+      { kind: 'refusal', category: 'cyber' },
+    ] as Outcome[]) {
+      state = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stubSend(failWith(outcome)).send }))).state;
+    }
+    const held = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stubSend().send })));
+    expect(held.report.held).toEqual(['L02']);
+    expect(held.state.sections.L02?.failures).toEqual({ hash: await hashSection('# Lesson 2\nblueberry'), count: HOLD_AFTER, class: 'refusal' });
+  });
+
+  test('an API failure other than a timeout stores no class', async () => {
+    const start = await storedState();
+    const stub = stubSend(failWith({ kind: 'api', type: 'overloaded_error' }));
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: start, send: stub.send })));
+    expect(result.state).toEqual(start);
   });
 
   test('a changed section without a stored lesson throws', async () => {

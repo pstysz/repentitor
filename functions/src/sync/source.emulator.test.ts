@@ -1,6 +1,6 @@
 import type { docs_v1 } from '@googleapis/docs';
 import { hashSection } from '@repentitor/core/lesson/hash';
-import { accountPath, learnerPath, lessonPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { accountPath, learnerPath, lessonPath, platformConfigPath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
 import { type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -9,11 +9,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vit
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { createSyncRun } from './run.ts';
 import { syncDeps } from './source.ts';
-import { firestoreStore } from './write.ts';
 
 const UID = 'sync-source-learner';
 const SOURCE = 'sync-source-source';
 const TASK = { uid: UID, sourceId: SOURCE, trigger: 'refresh' };
+const SCHEDULED = { ...TASK, trigger: 'schedule' };
 const MODEL = 'claude-sonnet-5-5';
 const TIMEOUT_MS = 1_800_000;
 const LINES = ['# Lesson 1', 'apple', '# Lesson 2', 'banana', '# Lesson 3', 'cherry'];
@@ -56,7 +56,7 @@ const harness = (lines: string[] = LINES) => {
   const run = createSyncRun({
     ...deps,
     store: (key) => {
-      const store = firestoreStore(db)(key);
+      const store = deps.store(key);
       return {
         ...store,
         storedLessons: (ids) => {
@@ -77,7 +77,12 @@ const reset = async (): Promise<void> => {
     const docs = await db.collection(`${learnerPath(UID)}/${name}`).get();
     await Promise.all(docs.docs.map((snapshot) => snapshot.ref.delete()));
   }
-  await Promise.all([db.doc(learnerPath(UID)).delete(), db.doc(accountPath(UID)).delete(), db.doc(platformConfigPath()).delete()]);
+  await Promise.all([
+    db.doc(learnerPath(UID)).delete(),
+    db.doc(accountPath(UID)).delete(),
+    db.doc(platformConfigPath()).delete(),
+    db.doc(syncFailurePath(UID)).delete(),
+  ]);
 };
 
 beforeAll(async () => {
@@ -145,6 +150,41 @@ describe('syncSource', () => {
     expect(source?.sections).toStrictEqual({ ...sections, L03: { ...sections.L03, missing: true } });
     expect(source?.sync).toMatchObject({ result: 'noChanges', sections: { inDoc: 2, withLesson: 2 } });
     expect(await dataOf(lessonPath(UID, 'L03'))).toMatchObject({ id: 'L03' });
+  });
+
+  test('a schedule task of a paused source exits with paused, reads no Doc and writes nothing', async () => {
+    await db.doc(sourcePath(UID, SOURCE)).update({ sync: { failedRuns: 3, paused: true } });
+    const h = harness();
+    await h.run(SCHEDULED);
+    expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...SCHEDULED, reason: 'paused' }]);
+    expect(h.docsGet).not.toHaveBeenCalled();
+    expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections, sync: { failedRuns: 3, paused: true } });
+    expect(await dataOf(syncFailurePath(UID))).toBeUndefined();
+  });
+
+  test('three failed schedule runs write the mirror and pause, the next task exits and a refresh that succeeds clears both', async () => {
+    const failed = Array.from({ length: 3 }, () => harness([]));
+    for (const h of failed) await h.run(SCHEDULED);
+    expect(failed.flatMap((h) => h.lines('syncPaused'))).toStrictEqual([
+      { severity: 'WARNING', message: 'syncPaused', uid: UID, sourceId: SOURCE, failedRuns: 3 },
+    ]);
+    expect((await dataOf(sourcePath(UID, SOURCE)))?.sync).toMatchObject({ result: 'failed', cause: 'emptyBody', failedRuns: 3, paused: true });
+    expect(await dataOf(syncFailurePath(UID))).toStrictEqual({
+      sources: { [SOURCE]: { cause: 'emptyBody', failedRuns: 3, paused: true, at: expect.anything(), held: {} } },
+    });
+
+    const skipped = harness();
+    await skipped.run(SCHEDULED);
+    expect(skipped.lines('syncSkipped')).toMatchObject([{ reason: 'paused' }]);
+    expect(skipped.docsGet).not.toHaveBeenCalled();
+
+    const refreshed = harness();
+    await refreshed.run(TASK);
+    expect(refreshed.lines('syncRun')).toMatchObject([{ result: 'noChanges' }]);
+    const sync = (await dataOf(sourcePath(UID, SOURCE)))?.sync as Record<string, unknown>;
+    expect(sync.failedRuns).toBe(0);
+    expect(sync).not.toHaveProperty('paused');
+    expect(await dataOf(syncFailurePath(UID))).toBeUndefined();
   });
 
   test('an invalid payload writes one syncError line and nothing else', async () => {
