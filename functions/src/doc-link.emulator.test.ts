@@ -1,9 +1,11 @@
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { docLinkKey } from '@repentitor/core/store/ids';
 import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createLinkDoc, SOURCES_PER_ACCOUNT, writeDocLink } from './doc-link.ts';
+import type { Enqueue } from './sync/enqueue.ts';
 
 const A = 'doc-link-a';
 const B = 'doc-link-b';
@@ -31,14 +33,25 @@ let db: Firestore;
 let key: string;
 let otherKey: string;
 
-const linkDocWith = ({ mimeType = DOC_MIME, permissions = [EDITOR], title = TITLE }: Stub = {}) =>
+const linkDocWith = ({ mimeType = DOC_MIME, permissions = [EDITOR], title = TITLE }: Stub = {}, enqueue: Enqueue = async () => {}) =>
   createLinkDoc({
     db,
+    enqueue,
     drive: {
       fileOf: async () => ({ mimeType, ...(title === null ? {} : { name: title }) }),
       permissionsOf: async () => permissions,
     },
   });
+
+type Seen = { task: SyncTask; linked: boolean };
+
+const recorder = (): { enqueue: Enqueue; seen: Seen[] } => {
+  const seen: Seen[] = [];
+  const enqueue: Enqueue = async (task) => {
+    seen.push({ task, linked: (await db.doc(docLinkPath(task.sourceId)).get()).exists });
+  };
+  return { enqueue, seen };
+};
 
 const setConfig = (data: Record<string, unknown>): Promise<unknown> => db.doc(platformConfigPath()).set(data);
 const dataOf = async (path: string): Promise<Record<string, unknown> | undefined> => (await db.doc(path).get()).data();
@@ -131,6 +144,56 @@ describe('the linkDoc callable on the emulator', () => {
     await setConfig(config);
     await expect(linkDocWith()(CALLER, INPUT)).rejects.toMatchObject({ code: 'unavailable', message: 'SERVICE_UNAVAILABLE' });
     await expectNothingWritten();
+  });
+
+  test('enqueues one link task after the link is written', async () => {
+    const { enqueue, seen } = recorder();
+    await linkDocWith({}, enqueue)(CALLER, INPUT);
+    expect(seen).toStrictEqual([{ task: { uid: A, sourceId: key, trigger: 'link' }, linked: true }]);
+  });
+
+  test('enqueues nothing in maintenance and still links', async () => {
+    await setConfig({ serviceState: 'maintenance' });
+    const { enqueue, seen } = recorder();
+    await linkDocWith({}, enqueue)(CALLER, INPUT);
+    expect(seen).toStrictEqual([]);
+    expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
+  });
+
+  test('enqueues nothing in hardStop', async () => {
+    await setConfig({ serviceState: 'hardStop' });
+    const { enqueue, seen } = recorder();
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).rejects.toMatchObject({ message: 'SERVICE_UNAVAILABLE' });
+    expect(seen).toStrictEqual([]);
+  });
+
+  test('enqueues nothing for a refused NOT_EDITOR link', async () => {
+    const { enqueue, seen } = recorder();
+    await expect(linkDocWith({ permissions: [] }, enqueue)(CALLER, INPUT)).rejects.toMatchObject({ message: 'NOT_EDITOR' });
+    expect(seen).toStrictEqual([]);
+  });
+
+  test('enqueues nothing for a LINKED_ELSEWHERE link', async () => {
+    await db.doc(docLinkPath(key)).set({ uid: B, sourceId: key, createdAt: SAVED });
+    const { enqueue, seen } = recorder();
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).rejects.toMatchObject({ message: 'LINKED_ELSEWHERE' });
+    expect(seen).toStrictEqual([]);
+  });
+
+  test('enqueues nothing for a SOURCE_LIMIT link', async () => {
+    await seedSources(SOURCES_PER_ACCOUNT, true);
+    const { enqueue, seen } = recorder();
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).rejects.toMatchObject({ message: 'SOURCE_LIMIT' });
+    expect(seen).toStrictEqual([]);
+  });
+
+  test('a rejected enqueue still resolves with the sourceId and keeps the link', async () => {
+    const enqueue: Enqueue = async () => {
+      throw new Error('queue down');
+    };
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { title: TITLE } });
   });
 
   test('refuses a refused permissions list with NOT_EDITOR and writes nothing', async () => {
