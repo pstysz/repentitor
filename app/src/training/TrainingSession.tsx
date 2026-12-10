@@ -251,19 +251,27 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
 
   const steps = useMemo(() => hintLadder(card.type, card.answer, card.key, card.type === 'fix' ? card.prompt : ''), [card]);
 
-  const answer = (given: string): void => {
-    if (answered !== null) return;
-    const verdict = gradeCard(card, given);
-    if (verdict === 'empty') return;
-    const described = description?.status === 'shown';
-    const letters = shown === 0 ? 'none' : (steps[shown - 1] as HintStep).hints;
-    const outcome = outcomeOf(verdict, described ? 'more' : letters) as RatedOutcome;
+  const described = description?.status === 'shown';
+
+  const record = (verdict: Answered['verdict'], given: string, outcome: RatedOutcome, gaveUp: boolean): void => {
     const hinted = shown > 0 || described;
     const ms = Date.now() - shownAt.current;
     pending.current = null;
     setEntry(answerCard(card.key, () => trainer?.answer(card, outcome, hinted, ms)));
     setRun(answerRun(run, { outcome, hinted, ms }));
-    setAnswered({ card, outcome, verdict, given, hinted });
+    setAnswered({ card, outcome, verdict, given, hinted, gaveUp });
+  };
+
+  const answer = (given: string): void => {
+    if (answered !== null) return;
+    const verdict = gradeCard(card, given);
+    if (verdict === 'empty') return;
+    const letters = shown === 0 ? 'none' : (steps[shown - 1] as HintStep).hints;
+    record(verdict, given, outcomeOf(verdict, described ? 'more' : letters) as RatedOutcome, false);
+  };
+
+  const giveUp = (): void => {
+    if (answered === null) record('wrong', '', 'wrong', true);
   };
 
   const count = (done: Answered): void => {
@@ -442,6 +450,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
                     noteId={noteId}
                     onTap={hint}
                     onDescribe={describe}
+                    onGiveUp={giveUp}
                   />
                   <button key="check" type="button" className={styles.action} onClick={check}>
                     {t('session.check')}

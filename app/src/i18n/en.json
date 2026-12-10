@@ -461,7 +461,7 @@
   "session.verdict.wrong": "Not quite",
   "session.hint.start": "Hint",
   "session.hint.next": "Next letter",
-  "session.hint.none": "No more hints",
+  "session.hint.giveUp": "I don't know",
   "session.hint.letters": "Letters",
   "session.hint.used": "Letter hints are used up.",
   "session.hint.noLetters": "No word to add. Change the word order or the form.",

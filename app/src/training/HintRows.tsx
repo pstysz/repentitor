@@ -17,9 +17,10 @@ type HintButtonProps = {
   noteId: string;
   onTap: () => void;
   onDescribe: () => void;
+  onGiveUp: () => void;
 };
 
-export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe }: HintButtonProps): JSX.Element {
+export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe, onGiveUp }: HintButtonProps): JSX.Element {
   const t = useT();
   if (shown < total) {
     return (
@@ -44,9 +45,16 @@ export function HintButton({ shown, total, availability, description, spent, not
       </button>
     );
   }
+  if (description === undefined && shown === 0 && !spent) {
+    return (
+      <button type="button" className={styles.hintButton} disabled>
+        {t('session.hint.start')}
+      </button>
+    );
+  }
   return (
-    <button type="button" className={styles.hintButton} disabled>
-      {t(description === undefined && shown === 0 && !spent ? 'session.hint.start' : 'session.hint.none')}
+    <button type="button" className={styles.hintButton} onClick={onGiveUp}>
+      {t('session.hint.giveUp')}
     </button>
   );
 }

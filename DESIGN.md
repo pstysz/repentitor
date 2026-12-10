@@ -563,9 +563,11 @@ A Hint button sits in the action row of every card except choice. Its label foll
 | Before the first tap | Hint | Nothing yet. |
 | Letters | Next letter | Blanks and the first letter of each word, then one more letter per tap. |
 | At 50 percent of the letters | Describe | A description with the answer masked. Stage 7. |
-| End | No more hints (disabled) | Nothing more. |
+| End | I don't know | The answer, in the verdict band of a wrong answer. |
 
 Hints show as rows under the field, a label in `ink-2` and a pattern of letter slots. A blank slot has a 3 px underline. The ladder replaces the single hint. Its logic lands in #260. Before stage 7 it ends at 50 percent of the letters.
+
+"I don't know" is enabled and counts as a wrong answer. The card returns in the redo round. It sends no model request and offers no check of the answer.
 
 ### Skip dialog
 
