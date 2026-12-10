@@ -440,7 +440,7 @@ The app serves its fonts from its own origin, not from a font CDN. It loads Arch
 
 ## Layout
 
-Layout is mobile first from 375 px. Content sits in one column of at most 640 px, with 16 px side margins. Views stack sections with 24 px between them. Verdict plates and bands run full width, and their content aligns to the column.
+Layout is mobile first from 375 px. Content sits in one column of at most 640 px, with 16 px side margins. The admin panel is the one exception, per `admin-max`. Views stack sections with 24 px between them. Verdict plates and bands run full width, and their content aligns to the column.
 
 | Token | Value | Use |
 |---|---|---|
@@ -451,6 +451,7 @@ Layout is mobile first from 375 px. Content sits in one column of at most 640 px
 | List row | 72 px minimum | List rows and the session length choice. |
 | `rail-w` | 104 px | The navigation rail from 1024 px. |
 | `card-max` | 640 px | The content column. |
+| `admin-max` | 960 px | The content column of the [Admin panel](#admin-panel) from 1024 px. |
 
 **The One Breakpoint Rule.** The only breakpoint is 1024 px. Below it, a bottom tab bar holds navigation. From 1024 px, a narrow left rail holds it.
 
@@ -638,13 +639,15 @@ An expanded task row ends with its actions, in this order:
 
 A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
 
-- **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. The row opens the [Sync view](#sync-view).
+- **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. While a first import waits in the queue, a second line reads "Queued. Lessons arrive within days." with "Queued." in bold. The row opens the [Sync view](#sync-view).
 - **Removed tasks**: the count, such as "3 tasks".
 - **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
 - **Diagnostics**: shown only to the admin, with the sub line "Safe area and screen sizes".
-- **Link Doc**: the last row, shown only with the Picker config. It lists the title of each linked Doc above the button. It holds a Secondary "Link Doc" at content width. The button reads "Link another Doc" once a linked Doc exists. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
+- **Admin**: shown only to the admin, with the sub line "Statistics, controls and accounts". It opens the [Admin panel](#admin-panel).
+- **Link Doc**: the row before Delete account, shown only with the Picker config. It lists the title of each linked Doc above the button. It holds a Secondary "Link Doc" at content width. The button reads "Link another Doc" once a linked Doc exists. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
+- **Delete account**: the last row. The title is "Delete account" and the sub line reads "Remove your account and all its data." It has no chevron, because it opens the [Account deletion dialog](#account-deletion-dialog) and not a view.
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
 
@@ -777,7 +780,7 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 A subview at `/sync`. The band holds Back to Profile and the title "Sync". The view has no Primary. A lead in `ink-2` sits under the band: "RepENtitor reads your linked Docs and writes a lesson for each new or changed section." The list of sources follows under a 1 px `rule`.
 
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Refresh needs a connection.", above the list. Every Refresh is disabled.
-- **Maintenance**: a base notice above the list, with an info icon in `ink-2`, titled "Sync is off for maintenance". It says that Refresh is off and that lessons and progress are safe. Every Refresh is disabled.
+- **Maintenance and hard stop**: the [Service banner](#service-banner) shows under the band. A line in Label type `ink-2` with a pause icon, "Refresh is off while sync is off.", sits above the list. Every Refresh is disabled.
 - **Source**: one block per source, 24 px above and below, divided by 1 px `rule` lines. A block is a list entry, not a card.
 
 ### Source block
@@ -785,11 +788,12 @@ A subview at `/sync`. The band holds Back to Profile and the title "Sync". The v
 A block stacks its parts 4 px apart, in this order.
 
 - **Title**: the Doc title in Title type. It wraps anywhere.
-- **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch" and "Limit reached. Sections wait for the next check." A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
+- **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch", "Limit reached. Sections wait for the next check." and "Queued for import". A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
 - **Meta lines**: "Last run Dec 9, 18:30", then "failed 2 times in a row" after a failed run. A second line reads "18 of 19 sections have a lesson", with bold figures, in `ink-3`.
 - **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below. A paused source shows the paused notice only, not the notice of its last cause.
 - **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline and in maintenance. It stays enabled for a paused source. The state is named in the result line or the view line.
 - **Sections**: the label "Sections" in Label type `ink-2`, 20 px above the chips.
+- **Queued**: a first import that waits in the import queue shows the clock result line and the meta line "Queued Dec 9, 18:30". A base Notice follows, titled "Your first import is queued". It says that RepENtitor imports a limited number of new Docs a day, that the lessons arrive within days and that Refresh is off until the import runs. The block has no Sections label and no chips. Refresh is disabled.
 
 | Cause | Tone | Title |
 |---|---|---|
@@ -841,6 +845,7 @@ One centred column of at most 480 px, with no band and no navigation. The column
 - **Fixed notice**: "Registration is closed. Only invited accounts can sign in." in `ink-3` at 0.875rem, 16 px under the description. It shows only until Open registration.
 - **Google sign-in**: the full-width Google sign-in button, 40 px under the text.
 - **Refusal**: a refused sign-up shows bold `bad` text under the button. Until Open registration it repeats the fixed notice text. After it, the text is "Sign-up is paused. Please try again later."
+- **Blocked account**: an account that the admin blocked shows "This account is blocked. You cannot sign in with it." in the same slot and style, bold `bad`. A learner whose app signed out after the block lands here with the same text.
 - **reCAPTCHA line**: "This site is protected by reCAPTCHA." in `ink-3` at 0.875rem.
 - **Legal row**: the standalone legal links, 32 px under the reCAPTCHA line, under a 1 px `rule`.
 - **Withdraw**: the Text button "Withdraw heartbeat database consent", 4 px under the legal row and aligned to its start. It has no underline and no icon, so it reads as an action and not as a link. One click removes the answer and reloads to the [Storage consent](#storage-consent) banner, as in Settings.
@@ -881,6 +886,115 @@ One centred column of at most 480 px with 16 px side margins and 48 px above and
 
 The Settings view and the sign-in view hold the withdrawal controls.
 
+### Service banner
+
+A strip under the band that shows the service state to every learner, per [Service state](docs/specs/platform.md#service-state). It shows for `maintenance` and `hardStop`. Normal shows nothing.
+
+- **Shape**: full width, `surface` fill, a 1 px `rule` under it, 12 px vertical padding. An icon, a title in Title type and a text in Body. The content aligns to the side padding of the band.
+- **Maintenance**: an info icon in `ink-2`, the title "Maintenance" and the text "Sync and Claude features are paused. Your lessons and progress are safe. Training continues."
+- **Hard stop**: `warn-bg` fill, a 1 px `warn` rule and an alert icon in `warn`. The title is "Claude features are off". The text is "Sync and Claude features are off for now. Your lessons and progress are safe. Training continues." It is never red.
+- **Behaviour**: it has no close control, because the state comes from the server. It shows under the band of every view and hides in a training session. The content moves down.
+
+### Account deletion dialog
+
+A dialog titled "Delete your account?", at most 440 px wide. The Delete account row of the Data section opens it.
+
+- **Text**: "This removes your account, lessons, progress, own words and reports. Your Google Docs are not changed." and "This cannot be undone. Export your data first if you want a copy."
+- **Export link**: a Text button "Export my data" with a chevron, under the text.
+- **Actions**: "Keep my account" as the Primary and "Delete account" as the Destructive under it.
+- **Confirm**: a tap on Delete replaces it in place with the Destructive "Confirm". A meta line above the actions reads "Google asks you to sign in once more. Deleting removes your account and all its data. Keep my account leaves this step."
+- **Sign-in step**: Confirm opens the Google window. The dialog then reads "Sign in to confirm", with a spinner line "Waiting for Google…", the text "Finish signing in with Google in the window that opened. Nothing is deleted until you do." and a plain "Cancel".
+- **Deleting**: "Deleting your account", a spinner line "Deleting your data…" and the text "This takes a few seconds. You will be signed out when it ends." It has no actions.
+- **Failed sign-in**: a bold `bad` line above the actions, "Sign-in did not finish. Nothing was deleted." The first step returns.
+- **Offline**: a struck-out cloud line "Deleting needs a connection." above the actions. Delete is disabled and Keep my account stays.
+- **Focus**: it moves to the new title at each step.
+
+### Admin panel
+
+The route `/admin`, per [Admin panel](docs/specs/platform.md#admin-panel). The band holds the title "Admin" and Back to Profile. The seven tabs Statistics, Telemetry, Health, Reports, Accounts, Controls and Audit log follow as [In-view tabs](#tabs-and-navigation). On a phone the row scrolls, fades at an edge that has more tabs and scrolls the selected tab into view.
+
+- **Width**: the column is 640 px below 1024 px and `admin-max` from 1024 px. Rows of records become tables from 1024 px.
+- **Offline**: a struck-out cloud line "The admin panel needs a connection." sits under the tabs. Every action is disabled.
+- **Coming later**: a tab without its section shows a base Notice titled "Coming later".
+- **Primary**: a view with several actions has no Primary. Each action is a Secondary or a Destructive and opens an [Admin confirm dialog](#admin-confirm-dialog). The report view has one Primary, "Record issue".
+- **Colour**: every state has an icon and a word. Green and red keep their verdict meaning.
+
+### Admin figures
+
+Statistics and Telemetry reuse the KPI grid and the charts of the [Progress view](#progress-view).
+
+- **KPIs**: the unit goes into the label, such as "Month cost, USD", so a value stays on one line. A Small note in `ink-3` can follow the value.
+- **Daily charts**: 30 bars on the chart ramp with labels at the start, the middle and the end. One tooltip shows the date and the value. Charts sit in two columns from 1024 px.
+- **Costs**: USD with 4 decimals.
+- **Months**: a table from 1024 px. A phone shows one list row per month with the figures on a meta line.
+- **Outcomes**: a stacked bar per card type, with a count per outcome. The segments use `ok-plate`, `ok`, `warn-plate`, `line-items-mid`, `bad-plate` and `rule-strong`. A key with words sits above. A phone shows the bar and the counts on a meta line.
+
+### Bar list
+
+A list of labels with a bar and a value, under a 1 px `rule`. Each row is at least 44 px high with a 1 px `rule` under it.
+
+- **Row**: the label in Label type, a 14 px bar and the value in Small at 800, right aligned.
+- **Bar**: a `chart-1` track with a `chart-3` fill. The end corners are 4 px.
+- **Percent**: the funnel adds a percent of its first row in Small `ink-3` after the value.
+
+### Status cells
+
+A grid of cells under a 2 px `ink` rule, one column below 1024 px and three from 1024 px. The Health tab uses it for the service state, the switches and the newest figures.
+
+- **Cell**: a label in Label type `ink-2`, a value in Title type with an icon, and an optional Small note in `ink-3`. A 1 px `rule` ends each cell.
+- **State**: a check with "Normal" in `ok`. A pause or an alert icon with a word names every other state, in `ink`.
+
+### Record rows
+
+List rows for reports, accounts and audit entries. They follow [List rows and lesson card](#list-rows-and-lesson-card).
+
+- **Phone**: the title, the chips and one meta line per fact, stacked.
+- **From 1024 px**: a grid with a header row in Small `ink-2` and a 2 px `ink` rule under it. A cell holds its value only, because the header names the column. A whole-row link ends in a chevron.
+- **Chips**: an actor chip is plain. A result chip is `ok` with a check, plain with a clock for `pending`, or `bad` with a cross and the error code for `failed`. A blocked account has a `bad` chip with a ban icon. A report that waits for the daily retry has a `warn` chip.
+- **Paging**: a Text button "Show older" or "Load more" ends the list.
+- **Audit entry**: the time, the action name in Title type, the actor, the details and the result. The details hold ids, values and counts only.
+
+### Admin controls
+
+The Controls tab holds three sections, 40 px apart.
+
+- **Service state**: a view switch with Normal, Maintenance and Hard stop. The selected segment also carries a check icon. A line above names the state and who set it. A meta line under it names the effect of Hard stop. A tap opens a dialog and the selection moves after the call succeeds. In Hard stop a `warn` Notice titled "Hard stop is on" leads the tab.
+- **Switches**: a row per switch as in [Settings view](#settings-view), with a switch at the end. The help line names the current state in words. A tap opens a dialog and the switch moves after the call succeeds. The registration row also names the refusal that applies now.
+- **Models**: one row per task class. The class in Title type, a select field for the model, and the effort and the token cap as read-only text. From 1024 px the rows form a table.
+
+### Report issue steps
+
+A numbered list under a 1 px `rule`, used by the report view of the Reports tab.
+
+- **Step**: a 32 px circle with a 2 px `ink` ring and the number. A done step fills the circle with `ink` and shows a check. A block follows with a Title, a text and its control.
+- **Create issue**: a Secondary with a new-tab icon.
+- **Record issue**: a field with a leading "#" and the help "The number GitHub shows after you submit it." The Primary "Record issue" stays disabled until the field has a number. A line says why.
+- **Reject**: the Destructive "Reject report" sits under a 1 px `rule` after the steps, with a meta line that names the note.
+- **Not waiting**: a report that is not waiting for code has no steps. A check line reads "Recorded as issue 498." and a meta line says that both actions are off.
+
+### Admin confirm dialog
+
+Every admin action confirms in a dialog of at most 440 px, per [Dialogs and popover](#dialogs-and-popover).
+
+- **Title**: the question in Heading type, such as "Set hard stop?".
+- **Subject**: a block between two 1 px `rule` lines. A label in Small `ink-2`, the value in Title type and an optional detail in `ink-3`. It names the object: the account email, the report title, the source or the change "Normal → Hard stop".
+- **Effects**: one or two paragraphs in `ink-2` that say what changes and what stays.
+- **Fields**: only when the action needs input, such as the optional note of a rejection or the three limits of an override.
+- **Reversible actions**: the action is the Primary, named by its verb, with the plain "Cancel" under it.
+- **Irreversible actions**: rejecting a report, unlinking a source and deleting an account. "Keep" and the object, such as "Keep source", is the Primary, and the action is the Destructive under it, as in the sign-out warning.
+- **Busy**: the button shows a spinner and the verb in progress, such as "Setting hard stop…".
+- **Failed**: a bold `bad` line above the actions, "The change failed: permission-denied. Nothing changed." The dialog stays open.
+- **Success**: the dialog closes and a toast names the result.
+
+### Dry run summary
+
+The dialog of lesson regeneration shows a dry run before it marks anything.
+
+- **Start**: the Primary "Run dry run" and a plain Cancel.
+- **Result**: a summary box on `surface` with a 1 px `rule` and 8 px corners. Each row holds a label in `ink-2` and a value in Title type, with a 1 px `rule` between rows. The rows are "Lessons below the current version", "Lessons to mark, newest first" and "Batch reservation" in USD. A text says that the dry run wrote nothing. The Primary reads "Mark 12 lessons".
+- **Above a limit**: a `warn` Notice titled "Above this learner's limit" follows the box. It says that the run drops the marks it cannot reserve. The Primary stays enabled.
+- **None**: a check line "No lesson is below the current prompt version." The Primary is disabled and Cancel reads "Close".
+
 ### Charts
 
 Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values sit above bars in Small type, and labels below in `ink-2`. Review shows the interval histogram with a span that marks mastered entries. Progress adds the marks below.
@@ -904,6 +1018,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Do** hide the tab bar and the rail during a training session.
 - **Do** state next to a disabled or refused control why it is off. A button gated by a required checkbox directly above it needs no extra line.
 - **Do** keep Next visible and tappable while a toast shows in a session.
+- **Do** name the object of an admin action in its dialog, and make "Keep" the Primary of a dialog for an irreversible action.
 
 ### Don't:
 - **Don't** overload a screen with more than one primary action.
@@ -922,3 +1037,5 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** write "hard" in the UI for a hard entry. Its UI label is "Tricky".
 - **Don't** show the state of a section by colour alone. Every state of a section chip has its own icon.
 - **Don't** put a shadow on a chart tooltip. It floats on `raised` with a 1 px `rule` border.
+- **Don't** give an admin view with several actions a Primary, and don't show a service state in red.
+- **Don't** show the service banner in a training session.
