@@ -13,8 +13,10 @@ type PickerEnv = {
   VITE_PICKER_APP_ID?: string;
 };
 
-type TokenResponse = { access_token?: string; error?: string };
-type TokenClient = { requestAccessToken: () => void };
+type CodeExchange = (code: string) => Promise<string>;
+
+type CodeResponse = { code?: string; error?: string };
+type CodeClient = { requestCode: () => void };
 type PickerData = Record<string, unknown>;
 type PickerBuilder = {
   addView: (view: unknown) => PickerBuilder;
@@ -37,12 +39,13 @@ type GoogleWindow = Window & {
   google: {
     accounts: {
       oauth2: {
-        initTokenClient: (options: {
+        initCodeClient: (options: {
           client_id: string;
           scope: string;
-          callback: (response: TokenResponse) => void;
+          ux_mode: 'popup';
+          callback: (response: CodeResponse) => void;
           error_callback: (error: { type?: string }) => void;
-        }) => TokenClient;
+        }) => CodeClient;
       };
     };
     picker: PickerNamespace;
@@ -94,16 +97,17 @@ function loadOnce(load: ScriptLoader, win: GoogleWindow): Promise<void> {
   return loading;
 }
 
-function requestToken(config: PickerConfig, win: GoogleWindow): Promise<string | null> {
+function requestCode(config: PickerConfig, win: GoogleWindow): Promise<string | null> {
   return new Promise((resolve, reject) => {
     win.google.accounts.oauth2
-      .initTokenClient({
+      .initCodeClient({
         client_id: config.clientId,
         scope: DRIVE_FILE_SCOPE,
-        callback: (response) => resolve(response.error || !response.access_token ? null : response.access_token),
-        error_callback: ({ type }) => (type === 'popup_closed' ? resolve(null) : reject(new Error(`Token request failed: ${type}`))),
+        ux_mode: 'popup',
+        callback: (response) => resolve(response.error || !response.code ? null : response.code),
+        error_callback: ({ type }) => (type === 'popup_closed' ? resolve(null) : reject(new Error(`Code request failed: ${type}`))),
       })
-      .requestAccessToken();
+      .requestCode();
   });
 }
 
@@ -132,11 +136,17 @@ export function preloadPicker(load: ScriptLoader = loadScript, win: Window = win
   return loadOnce(load, win as GoogleWindow);
 }
 
-export async function pickDoc(config: PickerConfig, load: ScriptLoader = loadScript, win: Window = window): Promise<PickedDoc | null> {
+export async function pickDoc(
+  config: PickerConfig,
+  exchange: CodeExchange,
+  load: ScriptLoader = loadScript,
+  win: Window = window,
+): Promise<PickedDoc | null> {
   const googleWindow = win as GoogleWindow;
   await loadOnce(load, googleWindow);
-  const token = await requestToken(config, googleWindow);
-  if (!token) return null;
+  const code = await requestCode(config, googleWindow);
+  if (!code) return null;
+  const token = await exchange(code);
   const docId = await showPicker(config, token, googleWindow);
   return docId ? { docId, token } : null;
 }

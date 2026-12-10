@@ -225,6 +225,7 @@
   "profile.docLink.sourceLimit": "Twoje konto osiągnęło limit połączonych dokumentów.",
   "profile.docLink.notADoc": "Ten plik nie jest dokumentem Google. Wybierz dokument Google.",
   "profile.docLink.noAccess": "Aplikacja nie może otworzyć tego dokumentu. Wybierz go ponownie.",
+  "profile.docLink.noGrant": "Google nie dał aplikacji dostępu do Twoich dokumentów. Naciśnij Połącz dokument Google jeszcze raz i zezwól na dostęp.",
   "profile.docLink.unavailable": "Łączenie dokumentu jest teraz niedostępne. Spróbuj ponownie później.",
   "profile.docLink.failed": "Nie połączono dokumentu. Spróbuj ponownie.",
   "profile.docLink.offline": "Łączenie dokumentu wymaga połączenia z internetem.",

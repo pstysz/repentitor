@@ -690,10 +690,51 @@ test('a pick calls linkDoc with the Doc id and the token and says the Doc is lin
   const model = fakeModel(() => Promise.resolve({ data: { sourceId: 'key-1' } }));
   openLink(model.port);
   await act(async () => fireEvent.click(linkButton()));
-  expect(pickDoc).toHaveBeenCalledExactlyOnceWith(linkConfig);
+  expect(pickDoc).toHaveBeenCalledExactlyOnceWith(linkConfig, expect.any(Function));
   expect(model.port.callable).toHaveBeenCalledWith('linkDoc', 30_000);
   expect(model.request).toHaveBeenCalledExactlyOnceWith({ docId: 'doc-1', token: 'token-1' });
   expect(linkStatus().textContent).toBe('Doc linked.');
+});
+
+function fakeLinkModel(storeGrant: (data: unknown) => Promise<{ data: unknown }>) {
+  const linkDoc = vi.fn((_data: unknown) => Promise.resolve({ data: { sourceId: 'key-1' } }));
+  const store = vi.fn(storeGrant);
+  const port: ModelPort = { callable: vi.fn((name: string) => (name === 'storeGrant' ? store : linkDoc)) };
+  return { port, linkDoc, store };
+}
+
+function exchangeThenPick(): void {
+  vi.mocked(pickDoc).mockImplementation(async (_config, exchange) => ({ docId: 'doc-1', token: await exchange('code-1') }));
+}
+
+test('the exchange of the pick calls storeGrant with the code and linkDoc gets the token it returned', async () => {
+  exchangeThenPick();
+  const model = fakeLinkModel(() => Promise.resolve({ data: { token: 'token-9' } }));
+  openLink(model.port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(model.port.callable).toHaveBeenCalledWith('storeGrant', 30_000);
+  expect(model.store).toHaveBeenCalledExactlyOnceWith({ code: 'code-1' });
+  expect(model.linkDoc).toHaveBeenCalledExactlyOnceWith({ docId: 'doc-1', token: 'token-9' });
+  expect(linkStatus().textContent).toBe('Doc linked.');
+});
+
+test('a NO_GRANT refusal of storeGrant shows the no-grant message and calls no linkDoc', async () => {
+  exchangeThenPick();
+  const model = fakeLinkModel(() => Promise.reject(new FunctionsError('failed-precondition', 'NO_GRANT [400]')));
+  openLink(model.port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(model.linkDoc).not.toHaveBeenCalled();
+  expect(linkStatus().textContent).toBe('Google did not give the app access to your Docs. Press Link Doc again and allow access.');
+  expect(linkButton().disabled).toBe(false);
+});
+
+test('a storeGrant answer without a token shows the failed message and calls no linkDoc', async () => {
+  exchangeThenPick();
+  const model = fakeLinkModel(() => Promise.resolve({ data: {} }));
+  openLink(model.port);
+  await act(async () => fireEvent.click(linkButton()));
+  expect(model.linkDoc).not.toHaveBeenCalled();
+  expect(linkStatus().textContent).toBe('The Doc was not linked. Try again.');
 });
 
 test('the Link Doc button is busy while the link runs', async () => {
