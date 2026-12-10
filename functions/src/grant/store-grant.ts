@@ -63,7 +63,7 @@ export const storeGrant = onCall(
     timeoutSeconds: 30,
     maxInstances: 2,
     serviceAccount: DOC_SYNC_ACCOUNT,
-    enforceAppCheck: false,
+    enforceAppCheck: true,
     secrets: [OAUTH_CLIENT],
   },
   (request) => {

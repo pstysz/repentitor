@@ -148,7 +148,7 @@ export const linkDoc = onCall(
     timeoutSeconds: 30,
     maxInstances: 2,
     serviceAccount: DOC_SYNC_ACCOUNT,
-    enforceAppCheck: false,
+    enforceAppCheck: true,
   },
   (request) => {
     handler ??= createLinkDoc({ db: getFirestore(), drive: createDrive(fetch) });

@@ -115,7 +115,7 @@ test('the callable runs as doc-sync with its limits', () => {
       region: FUNCTIONS_REGION,
       timeoutSeconds: 30,
       maxInstances: 2,
-      enforceAppCheck: false,
+      enforceAppCheck: true,
     }),
     expect.any(Function),
   ]);

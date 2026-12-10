@@ -47,7 +47,7 @@ export const recordConsent = onCall(
     timeoutSeconds: 10,
     maxInstances: 2,
     serviceAccount: RUNTIME_ACCOUNT,
-    enforceAppCheck: false,
+    enforceAppCheck: true,
   },
   (request) => {
     handler ??= createRecordConsent({ db: getFirestore() });

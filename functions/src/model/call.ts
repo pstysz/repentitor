@@ -235,7 +235,7 @@ export const modelCallable = <I, O>(definition: TaskClassDefinition<I, O>) => {
       timeoutSeconds: CALL_TIMEOUT_MS / 1000,
       maxInstances: 2,
       serviceAccount: RUNTIME_ACCOUNT,
-      enforceAppCheck: false,
+      enforceAppCheck: true,
       secrets: [MODEL_KEY],
     },
     (request) => {

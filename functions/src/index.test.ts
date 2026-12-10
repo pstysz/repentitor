@@ -1,10 +1,31 @@
 import { Expression } from 'firebase-functions/params';
-import { expect, test } from 'vitest';
+import { onCall } from 'firebase-functions/v2/https';
+import { expect, test, vi } from 'vitest';
 import * as functions from './index.ts';
 
-type Endpoint = { secretEnvironmentVariables?: unknown[]; serviceAccountEmail?: string | Expression<string> };
+vi.mock('firebase-functions/v2/https', async (importOriginal) => {
+  const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
+  return { ...original, onCall: vi.fn(original.onCall) };
+});
+
+const onCallCalls = [...vi.mocked(onCall).mock.calls];
+
+type Endpoint = {
+  callableTrigger?: unknown;
+  secretEnvironmentVariables?: unknown[];
+  serviceAccountEmail?: string | Expression<string>;
+};
 
 const FULL_EMAIL = /^[a-z][-a-z0-9]*@(\{\{ params\.PROJECT_ID \}\}|[a-z][-a-z0-9]*)\.iam\.gserviceaccount\.com$/;
+
+test('every callable passes enforceAppCheck true to onCall', () => {
+  const callables = Object.values(functions).filter((fn) => (fn as { __endpoint: Endpoint }).__endpoint.callableTrigger !== undefined);
+  expect(callables.length).toBeGreaterThan(0);
+  expect(onCallCalls).toHaveLength(callables.length);
+  onCallCalls.forEach(([options], index) => {
+    expect(options, `onCall call ${index}`).toMatchObject({ enforceAppCheck: true });
+  });
+});
 
 test('every function with secrets sets a full service account email', () => {
   const withSecrets = Object.entries(functions)
