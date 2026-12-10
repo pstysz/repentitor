@@ -1,7 +1,18 @@
 import type { FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 export const RECAPTCHA_ENTERPRISE_SCRIPT = 'https://www.google.com/recaptcha/enterprise.js?render=explicit';
+
+const EMULATOR_TOKEN_LIFETIME_MS = 3_600_000;
+
+export function startEmulatorAppCheck(app: FirebaseApp): void {
+  initializeAppCheck(app, {
+    provider: new CustomProvider({
+      getToken: async () => ({ token: 'emulator', expireTimeMillis: Date.now() + EMULATOR_TOKEN_LIFETIME_MS }),
+    }),
+    isTokenAutoRefreshEnabled: false,
+  });
+}
 
 type RecaptchaWindow = Window & { grecaptcha?: { enterprise?: { ready: (callback: () => void) => void } } };
 
