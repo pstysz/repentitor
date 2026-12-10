@@ -205,8 +205,8 @@ const sync = async (leased: Leased): Promise<void> => {
     docIds: read.ids,
     outcome,
   });
-  if (finished === false) return;
   if (!result.ok && 'error' in result) logSyncError({ ...ids, error: result.error }, write);
+  if (finished === false) return;
   logSyncRun(
     {
       ...ids,

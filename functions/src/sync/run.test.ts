@@ -491,10 +491,11 @@ describe('the sync result', () => {
     expect(h.lines('syncPaused')).toStrictEqual([]);
   });
 
-  test('a lost lease at the final write of a returned pipeline error writes no syncError line', async () => {
+  test('a lost lease at the final write of a returned pipeline error writes one syncError line and no syncRun line', async () => {
     const h = await harness({ reserveError: new Error('guard down'), finish: false });
     await h.run(TASK);
-    expect(h.lines('syncError')).toStrictEqual([]);
+    expect(h.lines('syncError')).toMatchObject([{ ...IDS, severity: 'ERROR', errorName: 'Error' }]);
+    expect(h.lines('syncRun')).toStrictEqual([]);
   });
 
   test('the syncRun line follows the stored result and counts a section taken meanwhile as inOtherSource', async () => {
