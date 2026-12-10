@@ -1,5 +1,7 @@
 import type { JSX } from 'react';
 import './theme/global.css.ts';
+import { AdminDataProvider } from './admin/AdminData.tsx';
+import type { AdminPort } from './admin/port.ts';
 import { AuthGate, type AuthPort } from './auth/auth.tsx';
 import { ConsentDialog } from './consent/ConsentDialog.tsx';
 import { LearnerDataProvider } from './learner/LearnerData.tsx';
@@ -22,6 +24,7 @@ export function App({
   auth,
   profile,
   learner,
+  admin,
   perf,
   model,
   push,
@@ -31,6 +34,7 @@ export function App({
   auth: AuthPort;
   profile: ProfilePort;
   learner: LearnerPort;
+  admin?: AdminPort | undefined;
   perf?: PerfOptIn | undefined;
   model?: ModelPort | undefined;
   push?: Push | undefined;
@@ -48,8 +52,10 @@ export function App({
                   <ProfileGate profile={profile}>
                     <PushStart />
                     <LearnerDataProvider port={learner}>
-                      <AppRoutes />
-                      <ConsentDialog />
+                      <AdminDataProvider port={admin}>
+                        <AppRoutes />
+                        <ConsentDialog />
+                      </AdminDataProvider>
                     </LearnerDataProvider>
                   </ProfileGate>
                 </ModelCallsProvider>
