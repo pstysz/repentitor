@@ -1,10 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { answerTyped, mainNav, newLearner, practiseExercises, projectId, wipeEmulators } from './support.ts';
+import { answerTyped, mainNav, newLearner, practiseExercises, projectId, setInsets, wipeEmulators } from './support.ts';
 
 type Box = { x: number; y: number; width: number; height: number };
-type Insets = { top: number; bottom: number; left: number; right: number };
 type Area = { left: number; top: number; right: number; bottom: number };
 
 const width = 402;
@@ -25,11 +24,6 @@ test.afterAll(async () => {
 test.beforeEach(async ({ request }) => {
   await wipeEmulators(request);
 });
-
-const setInsets = async (page: Page, insets: Insets): Promise<void> => {
-  const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
-};
 
 const boxOf = async (locator: Locator): Promise<Box> => {
   const box = await locator.boundingBox();
