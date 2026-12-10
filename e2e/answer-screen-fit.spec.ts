@@ -84,6 +84,10 @@ const expectFeedbackShown = async (page: Page, round: number): Promise<void> => 
   expectAbove(await firstLineOf(section.locator('p', { hasText: explanation })), rowTop, `round ${round} first explanation line`);
 };
 
+const expectBandAtTop = async (page: Page): Promise<void> => {
+  expect((await boxOf(page.locator('header').first())).y).toBe(0);
+};
+
 const redoWrong = async (page: Page): Promise<void> => {
   await nextCard(page);
   await page.getByRole('button', { name: en['session.summary.redo'] }).click();
@@ -118,6 +122,7 @@ test('the verdict, the correct answer and the first explanation line sit above t
   await answerWrong(page);
   await expectFeedbackShown(page, 1);
   await nextCard(page);
+  await expectBandAtTop(page);
   await answerChoice(page, 'in');
   await nextCard(page);
   await answerTyped(page, 'See you on Friday.');
@@ -128,6 +133,7 @@ test('the verdict, the correct answer and the first explanation line sit above t
   await expectFeedbackShown(page, 2);
 
   await redoWrong(page);
+  await expectBandAtTop(page);
   await answerWrong(page);
   await expect(page.getByRole('button', { name: en['tricky.mark'] })).toBeVisible();
   await expectFeedbackShown(page, 3);

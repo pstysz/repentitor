@@ -11,6 +11,7 @@ import type { SessionMode } from '@repentitor/core/stats/telemetry';
 import { REPORT_TEXT_MAX } from '@repentitor/core/store/report';
 import {
   type ChangeEvent,
+  type CSSProperties,
   type Dispatch,
   type JSX,
   type KeyboardEvent,
@@ -41,6 +42,7 @@ import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
 import { isGenerated, shownCue } from './cards.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
+import { useKeyboardInset } from './keyboard-inset.ts';
 import { Prompt, promptLang } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import { SkipDialog } from './SkipDialog.tsx';
@@ -170,6 +172,19 @@ function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Ele
 
 const rowClass = (answered: Answered | null): string => (answered === null ? styles.actions : styles.stackedActions);
 
+const keyboardProps = (inset: number): { 'data-keyboard'?: ''; style?: CSSProperties } =>
+  inset > 0 ? { 'data-keyboard': '', style: { [styles.keyboardInsetVar]: `${inset}px` } as CSSProperties } : {};
+
+function useScrollIntoView(inset: number, answered: boolean, field: RefObject<HTMLElement | null>, reveal: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (inset > 0 && !answered) field.current?.scrollIntoView({ block: 'nearest' });
+  }, [inset, answered, field]);
+
+  useEffect(() => {
+    if (answered) reveal.current?.scrollIntoView({ block: 'nearest' });
+  }, [answered, reveal]);
+}
+
 type CardViewProps = {
   run: Run;
   setRun: Dispatch<SetStateAction<Run>>;
@@ -200,7 +215,9 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const nextRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
+  const revealRef = useRef<HTMLParagraphElement>(null);
   const seen = useRef(false);
+  const inset = useKeyboardInset();
   const answerCheck = useAnswerCheck(answered, setRun);
 
   const card = answered?.card ?? (currentCard(run) as SessionCard);
@@ -220,6 +237,8 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     shownAt.current = Date.now();
     (card.options === null ? fieldRef : optionsRef).current?.focus();
   }, [answered, card]);
+
+  useScrollIntoView(inset, answered !== null, fieldRef, revealRef);
 
   const steps = useMemo(() => hintLadder(card.type, card.answer, card.key, card.type === 'fix' ? card.prompt : ''), [card]);
 
@@ -345,7 +364,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
         </button>
       }
     >
-      <div className={styles.page}>
+      <div className={styles.page} {...keyboardProps(inset)}>
         <VerdictStatus outcome={answered?.outcome} state={entry} />
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
@@ -392,6 +411,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             check={answerCheck.box}
             state={entry}
             suggestion={{ row: actionsRef, seen, onMark: markSuggested }}
+            revealRef={revealRef}
           />
         )}
         <div ref={actionsRef} className={rowClass(answered)} data-line={line}>

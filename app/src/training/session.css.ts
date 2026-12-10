@@ -40,6 +40,10 @@ const areaHeight = '112px';
 const areaMarkTop = '14px';
 const menuWidth = '232px';
 
+export const keyboardInsetVar = '--keyboard-inset';
+const keyboardInset = `var(${keyboardInsetVar}, 0px)`;
+const safeBottom = 'env(safe-area-inset-bottom, 0px)';
+
 export const lineColor = createVar();
 const buttonFill = createVar();
 const buttonHover = createVar();
@@ -174,6 +178,7 @@ export const field = style([
   input,
   {
     caretColor: lineColor,
+    scrollMarginBottom: `calc(${keyboardInset} + ${vars.layout['control-h']} + 2 * ${vars.space['space-4']} + ${vars.space['space-6']})`,
     selectors: {
       '[data-tone] > &': { borderBottom: `${verdictBorder} solid ${toneColor}`, paddingInlineEnd: vars.space['space-10'] },
     },
@@ -209,18 +214,19 @@ export const page = style({
   gap: vars.space['space-6'],
   minHeight: `calc(100dvh - ${vars.layout['band-h']} - env(safe-area-inset-top, 0px) - ${vars.space['space-6']})`,
   marginBlockEnd: `calc(-1 * ${vars.space['space-6']})`,
+  selectors: { '&[data-keyboard]': { paddingBlockEnd: keyboardInset } },
 });
 
 export const actions = style({
   ...lines,
   position: 'sticky',
-  bottom: 0,
+  bottom: keyboardInset,
   display: 'flex',
   alignItems: 'center',
   gap: vars.space['space-3'],
   marginBlockStart: 'auto',
   paddingBlock: vars.space['space-4'],
-  paddingBottom: `calc(${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`,
+  paddingBottom: `calc(${vars.space['space-4']} + ${safeBottom})`,
   background: vars.color.bg,
   borderImage: `linear-gradient(${vars.color.bg} 0 0) fill 0 / 0 / 0 ${bleed}`,
   '::before': {
@@ -233,6 +239,7 @@ export const actions = style({
     borderImage: `linear-gradient(to top, ${vars.color.bg}, transparent) fill 0 / 0 / 0 ${bleed}`,
     pointerEvents: 'none',
   },
+  selectors: { '[data-keyboard] > &': { paddingBottom: vars.space['space-4'] } },
 });
 
 export const stackedActions = style([actions, { flexWrap: 'wrap' }]);
@@ -423,8 +430,11 @@ export const plateMark = style({ display: 'flex', flexShrink: 0 });
 
 globalStyle(`${plateMark} path`, { stroke: plateColor });
 
+const explainFirstLine = `${vars.type['body-large'].lineHeight} * ${vars.type['body-large'].fontSize}`;
+
 export const reveal = style({
   margin: 0,
+  scrollMarginBottom: `calc(2 * ${vars.layout['control-h']} + ${vars.space['space-3']} + 2 * ${vars.space['space-4']} + ${safeBottom} + ${vars.space['space-6']} + ${vars.space['space-3']} + ${explainFirstLine})`,
   fontFamily: vars.type.verdict.fontFamily,
   fontSize: vars.type.verdict.fontSize,
   fontWeight: vars.type.verdict.fontWeight,
