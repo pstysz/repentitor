@@ -14,7 +14,7 @@ const vocab = z.strictObject({
   en: z.string(),
   accept: accepts,
   alt: strings,
-  context: z.string(),
+  context: z.string().exactOptional(),
   note: z.string(),
   tags: strings,
   source,

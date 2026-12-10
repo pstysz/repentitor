@@ -198,6 +198,12 @@ describe('lessonJsonSchema', () => {
     expect(propertyOf(exercises, 'id')?.pattern).toBe(ENTRY_ID.source);
   });
 
+  test('the merged item context is a required string', () => {
+    const items = (propertyOf(lessonJsonSchema, 'items') as { items: SchemaNode }).items;
+    expect(propertyOf(items, 'context')).toEqual({ type: 'string' });
+    expect(items.required).toContain('context');
+  });
+
   test('the model sets strictPunct on exercises only', () => {
     const items = (propertyOf(lessonJsonSchema, 'items') as { items: SchemaNode }).items;
     const exercises = (propertyOf(lessonJsonSchema, 'exercises') as { items: SchemaNode }).items;
@@ -226,6 +232,18 @@ describe('cleanStructuredLesson', () => {
     expect(cleaned.items[at]).toMatchObject({ cloze: 'She ___ in an office.', answer: 'works' });
     expect(lessonSchema.safeParse(cleaned).success).toBe(true);
     expect(raw.items[at]).toHaveProperty('en', '');
+  });
+
+  test('cleanStructuredLesson drops an empty vocab context', () => {
+    const vocabAt = lessonSeed.items.findIndex((item) => item.kind === 'vocab');
+    const raw = {
+      ...lessonSeed,
+      items: lessonSeed.items.map((item, index) => (index === vocabAt ? { ...item, context: '' } : item)),
+    };
+    expect(lessonSchema.safeParse(raw).success).toBe(false);
+    const cleaned = cleanStructuredLesson(raw) as typeof raw;
+    expect(cleaned.items[vocabAt]).not.toHaveProperty('context');
+    expect(lessonSchema.safeParse(cleaned).success).toBe(true);
   });
 
   test('cleanStructuredLesson keeps a required empty value', () => {

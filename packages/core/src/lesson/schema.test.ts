@@ -78,7 +78,7 @@ describe('lessonSchema', () => {
     ['a correction with cloze and wrong', [[['items', 1, 'wrong'], 'She work in an office.']], 'items.1'],
     ['a correction with neither cloze nor wrong', [[['items', 1, 'cloze'], undefined]], 'items.1'],
     ['a correction cloze without a blank', [[['items', 1, 'cloze'], 'She works in an office.']], 'items.1'],
-    ['a vocab item without context', [[['items', 0, 'context'], undefined]], 'items.0.context'],
+    ['an empty vocab context', [[['items', 0, 'context'], '']], 'items.0.context'],
     ['a choice exercise with 1 option', [[['exercises', 1, 'options'], ['lives']]], 'exercises.1.options'],
     ['a choice answer that is no option', [[['exercises', 1, 'answer'], 'lived']], 'exercises.1.answer'],
     ['a gap sentence without a blank', [[['exercises', 0, 'sentence'], 'He drinks coffee.']], 'exercises.0.sentence'],
@@ -106,6 +106,7 @@ describe('lessonSchema', () => {
   const passing: [string, Change[]][] = [
     ['the date 0050-01-01', [[['date'], '0050-01-01']]],
     ['an empty item note', [[['items', 0, 'note'], '']]],
+    ['a vocab item without context', [[['items', 0, 'context'], undefined]]],
     [
       'a correction with wrong and no cloze or context',
       [
