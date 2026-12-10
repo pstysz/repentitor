@@ -904,7 +904,8 @@ A dialog titled "Delete your account?", at most 440 px wide. The Delete account 
 - **Actions**: "Keep my account" as the Primary and "Delete account" as the Destructive under it.
 - **Confirm**: a tap on Delete replaces it in place with the Destructive "Confirm". A meta line above the actions reads "Google asks you to sign in once more. Deleting removes your account and all its data. Keep my account leaves this step."
 - **Sign-in step**: Confirm opens the Google window. The dialog then reads "Sign in to confirm", with a spinner line "Waiting for Google…", the text "Finish signing in with Google in the window that opened. Nothing is deleted until you do." and a plain "Cancel".
-- **Deleting**: "Deleting your account", a spinner line "Deleting your data…" and the text "This takes a few seconds. You will be signed out when it ends." It has no actions.
+- **Deleting**: "Deleting your account", a spinner line "Deleting your data…" and the text "This takes a few seconds. You will be signed out when it ends." It has no actions. If the call fails after it started, the Did not finish state replaces it.
+- **Did not finish**: titled "Delete did not finish". The text reads "Deleting did not finish. Your account is locked. We were told and will finish it." The only action is a plain "Sign out". It has no retry, because the account is disabled before the data is deleted. The sign-in view then shows the blocked account message.
 - **Failed sign-in**: a bold `bad` line above the actions, "Sign-in did not finish. Nothing was deleted." The first step returns. A delete that the server refuses because the sign-in is not recent shows the same line.
 - **Offline**: a struck-out cloud line "Deleting needs a connection." above the actions. Delete is disabled and Keep my account stays.
 - **Focus**: it moves to the new title at each step.
