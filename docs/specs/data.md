@@ -64,7 +64,7 @@ Neither check needs a lookup read.
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate: `active`, the `telemetry` sums, and on the newest day `weekActive`, `modelLearners` and `funnel` | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
-| `auditLog/{id}` | admin actions, `subjectUid` of the account acted on | none | |
+| `auditLog/{id}` | admin actions: `at`, `action`, `actor`, `actorUid`, `subjectUid`, `details` and `result`, per [Audit log](platform.md#audit-log) | none | |
 
 The learner profile is the four profile fields of `learners/{uid}`: display name, native language, CEFR level and interests.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.

@@ -59,7 +59,7 @@ The shell replaces the placeholder page of the [Delivery stage spec](delivery.md
 - A new version shows a "reload" notice and never reloads during a training session.
 - The app ships as one JavaScript chunk. A tab in a training session keeps its loaded code after a new worker takes over. A lazy chunk would be gone from Hosting after the deploy. The build turns code splitting off, so dynamic imports of dependencies are inlined. `app/build.test.ts` fails on a second chunk.
 - The Firebase web config comes from repository variables at build time, never from git, per [Rules](../../AGENTS.md#rules).
-- A build with `VITE_EMULATORS=1` connects to the local emulators and skips App Check.
+- A build with `VITE_EMULATORS=1` connects to the local emulators and starts App Check with a `CustomProvider` token, per [Full App Check](platform.md#full-app-check).
 - Routes follow the routes row of the [Parity table](../legacy-app.md#parity). Stage 6 and stage 8 routes show a "coming later" notice.
 - The route `/diagnostics` opens only for the admin. The app reads the `admin` claim from `getIdTokenResult()`. Any other account gets the redirect of an unknown route. The view shows the live safe-area insets, the window, screen and visual viewport sizes, the display mode and the boxes of the line band and the tab bar. The operator opens it from its row in the Data section of Profile to measure the layout on a device. It reads no Firestore data.
 - The loading placeholder, the boot error notice, the flash notice and the toast follow their rows of the [Parity table](../legacy-app.md#parity).
@@ -307,7 +307,7 @@ The operator sets it up once:
 - A preview or production build without the site key shows the boot error notice.
 - The App Check metrics in the Firebase console show the share of verified requests.
 - Enforcement is the "Full App Check" of the [Platform stage](../roadmap.md#stage-9-platform).
-- Emulator builds skip App Check.
+- Emulator builds start App Check with a token of their own, per [Full App Check](platform.md#full-app-check).
 - Preview and production builds load App Check and show the Performance Monitoring opt-in.
 
 ## Storage inventory

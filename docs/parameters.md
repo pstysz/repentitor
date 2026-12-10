@@ -200,6 +200,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `reminders` limits | timeout 60 s, at most 1 instance | 2026-11-30 | [App complete stage spec](specs/app-complete.md#reminder-function) | [App complete stage spec](specs/app-complete.md#reminder-function) | table edit |
 | `exportData` limits | timeout 60 s, at most 2 instances | 2026-11-30 | [App complete stage spec](specs/app-complete.md#data-export) | [App complete stage spec](specs/app-complete.md#data-export) | table edit |
 | `recordConsent` limits | timeout 10 s, at most 2 instances | 2026-12-07 | [Public launch stage spec](specs/public-launch.md#consent-callable) | [Public launch stage spec](specs/public-launch.md#consent-callable) | table edit |
+| Admin callable limits | timeout 60 s, at most 2 instances each | 2026-12-10 | [Platform stage spec](specs/platform.md#admin-actions) | [Platform stage spec](specs/platform.md#admin-actions) | table edit |
 | `linkDoc` limits | timeout 30 s, at most 2 instances | 2026-12-07 | [Claude integration](specs/claude-integration.md#doc-link) | [Claude integration](specs/claude-integration.md#doc-link) | table edit |
 | `storeGrant` limits | timeout 30 s, at most 2 instances | 2026-12-10 | [Claude integration](specs/claude-integration.md#doc-grant) | [Claude integration](specs/claude-integration.md#doc-grant) | table edit |
 | `reportTrigger` limits | timeout 360 s, at most 2 instances | 2026-12-08 | [Error reports](specs/error-reports.md#report-patch) | [Error reports](specs/error-reports.md#report-patch) | table edit |
