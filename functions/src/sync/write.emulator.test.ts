@@ -167,7 +167,7 @@ describe('finish', () => {
       sync: { title: 'Old title', requestedAt: REQUESTED, result: 'failed', cause: 'error', failedRuns: 2 },
     });
     const state: SourceState = { sections: { L01: { hash: 'h-new' }, L02: { hash: 'h2', missing: true }, L03: {}, L04: { notImported: true } } };
-    await expect(store.finish(finishInput(state, [LESSON], ['L01', 'L03', 'L04']))).resolves.toBe(true);
+    await expect(store.finish(finishInput(state, [LESSON], ['L01', 'L03', 'L04']))).resolves.toStrictEqual({ result: 'ok', taken: [] });
     const { sync, ...source } = (await sourceOf()) ?? {};
     expect(source).toStrictEqual({ docId: DOC_ID, sections: state.sections });
     const { lastRunAt, ...status } = sync as Record<string, unknown>;
@@ -214,7 +214,7 @@ describe('finish', () => {
     await setSource({ docId: 'sync-write-Doc_2', sections: { L01: { hash: 'h-other' }, H02: { hash: 'h-other' } } }, OTHER);
     const state: SourceState = { sections: { L01: { hash: 'h-new' }, H02: { hash: 'h-new' } } };
     const input = { ...finishInput(state, [LESSON, homework], ['L01', 'H02']), outcome: { result: 'noChanges' as const } };
-    await expect(store.finish(input)).resolves.toBe(true);
+    await expect(store.finish(input)).resolves.toStrictEqual({ result: 'ok', taken: ['L01'] });
     const source = await sourceOf();
     expect(source?.sections).toStrictEqual({ L01: { inOtherSource: true }, H02: { hash: 'h-new' } });
     expect(source?.sync).toMatchObject({ result: 'ok', sections: { inDoc: 2, withLesson: 1 } });
@@ -225,7 +225,10 @@ describe('finish', () => {
   test('writes no lesson and reads none when the only lesson was taken meanwhile', async () => {
     await setSource(leased());
     await setSource({ docId: 'sync-write-Doc_2', sections: { L01: { notImported: true } } }, OTHER);
-    await expect(store.finish(finishInput({ sections: { L01: { hash: 'h-new' } } }, [LESSON]))).resolves.toBe(true);
+    await expect(store.finish(finishInput({ sections: { L01: { hash: 'h-new' } } }, [LESSON]))).resolves.toStrictEqual({
+      result: 'ok',
+      taken: ['L01'],
+    });
     expect((await sourceOf())?.sections).toStrictEqual({ L01: { inOtherSource: true } });
     expect(await dataOf(lessonPath(UID, 'L01'))).toBeUndefined();
   });
@@ -241,7 +244,10 @@ describe('finish', () => {
   test('a returned pipeline error writes failed with its cause, the lessons and the states', async () => {
     await setSource({ ...leased(), batch: BATCH, sync: { title: 'Notes' } });
     const input = { ...finishInput({ sections: { L01: { hash: 'h-new' } } }, [LESSON]), title: undefined };
-    await store.finish({ ...input, outcome: { result: 'failed', cause: 'pipeline' } });
+    await expect(store.finish({ ...input, outcome: { result: 'failed', cause: 'pipeline' } })).resolves.toStrictEqual({
+      result: 'failed',
+      taken: [],
+    });
     const source = await sourceOf();
     expect(source?.batch).toBeUndefined();
     expect(source?.sync).toMatchObject({ title: 'Notes', result: 'failed', cause: 'pipeline' });

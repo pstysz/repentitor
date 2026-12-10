@@ -95,6 +95,16 @@ test('a syncError line holds the name and the frames and no message', () => {
   expect(JSON.stringify(entry)).not.toContain('secret text');
 });
 
+test('a syncError line drops a message line that looks like a stack frame', () => {
+  const write = vi.fn();
+  const error = new Error('Anna wrote\n    at leak (secret text)');
+  error.stack = `Error: Anna wrote\n    at leak (secret text)\n    at run (/srv/run.ts:10:5)`;
+  logSyncError({ error }, write);
+  const entry = write.mock.calls[0]?.[0];
+  expect(entry.stack_trace).toBe('Error: [message removed]\n    at run (/srv/run.ts:10:5)');
+  expect(JSON.stringify(entry)).not.toContain('secret text');
+});
+
 test('a syncError line for a thrown value that is no error holds a fixed name', () => {
   const write = vi.fn();
   logSyncError({ error: 'Anna wrote this' }, write);

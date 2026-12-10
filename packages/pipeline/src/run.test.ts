@@ -684,6 +684,20 @@ describe('runSource', () => {
     expect(result.report.written).toEqual(['L01']);
     expect(result.state.sections.L01).toEqual({ hash: await hashSection('# Lesson 1\napricot') });
     expect(result.state.sections.L02).toEqual(state.sections.L02);
+    expect(result.report.stopped).toBe(true);
+  });
+
+  test('a run stopped before its first request reports the stop with nothing sent', async () => {
+    const send: SendPort = async () => ({ ok: true, stopped: true, outcomes: [] });
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send })));
+    expect(result.report.sent).toEqual([]);
+    expect(result.report.written).toEqual([]);
+    expect(result.report.stopped).toBe(true);
+  });
+
+  test('a run that sends every request reports no stop', async () => {
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stubSend().send })));
+    expect(result.report.stopped).toBeUndefined();
   });
 
   test('a request with no outcome throws', async () => {

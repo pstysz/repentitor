@@ -78,7 +78,12 @@ export const logSyncPaused = ({ uid, sourceId, failedRuns }: SyncPausedLine, out
 
 const nameOf = (error: unknown): string => (error instanceof Error && error.name !== '' ? error.name : 'Error');
 
-const framesOf = (error: unknown): string[] => (error instanceof Error ? (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line)) : []);
+const framesOf = (error: unknown): string[] => {
+  if (!(error instanceof Error)) return [];
+  const stack = error.stack ?? '';
+  const frames = error.message === '' ? stack : stack.replace(error.message, '');
+  return frames.split('\n').filter((line) => /^\s+at /.test(line));
+};
 
 export const logSyncError = ({ uid, sourceId, runId, trigger, error }: SyncErrorLine, out: LogWrite = write): void => {
   const name = nameOf(error);

@@ -1,0 +1,103 @@
+import { randomUUID } from 'node:crypto';
+import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import { accountPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { createSdk } from '@repentitor/pipeline/client';
+import { parameterCell, parsePipelineSettings } from '@repentitor/pipeline/models';
+import { loadPrompt } from '@repentitor/pipeline/request';
+import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { projectID } from 'firebase-functions/params';
+import { onTaskDispatched } from 'firebase-functions/v2/tasks';
+import parameters from '../../../docs/parameters.md?raw';
+import prompt from '../../../packages/pipeline/prompts/lesson.md?raw';
+import { grantToken } from '../grant/grant.ts';
+import { adcAccessToken, createKms, grantKey } from '../grant/kms.ts';
+import { createOAuth, OAUTH_CLIENT, parseOAuthClient } from '../grant/oauth.ts';
+import { type DocsApi, docsFor, readDoc } from '../grant/read-doc.ts';
+import { MODEL_KEY } from '../model/call.ts';
+import { firestoreGuard } from '../model/guard.ts';
+import { isAdmin } from '../reports/trigger.ts';
+import { DOC_SYNC_ACCOUNT } from '../service-accounts.ts';
+import { createSyncRun, type SyncRunDeps } from './run.ts';
+import { firestoreStore } from './write.ts';
+
+type Sdk = ReturnType<typeof createSdk>;
+
+type Clients = {
+  doc: { grantToken: (uid: string) => Promise<string | 'none' | 'refused'>; docs: (accessToken: string) => DocsApi };
+  sdk: () => Pick<Sdk, 'messages'>;
+  isAdmin: (uid: string) => Promise<boolean>;
+};
+
+const seconds = (name: string, pattern: RegExp): number => {
+  const found = pattern.exec(parameterCell(parameters, name))?.[1];
+  if (found === undefined) throw new Error(`docs/parameters.md "${name}" row does not parse`);
+  return Number(found.replaceAll(',', ''));
+};
+
+const TIMEOUT_SECONDS = seconds('`syncSource` limits', /^timeout ([\d,]+) s/);
+const MARGIN_SECONDS = seconds('Sync run deadline', /^(\d+) s before/);
+
+export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
+  store: firestoreStore(db),
+  learner: async (uid) => (await db.doc(learnerPath(uid)).get()).data(),
+  sourceExists: async (uid, sourceId) => (await db.doc(sourcePath(uid, sourceId)).get()).exists,
+  config: async () => (await db.doc(platformConfigPath()).get()).data(),
+  timezone: async (uid) => {
+    const timezone = (await db.doc(accountPath(uid)).get()).get('timezone');
+    return typeof timezone === 'string' ? timezone : undefined;
+  },
+  isAdmin: clients.isAdmin,
+  readDoc: (uid, docId) => readDoc(clients.doc, uid, docId),
+  guard: ({ limits, admin }) => firestoreGuard({ db, limits, admin }),
+  messages: () => clients.sdk().messages,
+  batches: () => clients.sdk().messages.batches,
+  settings: parsePipelineSettings(parameters),
+  prompt: loadPrompt(prompt),
+  timeoutMs: TIMEOUT_SECONDS * 1000,
+  marginMs: MARGIN_SECONDS * 1000,
+  now: Date.now,
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  newRunId: randomUUID,
+});
+
+let handler: ((data: unknown) => Promise<void>) | undefined;
+
+const productionHandler = (): ((data: unknown) => Promise<void>) => {
+  const db = getFirestore();
+  let sdk: Sdk | undefined;
+  let grant: Parameters<typeof grantToken>[0] | undefined;
+  return createSyncRun(
+    syncDeps(db, {
+      doc: {
+        grantToken: (uid) => {
+          grant ??= {
+            db,
+            kms: createKms(fetch, adcAccessToken, grantKey(projectID.value())),
+            oauth: createOAuth(fetch, parseOAuthClient(OAUTH_CLIENT.value())),
+          };
+          return grantToken(grant, uid);
+        },
+        docs: docsFor,
+      },
+      sdk: () => (sdk ??= createSdk(MODEL_KEY.value())),
+      isAdmin,
+    }),
+  );
+};
+
+export const syncSource = onTaskDispatched(
+  {
+    region: FUNCTIONS_REGION,
+    timeoutSeconds: TIMEOUT_SECONDS,
+    maxInstances: 10,
+    concurrency: 1,
+    retryConfig: { maxAttempts: 1 },
+    rateLimits: { maxConcurrentDispatches: 10 },
+    serviceAccount: DOC_SYNC_ACCOUNT,
+    secrets: [MODEL_KEY, OAUTH_CLIENT],
+  },
+  (request) => {
+    handler ??= productionHandler();
+    return handler(request.data);
+  },
+);

@@ -11,7 +11,7 @@ type Explanations = NonNullable<LessonDoc['explanations']>;
 export type RunKey = { uid: string; sourceId: string; runId: string };
 export type Lease = { kind: 'taken'; docId: string | undefined; state: SourceState } | { kind: 'noSource' | 'leased' };
 type FailCause = DocCase | 'error';
-type Outcome = { result: 'ok' | 'noChanges' | 'waiting' | 'limited' } | { result: 'failed'; cause: 'pipeline' };
+export type Outcome = { result: 'ok' | 'noChanges' | 'waiting' | 'limited' } | { result: 'failed'; cause: 'pipeline' };
 type Finish = {
   state: SourceState;
   lessons: readonly { sectionId: string; stored: StoredLesson }[];
@@ -24,7 +24,7 @@ export type Store = {
   otherSources: () => Promise<Sections[]>;
   storedLessons: (ids: readonly string[]) => Promise<ReadonlyMap<string, { lesson: Lesson }>>;
   save: (state: SourceState) => Promise<void>;
-  finish: (input: Finish) => Promise<boolean>;
+  finish: (input: Finish) => Promise<false | { result: Outcome['result']; taken: string[] }>;
   fail: (cause: FailCause) => Promise<boolean>;
 };
 
@@ -125,9 +125,11 @@ const statusOf = (title: string | undefined, outcome: Outcome | { result: 'faile
   'sync.cause': outcome.result === 'failed' ? outcome.cause : FieldValue.delete(),
 });
 
-const finishFields = ({ state, title, docIds, outcome }: Finish, sections: Sections, anyTaken: boolean): DocumentData => ({
+const storedOutcome = (outcome: Outcome, anyTaken: boolean): Outcome => (outcome.result === 'noChanges' && anyTaken ? { result: 'ok' } : outcome);
+
+const finishFields = ({ state, title, docIds }: Finish, sections: Sections, outcome: Outcome): DocumentData => ({
   ...stateFields({ ...state, sections }),
-  ...statusOf(title, outcome.result === 'noChanges' && anyTaken ? { result: 'ok' } : outcome),
+  ...statusOf(title, outcome),
   'sync.sections': { inDoc: docIds.length, withLesson: withLesson(sections, docIds) },
   lease: FieldValue.delete(),
 });
@@ -173,8 +175,9 @@ export const firestoreStore =
             .map(({ sectionId, stored }) => ({ ref: db.doc(lessonPath(uid, sectionId)), stored }));
           const current = writes.length === 0 ? [] : await tx.getAll(...writes.map(({ ref }) => ref));
           for (const [index, { ref, stored }] of writes.entries()) tx.set(ref, lessonDocOf(stored, current[index]?.data()));
-          tx.update(source, finishFields(input, sections, taken.size > 0));
-          return true;
+          const outcome = storedOutcome(input.outcome, taken.size > 0);
+          tx.update(source, finishFields(input, sections, outcome));
+          return { result: outcome.result, taken: [...taken] };
         }),
       fail: (cause) =>
         db.runTransaction(async (tx) => {

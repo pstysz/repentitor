@@ -70,7 +70,7 @@ export const createReportTrigger = ({
   };
 };
 
-const isAdmin = async (uid: string): Promise<boolean> => (await getAuth().getUser(uid)).customClaims?.admin === true;
+export const isAdmin = async (uid: string): Promise<boolean> => (await getAuth().getUser(uid)).customClaims?.admin === true;
 
 let handler: ReturnType<typeof createReportTrigger> | undefined;
 

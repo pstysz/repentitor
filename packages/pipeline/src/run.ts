@@ -155,6 +155,7 @@ export type RunReport = {
   checks: CheckCounts;
   batchOpen?: string;
   batch?: BatchReport;
+  stopped?: true;
 };
 
 export type RunInput = {
@@ -248,6 +249,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
     return found === undefined ? [] : [{ sectionId, hash, found }];
   });
   report.sent = finished.map(({ sectionId }) => sectionId);
+  if (sent.ok && sent.stopped === true) report.stopped = true;
   const lessons = applyOutcomes({ state: plan.state, report, promptVersion: input.prompt.version, finished });
   const result = { state: plan.state, lessons, report };
   if (sent.ok) return { ok: true, ...result };
