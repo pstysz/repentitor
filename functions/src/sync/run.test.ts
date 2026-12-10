@@ -122,6 +122,7 @@ type Options = {
   reserveError?: Error;
   onStream?: () => void;
   finish?: Awaited<ReturnType<Store['finish']>>;
+  failed?: Awaited<ReturnType<Store['fail']>>;
 };
 
 const harness = async (options: Options = {}) => {
@@ -137,7 +138,7 @@ const harness = async (options: Options = {}) => {
     }),
     save: vi.fn(async (_state: SourceState) => undefined),
     finish: vi.fn(async (input: Parameters<Store['finish']>[0]) => options.finish ?? { result: input.outcome.result, taken: [] }),
-    fail: vi.fn(async (_cause: Parameters<Store['fail']>[0]) => true),
+    fail: vi.fn(async (_cause: Parameters<Store['fail']>[0]) => options.failed ?? { failedRuns: 1, pausedNow: false }),
   } satisfies Store;
   const reserves: ReserveCall[] = [];
   const settles: ActualCost[][] = [];
@@ -253,6 +254,7 @@ describe('payload and exits', () => {
     ['noSource', { sourceExists: false }],
     ['serviceState', { config: { ...CONFIG, serviceState: 'maintenance' } }],
     ['leased', { lease: { kind: 'leased' } }],
+    ['paused', { lease: { kind: 'paused' } }],
     ['noSource', { lease: { kind: 'noSource' } }],
   ] as const)('exits with %s and reads no Doc and no stored lesson', async (reason, options) => {
     const h = await harness(options);
@@ -303,12 +305,26 @@ describe('Doc read', () => {
     expect(h.lines('syncDocFailed')).toStrictEqual([{ severity: 'WARNING', message: 'syncDocFailed', ...IDS, case: 'readError' }]);
   });
 
-  test('a lost lease at the failure write writes no syncRun line', async () => {
-    const h = await harness({ read: { status: 404 } });
-    h.store.fail.mockResolvedValueOnce(false);
+  test('a lost lease at the failure write writes no syncRun line and no syncPaused line', async () => {
+    const h = await harness({ read: { status: 404 }, failed: false });
     await h.run(TASK);
     expect(h.lines('syncDocFailed')).toHaveLength(1);
     expect(h.lines('syncRun')).toStrictEqual([]);
+    expect(h.lines('syncPaused')).toStrictEqual([]);
+  });
+
+  test('a counted failure that reaches the limit writes one syncPaused line', async () => {
+    const h = await harness({ read: { status: 404 }, failed: { failedRuns: 3, pausedNow: true } });
+    await h.run(TASK);
+    expect(h.lines('syncPaused')).toStrictEqual([
+      { severity: 'WARNING', message: 'syncPaused', uid: TASK.uid, sourceId: TASK.sourceId, failedRuns: 3 },
+    ]);
+  });
+
+  test('a counted failure below the limit writes no syncPaused line', async () => {
+    const h = await harness({ read: { status: 404 }, failed: { failedRuns: 2, pausedNow: false } });
+    await h.run(TASK);
+    expect(h.lines('syncPaused')).toStrictEqual([]);
   });
 });
 
@@ -326,6 +342,18 @@ describe('a thrown error', () => {
     expect(errors[0]).toMatchObject({ ...IDS, errorName: 'TypeError' });
     expect(JSON.stringify(h.writes)).not.toContain('secret text');
     expect(h.lines('syncRun')).toStrictEqual([]);
+  });
+
+  test('a thrown error that reaches the limit writes one syncPaused line', async () => {
+    const h = await harness({
+      read: async () => {
+        throw new Error('read');
+      },
+      failed: { failedRuns: 3, pausedNow: true },
+    });
+    await h.run(TASK);
+    expect(h.lines('syncPaused')).toMatchObject([{ uid: TASK.uid, sourceId: TASK.sourceId, failedRuns: 3 }]);
+    expect(h.lines('syncError')).toHaveLength(1);
   });
 
   test('before the lease writes one syncError line and no failure record', async () => {
@@ -453,12 +481,21 @@ describe('the sync result', () => {
     expect(h.lines('syncRun')).toMatchObject([{ result: 'waiting', batch: 'open' }]);
   });
 
-  test('a returned pipeline error gives failed with pipeline and writes no syncError line', async () => {
-    const h = await harness({ reserveError: new Error('guard down') });
+  test('a returned pipeline error gives failed with pipeline and writes one syncError line', async () => {
+    const h = await harness({ reserveError: new TypeError('guard down') });
     await h.run(TASK);
     expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'failed', cause: 'pipeline' });
     expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'pipeline' }]);
-    expect(h.lines('syncError')).toStrictEqual([]);
+    expect(h.lines('syncError')).toMatchObject([{ ...IDS, severity: 'ERROR', errorName: 'TypeError' }]);
+    expect(h.store.fail).not.toHaveBeenCalled();
+    expect(h.lines('syncPaused')).toStrictEqual([]);
+  });
+
+  test('a lost lease at the final write of a returned pipeline error writes one syncError line and no syncRun line', async () => {
+    const h = await harness({ reserveError: new Error('guard down'), finish: false });
+    await h.run(TASK);
+    expect(h.lines('syncError')).toMatchObject([{ ...IDS, severity: 'ERROR', errorName: 'Error' }]);
+    expect(h.lines('syncRun')).toStrictEqual([]);
   });
 
   test('the syncRun line follows the stored result and counts a section taken meanwhile as inOtherSource', async () => {

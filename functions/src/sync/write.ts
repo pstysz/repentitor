@@ -1,15 +1,25 @@
 import type { Lesson } from '@repentitor/core/lesson/schema';
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { learnerPath, lessonPath, sourcePath } from '@repentitor/core/store/paths';
+import { learnerPath, lessonPath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
 import type { BatchRecord, SectionState, SourceState, StoredLesson } from '@repentitor/pipeline/run';
-import { type DocumentData, FieldValue, type Firestore, type QuerySnapshot } from 'firebase-admin/firestore';
+import {
+  type DocumentData,
+  type DocumentReference,
+  type DocumentSnapshot,
+  FieldValue,
+  type Firestore,
+  type QuerySnapshot,
+  type Transaction,
+} from 'firebase-admin/firestore';
 import type { DocCase } from './doc-read.ts';
+import { entryOf, heldOf, nextCount, setEntry, type Tally, tallyOf } from './mirror.ts';
 
 type Sections = Record<string, SectionState>;
 type Explanations = NonNullable<LessonDoc['explanations']>;
 
-export type RunKey = { uid: string; sourceId: string; runId: string };
-export type Lease = { kind: 'taken'; docId: string | undefined; state: SourceState } | { kind: 'noSource' | 'leased' };
+export type RunKey = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'> & { runId: string };
+export type Lease = { kind: 'taken'; docId: string | undefined; state: SourceState } | { kind: 'noSource' | 'leased' | 'paused' };
 type FailCause = DocCase | 'error';
 export type Outcome = { result: 'ok' | 'noChanges' | 'waiting' | 'limited' } | { result: 'failed'; cause: 'pipeline' };
 type Finish = {
@@ -26,7 +36,7 @@ export type Store = {
   storedLessons: (ids: readonly string[]) => Promise<ReadonlyMap<string, { lesson: Lesson }>>;
   save: (state: SourceState) => Promise<void>;
   finish: (input: Finish) => Promise<false | { result: Outcome['result']; taken: string[] }>;
-  fail: (cause: FailCause) => Promise<boolean>;
+  fail: (cause: FailCause) => Promise<false | { failedRuns: number; pausedNow: boolean }>;
 };
 
 const holds = (state: SectionState | undefined): boolean => state !== undefined && state.missing !== true && state.inOtherSource !== true;
@@ -119,6 +129,11 @@ const lessonDocOf = ({ lesson, promptVersion }: StoredLesson, stored: DocumentDa
   };
 };
 
+const runCountOf = (data: DocumentData): { failedRuns: number; paused: boolean } => {
+  const sync = isRecord(data.sync) ? data.sync : {};
+  return { failedRuns: typeof sync.failedRuns === 'number' ? sync.failedRuns : 0, paused: sync.paused === true };
+};
+
 const statusOf = (title: string | undefined, outcome: Outcome | { result: 'failed'; cause: FailCause }): DocumentData => ({
   ...(title === undefined ? {} : { 'sync.title': title }),
   'sync.lastRunAt': FieldValue.serverTimestamp(),
@@ -128,27 +143,52 @@ const statusOf = (title: string | undefined, outcome: Outcome | { result: 'faile
 
 const storedOutcome = (outcome: Outcome, anyTaken: boolean): Outcome => (outcome.result === 'noChanges' && anyTaken ? { result: 'ok' } : outcome);
 
+const exitOf = (data: DocumentData, trigger: RunKey['trigger'], at: number, timeoutMs: number): 'leased' | 'paused' | undefined => {
+  const { lease } = data;
+  if (isRecord(lease) && typeof lease.at === 'number' && at - lease.at < timeoutMs) return 'leased';
+  return trigger === 'schedule' && runCountOf(data).paused ? 'paused' : undefined;
+};
+
+const takenOf = (data: DocumentData): Lease => ({
+  kind: 'taken',
+  docId: typeof data.docId === 'string' ? data.docId : undefined,
+  state: sourceStateOf(data),
+});
+
+const mirrorToRead = (tx: Transaction, mirror: DocumentReference, outcome: Outcome): Promise<DocumentSnapshot> | undefined =>
+  tallyOf(outcome) === 'keep' ? undefined : tx.get(mirror);
+
+const mirrorOnFinish = (tx: Transaction, snapshot: DocumentSnapshot | undefined, sourceId: string, sections: Sections): void => {
+  if (snapshot === undefined) return;
+  setEntry(tx, snapshot, sourceId, entryOf({ failedRuns: 0, paused: false, held: heldOf(sections), at: FieldValue.serverTimestamp() }));
+};
+
+const countFields = (tally: Tally): DocumentData => (tally === 'reset' ? { 'sync.failedRuns': 0, 'sync.paused': FieldValue.delete() } : {});
+
 const finishFields = ({ state, title, docIds }: Finish, sections: Sections, outcome: Outcome): DocumentData => ({
   ...stateFields({ ...state, sections }),
   ...statusOf(title, outcome),
+  ...countFields(tallyOf(outcome)),
   'sync.sections': { inDoc: docIds.length, withLesson: withLesson(sections, docIds) },
   lease: FieldValue.delete(),
 });
 
 export const firestoreStore =
-  (db: Firestore) =>
-  ({ uid, sourceId, runId }: RunKey): Store => {
+  (db: Firestore, failureLimit: number) =>
+  ({ uid, sourceId, runId, trigger }: RunKey): Store => {
     const source = db.doc(sourcePath(uid, sourceId));
+    const mirror = db.doc(syncFailurePath(uid));
     const sources = db.collection(`${learnerPath(uid)}/sources`);
     return {
       takeLease: (at, timeoutMs) =>
         db.runTransaction(async (tx): Promise<Lease> => {
           const data = (await tx.get(source)).data();
           if (data === undefined) return { kind: 'noSource' };
-          const { lease, docId } = data;
-          if (isRecord(lease) && typeof lease.at === 'number' && at - lease.at < timeoutMs) return { kind: 'leased' };
+          const exit = exitOf(data, trigger, at, timeoutMs);
+          if (exit === 'paused' && data.lease !== undefined) tx.update(source, { lease: FieldValue.delete() });
+          if (exit !== undefined) return { kind: exit };
           tx.update(source, { lease: { runId, at } });
-          return { kind: 'taken', docId: typeof docId === 'string' ? docId : undefined, state: sourceStateOf(data) };
+          return takenOf(data);
         }),
       otherSources: async () => othersOf(await sources.get(), sourceId),
       storedLessons: async (ids) => {
@@ -175,16 +215,28 @@ export const firestoreStore =
             .filter(({ sectionId }) => !taken.has(sectionId))
             .map(({ sectionId, stored }) => ({ ref: db.doc(lessonPath(uid, sectionId)), stored }));
           const current = writes.length === 0 ? [] : await tx.getAll(...writes.map(({ ref }) => ref));
+          const snapshot = await mirrorToRead(tx, mirror, input.outcome);
           for (const [index, { ref, stored }] of writes.entries()) tx.set(ref, lessonDocOf(stored, current[index]?.data()));
           const outcome = storedOutcome(input.outcome, taken.size > 0);
           tx.update(source, finishFields(input, sections, outcome));
+          mirrorOnFinish(tx, snapshot, sourceId, sections);
           return { result: outcome.result, taken: [...taken] };
         }),
       fail: (cause) =>
         db.runTransaction(async (tx) => {
-          if (!leaseHeld((await tx.get(source)).data(), runId)) return false;
-          tx.update(source, { ...statusOf(undefined, { result: 'failed', cause }), lease: FieldValue.delete() });
-          return true;
+          const data = (await tx.get(source)).data();
+          const snapshot = await tx.get(mirror);
+          if (!leaseHeld(data, runId)) return false;
+          const next = nextCount(runCountOf(data), 'count', failureLimit);
+          tx.update(source, {
+            ...statusOf(undefined, { result: 'failed', cause }),
+            'sync.failedRuns': next.failedRuns,
+            ...(next.paused ? { 'sync.paused': true } : {}),
+            lease: FieldValue.delete(),
+          });
+          const entry = entryOf({ ...next, cause, held: heldOf(sectionsOf(data)), at: FieldValue.serverTimestamp() });
+          setEntry(tx, snapshot, sourceId, entry);
+          return { failedRuns: next.failedRuns, pausedNow: next.pausedNow };
         }),
     };
   };

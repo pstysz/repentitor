@@ -15,7 +15,7 @@ export const HOLD_AFTER = 3;
 export type SectionState = {
   hash?: string;
   notImported?: true;
-  failures?: { hash: string; count: number };
+  failures?: { hash: string; count: number; class?: Exclude<Outcome['kind'], 'lesson'> };
   short?: true;
   missing?: true;
   inOtherSource?: true;
@@ -215,7 +215,7 @@ export const applyOutcomes = (input: {
     if (outcome.kind === 'api' && outcome.type !== timedOut.type) continue;
     const stored = state.sections[sectionId];
     const count = stored?.failures?.hash === hash ? stored.failures.count + 1 : 1;
-    state.sections[sectionId] = { ...stored, failures: { hash, count } };
+    state.sections[sectionId] = { ...stored, failures: { hash, count, class: outcome.kind } };
     if (count >= HOLD_AFTER) report.held.push(sectionId);
   }
   report.checks = countChecks(finished.map(({ found }) => found));
