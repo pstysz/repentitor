@@ -9,6 +9,7 @@
     "./failure": "./src/failure.ts",
     "./golden": "./src/golden.ts",
     "./guard": "./src/guard.ts",
+    "./hold": "./src/hold.ts",
     "./ledger": "./src/ledger.ts",
     "./models": "./src/models.ts",
     "./path": "./src/path.ts",
