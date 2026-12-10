@@ -461,7 +461,7 @@
   "session.verdict.wrong": "Nie całkiem",
   "session.hint.start": "Podpowiedź",
   "session.hint.next": "Kolejna litera",
-  "session.hint.none": "Brak podpowiedzi",
+  "session.hint.giveUp": "Nie wiem",
   "session.hint.letters": "Litery",
   "session.hint.used": "Podpowiedzi liter się skończyły.",
   "session.hint.noLetters": "Nie trzeba dodawać słowa. Zmień szyk lub formę.",

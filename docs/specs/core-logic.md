@@ -204,6 +204,9 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - A `fix` card hints only the answer words missing from the wrong sentence. With no word to add, the ladder holds one step with an empty pattern and `initials`, and the app shows a note for it.
 - Describe is the level 2 hint of the [Claude integration stage](../roadmap.md#stage-7-claude-integration). Before it the ladder ends at its last letter step.
 - `outcomeOf` maps an accepted answer after `initials` to the outcome `initials`. After `more` or Describe it maps to `hint`. The ratings are in [Rating](../adr/0014-repetition-algorithm.md#rating).
+- After the last step the button reads "I don't know". This holds with the description shown, failed, spent or unavailable.
+- A tap records the outcome `wrong`, so the rating is Again. It reveals the answer and the explanation as a wrong answer does. The card returns in the redo round.
+- A tap makes no model call. The automatic check of a `translate` card and "Is my version OK too?" are not offered after it.
 
 ## Stats
 

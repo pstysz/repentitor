@@ -23,7 +23,14 @@ import { canAsk, type Unavailable, useAvailabilityNote } from './availability-no
 import * as styles from './session.css.ts';
 import type { CheckBox, Checked, ModelCheck } from './VerdictBand.tsx';
 
-export type Answered = { card: SessionCard; outcome: RatedOutcome; verdict: Exclude<Verdict, 'empty'>; given: string; hinted: boolean };
+export type Answered = {
+  card: SessionCard;
+  outcome: RatedOutcome;
+  verdict: Exclude<Verdict, 'empty'>;
+  given: string;
+  hinted: boolean;
+  gaveUp: boolean;
+};
 
 const differs = (card: SessionCard, given: string, corrected: string): boolean =>
   corrected.trim() !== '' && !sameAnswer(corrected, given, card.target.strictPunct);
@@ -33,8 +40,8 @@ const settle = (result: ModelResult<ModelCheck>, card: SessionCard, given: strin
   return result.reason === 'failed' || (again && result.reason === 'wait') ? { status: 'failed' } : undefined;
 };
 
-const typedMiss = ({ card, verdict }: Answered): boolean =>
-  card.options === null && card.type !== 'translate' && (verdict === 'wrong' || verdict === 'alt');
+const typedMiss = ({ card, verdict, gaveUp }: Answered): boolean =>
+  !gaveUp && card.options === null && card.type !== 'translate' && (verdict === 'wrong' || verdict === 'alt');
 
 type AnswerCheck = {
   availability: ModelAvailability;
@@ -61,7 +68,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
   );
 
   const start = (done: Answered, automatic = false): void => {
-    if (availability.status !== 'on' || done.verdict === 'correct') return;
+    if (availability.status !== 'on' || done.verdict === 'correct' || done.gaveUp) return;
     const verdict = done.verdict;
     trainer?.ask();
     const mine = {};
@@ -96,7 +103,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
     });
   }, [availability.status, answered, setRun]);
 
-  const translated = answered?.card.type === 'translate' && answered.verdict !== 'correct';
+  const translated = answered?.card.type === 'translate' && answered.verdict !== 'correct' && !answered.gaveUp;
   return {
     availability,
     checked,

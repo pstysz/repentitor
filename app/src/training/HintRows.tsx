@@ -1,10 +1,12 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
-import type { JSX } from 'react';
+import { type JSX, type KeyboardEvent, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { spinner } from '../theme/button.css.ts';
 import { canAsk, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
+
+const GIVE_UP_GUARD_MS = 400;
 
 export type Description = { status: 'loading' } | { status: 'shown'; text: string } | { status: 'failed' };
 
@@ -17,9 +19,10 @@ type HintButtonProps = {
   noteId: string;
   onTap: () => void;
   onDescribe: () => void;
+  onGiveUp: () => void;
 };
 
-export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe }: HintButtonProps): JSX.Element {
+export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe, onGiveUp }: HintButtonProps): JSX.Element {
   const t = useT();
   if (shown < total) {
     return (
@@ -44,9 +47,28 @@ export function HintButton({ shown, total, availability, description, spent, not
       </button>
     );
   }
+  if (description === undefined && shown === 0 && !spent) {
+    return (
+      <button type="button" className={styles.hintButton} disabled>
+        {t('session.hint.start')}
+      </button>
+    );
+  }
+  return <GiveUpButton onGiveUp={onGiveUp} />;
+}
+
+function GiveUpButton({ onGiveUp }: { onGiveUp: () => void }): JSX.Element {
+  const t = useT();
+  const [shownAt] = useState(Date.now);
+  const onClick = (): void => {
+    if (Date.now() - shownAt >= GIVE_UP_GUARD_MS) onGiveUp();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.repeat) event.preventDefault();
+  };
   return (
-    <button type="button" className={styles.hintButton} disabled>
-      {t(description === undefined && shown === 0 && !spent ? 'session.hint.start' : 'session.hint.none')}
+    <button type="button" className={styles.hintButton} onClick={onClick} onKeyDown={onKeyDown}>
+      {t('session.hint.giveUp')}
     </button>
   );
 }
