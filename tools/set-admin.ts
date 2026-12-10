@@ -15,13 +15,20 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-export async function setAdmin(auth: Auth, email: string, check: boolean): Promise<{ uid: string; claims: Record<string, unknown> }> {
-  const { uid, customClaims } = await auth.getUserByEmail(email);
+interface Result {
+  uid: string;
+  claims: Record<string, unknown>;
+  lastRefreshTime: string | null;
+}
+
+export async function setAdmin(auth: Auth, email: string, check: boolean): Promise<Result> {
+  const { uid, customClaims, metadata } = await auth.getUserByEmail(email);
+  const lastRefreshTime = metadata.lastRefreshTime ?? null;
   const claims = customClaims ?? {};
-  if (check || claims.admin === true) return { uid, claims };
+  if (check || claims.admin === true) return { uid, claims, lastRefreshTime };
   const updated = { ...claims, admin: true };
   await auth.setCustomUserClaims(uid, updated);
-  return { uid, claims: updated };
+  return { uid, claims: updated, lastRefreshTime };
 }
 
 function parse(argv: string[]) {
@@ -50,9 +57,10 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     return 2;
   }
   try {
-    const { uid, claims } = await setAdmin(deps.auth(project), email, values.check === true);
+    const { uid, claims, lastRefreshTime } = await setAdmin(deps.auth(project), email, values.check === true);
     deps.log(`uid: ${uid}`);
     deps.log(`claims: ${JSON.stringify(claims)}`);
+    deps.log(`lastRefreshTime: ${lastRefreshTime ?? 'none'}`);
     return 0;
   } catch (error) {
     const code = errorCode(error);
