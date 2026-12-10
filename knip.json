@@ -12,6 +12,7 @@
     "functions": { "entry": ["src/index.ts"], "includeEntryExports": false },
     "tools": {
       "entry": [
+        "alerts/apply.ts",
         "cutover/due-count.ts",
         "import-legacy/cli.ts",
         "legal-versions.ts",
